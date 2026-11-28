@@ -13,7 +13,7 @@ class TemuLightningSlabCommand extends Command
     protected $signature = 'temu:lightning-slab
         {channel : temu, temu2 or temu3}
         {--dry-run : Compute only. Nothing is sent to Temu}
-        {--activity= : Lightning deal activity id (default: earliest deal that has not started and has enrollable goods)}
+        {--activity= : Only this Lightning deal id (default: every deal that has not started and has enrollable goods, earliest first)}
         {--limit= : Enroll only the first N eligible goods (testing)}';
 
     protected $description = 'Enroll the SKUs whose Dil slab has a discount in a Temu Lightning deal, at the slab % off their Temu price.';
