@@ -40,6 +40,9 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
     /** An order sold below this net ROI % counts as a loss sell. */
     public const LOSS_NROI_BELOW = 30.0;
 
+    /** Fixed / Ignored actions (and their history) are kept and shown for this many days. */
+    private const ACTION_KEEP_DAYS = 30;
+
     /** Cache of the /price-increase table rows (LMP, SPRICE $, INV, L30, Dil%) — filled whenever that table is built. */
     private const PI_ROWS_CACHE_KEY = 'slo_price_increase_rows_v1';
 
@@ -394,24 +397,53 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
             return response()->json(['success' => false, 'message' => 'Run php artisan migrate (slo_loss_actions).', 'actions' => (object) [], 'reasons' => ['Clearance']], 503);
         }
 
-        // Actions are valid for one order day: at 12am (same New York day as the orders / Today card) every product is Open again.
-        // Older rows stay in the history.
-        $dayStart = now($this->sofTimezone())->startOfDay()->setTimezone(config('app.timezone'))->toDateTimeString();
-        $latestIds = DB::table('slo_loss_actions')->where('created_at', '>=', $dayStart)->selectRaw('MAX(id) as id')->groupBy('sku_key')->pluck('id');
-        $actions = [];
-        foreach (DB::table('slo_loss_actions')->whereIn('id', $latestIds)->get() as $row) {
-            if ($row->action === 'open') {
-                continue;
+        // Every action belongs to the ORDER DAY it was taken for (Eastern / Ohio calendar day, 12am to 12am):
+        //   - done in the Today / L7 / L30 modals  -> that day's orders
+        //   - done in the Yesterday modal           -> yesterday's orders
+        // The Today buckets show only today's actions (a new day starts Open again, so a SKU that still loses money is
+        // reviewed again), the Yesterday bucket shows what was done for yesterday's orders. Kept 30 days in the history.
+        $tz = $this->sofTimezone();
+        $days = ['today' => now($tz)->toDateString(), 'yesterday' => now($tz)->subDay()->toDateString()];
+        $buckets = ['today' => [], 'yesterday' => []];
+        $since = now()->subDays(self::ACTION_KEEP_DAYS)->toDateTimeString();
+        foreach (DB::table('slo_loss_actions')->where('created_at', '>=', $since)->orderBy('id')->get() as $row) {
+            $day = $this->actionOrderDay($row);
+            foreach ($days as $bucket => $date) {
+                if ($day !== $date) {
+                    continue;
+                }
+                if ($row->action === 'open') {
+                    unset($buckets[$bucket][$row->sku_key]);
+                } else {
+                    $buckets[$bucket][$row->sku_key] = [
+                        'action' => $row->action,
+                        'reason' => $row->reason,
+                        'user' => $row->user_name,
+                        'at' => (string) $row->created_at,
+                        'day' => $day,
+                    ];
+                }
             }
-            $actions[$row->sku_key] = [
-                'action' => $row->action,
-                'reason' => $row->reason,
-                'user' => $row->user_name,
-                'at' => (string) $row->created_at,
-            ];
         }
 
-        return response()->json(['success' => true, 'actions' => (object) $actions, 'reasons' => $this->ignoreReasons()]);
+        return response()->json([
+            'success' => true,
+            'today' => (object) $buckets['today'],
+            'yesterday' => (object) $buckets['yesterday'],
+            'days' => $days,
+            'reasons' => $this->ignoreReasons(),
+        ]);
+    }
+
+    /** The order day (Eastern calendar day) an action row was taken for; older rows without one use the day they were saved. */
+    protected function actionOrderDay(object $row): string
+    {
+        $stored = $row->order_day ?? null;
+        if ($stored !== null && $stored !== '') {
+            return substr((string) $stored, 0, 10);
+        }
+
+        return \Illuminate\Support\Carbon::parse($row->created_at, config('app.timezone'))->setTimezone($this->sofTimezone())->toDateString();
     }
 
     /**
@@ -444,8 +476,12 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
             $reason = '';
         }
 
+        // The order day this action is for: the Yesterday modal -> yesterday, every other modal -> today (Eastern / Ohio time)
+        $forYesterday = strtolower(trim((string) $request->input('period', ''))) === 'yesterday';
+        $orderDay = $forYesterday ? now($this->sofTimezone())->subDay()->toDateString() : now($this->sofTimezone())->toDateString();
+
         $user = $request->user();
-        DB::table('slo_loss_actions')->insert([
+        $row = [
             'sku_key' => strtoupper($sku),
             'sku' => mb_substr($sku, 0, 191),
             'action' => $action,
@@ -454,16 +490,22 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
             'user_name' => $user ? (string) ($user->name ?: $user->email) : null,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ];
+        if (Schema::hasColumn('slo_loss_actions', 'order_day')) {
+            $row['order_day'] = $orderDay;
+        }
+        DB::table('slo_loss_actions')->insert($row);
 
         return response()->json([
             'success' => true,
             'sku' => strtoupper($sku),
+            'bucket' => $forYesterday ? 'yesterday' : 'today',
             'state' => $action === 'open' ? null : [
                 'action' => $action,
                 'reason' => $reason !== '' ? $reason : null,
                 'user' => $user ? (string) ($user->name ?: $user->email) : null,
                 'at' => now()->toDateTimeString(),
+                'day' => $orderDay,
             ],
         ]);
     }
@@ -477,7 +519,8 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
         // With ?sku= the history of that SKU, without it the latest actions of every SKU
         $key = strtoupper(trim((string) $request->query('sku', '')));
 
-        $q = DB::table('slo_loss_actions')->orderByDesc('id');
+        // Kept for 30 days
+        $q = DB::table('slo_loss_actions')->where('created_at', '>=', now()->subDays(self::ACTION_KEEP_DAYS)->toDateTimeString())->orderByDesc('id');
         if ($key !== '') {
             $q->where('sku_key', $key)->limit(100);
         } else {

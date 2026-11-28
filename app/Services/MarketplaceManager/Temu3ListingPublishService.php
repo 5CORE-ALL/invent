@@ -2724,6 +2724,10 @@ class Temu3ListingPublishService
             return null;
         }
 
+        if (! $this->attributeAppliesToSelection($prop, $selectedVidByRefPid)) {
+            return null;
+        }
+
         $showType = (int) ($prop['showType'] ?? 0);
         if ($showType === 1 && ! $this->childAttributeUnlocked($prop, $selectedVidByRefPid)) {
             return null;
@@ -3494,6 +3498,52 @@ class Temu3ListingPublishService
     private function normAttr(string $text): string
     {
         return trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower($text)) ?? '');
+    }
+
+    /**
+     * Conditional attributes (e.g. Operating Voltage / Plug Type under Power Mode = Power Supply) only apply once
+     * one of their parent options is selected. When no parent option is selected they are not required at all.
+     *
+     * @param  array<string, mixed>  $prop
+     * @param  array<int, int>  $selectedVidByRefPid
+     */
+    private function attributeAppliesToSelection(array $prop, array $selectedVidByRefPid): bool
+    {
+        $selected = array_map('intval', array_values($selectedVidByRefPid));
+
+        $parentRef = (int) ($prop['parentRefPid'] ?? $prop['parentTemplatePid'] ?? 0);
+        if ($parentRef > 0 && ! isset($selectedVidByRefPid[$parentRef])) {
+            return false;
+        }
+
+        $parentVids = [];
+        foreach ($prop['showCondition'] ?? [] as $cond) {
+            if (is_array($cond)) {
+                foreach ($cond['parentVids'] ?? [] as $pv) {
+                    $parentVids[] = (int) $pv;
+                }
+            }
+        }
+        foreach ($this->flattenAttributeValues($prop) as $value) {
+            if (is_array($value)) {
+                foreach ($value['parentVids'] ?? [] as $pv) {
+                    $parentVids[] = (int) $pv;
+                }
+            }
+        }
+        foreach ($prop['templatePropertyValueParentList'] ?? [] as $rel) {
+            if (is_array($rel)) {
+                foreach ($rel['parentVids'] ?? [] as $pv) {
+                    $parentVids[] = (int) $pv;
+                }
+            }
+        }
+        $parentVids = array_values(array_unique(array_filter($parentVids)));
+        if ($parentVids === []) {
+            return true;
+        }
+
+        return array_intersect($parentVids, $selected) !== [];
     }
 
     private function phraseIn(string $needleNorm, string $hayNorm): bool
