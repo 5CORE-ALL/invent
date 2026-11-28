@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Schema;
 class Temu3ListingPublishService
 {
     use \App\Services\MarketplaceManager\Concerns\TemuAttributePrompts;
+    use \App\Services\MarketplaceManager\Concerns\TemuSquareImages;
 
     private const BRAND_NAME = '5 Core';
 
@@ -1943,7 +1944,7 @@ class Temu3ListingPublishService
                 continue;
             }
 
-            $res = $this->uploadImageToTemu3($url);
+            $res = $this->uploadImageToTemu3($this->squareImageUrl($url));
             if (! empty($res['success']) && ! empty($res['url'])) {
                 $map[$url] = (string) $res['url'];
                 continue;
@@ -1983,7 +1984,7 @@ class Temu3ListingPublishService
                 continue;
             }
 
-            $res = $this->uploadImageToTemu3($url);
+            $res = $this->uploadImageToTemu3($this->squareImageUrl($url));
             if (! empty($res['success']) && ! empty($res['url'])) {
                 $hosted[] = (string) $res['url'];
                 continue;

@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Services\MarketplaceManager\Concerns;
+
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Temu refuses a listing photo that is not exactly 1:1 ("the aspect ratio is not 1:1"). Before a photo goes to Temu this
+ * makes a square copy of it: the whole picture is kept (never cropped), centred on a white square as long as its
+ * longer side, and saved as a JPEG on our site. The original photo is not touched; only the copy is sent to Temu.
+ *
+ * Used by Temu2ListingPublishService (also Temu 1) and Temu3ListingPublishService.
+ */
+trait TemuSquareImages
+{
+    /** @var array<string, string> source url => url to upload */
+    private array $squareImageMemo = [];
+
+    /**
+     * The link to upload for this photo: the photo itself when it is already square (or cannot be read here),
+     * else the link of a square copy.
+     */
+    protected function squareImageUrl(string $url): string
+    {
+        $url = trim($url);
+        if ($url === '') {
+            return $url;
+        }
+        if (isset($this->squareImageMemo[$url])) {
+            return $this->squareImageMemo[$url];
+        }
+
+        return $this->squareImageMemo[$url] = $this->makeSquareCopy($url);
+    }
+
+    private function makeSquareCopy(string $url): string
+    {
+        try {
+            if (! function_exists('imagecreatefromstring') || ! function_exists('imagejpeg')) {
+                return $url;
+            }
+            $raw = $this->squareReadBytes($url);
+            if ($raw === null) {
+                return $url;
+            }
+            $info = @getimagesizefromstring($raw);
+            if (! is_array($info) || ($info[0] ?? 0) < 1 || ($info[1] ?? 0) < 1) {
+                return $url;
+            }
+            $w = (int) $info[0];
+            $h = (int) $info[1];
+            if ($w === $h) {
+                return $url;
+            }
+
+            $image = @imagecreatefromstring($raw);
+            if ($image === false && function_exists('imagecreatefromwebp') && str_starts_with($raw, 'RIFF')) {
+                $tmp = tempnam(sys_get_temp_dir(), 'temusq');
+                if (is_string($tmp)) {
+                    file_put_contents($tmp, $raw);
+                    $image = @imagecreatefromwebp($tmp);
+                    @unlink($tmp);
+                }
+            }
+            if ($image === false || $image === null) {
+                return $url;
+            }
+
+            $side = max($w, $h, 800 /* Temu wants at least 800 x 800 */);
+            $scale = $side / max($w, $h);
+            $dw = (int) round($w * $scale);
+            $dh = (int) round($h * $scale);
+            $canvas = imagecreatetruecolor($side, $side);
+            if ($canvas === false) {
+                imagedestroy($image);
+
+                return $url;
+            }
+            imagefilledrectangle($canvas, 0, 0, $side, $side, imagecolorallocate($canvas, 255, 255, 255));
+            imagecopyresampled($canvas, $image, (int) floor(($side - $dw) / 2), (int) floor(($side - $dh) / 2), 0, 0, $dw, $dh, $w, $h);
+            ob_start();
+            imagejpeg($canvas, null, 92);
+            $jpeg = ob_get_clean();
+            imagedestroy($image);
+            imagedestroy($canvas);
+            if (! is_string($jpeg) || ! str_starts_with($jpeg, "\xFF\xD8")) {
+                return $url;
+            }
+
+            $name = sha1($jpeg).'.jpg';
+            $relative = 'listing-manager/images/'.$name;
+            if (! Storage::disk('public')->exists($relative)) {
+                Storage::disk('public')->put($relative, $jpeg);
+            }
+            Log::info('Temu publish: made a square copy of a photo', ['source' => $url, 'from' => $w.'x'.$h, 'to' => $side.'x'.$side]);
+
+            return rtrim((string) config('app.url'), '/').'/listing-manager/media/'.$name;
+        } catch (\Throwable $e) {
+            Log::warning('Temu publish: could not square a photo, sending it as it is', ['url' => $url, 'error' => $e->getMessage()]);
+
+            return $url;
+        }
+    }
+
+    /** The photo's bytes: our own stored copy first, else downloaded. */
+    private function squareReadBytes(string $url): ?string
+    {
+        $path = (string) (parse_url($url, PHP_URL_PATH) ?? '');
+        $relative = null;
+        if (preg_match('#/listing-manager/media/([^/]+)$#', $path, $m)) {
+            $relative = 'listing-manager/images/'.basename(rawurldecode($m[1]));
+        } elseif (preg_match('#/storage/(.+)$#', $path, $m)) {
+            $relative = ltrim(rawurldecode($m[1]), '/');
+        }
+        if ($relative !== null) {
+            foreach ([Storage::disk('public')->path($relative), storage_path('app/public/'.$relative), public_path('storage/'.$relative)] as $file) {
+                if (is_file($file) && is_readable($file)) {
+                    $raw = @file_get_contents($file);
+                    if (is_string($raw) && strlen($raw) > 32) {
+                        return $raw;
+                    }
+                }
+            }
+        }
+        try {
+            $response = Http::timeout(30)->withoutVerifying()->withHeaders([
+                'User-Agent' => 'Mozilla/5.0 (compatible; 5CoreListingManager/1.0)',
+                'Accept' => 'image/jpeg,image/png,image/webp,image/*',
+            ])->get($url);
+            if ($response->successful() && strlen($response->body()) > 32) {
+                return $response->body();
+            }
+        } catch (\Throwable) {
+        }
+
+        return null;
+    }
+}

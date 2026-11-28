@@ -109,7 +109,9 @@ class TemuListingPublishService extends Temu2ListingPublishService
                 continue;
             }
 
-            $cacheKey = 'temu1:image_upload:'.sha1($url);
+            // A photo that is not 1:1 is sent as a square copy (Temu refuses the rest); its cache key follows the copy.
+            $uploadUrl = $this->squareImageUrl($url);
+            $cacheKey = 'temu1:image_upload:'.sha1($uploadUrl);
             $cached = '';
             try {
                 $cached = trim((string) \Illuminate\Support\Facades\Cache::get($cacheKey, ''));
@@ -132,7 +134,7 @@ class TemuListingPublishService extends Temu2ListingPublishService
                 ];
             }
 
-            $res = $this->uploadImageToTemu2($url);
+            $res = $this->uploadImageToTemu2($uploadUrl);
             $hosted = trim((string) ($res['url'] ?? ''));
             if (! empty($res['success']) && $hosted !== '' && $this->isTemuGoodsImageUrl($hosted) && ! $this->sameImageUrl($hosted, $url)) {
                 $map[$url] = $hosted;
