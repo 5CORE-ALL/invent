@@ -543,7 +543,7 @@
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
             <div class="modal-content">
                 <div class="modal-header py-2">
-                    <h5 class="modal-title fs-6"><i class="fas fa-tag me-1"></i> Shopify SHEIN percentage-off
+                    <h5 class="modal-title fs-6"><i class="fas fa-tag me-1"></i> SHEIN percentage-off
                         <span class="badge bg-light text-dark ms-1">product/price/save</span></h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
