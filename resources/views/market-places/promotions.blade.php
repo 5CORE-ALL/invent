@@ -192,6 +192,7 @@
         }
 
         /* Prmt% column — same green button + applied/total badge as /ebay-tabulator-view */
+        
         .promo-prmt-btn {
             display: inline-flex;
             align-items: center;
@@ -296,7 +297,7 @@
                         <strong>Save</strong> stores the slabs for every marketplace.
                         <strong>Save &amp; Apply</strong> also applies PRMT% to every SKU of this channel
                         (eBay: pushes the changed % as markdown sales; Amazon: updates S PRC and pushes the changed prices to Amazon immediately;
-                        Temu and TikTok: saves PRMT% only; Doba: per SPU, creates a 30-day Doba sale for SPUs without one (cannot be changed once started); Shopify B2B, Shopify B2C, SHEIN, Best Buy and Macy's: saves PRMT% <strong>and changes the live price</strong>
+                        Temu and TikTok 1: saves PRMT% only; Doba: per SPU, creates a 30-day Doba sale for SPUs without one (cannot be changed once started); Shopify B2B, Shopify B2C, SHEIN, Best Buy and Macy's: saves PRMT% <strong>and changes the live price</strong>; TikTok 2: saves PRMT% <strong>and puts the SKUs in a 30-day "Slab promo" TikTok discount</strong>
                         with the percentage-off promotion for that slab, and puts the original price back when the slab becomes 0%)
                         If <strong>INV = 0</strong>, PRMT% is <strong>0</strong>.
                     </p>
@@ -330,7 +331,7 @@
                         <i class="fas fa-save me-1"></i>Save
                     </button>
                     <button type="button" class="btn btn-sm btn-primary" id="promo-prmt-save-apply"
-                        title="Save the slabs, then apply PRMT% to every SKU of this channel. eBay: listing Dil → slab, changed % pushed as markdown sales. Amazon: SKU Dil → slab → S PRC (changed prices pushed to Amazon immediately). Temu / TikTok: SKU Dil → slab → saved PRMT% only. Shopify B2B / B2C / SHEIN: SKU Dil → slab → % off promotion on the live channel.">
+                        title="Save the slabs, then apply PRMT% to every SKU of this channel. eBay: listing Dil → slab, changed % pushed as markdown sales. Amazon: SKU Dil → slab → S PRC (changed prices pushed to Amazon immediately). Temu / TikTok 1: SKU Dil → slab → saved PRMT% only. TikTok 2: SKU Dil → slab → TikTok discount activity. Shopify B2B / B2C / SHEIN: SKU Dil → slab → % off promotion on the live channel.">
                         <i class="fas fa-bolt me-1"></i>Save &amp; Apply
                     </button>
                 </div>
@@ -1753,7 +1754,7 @@
         }
     });
 
-    const PRMT_LIVE_PROMO_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein', 'bestbuy', 'macys'];
+    const PRMT_LIVE_PROMO_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein', 'bestbuy', 'macys', 'tiktok2'];
     $('#promo-prmt-save-apply').on('click', function () {
         const channel = $(this).data('channel') || 'ebay1';
         if (channel === 'doba' && !window.confirm(
