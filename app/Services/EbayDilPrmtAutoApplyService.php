@@ -88,6 +88,8 @@ class EbayDilPrmtAutoApplyService
 
             $tasks = [];
             $throttleKeys = [];
+            $progressTotal = 0;      // SKUs of listings whose slab is above 0% (and that have stock)
+            $progressPushed = 0;     // ... of which eBay already runs the slab % as a sale
             foreach ($groups as $groupKey => $group) {
                 $dil = $group['inv'] > 0 ? ($group['l30'] / $group['inv']) * 100 : 0.0;
                 $prmt = $group['inv'] > 0 ? $this->rules->prmtForDil($dil, $rules) : 0.0;
@@ -119,6 +121,17 @@ class EbayDilPrmtAutoApplyService
 
                 // 2. eBay markdown sale push, once per listing.
                 $active = array_values(array_filter($group['kids'], fn ($k) => ! $this->isEnded($k)));
+                if ($prmtInt > 0) {
+                    $kidsWithStock = count(array_filter($group['kids'], static fn ($k) => (float) ($k['INV'] ?? 0) > 0));
+                    $progressTotal += $kidsWithStock;
+                    $sale = 0;
+                    foreach ($active as $kid) {
+                        $sale = max($sale, (int) round(max(0.0, (float) ($kid['PEF_SALE_PCT'] ?? 0))));
+                    }
+                    if ($active !== [] && $sale === $prmtInt) {
+                        $progressPushed += $kidsWithStock;
+                    }
+                }
                 if ($active === []) {
                     continue;
                 }
@@ -169,6 +182,15 @@ class EbayDilPrmtAutoApplyService
             } elseif ($dryRun) {
                 $stats['queued'] = count($tasks);
             }
+
+            // "Progress" column on /promotions. Pushes are queued, so the count catches up on the next run.
+            \App\Support\PromoProgress::write($channel, [
+                'pushed' => $progressPushed,
+                'total' => $progressTotal,
+                'state' => ! $dryRun && $stats['queued'] > 0 ? 'running' : 'done',
+                'skipped' => $stats['below_min'] + $stats['no_listing'],
+                'note' => $stats['queued'] > 0 ? $stats['queued'].' listings queued to eBay' : null,
+            ]);
 
             $log(sprintf(
                 '%s: %d listings (%d SKUs): PRMT saved on %d, unchanged %d; push queued %d, already on eBay %d, below 5%% %d, no eBay item id (skipped) %d, retry-throttled %d.',

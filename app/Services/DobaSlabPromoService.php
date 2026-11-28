@@ -242,6 +242,17 @@ class DobaSlabPromoService
                     Log::warning('Doba slab sale failed', ['spu' => $spu, 'pct' => $pct, 'error' => $res['message']]);
                 }
             }
+            // "Progress" column on /promotions: SPUs (Doba slabs are per SPU) that have a Doba sale out of the SPUs in a slab of 1%+.
+            if ($limit === null && $onlySpu === null) {
+                \App\Support\PromoProgress::write('doba', [
+                    'pushed' => min($stats['candidates'], $stats['has_sale'] + $stats['created']),
+                    'total' => $stats['candidates'],
+                    'state' => 'done',
+                    'skipped' => $stats['candidates'] - $stats['has_sale'] - $stats['created'] - $stats['failed'],
+                    'failed' => $stats['failed'],
+                    'note' => 'counted in SPUs (one Doba sale per SPU)',
+                ]);
+            }
             $log(sprintf('  Sales (%s → %s, %d days): %d SPUs qualify at 1%%+, %d already have a sale, %d would be/are created, %d items below cost left out, %d failed',
                 $start, $end, $days, $stats['candidates'], $stats['has_sale'], $dryRun ? array_sum($stats['by_pct']) : $stats['created'], $stats['below_cost_items'], $stats['failed']));
 
