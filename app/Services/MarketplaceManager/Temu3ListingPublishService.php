@@ -29,6 +29,8 @@ use Illuminate\Support\Facades\Schema;
  */
 class Temu3ListingPublishService
 {
+    use \App\Services\MarketplaceManager\Concerns\TemuAttributePrompts;
+
     private const BRAND_NAME = '5 Core';
 
     private const MAX_IMAGES = 10;
@@ -240,6 +242,7 @@ class Temu3ListingPublishService
         if ($mode === 'single' && count($skus) > 1) {
             $ok = [];
             $fail = [];
+            $missingAttrs = [];
             $listed = [];
             $lastGoods = null;
             foreach ($skus as $sku) {
@@ -254,6 +257,9 @@ class Temu3ListingPublishService
                     }
                 } else {
                     $fail[] = $sku.': '.($one['message'] ?? 'Publish failed');
+                    foreach ((array) ($one['missing_attributes'] ?? []) as $missingAttr) {
+                        $missingAttrs[] = $missingAttr;
+                    }
                 }
             }
 
@@ -262,6 +268,7 @@ class Temu3ListingPublishService
                 'message' => trim(implode(' ', $ok).($fail !== [] ? ' '.implode(' ', $fail) : '')),
                 'goods_id' => $lastGoods,
                 'skus' => array_values(array_unique($listed)),
+                'missing_attributes' => $missingAttrs,
             ];
         }
 
@@ -442,6 +449,8 @@ class Temu3ListingPublishService
                 'success' => false,
                 'message' => 'Not published: '.$this->shopLabel().' requires '.implode(', ', $missingSensitive).' for this category, and no data is stored for it on '.$primarySku.'. '
                     .'Add it to the SKU in Product Master (a field named exactly like the attribute, or inside "temu_attributes") and publish again. It is not guessed, to avoid a wrong compliance claim.',
+                'missing_attributes' => $this->attributePromptsFor($primarySku),
+                'attribute_sku' => $primarySku,
             ];
         }
         if ($missingAttributes !== []) {
@@ -2649,6 +2658,8 @@ class Temu3ListingPublishService
     private function buildGoodsProperty(int $catId, string $costTemplateId = '', ?ProductMaster $product = null, string $sku = ''): array
     {
         $this->unfilledRequired = [];
+        $this->attributePrompts = [];
+        $this->explicitAttributeAnswers = [];
         if ($product && $sku !== '') {
             $this->loadAttributeHintCorpus($product, $sku);
         } else {
@@ -2765,6 +2776,7 @@ class Temu3ListingPublishService
         if ($showType === 1) {
             if ($required) {
                 $this->unfilledRequired[] = $name;
+                $this->recordAttributePrompt($prop, $name, $values, $parentVid);
             }
             Log::info('Temu3 publish: skipped child attribute with no value matching parent', [
                 'name' => $name,
@@ -2780,6 +2792,7 @@ class Temu3ListingPublishService
             if ($typed === '') {
                 if ($required) {
                     $this->unfilledRequired[] = $name;
+                    $this->recordAttributePrompt($prop, $name, $values, $parentVid);
                 }
                 Log::info('Temu3 publish: left input attribute for manual fill', [
                     'name' => $name,
@@ -2802,6 +2815,7 @@ class Temu3ListingPublishService
 
         if ($required) {
             $this->unfilledRequired[] = $name;
+            $this->recordAttributePrompt($prop, $name, $values, $parentVid);
         }
         Log::warning('Temu3 publish: could not fill required attribute', [
             'name' => $name,
@@ -3018,6 +3032,11 @@ class Temu3ListingPublishService
 
     private function inputValueFromHints(string $name): string
     {
+        // An answer the user chose / typed for this SKU wins.
+        $explicit = $this->explicitAnswerFor($name);
+        if ($explicit !== null) {
+            return mb_substr($explicit, 0, 200);
+        }
         $lower = strtolower($name);
         if ($this->isUpcAttributeName($name)) {
             return '';
@@ -3112,6 +3131,11 @@ class Temu3ListingPublishService
     private function valueMatchesAttribute(string $value, string $attributeName): bool
     {
         $value = trim($value);
+        // An answer the user chose for this SKU: only that option matches (even "No" / "None").
+        $explicit = $this->explicitAnswerFor($attributeName);
+        if ($explicit !== null) {
+            return $value !== '' && $this->normAttr($value) === $this->normAttr($explicit);
+        }
         if ($value === '' || $this->isGenericHint($value)) {
             return false;
         }
@@ -3369,6 +3393,7 @@ class Temu3ListingPublishService
     private function loadAttributeHintCorpus(ProductMaster $product, string $sku): void
     {
         $this->attributeFacts = [];
+        $this->loadExplicitAttributeAnswers($product);
         $hints = [self::BRAND_NAME, '5Core', '5 Core'];
         $push = function (mixed $value) use (&$hints): void {
             if (is_array($value)) {

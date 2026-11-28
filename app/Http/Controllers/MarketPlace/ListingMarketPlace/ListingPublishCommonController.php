@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\MarketPlace\ListingMarketPlace;
 
 use App\Http\Controllers\Controller;
+use App\Models\ProductMaster;
 use App\Services\MarketplaceManager\EbayListingPublishService;
 use App\Services\MarketplaceManager\ListingVariationPreviewService;
 use App\Services\ProductMaster\BackstageSpecificationStore;
@@ -10,6 +11,52 @@ use Illuminate\Http\Request;
 
 class ListingPublishCommonController extends Controller
 {
+    /**
+     * Temu publish: keep the attribute values the user picked / typed in the "missing attributes" window on the SKU
+     * (Product Master, Values.temu_attributes). The next publish reads them as explicit answers.
+     * POST { sku, values: { "Power Mode": "Battery", ... } }
+     */
+    public function saveTemuAttributes(Request $request)
+    {
+        $data = $request->validate([
+            'sku' => 'required|string|max:191',
+            'values' => 'required|array|min:1|max:60',
+            'values.*' => 'nullable|string|max:240',
+        ]);
+        $sku = trim($data['sku']);
+        $product = ProductMaster::query()
+            ->whereNull('deleted_at')
+            ->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper($sku)])
+            ->first();
+        if (! $product) {
+            return response()->json(['success' => false, 'message' => 'SKU not found in Product Master: '.$sku], 404);
+        }
+
+        $values = is_array($product->Values) ? $product->Values : [];
+        $saved = is_array($values['temu_attributes'] ?? null) ? $values['temu_attributes'] : [];
+        $count = 0;
+        foreach ($data['values'] as $name => $value) {
+            $name = trim((string) $name);
+            $value = trim((string) $value);
+            if ($name === '' || mb_strlen($name) > 120) {
+                continue;
+            }
+            if ($value === '') {
+                continue;
+            }
+            $saved[$name] = $value;
+            $count++;
+        }
+        if ($count === 0) {
+            return response()->json(['success' => false, 'message' => 'Nothing to save: every value is blank.'], 422);
+        }
+        $values['temu_attributes'] = $saved;
+        // Straight update: saving the model would re-run the LP / CBM recalculation and status hooks for a note field.
+        ProductMaster::query()->whereKey($product->getKey())->toBase()->update(['Values' => json_encode($values)]);
+
+        return response()->json(['success' => true, 'saved' => $count, 'message' => 'Saved '.$count.' attribute(s) on '.$product->sku.'.']);
+    }
+
     public function preview(Request $request, ListingVariationPreviewService $preview)
     {
         $channel = strtolower(trim((string) $request->input('channel', '')));

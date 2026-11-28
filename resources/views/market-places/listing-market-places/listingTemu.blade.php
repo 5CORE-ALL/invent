@@ -2152,7 +2152,28 @@
                         ok.push((response && response.message) ? response.message : ('Published ' + group.parent + '.'));
                         next();
                     }).fail(function (xhr) {
-                        fail.push(group.parent + ': ' + publishAjaxError(xhr));
+                        // Required attributes with no data: ask for them, save them on the SKU and publish this group again.
+                        const asked = window.TemuMissingAttrs && window.TemuMissingAttrs.handle(
+                            xhr,
+                            function () { return publishGroup(group.skus, group.parent, group); },
+                            {
+                                title: group.parent,
+                                hideModal: 'temuPublishModal',
+                                onSuccess: function (response) {
+                                    const goodsId = String((response && response.goods_id) || '').trim();
+                                    if (goodsId) {
+                                        markRowsListed((response && response.skus) || group.skus, goodsId);
+                                    }
+                                    showNotification('success', (response && response.message) ? response.message : ('Published ' + group.parent + '.'));
+                                },
+                                onError: function (message) {
+                                    showNotification('danger', group.parent + ': ' + message);
+                                }
+                            }
+                        );
+                        if (!asked) {
+                            fail.push(group.parent + ': ' + publishAjaxError(xhr));
+                        }
                         next();
                     });
                 }
@@ -2175,5 +2196,6 @@
         };
     </script>
     <script src="{{ asset('js/listing-page-tools.js') }}?v={{ @filemtime(public_path('js/listing-page-tools.js')) }}"></script>
+@include('partials.temu-missing-attributes')
 @include('partials.listing-sku-search')
 @endsection
