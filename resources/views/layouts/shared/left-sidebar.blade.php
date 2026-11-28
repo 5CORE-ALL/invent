@@ -2142,6 +2142,9 @@
                                         <a href="{{ route('newtemutwo.index') }}">Temu 2 Analytics</a>
                                     </li>
                                     <li>
+                                        <a href="{{ route('temu2.item.data') }}">Temu 2 Data</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ route('temu2.ads') }}">Temu 2 Ads</a>
                                     </li>
                                     <li>
@@ -2176,6 +2179,9 @@
                                     </li>
                                     <li>
                                         <a href="{{ route('temu3.tabulator') }}">Temu 3 Sales Data</a>
+                                    </li>
+                                    <li>
+                                        <a href="{{ route('temu3.item.data') }}">Temu 3 Data</a>
                                     </li>
                                     <li>
                                         <a href="{{ route('channel.title.ads', ['channel' => 'temu3', 'title' => 'Temu 3']) }}">Temu 3 Ads</a>
