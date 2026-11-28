@@ -6,7 +6,7 @@ use App\Services\TemuSlabSheetService;
 use Illuminate\Console\Command;
 
 /**
- * Temu 1 / 2 / 3: write the Dil-slab discount sheet (SKU, Goods ID, Discount %) that is uploaded to Temu.
+ * Temu 1 / 2 / 3: write the Dil-slab discount sheet (Goods ID, SKU, Discount %) that is uploaded to Temu.
  */
 class TemuSlabSheetCommand extends Command
 {
@@ -14,7 +14,7 @@ class TemuSlabSheetCommand extends Command
         {channel : temu, temu2 or temu3}
         {--out= : File to write (default storage/app/temu-slab-sheets/<name>.xlsx)}';
 
-    protected $description = 'Build the Excel sheet (SKU, Goods ID, Discount %) of the Dil-slab discounts for a Temu store.';
+    protected $description = 'Build the Excel sheet (Goods ID, SKU, Discount %) of the Dil-slab discounts for a Temu store.';
 
     public function handle(TemuSlabSheetService $service): int
     {

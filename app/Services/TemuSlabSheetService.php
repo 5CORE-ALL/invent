@@ -15,8 +15,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  * Temu 1 / 2 / 3: the Dil-slab discount as an Excel sheet to upload to Temu.
  *
  * Temu has no API to create a discount, so the slab result is handed over as a sheet with three columns:
- *   A  SKU
- *   B  Goods ID     (Temu goods id from the store's listing; text so Excel keeps all digits; blank when the listing has none yet)
+ *   A  Goods ID     (Temu goods id from the store's listing; text so Excel keeps all digits; blank when the listing has none yet)
+ *   B  SKU
  *   C  Discount %   (a plain number: 10 = 10% off)
  *
  * Rows = every SKU that is listed (not deleted) on that Temu store, has stock (INV > 0) and whose Dil falls in a slab with a
@@ -103,17 +103,17 @@ class TemuSlabSheetService
         $book = new Spreadsheet();
         $sheet = $book->getActiveSheet();
         $sheet->setTitle('Sheet1');
-        $sheet->setCellValue('A1', self::HEADER_SKU);
-        $sheet->setCellValue('B1', self::HEADER_GOODS);
+        $sheet->setCellValue('A1', self::HEADER_GOODS);
+        $sheet->setCellValue('B1', self::HEADER_SKU);
         $sheet->setCellValue('C1', self::HEADER_PCT);
         $sheet->getStyle('A1:C1')->getFont()->setBold(true);
 
         $r = 2;
         foreach ($rows as $row) {
             // SKU is text on purpose: "20RF", "1/4M-3/8M ..." and numeric-looking SKUs must not be turned into numbers/dates.
-            $sheet->setCellValueExplicit('A'.$r, $row['sku'], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('B'.$r, $row['sku'], DataType::TYPE_STRING);
             // Goods ID is text too (15-16 digits: a number cell would lose precision / show as 6.1E+14).
-            $sheet->setCellValueExplicit('B'.$r, $row['goods_id'], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('A'.$r, $row['goods_id'], DataType::TYPE_STRING);
             $sheet->setCellValueExplicit('C'.$r, $this->num($row['pct']), DataType::TYPE_NUMERIC);
             $r++;
         }
@@ -123,8 +123,8 @@ class TemuSlabSheetService
             $sheet->getStyle('C2:C'.($r - 1))->getNumberFormat()->setFormatCode('General');
             $sheet->getStyle('C2:C'.($r - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
         }
-        $sheet->getColumnDimension('A')->setWidth(36);
-        $sheet->getColumnDimension('B')->setWidth(20);
+        $sheet->getColumnDimension('A')->setWidth(20);
+        $sheet->getColumnDimension('B')->setWidth(36);
         $sheet->getColumnDimension('C')->setWidth(14);
 
         $dir = dirname($path);

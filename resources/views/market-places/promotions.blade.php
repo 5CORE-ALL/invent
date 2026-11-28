@@ -331,7 +331,7 @@
                         <i class="fas fa-save me-1"></i>Save
                     </button>
                     <button type="button" class="btn btn-sm btn-success d-none" id="promo-prmt-temu-sheet"
-                        title="Download the Excel sheet (SKU, Goods ID, Discount %) for this Temu store from the saved slabs. Upload it to Temu.">
+                        title="Download the Excel sheet (Goods ID, SKU, Discount %) for this Temu store from the saved slabs. Upload it to Temu.">
                         <i class="fas fa-file-excel me-1"></i>Download Excel
                     </button>
                     <button type="button" class="btn btn-sm btn-primary" id="promo-prmt-save-apply"
@@ -1103,7 +1103,7 @@
             },
         };
 
-        // "Sheet": Temu 1/2/3 only. Downloads the Excel sheet (SKU, Goods ID, Discount %) built from the saved Dil vs PRMT slabs,
+        // "Sheet": Temu 1/2/3 only. Downloads the Excel sheet (Goods ID, SKU, Discount %) built from the saved Dil vs PRMT slabs,
         // ready to upload to Temu. Nothing is changed or sent anywhere.
         const sheetCol = {
             title: 'Sheet',
@@ -1117,7 +1117,7 @@
                 if (key.indexOf('temu') !== 0) {
                     return '<span class="promo-prmt-btn is-disabled" title="Excel sheet is for Temu stores only"><i class="fas fa-file-excel"></i> —</span>';
                 }
-                return '<button type="button" class="promo-prmt-btn" title="Download the Excel sheet (SKU, Goods ID, Discount %) of the Dil-slab discounts for this Temu store"><i class="fas fa-file-excel"></i> Excel</button>';
+                return '<button type="button" class="promo-prmt-btn" title="Download the Excel sheet (Goods ID, SKU, Discount %) of the Dil-slab discounts for this Temu store"><i class="fas fa-file-excel"></i> Excel</button>';
             },
             cellClick: function (e, cell) {
                 e.stopPropagation();
@@ -1764,7 +1764,7 @@
         $('#promo-prmt-status').text('Building the Temu Excel sheet…');
         window.location.href = '{{ route("promotions.temu.slab.sheet") }}?channel=' + encodeURIComponent(channel);
         setTimeout(function () {
-            $('#promo-prmt-status').text('Excel sheet (SKU, Goods ID, Discount %) downloaded — upload it to Temu.');
+            $('#promo-prmt-status').text('Excel sheet (Goods ID, SKU, Discount %) downloaded — upload it to Temu.');
         }, 2500);
     }
     $('#promo-prmt-temu-sheet').on('click', function () {
