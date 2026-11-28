@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Temu2Metric;
 use App\Models\Temu3Metric;
 use App\Models\TemuMetric;
+use Illuminate\Support\Facades\Schema;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -18,7 +19,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  *   B  Goods ID     (Temu goods id from the store's listing; text so Excel keeps all digits; blank when the listing has none yet)
  *   C  Discount %   (a plain number: 10 = 10% off)
  *
- * Rows = every SKU that is listed on that Temu store, has stock (INV > 0) and whose Dil falls in a slab with a
+ * Rows = every SKU that is listed (not deleted) on that Temu store, has stock (INV > 0) and whose Dil falls in a slab with a
  * PRMT% above 0. SKU Dil = Shopify OV L30 / INV x 100 and the % comes from the shared Dil vs PRMT slabs
  * (the same ones Amazon / eBay / the other channels use).
  */
@@ -56,9 +57,15 @@ class TemuSlabSheetService
 
         $model = self::CHANNELS[$channel];
         $listed = [];
-        foreach ($model::query()->whereNotNull('sku')->get(['sku', 'goods_id']) as $m) {
+        $table = (new $model())->getTable();
+        $hasStatus = Schema::hasColumn($table, 'listing_status');
+        foreach ($model::query()->whereNotNull('sku')->get($hasStatus ? ['sku', 'goods_id', 'listing_status'] : ['sku', 'goods_id']) as $m) {
             $s = strtoupper(trim((string) $m->sku));
             if ($s === '') {
+                continue;
+            }
+            // A listing Temu has deleted is not on the store any more (its goods id is cleared): nothing to discount.
+            if ($hasStatus && strtolower(trim((string) $m->listing_status)) === 'deleted') {
                 continue;
             }
             $g = trim((string) $m->goods_id);
