@@ -13,9 +13,10 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 /**
  * Temu 1 / 2 / 3: the Dil-slab discount as an Excel sheet to upload to Temu.
  *
- * Temu has no API to create a discount, so the slab result is handed over as a sheet with two columns:
+ * Temu has no API to create a discount, so the slab result is handed over as a sheet with three columns:
  *   A  SKU
- *   B  Discount %   (a plain number: 10 = 10% off)
+ *   B  Goods ID     (Temu goods id from the store's listing; text so Excel keeps all digits; blank when the listing has none yet)
+ *   C  Discount %   (a plain number: 10 = 10% off)
  *
  * Rows = every SKU that is listed on that Temu store, has stock (INV > 0) and whose Dil falls in a slab with a
  * PRMT% above 0. SKU Dil = Shopify OV L30 / INV x 100 and the % comes from the shared Dil vs PRMT slabs
@@ -27,6 +28,8 @@ class TemuSlabSheetService
 
     /** Column titles of the sheet. */
     public const HEADER_SKU = 'SKU';
+
+    public const HEADER_GOODS = 'Goods ID';
 
     public const HEADER_PCT = 'Discount %';
 
@@ -42,7 +45,7 @@ class TemuSlabSheetService
     }
 
     /**
-     * @return list<array{sku: string, pct: float, dil: float, inv: float}>
+     * @return list<array{sku: string, goods_id: string, pct: float, dil: float, inv: float}>
      */
     public function rows(string $channel): array
     {
@@ -53,24 +56,29 @@ class TemuSlabSheetService
 
         $model = self::CHANNELS[$channel];
         $listed = [];
-        foreach ($model::query()->whereNotNull('sku')->pluck('sku') as $s) {
-            $s = strtoupper(trim((string) $s));
-            if ($s !== '') {
-                $listed[$s] = true;
+        foreach ($model::query()->whereNotNull('sku')->get(['sku', 'goods_id']) as $m) {
+            $s = strtoupper(trim((string) $m->sku));
+            if ($s === '') {
+                continue;
+            }
+            $g = trim((string) $m->goods_id);
+            if (! isset($listed[$s]) || ($listed[$s] === '' && $g !== '')) {
+                $listed[$s] = $g;
             }
         }
 
         $rules = $this->rules->loadRules();
         $out = [];
         foreach ($this->dil->skuRows() as $row) {
-            if (! isset($listed[strtoupper(trim($row['sku']))]) || $row['inv'] <= 0) {
+            $key = strtoupper(trim($row['sku']));
+            if (! isset($listed[$key]) || $row['inv'] <= 0) {
                 continue;
             }
             $pct = (float) $this->rules->prmtForDil($row['dil'], $rules);
             if ($pct <= 0) {
                 continue;
             }
-            $out[] = ['sku' => $row['sku'], 'pct' => $pct, 'dil' => $row['dil'], 'inv' => $row['inv']];
+            $out[] = ['sku' => $row['sku'], 'goods_id' => $listed[$key], 'pct' => $pct, 'dil' => $row['dil'], 'inv' => $row['inv']];
         }
 
         return $out;
@@ -79,7 +87,7 @@ class TemuSlabSheetService
     /**
      * Write the sheet.
      *
-     * @return array{path: string, rows: int}
+     * @return array{path: string, rows: int, missing_goods_id: int}
      */
     public function write(string $channel, string $path): array
     {
@@ -89,23 +97,28 @@ class TemuSlabSheetService
         $sheet = $book->getActiveSheet();
         $sheet->setTitle('Sheet1');
         $sheet->setCellValue('A1', self::HEADER_SKU);
-        $sheet->setCellValue('B1', self::HEADER_PCT);
-        $sheet->getStyle('A1:B1')->getFont()->setBold(true);
+        $sheet->setCellValue('B1', self::HEADER_GOODS);
+        $sheet->setCellValue('C1', self::HEADER_PCT);
+        $sheet->getStyle('A1:C1')->getFont()->setBold(true);
 
         $r = 2;
         foreach ($rows as $row) {
             // SKU is text on purpose: "20RF", "1/4M-3/8M ..." and numeric-looking SKUs must not be turned into numbers/dates.
             $sheet->setCellValueExplicit('A'.$r, $row['sku'], DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit('B'.$r, $this->num($row['pct']), DataType::TYPE_NUMERIC);
+            // Goods ID is text too (15-16 digits: a number cell would lose precision / show as 6.1E+14).
+            $sheet->setCellValueExplicit('B'.$r, $row['goods_id'], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('C'.$r, $this->num($row['pct']), DataType::TYPE_NUMERIC);
             $r++;
         }
         if ($rows !== []) {
             $sheet->getStyle('A2:A'.($r - 1))->getNumberFormat()->setFormatCode('@');
-            $sheet->getStyle('B2:B'.($r - 1))->getNumberFormat()->setFormatCode('General');
-            $sheet->getStyle('B2:B'.($r - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle('B2:B'.($r - 1))->getNumberFormat()->setFormatCode('@');
+            $sheet->getStyle('C2:C'.($r - 1))->getNumberFormat()->setFormatCode('General');
+            $sheet->getStyle('C2:C'.($r - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
         }
         $sheet->getColumnDimension('A')->setWidth(36);
-        $sheet->getColumnDimension('B')->setWidth(14);
+        $sheet->getColumnDimension('B')->setWidth(20);
+        $sheet->getColumnDimension('C')->setWidth(14);
 
         $dir = dirname($path);
         if (! is_dir($dir)) {
@@ -114,7 +127,11 @@ class TemuSlabSheetService
         (new Xlsx($book))->save($path);
         $book->disconnectWorksheets();
 
-        return ['path' => $path, 'rows' => count($rows)];
+        return [
+            'path' => $path,
+            'rows' => count($rows),
+            'missing_goods_id' => count(array_filter($rows, static fn ($x) => $x['goods_id'] === '')),
+        ];
     }
 
     private function num(float $v): float|int

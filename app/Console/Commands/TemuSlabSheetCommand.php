@@ -6,7 +6,7 @@ use App\Services\TemuSlabSheetService;
 use Illuminate\Console\Command;
 
 /**
- * Temu 1 / 2 / 3: write the Dil-slab discount sheet (SKU, Discount %) that is uploaded to Temu.
+ * Temu 1 / 2 / 3: write the Dil-slab discount sheet (SKU, Goods ID, Discount %) that is uploaded to Temu.
  */
 class TemuSlabSheetCommand extends Command
 {
@@ -14,7 +14,7 @@ class TemuSlabSheetCommand extends Command
         {channel : temu, temu2 or temu3}
         {--out= : File to write (default storage/app/temu-slab-sheets/<name>.xlsx)}';
 
-    protected $description = 'Build the Excel sheet (SKU, Discount %) of the Dil-slab discounts for a Temu store.';
+    protected $description = 'Build the Excel sheet (SKU, Goods ID, Discount %) of the Dil-slab discounts for a Temu store.';
 
     public function handle(TemuSlabSheetService $service): int
     {
@@ -27,6 +27,9 @@ class TemuSlabSheetCommand extends Command
         $path = (string) ($this->option('out') ?: storage_path('app/temu-slab-sheets/'.TemuSlabSheetService::fileName($channel)));
         $res = $service->write($channel, $path);
         $this->info($res['rows'].' SKUs written to '.$res['path']);
+        if ($res['missing_goods_id'] > 0) {
+            $this->warn($res['missing_goods_id'].' SKU(s) have no Goods ID yet in the '.$channel.' listing (Goods ID left blank).');
+        }
 
         return self::SUCCESS;
     }

@@ -318,6 +318,7 @@ class PromotionsController extends Controller
             return response()->download($path, basename($path), [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                 'X-Sheet-Rows' => (string) $res['rows'],
+                'X-Sheet-Missing-Goods-Id' => (string) $res['missing_goods_id'],
             ])->deleteFileAfterSend(true);
         } catch (\Throwable $e) {
             Log::warning('Promotions Temu slab sheet failed: '.$e->getMessage());

@@ -331,7 +331,7 @@
                         <i class="fas fa-save me-1"></i>Save
                     </button>
                     <button type="button" class="btn btn-sm btn-success d-none" id="promo-prmt-temu-sheet"
-                        title="Download the Excel sheet (SKU, Discount %) for this Temu store from the saved slabs. Upload it to Temu.">
+                        title="Download the Excel sheet (SKU, Goods ID, Discount %) for this Temu store from the saved slabs. Upload it to Temu.">
                         <i class="fas fa-file-excel me-1"></i>Download Excel
                     </button>
                     <button type="button" class="btn btn-sm btn-primary" id="promo-prmt-save-apply"
@@ -1740,7 +1740,7 @@
         $('#promo-prmt-status').text('Building the Temu Excel sheet…');
         window.location.href = '{{ route("promotions.temu.slab.sheet") }}?channel=' + encodeURIComponent(channel);
         setTimeout(function () {
-            $('#promo-prmt-status').text('Excel sheet (SKU, Discount %) downloaded — upload it to Temu.');
+            $('#promo-prmt-status').text('Excel sheet (SKU, Goods ID, Discount %) downloaded — upload it to Temu.');
         }, 2500);
     }
     $('#promo-prmt-temu-sheet').on('click', function () {
