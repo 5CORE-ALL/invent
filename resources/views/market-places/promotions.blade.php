@@ -1127,6 +1127,37 @@
             },
         };
 
+        // "Progress": how many SKUs are pushed to the channel out of the SKUs whose slab has a discount.
+        // Filled by the Save & Apply / Lightning jobs (and by a dry run); live while a job runs.
+        const progressCol = {
+            title: 'Progress',
+            field: 'prmt_rule',
+            width: 150,
+            hozAlign: 'center',
+            headerHozAlign: 'center',
+            headerSort: false,
+            formatter: function (cell) {
+                const key = String(cell.getValue() || '');
+                const s = prmtSummary[key];
+                const p = s && s.progress;
+                if (!key || !p || !p.total) {
+                    return '<span class="text-muted" title="Appears after Save &amp; Apply has run for this channel">—</span>';
+                }
+                const pct = Math.max(0, Math.min(100, Math.round((p.pushed / p.total) * 100)));
+                const running = p.state === 'running';
+                const tip = p.pushed + ' of ' + p.total + ' SKUs with a slab discount are pushed'
+                    + (p.skipped ? ' · ' + p.skipped + ' skipped (no LP, below cost, not listed…)' : '')
+                    + (p.failed ? ' · ' + p.failed + ' failed' : '')
+                    + (p.note ? ' · ' + p.note : '')
+                    + (running ? ' · running…' : '')
+                    + (p.updated_at ? ' · ' + new Date(p.updated_at).toLocaleString() : '');
+                return '<div title="' + escapeHtml(tip) + '" style="line-height:1.15">'
+                    + '<div class="fw-semibold small">' + (running ? '<i class="fas fa-spinner fa-spin me-1"></i>' : '') + p.pushed + ' / ' + p.total + '</div>'
+                    + '<div class="progress" style="height:5px"><div class="progress-bar ' + (pct >= 100 ? 'bg-success' : 'bg-primary') + '" style="width:' + pct + '%"></div></div>'
+                    + '</div>';
+            },
+        };
+
         // "Temu Promo": join Temu's own promotion activities (Lightning Deal, ...) for Temu 1/2/3.
         const temuPromo = {
             title: 'Temu Promo',
@@ -1232,7 +1263,7 @@
         const cols = startColumns.slice();
         // Only the slab column (Prmt%) is shown. The per-channel manual Promo columns (temuPromo, tiktokPromo, b2bPromo,
         // b2cPromo, sheinPromo) are defined above but not added; push them here to bring them back.
-        cols.push(prmt, sheetCol);
+        cols.push(prmt, sheetCol, progressCol);
         if (couponIdx === -1) {
             cols.push(rule);
         }
@@ -1437,6 +1468,12 @@
                         if (r.getData().prmt_rule) r.reformat();
                     });
                 }
+                // Progress column: keep refreshing while a push job is still running.
+                const anyRunning = Object.keys(prmtSummary).some(function (k) {
+                    return prmtSummary[k] && prmtSummary[k].progress && prmtSummary[k].progress.state === 'running';
+                });
+                clearTimeout(window.__promoProgressTimer);
+                if (anyRunning) window.__promoProgressTimer = setTimeout(loadPrmtSummary, 15000);
             },
         });
     }

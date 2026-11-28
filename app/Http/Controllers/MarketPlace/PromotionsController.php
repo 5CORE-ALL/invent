@@ -419,7 +419,7 @@ class PromotionsController extends Controller
                         }
                     );
                 }
-                $out[$key] = ['applied' => $applied, 'total' => $total];
+                $out[$key] = ['applied' => $applied, 'total' => $total, 'progress' => \App\Support\PromoProgress::read($key)];
             }
 
             return response()->json(['success' => true, 'data' => (object) $out]);

@@ -361,7 +361,37 @@ class TemuLightningSlabService
 
             return $stats;
         } finally {
+            $this->writeProgress($channel);
             $lock->release();
+        }
+    }
+
+    /**
+     * "Progress" column on /promotions: SKUs in goods we enrolled in a Lightning deal (deal not ended)
+     * out of the listed SKUs that are in stock and in a slab above 0%.
+     */
+    private function writeProgress(string $channel): void
+    {
+        try {
+            $total = count(app(TemuSlabSheetService::class)->rows($channel));
+            $pushed = 0;
+            $goods = 0;
+            if (Schema::hasTable('temu_lightning_enrollments')) {
+                foreach (DB::table('temu_lightning_enrollments')->where('channel', $channel)->where('status', 'enrolled')->where(function ($q) {
+                    $q->whereNull('activity_end_ts')->orWhere('activity_end_ts', '>', time());
+                })->get(['goods_id', 'skus']) as $r) {
+                    $goods++;
+                    $pushed += count(json_decode((string) $r->skus, true) ?: []);
+                }
+            }
+            \App\Support\PromoProgress::write($channel, [
+                'pushed' => $pushed,
+                'total' => $total,
+                'state' => 'done',
+                'note' => $goods.' goods enrolled in Lightning deals',
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('Temu Lightning progress failed: '.$e->getMessage());
         }
     }
 

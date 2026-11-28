@@ -185,6 +185,22 @@ class ChannelSlabPromoService
             $log(sprintf('  Promotions: apply %d, end %d, unchanged %d, hand-made left alone %d',
                 $stats['apply'], $stats['remove'], $stats['unchanged'], $stats['skipped_manual']));
 
+            // "Progress" column: pushed (already live + applied now) out of the SKUs whose slab has a discount.
+            $progressTotal = count(array_filter($target, static fn ($t) => $t['prmt'] > 0));
+            $writeProgress = function (string $state) use ($channel, $limit, $progressTotal, &$stats): void {
+                if ($limit !== null) {
+                    return;          // test run on a few SKUs: do not overwrite the real progress
+                }
+                \App\Support\PromoProgress::write($channel, [
+                    'pushed' => min($progressTotal, (int) $stats['unchanged'] + (int) $stats['applied']),
+                    'total' => $progressTotal,
+                    'state' => $state,
+                    'skipped' => (int) $stats['skipped'],
+                    'failed' => (int) $stats['failed'],
+                ]);
+            };
+            $writeProgress($dryRun ? 'done' : 'running');
+
             if ($dryRun) {
                 foreach ($applyBy as $pct => $skus) {
                     foreach (array_chunk($skus, 200) as $chunk) {
@@ -199,6 +215,7 @@ class ChannelSlabPromoService
                     }
                     $log(sprintf('  DRY %s%% → %d SKUs', rtrim(rtrim(number_format((float) $pct, 2), '0'), '.'), count($skus)));
                 }
+                $writeProgress('done');
 
                 return $stats;
             }
@@ -217,6 +234,7 @@ class ChannelSlabPromoService
                             $stats['errors'][] = ($r['sku'] ?? '?').': '.($r['message'] ?? 'failed');
                         }
                     }
+                    $writeProgress('running');
                 }
             }
             foreach (array_chunk($removeSkus, in_array($channel, ['bestbuy', 'macys'], true) ? BestBuyPromotionService::CHUNK : self::CHUNK) as $chunk) {
@@ -229,6 +247,7 @@ class ChannelSlabPromoService
                     }
                 }
             }
+            $writeProgress('done');
             $log(sprintf('  Live: applied %d, ended %d, skipped %d, failed %d',
                 $stats['applied'], $stats['removed'], $stats['skipped'], $stats['failed']));
             Log::info('Slab promo run', ['channel' => $channel] + array_diff_key($stats, ['errors' => 1]));
