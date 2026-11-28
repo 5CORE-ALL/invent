@@ -1103,6 +1103,30 @@
             },
         };
 
+        // "Sheet": Temu 1/2/3 only. Downloads the Excel sheet (SKU, Goods ID, Discount %) built from the saved Dil vs PRMT slabs,
+        // ready to upload to Temu. Nothing is changed or sent anywhere.
+        const sheetCol = {
+            title: 'Sheet',
+            field: 'prmt_rule',
+            width: 100,
+            hozAlign: 'center',
+            headerHozAlign: 'center',
+            headerSort: false,
+            formatter: function (cell) {
+                const key = String(cell.getValue() || '');
+                if (key.indexOf('temu') !== 0) {
+                    return '<span class="promo-prmt-btn is-disabled" title="Excel sheet is for Temu stores only"><i class="fas fa-file-excel"></i> —</span>';
+                }
+                return '<button type="button" class="promo-prmt-btn" title="Download the Excel sheet (SKU, Goods ID, Discount %) of the Dil-slab discounts for this Temu store"><i class="fas fa-file-excel"></i> Excel</button>';
+            },
+            cellClick: function (e, cell) {
+                e.stopPropagation();
+                const key = String(cell.getValue() || '');
+                if (key.indexOf('temu') !== 0) return;
+                window.location.href = '{{ route("promotions.temu.slab.sheet") }}?channel=' + encodeURIComponent(key);
+            },
+        };
+
         // "Temu Promo": join Temu's own promotion activities (Lightning Deal, ...) for Temu 1/2/3.
         const temuPromo = {
             title: 'Temu Promo',
@@ -1208,7 +1232,7 @@
         const cols = startColumns.slice();
         // Only the slab column (Prmt%) is shown. The per-channel manual Promo columns (temuPromo, tiktokPromo, b2bPromo,
         // b2cPromo, sheinPromo) are defined above but not added; push them here to bring them back.
-        cols.push(prmt);
+        cols.push(prmt, sheetCol);
         if (couponIdx === -1) {
             cols.push(rule);
         }
