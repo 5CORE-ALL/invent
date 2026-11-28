@@ -1008,7 +1008,12 @@
                         if (stopRequested) break;
                         n++;
                         document.getElementById('e2vt-progress').textContent = 'Pushing ' + label + ' ' + n + ' / ' + rows.length + ' (' + d.main_listing + ')...';
-                        await fn(table.getRow(d.item_id).getData());
+                        const outcome = await fn(table.getRow(d.item_id).getData());
+                        // eBay's monthly selling limit refuses every remaining listing the same way: stop instead of repeating it.
+                        if (outcome && !outcome.success && /selling limit reached/i.test(String(outcome.message || ''))) {
+                            stopRequested = true;
+                            showToast(false, 'eBay selling limit reached', 'Stopped after ' + n + ' of ' + rows.length + ' listing(s). eBay will refuse these changes until the limit is raised in Seller Hub (Performance > Selling limits) or resets next month.');
+                        }
                     }
                     setBusy(false, (stopRequested ? 'Stopped after ' : 'Pushed ') + n + ' listing(s). Hover the dots for the result.');
                     table.redraw(true);

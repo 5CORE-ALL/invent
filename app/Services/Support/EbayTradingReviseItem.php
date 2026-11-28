@@ -4671,6 +4671,32 @@ final class EbayTradingReviseItem
     /**
      * @return array{success: bool, message: string}
      */
+    /**
+     * eBay refuses every listing change that adds variations once the account has used its monthly selling limit
+     * (error 21919188, "you've reached the amount you can list"). Nothing in the app can change that, and retrying
+     * only repeats the refusal, so say it plainly. The page stops a bulk push when it sees "selling limit reached".
+     *
+     * @param  array<int, mixed>  $errors
+     */
+    public static function sellingLimitMessage(array $errors, string $message): string
+    {
+        $isLimit = stripos($message, 'amount you can list') !== false || stripos($message, 'selling limit') !== false || str_contains($message, '21919188');
+        foreach ($errors as $err) {
+            if (is_array($err) && (string) ($err['ErrorCode'] ?? '') === '21919188') {
+                $isLimit = true;
+            }
+        }
+        if (! $isLimit) {
+            return $message;
+        }
+        $amount = preg_match('/up to ([A-Z]{3} [\d,\.]+)/', $message, $m) ? $m[1] : 'its monthly limit';
+
+        return 'eBay selling limit reached: this eBay account can list up to '.$amount.' in total sales this month and has used it all, '
+            .'so eBay refuses any change that adds variations (changing a variation type or value deletes the old variations and adds new ones, '
+            .'which counts as new listing value). Trying again will not help. Ask eBay to raise the limit '
+            .'(Seller Hub > Performance > Selling limits > Request to list more) or wait for the monthly reset. eBay said: '.$message;
+    }
+
     private static function postReviseItemXml(
         string $endpoint,
         string $compatLevel,
@@ -4773,6 +4799,7 @@ final class EbayTradingReviseItem
             if (isset($firstErr['ErrorCode']) && ! str_contains($msg, (string) $firstErr['ErrorCode'])) {
                 $msg = '[eBay #'.$firstErr['ErrorCode'].'] '.$msg;
             }
+            $msg = self::sellingLimitMessage($errors, $msg);
             Log::warning('eBay ReviseItem failed', [
                 'item_id' => $itemId,
                 'context' => $contextLabel,
