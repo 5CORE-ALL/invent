@@ -1435,6 +1435,11 @@ class ReverbApiService
                 if (! is_array($sale)) {
                     continue;
                 }
+                // GET /listings/{id}/sales also lists ended sales; an ended one is not "already applied".
+                $endsAt = $sale['ends_at'] ?? null;
+                if (is_string($endsAt) && $endsAt !== '' && strtotime($endsAt) !== false && strtotime($endsAt) <= time()) {
+                    continue;
+                }
                 $pct = $sale['discount_percent'] ?? $sale['percentage'] ?? null;
                 if (is_numeric($pct) && (int) $pct > 0) {
                     return (int) $pct;
