@@ -836,20 +836,27 @@ class DobaApiService
     public function saleDetail(string $spuId): array
     {
         $out = ['ok' => false, 'error' => null, 'has_sale' => false, 'start' => null, 'end' => null, 'items' => []];
-        try {
-            $ts = $this->getMillisecond();
-            $res = Http::withHeaders([
-                'appKey' => config('services.doba.app_key'), 'signType' => 'rsa2',
-                'timestamp' => $ts, 'sign' => $this->generateSignature($this->getContent($ts)),
-            ])->timeout(20)->get($this->baseUrl.'/goods/sale/detail', ['spuId' => $spuId])->json();
-        } catch (\Throwable $e) {
-            $out['error'] = $e->getMessage();
+        for ($try = 0; $try < 4; $try++) {
+            try {
+                $ts = $this->getMillisecond();
+                $res = Http::withHeaders([
+                    'appKey' => config('services.doba.app_key'), 'signType' => 'rsa2',
+                    'timestamp' => $ts, 'sign' => $this->generateSignature($this->getContent($ts)),
+                ])->timeout(20)->get($this->baseUrl.'/goods/sale/detail', ['spuId' => $spuId])->json();
+            } catch (\Throwable $e) {
+                $out['error'] = $e->getMessage();
 
-            return $out;
+                return $out;
+            }
+            $msg = (string) (($res['businessData']['businessMessage'] ?? '').' '.($res['responseMessage'] ?? ''));
+            if (stripos($msg, 'rate limit') === false) {
+                break;
+            }
+            sleep(2 + $try * 2);            // Doba throttles: wait and ask again
         }
         $bd = $res['businessData'] ?? [];
         if (($bd['businessStatus'] ?? '') !== '000000') {
-            $out['error'] = (string) ($bd['businessMessage'] ?? $res['responseMessage'] ?? 'Doba refused the request');
+            $out['error'] = (string) (($bd['businessMessage'] ?? null) ?: ($res['responseMessage'] ?? 'Doba refused the request'));
 
             return $out;
         }

@@ -196,7 +196,7 @@ class DobaSlabPromoService
                 }
                 $stats['candidates']++;
                 $existing = $this->doba->saleDetail($spu);
-                usleep(150000);
+                usleep(400000);
                 if (! $existing['ok']) {
                     $stats['failed']++;
                     $stats['errors'][] = $spu.': '.$existing['error'];
