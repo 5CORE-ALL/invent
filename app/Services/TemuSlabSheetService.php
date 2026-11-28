@@ -62,7 +62,7 @@ class TemuSlabSheetService
             }
         }
 
-        $rules = $this->rules->loadRules();
+        $rules = $this->rules->loadRules($channel);
         $out = [];
         foreach ($this->dil->skuRows() as $row) {
             $key = strtoupper(trim($row['sku']));

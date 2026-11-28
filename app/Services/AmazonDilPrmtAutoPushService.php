@@ -36,8 +36,8 @@ class AmazonDilPrmtAutoPushService
         ?callable $logger = null,
         bool $pushAll = false
     ): array {
-        $rules = $this->dilPrmtRules->loadRules();
-        $this->log($logger, 'Loaded '.count($rules).' Dil vs PRMT rules (shared with pricing-errors-fix)');
+        $rules = $this->dilPrmtRules->loadRules('amazon');
+        $this->log($logger, 'Loaded '.count($rules).' Dil vs PRMT rules (Amazon's own slabs)');
 
         $stats = [
             'candidates' => 0,

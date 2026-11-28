@@ -103,7 +103,7 @@ class ChannelSlabPromoService
         }
 
         try {
-            $rules = $this->rules->loadRules();
+            $rules = $this->rules->loadRules($channel);
             $rows = $this->dil->skuRows();
             if ($limit !== null) {
                 $rows = array_slice($rows, 0, max(1, $limit));

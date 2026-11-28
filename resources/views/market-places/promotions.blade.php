@@ -277,7 +277,7 @@
     {{-- Amazon: Dil % x Price coupon rule (reuses the .el30cpn-* styles from the eBay modals above) --}}
     @include('partials.amazon-dil-price-coupon', ['amazonCouponPart' => 'modal'])
 
-    {{-- Prmt% modal: shared Dil vs PRMT rule (same store/endpoints as the Prmt% button on the eBay pages) --}}
+    {{-- Prmt% modal: each channel has its own Dil vs PRMT slabs (own store per channel; same endpoints as the Prmt% button on the eBay pages) --}}
     @include('partials.dil-prmt-modal-style')
     <div class="modal fade dpm" id="promo-prmt-modal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
@@ -291,10 +291,10 @@
                 </div>
                 <div class="modal-body py-2">
                     <p class="small text-muted mb-2">
-                        Shared Dil vs PRMT for <strong>all marketplaces</strong>:
+                        Dil vs PRMT slabs of <strong>this channel only</strong> (every channel keeps its own):
                         <strong>0–3%</strong> … <strong>21–24%</strong>, then <strong>24–25%</strong>.
                         Changing the first row sets the following slabs to &minus;1 each (minimum 0).
-                        <strong>Save</strong> stores the slabs for every marketplace.
+                        <strong>Save</strong> stores the slabs for this channel only.
                         <strong>Save &amp; Apply</strong> also applies PRMT% to every SKU of this channel
                         (eBay: pushes the changed % as markdown sales; Amazon: updates S PRC and pushes the changed prices to Amazon immediately;
                         Temu: saves PRMT% only; Doba: per SPU, creates a 30-day Doba sale for SPUs without one (cannot be changed once started); Shopify B2B, Shopify B2C, SHEIN, Best Buy and Macy's: saves PRMT% <strong>and changes the live price</strong>; TikTok 1 / TikTok 2: saves PRMT% <strong>and puts the SKUs in a 30-day "Slab promo" TikTok discount</strong>
@@ -1092,7 +1092,7 @@
                 const tip = s
                     ? (s.applied + ' of ' + s.total + ' SKUs have PRMT% applied')
                     : 'SKUs with PRMT% applied / total SKUs';
-                return '<button type="button" class="promo-prmt-btn" title="Shared Dil vs PRMT rule (all marketplaces)">'
+                return '<button type="button" class="promo-prmt-btn" title="Dil vs PRMT slabs of this channel">'
                     + '<i class="fas fa-sliders-h"></i> Prmt% '
                     + '<span class="badge bg-light text-dark" title="' + escapeHtml(tip) + '">' + badge + '</span></button>';
             },
@@ -1454,7 +1454,7 @@
         });
     });
 
-    // ---------- Prmt% (shared Dil vs PRMT rule) ----------
+    // ---------- Prmt% (per-channel Dil vs PRMT slabs) ----------
     function loadPrmtSummary() {
         $.ajax({
             url: '{{ route("promotions.prmt.summary") }}',
@@ -1478,11 +1478,9 @@
         });
     }
 
-    // The Dil vs PRMT slabs are one shared store; /channel-promo-pricing only accepts a data-view channel
-    // for the rules URL, so Amazon reads/saves them through ebay1 (same rows, same store).
+    // Every channel has its own Dil vs PRMT slabs (until a channel saves, it starts from the old shared values).
     function prmtRulesUrl(key) {
-        const c = key === 'amazon' ? 'ebay1' : key;
-        return '/channel-promo-pricing/' + encodeURIComponent(c) + '/dil-prmt';
+        return '/channel-promo-pricing/' + encodeURIComponent(key) + '/dil-prmt';
     }
 
     function getPrmtModal() {
@@ -1692,7 +1690,7 @@
             renderPrmtTable();
             $('#promo-prmt-status').text(res && res.is_default
                 ? 'Using first-time defaults (0–3 … 21–24, 24–25). Save to store them.'
-                : 'Loaded shared Dil vs PRMT rules (all marketplaces).');
+                : (res && res.own ? 'Loaded the Dil vs PRMT slabs of this channel.' : 'This channel has no slabs of its own yet — showing the old shared values. Save to give it its own.'));
         }).fail(function () {
             $('#promo-prmt-status').text('Could not load saved rules — showing defaults.');
         });
@@ -1753,7 +1751,7 @@
         $('#promo-prmt-tbody tr.promo-prmt-custom').last().find('.promo-prmt-range[data-bound="min"]').trigger('focus').trigger('select');
         $('#promo-prmt-status').text('Row added — set Dil% range and PRMT %, then Save.');
     });
-    // Validate the ranges and POST the shared slabs. Resolves with the server response, rejects when invalid / failed.
+    // Validate the ranges and POST the slabs of this channel. Resolves with the server response, rejects when invalid / failed.
     function savePrmtRules(channel) {
         const dfd = $.Deferred();
         const rules = readPrmtRules();
@@ -1816,9 +1814,9 @@
         setPrmtBusy(true);
         savePrmtRules(channel).done(function (res) {
             $('#promo-prmt-status').text(res && res.lightning
-                ? 'Saved — applies to all marketplaces. ' + res.lightning + ' Eligible = in stock, slab above 0%, deal price not below cost; SKUs that lose eligibility are re-checked on every run.'
+                ? 'Saved for this channel. ' + res.lightning + ' Eligible = in stock, slab above 0%, deal price not below cost; SKUs that lose eligibility are re-checked on every run.'
                 : (res && res.lightning_error ? res.lightning_error
-                    : 'Saved — applies to all marketplaces. Click Save & Apply to update the SKUs now.'));
+                    : 'Saved for this channel. Click Save & Apply to update the SKUs now.'));
             downloadTemuSheet(channel);
             if (res && res.lightning) pollPrmtSummaryAfterApply();
         }).always(function () { setPrmtBusy(false); });

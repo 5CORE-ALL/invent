@@ -190,7 +190,7 @@ class TemuLightningSlabService
 
         try {
             $api = new TemuPromotionApiService(app(self::CHANNELS[$channel]));
-            $rules = $this->rules->loadRules();
+            $rules = $this->rules->loadRules($channel);
             $dil = [];
             foreach ($this->dil->skuRows() as $r) {
                 $dil[strtoupper(trim($r['sku']))] = $r;

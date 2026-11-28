@@ -126,7 +126,7 @@ class DobaSlabPromoService
         }
 
         try {
-            $rules = $this->rules->loadRules();
+            $rules = $this->rules->loadRules('doba');
             $spus = $this->spus();
             if ($onlySpu !== null) {
                 $spus = array_intersect_key($spus, [$onlySpu => true]);

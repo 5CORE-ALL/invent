@@ -67,7 +67,7 @@ class EbayDilPrmtAutoApplyService
         }
 
         try {
-            $rules = $this->rules->loadRules();
+            $rules = $this->rules->loadRules($channel);
             $children = $this->childRows($this->tabulator->tabulatorRows($channel));
             $stats['children'] = count($children);
             $keyOf = $this->variationKeyFn($children);

@@ -67,6 +67,33 @@ class ChannelPromoPricingController extends Controller
     /** One Dil vs PRMT table shared by every marketplace page. */
     public const DIL_PRMT_SHARED_STORE = 'dil_vs_prmt_shared';
 
+    /** Each channel keeps its own Dil vs PRMT slabs here: dil_vs_prmt_ch_<channel>. Until a channel saves, it reads the shared store. */
+    public const DIL_PRMT_CHANNEL_STORE_PREFIX = 'dil_vs_prmt_ch_';
+
+    public static function dilPrmtStoreName(?string $channel): string
+    {
+        $c = preg_replace('/[^a-z0-9_]/', '', strtolower(trim((string) $channel)));
+
+        return $c === '' ? self::DIL_PRMT_SHARED_STORE : self::DIL_PRMT_CHANNEL_STORE_PREFIX.$c;
+    }
+
+    /** The store a channel reads: its own once it has saved slabs, otherwise the old shared one. */
+    public static function dilPrmtReadStore(?string $channel): string
+    {
+        $own = self::dilPrmtStoreName($channel);
+        if ($own === self::DIL_PRMT_SHARED_STORE) {
+            return $own;
+        }
+        $row = ChannelTabulatorColumnSetting::query()->where('channel_name', $own)->first();
+
+        return is_array($row?->visibility) && $row->visibility !== [] ? $own : self::DIL_PRMT_SHARED_STORE;
+    }
+
+    private function dilPrmtChannelOk(string $channel): bool
+    {
+        return $channel === 'amazon' || $this->promo->isSupported($channel);
+    }
+
     public function __construct(
         private readonly ChannelPromoPricingService $promo
     ) {}
@@ -1245,28 +1272,31 @@ class ChannelPromoPricingController extends Controller
     public function dilPrmtRules(Request $request, string $channel): JsonResponse
     {
         $channel = strtolower(trim($channel));
-        if (! $this->promo->isSupported($channel)) {
+        if (! $this->dilPrmtChannelOk($channel)) {
             return response()->json(['success' => false, 'message' => 'Unsupported channel'], 422);
         }
 
         $response = $this->loadRules(
-            self::DIL_PRMT_SHARED_STORE,
+            self::dilPrmtReadStore($channel),
             self::sharedDilPrmtDefaults(),
             'prmt'
         );
 
         // Append user-added custom rows ("Add more row").
         $payload = $response->getData(true);
-        $ranges = self::sharedDilPrmtBuiltinRangesFromStore();
+        $ranges = self::sharedDilPrmtBuiltinRangesFromStore($channel);
         $payload['rules'] = array_map(
             static fn ($r) => self::withBuiltinDilPrmtRange($r, $ranges),
             $payload['rules'] ?? []
         );
-        $custom = self::sharedDilPrmtCustomRulesFromStore();
+        $custom = self::sharedDilPrmtCustomRulesFromStore($channel);
         if ($custom !== []) {
             $payload['rules'] = array_merge($payload['rules'], $custom);
             $payload['is_default'] = false;
         }
+        $payload['shared'] = false;
+        $payload['channel'] = $channel;
+        $payload['own'] = self::dilPrmtReadStore($channel) !== self::DIL_PRMT_SHARED_STORE;
 
         return response()->json($payload);
     }
@@ -1274,7 +1304,7 @@ class ChannelPromoPricingController extends Controller
     public function saveDilPrmtRules(Request $request, string $channel): JsonResponse
     {
         $channel = strtolower(trim($channel));
-        if (! $this->promo->isSupported($channel)) {
+        if (! $this->dilPrmtChannelOk($channel)) {
             return response()->json(['success' => false, 'message' => 'Unsupported channel'], 422);
         }
 
@@ -1283,8 +1313,9 @@ class ChannelPromoPricingController extends Controller
             return response()->json(['success' => false, 'message' => 'rules array required'], 422);
         }
 
+        $store = self::dilPrmtStoreName($channel);
         $rules = $this->persistRules(
-            self::DIL_PRMT_SHARED_STORE,
+            $store,
             self::sharedDilPrmtDefaults(),
             $incoming,
             'prmt'
@@ -1300,11 +1331,11 @@ class ChannelPromoPricingController extends Controller
             $rules = array_merge($rules, $custom);
         }
         ChannelTabulatorColumnSetting::query()->updateOrCreate(
-            ['channel_name' => self::DIL_PRMT_SHARED_STORE],
+            ['channel_name' => $store],
             ['visibility' => $rules, 'column_order' => array_column($rules, 'key')]
         );
 
-        $response = ['success' => true, 'channel' => $channel, 'shared' => true, 'rules' => $rules];
+        $response = ['success' => true, 'channel' => $channel, 'shared' => false, 'rules' => $rules];
 
         // Temu: saving the slab % starts the Lightning Deal enrollment of the eligible SKUs by itself (background job):
         // PRMT% saved on every SKU, earlier enrollments re-checked, then eligible goods enrolled in the not-started deals.
@@ -3201,10 +3232,10 @@ class ChannelPromoPricingController extends Controller
      *
      * @return list<array{key:string,label:string,min:float,max:float,prmt:float}>
      */
-    public static function sharedDilPrmtCustomRulesFromStore(): array
+    public static function sharedDilPrmtCustomRulesFromStore(?string $channel = null): array
     {
         $row = ChannelTabulatorColumnSetting::query()
-            ->where('channel_name', self::DIL_PRMT_SHARED_STORE)
+            ->where('channel_name', self::dilPrmtReadStore($channel))
             ->first();
 
         return self::sanitizeSharedDilPrmtCustomRules($row?->visibility);
@@ -3272,10 +3303,10 @@ class ChannelPromoPricingController extends Controller
     }
 
     /** @return array<string,array{min:float,max:float}> */
-    public static function sharedDilPrmtBuiltinRangesFromStore(): array
+    public static function sharedDilPrmtBuiltinRangesFromStore(?string $channel = null): array
     {
         $row = ChannelTabulatorColumnSetting::query()
-            ->where('channel_name', self::DIL_PRMT_SHARED_STORE)
+            ->where('channel_name', self::dilPrmtReadStore($channel))
             ->first();
 
         return self::sanitizeSharedDilPrmtBuiltinRanges($row?->visibility);

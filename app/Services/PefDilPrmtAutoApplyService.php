@@ -19,13 +19,16 @@ class PefDilPrmtAutoApplyService
     ) {}
 
     /**
+     * Dil vs PRMT slabs of one channel (its own store once it has saved, else the old shared one).
+     * Without a channel: the shared store.
+     *
      * @return list<array{key:string,label:string,prmt:float}>
      */
-    public function loadRules(): array
+    public function loadRules(?string $channel = null): array
     {
         $defaults = ChannelPromoPricingController::sharedDilPrmtDefaults();
         $row = ChannelTabulatorColumnSetting::query()
-            ->where('channel_name', ChannelPromoPricingController::DIL_PRMT_SHARED_STORE)
+            ->where('channel_name', ChannelPromoPricingController::dilPrmtReadStore($channel))
             ->first();
         $saved = is_array($row?->visibility) ? $row->visibility : null;
         if (! is_array($saved) || $saved === []) {
@@ -106,7 +109,7 @@ class PefDilPrmtAutoApplyService
     public function run(bool $dryRun = false, ?int $limit = null, int $sleepMs = 250, ?callable $logger = null): array
     {
         $log = $logger ?? static function (string $msg): void {};
-        $rules = $this->loadRules();
+        $rules = $this->loadRules('ebay1');
         $log('Loaded '.count($rules).' Dil vs PRMT rules');
 
         $built = $this->pefBuilder->build(['ebay'], null, true);

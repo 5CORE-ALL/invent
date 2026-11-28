@@ -66,7 +66,7 @@ class TemuDilPrmtApplyService
         }
 
         try {
-            $rules = $this->rules->loadRules();
+            $rules = $this->rules->loadRules($channel);
             $rows = $this->skuRows();
             $stats['skus'] = count($rows);
 
