@@ -1201,7 +1201,9 @@
         // Prmt% sits right after Status; Rule sits right after the Coupons column (or after Prmt% if none yet).
         const couponIdx = dynamicColumns.findIndex(isCouponColumn);
         const cols = startColumns.slice();
-        cols.push(prmt, temuPromo, tiktokPromo, b2bPromo, b2cPromo, sheinPromo);
+        // Only the slab column (Prmt%) is shown. The per-channel manual Promo columns (temuPromo, tiktokPromo, b2bPromo,
+        // b2cPromo, sheinPromo) are defined above but not added; push them here to bring them back.
+        cols.push(prmt);
         if (couponIdx === -1) {
             cols.push(rule);
         }
