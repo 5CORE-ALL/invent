@@ -20,17 +20,17 @@ use Illuminate\Support\Facades\Log;
  *       - PRMT% = 0: end a promotion this job started (its original price is put back).
  *       - Promotions typed by hand on /promotions (PROMO_SOURCE != slab) are never touched.
  *       - Slab promotions have no end date: the next run moves them to the new slab or removes them.
- *  TikTok 2: the % goes live as one "Slab promo" TikTok activity (30 days; see TikTokSlabPromoService). Discount activities made
- *  by hand on /promotions are never touched.
- *  TikTok 1: only the PRMT% is saved (its API token has no Promotion scope).
+ *  TikTok 1 / TikTok 2: the % goes live as one "Slab promo" TikTok activity (30 days; see TikTokSlabPromoService). Discount
+ *  activities made by hand on /promotions are never touched. TikTok 1 needs the Promotion scope on its token (re-authorize the
+ *  shop); without it the push stops with the TikTok error and only PRMT% is saved.
  */
 class ChannelSlabPromoService
 {
     /** Channels whose live price follows the slab. Key = ChannelPromoPricingService key. */
-    public const PUSH_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein', 'bestbuy', 'macys', 'tiktok2'];
+    public const PUSH_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein', 'bestbuy', 'macys', 'tiktok', 'tiktok2'];
 
     /** Channels where only the PRMT% is saved. */
-    public const SAVE_ONLY_CHANNELS = ['tiktok'];
+    public const SAVE_ONLY_CHANNELS = [];
 
     public const SOURCE = 'slab';
 
@@ -46,7 +46,6 @@ class ChannelSlabPromoService
         private readonly SheinPromotionService $shein,
         private readonly BestBuyPromotionService $bestbuy,
         private readonly MacysPromotionService $macys,
-        private readonly TikTokSlabPromoService $tiktok2,
     ) {
     }
 
@@ -240,6 +239,14 @@ class ChannelSlabPromoService
         }
     }
 
+    /** @var array<string, TikTokSlabPromoService> */
+    private array $tiktokSvc = [];
+
+    private function tiktok(string $channel): TikTokSlabPromoService
+    {
+        return $this->tiktokSvc[$channel] ??= new TikTokSlabPromoService($channel);
+    }
+
     /** @return list<array<string, mixed>> */
     private function activePromos(string $channel): array
     {
@@ -249,7 +256,7 @@ class ChannelSlabPromoService
             'shein' => $this->shein->active(),
             'bestbuy' => $this->bestbuyActive($this->bestbuy),
             'macys' => $this->bestbuyActive($this->macys),
-            'tiktok2' => $this->tiktok2->active(),
+            'tiktok', 'tiktok2' => $this->tiktok($channel)->active(),
             default => [],
         };
     }
@@ -274,7 +281,7 @@ class ChannelSlabPromoService
             'shein' => $this->shein->plan($skus, $pct, false),
             'bestbuy' => $this->bestbuy->plan($skus, $pct, false),
             'macys' => $this->macys->plan($skus, $pct, false),
-            'tiktok2' => $this->tiktok2->plan($skus, $pct),
+            'tiktok', 'tiktok2' => $this->tiktok($channel)->plan($skus, $pct),
             default => [],
         };
     }
@@ -291,7 +298,7 @@ class ChannelSlabPromoService
                 'shein' => $this->shein->apply($skus, $pct, null, false, 'slab', self::SOURCE),
                 'bestbuy' => $this->bestbuy->apply($skus, $pct, null, false, 'slab', self::SOURCE),
                 'macys' => $this->macys->apply($skus, $pct, null, false, 'slab', self::SOURCE),
-                'tiktok2' => $this->tiktok2->apply($skus, $pct),
+                'tiktok', 'tiktok2' => $this->tiktok($channel)->apply($skus, $pct),
                 'shopify_b2c' => $this->applyB2c($skus, $pct),
                 default => [],
             };
@@ -339,7 +346,7 @@ class ChannelSlabPromoService
                 'shein' => $this->shein->remove($skus, 'slab'),
                 'bestbuy' => $this->bestbuy->remove($skus, 'slab'),
                 'macys' => $this->macys->remove($skus, 'slab'),
-                'tiktok2' => $this->tiktok2->remove($skus),
+                'tiktok', 'tiktok2' => $this->tiktok($channel)->remove($skus),
                 default => [],
             };
         } catch (\Throwable $e) {

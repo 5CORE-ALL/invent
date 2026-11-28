@@ -3,12 +3,13 @@
 namespace App\Services;
 
 use App\Models\ProductMaster;
+use App\Models\TikTokProduct;
 use App\Models\TikTokProductTwo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * TikTok 2: the Dil-slab percentage as a live TikTok discount.
+ * TikTok 1 / TikTok 2: the Dil-slab percentage as a live TikTok discount.
  *
  * TikTok discounts are "activities" with a start and an end. This job keeps ONE activity of its own per run window
  * (title "Slab promo ..."): every SKU is put in it at its slab %, a SKU whose slab changes just gets the new % in the same
@@ -30,9 +31,34 @@ class TikTokSlabPromoService
     /** @var array<string, mixed>|null */
     private ?array $slabActivity = null;
 
-    public function __construct(TikTok2ShopService $shop)
+    /** @var class-string<\Illuminate\Database\Eloquent\Model> */
+    private string $productModel;
+
+    public function __construct(private readonly string $channel = 'tiktok2')
     {
-        $this->api = new TikTokPromotionApiService($shop);
+        if ($channel === 'tiktok') {
+            $this->api = new TikTokPromotionApiService(app(TikTokShopService::class));
+            $this->productModel = TikTokProduct::class;
+        } else {
+            $this->api = new TikTokPromotionApiService(app(TikTok2ShopService::class));
+            $this->productModel = TikTokProductTwo::class;
+        }
+    }
+
+    private function label(): string
+    {
+        return $this->channel === 'tiktok' ? 'TikTok 1' : 'TikTok 2';
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function searchOrFail(string $status): array
+    {
+        $res = $this->api->searchActivities('DIRECT_DISCOUNT', $status);
+        if (empty($res['success'])) {
+            throw new \RuntimeException($this->label().' promotion API: '.($res['message'] ?? 'request failed'));
+        }
+
+        return (array) ($res['activities'] ?? []);
     }
 
     private function costFor(string $sku): ?float
@@ -54,8 +80,7 @@ class TikTokSlabPromoService
             return $this->slabActivity ?: null;
         }
         foreach (['ONGOING', 'NOT_START'] as $status) {
-            $res = $this->api->searchActivities('DIRECT_DISCOUNT', $status);
-            foreach ((array) ($res['activities'] ?? []) as $a) {
+            foreach ($this->searchOrFail($status) as $a) {
                 if (str_starts_with((string) ($a['title'] ?? ''), self::TITLE_PREFIX)) {
                     return $this->slabActivity = [
                         'id' => (string) ($a['id'] ?? $a['activity_id'] ?? ''),
@@ -84,7 +109,7 @@ class TikTokSlabPromoService
             return ['success' => false, 'message' => 'Create failed: '.$res['message']];
         }
         $this->slabActivity = ['id' => (string) $res['activity_id'], 'begin' => $begin, 'end' => $end];
-        Log::info('Slab promo TikTok2 activity created', $this->slabActivity);
+        Log::info('Slab promo '.$this->label().' activity created', $this->slabActivity);
 
         return ['success' => true, 'message' => 'created', 'id' => (string) $res['activity_id']];
     }
@@ -98,8 +123,7 @@ class TikTokSlabPromoService
     {
         $acts = [];
         foreach (['ONGOING', 'NOT_START'] as $status) {
-            $res = $this->api->searchActivities('DIRECT_DISCOUNT', $status);
-            foreach ((array) ($res['activities'] ?? []) as $a) {
+            foreach ($this->searchOrFail($status) as $a) {
                 $acts[(string) ($a['id'] ?? $a['activity_id'] ?? '')] = $a;
             }
         }
@@ -125,7 +149,7 @@ class TikTokSlabPromoService
         }
         $out = [];
         foreach (array_chunk(array_keys($found), 400) as $ids) {
-            foreach (TikTokProductTwo::query()->whereIn('sku_id', $ids)->get(['sku', 'sku_id']) as $row) {
+            foreach (($this->productModel)::query()->whereIn('sku_id', $ids)->get(['sku', 'sku_id']) as $row) {
                 $f = $found[(string) $row->sku_id] ?? null;
                 if ($f) {
                     $out[] = ['sku' => (string) $row->sku] + $f;
@@ -144,7 +168,7 @@ class TikTokSlabPromoService
     {
         $found = [];
         foreach (array_chunk($skus, 400) as $chunk) {
-            foreach (TikTokProductTwo::query()->whereIn(DB::raw('UPPER(TRIM(sku))'), array_map('strtoupper', $chunk))->get() as $row) {
+            foreach (($this->productModel)::query()->whereIn(DB::raw('UPPER(TRIM(sku))'), array_map('strtoupper', $chunk))->get() as $row) {
                 $found[strtoupper(trim((string) $row->sku))][] = $row;
             }
         }
@@ -154,7 +178,7 @@ class TikTokSlabPromoService
             $row = ['sku' => $sku, 'status' => 'ready', 'reason' => null, 'product_id' => null, 'sku_id' => null,
                 'price' => null, 'new_price' => null, 'cost' => null, 'margin' => null];
             if (! $hit) {
-                $rows[] = ['status' => 'skip', 'reason' => 'SKU not found in TikTok 2 listings'] + $row;
+                $rows[] = ['status' => 'skip', 'reason' => 'SKU not found in '.$this->label().' listings'] + $row;
 
                 continue;
             }
@@ -213,7 +237,7 @@ class TikTokSlabPromoService
         $set = $this->api->setSkuDiscounts($act['id'], array_map(static fn ($r) => [
             'product_id' => $r['product_id'], 'sku_id' => $r['sku_id'], 'discount' => $pct,
         ], $ready));
-        Log::info('Slab promo TikTok2 apply', ['activity_id' => $act['id'], 'pct' => $pct, 'skus' => count($ready), 'ok' => $set['success'], 'msg' => $set['message']]);
+        Log::info('Slab promo '.$this->label().' apply', ['activity_id' => $act['id'], 'pct' => $pct, 'skus' => count($ready), 'ok' => $set['success'], 'msg' => $set['message']]);
         foreach ($ready as $r) {
             $results[] = $set['success']
                 ? ['sku' => $r['sku'], 'status' => 'ok', 'price' => $r['new_price'], 'base' => $r['price'], 'message' => $pct.'% off in activity '.$act['id']]
