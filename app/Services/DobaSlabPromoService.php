@@ -114,7 +114,7 @@ class DobaSlabPromoService
         $days = max(self::MIN_DAYS, min(self::MAX_DAYS, $days));
         $stats = [
             'spus' => 0, 'prmt_spus_saved' => 0, 'prmt_skus_saved' => 0, 'candidates' => 0, 'has_sale' => 0, 'no_slab' => 0,
-            'below_cost_items' => 0, 'created' => 0, 'failed' => 0, 'errors' => [], 'by_pct' => [], 'items_in_sales' => 0,
+            'below_cost_items' => 0, 'created' => 0, 'failed' => 0, 'errors' => [], 'by_pct' => [], 'items_in_sales' => 0, 'plan' => [],
         ];
 
         $lock = Cache::lock('doba-slab-promo-run', 7200);
@@ -227,6 +227,7 @@ class DobaSlabPromoService
                 $key = rtrim(rtrim(number_format($pct, 2), '0'), '.');
                 $stats['by_pct'][$key] = ($stats['by_pct'][$key] ?? 0) + 1;
                 $stats['items_in_sales'] += count($prices);
+                $stats['plan'][] = ['spu' => $spu, 'pct' => $pct, 'dil' => $s['dil'], 'items' => count($prices)];
                 if ($dryRun) {
                     continue;
                 }

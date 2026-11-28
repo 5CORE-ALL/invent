@@ -38,6 +38,9 @@ class DobaSlabPromoCommand extends Command
             }
             $this->line('  items in those sales: '.$stats['items_in_sales']);
         }
+        foreach ($stats['plan'] as $p) {
+            $this->line(sprintf('  SPU %s  Dil %s%%  → %s%% off  (%d items)', $p['spu'], $p['dil'], $p['pct'], $p['items']));
+        }
         foreach (array_slice($stats['errors'], 0, 10) as $err) {
             $this->warn('  · '.$err);
         }
