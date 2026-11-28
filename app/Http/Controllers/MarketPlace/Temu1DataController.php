@@ -181,6 +181,17 @@ class Temu1DataController extends Ebay1DataController
                     }
                 }
             }
+            // The Temu category id saved on Category Master, for a path the category tree does not know (yet).
+            if (Schema::hasTable('category_masters') && Schema::hasColumn('category_masters', 'category_temu_id')) {
+                $masters = DB::table('category_masters')->whereNotNull('category_temu')->where('category_temu', '!=', '')
+                    ->whereNotNull('category_temu_id')->where('category_temu_id', '!=', '')->get(['category_temu', 'category_temu_id']);
+                foreach ($masters as $m) {
+                    $key = $this->normalPath((string) $m->category_temu);
+                    if (! isset($this->idByPath[$key]) && ctype_digit(trim((string) $m->category_temu_id))) {
+                        $this->idByPath[$key] = (int) trim((string) $m->category_temu_id);
+                    }
+                }
+            }
         }
 
         return $this->idByPath[$this->normalPath($path)] ?? 0;
@@ -267,6 +278,12 @@ class Temu1DataController extends Ebay1DataController
         return response()->json(['success' => true, 'results' => $results]);
     }
 
+    /** True when the attribute list of this category is already stored (no Temu call needed). */
+    public function hasSavedFields(int $id): bool
+    {
+        return Temu1DataService::cachedTemplate($id, $this->shopKey())['state'] !== 'none';
+    }
+
     /**
      * GET /temu1-item-data/category-field-targets
      * Every Temu category the SKUs of this page belong to, so the All fields button can fetch each one once.
@@ -278,6 +295,13 @@ class Temu1DataController extends Ebay1DataController
             foreach (DB::table($this->t('item_specifics'))->whereNotNull('category_id')->distinct()->pluck('category_id') as $id) {
                 if ((int) $id > 0) {
                     $ids[(int) $id] = true;
+                }
+            }
+        }
+        if (Schema::hasTable('category_masters') && Schema::hasColumn('category_masters', 'category_temu_id')) {
+            foreach (DB::table('category_masters')->whereNotNull('category_temu_id')->distinct()->pluck('category_temu_id') as $id) {
+                if (ctype_digit(trim((string) $id)) && (int) $id > 0) {
+                    $ids[(int) trim((string) $id)] = true;
                 }
             }
         }
