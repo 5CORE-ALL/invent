@@ -139,7 +139,7 @@ class PromotionsController extends Controller
         'tiktok1' => 'tiktok',
         'tiktokshop' => 'tiktok',
         'tiktok2' => 'tiktok2',
-        // Doba: SPU-level Dil → PRMT% slab → a Doba sale (30+ days) for SPUs that have none (DobaSlabPromoService).
+        // Doba: SPU-level Dil → PRMT% slab, saved only. Doba sales are not created from the page (DobaSlabPromoService, promo:doba-slab --apply).
         'doba' => 'doba',
     ];
 
@@ -244,7 +244,7 @@ class PromotionsController extends Controller
             : ($isTemu
                 ? 'temu:dil-prmt-apply '.escapeshellarg($channel)
                 : ($isDoba
-                    ? 'promo:doba-slab --apply'
+                    ? 'promo:doba-slab'          // PRMT% only: nothing is sent to Doba from the page (sales are created by hand: promo:doba-slab --apply)
                     : ($isSlab
                     ? 'promo:slab-apply '.escapeshellarg($channel).(\App\Services\ChannelSlabPromoService::pushes($channel) ? ' --push' : '')
                     : 'ebay:dil-prmt-auto-apply '.escapeshellarg($channel))));
@@ -276,7 +276,7 @@ class PromotionsController extends Controller
                     : ($isTemu
                         ? 'Saving Dil→PRMT% on every '.$channel.' SKU in the background (nothing is pushed to Temu).'
                         : ($isDoba
-                            ? 'Saving Dil→PRMT% on every Doba SKU and creating Doba sales (30 days) for the SPUs in a slab above 0% that have no sale yet, in the background.'
+                            ? 'Saving Dil→PRMT% (per SPU) on every Doba SKU in the background. Nothing is sent to Doba.'
                             : ($isSlab
                             ? (\App\Services\ChannelSlabPromoService::pushes($channel)
                                 ? 'Saving Dil→PRMT% on every '.$channel.' SKU and applying the percentage-off promotions on the live channel in the background.'

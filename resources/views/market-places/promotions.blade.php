@@ -296,7 +296,7 @@
                         <strong>Save</strong> stores the slabs for every marketplace.
                         <strong>Save &amp; Apply</strong> also applies PRMT% to every SKU of this channel
                         (eBay: pushes the changed % as markdown sales; Amazon: updates S PRC and pushes the changed prices to Amazon immediately;
-                        Temu and TikTok: saves PRMT% only; Doba: per SPU, creates a 30-day Doba sale for SPUs without one (cannot be changed once started); Shopify B2B, Shopify B2C and SHEIN: saves PRMT% <strong>and changes the live price</strong>
+                        Temu and TikTok: saves PRMT% only; Doba: per SPU, saves PRMT% only (nothing is sent to Doba); Shopify B2B, Shopify B2C and SHEIN: saves PRMT% <strong>and changes the live price</strong>
                         with the percentage-off promotion for that slab, and puts the original price back when the slab becomes 0%)
                         If <strong>INV = 0</strong>, PRMT% is <strong>0</strong>.
                     </p>
@@ -1756,13 +1756,6 @@
     const PRMT_LIVE_PROMO_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein'];
     $('#promo-prmt-save-apply').on('click', function () {
         const channel = $(this).data('channel') || 'ebay1';
-        if (channel === 'doba' && !window.confirm(
-            'Save & Apply on DOBA creates real Doba SALES.\n\n'
-            + '• Works per SPU: the SPU\'s Dil picks the slab %, every item of the SPU gets that % off.\n'
-            + '• Each sale runs 30 days (Doba minimum) and Doba does NOT allow changing or closing it once it has started (first 5 days).\n'
-            + '• SPUs that already have a Doba sale are skipped. Items that would sell below cost are left out.\n\nContinue?')) {
-            return;
-        }
         if (PRMT_LIVE_PROMO_CHANNELS.indexOf(channel) !== -1 && !window.confirm(
             'Save & Apply will CHANGE LIVE PRICES on ' + channel + ' for every SKU whose Dil slab has a PRMT% above 0.\n\n'
             + 'The % comes from the slab; the original price is put back when a SKU drops to 0%. '
