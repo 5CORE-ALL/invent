@@ -36,6 +36,12 @@ class TemuLightningSlabCommand extends Command
         foreach ($stats['skip_reasons'] as $why => $n) {
             $this->line('  skipped: '.$n.' × '.$why);
         }
+        $rc = $stats['reconcile'];
+        $this->line(sprintf('  earlier enrollments: %d need withdrawal, %d eligible again, %d slab changed, %d deals ended',
+            $rc['needs_withdrawal'], $rc['eligible_again'], $rc['slab_changed'], $rc['ended']));
+        foreach (array_slice($rc['needs_withdrawal_goods'], 0, 15) as $g) {
+            $this->warn('  · withdraw in Seller Center: '.$g);
+        }
         foreach (array_slice($stats['errors'], 0, 15) as $err) {
             $this->warn('  · '.$err);
         }

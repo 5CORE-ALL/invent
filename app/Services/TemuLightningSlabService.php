@@ -4,21 +4,27 @@ namespace App\Services;
 
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
- * Temu 1 / 2 / 3: enroll the SKUs of the Dil slabs in a Lightning deal.
+ * Temu 1 / 2 / 3: enroll the SKUs of the Dil slabs in Lightning deals, automatically when the slab % is saved.
  *
- * Temu has no "create a discount" API, a seller joins deals Temu publishes. So when the slab % is saved:
- *   1. the deals = every Lightning deal (activityType 2) that has NOT started yet and still has goods Temu lets us enroll,
- *      earliest start first (or only the one given by --activity); a goods is enrolled once, in the earliest deal where it qualifies;
- *   2. Temu's candidate goods of that deal are matched with our SKUs; a goods is enrolled only when ALL of its SKUs are
- *      eligible: stock (INV > 0) and a Dil slab above 0%;
- *   3. deal price of every SKU = the SKU's Temu price x (1 - slab% / 100); a SKU that would sell below cost (LP + ship)
- *      keeps the goods out of the deal;
- *   4. quantity = Temu's recommended deal quantity, capped to our INV.
- * Goods that are already in a deal are not candidates any more, so running it again only adds the rest.
+ * Temu has no "create a discount" API, a seller joins deals Temu publishes (and the deal price is capped by Temu).
+ * Every run:
+ *   1. RECONCILE what this job enrolled earlier (table temu_lightning_enrollments): a goods whose SKU lost stock (INV 0) or
+ *      its slab % (0%) becomes `needs_withdrawal` (Temu has no withdraw API, remove it in Seller Center); a goods whose
+ *      SKU moved to another slab keeps its row with the new slab %; a goods that became eligible again flips back to `enrolled`;
+ *      deals that ended become `ended`;
+ *   2. ENROLL: every Lightning deal (activityType 2) that has NOT started yet and still has goods Temu lets us enroll,
+ *      earliest start first (or only --activity); a goods is enrolled once, in the earliest deal where it qualifies;
+ *      a goods is enrolled only when ALL of its SKUs are eligible = stock (INV > 0) and a Dil slab above 0%;
+ *   3. price of every SKU = Temu's own recommended deal price (the existing Temu pricing); a SKU whose deal price is below
+ *      cost (LP + ship) keeps the goods out of the deal; quantity = min(Temu recommended quantity, our INV).
+ * Goods already enrolled (by us or by hand) are not Temu candidates any more, so running it again only adds the rest.
  */
 class TemuLightningSlabService
 {
@@ -88,6 +94,72 @@ class TemuLightningSlabService
     }
 
     /**
+     * Re-check the goods this job enrolled earlier against today's stock and slab.
+     *
+     * @param  array<string, array<string, mixed>>  $dil  upper(sku) => skuRows() row
+     * @param  list<array<string, mixed>>  $rules
+     * @param  array<string, mixed>  $stats
+     * @param  callable(string):void  $log
+     */
+    private function reconcile(string $channel, array $dil, array $rules, bool $dryRun, array &$stats, callable $log): void
+    {
+        if (! Schema::hasTable('temu_lightning_enrollments')) {
+            return;
+        }
+        $rows = DB::table('temu_lightning_enrollments')->where('channel', $channel)->whereIn('status', ['enrolled', 'needs_withdrawal'])->get();
+        $now = time();
+        foreach ($rows as $row) {
+            $update = ['checked_at' => now(), 'updated_at' => now()];
+            if ($row->activity_end_ts && (int) $row->activity_end_ts <= $now) {
+                $update += ['status' => 'ended', 'message' => 'Deal ended'];
+                $stats['reconcile']['ended']++;
+            } else {
+                $skus = json_decode((string) $row->skus, true) ?: [];
+                $why = null;
+                $moved = [];
+                foreach ($skus as $i => $k) {
+                    $d = $dil[strtoupper(trim((string) ($k['sku'] ?? '')))] ?? null;
+                    $pct = $d && $d['inv'] > 0 ? (float) $this->rules->prmtForDil($d['dil'], $rules) : 0.0;
+                    if (! $d || $d['inv'] < 1) {
+                        $why = ($k['sku'] ?? '?').': INV is 0';
+
+                        break;
+                    }
+                    if ($pct <= 0) {
+                        $why = ($k['sku'] ?? '?').': no slab discount any more (0%)';
+
+                        break;
+                    }
+                    if (abs($pct - (float) ($k['slab_pct'] ?? 0)) > 0.0001) {
+                        $moved[] = ($k['sku'] ?? '?').' '.rtrim(rtrim(number_format((float) ($k['slab_pct'] ?? 0), 2), '0'), '.').'% → '.rtrim(rtrim(number_format($pct, 2), '0'), '.').'%';
+                        $skus[$i]['slab_pct'] = $pct;
+                    }
+                }
+                if ($why !== null) {
+                    $update += ['status' => 'needs_withdrawal', 'message' => 'No longer eligible — '.$why.'. Temu has no withdraw API: remove it from the deal in Seller Center.'];
+                    if ($row->status !== 'needs_withdrawal') {
+                        $stats['reconcile']['needs_withdrawal']++;
+                    }
+                    $stats['reconcile']['needs_withdrawal_goods'][] = $row->goods_id.' (deal '.$row->activity_id.'): '.$why;
+                    $log(sprintf('  ineligible now: goods %s (deal %s) — %s', $row->goods_id, $row->activity_id, $why));
+                } else {
+                    $update += ['status' => 'enrolled', 'message' => $moved === [] ? null : 'Slab changed: '.implode(', ', $moved), 'skus' => json_encode($skus)];
+                    if ($row->status === 'needs_withdrawal') {
+                        $stats['reconcile']['eligible_again']++;
+                    }
+                    if ($moved !== []) {
+                        $stats['reconcile']['slab_changed']++;
+                        $log(sprintf('  slab changed: goods %s — %s', $row->goods_id, implode(', ', $moved)));
+                    }
+                }
+            }
+            if (! $dryRun) {
+                DB::table('temu_lightning_enrollments')->where('id', $row->id)->update($update);
+            }
+        }
+    }
+
+    /**
      * @param  callable(string):void|null  $logger
      * @return array<string, mixed>
      */
@@ -99,11 +171,18 @@ class TemuLightningSlabService
         }
         @set_time_limit(0);
         $log = $logger ?? static function (string $msg): void {};
-        $stats = ['activity_id' => null, 'activity' => null, 'candidates' => 0, 'eligible' => 0, 'enrolled' => 0, 'failed' => 0, 'skipped' => 0, 'skip_reasons' => [], 'errors' => [], 'rows' => []];
+        $stats = [
+            'activity_id' => null, 'activity' => null, 'candidates' => 0, 'eligible' => 0, 'enrolled' => 0, 'failed' => 0, 'skipped' => 0,
+            'skip_reasons' => [], 'errors' => [], 'rows' => [],
+            'reconcile' => ['ended' => 0, 'needs_withdrawal' => 0, 'eligible_again' => 0, 'slab_changed' => 0, 'needs_withdrawal_goods' => []],
+        ];
 
+        // A second save while a run is in progress waits for it, so the newest slab % is always applied.
         $lock = Cache::lock('temu-lightning-slab-'.$channel, 3600);
-        if (! $lock->get()) {
-            $log('Temu Lightning slab already running for '.$channel.' — skipped.');
+        try {
+            $lock->block(1800);
+        } catch (LockTimeoutException) {
+            $log('Temu Lightning slab still running for '.$channel.' after 30 min — skipped.');
             $stats['errors'][] = 'lock: already running';
 
             return $stats;
@@ -111,6 +190,14 @@ class TemuLightningSlabService
 
         try {
             $api = new TemuPromotionApiService(app(self::CHANNELS[$channel]));
+            $rules = $this->rules->loadRules();
+            $dil = [];
+            foreach ($this->dil->skuRows() as $r) {
+                $dil[strtoupper(trim($r['sku']))] = $r;
+            }
+
+            $this->reconcile($channel, $dil, $rules, $dryRun, $stats, $log);
+
             $pick = $this->pickActivities($api, $activityId);
             if ($pick['deals'] === []) {
                 $log($channel.': '.$pick['message']);
@@ -118,13 +205,15 @@ class TemuLightningSlabService
 
                 return $stats;
             }
-            $rules = $this->rules->loadRules();
-            $dil = [];
-            foreach ($this->dil->skuRows() as $r) {
-                $dil[strtoupper(trim($r['sku']))] = $r;
-            }
             $metricClass = TemuSlabSheetService::CHANNELS[$channel];
-            $done = [];          // goodsId => true: already enrolled (or planned) in an earlier deal of this run
+            $done = [];          // goodsId => true: already enrolled (or planned) in an earlier deal of this run / earlier runs
+            if (Schema::hasTable('temu_lightning_enrollments')) {
+                foreach (DB::table('temu_lightning_enrollments')->where('channel', $channel)->whereIn('status', ['enrolled', 'needs_withdrawal'])->where(function ($q) {
+                    $q->whereNull('activity_end_ts')->orWhere('activity_end_ts', '>', time());
+                })->pluck('goods_id') as $gid) {
+                    $done[(string) $gid] = true;
+                }
+            }
             $remaining = $limit;
             $stats['deals'] = [];
 
@@ -163,7 +252,7 @@ class TemuLightningSlabService
                 foreach ($goods as $goodsId => $g) {
                     $goodsId = (string) $goodsId;
                     if (isset($done[$goodsId])) {
-                        continue;        // already in an earlier deal of this run
+                        continue;        // already in a deal
                     }
                     if (! $g['allowed']) {
                         $skipReason('Temu does not allow enrolling this goods');
@@ -171,6 +260,7 @@ class TemuLightningSlabService
                         continue;
                     }
                     $prices = [];
+                    $detail = [];
                     $invTotal = 0;
                     $label = '';
                     $problem = null;
@@ -196,13 +286,13 @@ class TemuLightningSlabService
 
                             break;
                         }
-                        $base = (float) $m->base_price;
-                        if (! ($base > 0)) {
-                            $problem = 'No Temu price for a SKU';
+                        // Existing Temu pricing: the deal price is Temu's own recommended activity price.
+                        $price = (float) $rec;
+                        if (! ($price > 0)) {
+                            $problem = 'Temu gave no deal price for a SKU';
 
                             break;
                         }
-                        $price = round($base * (1 - $pct / 100), 2);
                         $cost = $this->costFor($sku);
                         if ($cost !== null && $price < $cost) {
                             $problem = 'Below cost';
@@ -210,6 +300,7 @@ class TemuLightningSlabService
                             break;
                         }
                         $prices[(string) $skuId] = $price;
+                        $detail[] = ['sku_id' => (string) $skuId, 'sku' => $sku, 'price' => $price, 'slab_pct' => $pct];
                         $invTotal += $inv;
                     }
                     if ($problem === null && $prices === []) {
@@ -224,7 +315,7 @@ class TemuLightningSlabService
 
                         continue;
                     }
-                    $plan[] = ['goods_id' => $goodsId, 'sku' => $label, 'prices' => $prices, 'qty' => $qty, 'activity_id' => $aid];
+                    $plan[] = ['goods_id' => $goodsId, 'sku' => $label, 'prices' => $prices, 'qty' => $qty, 'activity_id' => $aid, 'detail' => $detail];
                 }
                 if ($remaining !== null) {
                     $plan = array_slice($plan, 0, max(0, $remaining));
@@ -259,6 +350,7 @@ class TemuLightningSlabService
                         $stats['failed']++;
                         $stats['errors'][] = $row['sku'].' (goods '.$row['goods_id'].', deal '.$aid.'): '.$res['message'];
                     }
+                    $this->record($channel, $act, $aid, $row, $res['success'], (string) $res['message']);
                     usleep(400_000);
                 }
                 $stats['deals'][] = ['activity_id' => $aid, 'name' => (string) ($act['activityName'] ?? ''), 'eligible' => count($plan), 'enrolled' => $dealEnrolled];
@@ -271,5 +363,32 @@ class TemuLightningSlabService
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $act
+     * @param  array<string, mixed>  $row
+     */
+    private function record(string $channel, array $act, string $aid, array $row, bool $ok, string $message): void
+    {
+        if (! Schema::hasTable('temu_lightning_enrollments')) {
+            return;
+        }
+        $values = [
+            'activity_name' => (string) ($act['activityName'] ?? ''),
+            'activity_end_ts' => isset($act['activityEndTime']) ? (int) $act['activityEndTime'] : null,
+            'skus' => json_encode(array_map(static fn ($d) => $d + ['qty' => $row['qty']], $row['detail'])),
+            'status' => $ok ? 'enrolled' : 'failed',
+            'message' => $ok ? null : mb_substr($message, 0, 500),
+            'checked_at' => now(),
+            'updated_at' => now(),
+        ];
+        if ($ok) {
+            $values['enrolled_at'] = now();
+        }
+        DB::table('temu_lightning_enrollments')->updateOrInsert(
+            ['channel' => $channel, 'goods_id' => $row['goods_id'], 'activity_id' => $aid],
+            $values + ['created_at' => now()]
+        );
     }
 }

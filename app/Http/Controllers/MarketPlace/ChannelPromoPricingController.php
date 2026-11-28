@@ -1304,7 +1304,24 @@ class ChannelPromoPricingController extends Controller
             ['visibility' => $rules, 'column_order' => array_column($rules, 'key')]
         );
 
-        return response()->json(['success' => true, 'channel' => $channel, 'shared' => true, 'rules' => $rules]);
+        $response = ['success' => true, 'channel' => $channel, 'shared' => true, 'rules' => $rules];
+
+        // Temu: saving the slab % starts the Lightning Deal enrollment of the eligible SKUs by itself (background job):
+        // PRMT% saved on every SKU, earlier enrollments re-checked, then eligible goods enrolled in the not-started deals.
+        if (\App\Services\TemuLightningSlabService::isSupported($channel)) {
+            try {
+                \App\Support\BackgroundArtisan::start(
+                    'temu:dil-prmt-apply '.escapeshellarg($channel).' --lightning',
+                    $channel.'-lightning-slab.log'
+                );
+                $response['lightning'] = 'Lightning Deal enrollment started in the background for the eligible '.$channel.' SKUs.';
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Temu Lightning auto-start failed: '.$e->getMessage());
+                $response['lightning_error'] = 'Slabs saved, but the Lightning Deal job could not start: '.$e->getMessage();
+            }
+        }
+
+        return response()->json($response);
     }
 
     public function dilBumpRules(Request $request, string $channel): JsonResponse

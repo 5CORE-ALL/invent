@@ -297,7 +297,7 @@
                         <strong>Save</strong> stores the slabs for every marketplace.
                         <strong>Save &amp; Apply</strong> also applies PRMT% to every SKU of this channel
                         (eBay: pushes the changed % as markdown sales; Amazon: updates S PRC and pushes the changed prices to Amazon immediately;
-                        Temu: saves PRMT% <strong>and enrolls the slab SKUs in the next Lightning deal that has not started</strong>; Doba: per SPU, creates a 30-day Doba sale for SPUs without one (cannot be changed once started); Shopify B2B, Shopify B2C, SHEIN, Best Buy and Macy's: saves PRMT% <strong>and changes the live price</strong>; TikTok 1 / TikTok 2: saves PRMT% <strong>and puts the SKUs in a 30-day "Slab promo" TikTok discount</strong>
+                        Temu: saves PRMT% only; Doba: per SPU, creates a 30-day Doba sale for SPUs without one (cannot be changed once started); Shopify B2B, Shopify B2C, SHEIN, Best Buy and Macy's: saves PRMT% <strong>and changes the live price</strong>; TikTok 1 / TikTok 2: saves PRMT% <strong>and puts the SKUs in a 30-day "Slab promo" TikTok discount</strong>
                         with the percentage-off promotion for that slab, and puts the original price back when the slab becomes 0%)
                         If <strong>INV = 0</strong>, PRMT% is <strong>0</strong>.
                     </p>
@@ -327,7 +327,7 @@
                 </div>
                 <div class="modal-footer py-2">
                     <button type="button" class="btn btn-sm" id="promo-prmt-save"
-                        title="Store the Dil vs PRMT slabs for all marketplaces. SKUs are not changed until you Apply (or the 10-minute auto job runs).">
+                        title="Store the Dil vs PRMT slabs for all marketplaces. SKUs are not changed until you Apply (or the 10-minute auto job runs). Temu: Save also starts Lightning Deal enrollment of the eligible SKUs automatically.">
                         <i class="fas fa-save me-1"></i>Save
                     </button>
                     <button type="button" class="btn btn-sm btn-success d-none" id="promo-prmt-temu-sheet"
@@ -335,7 +335,7 @@
                         <i class="fas fa-file-excel me-1"></i>Download Excel
                     </button>
                     <button type="button" class="btn btn-sm btn-primary" id="promo-prmt-save-apply"
-                        title="Save the slabs, then apply PRMT% to every SKU of this channel. eBay: listing Dil → slab, changed % pushed as markdown sales. Amazon: SKU Dil → slab → S PRC (changed prices pushed to Amazon immediately). Temu: SKU Dil → slab → saved PRMT% + Lightning deal enrolment. TikTok 1 / 2: SKU Dil → slab → TikTok discount activity. Shopify B2B / B2C / SHEIN: SKU Dil → slab → % off promotion on the live channel.">
+                        title="Save the slabs, then apply PRMT% to every SKU of this channel. eBay: listing Dil → slab, changed % pushed as markdown sales. Amazon: SKU Dil → slab → S PRC (changed prices pushed to Amazon immediately). Temu: SKU Dil → slab → saved PRMT% and Lightning Deal enrollment of the eligible SKUs (also started by Save). TikTok 1 / 2: SKU Dil → slab → TikTok discount activity. Shopify B2B / B2C / SHEIN: SKU Dil → slab → % off promotion on the live channel.">
                         <i class="fas fa-bolt me-1"></i>Save &amp; Apply
                     </button>
                 </div>
@@ -1777,9 +1777,13 @@
     $('#promo-prmt-save').on('click', function () {
         const channel = $('#promo-prmt-save-apply').data('channel') || 'ebay1';
         setPrmtBusy(true);
-        savePrmtRules(channel).done(function () {
-            $('#promo-prmt-status').text('Saved — applies to all marketplaces. Click Save & Apply to update the SKUs now.');
+        savePrmtRules(channel).done(function (res) {
+            $('#promo-prmt-status').text(res && res.lightning
+                ? 'Saved — applies to all marketplaces. ' + res.lightning + ' Eligible = in stock, slab above 0%, deal price not below cost; SKUs that lose eligibility are re-checked on every run.'
+                : (res && res.lightning_error ? res.lightning_error
+                    : 'Saved — applies to all marketplaces. Click Save & Apply to update the SKUs now.'));
             downloadTemuSheet(channel);
+            if (res && res.lightning) pollPrmtSummaryAfterApply();
         }).always(function () { setPrmtBusy(false); });
     });
 
@@ -1807,14 +1811,6 @@
             + '• Works per SPU: the SPU\'s Dil picks the slab %, every item of the SPU gets that % off.\n'
             + '• Each sale runs 30 days (Doba minimum) and Doba does NOT allow changing or closing it once it has started (first 5 days).\n'
             + '• SPUs that already have a Doba sale are skipped. Items that would sell below cost are left out.\n\nContinue?')) {
-            return;
-        }
-        if (String(channel).indexOf('temu') === 0 && !window.confirm(
-            'Save & Apply on ' + channel + ' ENROLLS SKUs in a real Temu Lightning deal.\n\n'
-            + '• Deal: the earliest Lightning deal that has not started yet and still has goods Temu lets us enroll.\n'
-            + '• A goods is enrolled only when ALL its SKUs have stock and a slab % above 0. Price = the SKU\'s Temu price minus its slab %.\n'
-            + '• Goods that would sell below cost are left out. Quantity = Temu\'s recommended quantity, capped to our INV.\n'
-            + '• The Excel sheet (Goods ID, SKU, Discount %) is downloaded as well.\n\nContinue?')) {
             return;
         }
         if (PRMT_LIVE_PROMO_CHANNELS.indexOf(channel) !== -1 && !window.confirm(

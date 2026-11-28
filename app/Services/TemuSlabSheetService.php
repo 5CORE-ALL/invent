@@ -15,6 +15,7 @@ class TemuSlabSheetService
 {
     public const CHANNELS = ['temu' => TemuMetric::class, 'temu2' => Temu2Metric::class, 'temu3' => Temu3Metric::class];
 
+    /** Column titles of the sheet. */
     public const HEADER_SKU = 'SKU';
 
     public const HEADER_GOODS = 'Goods ID';
@@ -33,7 +34,7 @@ class TemuSlabSheetService
     }
 
     /**
-     * @return list<array{sku: strin`g, goods_id: string, pct: float, dil: float, inv: float}>
+     * @return list<array{sku: string, goods_id: string, pct: float, dil: float, inv: float}>
      */
     public function rows(string $channel): array
     {

@@ -345,6 +345,16 @@ class Kernel extends ConsoleKernel
             ->name('lqs-sync-ebay3')
             ->appendOutputTo($log);
         // Temu LQS from the live Temu listing (one call per goods_id, shared by its variations).
+        // Temu Lightning deals by Dil slab: re-check earlier enrollments (INV 0 / slab moved) and enroll newly eligible goods
+        // in deals that have not started. Slab saves start the same job right away.
+        foreach (['temu' => '06:10', 'temu2' => '06:20', 'temu3' => '06:30'] as $temuCh => $temuAt) {
+            $schedule->command('temu:lightning-slab '.$temuCh)
+                ->dailyAt($temuAt)
+                ->withoutOverlapping(180)
+                ->runInBackground()
+                ->name('temu-lightning-slab-'.$temuCh)
+                ->appendOutputTo($log);
+        }
         $schedule->command('lqs:sync-temu --channel=temu --limit=300 --stale-hours=24')
             ->dailyAt('04:30')
             ->withoutOverlapping(180)
