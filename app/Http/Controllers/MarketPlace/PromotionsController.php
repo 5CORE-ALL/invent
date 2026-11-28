@@ -243,12 +243,12 @@ class PromotionsController extends Controller
 
         // eBay: PRMT% saved on every SKU + markdown-sale push.
         // Amazon: PRMT% + S PRC saved and changed prices pushed to Amazon immediately (no --skip-push).
-        // Temu: PRMT% saved on every SKU only (Temu prices come from Std Prc vs Dil; nothing pushed to Temu).
+        // Temu: PRMT% saved on every SKU, then the SKUs of the slabs are enrolled in the next Lightning deal that has not started.
         // Shopify B2B / B2C / SHEIN: PRMT% saved and the live promotion follows it. TikTok: PRMT% saved only.
         $artisanCmd = $channel === 'amazon'
             ? 'amazon:dil-prmt-auto-push'
             : ($isTemu
-                ? 'temu:dil-prmt-apply '.escapeshellarg($channel)
+                ? 'temu:dil-prmt-apply '.escapeshellarg($channel).' --lightning'
                 : ($isDoba
                     ? 'promo:doba-slab --apply'    // only runs when Save & Apply is clicked: saves PRMT% and creates Doba sales for SPUs without one
                     : ($isSlab
@@ -280,7 +280,7 @@ class PromotionsController extends Controller
                 'message' => $channel === 'amazon'
                     ? 'Applying Dil→PRMT% and S PRC and pushing changed prices to Amazon now in the background.'
                     : ($isTemu
-                        ? 'Saving Dil→PRMT% on every '.$channel.' SKU in the background (nothing is pushed to Temu).'
+                        ? 'Saving Dil→PRMT% on every '.$channel.' SKU and enrolling the eligible slab SKUs in the next Lightning deal that has not started, in the background.'
                         : ($isDoba
                             ? 'Saving Dil→PRMT% (per SPU) on every Doba SKU and creating Doba sales (30 days) for the SPUs in a slab above 0% that have no sale yet, in the background.'
                             : ($isSlab

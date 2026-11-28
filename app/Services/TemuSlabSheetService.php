@@ -11,23 +11,10 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
-/**
- * Temu 1 / 2 / 3: the Dil-slab discount as an Excel sheet to upload to Temu.
- *
- * Temu has no API to create a discount, so the slab result is handed over as a sheet with three columns:
- *   A  Goods ID     (Temu goods id from the store's listing; text so Excel keeps all digits; blank when the listing has none yet)
- *   B  SKU
- *   C  Discount %   (a plain number: 10 = 10% off)
- *
- * Rows = every SKU that is listed (not deleted) on that Temu store, has stock (INV > 0) and whose Dil falls in a slab with a
- * PRMT% above 0. SKU Dil = Shopify OV L30 / INV x 100 and the % comes from the shared Dil vs PRMT slabs
- * (the same ones Amazon / eBay / the other channels use).
- */
 class TemuSlabSheetService
 {
     public const CHANNELS = ['temu' => TemuMetric::class, 'temu2' => Temu2Metric::class, 'temu3' => Temu3Metric::class];
 
-    /** Column titles of the sheet. */
     public const HEADER_SKU = 'SKU';
 
     public const HEADER_GOODS = 'Goods ID';
@@ -46,7 +33,7 @@ class TemuSlabSheetService
     }
 
     /**
-     * @return list<array{sku: string, goods_id: string, pct: float, dil: float, inv: float}>
+     * @return list<array{sku: strin`g, goods_id: string, pct: float, dil: float, inv: float}>
      */
     public function rows(string $channel): array
     {
