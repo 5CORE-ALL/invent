@@ -185,8 +185,8 @@ class DobaSlabPromoService
             // 2. SPUs that qualify for a sale.
             $tz = new \DateTimeZone('America/Los_Angeles');
             $today = new \DateTimeImmutable('today', $tz);
-            $start = $today->format('Y/m/d');
-            $end = $today->modify('+'.$days.' days')->format('Y/m/d');
+            $start = $today->modify('+1 day')->format('Y/m/d');          // Doba: a sale cannot start today, earliest is tomorrow (PST)
+            $end = $today->modify('+'.($days + 1).' days')->format('Y/m/d');
             foreach ($spus as $spu => $s) {
                 $pct = $pctBySpu[$spu];
                 if ($pct < 1) {
