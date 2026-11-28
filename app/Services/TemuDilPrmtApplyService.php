@@ -112,7 +112,7 @@ class TemuDilPrmtApplyService
     /**
      * @return list<array{sku:string,inv:float,dil:float}>
      */
-    private function skuRows(): array
+    public function skuRows(): array
     {
         $skus = [];
         ProductMaster::query()

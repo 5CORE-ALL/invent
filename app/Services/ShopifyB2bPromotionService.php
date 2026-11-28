@@ -195,7 +195,7 @@ class ShopifyB2bPromotionService
      * @param  list<string>  $skus
      * @return array{success: bool, message: string, applied: int, failed: int, results: list<array<string, mixed>>}
      */
-    public function apply(array $skus, float $pct, ?int $endTs, bool $allowBelowCost, ?string $user = null): array
+    public function apply(array $skus, float $pct, ?int $endTs, bool $allowBelowCost, ?string $user = null, string $source = 'manual'): array
     {
         @set_time_limit(0);
         $takeHome = $this->takeHome();
@@ -230,6 +230,7 @@ class ShopifyB2bPromotionService
                 'PROMO_WAS_MANUAL' => $inPromo ? (bool) ($before['PROMO_WAS_MANUAL'] ?? false) : ! empty($before['SPRICE_MANUAL']),
                 'PROMO_END' => $endTs,
                 'PROMO_APPLIED_AT' => time(),
+                'PROMO_SOURCE' => $source,      // 'slab' = set by the Dil→PRMT% job, 'manual' = typed on /promotions
             ], $this->metrics($new, (float) $r['cost'], $takeHome));
             $dv->value = $after;
             $dv->save();
@@ -285,6 +286,7 @@ class ShopifyB2bPromotionService
                 'changed_outside' => $live > 0 && abs($live - $promoPrice) > 0.011,
                 'end' => isset($v['PROMO_END']) ? (int) $v['PROMO_END'] : null,
                 'applied_at' => (int) ($v['PROMO_APPLIED_AT'] ?? 0),
+                'source' => (string) ($v['PROMO_SOURCE'] ?? 'manual'),
             ];
         }
         usort($out, fn ($a, $b) => strnatcasecmp($a['sku'], $b['sku']));
@@ -328,7 +330,7 @@ class ShopifyB2bPromotionService
             }
 
             $after = $v;
-            foreach (['PROMO_PCT', 'PROMO_BASE', 'PROMO_PRICE', 'PROMO_REG_PRICE', 'PROMO_WAS_MANUAL', 'PROMO_END', 'PROMO_APPLIED_AT'] as $k) {
+            foreach (['PROMO_PCT', 'PROMO_BASE', 'PROMO_PRICE', 'PROMO_REG_PRICE', 'PROMO_WAS_MANUAL', 'PROMO_END', 'PROMO_APPLIED_AT', 'PROMO_SOURCE'] as $k) {
                 unset($after[$k]);
             }
             if (empty($v['PROMO_WAS_MANUAL'])) {

@@ -1,0 +1,327 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Dil% slab → PRMT% → promotion, for the channels that have a percentage-off promotion on /promotions
+ * (the same "Dil vs PRMT" slabs Amazon and eBay use; Save & Apply on the Prmt% modal).
+ *
+ *   Dil   = SKU-wise Shopify OV L30 ÷ INV × 100 (same Dil Temu uses)
+ *   PRMT% = shared slab for that Dil (INV = 0 → 0)
+ *
+ * Every run:
+ *  1. saves PRMT% on each SKU (PEF_PRMT_PCT in the channel's data view), like the Temu apply;
+ *  2. with $push, for Shopify B2B / Shopify B2C / SHEIN also makes the live price follow it:
+ *       - PRMT% > 0: apply that % as a promotion (B2B special price, B2C page price with the old price crossed out,
+ *         SHEIN sale price). SKUs that fail the usual checks (out of stock, no LP, below cost, not listed) are skipped.
+ *       - PRMT% = 0: end a promotion this job started (its original price is put back).
+ *       - Promotions typed by hand on /promotions (PROMO_SOURCE != slab) are never touched.
+ *       - Slab promotions have no end date: the next run moves them to the new slab or removes them.
+ *  TikTok 1 / TikTok 2: only the PRMT% is saved. A TikTok discount is an activity with an end date, so it is still
+ *  created from the TikTok Promo popup.
+ */
+class ChannelSlabPromoService
+{
+    /** Channels whose live price follows the slab. Key = ChannelPromoPricingService key. */
+    public const PUSH_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein'];
+
+    /** Channels where only the PRMT% is saved. */
+    public const SAVE_ONLY_CHANNELS = ['tiktok', 'tiktok2'];
+
+    public const SOURCE = 'slab';
+
+    /** SKUs sent to one promotion call. */
+    private const CHUNK = 30;
+
+    public function __construct(
+        private readonly PefDilPrmtAutoApplyService $rules,
+        private readonly ChannelPromoPricingService $promo,
+        private readonly TemuDilPrmtApplyService $dil,
+        private readonly ShopifyB2bPromotionService $b2b,
+        private readonly ShopifyB2cPromotionService $b2c,
+        private readonly SheinPromotionService $shein,
+    ) {
+    }
+
+    /** @return list<string> */
+    public static function channels(): array
+    {
+        return array_merge(self::PUSH_CHANNELS, self::SAVE_ONLY_CHANNELS);
+    }
+
+    public static function isSupported(string $channel): bool
+    {
+        return in_array($channel, self::channels(), true);
+    }
+
+    public static function pushes(string $channel): bool
+    {
+        return in_array($channel, self::PUSH_CHANNELS, true);
+    }
+
+    /**
+     * Dil of every SKU with INV > 0 (one entry per SKU). Read-only; feeds the Prmt% modal's Count column.
+     *
+     * @return list<float>
+     */
+    public function skuDils(): array
+    {
+        return $this->dil->skuDils();
+    }
+
+    /**
+     * @param  callable(string):void|null  $logger
+     * @return array<string, mixed>
+     */
+    public function run(string $channel, bool $dryRun = false, bool $push = false, ?int $limit = null, ?callable $logger = null): array
+    {
+        $channel = strtolower(trim($channel));
+        if (! self::isSupported($channel)) {
+            throw new \InvalidArgumentException('channel must be one of: '.implode(', ', self::channels()));
+        }
+        @set_time_limit(0);
+        $log = $logger ?? static function (string $msg): void {};
+        $push = $push && self::pushes($channel);
+        $stats = [
+            'skus' => 0, 'prmt_saved' => 0, 'prmt_unchanged' => 0,
+            'apply' => 0, 'applied' => 0, 'remove' => 0, 'removed' => 0, 'unchanged' => 0,
+            'skipped_manual' => 0, 'skipped' => 0, 'failed' => 0, 'errors' => [], 'skip_reasons' => [],
+        ];
+
+        $lock = Cache::lock('channel-slab-promo-run-'.$channel, 7200);
+        if (! $lock->get()) {
+            $log('Slab promo already running for '.$channel.' — skipped.');
+            $stats['errors'][] = 'lock: already running';
+
+            return $stats;
+        }
+
+        try {
+            $rules = $this->rules->loadRules();
+            $rows = $this->dil->skuRows();
+            if ($limit !== null) {
+                $rows = array_slice($rows, 0, max(1, $limit));
+            }
+            $stats['skus'] = count($rows);
+            $log(sprintf('%s: %d SKUs, %d Dil vs PRMT rules%s%s', $channel, $stats['skus'], count($rules),
+                $dryRun ? ' [DRY RUN]' : '', $push ? ' [push live]' : ' [PRMT% only]'));
+
+            // 1. PRMT% on every SKU.
+            $target = [];
+            $current = [];
+            foreach (array_chunk(array_column($rows, 'sku'), 400) as $chunk) {
+                foreach ($this->promo->mapForSkus($channel, $chunk) as $key => $mapped) {
+                    $current[$key] = is_numeric($mapped['prmt_pct'] ?? null) ? (float) $mapped['prmt_pct'] : 0.0;
+                }
+            }
+            foreach ($rows as $row) {
+                $key = strtoupper(trim($row['sku']));
+                $prmt = $row['inv'] > 0 ? $this->rules->prmtForDil($row['dil'], $rules) : 0.0;
+                $target[$key] = ['sku' => $row['sku'], 'prmt' => $prmt, 'dil' => $row['dil']];
+                $have = $current[$key] ?? 0.0;
+                if (abs($have - $prmt) < 0.005) {
+                    $stats['prmt_unchanged']++;
+
+                    continue;
+                }
+                $stats['prmt_saved']++;
+                if ($dryRun) {
+                    continue;
+                }
+                try {
+                    $this->promo->upsert($channel, $row['sku'], ['prmt_pct' => $prmt]);
+                } catch (\Throwable $e) {
+                    $stats['prmt_saved']--;
+                    $stats['errors'][] = $row['sku'].': '.$e->getMessage();
+                    Log::warning('Slab promo PRMT save failed', ['channel' => $channel, 'sku' => $row['sku'], 'error' => $e->getMessage()]);
+                }
+            }
+            $log(sprintf('  PRMT%%: saved %d, unchanged %d', $stats['prmt_saved'], $stats['prmt_unchanged']));
+
+            if (! $push) {
+                return $stats;
+            }
+
+            // 2. Live promotion follows PRMT%.
+            $active = [];
+            foreach ($this->activePromos($channel) as $a) {
+                $active[strtoupper(trim($a['sku']))] = $a;
+            }
+            $applyBy = [];    // pct => [sku, ...]
+            $removeSkus = [];
+            foreach ($target as $key => $t) {
+                $a = $active[$key] ?? null;
+                if ($a !== null && ($a['source'] ?? 'manual') !== self::SOURCE) {
+                    $stats['skipped_manual']++;           // a hand-made promotion wins
+
+                    continue;
+                }
+                if ($t['prmt'] > 0) {
+                    if ($a !== null && abs((float) $a['pct'] - $t['prmt']) < 0.005) {
+                        $stats['unchanged']++;
+
+                        continue;
+                    }
+                    $applyBy[(string) $t['prmt']][] = $t['sku'];
+                    $stats['apply']++;
+                } elseif ($a !== null) {
+                    $removeSkus[] = $t['sku'];
+                    $stats['remove']++;
+                }
+            }
+            // A slab promotion on a SKU that is no longer in the Dil list is ended too.
+            foreach ($active as $key => $a) {
+                if (! isset($target[$key]) && ($a['source'] ?? 'manual') === self::SOURCE && $limit === null) {
+                    $removeSkus[] = (string) $a['sku'];
+                    $stats['remove']++;
+                }
+            }
+            $log(sprintf('  Promotions: apply %d, end %d, unchanged %d, hand-made left alone %d',
+                $stats['apply'], $stats['remove'], $stats['unchanged'], $stats['skipped_manual']));
+
+            if ($dryRun) {
+                foreach ($applyBy as $pct => $skus) {
+                    foreach (array_chunk($skus, 200) as $chunk) {
+                        foreach ($this->plan($channel, $chunk, (float) $pct) as $p) {
+                            if (($p['status'] ?? '') !== 'ready') {
+                                $why = (string) ($p['reason'] ?? 'skipped');
+                                $why = preg_replace('/\(.*$/', '', $why);
+                                $stats['skip_reasons'][trim($why)] = ($stats['skip_reasons'][trim($why)] ?? 0) + 1;
+                                $stats['skipped']++;
+                            }
+                        }
+                    }
+                    $log(sprintf('  DRY %s%% → %d SKUs', rtrim(rtrim(number_format((float) $pct, 2), '0'), '.'), count($skus)));
+                }
+
+                return $stats;
+            }
+
+            foreach ($applyBy as $pct => $skus) {
+                foreach (array_chunk($skus, self::CHUNK) as $chunk) {
+                    $res = $this->applyChunk($channel, $chunk, (float) $pct);
+                    $stats['applied'] += (int) ($res['applied'] ?? 0);
+                    $stats['failed'] += (int) ($res['failed'] ?? 0);
+                    foreach ((array) ($res['results'] ?? []) as $r) {
+                        if (($r['status'] ?? '') === 'skipped') {
+                            $stats['skipped']++;
+                            $why = trim(preg_replace('/\(.*$/', '', (string) ($r['message'] ?? 'skipped')));
+                            $stats['skip_reasons'][$why] = ($stats['skip_reasons'][$why] ?? 0) + 1;
+                        } elseif (($r['status'] ?? '') === 'failed') {
+                            $stats['errors'][] = ($r['sku'] ?? '?').': '.($r['message'] ?? 'failed');
+                        }
+                    }
+                }
+            }
+            foreach (array_chunk($removeSkus, self::CHUNK) as $chunk) {
+                $res = $this->removeChunk($channel, $chunk);
+                $stats['removed'] += (int) ($res['removed'] ?? 0);
+                $stats['failed'] += (int) ($res['failed'] ?? 0);
+                foreach ((array) ($res['results'] ?? []) as $r) {
+                    if (($r['status'] ?? '') === 'failed') {
+                        $stats['errors'][] = ($r['sku'] ?? '?').': '.($r['message'] ?? 'failed');
+                    }
+                }
+            }
+            $log(sprintf('  Live: applied %d, ended %d, skipped %d, failed %d',
+                $stats['applied'], $stats['removed'], $stats['skipped'], $stats['failed']));
+            Log::info('Slab promo run', ['channel' => $channel] + array_diff_key($stats, ['errors' => 1]));
+
+            return $stats;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function activePromos(string $channel): array
+    {
+        return match ($channel) {
+            'shopify_b2b' => $this->b2b->active(),
+            'shopify_b2c' => $this->b2c->activePrice(),
+            'shein' => $this->shein->active(),
+            default => [],
+        };
+    }
+
+    /**
+     * @param  list<string>  $skus
+     * @return list<array<string, mixed>>
+     */
+    private function plan(string $channel, array $skus, float $pct): array
+    {
+        return match ($channel) {
+            'shopify_b2b' => $this->b2b->plan($skus, $pct, false),
+            'shopify_b2c' => $this->b2c->plan($skus, $pct, false),
+            'shein' => $this->shein->plan($skus, $pct, false),
+            default => [],
+        };
+    }
+
+    /**
+     * @param  list<string>  $skus
+     * @return array<string, mixed>
+     */
+    private function applyChunk(string $channel, array $skus, float $pct): array
+    {
+        try {
+            return match ($channel) {
+                'shopify_b2b' => $this->b2b->apply($skus, $pct, null, false, 'slab', self::SOURCE),
+                'shein' => $this->shein->apply($skus, $pct, null, false, 'slab', self::SOURCE),
+                'shopify_b2c' => $this->applyB2c($skus, $pct),
+                default => [],
+            };
+        } catch (\Throwable $e) {
+            Log::error('Slab promo apply chunk failed', ['channel' => $channel, 'pct' => $pct, 'error' => $e->getMessage()]);
+
+            return ['applied' => 0, 'failed' => count($skus), 'results' => [['sku' => $skus[0] ?? '?', 'status' => 'failed', 'message' => $e->getMessage()]]];
+        }
+    }
+
+    /**
+     * @param  list<string>  $skus
+     * @return array<string, mixed>
+     */
+    private function applyB2c(array $skus, float $pct): array
+    {
+        $rows = $this->b2c->plan($skus, $pct, false);
+        $ready = array_values(array_filter($rows, static fn ($r) => ($r['status'] ?? '') === 'ready'));
+        $out = ['applied' => 0, 'failed' => 0, 'results' => []];
+        foreach ($rows as $r) {
+            if (($r['status'] ?? '') !== 'ready') {
+                $out['results'][] = ['sku' => $r['sku'], 'status' => 'skipped', 'message' => (string) ($r['reason'] ?? 'skipped')];
+            }
+        }
+        if ($ready !== []) {
+            $res = $this->b2c->applyPrice($ready, $pct, null, 'slab', self::SOURCE);
+            $out['applied'] = (int) $res['applied'];
+            $out['failed'] = (int) $res['failed'];
+            $out['results'] = array_merge($out['results'], $res['results']);
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<string>  $skus
+     * @return array<string, mixed>
+     */
+    private function removeChunk(string $channel, array $skus): array
+    {
+        try {
+            return match ($channel) {
+                'shopify_b2b' => $this->b2b->remove($skus, 'slab'),
+                'shopify_b2c' => $this->b2c->removePrice($skus, 'slab'),
+                'shein' => $this->shein->remove($skus, 'slab'),
+                default => [],
+            };
+        } catch (\Throwable $e) {
+            Log::error('Slab promo remove chunk failed', ['channel' => $channel, 'error' => $e->getMessage()]);
+
+            return ['removed' => 0, 'failed' => count($skus), 'results' => [['sku' => $skus[0] ?? '?', 'status' => 'failed', 'message' => $e->getMessage()]]];
+        }
+    }
+}

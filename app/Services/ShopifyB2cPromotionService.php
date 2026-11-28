@@ -246,7 +246,7 @@ class ShopifyB2cPromotionService
     // PROMO_WAS_MANUAL, PROMO_END, PROMO_APPLIED_AT. SPRICE_MANUAL is set so the Sprc/Std-vs-Dil auto-push skips the SKU.
     // ---------------------------------------------------------------------------------------------------------------
 
-    private const PROMO_KEYS = ['PROMO_PCT', 'PROMO_BASE', 'PROMO_PRICE', 'PROMO_COMPARE_ORIG', 'PROMO_WAS_MANUAL', 'PROMO_END', 'PROMO_APPLIED_AT'];
+    private const PROMO_KEYS = ['PROMO_PCT', 'PROMO_BASE', 'PROMO_PRICE', 'PROMO_COMPARE_ORIG', 'PROMO_WAS_MANUAL', 'PROMO_END', 'PROMO_APPLIED_AT', 'PROMO_SOURCE'];
 
     /** @return array{price: float, compare_at: ?float, product_id: string}|null */
     private function fetchVariant(string $variantId): ?array
@@ -318,7 +318,7 @@ class ShopifyB2cPromotionService
      * @param  list<array<string, mixed>>  $ready  plan rows with status ready
      * @return array{success: bool, message: string, applied: int, failed: int, results: list<array<string, mixed>>}
      */
-    public function applyPrice(array $ready, float $pct, ?int $endTs, ?string $user = null): array
+    public function applyPrice(array $ready, float $pct, ?int $endTs, ?string $user = null, string $source = 'manual'): array
     {
         @set_time_limit(0);
         $results = [];
@@ -366,6 +366,7 @@ class ShopifyB2cPromotionService
                 'PROMO_WAS_MANUAL' => $inPromo ? (bool) ($before['PROMO_WAS_MANUAL'] ?? false) : ! empty($before['SPRICE_MANUAL']),
                 'PROMO_END' => $endTs,
                 'PROMO_APPLIED_AT' => time(),
+                'PROMO_SOURCE' => $source,      // 'slab' = set by the Dil→PRMT% job, 'manual' = typed on /promotions
             ]);
             $dv->value = $after;
             $dv->save();
@@ -446,6 +447,7 @@ class ShopifyB2cPromotionService
                 'live' => $live,
                 'changed_outside' => $live !== null && $live > 0 && abs($live - $promoPrice) > 0.011,
                 'end' => isset($v['PROMO_END']) ? (int) $v['PROMO_END'] : null,
+                'source' => (string) ($v['PROMO_SOURCE'] ?? 'manual'),
             ];
         }
         usort($out, fn ($a, $b) => strnatcasecmp($a['sku'], $b['sku']));

@@ -126,6 +126,19 @@ class PromotionsController extends Controller
         'temu1' => 'temu',
         'temu2' => 'temu2',
         'temu3' => 'temu3',
+        // Shopify B2B / B2C and SHEIN: Dil → PRMT% slab → percentage-off promotion (ChannelSlabPromoService).
+        'shopifyb2b' => 'shopify_b2b',
+        'business5coreb2b' => 'shopify_b2b',
+        'business5core' => 'shopify_b2b',
+        'b5cb2b' => 'shopify_b2b',
+        'shopify' => 'shopify_b2c',
+        'shopifyb2c' => 'shopify_b2c',
+        'shein' => 'shein',
+        // TikTok 1 / 2: only the PRMT% is saved (a TikTok discount is an activity with an end date).
+        'tiktok' => 'tiktok',
+        'tiktok1' => 'tiktok',
+        'tiktokshop' => 'tiktok',
+        'tiktok2' => 'tiktok2',
     ];
 
     private function prmtRuleChannel(string $channel): ?string
@@ -205,9 +218,10 @@ class PromotionsController extends Controller
 
         // Only probing the job's own lock: the command takes it again when it starts.
         $isTemu = str_starts_with($channel, 'temu');
+        $isSlab = \App\Services\ChannelSlabPromoService::isSupported($channel);
         $lockName = $channel === 'amazon'
             ? 'amazon-dil-prmt-auto-push-run'
-            : ($isTemu ? 'temu-dil-prmt-apply-run-'.$channel : 'ebay-dil-prmt-auto-apply-run-'.$channel);
+            : ($isTemu ? 'temu-dil-prmt-apply-run-'.$channel : ($isSlab ? 'channel-slab-promo-run-'.$channel : 'ebay-dil-prmt-auto-apply-run-'.$channel));
         $lock = \Illuminate\Support\Facades\Cache::lock($lockName, 1800);
         if (! $lock->get()) {
             return response()->json([
@@ -221,11 +235,14 @@ class PromotionsController extends Controller
         // eBay: PRMT% saved on every SKU + markdown-sale push.
         // Amazon: PRMT% + S PRC saved and changed prices pushed to Amazon immediately (no --skip-push).
         // Temu: PRMT% saved on every SKU only (Temu prices come from Std Prc vs Dil; nothing pushed to Temu).
+        // Shopify B2B / B2C / SHEIN: PRMT% saved and the live promotion follows it. TikTok: PRMT% saved only.
         $artisanCmd = $channel === 'amazon'
             ? 'amazon:dil-prmt-auto-push'
             : ($isTemu
                 ? 'temu:dil-prmt-apply '.escapeshellarg($channel)
-                : 'ebay:dil-prmt-auto-apply '.escapeshellarg($channel));
+                : ($isSlab
+                    ? 'promo:slab-apply '.escapeshellarg($channel).(\App\Services\ChannelSlabPromoService::pushes($channel) ? ' --push' : '')
+                    : 'ebay:dil-prmt-auto-apply '.escapeshellarg($channel)));
 
         try {
             $php = PHP_BINARY ?: 'php';
@@ -253,7 +270,11 @@ class PromotionsController extends Controller
                     ? 'Applying Dil→PRMT% and S PRC and pushing changed prices to Amazon now in the background.'
                     : ($isTemu
                         ? 'Saving Dil→PRMT% on every '.$channel.' SKU in the background (nothing is pushed to Temu).'
-                        : 'Applying Dil→PRMT% to '.$channel.' in the background.'),
+                        : ($isSlab
+                            ? (\App\Services\ChannelSlabPromoService::pushes($channel)
+                                ? 'Saving Dil→PRMT% on every '.$channel.' SKU and applying the percentage-off promotions on the live channel in the background.'
+                                : 'Saving Dil→PRMT% on every '.$channel.' SKU in the background (create the TikTok discount from the TikTok Promo popup).')
+                            : 'Applying Dil→PRMT% to '.$channel.' in the background.')),
             ]);
         } catch (\Throwable $e) {
             Log::warning('Promotions Prmt% apply spawn failed: '.$e->getMessage());
@@ -288,6 +309,9 @@ class PromotionsController extends Controller
                 }
                 if (str_starts_with($channel, 'temu')) {
                     return app(\App\Services\TemuDilPrmtApplyService::class)->skuDils();
+                }
+                if (\App\Services\ChannelSlabPromoService::isSupported($channel)) {
+                    return app(\App\Services\ChannelSlabPromoService::class)->skuDils();
                 }
 
                 return app(\App\Services\EbayDilPrmtAutoApplyService::class)->listingDils($channel);

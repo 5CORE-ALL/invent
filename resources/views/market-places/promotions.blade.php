@@ -296,7 +296,8 @@
                         <strong>Save</strong> stores the slabs for every marketplace.
                         <strong>Save &amp; Apply</strong> also applies PRMT% to every SKU of this channel
                         (eBay: pushes the changed % as markdown sales; Amazon: updates S PRC and pushes the changed prices to Amazon immediately;
-                        Temu: saves PRMT% only — Temu prices come from Std Prc vs Dil, nothing is pushed).
+                        Temu and TikTok: saves PRMT% only; Shopify B2B, Shopify B2C and SHEIN: saves PRMT% <strong>and changes the live price</strong>
+                        with the percentage-off promotion for that slab, and puts the original price back when the slab becomes 0%)
                         If <strong>INV = 0</strong>, PRMT% is <strong>0</strong>.
                     </p>
                     <div class="table-responsive">
@@ -329,7 +330,7 @@
                         <i class="fas fa-save me-1"></i>Save
                     </button>
                     <button type="button" class="btn btn-sm btn-primary" id="promo-prmt-save-apply"
-                        title="Save the slabs, then apply PRMT% to every SKU of this channel. eBay: listing Dil → slab, changed % pushed as markdown sales. Amazon: SKU Dil → slab → S PRC (changed prices pushed to Amazon immediately). Temu: SKU Dil → slab → saved PRMT% only, nothing pushed.">
+                        title="Save the slabs, then apply PRMT% to every SKU of this channel. eBay: listing Dil → slab, changed % pushed as markdown sales. Amazon: SKU Dil → slab → S PRC (changed prices pushed to Amazon immediately). Temu / TikTok: SKU Dil → slab → saved PRMT% only. Shopify B2B / B2C / SHEIN: SKU Dil → slab → % off promotion on the live channel.">
                         <i class="fas fa-bolt me-1"></i>Save &amp; Apply
                     </button>
                 </div>
@@ -1723,8 +1724,15 @@
     });
 
     // Save & Apply: store the slabs, then apply PRMT% to every SKU of this channel (server job).
+    const PRMT_LIVE_PROMO_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein'];
     $('#promo-prmt-save-apply').on('click', function () {
         const channel = $(this).data('channel') || 'ebay1';
+        if (PRMT_LIVE_PROMO_CHANNELS.indexOf(channel) !== -1 && !window.confirm(
+            'Save & Apply will CHANGE LIVE PRICES on ' + channel + ' for every SKU whose Dil slab has a PRMT% above 0.\n\n'
+            + 'The % comes from the slab; the original price is put back when a SKU drops to 0%. '
+            + 'SKUs that are out of stock, have no LP or would sell below cost are skipped. Promotions you made by hand are not touched.\n\nContinue?')) {
+            return;
+        }
         setPrmtBusy(true);
         savePrmtRules(channel).done(function () {
             $('#promo-prmt-status').text('Saved. Starting apply…');
