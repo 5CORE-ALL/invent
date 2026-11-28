@@ -37,7 +37,7 @@ class AmazonDilPrmtAutoPushService
         bool $pushAll = false
     ): array {
         $rules = $this->dilPrmtRules->loadRules('amazon');
-        $this->log($logger, 'Loaded '.count($rules).' Dil vs PRMT rules (Amazon's own slabs)');
+        $this->log($logger, 'Loaded '.count($rules).' Dil vs PRMT rules (own slabs of Amazon)');
 
         $stats = [
             'candidates' => 0,

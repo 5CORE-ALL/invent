@@ -327,7 +327,7 @@
                 </div>
                 <div class="modal-footer py-2">
                     <button type="button" class="btn btn-sm" id="promo-prmt-save"
-                        title="Store the Dil vs PRMT slabs for all marketplaces. SKUs are not changed until you Apply (or the 10-minute auto job runs). Temu: Save also starts Lightning Deal enrollment of the eligible SKUs automatically.">
+                        title="Store the Dil vs PRMT slabs for this channel only. SKUs are not changed until you Apply (or the 10-minute auto job runs). Temu: Save also starts Lightning Deal enrollment of the eligible SKUs automatically.">
                         <i class="fas fa-save me-1"></i>Save
                     </button>
                     <button type="button" class="btn btn-sm btn-success d-none" id="promo-prmt-temu-sheet"
