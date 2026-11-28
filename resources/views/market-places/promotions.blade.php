@@ -538,6 +538,100 @@
         </div>
     </div>
 
+    {{-- SHEIN: % off as a lower sale price (no seller coupon API) --}}
+    <div class="modal fade" id="promo-shein-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h5 class="modal-title fs-6"><i class="fas fa-tag me-1"></i> Shopify SHEIN percentage-off
+                        <span class="badge bg-light text-dark ms-1">product/price/save</span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body py-2">
+                    <p class="small text-muted mb-2">
+                        SHEIN has no seller coupon API (the Seller Center &ldquo;Percent Off Coupon&rdquo; is manual only), so the discount is a
+                        <strong>lower sale price</strong> sent with <code>product/price/save</code>: the list price stays crossed out and the sale price is
+                        lowered by the %. The % is taken from the sale price before the promo, so you can change it any time. SHEIN may review the price
+                        change before it shows, so &ldquo;Live now&rdquo; can lag. Promo SKUs are held as hand-set S PRC, so the Sprc Dil auto-push does not
+                        overwrite them. SKUs that are out of stock, have no LP, or would sell below cost are skipped. Max 30 SKUs per click.
+                    </p>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-5">
+                            <label class="form-label small mb-0" for="promo-shein-skus">SKUs (one per line)</label>
+                            <textarea id="promo-shein-skus" class="form-control form-control-sm" rows="5" placeholder="e.g.&#10;CONGO 2 GRN"></textarea>
+                        </div>
+                        <div class="col-md-7">
+                            <div class="row g-2">
+                                <div class="col-4">
+                                    <label class="form-label small mb-0" for="promo-shein-pct">Discount %</label>
+                                    <input type="number" id="promo-shein-pct" class="form-control form-control-sm" min="1" max="90" step="0.5" value="10">
+                                </div>
+                                <div class="col-8">
+                                    <label class="form-label small mb-0" for="promo-shein-end">End (optional, your local time)</label>
+                                    <input type="datetime-local" id="promo-shein-end" class="form-control form-control-sm">
+                                </div>
+                                <div class="col-12 form-check ms-2">
+                                    <input class="form-check-input" type="checkbox" id="promo-shein-below">
+                                    <label class="form-check-label small" for="promo-shein-below">Allow below cost</label>
+                                </div>
+                                <div class="col-12 d-flex flex-wrap gap-2">
+                                    <button type="button" class="btn btn-sm btn-primary" id="promo-shein-preview"><i class="fas fa-search me-1"></i>Preview</button>
+                                    <button type="button" class="btn btn-sm btn-success" id="promo-shein-apply" disabled><i class="fas fa-check me-1"></i>Apply to SHEIN</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="small text-muted mb-1" id="promo-shein-summary"></div>
+                    <div class="table-responsive mb-2" style="max-height:26vh;">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>SKU</th>
+                                    <th class="text-end">Live price</th>
+                                    <th class="text-end">Sale before</th>
+                                    <th class="text-end">New sale price</th>
+                                    <th class="text-end">Cost (LP+ship)</th>
+                                    <th class="text-end">Margin $</th>
+                                    <th class="text-end">INV</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="promo-shein-tbody"></tbody>
+                        </table>
+                    </div>
+                    <div class="small mb-2" id="promo-shein-status"></div>
+                    <div class="border rounded p-2 bg-light">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <strong class="small me-auto">Promotions running now</strong>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="promo-shein-reload" title="Reload"><i class="fas fa-sync-alt"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="promo-shein-edit" disabled title="Copy selected SKUs into the form to change their %">Edit % of selected</button>
+                            <button type="button" class="btn btn-sm btn-danger" id="promo-shein-remove" disabled>Remove selected (restore price)</button>
+                        </div>
+                        <div class="table-responsive" style="max-height:24vh;">
+                            <table class="table table-sm table-bordered align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width:34px;"><input type="checkbox" id="promo-shein-all"></th>
+                                        <th>SKU</th>
+                                        <th class="text-end">%</th>
+                                        <th class="text-end">Sale before</th>
+                                        <th class="text-end">Promo price</th>
+                                        <th class="text-end">Live now</th>
+                                        <th>Ends</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="promo-shein-active"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- TikTok 1/2: percentage-off (DIRECT_DISCOUNT) activities, editable % --}}
     <div class="modal fade" id="promo-tt-modal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
@@ -1071,10 +1165,30 @@
             },
         };
 
+        // "SHEIN Promo": % off as a lower sale price via product/price/save, editable, optional end.
+        const sheinPromo = {
+            title: 'SHEIN Promo',
+            field: 'shein_promo',
+            width: 120,
+            hozAlign: 'center',
+            headerHozAlign: 'center',
+            headerSort: false,
+            formatter: function (cell) {
+                if (!cell.getValue()) {
+                    return '<span class="promo-prmt-btn is-disabled" title="Only for SHEIN"><i class="fas fa-tag"></i> Promo</span>';
+                }
+                return '<button type="button" class="promo-prmt-btn" title="Percentage-off sale price on SHEIN"><i class="fas fa-tag"></i> Promo</button>';
+            },
+            cellClick: function (e, cell) {
+                e.stopPropagation();
+                if (cell.getValue()) openSheinPromoModal(cell.getRow().getData());
+            },
+        };
+
         // Prmt% sits right after Status; Rule sits right after the Coupons column (or after Prmt% if none yet).
         const couponIdx = dynamicColumns.findIndex(isCouponColumn);
         const cols = startColumns.slice();
-        cols.push(prmt, temuPromo, tiktokPromo, b2bPromo, b2cPromo);
+        cols.push(prmt, temuPromo, tiktokPromo, b2bPromo, b2cPromo, sheinPromo);
         if (couponIdx === -1) {
             cols.push(rule);
         }
@@ -2143,6 +2257,166 @@
         if (!skus.length) return;
         b2bSend('{{ route("promotions.b2b.remove") }}', { skus: skus, confirm: 1, _token: csrf },
             'End the promotion on ' + skus.length + ' SKU(s) and push the original price back to business5core.com?',
+            'Restoring prices');
+    });
+
+    // ---- SHEIN percentage-off (lower sale price via product/price/save) ------------------------------------------
+    let sheinModal = null;
+    let sheinReady = 0;
+
+    function sheinStatus(html, cls) {
+        $('#promo-shein-status').attr('class', 'small mb-2 ' + (cls || '')).html(html || '');
+    }
+    function sheinMoney(v) {
+        return (v === null || v === undefined) ? '—' : Number(v).toFixed(2);
+    }
+    function sheinLocalInput(d) {
+        const p = function (n) { return String(n).padStart(2, '0'); };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+    function sheinPayload(extra) {
+        const end = $('#promo-shein-end').val();
+        return Object.assign({
+            skus: $('#promo-shein-skus').val(),
+            pct: $('#promo-shein-pct').val(),
+            end_time: end ? Math.floor(new Date(end).getTime() / 1000) : 0,
+            allow_below_cost: $('#promo-shein-below').is(':checked') ? 1 : 0,
+            _token: csrf,
+        }, extra || {});
+    }
+    function sheinButtons() {
+        $('#promo-shein-apply').prop('disabled', sheinReady < 1);
+        const n = $('#promo-shein-active .promo-shein-pick:checked').length;
+        $('#promo-shein-remove, #promo-shein-edit').prop('disabled', n < 1);
+    }
+    function sheinInvalidate() { sheinReady = 0; sheinButtons(); }
+
+    function renderSheinRows(rows) {
+        const $b = $('#promo-shein-tbody').empty();
+        (rows || []).forEach(function (r) {
+            const ok = r.status === 'ready';
+            const loss = r.margin !== null && r.margin < 0;
+            const $tr = $('<tr>').toggleClass('table-light text-muted', !ok);
+            $tr.append($('<td>').text(r.sku));
+            $tr.append($('<td class="text-end">').text(sheinMoney(r.live)));
+            $tr.append($('<td class="text-end">').text(sheinMoney(r.base)));
+            $tr.append($('<td class="text-end fw-bold">').text(sheinMoney(r.new_price)));
+            $tr.append($('<td class="text-end">').text(sheinMoney(r.cost)));
+            $tr.append($('<td class="text-end">').toggleClass('text-danger', loss).text(sheinMoney(r.margin)));
+            $tr.append($('<td class="text-end">').text(r.inv === null ? '—' : r.inv));
+            $tr.append($('<td>').html(ok
+                ? '<span class="badge bg-success">Ready</span>' + (r.in_promo ? ' <span class="small text-muted">already ' + r.promo_pct + '% – will change</span>' : '') + (loss ? ' <span class="small text-danger">below cost</span>' : '')
+                : '<span class="badge bg-secondary">Skip</span> <span class="small">' + escapeHtml(r.reason || '') + '</span>'));
+            $b.append($tr);
+        });
+    }
+
+    function loadSheinActive() {
+        $.getJSON('{{ route("promotions.shein.active") }}').done(function (res) {
+            const $b = $('#promo-shein-active').empty();
+            const list = (res && res.promotions) || [];
+            if (!list.length) {
+                $b.append('<tr><td colspan="7" class="text-muted text-center">No promotion running</td></tr>');
+            }
+            list.forEach(function (a) {
+                const $tr = $('<tr>');
+                $tr.append($('<td>').html('<input type="checkbox" class="promo-shein-pick" value="' + escapeHtml(a.sku) + '">'));
+                $tr.append($('<td>').text(a.sku));
+                $tr.append($('<td class="text-end">').text(a.pct));
+                $tr.append($('<td class="text-end">').text(sheinMoney(a.base)));
+                $tr.append($('<td class="text-end">').text(sheinMoney(a.promo_price)));
+                $tr.append($('<td class="text-end">').html(sheinMoney(a.live) + (a.changed_outside ? ' <span class="badge bg-warning text-dark" title="S PRC was changed after the promo">changed</span>' : (a.pending ? ' <span class="badge bg-info text-dark" title="SHEIN has not shown the new price yet (price review / sync)">pending</span>' : ''))));
+                $tr.append($('<td>').text(a.end ? new Date(a.end * 1000).toLocaleString() : 'no end'));
+                $b.append($tr);
+            });
+            $('#promo-shein-all').prop('checked', false);
+            sheinButtons();
+        }).fail(function (xhr) {
+            sheinStatus('Could not load promotions: ' + escapeHtml(temuErr(xhr)), 'text-danger');
+        });
+    }
+
+    function openSheinPromoModal() {
+        if (!sheinModal) sheinModal = new bootstrap.Modal(document.getElementById('promo-shein-modal'));
+        $('#promo-shein-tbody').empty();
+        $('#promo-shein-summary').text('');
+        sheinStatus('');
+        sheinInvalidate();
+        sheinModal.show();
+        loadSheinActive();
+    }
+
+    $('#promo-shein-skus, #promo-shein-pct, #promo-shein-end, #promo-shein-below').on('input change', sheinInvalidate);
+    $('#promo-shein-reload').on('click', function () { sheinStatus(''); loadSheinActive(); });
+    $('#promo-shein-all').on('change', function () {
+        $('#promo-shein-active .promo-shein-pick').prop('checked', this.checked);
+        sheinButtons();
+    });
+    $('#promo-shein-active').on('change', '.promo-shein-pick', sheinButtons);
+
+    $('#promo-shein-edit').on('click', function () {
+        const skus = $('#promo-shein-active .promo-shein-pick:checked').map(function () { return this.value; }).get();
+        $('#promo-shein-skus').val(skus.join('\n'));
+        sheinInvalidate();
+        sheinStatus('Set the new % and press Preview, then Apply.', 'text-muted');
+    });
+
+    $('#promo-shein-preview').on('click', function () {
+        const $btn = $(this).prop('disabled', true);
+        sheinStatus('Checking SKUs…', 'text-muted');
+        $.ajax({ url: '{{ route("promotions.shein.preview") }}', method: 'POST', dataType: 'json', data: sheinPayload() })
+            .done(function (res) {
+                renderSheinRows(res.rows);
+                sheinReady = res.ready || 0;
+                $('#promo-shein-summary').text(res.ready + ' ready at ' + res.pct + '% off, ' + res.skipped + ' skipped');
+                sheinStatus('');
+                sheinButtons();
+            })
+            .fail(function (xhr) { sheinStatus('Preview failed: ' + escapeHtml(temuErr(xhr)), 'text-danger'); })
+            .always(function () { $btn.prop('disabled', false); });
+    });
+
+    function sheinResultHtml(res) {
+        let html = escapeHtml(res.message || 'Done.');
+        const bad = (res.results || []).filter(function (r) { return r.status !== 'ok'; });
+        if (bad.length) {
+            html += '<ul class="mb-0">' + bad.slice(0, 10).map(function (r) {
+                return '<li>' + escapeHtml(r.sku + ': ' + r.message) + '</li>';
+            }).join('') + (bad.length > 10 ? '<li>…and ' + (bad.length - 10) + ' more</li>' : '') + '</ul>';
+        }
+        return html;
+    }
+
+    function sheinSend(url, data, confirmText, verb) {
+        if (!window.confirm(confirmText)) return;
+        $('#promo-shein-apply, #promo-shein-remove, #promo-shein-edit').prop('disabled', true);
+        sheinStatus(verb + '…', 'text-muted');
+        $.ajax({ url: url, method: 'POST', dataType: 'json', data: data })
+            .done(function (res) {
+                sheinStatus(sheinResultHtml(res), (res.failed ? 'text-warning' : 'text-success'));
+                loadSheinActive();
+            })
+            .fail(function (xhr) {
+                const j = xhr.responseJSON || {};
+                sheinStatus(j.results ? sheinResultHtml(j) : escapeHtml(temuErr(xhr)), 'text-danger');
+                loadSheinActive();
+            })
+            .always(sheinButtons);
+    }
+
+    $('#promo-shein-apply').on('click', function () {
+        const end = $('#promo-shein-end').val();
+        sheinSend('{{ route("promotions.shein.apply") }}', sheinPayload({ confirm: 1 }),
+            'Change the LIVE price of ' + sheinReady + ' SKU(s) on SHEIN to ' + $('#promo-shein-pct').val() + '% off?\n\n'
+            + (end ? 'Ends ' + end.replace('T', ' ') + ' (original price is restored automatically).' : 'No end date: it stays until you remove it.'),
+            'Pushing prices to SHEIN');
+    });
+
+    $('#promo-shein-remove').on('click', function () {
+        const skus = $('#promo-shein-active .promo-shein-pick:checked').map(function () { return this.value; }).get();
+        if (!skus.length) return;
+        sheinSend('{{ route("promotions.shein.remove") }}', { skus: skus, confirm: 1, _token: csrf },
+            'End the promotion on ' + skus.length + ' SKU(s) and send the original sale price back to SHEIN?',
             'Restoring prices');
     });
 

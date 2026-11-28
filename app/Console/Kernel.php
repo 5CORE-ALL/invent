@@ -1640,6 +1640,14 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // SHEIN percentage-off promotions from /promotions: send the original sale price back once the end time has passed.
+        $schedule->command('shein:promo-expire')
+            ->cron('14-59/15 * * * *')
+            ->name('shein-promo-expire')
+            ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // Shopify B2B percentage-off promotions from /promotions: put the original price back once the end time has passed.
         $schedule->command('shopify-b2b:promo-expire')
             ->cron('4-59/15 * * * *')

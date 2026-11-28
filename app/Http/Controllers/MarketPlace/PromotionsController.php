@@ -176,6 +176,12 @@ class PromotionsController extends Controller
         return in_array($key, ['shopify', 'shopifyb2c'], true);
     }
 
+    /** SHEIN: % off as a lower sale price via product/price/save (SheinPromotionsController). */
+    private function sheinPromoChannel(string $channel): bool
+    {
+        return preg_replace('/[^a-z0-9]/', '', strtolower($channel)) === 'shein';
+    }
+
     /** Shopify B2B (business5core.com): % off as a lower special price (ShopifyB2bPromotionsController). */
     private function b2bPromoChannel(string $channel): bool
     {
@@ -422,6 +428,7 @@ class PromotionsController extends Controller
                     'tiktok_promo' => $this->tiktokPromoChannel((string) $row->channel),
                     'b2b_promo' => $this->b2bPromoChannel((string) $row->channel),
                     'b2c_promo' => $this->b2cPromoChannel((string) $row->channel),
+                    'shein_promo' => $this->sheinPromoChannel((string) $row->channel),
                     'notes_remarks' => $stored->notes_remarks ?? '',
                     'values' => (object) $values,
                 ];
