@@ -726,9 +726,21 @@ class BestBuyApiService
             ];
         }
 
-        $csv = "offer-sku;price\n"
-            .'"'.str_replace('"', '""', $offerSku).'";'
-            .number_format($price, 2, '.', '')."\n";
+        // A plain "offer-sku;price" file would delete a discount running on this offer (the import replaces prices).
+        // If it is one of our promotions, send the same % off the new regular price with the same dates.
+        $promo = null;
+        try {
+            $promo = app(BestBuyPromotionService::class)->discountForRegularPrice($sku, $price);
+        } catch (\Throwable $e) {
+            $promo = null;
+        }
+        $csv = $promo
+            ? "offer-sku;price;discount-price;discount-start-date;discount-end-date\n"
+                .'"'.str_replace('"', '""', $offerSku).'";'.number_format($price, 2, '.', '').';'
+                .number_format($promo['discount'], 2, '.', '').';'.$promo['start'].';'.$promo['end']."\n"
+            : "offer-sku;price\n"
+                .'"'.str_replace('"', '""', $offerSku).'";'
+                .number_format($price, 2, '.', '')."\n";
 
         $query = [];
         $shopId = config('services.bestbuy.shop_id');
@@ -805,6 +817,13 @@ class BestBuyApiService
             }
 
             $this->syncLocalBestBuyPriceAfterPush($sku, $offerSku, $price);
+            if ($promo && Schema::hasTable('bestbuy_price_data')) {
+                \App\Models\BestbuyPriceData::query()
+                    ->where(function ($q) use ($sku, $offerSku) {
+                        $q->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim($sku))])->orWhereRaw('UPPER(TRIM(offer_sku)) = ?', [strtoupper(trim($offerSku))]);
+                    })
+                    ->update(['price' => $promo['discount'], 'discount_price' => $promo['discount'], 'discount_start_date' => $promo['start'], 'discount_end_date' => $promo['end']]);
+            }
 
             Log::info('Best Buy MCM PRI01 price push complete', [
                 'sku' => $sku,
@@ -1052,6 +1071,125 @@ class BestBuyApiService
         }
 
         return [];
+    }
+
+    /** Mirakl allows one price file per minute per shop. */
+    private static float $lastPricingPushAt = 0.0;
+
+    /**
+     * Send one PRI01 price file (many offers) and wait for the result. Used by the promotion service for discount prices
+     * (columns offer-sku;price;discount-price;discount-start-date;discount-end-date). The import REPLACES the prices of every
+     * offer in the file, so each line must carry the regular price too.
+     *
+     * @return array{success: bool, message: string, import_id: ?string, lines_ok: int, lines_err: int, failed: array<string, string>}
+     */
+    public function pushPricingCsv(string $csv): array
+    {
+        $out = ['success' => false, 'message' => '', 'import_id' => null, 'lines_ok' => 0, 'lines_err' => 0, 'failed' => []];
+        $apiKey = $this->miraklMcmApiKey();
+        $baseUrl = rtrim((string) config('services.bestbuy.mcm_base_url', 'https://bestbuyus-prod.mirakl.net'), '/');
+        if ($apiKey === null || $apiKey === '' || $baseUrl === '') {
+            $out['message'] = 'Best Buy MCM API key is not configured (BESTBUY_MCM_API_KEY).';
+
+            return $out;
+        }
+        $wait = 63 - (microtime(true) - self::$lastPricingPushAt);
+        if (self::$lastPricingPushAt > 0 && $wait > 0) {
+            usleep((int) ($wait * 1000000));
+        }
+        $url = $baseUrl.'/api/offers/pricing/imports';
+        $shopId = config('services.bestbuy.shop_id');
+        if ($shopId !== null && $shopId !== '') {
+            $url .= '?'.http_build_query(['shop_id' => (int) $shopId]);
+        }
+        try {
+            $response = Http::withoutVerifying()
+                ->withHeaders(['Authorization' => $apiKey, 'Accept' => 'application/json'])
+                ->timeout(90)
+                ->attach('file', $csv, 'bb-promo-'.date('YmdHis').'.csv')
+                ->post($url);
+            self::$lastPricingPushAt = microtime(true);
+            if (! $response->successful()) {
+                $out['message'] = 'Best Buy price import failed: HTTP '.$response->status().' '.substr($response->body(), 0, 300);
+
+                return $out;
+            }
+            $json = $response->json() ?? [];
+            $importId = (string) ($json['import_id'] ?? $json['importId'] ?? '');
+            if ($importId === '') {
+                $out['message'] = 'Best Buy price import returned no import_id.';
+
+                return $out;
+            }
+            $out['import_id'] = $importId;
+            $import = $this->waitForPricingImport($importId, $apiKey, $baseUrl);
+            $out['lines_ok'] = (int) ($import['lines_in_success'] ?? 0);
+            $out['lines_err'] = (int) ($import['lines_in_error'] ?? 0);
+            $status = strtoupper((string) ($import['status'] ?? ''));
+            if ($import === []) {
+                $out['message'] = 'Best Buy import '.$importId.' did not finish in time (status unknown).';
+
+                return $out;
+            }
+            if ($out['lines_err'] > 0) {
+                $out['failed'] = $this->pricingImportFailedLines($importId, $apiKey, $baseUrl);
+            }
+            $out['success'] = $status === 'COMPLETE' || $out['lines_ok'] > 0;
+            $out['message'] = 'import '.$importId.' '.$status.': '.$out['lines_ok'].' ok, '.$out['lines_err'].' with errors';
+
+            return $out;
+        } catch (\Throwable $e) {
+            self::$lastPricingPushAt = microtime(true);
+            $out['message'] = 'Best Buy API error: '.$e->getMessage();
+
+            return $out;
+        }
+    }
+
+    /**
+     * offer-sku => error text, read from the import's error report (semicolon CSV with the failed lines).
+     *
+     * @return array<string, string>
+     */
+    private function pricingImportFailedLines(string $importId, string $apiKey, string $baseUrl): array
+    {
+        $failed = [];
+        try {
+            $response = Http::withoutVerifying()
+                ->withHeaders(['Authorization' => $apiKey, 'Accept' => 'application/json'])
+                ->timeout(30)
+                ->get($baseUrl.'/api/offers/pricing/imports/'.$importId.'/error_report');
+            if (! $response->successful()) {
+                return [];
+            }
+            $lines = preg_split("/\r\n|\n|\r/", trim((string) $response->body())) ?: [];
+            $header = isset($lines[0]) ? str_getcsv($lines[0], ';') : [];
+            $skuIdx = null;
+            $errIdx = null;
+            foreach ($header as $i => $h) {
+                $h = strtolower(trim((string) $h));
+                if ($skuIdx === null && (str_contains($h, 'offer-sku') || $h === 'sku')) {
+                    $skuIdx = $i;
+                }
+                if ($errIdx === null && (str_contains($h, 'error') || str_contains($h, 'message'))) {
+                    $errIdx = $i;
+                }
+            }
+            foreach (array_slice($lines, 1) as $line) {
+                if (trim($line) === '') {
+                    continue;
+                }
+                $cells = str_getcsv($line, ';');
+                $sku = trim((string) ($cells[$skuIdx ?? 0] ?? ''));
+                if ($sku !== '') {
+                    $failed[$sku] = trim((string) ($cells[$errIdx ?? (count($cells) - 1)] ?? 'rejected'));
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Best Buy PRI01 error report read failed', ['import_id' => $importId, 'error' => $e->getMessage()]);
+        }
+
+        return $failed;
     }
 
     protected function fetchPricingImportErrorSummary(string $importId, string $apiKey, string $baseUrl): string

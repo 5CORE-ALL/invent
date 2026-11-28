@@ -139,6 +139,9 @@ class PromotionsController extends Controller
         'tiktok1' => 'tiktok',
         'tiktokshop' => 'tiktok',
         'tiktok2' => 'tiktok2',
+        // Best Buy: Dil → PRMT% slab → Mirakl discount price with dates (BestBuyPromotionService).
+        'bestbuy' => 'bestbuy',
+        'bestbuyusa' => 'bestbuy',
         // Doba: SPU-level Dil → PRMT% slab → a Doba sale (30+ days) for SPUs that have none; runs only on Save & Apply (DobaSlabPromoService).
         'doba' => 'doba',
     ];

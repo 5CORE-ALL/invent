@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\Log;
 class ChannelSlabPromoService
 {
     /** Channels whose live price follows the slab. Key = ChannelPromoPricingService key. */
-    public const PUSH_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein'];
+    public const PUSH_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein', 'bestbuy'];
 
     /** Channels where only the PRMT% is saved. */
     public const SAVE_ONLY_CHANNELS = ['tiktok', 'tiktok2'];
@@ -43,6 +43,7 @@ class ChannelSlabPromoService
         private readonly ShopifyB2bPromotionService $b2b,
         private readonly ShopifyB2cPromotionService $b2c,
         private readonly SheinPromotionService $shein,
+        private readonly BestBuyPromotionService $bestbuy,
     ) {
     }
 
@@ -201,7 +202,7 @@ class ChannelSlabPromoService
             }
 
             foreach ($applyBy as $pct => $skus) {
-                foreach (array_chunk($skus, self::CHUNK) as $chunk) {
+                foreach (array_chunk($skus, $channel === 'bestbuy' ? BestBuyPromotionService::CHUNK : self::CHUNK) as $chunk) {
                     $res = $this->applyChunk($channel, $chunk, (float) $pct);
                     $stats['applied'] += (int) ($res['applied'] ?? 0);
                     $stats['failed'] += (int) ($res['failed'] ?? 0);
@@ -216,7 +217,7 @@ class ChannelSlabPromoService
                     }
                 }
             }
-            foreach (array_chunk($removeSkus, self::CHUNK) as $chunk) {
+            foreach (array_chunk($removeSkus, $channel === 'bestbuy' ? BestBuyPromotionService::CHUNK : self::CHUNK) as $chunk) {
                 $res = $this->removeChunk($channel, $chunk);
                 $stats['removed'] += (int) ($res['removed'] ?? 0);
                 $stats['failed'] += (int) ($res['failed'] ?? 0);
@@ -243,8 +244,17 @@ class ChannelSlabPromoService
             'shopify_b2b' => $this->b2b->active(),
             'shopify_b2c' => $this->b2c->activePrice(),
             'shein' => $this->shein->active(),
+            'bestbuy' => $this->bestbuyActive(),
             default => [],
         };
+    }
+
+    /** Promotions Best Buy already ended on its own are cleaned up first, so they count as "none" and can be re-applied. */
+    private function bestbuyActive(): array
+    {
+        $this->bestbuy->cleanupEnded();
+
+        return $this->bestbuy->active();
     }
 
     /**
@@ -257,6 +267,7 @@ class ChannelSlabPromoService
             'shopify_b2b' => $this->b2b->plan($skus, $pct, false),
             'shopify_b2c' => $this->b2c->plan($skus, $pct, false),
             'shein' => $this->shein->plan($skus, $pct, false),
+            'bestbuy' => $this->bestbuy->plan($skus, $pct, false),
             default => [],
         };
     }
@@ -271,6 +282,7 @@ class ChannelSlabPromoService
             return match ($channel) {
                 'shopify_b2b' => $this->b2b->apply($skus, $pct, null, false, 'slab', self::SOURCE),
                 'shein' => $this->shein->apply($skus, $pct, null, false, 'slab', self::SOURCE),
+                'bestbuy' => $this->bestbuy->apply($skus, $pct, null, false, 'slab', self::SOURCE),
                 'shopify_b2c' => $this->applyB2c($skus, $pct),
                 default => [],
             };
@@ -316,6 +328,7 @@ class ChannelSlabPromoService
                 'shopify_b2b' => $this->b2b->remove($skus, 'slab'),
                 'shopify_b2c' => $this->b2c->removePrice($skus, 'slab'),
                 'shein' => $this->shein->remove($skus, 'slab'),
+                'bestbuy' => $this->bestbuy->remove($skus, 'slab'),
                 default => [],
             };
         } catch (\Throwable $e) {
