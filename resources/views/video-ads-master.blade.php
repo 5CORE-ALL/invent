@@ -175,6 +175,8 @@
         .vam-count-badge--audience { background: #0d9488; }
         .vam-count-badge--hook    { background: #9333ea; }
         .vam-count-badge--checked { background: #16a34a; }
+        .vam-count-badge--unchecked   { background: #6b7280; }
+        .vam-count-badge--checkednoad { background: #e11d48; }
         .vam-count-badge--ad      { background: #2c6ed5; }
         .vam-count-badge--redo    { background: #d97706; }
         .vam-count-badge--redone  { background: #7c3aed; }
@@ -613,6 +615,12 @@
                     </select>
                     <span class="vam-count-badge vam-count-badge--checked" data-filter="checked" title="Click to filter: checked rows">
                         Checked: <span data-count="checked">0</span>
+                    </span>
+                    <span class="vam-count-badge vam-count-badge--unchecked" data-filter="unchecked" title="Click to filter: rows not yet checked">
+                        Unchecked: <span data-count="unchecked">0</span>
+                    </span>
+                    <span class="vam-count-badge vam-count-badge--checkednoad" data-filter="checkednoad" title="Click to filter: rows that are checked but not marked AD">
+                        Checked, No AD: <span data-count="checkednoad">0</span>
                     </span>
                     <span class="vam-count-badge vam-count-badge--ad" data-filter="ad" title="Click to filter: rows marked AD">
                         AD: <span data-count="ad">0</span>
@@ -3274,6 +3282,8 @@
                 audience:  { group: 'audience', test: (r) => hasTags(r.audience) },
                 hook:      { group: 'hook',     test: (r) => hasTags(r.hook_name) },
                 checked:   { group: 'checked',  test: (r) => !!r.is_checked },
+                unchecked: { group: 'checked',  test: (r) => !r.is_checked },
+                checkednoad: { group: 'checkednoad', test: (r) => !!r.is_checked && !r.ad_checked },
                 ad:        { group: 'ad',       test: (r) => !!r.ad_checked },
                 redo:      { group: 'redo',     test: (r) => !!r.redo_checked },
                 redone:    { group: 'redone',   test: (r) => !!r.redone_checked },
@@ -3377,9 +3387,14 @@
             function exportCsv() {
                 if (!table) { showToast('Table is not ready yet', 'warning'); return; }
 
-                let rows;
-                try { rows = table.getData('active'); } catch (e) { rows = null; }
-                if (!rows) rows = table.getData();
+                // getData('active') can come back empty when no filter pass has run
+                // yet (same quirk updateCount() works around), so never trust an
+                // empty result on its own — fall back to the filter predicate.
+                let rows = [];
+                try { rows = table.getData('active') || []; } catch (e) { rows = []; }
+                if (!rows.length) {
+                    rows = (table.getData() || []).filter(r => rowPassesFilters(r, null));
+                }
                 if (!rows.length) { showToast('No rows to export', 'warning'); return; }
 
                 const columns = [
