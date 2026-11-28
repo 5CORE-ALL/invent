@@ -1204,65 +1204,166 @@ class Amz1DataController extends Ebay1DataController
 
     // ---- Change category: an Amazon product type, changed in the app ----
 
-    /**
-     * GET /amz-data/ebay-categories?q=   (the route name is shared with the eBay pages)
-     * The product types known here, plus Amazon's own product type search when something is typed.
-     */
-    public function ebayCategories(Request $request)
-    {
-        @set_time_limit(120);
-        $q = trim((string) $request->query('q', ''));
-        $tokens = array_values(array_filter(preg_split('/[\s_]+/', mb_strtolower($q === '__none__' ? '' : $q)) ?: []));
-
-        $found = [];
-        foreach ($this->knownProductTypes() as $type) {
-            $hay = mb_strtolower(str_replace('_', ' ', $type));
-            $ok = true;
-            foreach ($tokens as $token) {
-                if (! str_contains($hay, $token)) {
-                    $ok = false;
-                    break;
-                }
-            }
-            if ($ok) {
-                $found[$type] = ['id' => $type, 'path' => $type];
-            }
-        }
-
-        $note = '';
-        if ($tokens !== []) {
-            try {
-                $api = app(AmazonSpApiService::class);
-                if ($api->isConfigured()) {
-                    $search = $api->searchProductTypes(implode(' ', $tokens));
-                    foreach ((array) ($search['categories'] ?? []) as $row) {
-                        $type = strtoupper(trim((string) ($row['id'] ?? '')));
-                        if (preg_match(Amz1DataService::TYPE_PATTERN, $type) === 1 && ! isset($found[$type])) {
-                            $found[$type] = ['id' => $type, 'path' => (string) ($row['path'] ?? $type)];
-                        }
-                    }
-                    if (($search['success'] ?? true) === false && $found === []) {
-                        $note = (string) ($search['message'] ?? '');
-                    }
-                }
-            } catch (\Throwable $e) {
-                $note = $e->getMessage();
-            }
-        }
-
-        $results = array_values($found);
-        usort($results, static fn ($a, $b) => strcasecmp($a['path'], $b['path']));
-        $total = count($results);
-
-        return response()->json([
-            'success' => true,
-            'results' => array_slice($results, 0, 200),
-            'total' => $total,
-            'fetched_at' => '',
-            'note' => $note,
-        ]);
-    }
-
+    /**
+     * Product types for a shopper-facing category name that Amazon's own product type list does not contain
+     * (Seller Central shows "Product type: X" under a browse path such as ... > Sheet Music Stands).
+     * Words are matched in singular form, so "Sheet Music Stands" finds "sheet music stand".
+     */
+    private const BROWSE_HINTS = [
+        'sheet music stand' => [
+            'type' => 'INSTRUMENT_PARTS_AND_ACCESSORIES',
+            'path' => 'Musical Instruments > Instrument Accessories > General Accessories > Sheet Music Stands',
+        ],
+    ];
+
+    private function singularWord(string $word): string
+    {
+        return strlen($word) > 3 && str_ends_with($word, 's') && ! str_ends_with($word, 'ss') ? substr($word, 0, -1) : $word;
+    }
+
+    /**
+     * GET /amz-data/ebay-categories?q=   (the route name is shared with the eBay pages)
+     * Product types matching what is typed, best first:
+     *  1. the product type of SKUs whose Amazon browse category (shopper breadcrumb) has those words, and the known hints,
+     *  2. Amazon's own suggestion for that item name,
+     *  3. Amazon's full product type list (name and display name),
+     *  4. the product types already used here,
+     *  5. Amazon's keyword search.
+     */
+    public function ebayCategories(Request $request)
+    {
+        @set_time_limit(120);
+        $q = trim((string) $request->query('q', ''));
+        $words = array_values(array_filter(preg_split('/[\s_]+/', mb_strtolower($q === '__none__' ? '' : $q)) ?: []));
+        $stems = array_values(array_unique(array_map(fn ($w) => $this->singularWord($w), $words)));
+        $matches = function (string $hay) use ($stems): bool {
+            $hay = mb_strtolower(str_replace('_', ' ', $hay));
+            foreach ($stems as $stem) {
+                if (! str_contains($hay, $stem)) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
+
+        /** @var array<string, array{id: string, path: string, rank: int}> $found */
+        $found = [];
+        $add = function (string $type, string $path, int $rank) use (&$found): void {
+            $type = strtoupper(trim($type));
+            if (preg_match(Amz1DataService::TYPE_PATTERN, $type) !== 1) {
+                return;
+            }
+            if (! isset($found[$type]) || $rank < $found[$type]['rank']) {
+                $found[$type] = ['id' => $type, 'path' => $path !== '' ? $path : $type, 'rank' => $rank];
+            }
+        };
+
+        $note = '';
+        if ($stems !== []) {
+            // 1. Browse category words -> the product type of the SKUs that sit in that category.
+            $phrase = implode(' ', $stems);
+            foreach (self::BROWSE_HINTS as $hint => $info) {
+                if (str_contains($phrase, $hint) || (count($stems) >= 2 && str_contains($hint, $phrase))) {
+                    $add($info['type'], $info['type'].' - '.$info['path'], 0);
+                }
+            }
+            try {
+                if (Schema::hasTable(Amz1DataService::BROWSE_TABLE) && Schema::hasTable('amazon_listings_raw')) {
+                    $browse = DB::table(Amz1DataService::BROWSE_TABLE)
+                        ->where(function ($w) use ($stems) {
+                            foreach ($stems as $stem) {
+                                $w->where('path', 'like', '%'.$stem.'%');
+                            }
+                        })
+                        ->select(['sku', 'path'])->limit(400)->get();
+                    if ($browse->isNotEmpty()) {
+                        $pathBySku = [];
+                        foreach ($browse as $row) {
+                            $pathBySku[strtoupper(trim((string) $row->sku))] = (string) $row->path;
+                        }
+                        $typeBySku = DB::table('amazon_listings_raw')
+                            ->whereIn('seller_sku', array_keys($pathBySku))
+                            ->whereNotNull('product_type')->where('product_type', '!=', '')
+                            ->pluck('product_type', 'seller_sku');
+                        $count = [];
+                        foreach ($typeBySku as $sku => $type) {
+                            $key = strtoupper(trim((string) $type)).'|'.($pathBySku[strtoupper(trim((string) $sku))] ?? '');
+                            $count[$key] = ($count[$key] ?? 0) + 1;
+                        }
+                        arsort($count);
+                        foreach ($count as $key => $n) {
+                            [$type, $path] = explode('|', $key, 2);
+                            $add($type, $type.' - '.$path.' ('.$n.' SKU'.($n === 1 ? '' : 's').')', 0);
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::debug('Amz Data: browse category lookup skipped', ['error' => $e->getMessage()]);
+            }
+
+            // 2. 3. 5. Amazon.
+            try {
+                $api = app(AmazonSpApiService::class);
+                if ($api->isConfigured()) {
+                    $byName = $api->searchProductTypes('', $q);
+                    foreach ((array) ($byName['categories'] ?? []) as $row) {
+                        $add((string) ($row['id'] ?? ''), (string) ($row['path'] ?? ''), 1);
+                    }
+                    foreach ($api->allProductTypes() as $row) {
+                        $label = $row['display'] !== '' && strcasecmp($row['display'], $row['name']) !== 0 ? $row['display'].' ('.$row['name'].')' : $row['name'];
+                        if ($matches($row['name'].' '.$row['display'])) {
+                            $add($row['name'], $label, 2);
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                $note = $e->getMessage();
+            }
+        }
+
+        // 4. The product types already used here.
+        foreach ($this->knownProductTypes() as $type) {
+            if ($stems === [] || $matches($type)) {
+                $add($type, $type, 3);
+            }
+        }
+
+        if ($stems !== []) {
+            try {
+                $api = app(AmazonSpApiService::class);
+                if ($api->isConfigured()) {
+                    $search = $api->searchProductTypes(implode(' ', $stems));
+                    foreach ((array) ($search['categories'] ?? []) as $row) {
+                        $add((string) ($row['id'] ?? ''), (string) ($row['path'] ?? ''), 4);
+                    }
+                    if (($search['success'] ?? true) === false && $found === []) {
+                        $note = (string) ($search['message'] ?? $note);
+                    }
+                }
+            } catch (\Throwable $e) {
+                $note = $note !== '' ? $note : $e->getMessage();
+            }
+
+            // A product type code typed in full is offered as it is; Amazon checks it before any change is applied.
+            $typed = strtoupper(preg_replace('/[\s]+/', '_', trim($q)) ?? '');
+            if ($typed !== '' && preg_match(Amz1DataService::TYPE_PATTERN, $typed) === 1 && ! isset($found[$typed]) && str_contains($q, '_')) {
+                $add($typed, $typed.' (as typed)', 5);
+            }
+        }
+
+        $results = array_values($found);
+        usort($results, static fn ($a, $b) => ($a['rank'] <=> $b['rank']) ?: strcasecmp($a['path'], $b['path']));
+        $total = count($results);
+
+        return response()->json([
+            'success' => true,
+            'results' => array_map(static fn ($r) => ['id' => $r['id'], 'path' => $r['path']], array_slice($results, 0, 200)),
+            'total' => $total,
+            'fetched_at' => '',
+            'note' => $note,
+        ]);
+    }
     /**
      * POST /amz-data/change-product-type   { sku, product_type, apply }
      * Changes the product type of ONE live Amazon listing. Without apply, Amazon only checks the change (nothing is
