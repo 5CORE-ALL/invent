@@ -341,16 +341,101 @@ class MacysApiService
         return $out;
     }
 
+    /** Mirakl allows one price file per minute per shop. */
+    private static float $lastPricingPushAt = 0.0;
+
+    /**
+     * Send one PRI01 price file (many offers) and wait for the result. Used by MacysPromotionService for discount prices
+     * (offer-sku;price;discount-price;discount-start-date;discount-end-date). The import REPLACES the prices of the offers in it.
+     *
+     * @return array{success: bool, message: string, import_id: ?string, lines_ok: int, lines_err: int, failed: array<string, string>}
+     */
+    public function pushPricingCsv(string $csv): array
+    {
+        $out = ['success' => false, 'message' => '', 'import_id' => null, 'lines_ok' => 0, 'lines_err' => 0, 'failed' => []];
+        $apiKey = $this->miraklMcmApiKey();
+        $baseUrl = rtrim((string) config('services.macy.mcm_base_url', 'https://macysus-prod.mirakl.net'), '/');
+        if ($apiKey === null || $apiKey === '' || $baseUrl === '') {
+            $out['message'] = 'Macy MCM API key is not configured (MACY_MCM_API_KEY).';
+
+            return $out;
+        }
+        $wait = 63 - (microtime(true) - self::$lastPricingPushAt);
+        if (self::$lastPricingPushAt > 0 && $wait > 0) {
+            usleep((int) ($wait * 1000000));
+        }
+        $url = $baseUrl.'/api/offers/pricing/imports';
+        $shopId = config('services.macy.shop_id');
+        if ($shopId !== null && $shopId !== '') {
+            $url .= '?'.http_build_query(['shop_id' => (int) $shopId]);
+        }
+        try {
+            $response = $this->miraklMcmPostPricingImport($apiKey, $url, $csv, 'macy-promo-'.date('YmdHis').'.csv');
+            self::$lastPricingPushAt = microtime(true);
+            if ($response === null || ! $response->successful()) {
+                $out['message'] = 'Macy price import failed: HTTP '.($response?->status() ?? 'n/a').' '.substr((string) $response?->body(), 0, 300);
+
+                return $out;
+            }
+            $json = $response->json() ?? [];
+            $importId = (string) ($json['import_id'] ?? $json['importId'] ?? '');
+            if ($importId === '') {
+                $out['message'] = 'Macy price import returned no import_id.';
+
+                return $out;
+            }
+            $out['import_id'] = $importId;
+            $import = $this->waitForPricingImport($importId, $apiKey, $baseUrl, 20);
+            if ($import === []) {
+                $out['message'] = 'Macy import '.$importId.' did not finish in time (status unknown).';
+
+                return $out;
+            }
+            $out['lines_ok'] = (int) ($import['lines_in_success'] ?? 0);
+            $out['lines_err'] = (int) ($import['lines_in_error'] ?? 0);
+            $status = strtoupper((string) ($import['status'] ?? ''));
+            if ($out['lines_err'] > 0) {
+                $out['failed'] = $this->fetchPricingImportFailedOfferSkus($importId, $apiKey, $baseUrl);
+            }
+            $out['success'] = $status === 'COMPLETE' || $out['lines_ok'] > 0;
+            $out['message'] = 'import '.$importId.' '.$status.': '.$out['lines_ok'].' ok, '.$out['lines_err'].' with errors';
+
+            return $out;
+        } catch (\Throwable $e) {
+            self::$lastPricingPushAt = microtime(true);
+            $out['message'] = 'Macy API error: '.$e->getMessage();
+
+            return $out;
+        }
+    }
+
     /**
      * @param  list<array{sku: string, offer_sku: string, price: float}>  $rows
      * @return array<string, array{success: bool, message: string, status_code?: int|null, import_id?: string|null, price?: float}>
      */
     private function runMacyPricingImportRows(array $rows, string $apiKey, string $baseUrl): array
     {
-        $csv = "offer-sku;price\n";
+        // A plain "offer-sku;price" file deletes a discount running on the offer (the import replaces prices). For SKUs with
+        // one of our promotions, resend the same % off the new regular price with the same dates.
+        $promos = [];
         foreach ($rows as $row) {
-            $csv .= '"'.str_replace('"', '""', $row['offer_sku']).'";'
-                .number_format((float) $row['price'], 2, '.', '')."\n";
+            try {
+                $d = app(MacysPromotionService::class)->discountForRegularPrice((string) $row['sku'], (float) $row['price']);
+            } catch (\Throwable) {
+                $d = null;
+            }
+            if ($d) {
+                $promos[$row['sku']] = $d;
+            }
+        }
+        $csv = $promos === [] ? "offer-sku;price\n" : "offer-sku;price;discount-price;discount-start-date;discount-end-date\n";
+        foreach ($rows as $row) {
+            $csv .= '"'.str_replace('"', '""', $row['offer_sku']).'";'.number_format((float) $row['price'], 2, '.', '');
+            if ($promos !== []) {
+                $d = $promos[$row['sku']] ?? null;
+                $csv .= $d ? ';'.number_format($d['discount'], 2, '.', '').';'.$d['start'].';'.$d['end'] : ';;;';
+            }
+            $csv .= "\n";
         }
 
         $query = [];
@@ -448,6 +533,14 @@ class MacysApiService
                 continue;
             }
             $this->syncLocalMacyPriceAfterPush($row['sku'], $row['offer_sku'], (float) $row['price']);
+            if (isset($promos[$row['sku']]) && Schema::hasTable('macys_price_data')) {
+                $d = $promos[$row['sku']];
+                MacysPriceData::query()
+                    ->where(function ($q) use ($row) {
+                        $q->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim($row['sku']))])->orWhereRaw('UPPER(TRIM(offer_sku)) = ?', [strtoupper(trim($row['offer_sku']))]);
+                    })
+                    ->update(['price' => $d['discount'], 'discount_price' => $d['discount'], 'discount_start_date' => $d['start'], 'discount_end_date' => $d['end']]);
+            }
             $out[$row['sku']] = [
                 'success' => true,
                 'message' => 'Price $'.number_format((float) $row['price'], 2).' pushed to Macy for SKU: '.$row['offer_sku']

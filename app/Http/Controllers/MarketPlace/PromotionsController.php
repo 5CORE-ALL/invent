@@ -142,6 +142,9 @@ class PromotionsController extends Controller
         // Best Buy: Dil → PRMT% slab → Mirakl discount price with dates (BestBuyPromotionService).
         'bestbuy' => 'bestbuy',
         'bestbuyusa' => 'bestbuy',
+        // Macy's (also Mirakl): same slab → discount price with dates (MacysPromotionService).
+        'macy' => 'macys',
+        'macys' => 'macys',
         // Doba: SPU-level Dil → PRMT% slab → a Doba sale (30+ days) for SPUs that have none; runs only on Save & Apply (DobaSlabPromoService).
         'doba' => 'doba',
     ];

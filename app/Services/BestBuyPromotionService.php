@@ -8,6 +8,7 @@ use App\Models\BestbuyUSADataView;
 use App\Models\MarketplacePercentage;
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -40,18 +41,73 @@ class BestBuyPromotionService
     /** How long a promotion runs when no end time is given. */
     public const DEFAULT_DAYS = 14;
 
-    private const PROMO_KEYS = ['PROMO_PCT', 'PROMO_BASE', 'PROMO_PRICE', 'PROMO_WAS_MANUAL', 'PROMO_START', 'PROMO_END', 'PROMO_APPLIED_AT', 'PROMO_SOURCE'];
+    protected const PROMO_KEYS = ['PROMO_PCT', 'PROMO_BASE', 'PROMO_PRICE', 'PROMO_WAS_MANUAL', 'PROMO_START', 'PROMO_END', 'PROMO_APPLIED_AT', 'PROMO_SOURCE'];
 
-    /** @var array<string, BestbuyPriceData>|null */
-    private ?array $priceByNorm = null;
+    /** @var array<string, Model>|null */
+    protected ?array $priceByNorm = null;
 
     public function __construct(protected BestBuyApiService $bb)
     {
     }
 
-    private function takeHome(): float
+    // ---- channel hooks (Macy's overrides these; both run on Mirakl) -------------------------------------------------
+    protected function api(): object
     {
-        $m = MarketplacePercentage::query()->where('marketplace', 'BestbuyUSA')->first();
+        return $this->bb;
+    }
+
+    /** @return class-string<Model> */
+    protected function viewModel(): string
+    {
+        return BestbuyUSADataView::class;
+    }
+
+    /** @return class-string<Model> */
+    protected function priceModel(): string
+    {
+        return BestbuyPriceData::class;
+    }
+
+    /** @return class-string<Model> */
+    protected function productModel(): string
+    {
+        return BestbuyUsaProduct::class;
+    }
+
+    protected function priceTable(): string
+    {
+        return 'bestbuy_price_data';
+    }
+
+    protected function productTable(): string
+    {
+        return 'bestbuy_usa_products';
+    }
+
+    protected function marketplaceName(): string
+    {
+        return 'BestbuyUSA';
+    }
+
+    protected function channelKey(): string
+    {
+        return 'bestbuy';
+    }
+
+    protected function label(): string
+    {
+        return 'Best Buy';
+    }
+
+    /** True when the local price row is a live offer on the marketplace. */
+    protected function isListed(Model $row): bool
+    {
+        return true;
+    }
+
+    protected function takeHome(): float
+    {
+        $m = MarketplacePercentage::query()->where('marketplace', $this->marketplaceName())->first();
         if (! $m || $m->percentage === null || $m->percentage === '') {
             return 1.0;
         }
@@ -59,7 +115,7 @@ class BestBuyPromotionService
         return (float) $m->percentage / 100;
     }
 
-    private function norm(string $sku): string
+    protected function norm(string $sku): string
     {
         $sku = str_replace(["\xC2\xA0", "\xE2\x80\xAF", "\xA0"], ' ', trim($sku));
 
@@ -67,7 +123,7 @@ class BestBuyPromotionService
     }
 
     /** @return array<string, mixed> */
-    private function valueOf(?BestbuyUSADataView $dv): array
+    protected function valueOf(?Model $dv): array
     {
         if (! $dv) {
             return [];
@@ -76,14 +132,14 @@ class BestBuyPromotionService
         return is_array($dv->value) ? $dv->value : (json_decode((string) $dv->value, true) ?: []);
     }
 
-    private function findView(string $sku): ?BestbuyUSADataView
+    protected function findView(string $sku): ?Model
     {
-        $hit = BestbuyUSADataView::query()->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim($sku))])->first();
+        $hit = ($this->viewModel())::query()->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim($sku))])->first();
         if ($hit) {
             return $hit;
         }
         $want = $this->norm($sku);
-        foreach (BestbuyUSADataView::query()->get() as $v) {
+        foreach (($this->viewModel())::query()->get() as $v) {
             if ($this->norm((string) $v->sku) === $want) {
                 return $v;
             }
@@ -92,12 +148,12 @@ class BestBuyPromotionService
         return null;
     }
 
-    private function priceRow(string $sku): ?BestbuyPriceData
+    protected function priceRow(string $sku): ?Model
     {
         if ($this->priceByNorm === null) {
             $this->priceByNorm = [];
-            if (Schema::hasTable('bestbuy_price_data')) {
-                foreach (BestbuyPriceData::query()->get() as $r) {
+            if (Schema::hasTable($this->priceTable())) {
+                foreach (($this->priceModel())::query()->get() as $r) {
                     $n = $this->norm((string) $r->sku);
                     if ($n !== '' && ! isset($this->priceByNorm[$n])) {
                         $this->priceByNorm[$n] = $r;
@@ -110,7 +166,7 @@ class BestBuyPromotionService
     }
 
     /** @return array{lp: float, ship: float} */
-    private function costOf(?ProductMaster $p): array
+    protected function costOf(?ProductMaster $p): array
     {
         if (! $p) {
             return ['lp' => 0.0, 'ship' => 0.0];
@@ -176,9 +232,11 @@ class BestBuyPromotionService
             $row['promo_pct'] = $inPromo ? (float) $val['PROMO_PCT'] : null;
 
             if (! $pr) {
-                $row['reason'] = 'SKU not found on Best Buy (sync Best Buy prices first)';
+                $row['reason'] = 'SKU not found on '.$this->label().' (sync '.$this->label().' prices first)';
+            } elseif (! $this->isListed($pr)) {
+                $row['reason'] = 'Not an active offer on '.$this->label();
             } elseif ($foreign) {
-                $row['reason'] = 'Already has a Best Buy discount set outside this tool';
+                $row['reason'] = 'Already has a '.$this->label().' discount set outside this tool';
             } elseif (! ($base > 0)) {
                 $row['reason'] = 'No live price';
             } elseif (! ($cost['lp'] > 0)) {
@@ -198,7 +256,7 @@ class BestBuyPromotionService
         return $rows;
     }
 
-    private static function csvLine(string $offerSku, float $base, ?float $sale, ?string $start, ?string $end): string
+    protected static function csvLine(string $offerSku, float $base, ?float $sale, ?string $start, ?string $end): string
     {
         $q = static fn (string $v): string => '"'.str_replace('"', '""', $v).'"';
 
@@ -208,7 +266,7 @@ class BestBuyPromotionService
         ])."\n";
     }
 
-    private const CSV_HEADER = "offer-sku;price;discount-price;discount-start-date;discount-end-date\n";
+    protected const CSV_HEADER = "offer-sku;price;discount-price;discount-start-date;discount-end-date\n";
 
     /**
      * @param  list<string>  $skus
@@ -240,10 +298,11 @@ class BestBuyPromotionService
                 $csv .= self::csvLine((string) $r['offer_sku'], (float) $r['base'], (float) $r['new_price'], $startYmd, $endYmd);
                 $byOffer[(string) $r['offer_sku']] = $r;
             }
-            $res = $this->bb->pushPricingCsv($csv);
+            $res = $this->api()->pushPricingCsv($csv);
+            $failedUp = array_change_key_case($res['failed'], CASE_UPPER);
             foreach ($ready as $r) {
                 $offer = (string) $r['offer_sku'];
-                $err = $res['failed'][$offer] ?? null;
+                $err = $failedUp[strtoupper(trim($offer))] ?? null;
                 if ($err === null && ! $res['success']) {
                     $err = $res['message'];                           // the whole file was refused
                 } elseif ($err === null && $res['lines_err'] > 0 && $res['failed'] === []) {
@@ -275,9 +334,9 @@ class BestBuyPromotionService
         ];
     }
 
-    private function storeApplied(string $sku, string $offer, float $pct, float $base, float $new, string $startYmd, int $endTs, string $source, float $takeHome, float $totalCost): void
+    protected function storeApplied(string $sku, string $offer, float $pct, float $base, float $new, string $startYmd, int $endTs, string $source, float $takeHome, float $totalCost): void
     {
-        $dv = $this->findView($sku) ?? new BestbuyUSADataView(['sku' => $sku]);
+        $dv = $this->findView($sku) ?? new ($this->viewModel())(['sku' => $sku]);
         $before = $this->valueOf($dv);
         $inPromo = isset($before['PROMO_PCT'], $before['PROMO_BASE']);
         $dv->value = array_merge($before, [
@@ -297,14 +356,14 @@ class BestBuyPromotionService
         $dv->save();
         $this->mirrorLocal($sku, $offer, $new, $base, $new, $startYmd, gmdate('Y-m-d', $endTs));
         try {
-            ChannelLivePriceSync::confirmAfterPush('bestbuy', $sku, $new);
+            ChannelLivePriceSync::confirmAfterPush($this->channelKey(), $sku, $new);
         } catch (\Throwable $e) {
             // the stamp only drives the page badge
         }
     }
 
     /** Keep the local Best Buy price tables in step with what Best Buy now shows. */
-    private function mirrorLocal(string $sku, string $offer, float $price, float $original, ?float $discount, ?string $start, ?string $end): void
+    protected function mirrorLocal(string $sku, string $offer, float $price, float $original, ?float $discount, ?string $start, ?string $end): void
     {
         try {
             $want = array_values(array_unique(array_filter([$this->norm($sku), $this->norm($offer)])));
@@ -312,15 +371,15 @@ class BestBuyPromotionService
                 return;
             }
             $ph = implode(',', array_fill(0, count($want), '?'));
-            if (Schema::hasTable('bestbuy_price_data')) {
-                BestbuyPriceData::query()
+            if (Schema::hasTable($this->priceTable())) {
+                ($this->priceModel())::query()
                     ->where(function ($q) use ($ph, $want) {
                         $q->whereRaw('UPPER(TRIM(sku)) IN ('.$ph.')', $want)->orWhereRaw('UPPER(TRIM(offer_sku)) IN ('.$ph.')', $want);
                     })
                     ->update(['price' => $price, 'original_price' => $original, 'discount_price' => $discount, 'discount_start_date' => $start, 'discount_end_date' => $end]);
             }
-            if (Schema::hasTable('bestbuy_usa_products')) {
-                BestbuyUsaProduct::query()->whereRaw('UPPER(TRIM(sku)) IN ('.$ph.')', $want)->update(['price' => $price]);
+            if (Schema::hasTable($this->productTable())) {
+                ($this->productModel())::query()->whereRaw('UPPER(TRIM(sku)) IN ('.$ph.')', $want)->update(['price' => $price]);
             }
         } catch (\Throwable $e) {
             Log::warning('Best Buy local price mirror failed', ['sku' => $sku, 'error' => $e->getMessage()]);
@@ -336,7 +395,7 @@ class BestBuyPromotionService
     {
         $out = [];
         $now = time();
-        foreach (BestbuyUSADataView::query()->where('value', 'like', '%PROMO_PCT%')->get() as $dv) {
+        foreach (($this->viewModel())::query()->where('value', 'like', '%PROMO_PCT%')->get() as $dv) {
             $v = $this->valueOf($dv);
             if (! isset($v['PROMO_PCT'], $v['PROMO_BASE'])) {
                 continue;
@@ -423,9 +482,10 @@ class BestBuyPromotionService
             $todo[$offer] = ['sku' => $sku, 'dv' => $dv, 'v' => $v, 'base' => $base];
         }
         if ($todo !== []) {
-            $res = $this->bb->pushPricingCsv($csv);
+            $res = $this->api()->pushPricingCsv($csv);
+            $failedUp = array_change_key_case($res['failed'], CASE_UPPER);
             foreach ($todo as $offer => $t) {
-                $err = $res['failed'][$offer] ?? (! $res['success'] ? $res['message'] : null);
+                $err = $failedUp[strtoupper(trim($offer))] ?? (! $res['success'] ? $res['message'] : null);
                 if ($err !== null) {
                     $failed++;
                     $results[] = ['sku' => $t['sku'], 'status' => 'failed', 'message' => $err];
