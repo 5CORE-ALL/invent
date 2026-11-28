@@ -139,6 +139,8 @@ class PromotionsController extends Controller
         'tiktok1' => 'tiktok',
         'tiktokshop' => 'tiktok',
         'tiktok2' => 'tiktok2',
+        // Doba: SPU-level Dil → PRMT% slab → a Doba sale (30+ days) for SPUs that have none (DobaSlabPromoService).
+        'doba' => 'doba',
     ];
 
     private function prmtRuleChannel(string $channel): ?string
@@ -219,9 +221,10 @@ class PromotionsController extends Controller
         // Only probing the job's own lock: the command takes it again when it starts.
         $isTemu = str_starts_with($channel, 'temu');
         $isSlab = \App\Services\ChannelSlabPromoService::isSupported($channel);
+        $isDoba = $channel === 'doba';
         $lockName = $channel === 'amazon'
             ? 'amazon-dil-prmt-auto-push-run'
-            : ($isTemu ? 'temu-dil-prmt-apply-run-'.$channel : ($isSlab ? 'channel-slab-promo-run-'.$channel : 'ebay-dil-prmt-auto-apply-run-'.$channel));
+            : ($isTemu ? 'temu-dil-prmt-apply-run-'.$channel : ($isDoba ? 'doba-slab-promo-run' : ($isSlab ? 'channel-slab-promo-run-'.$channel : 'ebay-dil-prmt-auto-apply-run-'.$channel)));
         $lock = \Illuminate\Support\Facades\Cache::lock($lockName, 1800);
         if (! $lock->get()) {
             return response()->json([
@@ -240,9 +243,11 @@ class PromotionsController extends Controller
             ? 'amazon:dil-prmt-auto-push'
             : ($isTemu
                 ? 'temu:dil-prmt-apply '.escapeshellarg($channel)
-                : ($isSlab
+                : ($isDoba
+                    ? 'promo:doba-slab --apply'
+                    : ($isSlab
                     ? 'promo:slab-apply '.escapeshellarg($channel).(\App\Services\ChannelSlabPromoService::pushes($channel) ? ' --push' : '')
-                    : 'ebay:dil-prmt-auto-apply '.escapeshellarg($channel)));
+                    : 'ebay:dil-prmt-auto-apply '.escapeshellarg($channel))));
 
         try {
             $php = PHP_BINARY ?: 'php';
@@ -270,11 +275,13 @@ class PromotionsController extends Controller
                     ? 'Applying Dil→PRMT% and S PRC and pushing changed prices to Amazon now in the background.'
                     : ($isTemu
                         ? 'Saving Dil→PRMT% on every '.$channel.' SKU in the background (nothing is pushed to Temu).'
-                        : ($isSlab
+                        : ($isDoba
+                            ? 'Saving Dil→PRMT% on every Doba SKU and creating Doba sales (30 days) for the SPUs in a slab above 0% that have no sale yet, in the background.'
+                            : ($isSlab
                             ? (\App\Services\ChannelSlabPromoService::pushes($channel)
                                 ? 'Saving Dil→PRMT% on every '.$channel.' SKU and applying the percentage-off promotions on the live channel in the background.'
                                 : 'Saving Dil→PRMT% on every '.$channel.' SKU in the background (create the TikTok discount from the TikTok Promo popup).')
-                            : 'Applying Dil→PRMT% to '.$channel.' in the background.')),
+                            : 'Applying Dil→PRMT% to '.$channel.' in the background.'))),
             ]);
         } catch (\Throwable $e) {
             Log::warning('Promotions Prmt% apply spawn failed: '.$e->getMessage());
@@ -309,6 +316,9 @@ class PromotionsController extends Controller
                 }
                 if (str_starts_with($channel, 'temu')) {
                     return app(\App\Services\TemuDilPrmtApplyService::class)->skuDils();
+                }
+                if ($channel === 'doba') {
+                    return app(\App\Services\DobaSlabPromoService::class)->spuDils();   // Doba slabs are per SPU
                 }
                 if (\App\Services\ChannelSlabPromoService::isSupported($channel)) {
                     return app(\App\Services\ChannelSlabPromoService::class)->skuDils();

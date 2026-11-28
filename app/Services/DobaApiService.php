@@ -829,6 +829,85 @@ class DobaApiService
     }
 
     /**
+     * Doba "Get sale Price" (GET /api/goods/sale/detail) for ONE spuId.
+     *
+     * @return array{ok: bool, error: ?string, has_sale: bool, start: ?string, end: ?string, items: array<string, float>}
+     */
+    public function saleDetail(string $spuId): array
+    {
+        $out = ['ok' => false, 'error' => null, 'has_sale' => false, 'start' => null, 'end' => null, 'items' => []];
+        try {
+            $ts = $this->getMillisecond();
+            $res = Http::withHeaders([
+                'appKey' => config('services.doba.app_key'), 'signType' => 'rsa2',
+                'timestamp' => $ts, 'sign' => $this->generateSignature($this->getContent($ts)),
+            ])->timeout(20)->get($this->baseUrl.'/goods/sale/detail', ['spuId' => $spuId])->json();
+        } catch (\Throwable $e) {
+            $out['error'] = $e->getMessage();
+
+            return $out;
+        }
+        $bd = $res['businessData'] ?? [];
+        if (($bd['businessStatus'] ?? '') !== '000000') {
+            $out['error'] = (string) ($bd['businessMessage'] ?? $res['responseMessage'] ?? 'Doba refused the request');
+
+            return $out;
+        }
+        $out['ok'] = true;
+        $d = $bd['data'] ?? null;
+        if (is_array($d) && ! empty($d['saleDetails'])) {
+            $out['has_sale'] = true;
+            $out['start'] = (string) ($d['startDate'] ?? '');
+            $out['end'] = (string) ($d['endDate'] ?? '');
+            foreach ($d['saleDetails'] as $sd) {
+                $out['items'][(string) ($sd['itemNo'] ?? '')] = (float) ($sd['salePriceAnticipated'] ?? 0);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Doba "Edit sale Price" (POST /api/goods/sale/update) as a real sale for one SPU.
+     * The endpoint takes JSON (form bodies are refused), the dates are PST "yyyy/MM/dd", the period must be
+     * 30–180 days and a started sale cannot be changed or closed (first 5 days), so call this only on purpose.
+     *
+     * @param  array<string, float>  $itemSalePrices  itemNo => salePriceAnticipated (what Doba pays us)
+     * @return array{success: bool, message: string}
+     */
+    public function createSale(string $spuId, array $itemSalePrices, string $startYmd, string $endYmd): array
+    {
+        $details = [];
+        foreach ($itemSalePrices as $itemNo => $price) {
+            $details[] = ['itemNo' => (string) $itemNo, 'openSale' => 'true', 'salePriceAnticipated' => number_format((float) $price, 2, '.', '')];
+        }
+        if ($details === []) {
+            return ['success' => false, 'message' => 'No items'];
+        }
+        try {
+            $ts = $this->getMillisecond();
+            $res = Http::withHeaders([
+                'appKey' => config('services.doba.app_key'), 'signType' => 'rsa2',
+                'timestamp' => $ts, 'sign' => $this->generateSignature($this->getContent($ts)),
+            ])->timeout(30)->asJson()->post($this->baseUrl.'/goods/sale/update', [
+                'spuId' => $spuId, 'saleStartDate' => $startYmd, 'saleEndDate' => $endYmd, 'saleDetails' => $details,
+            ])->json();
+        } catch (\Throwable $e) {
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+        Log::info('Doba createSale', ['spu' => $spuId, 'start' => $startYmd, 'end' => $endYmd, 'items' => count($details), 'response' => $res]);
+        if (($res['responseCode'] ?? '') !== '000000') {
+            return ['success' => false, 'message' => (string) ($res['responseMessage'] ?? 'Doba refused the request')];
+        }
+        $bd = $res['businessData'] ?? [];
+        if (($bd['successful'] ?? false) !== true) {
+            return ['success' => false, 'message' => (string) ($bd['data'] ?? $bd['businessMessage'] ?? 'Doba refused the sale')];
+        }
+
+        return ['success' => true, 'message' => 'Sale created'];
+    }
+
+    /**
      * Test different approaches to fix the "Item No cannot be empty" issue
      */
     public function testItemValidation($itemId, $price)

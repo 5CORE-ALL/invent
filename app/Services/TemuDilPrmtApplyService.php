@@ -140,6 +140,7 @@ class TemuDilPrmtApplyService
             $out[] = [
                 'sku' => $sku,
                 'inv' => $inv,
+                'l30' => $l30,
                 'dil' => $inv > 0 ? round(($l30 / $inv) * 100, 2) : 0.0,
             ];
         }
