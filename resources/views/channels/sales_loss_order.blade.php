@@ -2260,7 +2260,15 @@
     }
 
     // ---------- Action column: Fixed / Ignore (+ reason) with a per-SKU history ----------
-    let actionMap = {};                 // SKU (UPPER) -> { action: fixed|ignored, reason, user, at }
+    // Fixed / Ignored actions belong to the ORDER DAY (Eastern / Ohio time, 12am-12am) they were taken for:
+    //   today bucket     = actions of today's orders (Today / L7 / L30 modals)  -> a new day starts Open again
+    //   yesterday bucket = actions taken for yesterday's orders (Yesterday modal, and what was done in Today on that day)
+    let actionMaps = { today: {}, yesterday: {} };   // bucket -> SKU (UPPER) -> { action: fixed|ignored, reason, user, at, day }
+
+    function actBucket() { return current === 'yesterday' ? 'yesterday' : 'today'; }
+
+    /** The action of a SKU as it counts in the period being viewed. */
+    function actFor(key) { return actionMaps[actBucket()][key]; }
     let reasons = ['Clearance'];
     const needReason = new Set();       // SKUs where Ignore was chosen but no reason picked yet
     let actionFilter = 'open';   // default: products still waiting for an action
@@ -2269,7 +2277,7 @@
     function paintActionBadges() {
         const counts = { open: 0, fixed: 0, ignored: 0 };
         periodGroups(current).forEach(function (g) {
-            const st = actionMap[skuKey(g.sku)];
+            const st = actFor(skuKey(g.sku));
             counts[st && counts.hasOwnProperty(st.action) ? st.action : 'open']++;
         });
         document.querySelectorAll('#lossxBadges .lossx-abadge').forEach(function (b) {
@@ -2289,7 +2297,7 @@
 
     function actState(key) {
         if (needReason.has(key)) return 'ignored-pending';
-        const st = actionMap[key];
+        const st = actFor(key);
         return st ? st.action : '';
     }
 
@@ -2299,7 +2307,7 @@
     }
 
     function actCellHtml(key, sku) {
-        const st = actionMap[key];
+        const st = actFor(key);
         const need = needReason.has(key);
         const sel = need ? 'ignored' : (st ? st.action : '');
         let h = '<div class="lossx-act lossx-act-cell" data-key="' + esc(key) + '" data-sku="' + esc(sku) + '">' +
@@ -2364,9 +2372,10 @@
     }
 
     function saveAction(key, sku, action, reason, quiet) {
-        postJson(ACTIONS_URL, { sku: sku, action: action, reason: reason || '' }).then(function (j) {
+        postJson(ACTIONS_URL, { sku: sku, action: action, reason: reason || '', period: current }).then(function (j) {
             needReason.delete(key);
-            if (j.state) actionMap[key] = j.state; else delete actionMap[key];
+            const bucketMap = actionMaps[j.bucket || actBucket()] || (actionMaps[actBucket()]);
+            if (j.state) bucketMap[key] = j.state; else delete bucketMap[key];
             if (actionFilter !== 'all') renderModal(); else { refreshAct(key); paintActionBadges(); }
             document.querySelectorAll('#lossxList .lossx-item.is-hist').forEach(function (it) { if (it.dataset.key === key) loadHist(it); });
             if (!quiet) toast(sku + ': ' + (action === 'open' ? 'action cleared' : (action === 'fixed' ? 'marked Fixed' : 'ignored — ' + reason)));
@@ -2382,7 +2391,7 @@
             .then(function (j) {
                 if (!j) return;
                 if (j.reasons && j.reasons.length) reasons = j.reasons;
-                if (j.success) { actionMap = j.actions || {}; renderModal(); }
+                if (j.success) { actionMaps = { today: j.today || {}, yesterday: j.yesterday || {} }; renderModal(); }
             }).catch(function () {});
     }
     /** Copy icon: copies the SKU / order number (button is excluded from the row's expand click). */
@@ -2527,7 +2536,7 @@
         }
         if (actionFilter !== 'all') {
             groups = groups.filter(function (g) {
-                const st = actionMap[skuKey(g.sku)];
+                const st = actFor(skuKey(g.sku));
                 return (st ? st.action : 'open') === actionFilter;
             });
         }
@@ -2905,7 +2914,7 @@
         const key = cell.dataset.key, sku = cell.dataset.sku, v = e.target.value;
         if (e.target.classList.contains('lossx-act-sel')) {
             if (v === 'ignored') {
-                const st = actionMap[key];
+                const st = actFor(key);
                 if (!(st && st.action === 'ignored')) needReason.add(key);
                 refreshAct(key);
             } else if (v === 'fixed') {
@@ -2913,7 +2922,7 @@
                 saveAction(key, sku, 'fixed', '');
             } else {
                 needReason.delete(key);
-                if (actionMap[key]) saveAction(key, sku, 'open', ''); else refreshAct(key);
+                if (actFor(key)) saveAction(key, sku, 'open', ''); else refreshAct(key);
             }
             return;
         }
