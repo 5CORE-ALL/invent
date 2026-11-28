@@ -1873,7 +1873,9 @@
             if (!(Number(String(data && data.INV != null ? data.INV : '').replace(/[,\s\u00A0]/g, '')) > 0)) return false;
             if (ebay2IsEndedListing(data)) return false;
             // Both S PRC switches OFF: no rule applies a price, so an old saved S PRC is not a pending push. Only the CVR Price Rule's own price can be blue.
+            // A S PRC saved by hand that has not gone live yet stays blue: the server catch-up pushes it even then.
             if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none'
+                && !(data && data.SPRICE_MANUAL_PENDING === true)
                 && !(typeof window.ebayCvrOnlyPrice === 'function' && window.ebayCvrOnlyPrice(data, ebay2CapSpriceToLmp) > 0)) return false;
             // Live rule price (same as the S PRC cell), so a rule change moves the badge at once like Amazon.
             // The server saves the same price right after the change, and the blue push sends the saved one.
@@ -2808,6 +2810,8 @@
                             sku: sku,
                             sprice: sprice,
                             skip_push: 1,
+                            // Typed / bulk-set on this page: still pushed by the server catch-up when every rule is OFF.
+                            manual: 1,
                             _token: '{{ csrf_token() }}'
                         },
                         success: function(response) {

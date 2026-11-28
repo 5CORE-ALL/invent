@@ -84,17 +84,25 @@ class ChannelPushSpriceDailyEnqueue
                 'message' => 'Skipped — Sprc Dil and Std prc vs dil are both OFF',
             ];
         }
+        $manualOnly = false;
         if (in_array($channel, ['ebay1', 'ebay2', 'ebay3', 'shopify_b2c'], true) && \App\Support\SpriceActiveRule::forChannel($channel) === 'none') {
             if (empty(\App\Support\EbayCvrPriceRule::config($channel)['enabled'])) {
-                return [
-                    'channel' => $channel,
-                    'queued' => 0,
-                    'total' => 0,
-                    'spawned' => false,
-                    'message' => 'Skipped — Sprc Dil, Std prc vs dil and CVR Price Rule are all OFF',
-                ];
+                // eBay 2: every rule is OFF, but a S PRC saved by hand on the page must still go live.
+                // Only those SKUs are queued (see EbayManualSprice); an old rule-saved S PRC stays put.
+                if ($channel === 'ebay2') {
+                    $manualOnly = true;
+                } else {
+                    return [
+                        'channel' => $channel,
+                        'queued' => 0,
+                        'total' => 0,
+                        'spawned' => false,
+                        'message' => 'Skipped — Sprc Dil, Std prc vs dil and CVR Price Rule are all OFF',
+                    ];
+                }
+            } else {
+                $cvrOnlySkus = array_flip(\App\Support\EbayCvrPriceRule::onlySkus($channel));
             }
-            $cvrOnlySkus = array_flip(\App\Support\EbayCvrPriceRule::onlySkus($channel));
         }
         $allowed = array_merge(self::CHANNELS, DilRuleSpriceApplyService::PUSH_CHANNELS, self::EXTRA_PUSH_CHANNELS);
         if (! in_array($channel, $allowed, true)) {
@@ -107,7 +115,7 @@ class ChannelPushSpriceDailyEnqueue
             ];
         }
 
-        $tasks = $this->collect($channel);
+        $tasks = $this->collect($channel, $manualOnly);
         if ($cvrOnlySkus !== null) {
             $tasks = array_values(array_filter($tasks, static fn (array $t): bool => isset($cvrOnlySkus[strtoupper(trim((string) ($t['sku'] ?? '')))])));
         }
@@ -170,7 +178,7 @@ class ChannelPushSpriceDailyEnqueue
     /**
      * @return list<array{sku: string, price: float}>
      */
-    public function collect(string $channel): array
+    public function collect(string $channel, bool $manualOnly = false): array
     {
         if (in_array($channel, DilRuleSpriceApplyService::CHANNELS, true)) {
             return DilRuleSpriceApplyService::for($channel)->collectPushTasks();
@@ -194,7 +202,7 @@ class ChannelPushSpriceDailyEnqueue
             return $this->collectNewTemuonePushTasks();
         }
         if (EbaySpricePush::supports($channel)) {
-            return $this->collectEbayPushTasks($channel);
+            return $this->collectEbayPushTasks($channel, $manualOnly);
         }
 
         return [];
@@ -203,10 +211,11 @@ class ChannelPushSpriceDailyEnqueue
     /**
      * eBay 1/2/3 blue triangle: INV > 0, live listing, saved S PRC ≠ live Price.
      * The listing is the same preferred (live) metric row the page and the push use.
+     * $manualOnly (all rules OFF): only a S PRC saved by hand that has not gone live yet (EbayManualSprice).
      *
      * @return list<array{sku: string, price: float}>
      */
-    private function collectEbayPushTasks(string $channel): array
+    private function collectEbayPushTasks(string $channel, bool $manualOnly = false): array
     {
         $viewClass = EbaySpricePush::viewClass($channel);
         $metricClass = EbaySpricePush::metricClass($channel);
@@ -217,7 +226,7 @@ class ChannelPushSpriceDailyEnqueue
         $seen = [];
         $viewClass::query()
             ->orderBy('id')
-            ->chunkById(400, function ($rows) use ($channel, $metricClass, &$out, &$seen) {
+            ->chunkById(400, function ($rows) use ($channel, $metricClass, $manualOnly, &$out, &$seen) {
                 $saved = [];
                 foreach ($rows as $row) {
                     $sku = strtoupper(trim((string) $row->sku));
@@ -225,6 +234,9 @@ class ChannelPushSpriceDailyEnqueue
                         continue;
                     }
                     $value = is_array($row->value) ? $row->value : (json_decode((string) ($row->value ?? ''), true) ?: []);
+                    if ($manualOnly && ! \App\Support\EbayManualSprice::isPending(is_array($value) ? $value : [])) {
+                        continue;
+                    }
                     $sprice = $value['SPRICE'] ?? null;
                     if (! is_numeric($sprice) || ! ((float) $sprice > 0)) {
                         continue;

@@ -1535,6 +1535,7 @@ class EbayTwoController extends Controller
                 if (is_array($raw)) {
                     $row['NR'] = $raw['NR'] ?? null;
                     $row['SPRICE'] = $raw['SPRICE'] ?? null;
+                    $row['SPRICE_MANUAL_PENDING'] = \App\Support\EbayManualSprice::isPending($raw);
                     $spriceSaved = floatval($raw['SPRICE'] ?? 0);
                     if ($spriceSaved > 0) {
                         $row['SGPFT'] = round((($spriceSaved * $percentage - $ship - $lp) / $spriceSaved) * 100, 2);
@@ -1748,6 +1749,7 @@ class EbayTwoController extends Controller
                     if (is_array($rawOb)) {
                         $row['NR'] = $rawOb['NR'] ?? $row['NR'];
                         $row['SPRICE'] = $rawOb['SPRICE'] ?? null;
+                        $row['SPRICE_MANUAL_PENDING'] = \App\Support\EbayManualSprice::isPending($rawOb);
                         $row['SGPFT'] = $rawOb['SGPFT'] ?? null;
                         $row['SPFT'] = $rawOb['SPFT'] ?? null;
                         $row['SROI'] = $rawOb['SROI'] ?? null;
@@ -2629,6 +2631,12 @@ class EbayTwoController extends Controller
             'SGROI' => $sgroi,
             'SGPFT' => $sgpft,
         ]);
+
+        // A S PRC saved by hand on the page (not a rule's batch save) is still pushed by the headless catch-up
+        // when Sprc Dil, Std prc vs dil and the CVR Price Rule are all OFF. Only the page's own save sends manual=1.
+        if ($this->ebay2BatchAdsPercent === null && $request->boolean('manual')) {
+            $merged = \App\Support\EbayManualSprice::stamp($merged, $spriceFloat);
+        }
 
         $ebayDataView->value = $merged;
         $ebayDataView->save();

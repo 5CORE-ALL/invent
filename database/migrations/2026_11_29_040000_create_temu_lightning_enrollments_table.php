@@ -23,8 +23,7 @@ return new class extends Migration
             $table->string('activity_id', 40);
             $table->string('activity_name')->nullable();
             $table->unsignedBigInteger('activity_end_ts')->nullable();
-            $table->json('skus')->nullable();          // [{sku_id, sku, price, qty, slab_pct}]
-            // enrolled | needs_withdrawal | ended | failed
+            $table->json('skus')->nullable();
             $table->string('status', 24)->default('enrolled');
             $table->text('message')->nullable();
             $table->timestamp('enrolled_at')->nullable();
