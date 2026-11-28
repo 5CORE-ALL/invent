@@ -7462,6 +7462,68 @@ class AmazonSpApiService
     }
 
     /**
+     * Every product type Amazon defines for the marketplace (name + display name), kept for a day.
+     * Amazon returns the whole list when no keyword is sent.
+     *
+     * @return list<array{name: string, display: string}>
+     */
+    public function allProductTypes(): array
+    {
+        $marketplaceId = (string) ($this->marketplaceId ?: 'ATVPDKIKX0DER');
+        $cacheKey = 'amazon:all_product_types:'.$marketplaceId;
+        try {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached) && $cached !== []) {
+                return $cached;
+            }
+        } catch (\Throwable) {
+        }
+        if (! $this->isConfigured()) {
+            return [];
+        }
+        $token = $this->getAccessToken();
+        if (! $token) {
+            return [];
+        }
+        try {
+            $response = Http::withoutVerifying()->timeout(60)->withHeaders([
+                'x-amz-access-token' => $token,
+                'Accept' => 'application/json',
+            ])->get($this->endpoint.'/definitions/2020-09-01/productTypes', [
+                'marketplaceIds' => $marketplaceId,
+                'locale' => 'en_US',
+            ]);
+            if (! $response->successful()) {
+                return [];
+            }
+            $out = [];
+            foreach ((array) ($response->json('productTypes') ?? []) as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $name = strtoupper(trim((string) ($row['name'] ?? '')));
+                if ($name === '') {
+                    continue;
+                }
+                $out[$name] = ['name' => $name, 'display' => trim((string) ($row['displayName'] ?? ''))];
+            }
+            $out = array_values($out);
+            if ($out !== []) {
+                try {
+                    Cache::put($cacheKey, $out, now()->addDay());
+                } catch (\Throwable) {
+                }
+            }
+
+            return $out;
+        } catch (\Throwable $e) {
+            Log::warning('AmazonSpApiService: allProductTypes failed', ['error' => $e->getMessage()]);
+
+            return [];
+        }
+    }
+
+    /**
      * Product types already used on existing Amazon catalog rows (siblings / similar titles).
      *
      * @return list<array{id: string, path: string, name: string, suggested: bool}>
