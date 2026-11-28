@@ -297,6 +297,36 @@ class PromotionsController extends Controller
     }
 
     /**
+     * Temu 1 / 2 / 3: Excel sheet (SKU, Discount %) of the Dil-slab discounts, ready to upload to Temu.
+     * Built from the saved shared Dil vs PRMT slabs; nothing is sent to Temu.
+     */
+    public function temuSlabSheet(Request $request)
+    {
+        @ini_set('max_execution_time', '0');
+        @set_time_limit(0);
+
+        $channel = strtolower(trim((string) $request->input('channel', '')));
+        if (! \App\Services\TemuSlabSheetService::isSupported($channel)) {
+            return response()->json(['success' => false, 'message' => 'channel must be temu, temu2 or temu3'], 422);
+        }
+
+        try {
+            $path = storage_path('app/temu-slab-sheets/'.\App\Services\TemuSlabSheetService::fileName($channel));
+            $res = app(\App\Services\TemuSlabSheetService::class)->write($channel, $path);
+            Log::info('Promotions Temu slab sheet', ['channel' => $channel, 'rows' => $res['rows'], 'user' => optional($request->user())->email]);
+
+            return response()->download($path, basename($path), [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'X-Sheet-Rows' => (string) $res['rows'],
+            ])->deleteFileAfterSend(true);
+        } catch (\Throwable $e) {
+            Log::warning('Promotions Temu slab sheet failed: '.$e->getMessage());
+
+            return response()->json(['success' => false, 'message' => 'Could not build the sheet: '.$e->getMessage()], 500);
+        }
+    }
+
+    /**
      * Dil of every SKU with INV > 0 on a channel (eBay: listing Dil; Amazon: SKU Dil).
      * The Prmt% modal buckets these into its Dil% slabs live, so the Count column follows the numbers being edited.
      * Cached for 5 minutes (eBay loads the whole tabulator); ?refresh=1 skips the cache.

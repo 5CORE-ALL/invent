@@ -330,6 +330,10 @@
                         title="Store the Dil vs PRMT slabs for all marketplaces. SKUs are not changed until you Apply (or the 10-minute auto job runs).">
                         <i class="fas fa-save me-1"></i>Save
                     </button>
+                    <button type="button" class="btn btn-sm btn-success d-none" id="promo-prmt-temu-sheet"
+                        title="Download the Excel sheet (SKU, Discount %) for this Temu store from the saved slabs. Upload it to Temu.">
+                        <i class="fas fa-file-excel me-1"></i>Download Excel
+                    </button>
                     <button type="button" class="btn btn-sm btn-primary" id="promo-prmt-save-apply"
                         title="Save the slabs, then apply PRMT% to every SKU of this channel. eBay: listing Dil → slab, changed % pushed as markdown sales. Amazon: SKU Dil → slab → S PRC (changed prices pushed to Amazon immediately). Temu / TikTok 1: SKU Dil → slab → saved PRMT% only. TikTok 2: SKU Dil → slab → TikTok discount activity. Shopify B2B / B2C / SHEIN: SKU Dil → slab → % off promotion on the live channel.">
                         <i class="fas fa-bolt me-1"></i>Save &amp; Apply
@@ -1632,6 +1636,7 @@
             $('#promo-prmt-status').text('Could not load saved rules — showing defaults.');
         });
         $('#promo-prmt-save-apply').data('channel', row.prmt_rule);
+        $('#promo-prmt-temu-sheet').toggleClass('d-none', String(row.prmt_rule || '').indexOf('temu') !== 0);
     }
 
     $('#promo-prmt-tbody').on('input change', '.promo-prmt-input', function () {
@@ -1729,12 +1734,28 @@
         $('#promo-prmt-save, #promo-prmt-save-apply').prop('disabled', busy);
     }
 
+    // Temu: the slab result goes to Temu as an Excel sheet (SKU, Discount %) that you upload there.
+    function downloadTemuSheet(channel) {
+        if (String(channel || '').indexOf('temu') !== 0) return;
+        $('#promo-prmt-status').text('Building the Temu Excel sheet…');
+        window.location.href = '{{ route("promotions.temu.slab.sheet") }}?channel=' + encodeURIComponent(channel);
+        setTimeout(function () {
+            $('#promo-prmt-status').text('Excel sheet (SKU, Discount %) downloaded — upload it to Temu.');
+        }, 2500);
+    }
+    $('#promo-prmt-temu-sheet').on('click', function () {
+        const channel = $('#promo-prmt-save-apply').data('channel') || 'temu';
+        setPrmtBusy(true);
+        savePrmtRules(channel).done(function () { downloadTemuSheet(channel); }).always(function () { setPrmtBusy(false); });
+    });
+
     // Save: store the slabs only.
     $('#promo-prmt-save').on('click', function () {
         const channel = $('#promo-prmt-save-apply').data('channel') || 'ebay1';
         setPrmtBusy(true);
         savePrmtRules(channel).done(function () {
             $('#promo-prmt-status').text('Saved — applies to all marketplaces. Click Save & Apply to update the SKUs now.');
+            downloadTemuSheet(channel);
         }).always(function () { setPrmtBusy(false); });
     });
 
@@ -1773,6 +1794,7 @@
         setPrmtBusy(true);
         savePrmtRules(channel).done(function () {
             $('#promo-prmt-status').text('Saved. Starting apply…');
+            downloadTemuSheet(channel);
             $.ajax({
                 url: '{{ route("promotions.prmt.apply") }}',
                 method: 'POST',

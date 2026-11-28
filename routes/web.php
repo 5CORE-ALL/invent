@@ -4719,6 +4719,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/promotions/data', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'data'])->name('promotions.data');
     Route::post('/promotions/prmt-apply', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'prmtApply'])->name('promotions.prmt.apply');
     Route::get('/promotions/prmt-dils', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'prmtDils'])->name('promotions.prmt.dils');
+    Route::get('/promotions/temu-slab-sheet', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'temuSlabSheet'])->name('promotions.temu.slab.sheet');
     Route::get('/promotions/prmt-summary', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'prmtSummary'])->name('promotions.prmt.summary');
     Route::post('/promotions/columns', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'storeColumn'])->name('promotions.columns.store');
     Route::get('/promotions/amazon-coupon', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'amazonCouponShow'])->name('promotions.amazon.coupon.show');
@@ -5225,28 +5226,50 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post($ebayBase.'/delete-specific', [$ebayCtl, 'deleteSpecific'])->name($ebayName.'.delete.specific');
         Route::post($ebayBase.'/sync-from-main', [$ebayCtl, 'syncFromMain'])->name($ebayName.'.sync.from.main');
     }
-    // Temu 1, Temu 2 and Temu 3 Data: the same page for each Temu shop (category and item specifics as Temu holds them),
-    // like Amz Data. A blank category column takes the value Amz Data / eBay 1 Data has for the same field. /temu1-data is another page.
-    foreach ([
-        1 => ['/temu1-item-data', \App\Http\Controllers\MarketPlace\Temu1DataController::class],
-        2 => ['/temu2-item-data', \App\Http\Controllers\MarketPlace\Temu2DataController::class],
-        3 => ['/temu3-item-data', \App\Http\Controllers\MarketPlace\Temu3DataController::class],
-    ] as $temuNo => [$temuBase, $temuCtl]) {
-        foreach ([
-            '' => 'index', '/rows' => 'rows', '/column-options' => 'columnOptions', '/ebay-categories' => 'ebayCategories',
-            '/missing-history' => 'missingHistory', '/category-field-targets' => 'categoryFieldTargets',
-        ] as $temuPath => $temuMethod) {
-            Route::get($temuBase.$temuPath, [$temuCtl, $temuMethod])->name('temu'.$temuNo.'.item.data'.str_replace('/', '.', $temuPath));
-        }
-        foreach ([
-            '/add-column' => 'addColumn', '/push' => 'pushSpecifics', '/pull' => 'pullFromTemu', '/load-attributes' => 'loadAttributes', '/cell-styles' => 'saveCellStyles',
-            '/change-category' => 'changeCategory', '/missing-history' => 'saveMissingHistory', '/auto-push' => 'setAutoPush',
-            '/nr-req' => 'saveNrReq', '/save-source' => 'saveSource', '/edit-column' => 'editColumn',
-            '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific',
-        ] as $temuPath => $temuMethod) {
-            Route::post($temuBase.$temuPath, [$temuCtl, $temuMethod])->name('temu'.$temuNo.'.item.data.post'.str_replace('/', '.', $temuPath));
-        }
-    }
+    // Temu 1, Temu 2 and Temu 3 Data: the same page for each Temu shop (category and item specifics as Temu holds them),
+
+    // like Amz Data. A blank category column takes the value Amz Data / eBay 1 Data has for the same field. /temu1-data is another page.
+
+    foreach ([
+
+        1 => ['/temu1-item-data', \App\Http\Controllers\MarketPlace\Temu1DataController::class],
+
+        2 => ['/temu2-item-data', \App\Http\Controllers\MarketPlace\Temu2DataController::class],
+
+        3 => ['/temu3-item-data', \App\Http\Controllers\MarketPlace\Temu3DataController::class],
+
+    ] as $temuNo => [$temuBase, $temuCtl]) {
+
+        foreach ([
+
+            '' => 'index', '/rows' => 'rows', '/column-options' => 'columnOptions', '/ebay-categories' => 'ebayCategories',
+
+            '/missing-history' => 'missingHistory', '/category-field-targets' => 'categoryFieldTargets',
+
+        ] as $temuPath => $temuMethod) {
+
+            Route::get($temuBase.$temuPath, [$temuCtl, $temuMethod])->name('temu'.$temuNo.'.item.data'.str_replace('/', '.', $temuPath));
+
+        }
+
+        foreach ([
+
+            '/add-column' => 'addColumn', '/push' => 'pushSpecifics', '/pull' => 'pullFromTemu', '/load-attributes' => 'loadAttributes', '/cell-styles' => 'saveCellStyles',
+
+            '/change-category' => 'changeCategory', '/missing-history' => 'saveMissingHistory', '/auto-push' => 'setAutoPush',
+
+            '/nr-req' => 'saveNrReq', '/save-source' => 'saveSource', '/edit-column' => 'editColumn',
+
+            '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific',
+
+        ] as $temuPath => $temuMethod) {
+
+            Route::post($temuBase.$temuPath, [$temuCtl, $temuMethod])->name('temu'.$temuNo.'.item.data.post'.str_replace('/', '.', $temuPath));
+
+        }
+
+    }
+
     // Amz Data: the same page for Amazon (categories are product types, columns are the fields Amazon defines for each type).
     foreach ([
         '' => 'index', '/rows' => 'rows', '/column-options' => 'columnOptions', '/ebay-categories' => 'ebayCategories',
