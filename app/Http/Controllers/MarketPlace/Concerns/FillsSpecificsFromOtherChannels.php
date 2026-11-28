@@ -99,6 +99,18 @@ trait FillsSpecificsFromOtherChannels
             $keys[] = 'words:'.implode('+', $stemList);
         }
 
+        // Plural and singular are the same field ("Materials" = "Material", "Features" = "Feature").
+        foreach ($keys as $candidate) {
+            if (str_starts_with($candidate, 'words:')) {
+                continue;
+            }
+            if (strlen($candidate) > 5 && str_ends_with($candidate, 'ies')) {
+                $keys[] = substr($candidate, 0, -3).'y';
+            } elseif (strlen($candidate) > 4 && str_ends_with($candidate, 's') && ! str_ends_with($candidate, 'ss')) {
+                $keys[] = substr($candidate, 0, -1);
+            }
+        }
+
         return array_values(array_unique($keys));
     }
 
