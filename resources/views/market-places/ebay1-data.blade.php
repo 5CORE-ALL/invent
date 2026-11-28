@@ -344,7 +344,7 @@
                             </button>
                         @endif
                         @if ($isTemu)
-                            <button type="button" class="btn btn-sm btn-outline-dark" id="e1dPull" title="Pull from {{ $siteName }}: read the {{ $isAmazon ? 'product type' : 'category' }} and the item specifics of the ticked rows (or of the open tab) from the live {{ $isAmazon ? 'Amazon listings' : 'Temu 1 products' }}, exactly as {{ $siteName }} holds them">
+                            <button type="button" class="btn btn-sm btn-outline-dark" id="e1dPull" title="Pull from {{ $siteName }}: read the {{ $isAmazon ? 'product type' : 'category' }} and the item specifics of the ticked rows (or of the open tab) from the live {{ $isAmazon ? 'Amazon listings' : $ebayCfg['label'].' products' }}, exactly as {{ $siteName }} holds them">
                                 <i class="fas fa-cloud-download-alt"></i> Pull
                             </button>
                             <button type="button" class="btn btn-sm btn-outline-dark" id="e1dAllFields" title="One time: fetch the fields {{ $siteName }} defines for every {{ $isAmazon ? 'product type' : 'category' }} the SKUs are in, and save the columns in the app">
@@ -354,6 +354,13 @@
                                 <button type="button" class="btn btn-sm btn-outline-dark" id="e1dFetchCats" title="Fetch categories: read the Amazon product type (and the values) of every listed SKU that has no product type yet, straight from Amazon. Categories on this page come from Amazon only.">
                                     <i class="fas fa-sitemap"></i> Fetch categories
                                 </button>
+                            @endif
+                            @if (! $isAmazon)
+                                <span class="btn-group btn-group-sm" role="group" aria-label="Open Temu 1, 2 or 3">
+                                    <a class="btn btn-outline-secondary {{ $ebayCfg['key'] === 'temu1' ? 'active' : '' }}" href="/temu1-item-data">Temu 1</a>
+                                    <a class="btn btn-outline-secondary {{ $ebayCfg['key'] === 'temu2' ? 'active' : '' }}" href="/temu2-item-data">Temu 2</a>
+                                    <a class="btn btn-outline-secondary {{ $ebayCfg['key'] === 'temu3' ? 'active' : '' }}" href="/temu3-item-data">Temu 3</a>
+                                </span>
                             @endif
                         @else
                             @unless ($ebayCfg['main'])
@@ -564,6 +571,7 @@
             const E1_CAT_WORD = E1_AMAZON ? 'product type' : 'category';
             const E1_ITEM_WORD = E1_AMAZON ? 'listing' : 'product';
             const E1_SITE = @json($siteName);
+            const E1_LABEL = @json($ebayCfg['label']);
             const E1_TITLE_NAME = @json($ebayCfg['title_name'] ?? 'eBay title');
             const E1_PRICE_NAME = @json($ebayCfg['price_name'] ?? 'Price');
             const E1_TITLE_MAX = @json((int) ($ebayCfg['title_max'] ?? 80));
@@ -1713,8 +1721,8 @@
                         : 'Push ' + where + ' to the live Amazon listings?\n\nOnly edited Amazon titles are sent. Item specifics are sent only for ticked rows: tick the SKUs first to send them.')
                     : E1_TEMU
                     ? (scope.selected
-                        ? 'Push ' + where + ' to the live Temu 1 products?\n\nITEM SPECIFICS (TEST): the item specifics of these ticked rows are sent to Temu, together with an edited product name and an edited base price. Temu may reject a value that is not in its own list; the answer is shown per SKU. Blank values are not sent.'
-                        : 'Push ' + where + ' to the live Temu 1 products?\n\nOnly edited product names and edited base prices are sent. Item specifics are a test: tick the SKUs first to send them.')
+                        ? 'Push ' + where + ' to the live ' + E1_LABEL + ' products?\n\nITEM SPECIFICS (TEST): the item specifics of these ticked rows are sent to Temu, together with an edited product name and an edited base price. Temu may reject a value that is not in its own list; the answer is shown per SKU. Blank values are not sent.'
+                        : 'Push ' + where + ' to the live ' + E1_LABEL + ' products?\n\nOnly edited product names and edited base prices are sent. Item specifics are a test: tick the SKUs first to send them.')
                     : 'Push the item specifics of ' + where + ' to the live {{ $ebayCfg['label'] }} listings?\nAn edited eBay title and an edited price are sent too (a pushed price can be replaced later by the saved S PRC sync). Blank values are not sent and values already on eBay are left alone.';
                 if (!window.confirm(confirmText)) return;
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -1968,7 +1976,7 @@
                     if (!window.confirm('Turn Auto Push ON?\n' + (E1_AMAZON
                         ? 'On Amazon, Auto Push sends edited Amazon titles only (' + waiting + ' waiting now). Item specifics are never auto pushed: tick the SKUs and press Push.'
                         : E1_TEMU
-                        ? 'On Temu 1, Auto Push sends edited product names and base prices only (' + waiting + ' waiting now). Item specifics are a test and are never auto pushed: tick the SKUs and press Push.'
+                        ? 'On ' + E1_LABEL + ', Auto Push sends edited product names and base prices only (' + waiting + ' waiting now). Item specifics are a test and are never auto pushed: tick the SKUs and press Push.'
                         : waiting
                         ? waiting + ' SKU' + (waiting === 1 ? ' has' : 's have') + ' edited or autofilled cells that are not on {{ $ebayCfg['label'] }} yet. Only those cells are pushed to the live listings now, and every later edit is pushed by itself.'
                         : 'Nothing is waiting now. From now on, every cell you edit or autofill changes is pushed to the live {{ $ebayCfg['label'] }} listings by itself.'))) return;
@@ -4275,7 +4283,7 @@
             // One time: fetch the fields of every category the SKUs are in and save the columns in the app.
             async function runAllFields() {
                 if (allFieldsRunning) return;
-                if (!window.confirm('Fetch the fields of every ' + (E1_AMAZON ? 'Amazon product type' : 'Temu 1 category') + ' and save the columns in the app?\n\nIt reads each ' + E1_CAT_WORD + ' from ' + E1_SITE + ' once and keeps the columns, so every SKU of that ' + E1_CAT_WORD + ' shows them. Nothing is changed on ' + E1_SITE + '. It takes about a second per ' + E1_CAT_WORD + '.')) return;
+                if (!window.confirm('Fetch the fields of every ' + (E1_AMAZON ? 'Amazon product type' : E1_LABEL + ' category') + ' and save the columns in the app?\n\nIt reads each ' + E1_CAT_WORD + ' from ' + E1_SITE + ' once and keeps the columns, so every SKU of that ' + E1_CAT_WORD + ' shows them. Nothing is changed on ' + E1_SITE + '. It takes about a second per ' + E1_CAT_WORD + '.')) return;
                 const btn = document.getElementById('e1dAllFields');
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                 allFieldsRunning = true;

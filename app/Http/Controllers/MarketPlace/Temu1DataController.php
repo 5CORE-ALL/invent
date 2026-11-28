@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\MarketPlace;
 
+use App\Http\Controllers\MarketPlace\Concerns\FillsSpecificsFromOtherChannels;
 use App\Models\TemuDataView;
 use App\Models\TemuMetric;
 use App\Services\MarketplaceManager\Temu1DataService;
@@ -20,6 +21,30 @@ use Illuminate\Support\Facades\Schema;
  */
 class Temu1DataController extends Ebay1DataController
 {
+    // A blank category column takes the value Amz Data / eBay 1 Data has for the same field.
+    use FillsSpecificsFromOtherChannels;
+
+    /** The Temu shop of this page: temu (Temu 1), temu2 or temu3. Temu 2 and Temu 3 extend this page and only override these hooks and cfg(). */
+    protected function shopKey(): string
+    {
+        return Temu1DataService::SHOP;
+    }
+
+    protected function apiClass(): string
+    {
+        return TemuApiService::class;
+    }
+
+    protected function temuApi(): TemuApiService
+    {
+        return app($this->apiClass());
+    }
+
+    protected function shopLabel(): string
+    {
+        return (string) ($this->cfg()['label'] ?? 'Temu 1');
+    }
+
     /** @var array<string, array{category_path: string, specifics: array<string, mixed>}>|null */
     private ?array $pulledMemo = null;
 
@@ -148,9 +173,9 @@ class Temu1DataController extends Ebay1DataController
     {
         if ($this->idByPath === null) {
             $this->idByPath = [];
-            foreach (TemuCategoryTree::read(Temu1DataService::SHOP)['nodes'] as $id => $node) {
+            foreach (TemuCategoryTree::read($this->shopKey())['nodes'] as $id => $node) {
                 if (! empty($node[2])) {
-                    $full = TemuCategoryTree::path(Temu1DataService::SHOP, (string) $id);
+                    $full = TemuCategoryTree::path($this->shopKey(), (string) $id);
                     if ($full !== '') {
                         $this->idByPath[$this->normalPath($full)] = (int) $id;
                     }
@@ -175,7 +200,7 @@ class Temu1DataController extends Ebay1DataController
             return $specifics;
         }
         if (! isset($this->columnsMemo[$id])) {
-            $cached = Temu1DataService::cachedTemplate($id);
+            $cached = Temu1DataService::cachedTemplate($id, $this->shopKey());
             if ($cached['state'] === 'none') {
                 $this->needTemplate[$id] = true;
             }
@@ -213,11 +238,11 @@ class Temu1DataController extends Ebay1DataController
             'category_ids.*' => 'required|integer|min:1',
         ]);
         @set_time_limit(300);
-        $api = app(TemuApiService::class);
+        $api = $this->temuApi();
         if (! $api->isConfigured()) {
             return response()->json(['success' => false, 'message' => 'Temu credentials are not configured.'], 500);
         }
-        $service = new Temu1DataService($api);
+        $service = new Temu1DataService($api, $this->shopKey());
         $results = [];
         foreach ($data['category_ids'] as $id) {
             try {
@@ -292,7 +317,7 @@ class Temu1DataController extends Ebay1DataController
             }
         }
         if ($paths === []) {
-            $tree = TemuCategoryTree::path(Temu1DataService::SHOP, (string) $id);
+            $tree = TemuCategoryTree::path($this->shopKey(), (string) $id);
             if ($tree !== '') {
                 $paths[$tree] = true;
             }
@@ -369,15 +394,15 @@ class Temu1DataController extends Ebay1DataController
             'skus.*' => 'required|string|max:191',
         ]);
         if (! Schema::hasTable($this->t('item_specifics'))) {
-            return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (table temu1_item_specifics is missing).'], 500);
+            return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (table '.$this->t('item_specifics').' is missing).'], 500);
         }
         @set_time_limit(300);
 
-        $api = app(TemuApiService::class);
+        $api = $this->temuApi();
         if (! $api->isConfigured()) {
             return response()->json(['success' => false, 'message' => 'Temu credentials are not configured.'], 500);
         }
-        $service = new Temu1DataService($api);
+        $service = new Temu1DataService($api, $this->shopKey());
         $pending = $this->pendingSpecificsBySku();
 
         $results = [];
@@ -385,7 +410,7 @@ class Temu1DataController extends Ebay1DataController
             $sku = trim((string) $sku);
             $goodsId = $this->liveItemId($sku);
             if ($goodsId === '') {
-                $results[] = ['sku' => $sku, 'status' => 'skipped', 'message' => 'Not listed on Temu 1 (no goods ID).'];
+                $results[] = ['sku' => $sku, 'status' => 'skipped', 'message' => 'Not listed on '.$this->shopLabel().' (no goods ID).'];
 
                 continue;
             }
@@ -435,8 +460,8 @@ class Temu1DataController extends Ebay1DataController
         @set_time_limit(300);
 
         $sendSpecifics = $request->boolean('specifics') && ! $request->boolean('auto');
-        $api = app(TemuApiService::class);
-        $service = new Temu1DataService($api);
+        $api = $this->temuApi();
+        $service = new Temu1DataService($api, $this->shopKey());
         $results = [];
 
         foreach ($validated['items'] as $entry) {
@@ -446,7 +471,7 @@ class Temu1DataController extends Ebay1DataController
                 $goodsId = $this->liveItemId($sku);
             }
             if ($goodsId === '') {
-                $results[] = ['sku' => $sku, 'status' => 'skipped', 'message' => 'Not listed on Temu 1.'];
+                $results[] = ['sku' => $sku, 'status' => 'skipped', 'message' => 'Not listed on '.$this->shopLabel().'.'];
 
                 continue;
             }
@@ -598,7 +623,7 @@ class Temu1DataController extends Ebay1DataController
             'items.*.item_id' => 'nullable|string|max:64',
         ]);
         if (! Schema::hasTable($this->t('item_specifics'))) {
-            return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (table temu1_item_specifics is missing).'], 500);
+            return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (table '.$this->t('item_specifics').' is missing).'], 500);
         }
 
         $names = [];
@@ -655,12 +680,12 @@ class Temu1DataController extends Ebay1DataController
     {
         @set_time_limit(300);
         @ini_set('memory_limit', '1024M');
-        $shop = Temu1DataService::SHOP;
+        $shop = $this->shopKey();
         $state = TemuCategoryTree::read($shop);
         $crawlNote = '';
         if (empty($state['done']) && ($state['nodes'] === [] || $request->boolean('refresh'))) {
             try {
-                $api = app(TemuApiService::class);
+                $api = $this->temuApi();
                 if ($api->isConfigured()) {
                     $r = (new TemuCategoryTree($api, $shop))->crawl(70);
                     $crawlNote = $r['done'] ? '' : 'The Temu category list is still downloading ('.$r['nodes'].' so far). Press refresh to continue, or run php artisan temu:sync-categories.';
@@ -735,7 +760,7 @@ class Temu1DataController extends Ebay1DataController
             'category_path' => 'nullable|string|max:500',
         ]);
         $categoryId = trim((string) $data['category_id']);
-        $path = TemuCategoryTree::path(Temu1DataService::SHOP, $categoryId);
+        $path = TemuCategoryTree::path($this->shopKey(), $categoryId);
         if ($path === '') {
             $path = trim((string) ($data['category_path'] ?? ''));
         }

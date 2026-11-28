@@ -25,7 +25,8 @@ class Temu1DataService
     private const ENTRY_KEYS = ['vid', 'specId', 'imgUrl', 'note', 'parentSpecId', 'valueUnitId', 'groupId', 'valueUnit',
         'templatePid', 'numberInputValue', 'value', 'refPid', 'pid'];
 
-    public function __construct(private TemuApiService $api) {}
+    /** $shop is the Temu shop key (temu = Temu 1, temu2, temu3): its own category tree and attribute cache. $api is that shop's API service. */
+    public function __construct(private TemuApiService $api, private string $shop = self::SHOP) {}
 
     public static function key(string $name): string
     {
@@ -98,9 +99,10 @@ class Temu1DataService
     /** Why the last template call came back empty (shown to the user). */
     public string $lastError = '';
 
-    private static function templateFile(int $catId): string
+    private static function templateFile(int $catId, string $shop = self::SHOP): string
     {
-        return 'temu_cache/temu1_tpl_'.$catId.'.json';
+        // Temu 1 keeps its original file names.
+        return $shop === self::SHOP ? 'temu_cache/temu1_tpl_'.$catId.'.json' : 'temu_cache/'.$shop.'_tpl_'.$catId.'.json';
     }
 
     /**
@@ -109,11 +111,11 @@ class Temu1DataService
      *
      * @return array{state: string, props: list<array<string, mixed>>}
      */
-    public static function cachedTemplate(int $catId): array
+    public static function cachedTemplate(int $catId, string $shop = self::SHOP): array
     {
         try {
             $disk = Storage::disk('local');
-            $file = self::templateFile($catId);
+            $file = self::templateFile($catId, $shop);
             if ($catId > 0 && $disk->exists($file)) {
                 $cached = json_decode((string) $disk->get($file), true);
                 if (is_array($cached)) {
@@ -139,9 +141,9 @@ class Temu1DataService
         if ($catId <= 0) {
             return [];
         }
-        $file = self::templateFile($catId);
+        $file = self::templateFile($catId, $this->shop);
         if (! $fresh) {
-            $cached = self::cachedTemplate($catId);
+            $cached = self::cachedTemplate($catId, $this->shop);
             if ($cached['state'] === 'ready') {
                 return $cached['props'];
             }
@@ -398,7 +400,7 @@ class Temu1DataService
         $cat = $this->categoryOf($goodsId, $detail);
         $tpl = $this->template($cat['id']);
 
-        $path = $cat['id'] > 0 ? TemuCategoryTree::path(self::SHOP, (string) $cat['id']) : '';
+        $path = $cat['id'] > 0 ? TemuCategoryTree::path($this->shop, (string) $cat['id']) : '';
         if ($path === '') {
             $path = $cat['name'];
         }
