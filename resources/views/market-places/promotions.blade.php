@@ -348,6 +348,10 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body py-2">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2 p-2 rounded" style="background:#e8f7f0;border:1px solid #b7e4d0;">
+                        <div class="small"><strong>Slab-wise:</strong> let each SKU's Dil% decide the % (same Dil vs PRMT slabs as Amazon / eBay). The typed % below is for a manual, one-off promotion.</div>
+                        <button type="button" class="btn btn-sm btn-success promo-open-slab" data-slab-channel="shopify_b2c" data-slab-label="Shopify"><i class="fas fa-sliders-h me-1"></i>Slab-wise (Dil% &rarr; PRMT%)</button>
+                    </div>
                     <p class="small text-muted mb-2">
                         <strong>Show on product page</strong> (default): lowers the Shopify price and puts the old price in &ldquo;compare at&rdquo;, so customers see
                         the new price with the old one crossed out. It starts immediately; the SKU is held as a hand-set price so the auto-push does not undo it.
@@ -456,6 +460,10 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body py-2">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2 p-2 rounded" style="background:#e8f7f0;border:1px solid #b7e4d0;">
+                        <div class="small"><strong>Slab-wise:</strong> let each SKU's Dil% decide the % (same Dil vs PRMT slabs as Amazon / eBay). The typed % below is for a manual, one-off promotion.</div>
+                        <button type="button" class="btn btn-sm btn-success promo-open-slab" data-slab-channel="shopify_b2b" data-slab-label="Shopify B2B"><i class="fas fa-sliders-h me-1"></i>Slab-wise (Dil% &rarr; PRMT%)</button>
+                    </div>
                     <p class="small text-muted mb-2">
                         The B2B store has no coupon API, so the discount is a <strong>lower special price</strong>: customers see the new price in red
                         with the old price crossed out (no &ldquo;% off&rdquo; label). The % is taken from the price before the promo, so you can change
@@ -549,6 +557,10 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body py-2">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2 p-2 rounded" style="background:#e8f7f0;border:1px solid #b7e4d0;">
+                        <div class="small"><strong>Slab-wise:</strong> let each SKU's Dil% decide the % (same Dil vs PRMT slabs as Amazon / eBay). The typed % below is for a manual, one-off promotion.</div>
+                        <button type="button" class="btn btn-sm btn-success promo-open-slab" data-slab-channel="shein" data-slab-label="SHEIN"><i class="fas fa-sliders-h me-1"></i>Slab-wise (Dil% &rarr; PRMT%)</button>
+                    </div>
                     <p class="small text-muted mb-2">
                         SHEIN has no seller coupon API (the Seller Center &ldquo;Percent Off Coupon&rdquo; is manual only), so the discount is a
                         <strong>lower sale price</strong> sent with <code>product/price/save</code>: the list price stays crossed out and the sale price is
@@ -1724,6 +1736,21 @@
     });
 
     // Save & Apply: store the slabs, then apply PRMT% to every SKU of this channel (server job).
+    // Slab-wise button inside the Shopify B2B / B2C / SHEIN promo popups -> the shared Dil vs PRMT table for that channel.
+    $(document).on('click', '.promo-open-slab', function () {
+        const ch = String($(this).data('slab-channel'));
+        const label = String($(this).data('slab-label'));
+        const modalEl = $(this).closest('.modal')[0];
+        const bs = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+        const open = function () { openPrmtModal({ channel: label, prmt_rule: ch }); };
+        if (bs && modalEl.classList.contains('show')) {
+            modalEl.addEventListener('hidden.bs.modal', open, { once: true });
+            bs.hide();
+        } else {
+            open();
+        }
+    });
+
     const PRMT_LIVE_PROMO_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein'];
     $('#promo-prmt-save-apply').on('click', function () {
         const channel = $(this).data('channel') || 'ebay1';
