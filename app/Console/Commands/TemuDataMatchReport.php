@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use App\Http\Controllers\MarketPlace\Temu1DataController;
 use App\Http\Controllers\MarketPlace\Temu2DataController;
 use App\Http\Controllers\MarketPlace\Temu3DataController;
+use App\Http\Controllers\MarketPlace\TikTok1DataController;
+use App\Http\Controllers\MarketPlace\TikTok2DataController;
 use Illuminate\Console\Command;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,19 +19,20 @@ use Illuminate\Support\Facades\Schema;
  */
 class TemuDataMatchReport extends Command
 {
-    protected $signature = 'temu-data:match-report {--shop=temu1 : temu1, temu2 or temu3} {--top=40 : Lines per list}';
+    protected $signature = 'temu-data:match-report {--shop=temu1 : temu1, temu2, temu3, tiktok1 or tiktok2} {--top=40 : Lines per list}';
 
     protected $description = 'Temu Data: which Temu fields are filled from eBay 1 Data / Amz Data, and which stay blank';
 
     public function handle(): int
     {
         $shop = strtolower(trim((string) $this->option('shop')));
-        $class = ['temu1' => Temu1DataController::class, 'temu' => Temu1DataController::class, 'temu2' => Temu2DataController::class, 'temu3' => Temu3DataController::class][$shop] ?? null;
+        $class = ['temu1' => Temu1DataController::class, 'temu' => Temu1DataController::class, 'temu2' => Temu2DataController::class, 'temu3' => Temu3DataController::class, 'tiktok1' => TikTok1DataController::class, 'tiktok' => TikTok1DataController::class, 'tiktok2' => TikTok2DataController::class][$shop] ?? null;
         if ($class === null) {
-            $this->error('Unknown shop (use temu1, temu2 or temu3).');
+            $this->error('Unknown shop (use temu1, temu2, temu3, tiktok1 or tiktok2).');
 
             return self::FAILURE;
         }
+        $site = str_starts_with($shop, 'tiktok') ? 'TikTok' : 'Temu';
         $top = max(5, (int) $this->option('top'));
         $data = app($class)->rows(Request::create('/rows', 'GET'))->getData(true)['data'] ?? [];
 
@@ -57,7 +60,7 @@ class TemuDataMatchReport extends Command
         $this->info($shop.': '.count($data).' rows, '.$skus.' with item-specific columns');
 
         arsort($blank);
-        $this->line("\nTemu fields still blank (SKUs blank / SKUs filled):");
+        $this->line("\n".$site." fields still blank (SKUs blank / SKUs filled):");
         foreach (array_slice($blank, 0, $top, true) as $name => $n) {
             $this->line(sprintf('  %-40s %5d / %d', mb_substr($name, 0, 40), $n, $filled[$name] ?? 0));
         }
@@ -81,7 +84,7 @@ class TemuDataMatchReport extends Command
                 }
             }
             arsort($count);
-            $this->line("\n".$label.' fields with a value and no Temu column of the same name (SKUs):');
+            $this->line("\n".$label.' fields with a value and no '.$site.' column of the same name (SKUs):');
             foreach (array_slice($count, 0, $top, true) as $name => $n) {
                 $this->line(sprintf('  %-40s %5d', mb_substr($name, 0, 40), $n));
             }

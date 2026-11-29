@@ -66,9 +66,11 @@ trait FillsSpecificsFromOtherChannels
         }
         $keys = [$own];
         $bare = $own;
-        if (strlen($bare) > 8 && str_starts_with($bare, 'item')) {
-            $bare = substr($bare, 4);
-            $keys[] = $bare;
+        foreach (['item', 'product'] as $prefix) {
+            if (strlen($bare) > strlen($prefix) + 4 && str_starts_with($bare, $prefix)) {
+                $bare = substr($bare, strlen($prefix));
+                $keys[] = $bare;
+            }
         }
         foreach (['name', 'number'] as $suffix) {
             if (strlen($bare) > strlen($suffix) + 2 && str_ends_with($bare, $suffix)) {
