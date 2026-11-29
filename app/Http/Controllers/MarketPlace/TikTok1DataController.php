@@ -53,6 +53,68 @@ class TikTok1DataController extends Ebay1DataController
     private array $pulledProducts = [];
 
     /**
+     * Reads the product list of the shop from TikTok (100 products per call) and keeps the title of every SKU as its
+     * product name. Only the title is stored; item specifics, category and edits waiting for Push stay as they are.
+     *
+     * @return array{products: int, skus: int, saved: int, error: string}
+     */
+    public function fetchTitles(?callable $progress = null): array
+    {
+        $api = $this->tiktokApi();
+        if (! $api->isConfigured()) {
+            return ['products' => 0, 'skus' => 0, 'saved' => 0, 'error' => 'TikTok credentials are not configured.'];
+        }
+        if (! Schema::hasTable($this->t('item_specifics'))) {
+            return ['products' => 0, 'skus' => 0, 'saved' => 0, 'error' => 'Run php artisan migrate first (table '.$this->t('item_specifics').' is missing).'];
+        }
+        $products = $api->getAllProducts(0);
+        if ($products === []) {
+            return ['products' => 0, 'skus' => 0, 'saved' => 0, 'error' => 'TikTok returned no products.'];
+        }
+
+        $table = $this->t('item_specifics');
+        $skus = $saved = 0;
+        foreach ($products as $product) {
+            if (! is_array($product)) {
+                continue;
+            }
+            $title = trim((string) ($product['title'] ?? $product['name'] ?? ''));
+            $productId = trim((string) ($product['id'] ?? $product['product_id'] ?? ''));
+            if ($title === '') {
+                continue;
+            }
+            foreach ((array) ($product['skus'] ?? []) as $skuRow) {
+                $seller = is_array($skuRow) ? trim((string) ($skuRow['seller_sku'] ?? $skuRow['sku'] ?? '')) : '';
+                if ($seller === '') {
+                    continue;
+                }
+                $skus++;
+                $key = $this->skuKey($seller);
+                $row = DB::table($table)->where('sku', $key)->first();
+                $decoded = $row ? json_decode((string) $row->specifics, true) : [];
+                $decoded = is_array($decoded) ? $decoded : [];
+                if (($decoded['__product_title'] ?? null) === $title) {
+                    continue;
+                }
+                $decoded['__product_title'] = $title;
+                $payload = ['specifics' => json_encode($decoded, JSON_UNESCAPED_UNICODE), 'updated_at' => now()];
+                if ($row) {
+                    DB::table($table)->where('sku', $key)->update($payload);
+                } else {
+                    DB::table($table)->insert($payload + ['sku' => $key, 'item_id' => $productId !== '' ? $productId : null, 'created_at' => now()]);
+                }
+                $saved++;
+            }
+            if ($progress !== null && $skus > 0 && ($skus % 200) < 5) {
+                $progress($skus);
+            }
+        }
+        $this->pulledMemo = null;
+
+        return ['products' => count($products), 'skus' => $skus, 'saved' => $saved, 'error' => ''];
+    }
+
+    /**
      * Every SKU that has a live TikTok product id, for the command line pull.
      *
      * @return list<string>
