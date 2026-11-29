@@ -3061,12 +3061,15 @@ trait MiraklMcmBulletImport
 
                 return $images[$this->miraklMcmAttributeSlot($attr) - 1] ?? '';
             case 'weight':
-                $lb = $str($master['package_weight_lb'] ?? null);
-                if ($lb === '' && is_numeric($master['package_weight_oz'] ?? null)) {
-                    $lb = (string) round(((float) $master['package_weight_oz']) / 16, 2);
+                // An item under 1 lb is stored as "0 lb + N oz". The pounds value 0 must not win: Mirakl rejects a weight
+                // below 0.01 (error 2001), so fall through to the ounces.
+                $lbNum = is_numeric($master['package_weight_lb'] ?? null) ? (float) $master['package_weight_lb'] : 0.0;
+                $ozNum = is_numeric($master['package_weight_oz'] ?? null) ? (float) $master['package_weight_oz'] : 0.0;
+                if ($lbNum > 0) {
+                    return $str($master['package_weight_lb']);
                 }
 
-                return $lb;
+                return $ozNum > 0 ? (string) max(0.01, round($ozNum / 16, 2)) : '';
             case 'length':
             case 'width':
             case 'height':
@@ -3808,7 +3811,16 @@ trait MiraklMcmBulletImport
     /** @param  array<string, string>  $row */
     protected function miraklMcmP41RowValueIsFilled(array $row, string $code): bool
     {
-        return isset($row[$code]) && trim((string) $row[$code]) !== '';
+        if (! isset($row[$code]) || trim((string) $row[$code]) === '') {
+            return false;
+        }
+        // A weight of 0 (copied from the live catalog row) is not a usable value: Mirakl needs at least 0.01.
+        $lower = strtolower($code);
+        if ((str_contains($lower, 'weight') || str_contains($lower, 'amount')) && is_numeric(trim((string) $row[$code])) && (float) $row[$code] <= 0) {
+            return false;
+        }
+
+        return true;
     }
 
     protected function miraklMcmFirstNonEmptyString(mixed ...$candidates): string

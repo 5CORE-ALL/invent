@@ -2205,6 +2205,76 @@ class AlibabaApiService extends AliExpressApiService
     }
 
     /**
+     * Image Master push. Alibaba.com has no aliexpress.solution.* product edit, so the main images are written
+     * through /icbu/product/schema/update (the same route as the price push), changing only the main image field.
+     *
+     * @param  list<string>  $images
+     * @return array{success: bool, message: string, normalized_urls?: list<string>}
+     */
+    public function updateImages(string $identifier, array $images, string $mode = 'replace'): array
+    {
+        $images = array_values(array_unique(array_filter(array_map('trim', $images), fn ($v) => $v !== '')));
+        $requestedCount = count($images);
+        $images = array_slice($images, 0, $this->maxMainImages);
+        $capNote = $requestedCount > $this->maxMainImages
+            ? ' (Alibaba allows '.$this->maxMainImages.' main images; sent the first '.$this->maxMainImages.' of '.$requestedCount.'.)'
+            : '';
+        if (trim($identifier) === '' || $images === []) {
+            return ['success' => false, 'message' => 'SKU (or Alibaba product_id) and at least one image URL are required.'];
+        }
+        foreach ($images as $url) {
+            if (! preg_match('#^https?://#i', $url)) {
+                return ['success' => false, 'message' => 'Invalid image URL (must be http/https).'];
+            }
+        }
+
+        $trim = trim($identifier);
+        $row = $this->findChannelMetricRow($trim);
+        $productId = $this->resolveProductIdBySku($trim);
+        if ($productId === null || $productId === '') {
+            $productId = ($row && $row->product_id) ? (string) $row->product_id : '';
+        }
+        if ($productId === '' && preg_match('/^\d{6,}$/', $trim)) {
+            $productId = $trim;
+        }
+        if ($productId === '') {
+            return ['success' => false, 'message' => 'Alibaba product_id not found for this SKU. Sync Alibaba listings first.'];
+        }
+
+        $info = $this->getProductInfo($productId);
+        if (empty($info['success'])) {
+            return ['success' => false, 'message' => (string) ($info['message'] ?? 'Alibaba product lookup failed.')];
+        }
+        $product = is_array($info['data'] ?? null) ? $info['data'] : [];
+        $catId = \App\Support\Marketplace\AlibabaProductSchema::categoryIdFromProduct($product);
+        if ($catId === '') {
+            return ['success' => false, 'message' => 'Alibaba has no product for id '.$productId.' or its category id is missing. Images not pushed; sync or relist the product on Alibaba.'];
+        }
+
+        $schema = $this->productSchemaXml($productId);
+        if (empty($schema['success']) || empty($schema['xml'])) {
+            return ['success' => false, 'message' => (string) ($schema['message'] ?? 'Alibaba did not return the product schema.')];
+        }
+        $built = \App\Support\Marketplace\AlibabaProductSchema::mainImageUpdateXml((string) $schema['xml'], $images);
+        if (empty($built['xml'])) {
+            return ['success' => false, 'message' => (string) ($built['error'] ?? 'Could not build the Alibaba image update.')];
+        }
+
+        $this->useIcbuRest();
+        $raw = $this->callRestGateway('/icbu/product/schema/update', [
+            'xml' => $built['xml'],
+            'product_id' => $productId,
+            'cat_id' => $catId,
+            'language' => 'en_US',
+        ]);
+        if (empty($raw['success'])) {
+            return ['success' => false, 'message' => $this->icbuErrorMessage($raw).$capNote];
+        }
+
+        return $this->finishChannelImageUpdate($row, $trim, $images, ['message' => 'Alibaba product images updated.'.$capNote]);
+    }
+
+    /**
      * Incremental schema XML that sets the buyer-facing unit price.
      * Range (FOB) listings are pushed as SKU pricing, not range_min / range_max.
      * Ladder listings change only the MOQ tier.
