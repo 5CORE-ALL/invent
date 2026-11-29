@@ -361,7 +361,9 @@ class TemuLightningSlabService
 
             return $stats;
         } finally {
-            $this->writeProgress($channel);
+            if (! $dryRun) {
+                $this->writeProgress($channel);       // a dry run must not look like an apply
+            }
             $lock->release();
         }
     }

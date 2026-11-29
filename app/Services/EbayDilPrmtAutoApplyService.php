@@ -184,6 +184,7 @@ class EbayDilPrmtAutoApplyService
             }
 
             // "Progress" column on /promotions. Pushes are queued, so the count catches up on the next run.
+            if (! $dryRun) {
             \App\Support\PromoProgress::write($channel, [
                 'pushed' => $progressPushed,
                 'total' => $progressTotal,
@@ -192,6 +193,7 @@ class EbayDilPrmtAutoApplyService
                 'note' => $stats['queued'] > 0 ? $stats['queued'].' listings queued to eBay' : null,
                 'sig' => \App\Support\PromoProgress::fingerprint($rules),
             ]);
+            }
 
             $log(sprintf(
                 '%s: %d listings (%d SKUs): PRMT saved on %d, unchanged %d; push queued %d, already on eBay %d, below 5%% %d, no eBay item id (skipped) %d, retry-throttled %d.',

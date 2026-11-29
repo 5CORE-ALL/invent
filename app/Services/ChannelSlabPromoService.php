@@ -190,8 +190,8 @@ class ChannelSlabPromoService
             $progressTotal = count(array_filter($target, static fn ($t) => $t['prmt'] > 0));
             $slabSig = \App\Support\PromoProgress::fingerprint($rules);
             $writeProgress = function (string $state) use ($channel, $limit, $progressTotal, $slabSig, &$stats): void {
-                if ($limit !== null) {
-                    return;          // test run on a few SKUs: do not overwrite the real progress
+                if ($limit !== null || $dryRun) {
+                    return;          // test run on a few SKUs / dry run: do not overwrite the real progress
                 }
                 \App\Support\PromoProgress::write($channel, [
                     'pushed' => min($progressTotal, (int) $stats['unchanged'] + (int) $stats['applied']),

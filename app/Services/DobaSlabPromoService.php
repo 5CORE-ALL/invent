@@ -243,7 +243,7 @@ class DobaSlabPromoService
                 }
             }
             // "Progress" column on /promotions: SPUs (Doba slabs are per SPU) that have a Doba sale out of the SPUs in a slab of 1%+.
-            if ($limit === null && $onlySpu === null) {
+            if ($limit === null && $onlySpu === null && ! $dryRun) {
                 \App\Support\PromoProgress::write('doba', [
                     'pushed' => min($stats['candidates'], $stats['has_sale'] + $stats['created']),
                     'total' => $stats['candidates'],
