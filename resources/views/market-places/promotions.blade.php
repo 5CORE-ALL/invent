@@ -1140,8 +1140,21 @@
                 const key = String(cell.getValue() || '');
                 const s = prmtSummary[key];
                 const p = s && s.progress;
-                if (!key || !p || !p.total) {
+                if (!key || !p) {
                     return '<span class="text-muted" title="Appears after Save &amp; Apply has run for this channel">—</span>';
+                }
+                // The slabs were edited after the last run (or it never ran): the old pushed numbers no longer apply.
+                if (p.stale) {
+                    const total = (p.total === null || p.total === undefined) ? '?' : p.total;
+                    const tipStale = (p.note || 'Not applied yet') + ' — the slabs now give ' + total
+                        + ' SKUs a discount, none of them confirmed pushed. Click Save & Apply to push.'
+                        + (p.updated_at ? ' Last run: ' + new Date(p.updated_at).toLocaleString() : '');
+                    return '<div title="' + escapeHtml(tipStale) + '" style="line-height:1.15">'
+                        + '<div class="fw-semibold small"><span class="text-warning"><i class="fas fa-exclamation-triangle me-1"></i></span>— / ' + total + '</div>'
+                        + '<div class="small text-warning">Apply needed</div></div>';
+                }
+                if (!p.total) {
+                    return '<span class="text-muted" title="No SKU has a slab discount above 0% on this channel">0 / 0</span>';
                 }
                 const pct = Math.max(0, Math.min(100, Math.round((p.pushed / p.total) * 100)));
                 const running = p.state === 'running';
@@ -1818,6 +1831,7 @@
                 : (res && res.lightning_error ? res.lightning_error
                     : 'Saved for this channel. Click Save & Apply to update the SKUs now.'));
             downloadTemuSheet(channel);
+            loadPrmtSummary();      // Progress turns to "Apply needed" for the new slabs right away
             if (res && res.lightning) pollPrmtSummaryAfterApply();
         }).always(function () { setPrmtBusy(false); });
     });

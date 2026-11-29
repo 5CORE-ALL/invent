@@ -351,22 +351,7 @@ class PromotionsController extends Controller
             if ($request->boolean('refresh')) {
                 \Illuminate\Support\Facades\Cache::forget($cacheKey);
             }
-            $dils = \Illuminate\Support\Facades\Cache::remember($cacheKey, 300, function () use ($channel) {
-                if ($channel === 'amazon') {
-                    return app(\App\Services\AmazonDilPrmtAutoPushService::class)->skuDils();
-                }
-                if (str_starts_with($channel, 'temu')) {
-                    return app(\App\Services\TemuDilPrmtApplyService::class)->skuDils();
-                }
-                if ($channel === 'doba') {
-                    return app(\App\Services\DobaSlabPromoService::class)->spuDils();   // Doba slabs are per SPU
-                }
-                if (\App\Services\ChannelSlabPromoService::isSupported($channel)) {
-                    return app(\App\Services\ChannelSlabPromoService::class)->skuDils();
-                }
-
-                return app(\App\Services\EbayDilPrmtAutoApplyService::class)->listingDils($channel);
-            });
+            $dils = $this->prmtDilsFor($channel);
 
             return response()->json(['success' => true, 'channel' => $channel, 'dils' => array_values($dils)]);
         } catch (\Throwable $e) {
@@ -374,6 +359,67 @@ class PromotionsController extends Controller
 
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * Dil of every SKU (SPU for Doba, listing for eBay) with INV > 0 for one channel; cached for 5 minutes.
+     *
+     * @return list<float>
+     */
+    private function prmtDilsFor(string $channel): array
+    {
+        return \Illuminate\Support\Facades\Cache::remember('promotions-prmt-dils:'.$channel, 300, function () use ($channel) {
+            if ($channel === 'amazon') {
+                return app(\App\Services\AmazonDilPrmtAutoPushService::class)->skuDils();
+            }
+            if (str_starts_with($channel, 'temu')) {
+                return app(\App\Services\TemuDilPrmtApplyService::class)->skuDils();
+            }
+            if ($channel === 'doba') {
+                return app(\App\Services\DobaSlabPromoService::class)->spuDils();   // Doba slabs are per SPU
+            }
+            if (\App\Services\ChannelSlabPromoService::isSupported($channel)) {
+                return app(\App\Services\ChannelSlabPromoService::class)->skuDils();
+            }
+
+            return app(\App\Services\EbayDilPrmtAutoApplyService::class)->listingDils($channel);
+        });
+    }
+
+    /**
+     * Progress column of one channel: the last run's numbers, unless the channel's slabs were edited after that run (or it
+     * never ran). Then it is "stale": the new total (SKUs the slabs now give a discount) and no pushed count.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function prmtProgress(string $key): ?array
+    {
+        $pushable = str_starts_with($key, 'ebay') || str_starts_with($key, 'temu') || $key === 'doba'
+            || \App\Services\ChannelSlabPromoService::pushes($key);
+        $p = \App\Support\PromoProgress::read($key);
+        if (! $pushable) {
+            return $p;
+        }
+        $rulesSvc = app(\App\Services\PefDilPrmtAutoApplyService::class);
+        $rules = $rulesSvc->loadRules($key);
+        if ($p !== null && ($p['sig'] ?? '') === \App\Support\PromoProgress::fingerprint($rules)) {
+            return $p;
+        }
+        $total = null;
+        try {
+            $total = count(array_filter($this->prmtDilsFor($key), static fn ($d) => $rulesSvc->prmtForDil((float) $d, $rules) > 0));
+        } catch (\Throwable $e) {
+            Log::warning('Promotions progress total failed for '.$key.': '.$e->getMessage());
+        }
+
+        return [
+            'pushed' => null,
+            'total' => $total,
+            'state' => 'stale',
+            'stale' => true,
+            'note' => $p !== null ? 'The slabs changed after the last run' : 'Not applied yet',
+            'updated_at' => $p['updated_at'] ?? null,
+        ];
     }
 
     /**
@@ -423,7 +469,7 @@ class PromotionsController extends Controller
                         }
                     );
                 }
-                $out[$key] = ['applied' => $applied, 'total' => $total, 'progress' => \App\Support\PromoProgress::read($key)];
+                $out[$key] = ['applied' => $applied, 'total' => $total, 'progress' => $this->prmtProgress($key)];
             }
 
             return response()->json(['success' => true, 'data' => (object) $out]);

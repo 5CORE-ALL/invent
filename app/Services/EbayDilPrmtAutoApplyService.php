@@ -190,6 +190,7 @@ class EbayDilPrmtAutoApplyService
                 'state' => ! $dryRun && $stats['queued'] > 0 ? 'running' : 'done',
                 'skipped' => $stats['below_min'] + $stats['no_listing'],
                 'note' => $stats['queued'] > 0 ? $stats['queued'].' listings queued to eBay' : null,
+                'sig' => \App\Support\PromoProgress::fingerprint($rules),
             ]);
 
             $log(sprintf(

@@ -389,6 +389,7 @@ class TemuLightningSlabService
                 'total' => $total,
                 'state' => 'done',
                 'note' => $goods.' goods enrolled in Lightning deals',
+                'sig' => \App\Support\PromoProgress::fingerprint($this->rules->loadRules($channel)),
             ]);
         } catch (\Throwable $e) {
             Log::warning('Temu Lightning progress failed: '.$e->getMessage());

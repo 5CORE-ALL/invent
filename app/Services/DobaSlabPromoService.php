@@ -251,6 +251,7 @@ class DobaSlabPromoService
                     'skipped' => $stats['candidates'] - $stats['has_sale'] - $stats['created'] - $stats['failed'],
                     'failed' => $stats['failed'],
                     'note' => 'counted in SPUs (one Doba sale per SPU)',
+                    'sig' => \App\Support\PromoProgress::fingerprint($rules),
                 ]);
             }
             $log(sprintf('  Sales (%s → %s, %d days): %d SPUs qualify at 1%%+, %d already have a sale, %d would be/are created, %d items below cost left out, %d failed',

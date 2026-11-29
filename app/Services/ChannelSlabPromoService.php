@@ -188,7 +188,8 @@ class ChannelSlabPromoService
 
             // "Progress" column: pushed (already live + applied now) out of the SKUs whose slab has a discount.
             $progressTotal = count(array_filter($target, static fn ($t) => $t['prmt'] > 0));
-            $writeProgress = function (string $state) use ($channel, $limit, $progressTotal, &$stats): void {
+            $slabSig = \App\Support\PromoProgress::fingerprint($rules);
+            $writeProgress = function (string $state) use ($channel, $limit, $progressTotal, $slabSig, &$stats): void {
                 if ($limit !== null) {
                     return;          // test run on a few SKUs: do not overwrite the real progress
                 }
@@ -198,6 +199,7 @@ class ChannelSlabPromoService
                     'state' => $state,
                     'skipped' => (int) $stats['skipped'],
                     'failed' => (int) $stats['failed'],
+                    'sig' => $slabSig,
                 ]);
             };
             $writeProgress($dryRun ? 'done' : 'running');

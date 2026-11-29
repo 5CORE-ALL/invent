@@ -32,6 +32,29 @@ class PromoProgress
         }
     }
 
+    /**
+     * Fingerprint of a channel's Dil vs PRMT slabs. A run stores it with its progress; when the slabs are edited afterwards
+     * the fingerprints differ and the column shows "not applied yet" instead of numbers that belong to the old slabs.
+     *
+     * @param  list<array<string, mixed>>  $rules
+     */
+    public static function fingerprint(array $rules): string
+    {
+        $parts = [];
+        foreach ($rules as $r) {
+            $parts[] = [
+                (string) ($r['key'] ?? ''),
+                round((float) ($r['prmt'] ?? 0), 2),
+                isset($r['min']) ? round((float) $r['min'], 2) : null,
+                isset($r['max']) ? round((float) $r['max'], 2) : null,
+                ! empty($r['deleted']),
+            ];
+        }
+        usort($parts, static fn ($a, $b) => strcmp((string) $a[0], (string) $b[0]));
+
+        return md5(json_encode($parts));
+    }
+
     /** @return array<string, mixed>|null */
     public static function read(string $channel): ?array
     {
