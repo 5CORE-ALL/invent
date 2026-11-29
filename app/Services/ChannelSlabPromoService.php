@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Log;
 class ChannelSlabPromoService
 {
     /** Channels whose live price follows the slab. Key = ChannelPromoPricingService key. */
-    public const PUSH_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein', 'bestbuy', 'macys', 'tiktok', 'tiktok2'];
+    public const PUSH_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein', 'bestbuy', 'macys', 'newegg', 'tiktok', 'tiktok2'];
 
     /** Channels where only the PRMT% is saved. */
     public const SAVE_ONLY_CHANNELS = [];
@@ -46,6 +46,7 @@ class ChannelSlabPromoService
         private readonly SheinPromotionService $shein,
         private readonly BestBuyPromotionService $bestbuy,
         private readonly MacysPromotionService $macys,
+        private readonly NeweggPromotionService $newegg,
     ) {
     }
 
@@ -221,7 +222,7 @@ class ChannelSlabPromoService
             }
 
             foreach ($applyBy as $pct => $skus) {
-                foreach (array_chunk($skus, in_array($channel, ['bestbuy', 'macys'], true) ? BestBuyPromotionService::CHUNK : self::CHUNK) as $chunk) {
+                foreach (array_chunk($skus, $this->chunkSize($channel)) as $chunk) {
                     $res = $this->applyChunk($channel, $chunk, (float) $pct);
                     $stats['applied'] += (int) ($res['applied'] ?? 0);
                     $stats['failed'] += (int) ($res['failed'] ?? 0);
@@ -237,7 +238,7 @@ class ChannelSlabPromoService
                     $writeProgress('running');
                 }
             }
-            foreach (array_chunk($removeSkus, in_array($channel, ['bestbuy', 'macys'], true) ? BestBuyPromotionService::CHUNK : self::CHUNK) as $chunk) {
+            foreach (array_chunk($removeSkus, $this->chunkSize($channel)) as $chunk) {
                 $res = $this->removeChunk($channel, $chunk);
                 $stats['removed'] += (int) ($res['removed'] ?? 0);
                 $stats['failed'] += (int) ($res['failed'] ?? 0);
@@ -275,8 +276,27 @@ class ChannelSlabPromoService
             'shein' => $this->shein->active(),
             'bestbuy' => $this->bestbuyActive($this->bestbuy),
             'macys' => $this->bestbuyActive($this->macys),
+            'newegg' => $this->neweggActive(),
             'tiktok', 'tiktok2' => $this->tiktok($channel)->active(),
             default => [],
+        };
+    }
+
+    /** Promotions Newegg already ended on their own are cleaned up first, so they count as "none" and can be re-applied. */
+    private function neweggActive(): array
+    {
+        $this->newegg->cleanupEnded();
+
+        return $this->newegg->active();
+    }
+
+    /** SKUs per promotion call. */
+    private function chunkSize(string $channel): int
+    {
+        return match ($channel) {
+            'bestbuy', 'macys' => BestBuyPromotionService::CHUNK,
+            'newegg' => NeweggPromotionService::CHUNK,
+            default => self::CHUNK,
         };
     }
 
@@ -300,6 +320,7 @@ class ChannelSlabPromoService
             'shein' => $this->shein->plan($skus, $pct, false),
             'bestbuy' => $this->bestbuy->plan($skus, $pct, false),
             'macys' => $this->macys->plan($skus, $pct, false),
+            'newegg' => $this->newegg->plan($skus, $pct, false),
             'tiktok', 'tiktok2' => $this->tiktok($channel)->plan($skus, $pct),
             default => [],
         };
@@ -317,6 +338,7 @@ class ChannelSlabPromoService
                 'shein' => $this->shein->apply($skus, $pct, null, false, 'slab', self::SOURCE),
                 'bestbuy' => $this->bestbuy->apply($skus, $pct, null, false, 'slab', self::SOURCE),
                 'macys' => $this->macys->apply($skus, $pct, null, false, 'slab', self::SOURCE),
+                'newegg' => $this->newegg->apply($skus, $pct, null, false, 'slab', self::SOURCE),
                 'tiktok', 'tiktok2' => $this->tiktok($channel)->apply($skus, $pct),
                 'shopify_b2c' => $this->applyB2c($skus, $pct),
                 default => [],
@@ -365,6 +387,7 @@ class ChannelSlabPromoService
                 'shein' => $this->shein->remove($skus, 'slab'),
                 'bestbuy' => $this->bestbuy->remove($skus, 'slab'),
                 'macys' => $this->macys->remove($skus, 'slab'),
+                'newegg' => $this->newegg->remove($skus, 'slab'),
                 'tiktok', 'tiktok2' => $this->tiktok($channel)->remove($skus),
                 default => [],
             };

@@ -1838,7 +1838,7 @@
         }
     });
 
-    const PRMT_LIVE_PROMO_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein', 'bestbuy', 'macys', 'tiktok', 'tiktok2'];
+    const PRMT_LIVE_PROMO_CHANNELS = ['shopify_b2b', 'shopify_b2c', 'shein', 'bestbuy', 'macys', 'newegg', 'tiktok', 'tiktok2'];
     $('#promo-prmt-save-apply').on('click', function () {
         const channel = $(this).data('channel') || 'ebay1';
         if (channel === 'doba' && !window.confirm(
@@ -1851,7 +1851,9 @@
         if (PRMT_LIVE_PROMO_CHANNELS.indexOf(channel) !== -1 && !window.confirm(
             'Save & Apply will CHANGE LIVE PRICES on ' + channel + ' for every SKU whose Dil slab has a PRMT% above 0.\n\n'
             + 'The % comes from the slab; the original price is put back when a SKU drops to 0%. '
-            + 'SKUs that are out of stock, have no LP or would sell below cost are skipped. Promotions you made by hand are not touched.\n\nContinue?')) {
+            + 'SKUs that are out of stock, have no LP or would sell below cost are skipped. Promotions you made by hand are not touched.'
+            + (channel === 'newegg' ? '\n\nNEWEGG: each SKU gets a 14-day promo price (the regular price is not changed). Newegg has no cancel call: when a SKU drops to 0% the promotion is only shortened to end today when Newegg allows it, otherwise it runs to its end date.' : '')
+            + '\n\nContinue?')) {
             return;
         }
         setPrmtBusy(true);

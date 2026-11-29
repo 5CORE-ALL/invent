@@ -145,6 +145,10 @@ class PromotionsController extends Controller
         // Macy's (also Mirakl): same slab → discount price with dates (MacysPromotionService).
         'macy' => 'macys',
         'macys' => 'macys',
+        // Newegg.com: Dil → PRMT% slab → time-boxed promo price via the ITEM_PROMOTION_DATA feed (NeweggPromotionService).
+        'newegg' => 'newegg',
+        'neweggb2c' => 'newegg',
+        'neweggcom' => 'newegg',
         // Doba: SPU-level Dil → PRMT% slab → a Doba sale (30+ days) for SPUs that have none; runs only on Save & Apply (DobaSlabPromoService).
         'doba' => 'doba',
     ];

@@ -3440,6 +3440,55 @@ class NeweggApiService
     }
 
     /**
+     * submitItemPromotions(), then poll the feed until Newegg has processed it (or $maxWaitSeconds pass) and read its result.
+     * Used by the slab promotion (NeweggPromotionService).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array{success: bool, message: string, request_id: string, status: string, errors: list<string>, error_count: int, success_count: int}
+     */
+    public function submitItemPromotionsAndWait(array $rows, int $maxWaitSeconds = 300): array
+    {
+        $out = ['success' => false, 'message' => '', 'request_id' => '', 'status' => '', 'errors' => [], 'error_count' => 0, 'success_count' => 0];
+        $sub = $this->submitItemPromotions($rows);
+        $out['message'] = (string) ($sub['message'] ?? '');
+        if (empty($sub['success'])) {
+            return $out;
+        }
+        $requestId = trim((string) ($sub['request_id'] ?? ''));
+        if ($requestId === '') {
+            $out['message'] = 'Newegg accepted the feed but gave no RequestId.';
+
+            return $out;
+        }
+        $out['request_id'] = $requestId;
+
+        $final = ['FINISHED', 'COMPLETED', 'SUCCESS', 'CANCELLED', 'CANCELED', 'FAILED', 'FAILURE', 'ABORTED'];
+        $deadline = time() + max(10, $maxWaitSeconds);
+        $status = '';
+        do {
+            sleep(8);
+            $st = $this->getFeedStatus($requestId);
+            $status = strtoupper(trim((string) ($st['status'] ?? '')));
+            $out['message'] = (string) ($st['message'] ?? $out['message']);
+            if (in_array($status, $final, true)) {
+                break;
+            }
+        } while (time() < $deadline);
+        $out['status'] = $status;
+        if (! in_array($status, $final, true)) {
+            return $out;                        // still processing
+        }
+
+        $res = $this->getFeedResult($requestId);
+        $out['errors'] = $res['errors'];
+        $out['error_count'] = (int) $res['error_count'];
+        $out['success_count'] = (int) $res['success_count'];
+        $out['success'] = in_array($status, ['FINISHED', 'COMPLETED', 'SUCCESS'], true) && $out['error_count'] === 0 && $out['errors'] === [];
+
+        return $out;
+    }
+
+    /**
      * @return array{success: bool, message: string, request_id?: string, blocked_by_cloudflare?: bool}
      */
     protected function submitXmlFeed(string $xml, string $requestType, string $platform = 'b2c'): array

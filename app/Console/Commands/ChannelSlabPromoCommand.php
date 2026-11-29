@@ -12,7 +12,7 @@ use Illuminate\Console\Command;
 class ChannelSlabPromoCommand extends Command
 {
     protected $signature = 'promo:slab-apply
-        {channel : shopify_b2b, shopify_b2c, shein, bestbuy, macys, tiktok or tiktok2}
+        {channel : shopify_b2b, shopify_b2c, shein, bestbuy, macys, newegg, tiktok or tiktok2}
         {--dry-run : Compute only. Nothing is saved or pushed}
         {--push : Also change the live price (promotion) to follow PRMT%}
         {--limit= : Only the first N SKUs (testing)}';
