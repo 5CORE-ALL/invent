@@ -314,7 +314,8 @@ class NeweggPromotionService
             $outcome = $this->sendFeed(array_map(static fn ($f) => array_diff_key($f, ['_plan' => 1]), $feed), $requestId);
             foreach ($feed as $f) {
                 $r = $f['_plan'];
-                $err = $outcome[strtoupper(trim((string) $r['offer_sku']))] ?? 'No result for this item';
+                $k = strtoupper(trim((string) $r['offer_sku']));
+                $err = array_key_exists($k, $outcome) ? $outcome[$k] : 'No result for this item';
                 if ($err !== null) {
                     $failed++;
                     $results[] = ['sku' => $r['sku'], 'status' => 'failed', 'message' => $err];
@@ -474,7 +475,7 @@ class NeweggPromotionService
             foreach ($chunk as $f) {
                 $k = strtoupper(trim((string) $f['seller_part_number']));
                 $t = $todo[$k];
-                $err = $outcome[$k] ?? 'No result for this item';
+                $err = array_key_exists($k, $outcome) ? $outcome[$k] : 'No result for this item';
                 if ($err !== null) {
                     $failed++;
                     $results[] = ['sku' => $t['sku'], 'status' => 'failed', 'message' => $err];
