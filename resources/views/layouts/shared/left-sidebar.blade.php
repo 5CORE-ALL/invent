@@ -2544,6 +2544,8 @@
                     <ul class="side-nav-third-level">
                         <li><a href="{{ route('listing.tiktokshop') }}">Listing Tiktok Shop</a>
                         </li>
+                        <li><a href="{{ route('tiktok1.item.data') }}">TikTok 1 Data</a>
+                        </li>
                         <li><a href="{{ route('tiktok.listing.variation.verify') }}">TikTok 1 Listing Variation Verify</a>
                         </li>
                         <li><a href="{{ route('tiktok.pricing') }}">TikTok 1 Shop - Analytics</a>
@@ -2579,6 +2581,8 @@
                 <div class="collapse" id="sidebarTiktokShop2">
                     <ul class="side-nav-third-level">
                         <li><a href="{{ route('listing.tiktokshop2') }}">Listing TikTok 2</a>
+                        </li>
+                        <li><a href="{{ route('tiktok2.item.data') }}">TikTok 2 Data</a>
                         </li>
                         <li><a href="{{ route('tiktok2.listing.variation.verify') }}">TikTok 2 Listing Variation Verify</a>
                         </li>

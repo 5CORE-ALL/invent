@@ -5270,6 +5270,28 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
 
     }
 
+    // TikTok 1 and TikTok 2 Data: the same page for each TikTok Shop (category and item specifics as TikTok holds them),
+    // like Amz Data. A blank category column takes the value Amz Data / eBay 1 Data has for the same field.
+    foreach ([
+        1 => ['/tiktok1-item-data', \App\Http\Controllers\MarketPlace\TikTok1DataController::class],
+        2 => ['/tiktok2-item-data', \App\Http\Controllers\MarketPlace\TikTok2DataController::class],
+    ] as $ttNo => [$ttBase, $ttCtl]) {
+        foreach ([
+            '' => 'index', '/rows' => 'rows', '/column-options' => 'columnOptions', '/ebay-categories' => 'ebayCategories',
+            '/missing-history' => 'missingHistory', '/category-field-targets' => 'categoryFieldTargets',
+        ] as $ttPath => $ttMethod) {
+            Route::get($ttBase.$ttPath, [$ttCtl, $ttMethod])->name('tiktok'.$ttNo.'.item.data'.str_replace('/', '.', $ttPath));
+        }
+        foreach ([
+            '/add-column' => 'addColumn', '/push' => 'pushSpecifics', '/pull' => 'pullFromTikTok', '/load-attributes' => 'loadAttributes', '/cell-styles' => 'saveCellStyles',
+            '/change-category' => 'changeCategory', '/missing-history' => 'saveMissingHistory', '/auto-push' => 'setAutoPush',
+            '/nr-req' => 'saveNrReq', '/save-source' => 'saveSource', '/edit-column' => 'editColumn',
+            '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific',
+        ] as $ttPath => $ttMethod) {
+            Route::post($ttBase.$ttPath, [$ttCtl, $ttMethod])->name('tiktok'.$ttNo.'.item.data.post'.str_replace('/', '.', $ttPath));
+        }
+    }
+
     // Amz Data: the same page for Amazon (categories are product types, columns are the fields Amazon defines for each type).
     foreach ([
         '' => 'index', '/rows' => 'rows', '/column-options' => 'columnOptions', '/ebay-categories' => 'ebayCategories',

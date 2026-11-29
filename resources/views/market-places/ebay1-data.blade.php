@@ -4,7 +4,8 @@
     // Same page for Temu and Amazon: wording and column heads come from the controller cfg (channel = temu / amazon).
     // $isTemu is true for every channel that shows the marketplace's own categories and fields (Temu, Amazon).
     $isAmazon = ($ebayCfg['channel'] ?? 'ebay') === 'amazon';
-    $isTemu = $isAmazon || ($ebayCfg['channel'] ?? 'ebay') === 'temu';
+    $isTikTok = ($ebayCfg['channel'] ?? 'ebay') === 'tiktok';
+    $isTemu = $isAmazon || $isTikTok || ($ebayCfg['channel'] ?? 'ebay') === 'temu';
     $siteName = $ebayCfg['site'] ?? 'eBay';
     $idPattern = $ebayCfg['id_regex'] ?? ($isTemu ? '^\d{6,20}$' : '^\d{9,15}$');
     $pageName = $ebayCfg['page'] ?? ('Ebay'.$ebayNo.' Data');
@@ -261,7 +262,7 @@
 @section('content')
     @include('layouts.shared/page-title', [
         'page_title' => $pageName,
-        'sub_title' => 'Every '.$ebayCfg['label'].' listing row, category wise'.($isTemu ? ($isAmazon ? ' (product types and item specifics as Amazon holds them)' : ' (category and item specifics as Temu holds them)') : ($ebayCfg['main'] ? ' (main page: changes here also go to eBay 2 and eBay 3)' : ' (follows the eBay 1 page)')),
+        'sub_title' => 'Every '.$ebayCfg['label'].' listing row, category wise'.($isTemu ? ($isAmazon ? ' (product types and item specifics as Amazon holds them)' : ($isTikTok ? ' (category and item specifics as TikTok Shop holds them)' : ' (category and item specifics as Temu holds them)')) : ($ebayCfg['main'] ? ' (main page: changes here also go to eBay 2 and eBay 3)' : ' (follows the eBay 1 page)')),
     ])
 
     <div class="row">
@@ -355,7 +356,12 @@
                                     <i class="fas fa-sitemap"></i> Fetch categories
                                 </button>
                             @endif
-                            @if (! $isAmazon)
+                            @if ($isTikTok)
+                                <span class="btn-group btn-group-sm" role="group" aria-label="Open TikTok 1 or 2">
+                                    <a class="btn btn-outline-secondary {{ $ebayCfg['key'] === 'tiktok1' ? 'active' : '' }}" href="/tiktok1-item-data">TikTok 1</a>
+                                    <a class="btn btn-outline-secondary {{ $ebayCfg['key'] === 'tiktok2' ? 'active' : '' }}" href="/tiktok2-item-data">TikTok 2</a>
+                                </span>
+                            @elseif (! $isAmazon)
                                 <span class="btn-group btn-group-sm" role="group" aria-label="Open Temu 1, 2 or 3">
                                     <a class="btn btn-outline-secondary {{ $ebayCfg['key'] === 'temu1' ? 'active' : '' }}" href="/temu1-item-data">Temu 1</a>
                                     <a class="btn btn-outline-secondary {{ $ebayCfg['key'] === 'temu2' ? 'active' : '' }}" href="/temu2-item-data">Temu 2</a>
@@ -1721,8 +1727,8 @@
                         : 'Push ' + where + ' to the live Amazon listings?\n\nOnly edited Amazon titles are sent. Item specifics are sent only for ticked rows: tick the SKUs first to send them.')
                     : E1_TEMU
                     ? (scope.selected
-                        ? 'Push ' + where + ' to the live ' + E1_LABEL + ' products?\n\nITEM SPECIFICS (TEST): the item specifics of these ticked rows are sent to Temu, together with an edited product name and an edited base price. Temu may reject a value that is not in its own list; the answer is shown per SKU. Blank values are not sent.'
-                        : 'Push ' + where + ' to the live ' + E1_LABEL + ' products?\n\nOnly edited product names and edited base prices are sent. Item specifics are a test: tick the SKUs first to send them.')
+                        ? 'Push ' + where + ' to the live ' + E1_LABEL + ' products?\n\nITEM SPECIFICS (TEST): the item specifics of these ticked rows are sent to ' + E1_SITE + ', together with an edited product name and an edited price. ' + E1_SITE + ' may reject a value that is not in its own list; the answer is shown per SKU. Blank values are not sent.'
+                        : 'Push ' + where + ' to the live ' + E1_LABEL + ' products?\n\nOnly edited product names and edited prices are sent. Item specifics are a test: tick the SKUs first to send them.')
                     : 'Push the item specifics of ' + where + ' to the live {{ $ebayCfg['label'] }} listings?\nAn edited eBay title and an edited price are sent too (a pushed price can be replaced later by the saved S PRC sync). Blank values are not sent and values already on eBay are left alone.';
                 if (!window.confirm(confirmText)) return;
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -1783,7 +1789,7 @@
                 if (!todo.length) {
                     rowToast(uncategorised
                         ? 'Every listed SKU already has its ' + E1_SITE + ' ' + E1_CAT_WORD + '.'
-                        : 'Nothing to pull: no listed SKU with ' + (E1_AMAZON ? 'an Amazon ASIN' : 'a Temu goods ID') + ' here.', false);
+                        : 'Nothing to pull: no listed SKU with ' + (E1_AMAZON ? 'an Amazon ASIN' : (E1_SITE === 'TikTok Shop' ? 'a TikTok product ID' : 'a Temu goods ID')) + ' here.', false);
                     return;
                 }
                 const where = uncategorised

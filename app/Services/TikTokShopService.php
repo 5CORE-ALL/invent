@@ -6563,11 +6563,108 @@ class TikTokShopService
                 'id' => $node['id'],
                 'name' => $node['name'],
                 'path' => implode(' - ', $node['path_parts']),
+                'parts' => array_values($node['path_parts']),
                 'restricted' => $node['restricted'],
             ];
         }
 
         return $leaves;
+    }
+
+    /**
+     * TikTok Data pages: the product record as TikTok holds it (product_attributes, category_chains, title ...).
+     *
+     * @return array<string, mixed>
+     */
+    public function productDetail(string $productId, bool $fresh = false): array
+    {
+        $productId = trim($productId);
+        if ($productId === '' || ! $this->accessToken) {
+            return [];
+        }
+        if ($fresh) {
+            unset($this->productDetailCache[$productId]);
+        }
+        $this->client->setAccessToken($this->accessToken);
+        $this->ensureShopCipher();
+        if (is_string($this->shopCipher) && $this->shopCipher !== '') {
+            $this->client->setShopCipher($this->shopCipher);
+        }
+
+        return $this->fetchProductData($productId);
+    }
+
+    /**
+     * TikTok Data pages: every leaf category of the shop (id, name, parts of the path, restricted).
+     *
+     * @return list<array{id: string, name: string, path: string, parts?: list<string>, restricted: bool}>
+     */
+    public function allCategoryLeaves(): array
+    {
+        if (! $this->accessToken) {
+            return [];
+        }
+        $this->ensureShopCipher(false);
+        foreach ($this->tiktokCategoryVersions() as $version) {
+            $leaves = $this->flattenTikTokCategoryLeaves($this->fetchMarketplaceCategoryTree($version));
+            if ($leaves !== []) {
+                return $leaves;
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * TikTok Data pages: the attribute list TikTok defines for a category (raw rows: id, name, type, values ...).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function categoryAttributeList(string $categoryId): array
+    {
+        $categoryId = trim($categoryId);
+        if ($categoryId === '' || ! $this->accessToken) {
+            return [];
+        }
+        $this->ensureShopCipher(false);
+        $data = [];
+        $lastError = '';
+        foreach (["/product/202309/categories/{$categoryId}/attributes", "/product/202509/categories/{$categoryId}/attributes"] as $path) {
+            try {
+                $data = $this->tiktokOpenApi('GET', $path, [
+                    'locale' => 'en-US',
+                    'category_version' => $this->listingCategoryVersion(),
+                ], null, 30);
+                if ($data !== []) {
+                    break;
+                }
+            } catch (\Throwable $e) {
+                $lastError = $e->getMessage();
+            }
+        }
+        $this->lastCategoryAttributeError = $data === [] ? $lastError : '';
+        $list = $data['attributes'] ?? $data['category_attributes'] ?? [];
+
+        return is_array($list) ? array_values(array_filter($list, 'is_array')) : [];
+    }
+
+    public string $lastCategoryAttributeError = '';
+
+    /**
+     * TikTok Data pages: writes product_attributes (and other fields) of a product by its product id.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array{success: bool, message: string}
+     */
+    public function editProductFields(string $productId, array $fields): array
+    {
+        $productId = trim($productId);
+        if (! preg_match('/^\d+$/', $productId)) {
+            return ['success' => false, 'message' => 'TikTok product id is required.'];
+        }
+        unset($this->productDetailCache[$productId]);
+
+        return $this->updateTikTokProductFields($productId, $fields);
     }
 
     public function isConfigured(): bool
