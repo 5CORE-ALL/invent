@@ -25,7 +25,7 @@ class ImageMasterPushJobStore
     /**
      * @param  array{id: int|null, name: string|null, email: string|null}|null  $user
      */
-    public function create(string $sku, string $mode, array $tasks, ?array $mainByMarketplace = null, ?array $user = null): array
+    public function create(string $sku, string $mode, array $tasks, ?array $mainByMarketplace = null, ?array $user = null, bool $queued = false): array
     {
         $normalized = [];
         foreach ($tasks as $task) {
@@ -48,7 +48,7 @@ class ImageMasterPushJobStore
             'mode' => $mode === 'add' ? 'add' : 'replace',
             'main_by_marketplace' => $mainByMarketplace ?? [],
             'user' => $user,
-            'status' => 'running',
+            'status' => $queued ? 'queued' : 'running',
             'tasks' => $normalized,
             'total' => count($normalized),
             'current_index' => 0,
@@ -59,17 +59,179 @@ class ImageMasterPushJobStore
             'results' => [],
             'started_at' => now()->toDateTimeString(),
             'updated_at' => now()->toDateTimeString(),
-            'last_message' => 'Image push queued.',
+            'last_message' => $queued ? 'Waiting in the push queue.' : 'Image push queued.',
             'messages' => [[
                 'time' => now()->format('H:i:s'),
                 'ok' => true,
-                'message' => 'Image push queued.',
+                'message' => $queued ? 'Waiting in the push queue.' : 'Image push queued.',
             ]],
         ]);
 
-        $this->save($state);
+        // A queued job is kept in the queue file; only the running job lives in job.json.
+        if (! $queued) {
+            $this->save($state);
+        }
 
         return $state;
+    }
+
+    // ---- Waiting queue: one SKU after the other (first in, first out) ----
+
+    /** Runs $callback(list) while holding the queue lock; the callback returns the new list. @return mixed */
+    private function withQueueLock(callable $callback)
+    {
+        $this->ensureDirectory();
+        $handle = fopen(dirname($this->path()).'/queue.lock', 'c');
+        if (! $handle) {
+            return null;
+        }
+        flock($handle, LOCK_EX);
+        try {
+            return $callback();
+        } finally {
+            flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function queueList(): array
+    {
+        $json = is_file($this->queuePath()) ? file_get_contents($this->queuePath()) : '';
+        $list = is_string($json) && $json !== '' ? json_decode($json, true) : [];
+
+        return is_array($list) ? array_values(array_filter($list, 'is_array')) : [];
+    }
+
+    private function writeQueue(array $list): void
+    {
+        file_put_contents($this->queuePath(), json_encode(array_values($list), JSON_UNESCAPED_SLASHES));
+    }
+
+    public function hasQueued(): bool
+    {
+        return $this->queueList() !== [];
+    }
+
+    /** Adds a job at the end of the queue. @return int its position (1 = next) */
+    public function enqueue(array $state): int
+    {
+        return (int) $this->withQueueLock(function () use ($state) {
+            $list = $this->queueList();
+            $list[] = $state;
+            $this->writeQueue($list);
+
+            return count($list);
+        });
+    }
+
+    /** Takes the first waiting job and makes it the running one. Nothing happens while a job is running. */
+    public function promoteNext(): ?array
+    {
+        return $this->withQueueLock(function () {
+            if (in_array($this->load()['status'] ?? 'idle', ['running'], true)) {
+                return null;
+            }
+            $list = $this->queueList();
+            if ($list === []) {
+                return null;
+            }
+            $state = array_shift($list);
+            $this->writeQueue($list);
+            $state['status'] = 'running';
+            $state['started_at'] = now()->toDateTimeString();
+            $state['updated_at'] = now()->toDateTimeString();
+            $state['last_message'] = 'Image push started.';
+            $state['messages'] = array_merge($state['messages'] ?? [], [[
+                'time' => now()->format('H:i:s'),
+                'ok' => true,
+                'message' => 'Image push started.',
+            ]]);
+            $this->save($state);
+
+            return $state;
+        });
+    }
+
+    /** Takes a waiting job out of the queue (Cancel). */
+    public function removeQueued(string $id): bool
+    {
+        return (bool) $this->withQueueLock(function () use ($id) {
+            $list = $this->queueList();
+            $kept = array_values(array_filter($list, fn ($j) => (string) ($j['id'] ?? '') !== $id));
+            if (count($kept) === count($list)) {
+                return false;
+            }
+            $this->writeQueue($kept);
+
+            return true;
+        });
+    }
+
+    /** Keeps the answer of a finished job for a while, so its page can still read the result. */
+    public function archive(array $state): void
+    {
+        $id = (string) ($state['id'] ?? '');
+        if ($id === '') {
+            return;
+        }
+        $state['messages'] = array_slice($state['messages'] ?? [], -30);
+        foreach ($state['tasks'] ?? [] as $i => $task) {
+            // The image lists are large and no longer needed.
+            $state['tasks'][$i]['images'] = [];
+        }
+        $this->withQueueLock(function () use ($state, $id) {
+            $json = is_file($this->recentPath()) ? file_get_contents($this->recentPath()) : '';
+            $list = is_string($json) && $json !== '' ? json_decode($json, true) : [];
+            $list = is_array($list) ? $list : [];
+            $list = array_values(array_filter($list, fn ($j) => (string) ($j['id'] ?? '') !== $id));
+            $list[] = $state;
+            file_put_contents($this->recentPath(), json_encode(array_slice($list, -80), JSON_UNESCAPED_SLASHES));
+
+            return true;
+        });
+    }
+
+    /** The state of one job by id: the running one, a waiting one, or a finished one. @return array<string, mixed>|null */
+    public function find(string $id): ?array
+    {
+        $current = $this->load();
+        if ((string) ($current['id'] ?? '') === $id) {
+            return $current;
+        }
+        foreach ($this->queueList() as $position => $job) {
+            if ((string) ($job['id'] ?? '') === $id) {
+                $job['queue_position'] = $position + 1;
+
+                return $job;
+            }
+        }
+        $json = is_file($this->recentPath()) ? file_get_contents($this->recentPath()) : '';
+        $list = is_string($json) && $json !== '' ? json_decode($json, true) : [];
+        foreach (is_array($list) ? array_reverse($list) : [] as $job) {
+            if (is_array($job) && (string) ($job['id'] ?? '') === $id) {
+                return $job;
+            }
+        }
+
+        return null;
+    }
+
+    /** Short lines for the page: the running job and every waiting one. @return list<array<string, mixed>> */
+    public function queueSummary(): array
+    {
+        $out = [];
+        foreach ($this->queueList() as $position => $job) {
+            $out[] = [
+                'id' => $job['id'] ?? null,
+                'sku' => $job['sku'] ?? null,
+                'status' => 'queued',
+                'total' => $job['total'] ?? 0,
+                'queue_position' => $position + 1,
+            ];
+        }
+
+        return $out;
     }
 
     public function update(callable $callback): array
@@ -226,6 +388,16 @@ class ImageMasterPushJobStore
     private function path(): string
     {
         return storage_path('app/image-master-push/job.json');
+    }
+
+    private function queuePath(): string
+    {
+        return storage_path('app/image-master-push/queue.json');
+    }
+
+    private function recentPath(): string
+    {
+        return storage_path('app/image-master-push/recent.json');
     }
 
     private function ensureDirectory(): void

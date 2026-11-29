@@ -859,52 +859,203 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function isImagePushJobActive(status) {
-        return status === 'running';
+        return status === 'running' || status === 'queued';
+    }
+
+    function isImagePushJobDone(status) {
+        return status === 'completed' || status === 'failed' || status === 'stopped';
     }
 
     function sleepMs(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
     }
 
-    async function fetchImagePushJobStatus() {
-        const res = await fetch('/image-master/push/status', { headers: { 'Accept': 'application/json' } });
-        const j = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(j.message || `HTTP ${res.status}`);
-        return j;
+    // ── Push queue: a push runs on the server in the background, so the page stays free. Another SKU can be pushed at
+    // once; it waits in the queue and starts after the one before it (one SKU at a time). The panel at the bottom right
+    // shows every push: running, waiting, finished. ──
+    const pushTrack = new Map();   // job id -> { id, sku, state, api, onDone, done }
+    let pushTrackTimer = null;
+    let pushTrackBusy = false;
+    let pushPanelCollapsed = false;
+    let reloadTimer = null;
+
+    function scheduleReload() {
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => { loadData(); }, 3000);
     }
 
-    function renderImagePushJobProgress(j, titleFallback) {
-        const job = j?.job || {};
-        const lines = (job.messages || []).slice(-25).map(item =>
-            `<div class="${item.ok ? 'text-success' : 'text-danger'}">[${esc(item.time || '')}] ${esc(item.message || '')}</div>`
-        );
-        const title = job.last_message || titleFallback || 'Image push in progress…';
-        const idx = Number(job.current_index ?? 0);
-        const total = Number(job.total ?? 0);
-        const detail = total > 0 ? `${title} (${idx}/${total})` : title;
-        // Spinner spins only while the job is actually running (so the final render stops it).
-        setPushProgress(true, detail, lines.join(''), false, isImagePushJobActive(job.status));
-        setPushProgressBar(idx, total);
-    }
-
-    // On page load / refresh: if a background image push is still running, re-show its progress
-    // and keep polling until it finishes — so refreshing the page doesn't lose the progress view.
-    async function resumeImagePushProgress() {
-        try {
-            let j = await fetchImagePushJobStatus();
-            if (!isImagePushJobActive(j?.job?.status)) return;
-            renderImagePushJobProgress(j, 'Image push in progress…');
-            while (isImagePushJobActive(j?.job?.status)) {
-                await sleepMs(2500);
-                j = await fetchImagePushJobStatus();
-                renderImagePushJobProgress(j);
+    function ensurePushQueuePanel() {
+        let p = document.getElementById('pushQueuePanel');
+        if (p) return p;
+        p = document.createElement('div');
+        p.id = 'pushQueuePanel';
+        p.style.cssText = 'position:fixed;right:14px;bottom:14px;width:380px;max-width:calc(100vw - 28px);z-index:1090;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22);display:none;font-size:12px;overflow:hidden;';
+        p.innerHTML = '<div id="pushQueueHead" style="display:flex;align-items:center;gap:6px;padding:7px 10px;background:#1e293b;color:#fff;cursor:pointer;">'
+            + '<i class="fas fa-layer-group"></i><b id="pushQueueTitle" style="flex:1;font-weight:600;">Push queue</b>'
+            + '<button type="button" id="pushQueueClear" class="btn btn-sm btn-outline-light py-0 px-1" style="font-size:11px;">Clear finished</button>'
+            + '<i class="fas fa-chevron-down" id="pushQueueChev"></i></div>'
+            + '<div id="pushQueueBody" style="overflow:auto;max-height:calc(60vh - 34px);"></div>';
+        document.body.appendChild(p);
+        document.getElementById('pushQueueHead').addEventListener('click', () => {
+            pushPanelCollapsed = !pushPanelCollapsed;
+            renderPushQueue();
+        });
+        document.getElementById('pushQueueClear').addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            [...pushTrack.values()].forEach(t => { if (t.done) pushTrack.delete(t.id); });
+            renderPushQueue();
+        });
+        document.getElementById('pushQueueBody').addEventListener('click', async (ev) => {
+            const btn = ev.target.closest('[data-pq-act]');
+            if (!btn) return;
+            const id = btn.getAttribute('data-id');
+            if (btn.getAttribute('data-pq-act') === 'dismiss') {
+                pushTrack.delete(id);
+                renderPushQueue();
+                return;
             }
-            renderImagePushJobProgress(j); // final state; box stays until the user closes it
-        } catch (_) { /* ignore */ }
+            if (btn.getAttribute('data-pq-act') === 'cancel') {
+                btn.disabled = true;
+                try {
+                    const res = await fetch('/image-master/push/cancel', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                        body: JSON.stringify({ id }),
+                    });
+                    const j = await res.json().catch(() => ({}));
+                    if (res.ok) {
+                        pushTrack.delete(id);
+                        toast('Removed from the push queue.');
+                    } else {
+                        toast(j.message || 'Could not cancel.', false);
+                    }
+                } catch (e) {
+                    toast(e.message || 'Could not cancel.', false);
+                }
+                renderPushQueue();
+            }
+        });
+        return p;
     }
 
-    async function queueImagePushAndWait(payload, onProgress) {
-        setPushProgressBar(0, 0); // indeterminate until the job reports a total
+    function pushQueueRowHtml(t) {
+        const st = t.state || {};
+        const status = st.status || 'queued';
+        const total = Number(st.total || 0);
+        let icon, text, extra = '', actions = '';
+        if (status === 'running') {
+            icon = '<i class="fas fa-spinner fa-spin text-primary"></i>';
+            const mp = st.current_marketplace ? (LABELS[st.current_marketplace] || st.current_marketplace) : '';
+            text = `Pushing ${Math.min(Number(st.current_index || 0) + 1, total || 1)}/${total || '?'}${mp ? ' → ' + esc(mp) : ''}`;
+        } else if (status === 'queued') {
+            icon = '<i class="fas fa-clock text-secondary"></i>';
+            text = `Waiting in queue${st.queue_position ? ' (#' + Number(st.queue_position) + ')' : ''}`;
+            actions = `<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1" style="font-size:11px;" data-pq-act="cancel" data-id="${esc(t.id)}">Cancel</button>`;
+        } else {
+            const ok = Number(st.ok_count || 0);
+            const fail = Number(st.fail_count || 0);
+            const good = status === 'completed' && fail === 0;
+            icon = good ? '<i class="fas fa-check-circle text-success"></i>' : '<i class="fas fa-exclamation-circle text-danger"></i>';
+            text = status === 'completed' ? `${ok} ok${fail ? ', ' + fail + ' failed' : ''}` : esc(st.last_message || 'Stopped');
+            const bad = (st.messages || []).filter(m => m && m.ok === false).slice(-3).map(m => esc(m.message || ''));
+            if (bad.length) extra = `<div class="text-danger" style="margin-top:2px;word-break:break-word;">${bad.join('<br>')}</div>`;
+            actions = `<button type="button" class="btn-close" style="font-size:9px;" data-pq-act="dismiss" data-id="${esc(t.id)}" aria-label="Dismiss"></button>`;
+        }
+        return `<div style="padding:6px 10px;border-top:1px solid #e2e8f0;"><div style="display:flex;align-items:center;gap:6px;">${icon}<b style="flex:0 1 auto;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(t.sku)}">${esc(t.sku)}</b><span class="text-muted" style="flex:1;">${text}</span>${actions}</div>${extra}</div>`;
+    }
+
+    function renderPushQueue() {
+        const items = [...pushTrack.values()];
+        const panel = ensurePushQueuePanel();
+        if (!items.length) { panel.style.display = 'none'; return; }
+        const rank = (t) => {
+            const s = (t.state && t.state.status) || 'queued';
+            if (s === 'running') return 0;
+            if (s === 'queued') return 1;
+            return 2;
+        };
+        items.sort((a, b) => rank(a) - rank(b)
+            || (rank(a) === 1 ? Number(a.state?.queue_position || 0) - Number(b.state?.queue_position || 0) : 0));
+        const running = items.filter(t => rank(t) === 0).length;
+        const waiting = items.filter(t => rank(t) === 1).length;
+        const finished = items.length - running - waiting;
+        document.getElementById('pushQueueTitle').textContent = 'Push queue'
+            + (running ? ` — ${running} running` : '') + (waiting ? `, ${waiting} waiting` : '') + (finished ? `, ${finished} done` : '');
+        document.getElementById('pushQueueBody').style.display = pushPanelCollapsed ? 'none' : '';
+        document.getElementById('pushQueueChev').className = 'fas fa-chevron-' + (pushPanelCollapsed ? 'up' : 'down');
+        document.getElementById('pushQueueBody').innerHTML = items.map(pushQueueRowHtml).join('');
+        panel.style.display = 'block';
+    }
+
+    function finishPushTrack(t, api) {
+        t.done = true;
+        t.api = api;
+        if (api && api.job) t.state = api.job;
+        if (typeof t.onDone === 'function') {
+            try { t.onDone(api); } catch (_) { /* a handler error must not stop the queue view */ }
+        }
+    }
+
+    async function pollPushQueue() {
+        if (pushTrackBusy) return;
+        pushTrackBusy = true;
+        try {
+            const open = [...pushTrack.values()].filter(t => !t.done);
+            if (!open.length) {
+                clearInterval(pushTrackTimer);
+                pushTrackTimer = null;
+                return;
+            }
+            const res = await fetch('/image-master/push/status?ids=' + encodeURIComponent(open.map(t => t.id).join(',')), { headers: { 'Accept': 'application/json' } });
+            const j = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(j.message || `HTTP ${res.status}`);
+            open.forEach(t => {
+                const api = j.jobs ? j.jobs[t.id] : null;
+                if (!api || !api.job) {
+                    t.missing = (t.missing || 0) + 1;
+                    if (t.missing >= 4) {
+                        finishPushTrack(t, { success: false, job: { status: 'failed', last_message: 'Push status lost (the server no longer knows this push).', ok_count: 0, fail_count: 0, messages: [] }, results: {}, total_success: 0, total_failed: 1 });
+                    }
+                    return;
+                }
+                t.missing = 0;
+                t.state = api.job;
+                t.api = api;
+                if (isImagePushJobDone(api.job.status)) finishPushTrack(t, api);
+            });
+        } catch (_) {
+            /* a failed poll is retried on the next tick */
+        } finally {
+            pushTrackBusy = false;
+            renderPushQueue();
+        }
+    }
+
+    function trackPushJob(id, sku, onDone, state) {
+        if (!id) return;
+        if (!pushTrack.has(id)) {
+            pushTrack.set(id, { id: String(id), sku: String(sku || ''), state: state || { status: 'queued' }, api: null, onDone, done: false });
+        }
+        renderPushQueue();
+        if (!pushTrackTimer) pushTrackTimer = setInterval(pollPushQueue, 2500);
+        setTimeout(pollPushQueue, 600);
+    }
+
+    /** Default when a push finishes: tell the user and refresh the table (a few at once refresh it once). */
+    function defaultPushDone(sku, quiet) {
+        return (api) => {
+            const ok = Number(api?.total_success ?? 0);
+            const fail = Number(api?.total_failed ?? 0);
+            if (!quiet) toast(fail ? `${sku}: ${fail} marketplace(s) failed` : `${sku}: pushed to ${ok} marketplace(s)`, !fail);
+            scheduleReload();
+        };
+    }
+
+    /**
+     * Sends the push to the server queue and returns at once (the push itself runs in the background).
+     * opts.onDone(api) runs when this SKU's push has finished; opts.quiet skips the default toast.
+     */
+    async function enqueueImagePush(payload, opts = {}) {
         const res = await fetch('/image-master/push', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
@@ -917,22 +1068,36 @@ document.addEventListener('DOMContentLoaded', () => {
             throw new Error(res.ok ? 'Invalid server response' : `HTTP ${res.status}${rawText ? ': ' + rawText.slice(0, 200) : ''}`);
         }
         if (j.dry_run || j.queued === false) {
-            setPushProgressBar(1, 1, j?.success === false);
-            return { res, j };
+            if (typeof opts.onDone === 'function') opts.onDone(j);
+            return j;
         }
-        if (res.status === 409 && isImagePushJobActive(j?.job?.status)) {
-            if (onProgress) onProgress(j);
-        } else if (onProgress) {
-            onProgress(j);
+        if (!res.ok || !j.job || !j.job.id) {
+            throw new Error(j.message || `HTTP ${res.status}`);
         }
-        while (isImagePushJobActive(j?.job?.status)) {
-            await sleepMs(2500);
-            j = await fetchImagePushJobStatus();
-            if (onProgress) onProgress(j);
-        }
-        const ft = Number(j?.job?.total ?? 0);
-        setPushProgressBar(ft > 0 ? ft : 1, ft > 0 ? ft : 1, j?.success === false);
-        return { res: { ok: j.success !== false, status: j.success ? 200 : 422 }, j };
+        trackPushJob(j.job.id, payload.sku, opts.onDone || defaultPushDone(payload.sku, !!opts.quiet), j.job);
+
+        return j;
+    }
+
+    /** Text for the toast right after a push was sent to the queue. */
+    function queuedToastText(sku, j) {
+        return Number(j?.queue_position || 0) > 0
+            ? `${sku} added to the push queue (#${j.queue_position}). It starts after the pushes before it.`
+            : `${sku}: push started in the background. You can open another SKU.`;
+    }
+
+    // After a page refresh: pushes still running or waiting on the server show in the panel again.
+    async function adoptRunningPushJobs() {
+        try {
+            const res = await fetch('/image-master/push/status', { headers: { 'Accept': 'application/json' } });
+            const j = await res.json().catch(() => ({}));
+            if (!res.ok) return;
+            const cur = j?.job || {};
+            if (cur.id && cur.status === 'running') trackPushJob(cur.id, cur.sku, defaultPushDone(cur.sku || '', true), cur);
+            (Array.isArray(j.queue) ? j.queue : []).forEach(q => {
+                if (q && q.id) trackPushJob(q.id, q.sku, defaultPushDone(q.sku || '', true), q);
+            });
+        } catch (_) { /* ignore */ }
     }
 
     function toast(msg, ok=true) {
@@ -1821,27 +1986,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!confirmEbay3Push(mps)) return;
         if (!window.confirm(`Push ${urls.length} image(s) for ${sku} to ${mps.length} marketplace(s)?\n\n${mps.map(mp => cmName(mp)).join(', ')}\n\nThis will replace existing marketplace images.`)) return;
         bootstrap.Modal.getOrCreateInstance(document.getElementById('mpPickerModal')).hide();
-        setPushProgress(true, `Queuing push for ${mps.length} marketplace(s)…`, '', false, true);
-        queueImagePushAndWait({
+        enqueueImagePush({
             sku,
             mode: 'replace',
             updates: mps.map(mp => ({ marketplace: mp, images: urls })),
             main_by_marketplace: mainByMarketplacePayloadFromRow(row),
-        }, (st) => renderImagePushJobProgress(st, `Pushing ${sku} to ${mps.length} marketplace(s)…`))
-        .then(({ res, j }) => {
-            let ok = 0, fail = 0;
-            const lines = mps.map((mp, i) => {
-                const r = j && j.results ? j.results[mp] : null;
-                const good = !!(r && r.success);
-                if (good) ok++; else fail++;
-                return `${i + 1}/${mps.length} ${esc(LABELS[mp] || mp)}: ${good ? 'OK' : 'Failed'}${r && r.message ? ` - ${esc(r.message)}` : ''}`;
-            });
-            if (!(j && j.results) && !res.ok) lines.unshift(esc(j?.message || `HTTP ${res.status}`));
-            setPushProgress(true, `Push finished: ${ok} success, ${fail} failed`, lines.join('<br>'), fail > 0);
-            toast(fail ? `Push completed with ${fail} failure(s).` : `Pushed to ${ok} marketplace(s).`, !fail);
-            loadData();
+        }).then(j => {
+            toast(queuedToastText(sku, j));
         }).catch(e => {
-            setPushProgress(true, 'Push failed', esc(e.message || 'Request failed'), true);
             toast(e.message || 'Push failed', false);
         });
     }
@@ -3341,52 +3493,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const selLabel = selectedUrls.size > 0 ? `${imagesToPush.length} selected` : (imagesToPush.length ? `all ${imagesToPush.length}` : 'clear-all');
         const modeLabel = mode === 'add' ? 'adding to' : 'replacing';
 
-        const progress = [];
-        let okCount = 0, failCount = 0, metricsFailCount = 0;
         const updates = checks.map(mp => ({ marketplace: mp, images: imagesToPush }));
         try {
-            setPushProgress(true, `Queuing push for ${checks.length} marketplace(s)…`, '', false, true);
-            const { res, j } = await queueImagePushAndWait({
+            const j = await enqueueImagePush({
                 sku,
                 mode,
                 updates,
                 main_by_marketplace: mainByMarketplacePayload(),
-            }, (st) => renderImagePushJobProgress(st, `Pushing ${selLabel} image(s) to ${checks.length} marketplace(s)…`));
-
-            if (j && j.results) {
-                okCount = 0;
-                failCount = 0;
-                metricsFailCount = Number(j.total_metrics_failed ?? 0);
-                let idx = 0;
-                for (const mp of checks) {
-                    idx++;
-                    const row = j.results[mp] ? j.results[mp] : null;
-                    const rowOk = !!(row && row.success);
-                    if (rowOk) { okCount++; } else { failCount++; }
-                    progress.push(`${idx}/${checks.length} ${LABELS[mp]}: ${rowOk ? 'OK' : 'Failed'}${row && row.message ? ` - ${esc(row.message)}` : ''}`);
-                }
-            } else if (!res.ok) {
-                failCount = checks.length;
-                progress.push(esc(j?.message || `HTTP ${res.status}`));
-            }
-            const hasAnyError = failCount > 0;
-            setPushProgress(true, `Push finished: ${okCount} success, ${failCount} failed${metricsFailCount ? `, ${metricsFailCount} metrics save failed` : ''}`, progress.join('<br>'), hasAnyError);
-            if (!hasAnyError) {
-                toast(`Pushed to ${okCount} marketplace(s).${metricsFailCount ? ` ${metricsFailCount} metrics save failed.` : ''}`, !metricsFailCount);
-                loadData();
-                if (editModal) editModal.hide();
-                // Progress stays visible until the user closes it (the ✕ on the progress box).
-            } else {
-                toast(`Push completed with failures (${failCount}). See error details below.`, false);
-                loadData();
-                // Keep failures visible until user clicks elsewhere — don't auto-hide
-            }
+            });
+            toast(queuedToastText(sku, j));
+            // The push runs in the background: the window closes so the next SKU can be opened right away.
+            if (editModal) editModal.hide();
         } catch (e) {
-            failCount = checks.length;
-            setPushProgress(true, 'Push failed', esc(e.message || 'Request failed'), true);
             toast(e.message || 'Push failed', false);
-        } finally {
-            // spinner already stopped in setPushProgress(hasError=true); do nothing here
         }
     }
 
@@ -3404,23 +3523,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const mainIdx = mainImageIndexFor(mp, row);
         const mainLabel = mainImageLabelFor(mp, mainIdx);
         if (!window.confirm(`Push ${urls.length} image(s) for ${sku} to ${LABELS[mp]}?\n\nMain image for this platform: ${mainLabel} (sent first).\nThis will replace existing marketplace images.`)) return;
-        setPushProgress(true, `Queuing ${LABELS[mp]} push…`, '', false, true);
-        queueImagePushAndWait({
+        enqueueImagePush({
             sku,
             mode: 'replace',
             updates: [{ marketplace: mp, images: urls }],
             main_by_marketplace: mainByMarketplacePayloadFromRow(row),
-        }, (st) => renderImagePushJobProgress(st, `Pushing to ${LABELS[mp]}…`))
-        .then(({ res, j }) => {
-            const rowRes = (j.results && j.results[mp]) ? j.results[mp] : null;
-            const ok = !!(rowRes && rowRes.success);
-            const msg = ok ? (rowRes?.message || j.message || 'Updated') : pushFailureMessage(j, mp, res.status);
-            setPushProgress(true, `Push finished: ${ok ? '1 success' : '1 failed'}`, `1/1 ${LABELS[mp]}: ${ok ? '✓ OK' : '✗ Failed'} — ${esc(msg)}`, !ok);
-            if (ok) { toast(LABELS[mp]+' pushed'); loadData(); }
-            else toast(msg, false);
+        }).then(j => {
+            toast(queuedToastText(sku, j));
         }).catch(e => {
-            setPushProgress(true, 'Push finished: 1 failed', `1/1 ${LABELS[mp]}: ✗ Failed — ${esc(e.message || 'Request failed')}`, true);
-            toast(e.message, false);
+            toast(e.message || 'Push failed', false);
         });
     }
 
@@ -3536,67 +3647,55 @@ document.addEventListener('DOMContentLoaded', () => {
         if (pushAllBtn) pushAllBtn.disabled = true;
         if (pushSelectedBtn) pushSelectedBtn.disabled = true;
 
+        // Each product is added to the push queue; the server pushes them one after the other in the background.
+        let queued = 0;
+        let rejected = 0;
+        let finished = 0;
         let okSkus = 0;
         let failSkus = 0;
-        const progress = [];
+        let allQueued = false;
+        const reportIfDone = () => {
+            if (!allQueued || finished < queued || queued === 0) return;
+            const hasError = failSkus > 0 || rejected > 0;
+            toast(`Bulk push done: ${okSkus} ok, ${failSkus + rejected} failed`, !hasError);
+            scheduleReload();
+        };
 
         for (let i = 0; i < rows.length; i++) {
             const row = rows[i];
             const sku = String(row.SKU || '');
             const urls = pmImageUrls(row);
             if (!urls.length) continue;
-
-            const updates = configuredMps.map(mp => ({ marketplace: mp, images: urls }));
-            const main_by_marketplace = mainByMarketplacePayloadFromRow(row);
-            setPushProgress(
-                true,
-                `Bulk push ${i + 1}/${rows.length}: queuing ${sku}… (${mpCount} marketplaces)`,
-                progress.slice(-40).join('<br>'),
-                false,
-                true
-            );
-
             try {
-                const { res, j } = await queueImagePushAndWait(
-                    { sku, mode: 'replace', updates, main_by_marketplace },
-                    (st) => renderImagePushJobProgress(st, `Bulk push ${i + 1}/${rows.length}: ${sku}…`)
-                );
-                const mpFailed = Number(j?.total_failed ?? 0);
-                const mpOk = Number(j?.total_success ?? 0);
-                const metricsFailed = Number(j?.total_metrics_failed ?? 0);
-                const batchOk = res.ok && j && mpFailed === 0 && (mpOk > 0 || j.success);
-                if (batchOk) {
-                    okSkus++;
-                    const metricsNote = metricsFailed > 0 ? ` (${metricsFailed} metrics save failed)` : '';
-                    progress.push(`✓ ${esc(sku)} — ${mpOk}/${mpCount} marketplace(s)${metricsNote}`);
-                } else {
-                    failSkus++;
-                    const failedMps = failedMarketplaceSummary(j?.results);
-                    const errMsg = j?.message || (mpFailed ? `${mpFailed} marketplace(s) failed` : `HTTP ${res.status}`);
-                    progress.push(`✗ ${esc(sku)} — ${esc(errMsg)}${failedMps ? ` (${esc(failedMps)})` : ''}`);
-                }
+                await enqueueImagePush({
+                    sku,
+                    mode: 'replace',
+                    updates: configuredMps.map(mp => ({ marketplace: mp, images: urls })),
+                    main_by_marketplace: mainByMarketplacePayloadFromRow(row),
+                }, {
+                    quiet: true,
+                    onDone: (api) => {
+                        finished++;
+                        if (Number(api?.total_failed ?? 0) > 0 || api?.job?.status === 'failed') failSkus++; else okSkus++;
+                        scheduleReload();
+                        reportIfDone();
+                    },
+                });
+                queued++;
             } catch (e) {
-                failSkus++;
-                progress.push(`✗ ${esc(sku)} — ${esc(e.message || 'Request failed')}`);
+                rejected++;
             }
-
-            if (i < rows.length - 1) await sleepMs(1500);
         }
+        allQueued = true;
 
         bulkPushAllRunning = false;
         if (pushAllBtn) pushAllBtn.disabled = false;
         if (pushSelectedBtn) pushSelectedBtn.disabled = false;
 
-        const hasError = failSkus > 0;
-        setPushProgress(
-            true,
-            `Bulk push finished: ${okSkus} SKU(s) ok, ${failSkus} failed`,
-            progress.join('<br>'),
-            hasError
-        );
-        toast(`Bulk push done: ${okSkus} ok, ${failSkus} failed`, !hasError);
-        loadData();
-        // Progress stays visible until the user closes it (the ✕ on the progress box).
+        toast(queued
+            ? `${queued} product(s) added to the push queue${rejected ? `, ${rejected} could not be queued` : ''}. They are pushed one by one in the background; you can keep working.`
+            : 'No product could be queued.', queued > 0 && !rejected);
+        reportIfDone();
     }
 
     // ── Auto Push: when ON, a SKU whose images were edited / replaced / added / reordered is pushed right after it is saved ──
@@ -3643,22 +3742,20 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!urls.length) { toast(`Auto Push skipped for ${sku}: no images.`, false); return; }
         const mps = autoPushTargets();
         if (!mps.length) { toast('Auto Push skipped: no marketplaces have API credentials configured.', false); return; }
-        setPushProgress(true, `Auto Push: ${sku} (${reason})…`, '', false, true);
         try {
-            const { res, j } = await queueImagePushAndWait(
+            await enqueueImagePush(
                 { sku, mode: 'replace', updates: mps.map(mp => ({ marketplace: mp, images: urls })), main_by_marketplace: mainByMarketplacePayloadFromRow(row) },
-                (st) => renderImagePushJobProgress(st, `Auto Push: ${sku}…`)
+                {
+                    onDone: (api) => {
+                        const failed = Number(api?.total_failed ?? 0);
+                        const ok = Number(api?.total_success ?? 0);
+                        const good = failed === 0 && (ok > 0 || api?.success);
+                        toast(good ? `Auto Push done: ${sku} (${ok}/${mps.length} marketplace(s))` : `Auto Push failed for ${sku}`, !!good);
+                        scheduleReload();
+                    },
+                }
             );
-            const failed = Number(j?.total_failed ?? 0);
-            const ok = Number(j?.total_success ?? 0);
-            const good = res.ok && j && failed === 0 && (ok > 0 || j.success);
-            const failedMps = failed ? failedMarketplaceSummary(j?.results) : '';
-            setPushProgress(true, good ? `Auto Push finished: ${sku} → ${ok}/${mps.length} marketplace(s)` : `Auto Push had failures: ${sku}`,
-                good ? '' : esc(j?.message || `${failed} marketplace(s) failed`) + (failedMps ? ` (${esc(failedMps)})` : ''), !good);
-            toast(good ? `Auto Push done: ${sku}` : `Auto Push failed for ${sku}`, !!good);
-            loadData();
         } catch (e) {
-            setPushProgress(true, `Auto Push failed: ${sku}`, esc(e.message || 'Request failed'), true);
             toast(e.message || 'Auto Push failed', false);
         }
     }
@@ -4055,7 +4152,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     loadData();
     pollShopifyPullStatus();
-    resumeImagePushProgress();
+    adoptRunningPushJobs();
 });
 </script>
 @endsection

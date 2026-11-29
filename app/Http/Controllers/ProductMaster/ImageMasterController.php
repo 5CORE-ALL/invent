@@ -330,17 +330,14 @@ class ImageMasterController extends Controller
         /** @var ImageMasterPushJobStore $pushStore */
         $pushStore = app(ImageMasterPushJobStore::class);
         $currentJob = $pushStore->load();
-        if ($pushStore->isActive($currentJob) && ! $pushStore->isStale($currentJob)) {
-            return response()->json(array_merge($pushStore->toApiResponse($currentJob), [
-                'success' => false,
-                'message' => 'An image push is already running. Wait for it to finish or check progress below.',
-            ]), 409);
-        }
         // A stale "running" job (worker died/never ran) is auto-cleared so it can't block forever.
-        if ($pushStore->isActive($currentJob)) {
+        if ($pushStore->isActive($currentJob) && $pushStore->isStale($currentJob)) {
             $pushStore->forceStop('Cleared a stale push job (no worker was processing it).');
+            $pushStore->archive($pushStore->load());
             $this->releaseUniqueJobLock(RunImageMasterPushJob::class, 'image-master-push');
         }
+        // A push is already running (or others are waiting): this SKU joins the queue and starts after them, one by one.
+        $waitInQueue = $pushStore->isActive($pushStore->load()) || $pushStore->hasQueued();
 
         $tasks = [];
         foreach ($validated['updates'] as $u) {
@@ -355,7 +352,12 @@ class ImageMasterController extends Controller
             'id' => (int) $user->id,
             'name' => (string) ($user->name ?? ''),
             'email' => (string) ($user->email ?? ''),
-        ] : null);
+        ] : null, $waitInQueue);
+        $queuePosition = 0;
+        if ($waitInQueue) {
+            $queuePosition = $pushStore->enqueue($job);
+            $job['queue_position'] = $queuePosition;
+        }
         try {
             $this->dispatchImageMasterPushJob();
         } catch (\Throwable $e) {
@@ -369,7 +371,11 @@ class ImageMasterController extends Controller
         }
 
         return response()->json(array_merge($pushStore->toApiResponse($job), [
-            'message' => 'Image push queued ('.count($tasks).' marketplace(s)). Processing in background…',
+            'job_id' => $job['id'] ?? null,
+            'queue_position' => $queuePosition,
+            'message' => $queuePosition > 0
+                ? 'Added to the push queue (position '.$queuePosition.'). It starts after the pushes before it.'
+                : 'Image push queued ('.count($tasks).' marketplace(s)). Processing in background…',
         ]));
     }
 
@@ -511,7 +517,7 @@ class ImageMasterController extends Controller
         ];
     }
 
-    public function pushJobStatus(ImageMasterPushJobStore $store)
+    public function pushJobStatus(Request $request, ImageMasterPushJobStore $store)
     {
         $job = $store->load();
 
@@ -521,10 +527,47 @@ class ImageMasterController extends Controller
             $job = $store->forceStop('Push stopped: the background worker stopped responding. Please push again.');
             $store->appendMessage('Push stopped: no progress for 15+ minutes (worker stopped). Push again if needed.', false);
             $job = $store->load();
+            $store->archive($job);
             $this->releaseUniqueJobLock(RunImageMasterPushJob::class, 'image-master-push');
         }
 
-        return response()->json($store->toApiResponse($job));
+        // Nothing is running but SKUs are waiting (the runner stopped between two jobs): start the next one.
+        if (! $store->isActive($job) && $store->hasQueued() && ! app(\App\Services\Support\ImageMasterPushRunner::class)->isRunning()) {
+            try {
+                $this->dispatchImageMasterPushJob();
+            } catch (\Throwable $e) {
+                Log::warning('ImageMaster push queue restart failed', ['error' => $e->getMessage()]);
+            }
+        }
+
+        $payload = $store->toApiResponse($job);
+        $payload['queue'] = $store->queueSummary();
+        $ids = array_values(array_filter(array_map('trim', explode(',', (string) $request->query('ids', '')))));
+        if ($ids !== []) {
+            $jobs = [];
+            foreach (array_slice($ids, 0, 60) as $id) {
+                $found = $store->find($id);
+                $jobs[$id] = $found ? $store->toApiResponse($found) : null;
+            }
+            $payload['jobs'] = $jobs;
+        }
+
+        return response()->json($payload);
+    }
+
+    /** POST /image-master/push/cancel  { id }: takes a waiting SKU out of the push queue. */
+    public function cancelQueuedPush(Request $request, ImageMasterPushJobStore $store)
+    {
+        $id = trim((string) $request->input('id', ''));
+        if ($id === '') {
+            return response()->json(['success' => false, 'message' => 'Job id is required.'], 422);
+        }
+        $removed = $store->removeQueued($id);
+
+        return response()->json([
+            'success' => $removed,
+            'message' => $removed ? 'Removed from the push queue.' : 'That push is no longer waiting (it already started or finished).',
+        ], $removed ? 200 : 409);
     }
 
     /**

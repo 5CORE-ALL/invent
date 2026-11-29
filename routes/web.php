@@ -4879,6 +4879,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/image-master/update-history', [ImageMasterController::class, 'updateHistory'])->name('image.master.update.history');
     Route::post('/image-master/push', [ImageMasterController::class, 'pushToMarketplace'])->name('image.master.push');
     Route::get('/image-master/push/status', [ImageMasterController::class, 'pushJobStatus'])->name('image.master.push.status');
+    Route::post('/image-master/push/cancel', [ImageMasterController::class, 'cancelQueuedPush'])->name('image.master.push.cancel');
     Route::post('/image-master/audit', [ImageMasterController::class, 'auditCreate'])->name('image.master.audit');
     Route::get('/image-master/active-channels', [ImageMasterController::class, 'activeChannels'])->name('image.master.active.channels');
     Route::get('/image-master/sku-text', [ImageMasterController::class, 'skuText'])->name('image.master.sku.text');

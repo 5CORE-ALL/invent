@@ -37,7 +37,7 @@ class RunImageMasterPushJob implements ShouldBeUnique, ShouldQueue
     public function handle(ImageMasterPushRunner $runner, ImageMasterPushJobStore $store): void
     {
         $state = $store->load();
-        if (! $store->isActive($state)) {
+        if (! $store->isActive($state) && ! $store->hasQueued()) {
             return;
         }
 

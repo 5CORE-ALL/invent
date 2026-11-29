@@ -37,12 +37,37 @@ class ImageMasterPushRunner
         }
     }
 
+    /** True while a runner process is pushing (it holds the runner lock). */
+    public function isRunning(): bool
+    {
+        $lockPath = storage_path('app/image-master-push/runner.lock');
+        if (! is_file($lockPath)) {
+            return false;
+        }
+        $lock = @fopen($lockPath, 'c');
+        if (! $lock) {
+            return false;
+        }
+        $free = flock($lock, LOCK_EX | LOCK_NB);
+        if ($free) {
+            flock($lock, LOCK_UN);
+        }
+        fclose($lock);
+
+        return ! $free;
+    }
+
     private function runLocked(): int
     {
         while (true) {
             $state = $this->store->load();
             if (($state['status'] ?? 'idle') !== 'running') {
-                return 0;
+                // The job before this one is finished: the next SKU in the queue starts (one SKU at a time).
+                if ($this->store->promoteNext() === null) {
+                    return 0;
+                }
+
+                continue;
             }
 
             $tasks = array_values($state['tasks'] ?? []);
@@ -63,8 +88,10 @@ class ImageMasterPushRunner
                     "Completed: {$state['ok_count']} ok, {$state['fail_count']} failed.",
                     ((int) ($state['fail_count'] ?? 0)) === 0
                 );
+                $this->store->archive($this->store->load());
 
-                return 0;
+                // Next loop: promote the next waiting SKU, or stop when the queue is empty.
+                continue;
             }
 
             $task = $tasks[$index];
