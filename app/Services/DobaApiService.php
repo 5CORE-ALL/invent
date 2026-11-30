@@ -1952,12 +1952,19 @@ class DobaApiService
         $out = [];
         // /goods/image/upload exists and wants "imageData or imageUrl"; try the likely shapes until one succeeds.
         // The first round showed the endpoint also requires a "type" field (main / description pictures).
-        $variants = [];
-        foreach (['main', 'description', 'MAIN', 'DESCRIPTION', 'product', 'sku', '1', '2', '0'] as $type) {
-            $variants['json imageUrl + type='.$type] = ['json', ['imageUrl' => $imageUrl, 'type' => $type]];
-        }
-        $variants['form imageUrl + type=main'] = ['form', ['imageUrl' => $imageUrl, 'type' => 'main']];
-        $variants['json imageData + type=main'] = ['json', ['imageData' => base64_encode($bytes->body()), 'imageName' => $name, 'type' => 'main']];
+        // Second round: only the FORM-encoded call got past validation (JSON bodies are not read), and answered
+        // "Upload failed" for a Doba-hosted URL. So send form fields, with the image as a URL or as base64 data.
+        $b64 = base64_encode($bytes->body());
+        $mime = (string) ($bytes->header('Content-Type') ?: 'image/jpeg');
+        $variants = [
+            'form imageData(base64) + type=main' => ['form', ['imageData' => $b64, 'type' => 'main']],
+            'form imageData(base64)+imageName + type=main' => ['form', ['imageData' => $b64, 'imageName' => $name, 'type' => 'main']],
+            'form imageData(data-uri) + type=main' => ['form', ['imageData' => 'data:'.$mime.';base64,'.$b64, 'type' => 'main']],
+            'form imageData(base64) + type=description' => ['form', ['imageData' => $b64, 'type' => 'description']],
+            'form imageUrl + type=description' => ['form', ['imageUrl' => $imageUrl, 'type' => 'description']],
+            'form imageUrl + type=1' => ['form', ['imageUrl' => $imageUrl, 'type' => '1']],
+            'form imageUrl + type=2' => ['form', ['imageUrl' => $imageUrl, 'type' => '2']],
+        ];
         foreach ($variants as $label => [$mode, $payload]) {
             $timestamp = $this->getMillisecond();
             $sign = $this->generateSignature($this->getContent($timestamp));
