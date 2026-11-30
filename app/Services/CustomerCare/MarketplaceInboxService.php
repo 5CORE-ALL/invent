@@ -1,0 +1,689 @@
+<?php
+
+namespace App\Services\CustomerCare;
+
+use App\Models\CcInboxThread;
+use App\Models\ChannelMaster;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
+
+/**
+ * Reads, syncs and replies to marketplace conversations for the Customer Care
+ * inbox (/customer-care/inbox).
+ *
+ * Supported marketplaces:
+ *  - Mirakl channels (BestBuy, Macy's, Purchasing Power): /api/inbox/threads
+ *  - eBay accounts (ebay, ebay2, ebay3): Trading API GetMemberMessages / AddMemberMessageRTQ
+ *
+ * The sync methods double as the source of the "Messages Pending" count, so the
+ * count on /customer-care/cc-messages-returns always equals the open inbox list.
+ */
+class MarketplaceInboxService
+{
+    public const MIRAKL = ['bestbuy', 'macy', 'purchasingpower'];
+
+    public const EBAY = ['ebay', 'ebay2', 'ebay3'];
+
+    /** eBay "Unanswered" look-back; a longer window times out on the Trading API. */
+    private const EBAY_WINDOW_DAYS = 90;
+
+    public const MAX_REPLY_LENGTH = 2000;
+
+    public function __construct(protected MarketplacePendingMessagesService $pending)
+    {
+    }
+
+    public static function supports(?string $marketplace): bool
+    {
+        return $marketplace !== null
+            && (in_array($marketplace, self::MIRAKL, true) || in_array($marketplace, self::EBAY, true));
+    }
+
+    /**
+     * Inbox marketplace key for a channel, or null when the channel has no
+     * readable/replyable inbox API.
+     */
+    public function marketplaceFor(ChannelMaster $channel): ?string
+    {
+        $driver = $this->pending->driverFor($channel);
+        if ($driver === null) {
+            return null;
+        }
+        if (str_starts_with($driver, 'mirakl:')) {
+            $driver = substr($driver, 7);
+        }
+
+        return self::supports($driver) ? $driver : null;
+    }
+
+    // ------------------------------------------------------------------
+    // Sync (feeds cc_inbox_threads + the pending count)
+    // ------------------------------------------------------------------
+
+    /**
+     * Scan every Mirakl inbox thread and record those waiting for a shop reply.
+     *
+     * The inbox API has no "reply needed" filter and threads needing a reply are
+     * spread through the whole list (Macy's has 3,000+ threads), so every page is
+     * scanned. 100/page is the largest accepted size; pages are throttled and
+     * 429s retried so the scan finishes.
+     *
+     * @return array{count: int, scanned: int, partial: ?string, error: ?string}
+     */
+    public function syncMirakl(ChannelMaster $channel, string $marketplace): array
+    {
+        $cfg = $this->miraklConfig($marketplace);
+        if ($cfg['key'] === '' || $cfg['base'] === '') {
+            return ['count' => 0, 'scanned' => 0, 'partial' => null, 'error' => 'Mirakl shop API key is missing.'];
+        }
+
+        @set_time_limit(180);
+
+        $threads = [];
+        $scanned = 0;
+        $pageToken = null;
+        $pages = 0;
+        $maxPages = 150;
+        $partialReason = null;
+
+        do {
+            $pages++;
+            $query = ['with_messages' => 'false', 'limit' => 100];
+            if ($cfg['shop_id'] !== null) {
+                $query['shop_id'] = $cfg['shop_id'];
+            }
+            if ($pageToken) {
+                $query['page_token'] = $pageToken;
+            }
+
+            $response = null;
+            for ($attempt = 0; $attempt < 4; $attempt++) {
+                try {
+                    $response = Http::withoutVerifying()
+                        ->withHeaders($this->miraklHeaders($cfg))
+                        ->timeout(20)
+                        ->connectTimeout(6)
+                        ->get($cfg['base'].'/api/inbox/threads', $query);
+                } catch (Throwable $e) {
+                    return ['count' => 0, 'scanned' => $scanned, 'partial' => null, 'error' => $e->getMessage()];
+                }
+                if ($response->status() !== 429) {
+                    break;
+                }
+                sleep(2 + $attempt * 2);
+            }
+
+            if ($response === null || ! $response->successful()) {
+                $status = $response?->status() ?? 0;
+                if ($scanned === 0) {
+                    return ['count' => 0, 'scanned' => 0, 'partial' => null, 'error' => 'Mirakl inbox HTTP '.$status];
+                }
+                // Rate-limited / failed part-way: keep what was found so far.
+                $partialReason = 'HTTP '.$status;
+                break;
+            }
+
+            $json = $response->json() ?? [];
+            foreach ($json['data'] ?? [] as $thread) {
+                $scanned++;
+                $needed = $thread['metadata']['shop_reply_needed_since']
+                    ?? $thread['shop_reply_needed_since']
+                    ?? null;
+                if ($needed) {
+                    $threads[] = $this->miraklThreadRow($thread, (string) $needed);
+                }
+            }
+            $pageToken = $json['next_page_token'] ?? null;
+            if ($pageToken) {
+                usleep(300000); // stay under the Mirakl rate limit
+            }
+        } while ($pageToken && $pages < $maxPages);
+
+        if ($pageToken && $partialReason === null) {
+            $partialReason = 'page limit reached';
+        }
+
+        $count = $this->storeOpenThreads($channel, $marketplace, $threads, $partialReason === null);
+
+        return ['count' => $count, 'scanned' => $scanned, 'partial' => $partialReason, 'error' => null];
+    }
+
+    /**
+     * Record eBay conversations eBay itself marks "Unanswered" (last 90 days),
+     * grouped per buyer + listing.
+     *
+     * @return array{count: int, scanned: int, partial: ?string, error: ?string}
+     */
+    public function syncEbay(ChannelMaster $channel, string $marketplace): array
+    {
+        try {
+            $token = $this->pending->ebayToken($marketplace);
+        } catch (Throwable $e) {
+            $token = '';
+        }
+        if ($token === '') {
+            return ['count' => 0, 'scanned' => 0, 'partial' => null, 'error' => 'eBay credentials are missing.'];
+        }
+
+        $groups = [];
+        $scanned = 0;
+        $page = 1;
+        $maxPages = 30;
+        $partialReason = null;
+        $more = false;
+
+        do {
+            $res = $this->ebayMemberMessages($marketplace, $token, null, 'Unanswered', $page);
+            if (! $res['ok']) {
+                if ($scanned === 0) {
+                    return ['count' => 0, 'scanned' => 0, 'partial' => null, 'error' => (string) $res['error']];
+                }
+                $partialReason = (string) $res['error'];
+                break;
+            }
+
+            foreach ($res['exchanges'] as $e) {
+                $scanned++;
+                $q = is_array($e['Question'] ?? null) ? $e['Question'] : [];
+                $item = is_array($e['Item'] ?? null) ? $e['Item'] : [];
+                $buyer = trim((string) ($q['SenderID'] ?? ''));
+                $itemId = trim((string) ($item['ItemID'] ?? ''));
+                $seller = trim((string) ($item['Seller']['UserID'] ?? $q['RecipientID'] ?? ''));
+                if ($buyer === '' || strcasecmp($buyer, $seller) === 0) {
+                    continue;
+                }
+
+                $key = $buyer.'|'.$itemId;
+                $created = (string) ($e['CreationDate'] ?? '');
+                $body = $this->plainText($this->scalar($q['Body'] ?? ''));
+
+                if (! isset($groups[$key])) {
+                    $groups[$key] = [
+                        'thread_key' => $key,
+                        'customer_name' => $buyer,
+                        'customer_ref' => $buyer,
+                        'subject' => $this->scalar($q['Subject'] ?? '') ?: null,
+                        'entity_ref' => $itemId !== '' ? $itemId : null,
+                        'entity_label' => $this->scalar($item['Title'] ?? '') ?: null,
+                        'topic' => $this->scalar($q['MessageType'] ?? '') ?: null,
+                        'preview' => mb_substr($body, 0, 300),
+                        'waiting_since' => $created,
+                        'last_message_at' => $created,
+                        'meta' => [
+                            'item_id' => $itemId,
+                            'recipient_id' => $buyer,
+                            'parent_message_id' => $this->scalar($q['MessageID'] ?? ''),
+                            'seller_id' => $seller,
+                        ],
+                    ];
+                    continue;
+                }
+
+                $g = &$groups[$key];
+                if ($created !== '' && ($g['waiting_since'] === '' || $created < $g['waiting_since'])) {
+                    $g['waiting_since'] = $created;
+                }
+                if ($created !== '' && $created >= $g['last_message_at']) {
+                    $g['last_message_at'] = $created;
+                    $g['preview'] = mb_substr($body, 0, 300);
+                    $g['subject'] = $this->scalar($q['Subject'] ?? '') ?: $g['subject'];
+                    $g['meta']['parent_message_id'] = $this->scalar($q['MessageID'] ?? '');
+                }
+                unset($g);
+            }
+
+            $more = count($res['exchanges']) >= 100;
+            $page++;
+        } while ($more && $page <= $maxPages);
+
+        if ($more && $partialReason === null) {
+            $partialReason = 'page limit reached';
+        }
+
+        $count = $this->storeOpenThreads($channel, $marketplace, array_values($groups), $partialReason === null);
+
+        return ['count' => $count, 'scanned' => $scanned, 'partial' => $partialReason, 'error' => null];
+    }
+
+    /**
+     * Upsert the open threads for a channel and close those no longer waiting.
+     * Returns the number of open threads for the channel afterwards.
+     *
+     * @param  list<array<string, mixed>>  $threads
+     */
+    public function storeOpenThreads(ChannelMaster $channel, string $marketplace, array $threads, bool $complete): int
+    {
+        if (! Schema::hasTable('cc_inbox_threads')) {
+            return count($threads);
+        }
+
+        $now = now();
+        $keys = [];
+
+        foreach ($threads as $t) {
+            $key = (string) $t['thread_key'];
+            $keys[] = $key;
+
+            $row = CcInboxThread::query()->firstOrNew([
+                'channel_id' => (int) $channel->id,
+                'thread_key' => $key,
+            ]);
+
+            $lastMessageAt = $this->toCarbon($t['last_message_at'] ?? null);
+
+            // A reply just sent from the app may not be reflected by the
+            // marketplace yet; do not flip the thread back to "open" for a while.
+            if (
+                $row->exists
+                && $row->status === CcInboxThread::STATUS_REPLIED
+                && $row->replied_at !== null
+                && $row->replied_at->greaterThan($now->copy()->subMinutes(30))
+                && ($lastMessageAt === null || $row->replied_at->greaterThan($lastMessageAt))
+            ) {
+                $row->last_seen_at = $now;
+                $row->save();
+                continue;
+            }
+
+            $row->fill([
+                'marketplace' => $marketplace,
+                'status' => CcInboxThread::STATUS_OPEN,
+                'customer_name' => $t['customer_name'] ?? null,
+                'customer_ref' => $t['customer_ref'] ?? null,
+                'subject' => $this->limit($t['subject'] ?? null, 500),
+                'entity_ref' => $this->limit($t['entity_ref'] ?? null, 191),
+                'entity_label' => $this->limit($t['entity_label'] ?? null, 500),
+                'topic' => $this->limit($t['topic'] ?? null, 191),
+                'preview' => $t['preview'] ?? null,
+                'waiting_since' => $this->toCarbon($t['waiting_since'] ?? null),
+                'last_message_at' => $lastMessageAt,
+                'meta' => $t['meta'] ?? null,
+                'last_seen_at' => $now,
+            ]);
+            $row->save();
+        }
+
+        if ($complete) {
+            $stale = CcInboxThread::query()
+                ->where('channel_id', (int) $channel->id)
+                ->where('status', CcInboxThread::STATUS_OPEN);
+            if ($keys !== []) {
+                $stale->whereNotIn('thread_key', $keys);
+            }
+            $stale->update(['status' => CcInboxThread::STATUS_CLOSED]);
+        }
+
+        return CcInboxThread::query()
+            ->where('channel_id', (int) $channel->id)
+            ->where('status', CcInboxThread::STATUS_OPEN)
+            ->count();
+    }
+
+    // ------------------------------------------------------------------
+    // Read a conversation
+    // ------------------------------------------------------------------
+
+    /**
+     * Live conversation for a thread.
+     *
+     * @return array{ok: bool, error: ?string, messages: list<array<string, mixed>>}
+     */
+    public function conversation(CcInboxThread $thread): array
+    {
+        try {
+            return in_array($thread->marketplace, self::MIRAKL, true)
+                ? $this->miraklConversation($thread)
+                : $this->ebayConversation($thread);
+        } catch (Throwable $e) {
+            Log::warning('CC inbox conversation load failed', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
+
+            return ['ok' => false, 'error' => $e->getMessage(), 'messages' => []];
+        }
+    }
+
+    /**
+     * @return array{ok: bool, error: ?string, messages: list<array<string, mixed>>}
+     */
+    protected function miraklConversation(CcInboxThread $thread): array
+    {
+        $cfg = $this->miraklConfig($thread->marketplace);
+        $query = $cfg['shop_id'] !== null ? ['shop_id' => $cfg['shop_id']] : [];
+
+        $response = Http::withoutVerifying()
+            ->withHeaders($this->miraklHeaders($cfg))
+            ->timeout(20)
+            ->connectTimeout(6)
+            ->get($cfg['base'].'/api/inbox/threads/'.rawurlencode($thread->thread_key), $query);
+
+        if (! $response->successful()) {
+            return ['ok' => false, 'error' => 'Mirakl thread HTTP '.$response->status(), 'messages' => []];
+        }
+
+        $messages = [];
+        foreach ($response->json('messages') ?? [] as $m) {
+            $fromType = (string) ($m['from']['type'] ?? '');
+            $attachments = [];
+            foreach ($m['attachments'] ?? [] as $a) {
+                $attachments[] = (string) ($a['name'] ?? 'attachment');
+            }
+            $messages[] = [
+                'id' => (string) ($m['id'] ?? ''),
+                'direction' => str_starts_with($fromType, 'SHOP') ? 'out' : 'in',
+                'author' => (string) ($m['from']['display_name'] ?? $fromType),
+                'at' => (string) ($m['date_created'] ?? ''),
+                'body' => $this->plainText((string) ($m['body'] ?? '')),
+                'attachments' => $attachments,
+            ];
+        }
+
+        usort($messages, fn ($a, $b) => strcmp($a['at'], $b['at']));
+
+        return ['ok' => true, 'error' => null, 'messages' => $messages];
+    }
+
+    /**
+     * @return array{ok: bool, error: ?string, messages: list<array<string, mixed>>}
+     */
+    protected function ebayConversation(CcInboxThread $thread): array
+    {
+        $meta = (array) $thread->meta;
+        $itemId = (string) ($meta['item_id'] ?? '');
+        $buyer = (string) ($meta['recipient_id'] ?? $thread->customer_ref ?? '');
+        if ($itemId === '' || $buyer === '') {
+            return ['ok' => false, 'error' => 'This eBay conversation has no listing reference.', 'messages' => []];
+        }
+
+        $token = $this->pending->ebayToken($thread->marketplace);
+        if ($token === '') {
+            return ['ok' => false, 'error' => 'eBay credentials are missing.', 'messages' => []];
+        }
+
+        $messages = [];
+        $page = 1;
+        do {
+            $res = $this->ebayMemberMessages($thread->marketplace, $token, $itemId, null, $page);
+            if (! $res['ok']) {
+                return ['ok' => false, 'error' => (string) $res['error'], 'messages' => []];
+            }
+            foreach ($res['exchanges'] as $e) {
+                $q = is_array($e['Question'] ?? null) ? $e['Question'] : [];
+                if (strcasecmp(trim((string) ($q['SenderID'] ?? '')), $buyer) !== 0) {
+                    continue;
+                }
+                $messages[] = [
+                    'id' => $this->scalar($q['MessageID'] ?? ''),
+                    'direction' => 'in',
+                    'author' => $buyer,
+                    'at' => (string) ($e['CreationDate'] ?? ''),
+                    'body' => $this->plainText($this->scalar($q['Body'] ?? '')),
+                    'attachments' => [],
+                ];
+                $response = $e['Response'] ?? null;
+                $responseText = is_array($response) ? $this->scalar($response['Body'] ?? '') : (string) $response;
+                if (trim($responseText) !== '') {
+                    $messages[] = [
+                        'id' => '',
+                        'direction' => 'out',
+                        'author' => (string) ($e['Item']['Seller']['UserID'] ?? 'Seller'),
+                        'at' => (string) ($e['LastModifiedDate'] ?? $e['CreationDate'] ?? ''),
+                        'body' => $this->plainText($responseText),
+                        'attachments' => [],
+                    ];
+                }
+            }
+            $more = count($res['exchanges']) >= 100;
+            $page++;
+        } while ($more && $page <= 5);
+
+        usort($messages, fn ($a, $b) => strcmp($a['at'], $b['at']));
+
+        return ['ok' => true, 'error' => null, 'messages' => $messages];
+    }
+
+    // ------------------------------------------------------------------
+    // Reply
+    // ------------------------------------------------------------------
+
+    /**
+     * Send a reply on the marketplace.
+     *
+     * @return array{ok: bool, note: ?string, error: ?string}
+     */
+    public function reply(CcInboxThread $thread, string $body): array
+    {
+        $body = trim($body);
+        if ($body === '') {
+            return ['ok' => false, 'note' => null, 'error' => 'Reply cannot be empty.'];
+        }
+
+        try {
+            return in_array($thread->marketplace, self::MIRAKL, true)
+                ? $this->miraklReply($thread, $body)
+                : $this->ebayReply($thread, $body);
+        } catch (Throwable $e) {
+            Log::warning('CC inbox reply failed', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
+
+            return ['ok' => false, 'note' => null, 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * @return array{ok: bool, note: ?string, error: ?string}
+     */
+    protected function miraklReply(CcInboxThread $thread, string $body): array
+    {
+        $cfg = $this->miraklConfig($thread->marketplace);
+        $customerId = (string) (((array) $thread->meta)['customer_id'] ?? '');
+        $recipient = ['type' => 'CUSTOMER'];
+        if ($customerId !== '') {
+            $recipient['id'] = $customerId;
+        }
+
+        $url = $cfg['base'].'/api/inbox/threads/'.rawurlencode($thread->thread_key).'/message';
+        if ($cfg['shop_id'] !== null) {
+            $url .= '?shop_id='.$cfg['shop_id'];
+        }
+
+        $response = Http::withoutVerifying()
+            ->withHeaders(['Authorization' => $cfg['key'], 'Accept' => 'application/json'])
+            ->timeout(30)
+            ->connectTimeout(6)
+            ->asMultipart()
+            ->post($url, [[
+                'name' => 'message_input',
+                'contents' => json_encode(['body' => $body, 'to' => [$recipient]], JSON_UNESCAPED_UNICODE),
+                'headers' => ['Content-Type' => 'application/json'],
+            ]]);
+
+        if ($response->status() === 201 || $response->successful()) {
+            return ['ok' => true, 'note' => (string) ($response->json('message_id') ?? ''), 'error' => null];
+        }
+
+        $detail = trim((string) ($response->json('message') ?? $response->json('error') ?? ''));
+
+        return [
+            'ok' => false,
+            'note' => null,
+            'error' => 'Mirakl rejected the reply (HTTP '.$response->status().')'.($detail !== '' ? ': '.$detail : '.'),
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, note: ?string, error: ?string}
+     */
+    protected function ebayReply(CcInboxThread $thread, string $body): array
+    {
+        $meta = (array) $thread->meta;
+        $itemId = (string) ($meta['item_id'] ?? '');
+        $parent = (string) ($meta['parent_message_id'] ?? '');
+        $recipient = (string) ($meta['recipient_id'] ?? $thread->customer_ref ?? '');
+        if ($parent === '' || $recipient === '') {
+            return ['ok' => false, 'note' => null, 'error' => 'This eBay conversation is missing the message id needed to reply. Refresh and try again.'];
+        }
+        if (mb_strlen($body) > 2000) {
+            return ['ok' => false, 'note' => null, 'error' => 'eBay replies are limited to 2000 characters.'];
+        }
+
+        $token = $this->pending->ebayToken($thread->marketplace);
+        if ($token === '') {
+            return ['ok' => false, 'note' => null, 'error' => 'eBay credentials are missing.'];
+        }
+
+        // eBay rejects HTML in the body; DOM text nodes escape &, < and > safely.
+        $dom = new \DOMDocument('1.0', 'utf-8');
+        $ns = 'urn:ebay:apis:eBLBaseComponents';
+        $root = $dom->createElementNS($ns, 'AddMemberMessageRTQRequest');
+        $dom->appendChild($root);
+        $root->appendChild($dom->createElement('RequesterCredentials'))
+            ->appendChild($dom->createElement('eBayAuthToken'))
+            ->appendChild($dom->createTextNode($token));
+        if ($itemId !== '') {
+            $root->appendChild($dom->createElement('ItemID'))->appendChild($dom->createTextNode($itemId));
+        }
+        $message = $root->appendChild($dom->createElement('MemberMessage'));
+        $message->appendChild($dom->createElement('Body'))->appendChild($dom->createTextNode($body));
+        $message->appendChild($dom->createElement('DisplayToPublic'))->appendChild($dom->createTextNode('false'));
+        $message->appendChild($dom->createElement('EmailCopyToSender'))->appendChild($dom->createTextNode('false'));
+        $message->appendChild($dom->createElement('ParentMessageID'))->appendChild($dom->createTextNode($parent));
+        $message->appendChild($dom->createElement('RecipientID'))->appendChild($dom->createTextNode($recipient));
+
+        $res = $this->pending->ebayTradingCall($thread->marketplace, 'AddMemberMessageRTQ', (string) $dom->saveXML());
+        if (! $res['ok']) {
+            return ['ok' => false, 'note' => null, 'error' => 'eBay rejected the reply: '.$res['error']];
+        }
+
+        return ['ok' => true, 'note' => 'sent', 'error' => null];
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    /**
+     * One GetMemberMessages page.
+     *
+     * @return array{ok: bool, error: ?string, exchanges: list<array<string, mixed>>}
+     */
+    protected function ebayMemberMessages(string $marketplace, string $token, ?string $itemId, ?string $status, int $page): array
+    {
+        $xml = new \SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><GetMemberMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"/>');
+        $xml->addChild('RequesterCredentials')->addChild('eBayAuthToken', htmlspecialchars($token, ENT_XML1));
+        if ($itemId !== null && $itemId !== '') {
+            $xml->addChild('ItemID', htmlspecialchars($itemId, ENT_XML1));
+        }
+        $xml->addChild('MailMessageType', 'All');
+        if ($status !== null) {
+            $xml->addChild('MessageStatus', $status);
+        }
+        $xml->addChild('StartCreationTime', gmdate('Y-m-d\TH:i:s.000\Z', strtotime('-'.self::EBAY_WINDOW_DAYS.' days')));
+        $xml->addChild('EndCreationTime', gmdate('Y-m-d\TH:i:s.000\Z'));
+        $pagination = $xml->addChild('Pagination');
+        $pagination->addChild('EntriesPerPage', '100');
+        $pagination->addChild('PageNumber', (string) $page);
+
+        $parsed = $this->pending->ebayTradingCall($marketplace, 'GetMemberMessages', $xml->asXML() ?: '');
+        if (! $parsed['ok']) {
+            return ['ok' => false, 'error' => (string) $parsed['error'], 'exchanges' => []];
+        }
+
+        $exchanges = $parsed['data']['MemberMessage']['MemberMessageExchange'] ?? [];
+        if (isset($exchanges['Question'])) {
+            $exchanges = [$exchanges]; // a single result is not wrapped in a list
+        }
+
+        return ['ok' => true, 'error' => null, 'exchanges' => array_values(array_filter($exchanges, 'is_array'))];
+    }
+
+    /**
+     * @param  array<string, mixed>  $thread
+     * @return array<string, mixed>
+     */
+    protected function miraklThreadRow(array $thread, string $needed): array
+    {
+        $participants = $thread['current_participants'] ?? $thread['authorized_participants'] ?? [];
+        $customer = [];
+        foreach ($participants as $p) {
+            if (($p['type'] ?? '') === 'CUSTOMER') {
+                $customer = $p;
+                break;
+            }
+        }
+        $entity = $thread['entities'][0] ?? [];
+        $topic = $thread['topic']['value'] ?? null;
+
+        return [
+            'thread_key' => (string) $thread['id'],
+            'customer_name' => $customer['display_name'] ?? null,
+            'customer_ref' => $customer['id'] ?? null,
+            'subject' => $topic,
+            'entity_ref' => $entity['id'] ?? null,
+            'entity_label' => $entity['label'] ?? ($entity['id'] ?? null),
+            'topic' => $topic,
+            'preview' => null,
+            'waiting_since' => $needed,
+            'last_message_at' => $thread['metadata']['last_message_date'] ?? ($thread['date_updated'] ?? null),
+            'meta' => ['customer_id' => $customer['id'] ?? null],
+        ];
+    }
+
+    /**
+     * @return array{key: string, base: string, shop_id: ?int}
+     */
+    protected function miraklConfig(string $marketplace): array
+    {
+        $shopId = config('services.'.$marketplace.'.shop_id');
+
+        return [
+            'key' => trim((string) config('services.'.$marketplace.'.mcm_api_key', '')),
+            'base' => rtrim((string) config('services.'.$marketplace.'.mcm_base_url', ''), '/'),
+            'shop_id' => ($shopId !== null && $shopId !== '') ? (int) $shopId : null,
+        ];
+    }
+
+    /**
+     * @param  array{key: string, base: string, shop_id: ?int}  $cfg
+     * @return array<string, string>
+     */
+    protected function miraklHeaders(array $cfg): array
+    {
+        return ['Authorization' => $cfg['key'], 'Accept' => 'application/json'];
+    }
+
+    /** Message HTML/markup to readable plain text (rendered with textContent in the UI). */
+    public function plainText(string $html): string
+    {
+        $text = preg_replace('#<br\s*/?>#i', "\n", $html) ?? $html;
+        $text = preg_replace('#</(p|div|li)>#i', "\n", $text) ?? $text;
+        $text = strip_tags($text);
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = preg_replace("/[ \t]+\n/", "\n", $text) ?? $text;
+        $text = preg_replace("/\n{3,}/", "\n\n", $text) ?? $text;
+
+        return trim($text);
+    }
+
+    /** SimpleXML->array conversions turn empty nodes into [] — treat as ''. */
+    protected function scalar(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    protected function limit(?string $value, int $max): ?string
+    {
+        return $value === null ? null : mb_substr($value, 0, $max);
+    }
+
+    protected function toCarbon(mixed $value): ?\Carbon\Carbon
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        try {
+            return \Carbon\Carbon::parse((string) $value);
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+}

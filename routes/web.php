@@ -1260,6 +1260,17 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // Live pending-message pull for the "Messages Pending" column on CC Message.
     Route::post('/customer-care/cc-messages-returns/pending/pull', [AuditMasterController::class, 'pullCcPendingMessages'])
         ->name('customer.care.cc.messages.returns.pending.pull');
+    // Customer Care inbox — read + reply to marketplace conversations (eBay, BestBuy, Macy's, Purchasing Power).
+    Route::get('/customer-care/inbox', [\App\Http\Controllers\CcInboxController::class, 'index'])
+        ->name('customer.care.inbox');
+    Route::get('/customer-care/inbox/threads', [\App\Http\Controllers\CcInboxController::class, 'threads'])
+        ->name('customer.care.inbox.threads');
+    Route::get('/customer-care/inbox/threads/{thread}', [\App\Http\Controllers\CcInboxController::class, 'show'])
+        ->whereNumber('thread')->name('customer.care.inbox.show');
+    Route::post('/customer-care/inbox/threads/{thread}/reply', [\App\Http\Controllers\CcInboxController::class, 'reply'])
+        ->whereNumber('thread')->middleware('throttle:30,1')->name('customer.care.inbox.reply');
+    Route::post('/customer-care/inbox/sync', [\App\Http\Controllers\CcInboxController::class, 'sync'])
+        ->middleware('throttle:20,1')->name('customer.care.inbox.sync');
     Route::post('/customer-care/cc-messages-returns/checklist', [AuditMasterController::class, 'storeCcChecklist'])
         ->name('customer.care.cc.messages.returns.checklist.store');
     Route::get('/customer-care/cc-messages-returns/checklist/history', [AuditMasterController::class, 'getCcChecklistHistory'])

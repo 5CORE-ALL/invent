@@ -20,7 +20,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
-use SimpleXMLElement;
 use Throwable;
 
 /**
@@ -121,13 +120,13 @@ class MarketplacePendingMessagesService
             'aliexpress' => $this->impossible('aliexpress', 'AliExpress has no buyer-message API.'),
             'alibaba' => $this->fetchAlibaba(),
             'amazon' => $this->impossible('amazon'),
-            'ebay' => $this->fetchEbay('ebay'),
-            'ebay2' => $this->fetchEbay('ebay2'),
-            'ebay3' => $this->fetchEbay('ebay3'),
+            'ebay' => $this->fetchEbay('ebay', $channel),
+            'ebay2' => $this->fetchEbay('ebay2', $channel),
+            'ebay3' => $this->fetchEbay('ebay3', $channel),
             'faire' => $this->fetchFaire(),
-            'mirakl:bestbuy' => $this->fetchMirakl('bestbuy'),
-            'mirakl:macy' => $this->fetchMirakl('macy'),
-            'mirakl:purchasingpower' => $this->fetchMirakl('purchasingpower'),
+            'mirakl:bestbuy' => $this->fetchMirakl('bestbuy', $channel),
+            'mirakl:macy' => $this->fetchMirakl('macy', $channel),
+            'mirakl:purchasingpower' => $this->fetchMirakl('purchasingpower', $channel),
             'reverb' => $this->fetchReverb(),
             'shein' => $this->fetchShein(),
             // Shopify's Admin API has no inbox/conversations query
@@ -227,146 +226,30 @@ class MarketplacePendingMessagesService
     }
 
     /**
-     * Unread member conversations, with Trading API fallback.
+     * Conversations eBay marks "Unanswered" (last 90 days), grouped per buyer +
+     * listing. The same scan fills the Customer Care inbox, so this count always
+     * equals the open threads shown on /customer-care/inbox.
      *
      * @return array{pending_count: int, fetch_status: string, fetch_note: ?string, source: ?string}
      */
-    protected function fetchEbay(string $account): array
+    protected function fetchEbay(string $account, ChannelMaster $channel): array
     {
-        $token = $this->ebayToken($account);
-        if ($token === '') {
-            return $this->makeResult(0, self::STATUS_ERROR, 'eBay credentials are missing.', $account);
+        $res = app(MarketplaceInboxService::class)->syncEbay($channel, $account);
+        if ($res['error'] !== null) {
+            return $this->makeResult(0, self::STATUS_ERROR, $res['error'], $account);
         }
 
-        $commerce = $this->ebayUnreadConversations($token);
-        if ($commerce['ok']) {
-            return $this->makeResult($commerce['count'], self::STATUS_OK, null, $account.':commerce.message');
-        }
+        $note = $res['partial'] !== null
+            ? 'Partial count (at least '.$res['count'].'): stopped on '.$res['partial'].'.'
+            : null;
 
-        $inbox = $this->ebayTradingUnreadInbox($account, $token);
-        $asq = $this->ebayTradingUnansweredQuestions($account, $token);
-        if ($inbox['ok'] || $asq['ok']) {
-            $count = ($inbox['ok'] ? $inbox['count'] : 0) + ($asq['ok'] ? $asq['count'] : 0);
-            $note = $inbox['ok'] && $asq['ok']
-                ? null
-                : trim(($inbox['ok'] ? '' : (string) $inbox['error']).' '.($asq['ok'] ? '' : (string) $asq['error']));
-
-            return $this->makeResult($count, self::STATUS_OK, $note !== '' ? $note : null, $account.':trading');
-        }
-
-        $err = $commerce['error'] ?: $inbox['error'] ?: $asq['error'] ?: 'eBay message pull failed.';
-
-        return $this->makeResult(0, self::STATUS_ERROR, $err, $account);
-    }
-
-    /**
-     * @return array{ok: bool, count: int, error: ?string}
-     */
-    protected function ebayUnreadConversations(string $token): array
-    {
-        $total = 0;
-        foreach (['FROM_MEMBERS', 'FROM_EBAY'] as $type) {
-            try {
-                $response = Http::withoutVerifying()
-                    ->withToken($token)
-                    ->acceptJson()
-                    ->timeout(12)
-                    ->connectTimeout(6)
-                    ->get('https://api.ebay.com/commerce/message/v1/conversation', [
-                        'conversation_type' => $type,
-                        'conversation_status' => 'UNREAD',
-                        'limit' => 1,
-                    ]);
-            } catch (Throwable $e) {
-                return ['ok' => false, 'count' => 0, 'error' => $e->getMessage()];
-            }
-
-            if ($response->status() === 403 || $response->status() === 401) {
-                return ['ok' => false, 'count' => 0, 'error' => 'eBay message scope is not granted on this refresh token.'];
-            }
-            if (! $response->successful()) {
-                return ['ok' => false, 'count' => 0, 'error' => 'eBay conversations HTTP '.$response->status()];
-            }
-
-            $json = $response->json() ?? [];
-            $total += max(0, (int) ($json['total'] ?? 0));
-        }
-
-        return ['ok' => true, 'count' => $total, 'error' => null];
-    }
-
-    /**
-     * @return array{ok: bool, count: int, error: ?string}
-     */
-    protected function ebayTradingUnreadInbox(string $account, string $token): array
-    {
-        $xml = new SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><GetMyMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"/>');
-        $xml->addChild('RequesterCredentials')->addChild('eBayAuthToken', $token);
-        $xml->addChild('DetailLevel', 'ReturnSummary');
-        $xml->addChild('FolderID', '0');
-
-        $parsed = $this->ebayTradingCall($account, 'GetMyMessages', $xml->asXML() ?: '');
-        if (! $parsed['ok']) {
-            return $parsed;
-        }
-
-        $summary = $parsed['data']['Summary'] ?? [];
-        $folders = $summary['FolderSummary'] ?? $summary;
-        $count = 0;
-        $rows = isset($folders[0]) ? $folders : [$folders];
-        foreach ($rows as $folder) {
-            if (! is_array($folder)) {
-                continue;
-            }
-            foreach (['NewMessageCount', 'UnreadMessageCount', 'NewAlertCount'] as $key) {
-                if (isset($folder[$key]) && is_numeric($folder[$key])) {
-                    $count += (int) $folder[$key];
-                    break;
-                }
-            }
-        }
-        if ($count === 0 && isset($summary['NewMessageCount'])) {
-            $count = (int) $summary['NewMessageCount'];
-        }
-
-        return ['ok' => true, 'count' => max(0, $count), 'error' => null];
-    }
-
-    /**
-     * @return array{ok: bool, count: int, error: ?string}
-     */
-    protected function ebayTradingUnansweredQuestions(string $account, string $token): array
-    {
-        $end = gmdate('Y-m-d\TH:i:s.000\Z');
-        $start = gmdate('Y-m-d\TH:i:s.000\Z', strtotime('-90 days'));
-        $xml = new SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><GetMemberMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"/>');
-        $xml->addChild('RequesterCredentials')->addChild('eBayAuthToken', $token);
-        $xml->addChild('MailMessageType', 'AskSellerQuestion');
-        $xml->addChild('MessageStatus', 'Unanswered');
-        $xml->addChild('StartCreationTime', $start);
-        $xml->addChild('EndCreationTime', $end);
-        $pagination = $xml->addChild('Pagination');
-        $pagination->addChild('EntriesPerPage', '1');
-        $pagination->addChild('PageNumber', '1');
-
-        $parsed = $this->ebayTradingCall($account, 'GetMemberMessages', $xml->asXML() ?: '');
-        if (! $parsed['ok']) {
-            return $parsed;
-        }
-
-        $total = (int) (
-            $parsed['data']['PaginationResult']['TotalNumberOfEntries']
-            ?? $parsed['data']['MemberMessage']['PaginationResult']['TotalNumberOfEntries']
-            ?? 0
-        );
-
-        return ['ok' => true, 'count' => max(0, $total), 'error' => null];
+        return $this->makeResult($res['count'], self::STATUS_OK, $note, $account.':unanswered');
     }
 
     /**
      * @return array{ok: bool, count: int, error: ?string, data?: array}
      */
-    protected function ebayTradingCall(string $account, string $call, string $xmlBody): array
+    public function ebayTradingCall(string $account, string $call, string $xmlBody): array
     {
         $cfg = $this->ebayConfig($account);
         try {
@@ -404,7 +287,7 @@ class MarketplacePendingMessagesService
         return ['ok' => true, 'count' => 0, 'error' => null, 'data' => is_array($data) ? $data : []];
     }
 
-    protected function ebayToken(string $account): string
+    public function ebayToken(string $account): string
     {
         try {
             $token = match ($account) {
@@ -443,93 +326,23 @@ class MarketplacePendingMessagesService
     }
 
     /**
+     * Threads waiting for a shop reply. The inbox service scans every page and
+     * records the open threads for the Customer Care inbox.
+     *
      * @return array{pending_count: int, fetch_status: string, fetch_note: ?string, source: ?string}
      */
-    protected function fetchMirakl(string $configKey): array
+    protected function fetchMirakl(string $configKey, ChannelMaster $channel): array
     {
-        $apiKey = trim((string) config('services.'.$configKey.'.mcm_api_key', ''));
-        $baseUrl = rtrim((string) config('services.'.$configKey.'.mcm_base_url', ''), '/');
-        if ($apiKey === '' || $baseUrl === '') {
-            return $this->makeResult(0, self::STATUS_ERROR, 'Mirakl shop API key is missing.', $configKey);
+        $res = app(MarketplaceInboxService::class)->syncMirakl($channel, $configKey);
+        if ($res['error'] !== null) {
+            return $this->makeResult(0, self::STATUS_ERROR, $res['error'], $configKey.':mirakl');
         }
 
-        // The inbox API has no "reply needed" filter and threads needing a
-        // reply are spread through the whole list (Macy's has 3,000+ threads),
-        // so every page must be scanned. 100/page is the largest size the API
-        // accepts; pages are throttled and 429s retried so the scan finishes.
-        @set_time_limit(180);
-
-        $count = 0;
-        $scanned = 0;
-        $pageToken = null;
-        $pages = 0;
-        $maxPages = 150;
-        $partialReason = null;
-        do {
-            $pages++;
-            $query = ['with_messages' => 'false', 'limit' => 100];
-            $shopId = config('services.'.$configKey.'.shop_id');
-            if ($shopId !== null && $shopId !== '') {
-                $query['shop_id'] = (int) $shopId;
-            }
-            if ($pageToken) {
-                $query['page_token'] = $pageToken;
-            }
-
-            $response = null;
-            for ($attempt = 0; $attempt < 4; $attempt++) {
-                try {
-                    $response = Http::withoutVerifying()
-                        ->withHeaders([
-                            'Authorization' => $apiKey,
-                            'Accept' => 'application/json',
-                        ])
-                        ->timeout(20)
-                        ->connectTimeout(6)
-                        ->get($baseUrl.'/api/inbox/threads', $query);
-                } catch (Throwable $e) {
-                    return $this->makeResult(0, self::STATUS_ERROR, $e->getMessage(), $configKey.':mirakl');
-                }
-                if ($response->status() !== 429) {
-                    break;
-                }
-                sleep(2 + $attempt * 2);
-            }
-
-            if ($response === null || ! $response->successful()) {
-                $status = $response?->status() ?? 0;
-                if ($scanned === 0) {
-                    return $this->makeResult(0, self::STATUS_ERROR, 'Mirakl inbox HTTP '.$status, $configKey.':mirakl');
-                }
-                // Rate-limited / failed part-way: report what was counted so far.
-                $partialReason = 'HTTP '.$status;
-                break;
-            }
-
-            $json = $response->json() ?? [];
-            foreach ($json['data'] ?? [] as $thread) {
-                $scanned++;
-                $needed = $thread['metadata']['shop_reply_needed_since']
-                    ?? $thread['shop_reply_needed_since']
-                    ?? null;
-                if ($needed) {
-                    $count++;
-                }
-            }
-            $pageToken = $json['next_page_token'] ?? null;
-            if ($pageToken) {
-                usleep(300000); // stay under the Mirakl rate limit
-            }
-        } while ($pageToken && $pages < $maxPages);
-
-        if ($pageToken && $partialReason === null) {
-            $partialReason = 'page limit reached';
-        }
-        $note = $partialReason !== null
-            ? 'Partial count (at least '.$count.'): scanned '.$scanned.' threads, stopped on '.$partialReason.'.'
+        $note = $res['partial'] !== null
+            ? 'Partial count (at least '.$res['count'].'): scanned '.$res['scanned'].' threads, stopped on '.$res['partial'].'.'
             : null;
 
-        return $this->makeResult($count, self::STATUS_OK, $note, $configKey.':mirakl');
+        return $this->makeResult($res['count'], self::STATUS_OK, $note, $configKey.':mirakl');
     }
 
     /**

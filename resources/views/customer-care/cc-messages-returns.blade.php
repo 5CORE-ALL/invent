@@ -1419,9 +1419,15 @@
                             const v = Number(cell.getValue() || 0);
                             const color = v === 0 ? '#198754' : '#dc3545';
                             const stale = /^Stale/i.test(d.pending_note || '');
-                            return '<span style="color:' + color + ';font-weight:700;' + (stale ? 'opacity:.6;' : '') + '"'
-                                + (stale ? ' title="' + note + '"' : '') + '>'
-                                + v.toLocaleString('en-US') + (stale ? '*' : '') + '</span>';
+                            const label = v.toLocaleString('en-US') + (stale ? '*' : '');
+                            const span = '<span style="color:' + color + ';font-weight:700;' + (stale ? 'opacity:.6;' : '') + '"'
+                                + (stale ? ' title="' + note + '"' : '') + '>' + label + '</span>';
+                            // eBay + Mirakl channels can be read and answered in the CC Inbox.
+                            if (/^(ebay\d?|bestbuy|macy|purchasingpower):/i.test(d.pending_source || '')) {
+                                return '<a href="' + @json(route('customer.care.inbox')) + '?channel_id=' + encodeURIComponent(d.id)
+                                    + '" title="Open in CC Inbox" style="text-decoration:none;">' + span + '</a>';
+                            }
+                            return span;
                         },
                     },
                     {
