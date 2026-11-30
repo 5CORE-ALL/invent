@@ -48,9 +48,9 @@
         align-items: center;
         gap: 8px;
     }
-    .excel-tb-sheet { width: 200px; }
-    .excel-tb-search { flex: 1 1 180px; min-width: 160px; width: auto; }
-    .excel-tb-rows { width: 100px; }
+    .excel-toolbar .excel-tb-sheet { width: 200px; flex: 0 0 auto; }
+    .excel-toolbar .excel-tb-search { flex: 1 1 180px; min-width: 160px; width: auto; }
+    .excel-toolbar .excel-tb-rows { width: 110px; flex: 0 0 auto; }
     .excel-stat-badge {
         display: inline-flex;
         align-items: center;
@@ -252,5 +252,5 @@
 @endsection
 
 @section('script')
-<script src="{{ asset('js/excel-data-manager.js') }}?v=20261120"></script>
+<script src="{{ asset('js/excel-data-manager.js') }}?v=20261201"></script>
 @endsection
