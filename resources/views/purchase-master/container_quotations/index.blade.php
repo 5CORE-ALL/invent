@@ -187,8 +187,8 @@
             <p>Request, compare and book freight quotes for every open container &mdash; calm, clear and in one place.</p>
             <div class="qz-chips">
                 <span class="qz-chip"><i class="fas fa-box me-1"></i><span id="qz-hero-count">0</span> open containers</span>
-                <span class="qz-chip"><i class="fas fa-ship me-1"></i>Forwarder quotes</span>
-                <span class="qz-chip"><i class="fas fa-ranking-star me-1"></i>L1 &middot; L2 &middot; L3 ranking</span>
+                <span class="qz-chip"><i class="fas fa-ship me-1"></i><span id="qz-hero-quotes">0</span> Forwarder quotes</span>
+                <span class="qz-chip"><i class="fas fa-ranking-star me-1"></i><span id="qz-hero-ranked">0</span> L1 &middot; L2 &middot; L3 ranking</span>
             </div>
         </div>
     </div>
@@ -971,11 +971,19 @@
             table.on('dataLoaded', approvedToBottom);
 
             function refreshCount() {
-                let n = 0;
+                let n = 0, quoteCount = 0, rankedCount = 0;
                 try {
                     // containers shown after the search and the hide filter
-                    n = table.getRows('active').length;
+                    const rows = table.getRows('active');
+                    n = rows.length;
+                    rows.forEach(function (r) {
+                        const qs = (r.getData().quotes || []);
+                        quoteCount += qs.length;
+                        if (rankedQuotes(qs).length) rankedCount++;
+                    });
                 } catch (e) { return; }
+                const heroQuotes = document.getElementById('qz-hero-quotes'); if (heroQuotes) heroQuotes.textContent = quoteCount;
+                const heroRanked = document.getElementById('qz-hero-ranked'); if (heroRanked) heroRanked.textContent = rankedCount;
                 document.getElementById('qc-count').textContent = n + ' container' + (n === 1 ? '' : 's');
                 const heroCount = document.getElementById('qz-hero-count'); if (heroCount) heroCount.textContent = n;
             }
