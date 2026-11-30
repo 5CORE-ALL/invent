@@ -5,7 +5,6 @@ namespace App\Services\CustomerCare;
 use App\Models\CcMessagesPending;
 use App\Models\ChannelMaster;
 use App\Services\AlibabaApiService;
-use App\Services\AliExpressApiService;
 use App\Services\Ebay2ApiService;
 use App\Services\EbayApiService;
 use App\Services\EbayThreeApiService;
@@ -115,7 +114,11 @@ class MarketplacePendingMessagesService
         }
 
         return match ($driver) {
-            'aliexpress' => $this->fetchAliExpress(),
+            // AliExpress documents no API for the buyer-conversation inbox, and
+            // the legacy api.queryMsgRelationList only exists on the retired
+            // gw.api.alibaba.com gateway ("The specified API Path is invalid"
+            // on the current gateway), so there is nothing valid to call.
+            'aliexpress' => $this->impossible('aliexpress', 'AliExpress has no buyer-message API.'),
             'alibaba' => $this->fetchAlibaba(),
             'amazon' => $this->impossible('amazon'),
             'ebay' => $this->fetchEbay('ebay'),
@@ -177,19 +180,6 @@ class MarketplacePendingMessagesService
             'fbmarketplace', 'fbshop' => 'impossible',
             default => 'impossible',
         };
-    }
-
-    /**
-     * @return array{pending_count: int, fetch_status: string, fetch_note: ?string, source: ?string}
-     */
-    protected function fetchAliExpress(): array
-    {
-        $resp = app(AliExpressApiService::class)->getPendingMessageCount();
-        if (empty($resp['success'])) {
-            return $this->makeResult(0, self::STATUS_ERROR, (string) ($resp['message'] ?? 'AliExpress message pull failed.'), 'aliexpress');
-        }
-
-        return $this->makeResult((int) ($resp['count'] ?? 0), self::STATUS_OK, null, 'aliexpress');
     }
 
     /**
