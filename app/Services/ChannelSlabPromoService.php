@@ -285,6 +285,7 @@ class ChannelSlabPromoService
     }
 
     /** Promotions Newegg already ended on their own are cleaned up first, so they count as "none" and can be re-applied. */
+
     private function neweggActive(): array
     {
         $this->newegg->cleanupEnded();
@@ -332,6 +333,7 @@ class ChannelSlabPromoService
      * @param  list<string>  $skus
      * @return array<string, mixed>
      */
+    
     private function applyChunk(string $channel, array $skus, float $pct): array
     {
         try {

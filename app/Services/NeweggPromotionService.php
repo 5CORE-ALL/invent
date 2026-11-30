@@ -276,7 +276,12 @@ class NeweggPromotionService
         $takeHome = $this->takeHome();
         $plan = $this->plan($skus, $pct, $allowBelowCost);
         $endTs ??= strtotime('today +'.self::DEFAULT_DAYS.' days 23:59:59 UTC');
-        $startYmd = gmdate('Y-m-d');
+        // Newegg refuses a start date less than 2 hours ahead and reads the date as US Pacific midnight:
+        // start on the next Pacific day, or the one after when less than 3 hours of today are left.
+        $pacific = new \DateTimeImmutable('now', new \DateTimeZone('America/Los_Angeles'));
+        $nextMidnight = $pacific->modify('tomorrow');
+        $startDay = ($nextMidnight->getTimestamp() - $pacific->getTimestamp()) >= 3 * 3600 ? $nextMidnight : $nextMidnight->modify('+1 day');
+        $startYmd = $startDay->format('Y-m-d');
         $endYmd = gmdate('Y-m-d', $endTs);
         $results = [];
         $ready = [];
