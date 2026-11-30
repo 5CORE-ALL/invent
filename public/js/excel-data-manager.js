@@ -63,8 +63,6 @@
 
     function renderSummary(filteredTotal) {
         var sheet = selectedSheet();
-        document.getElementById('excel-filename').textContent = state.importData ? state.importData.original_filename : '—';
-        document.getElementById('excel-filename').title = state.importData ? state.importData.original_filename : '';
         document.getElementById('excel-sheet-count').textContent = state.importData ? String(state.importData.total_worksheets) : '—';
         var total = sheet ? sheet.total_rows : 0;
         document.getElementById('excel-record-count').textContent = total.toLocaleString();

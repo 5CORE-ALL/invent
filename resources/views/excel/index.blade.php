@@ -42,12 +42,15 @@
         color: #188038;
         line-height: 1;
     }
-    .excel-stats {
+    .excel-toolbar {
         display: flex;
         flex-wrap: wrap;
+        align-items: center;
         gap: 8px;
-        margin-bottom: 12px;
     }
+    .excel-tb-sheet { width: 200px; }
+    .excel-tb-search { flex: 1 1 180px; min-width: 160px; width: auto; }
+    .excel-tb-rows { width: 100px; }
     .excel-stat-badge {
         display: inline-flex;
         align-items: center;
@@ -79,7 +82,7 @@
     }
     .excel-scroll {
         overflow: auto;
-        max-height: calc(100vh - 390px);
+        max-height: calc(100vh - 300px);
         min-height: 320px;
         border: 1px solid #dadce0;
         border-radius: 8px;
@@ -168,14 +171,6 @@
             <h3>{{ ($account ?? 'ebay1') === 'ebay1' ? 'eBay LQS' : $accountLabel.' Listing Quality Report' }}</h3>
             <p>Upload a workbook, switch worksheets, then search, sort, page, and export.</p>
         </div>
-        <div class="d-flex gap-2">
-            <button type="button" class="btn btn-light" id="excel-upload-another" hidden>
-                <i class="ri-upload-2-line me-1"></i> Upload another file
-            </button>
-            <button type="button" class="btn btn-success" id="excel-export" disabled>
-                <i class="ri-file-excel-2-line me-1"></i> Export Excel
-            </button>
-        </div>
     </div>
 
     <div id="excel-alert" class="alert alert-danger alert-dismissible fade show" role="alert" hidden>
@@ -199,31 +194,26 @@
     </div>
 
     <div id="excel-workspace" hidden>
-        <div class="excel-stats">
-            <x-excel.stat label="Uploaded file" id="excel-filename" />
-            <x-excel.stat label="Worksheets" id="excel-sheet-count" />
-            <x-excel.stat label="Records in worksheet" id="excel-record-count" />
-        </div>
-
         <div class="card border-0 shadow-sm">
             <div class="card-body">
-                <div class="row g-2 align-items-end mb-3">
-                    <div class="col-lg-5">
-                        <label for="excel-worksheet" class="form-label mb-1">Worksheet</label>
-                        <select id="excel-worksheet" class="form-select"></select>
-                    </div>
-                    <div class="col-lg-5">
-                        <label for="excel-search" class="form-label mb-1">Search</label>
-                        <input id="excel-search" type="search" class="form-control" placeholder="Search this worksheet" autocomplete="off">
-                    </div>
-                    <div class="col-lg-2">
-                        <label for="excel-per-page" class="form-label mb-1">Rows</label>
-                        <select id="excel-per-page" class="form-select">
-                            <option value="10">10</option>
-                            <option value="25" selected>25</option>
-                            <option value="50">50</option>
-                            <option value="100">100</option>
-                        </select>
+                <div class="excel-toolbar mb-3">
+                    <x-excel.stat label="Worksheets" id="excel-sheet-count" />
+                    <x-excel.stat label="Records" id="excel-record-count" />
+                    <select id="excel-worksheet" class="form-select form-select-sm excel-tb-sheet" aria-label="Worksheet" title="Worksheet"></select>
+                    <input id="excel-search" type="search" class="form-control form-control-sm excel-tb-search" placeholder="Search this worksheet" aria-label="Search" autocomplete="off">
+                    <select id="excel-per-page" class="form-select form-select-sm excel-tb-rows" aria-label="Rows per page" title="Rows per page">
+                        <option value="10">10 rows</option>
+                        <option value="25" selected>25 rows</option>
+                        <option value="50">50 rows</option>
+                        <option value="100">100 rows</option>
+                    </select>
+                    <div class="d-flex gap-2 ms-auto">
+                        <button type="button" class="btn btn-light btn-sm" id="excel-upload-another" hidden>
+                            <i class="ri-upload-2-line me-1"></i> Upload another file
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm" id="excel-export" disabled>
+                            <i class="ri-file-excel-2-line me-1"></i> Export Excel
+                        </button>
                     </div>
                 </div>
 
