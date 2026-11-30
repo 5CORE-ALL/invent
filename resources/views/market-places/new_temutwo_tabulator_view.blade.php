@@ -4162,39 +4162,6 @@
                     }
                 },
                 {
-                    title: 'S Promo Prc',
-                    field: 's_price_after_disc',
-                    hozAlign: 'center',
-                    cellMouseEnter: function(e, cell) { temuRuleTipShow('sprice', cell); },
-                    cellMouseLeave: function() { temuRuleTipScheduleHide(); },
-                    width: 100,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = ntoRowSPriceAfterDisc(aRow.getData() || {});
-                        const y = ntoRowSPriceAfterDisc(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'S Promo Prc = Std Prc − S 12% $ − S Disc $. When LMP Alert Prc is showing, this cell is that price (LMP − x% by Dil band, default LMP × 0.98). SPFT, SGROI%, SGPFT%, SNROI%, and SNPFT% use this price.',
-                    formatter: function(cell) {
-                        const row = cell.getRow().getData() || {};
-                        const p = ntoRowSPriceAfterDisc(row);
-                        if (p == null) return '<span style="color: #6c757d;">—</span>';
-                        const alert = ntoRowLmpAlertPrc(row);
-                        let tip;
-                        if (ntoIsClearance(row)) {
-                            tip = 'Clearance: only the Clearance Target NROI% applies. S Promo Prc = $' + p.toFixed(2);
-                        } else if (alert != null) {
-                            tip = 'LMP $' + (temuLmpRefPrice(row) || 0).toFixed(2) + ' × ' + (1 - ntoLmpReducePct(row) / 100).toFixed(3).replace(/0+$/, '') + ' = $' + p.toFixed(2);
-                        } else {
-                            const s = ntoRowSpriceStart(row) || 0;
-                            tip = 'Std Prc $' + s.toFixed(2) + ' − S 12% $' + ntoRowSTwelvePct(row).toFixed(2)
-                                + ' − S Disc $' + ntoRowSDiscAmt(row).toFixed(2) + ' = $' + p.toFixed(2);
-                        }
-                        // Red "C" when the SKU is on the clearance list (same as Amazon).
-                        const clrMark = (window.chClr && chClr.markHtml) ? chClr.markHtml(row) : '';
-                        return '<span style="white-space:nowrap;display:inline-flex;align-items:center;gap:2px;font-weight:600;">$' + p.toFixed(2) + clrMark + '</span>';
-                    }
-                },
-                {
                     title: 'LMP Alert Prc',
                     field: 'lmp_alert_prc',
                     hozAlign: 'center',
@@ -4237,39 +4204,6 @@
                         const p = ntoRowSPriceAfterDisc(row);
                         const tip = 'S Promo Prc $' + p.toFixed(2) + ' ≤ $30 → S Ship Disc $' + v.toFixed(2);
                         return '<span style="font-weight: 600;" title="' + tip + '">$' + v.toFixed(2) + '</span>';
-                    }
-                },
-                {
-                    title: 'S Promo Base Prc',
-                    field: 's_promo_base_prc',
-                    hozAlign: 'center',
-                    width: 96,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = ntoRowSPromoBasePrc(aRow.getData() || {});
-                        const y = ntoRowSPromoBasePrc(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'S Promo Base Prc = S Promo Prc − S Ship Disc. A blue triangle means this price still has to be pushed to Temu (same test as the blue-triangle badge).',
-                    formatter: function(cell) {
-                        const row = cell.getRow().getData() || {};
-                        const v = ntoRowSPromoBasePrc(row);
-                        if (v == null) return '<span style="color: #6c757d;">—</span>';
-                        const tip = 'S Promo Prc $' + ntoRowSPriceAfterDisc(row).toFixed(2)
-                            + ' − S Ship Disc $' + (ntoRowSShipDisc(row) || 0).toFixed(2) + ' = $' + v.toFixed(2);
-                        let blueTri = '';
-                        // Same state as the blue upload arrow in the Push column: not pushed yet / price changed / failed.
-                        const pushSt = ntoRowPushState(row);
-                        if (v > 0 && (pushSt === '' || pushSt === 'error')) {
-                            const pushedBase = parseFloat(row.nto_pushed_base) || 0;
-                            const blueTip = 'S Promo Base Prc $' + v.toFixed(2)
-                                + (pushedBase > 0 ? ' ≠ last pushed $' + pushedBase.toFixed(2) : ' — not pushed yet')
-                                + ' — push needed';
-                            blueTri = '<i class="fas fa-exclamation-triangle" style="color:#0d6efd;font-size:10px;margin-left:3px;" title="'
-                                + blueTip.replace(/"/g, '&quot;') + '"></i>';
-                        }
-                        return '<span style="display:inline-flex;align-items:center;justify-content:center;gap:2px;">'
-                            + '<span style="font-weight: 600;" title="' + tip + '">$' + v.toFixed(2) + '</span>'
-                            + blueTri + '</span>';
                     }
                 },
                 {
