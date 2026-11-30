@@ -5845,6 +5845,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/listing-temu2', [ListingTemu2Controller::class, 'listingTemu2'])->name('listing.temu2');
     Route::get('/listing_temu2/view-data', [ListingTemu2Controller::class, 'getViewListingTemu2Data']);
     Route::post('/listing_temu2/save-status', [ListingTemu2Controller::class, 'saveStatus']);
+    Route::post('/listing_temu2/zero-low-nroi', [ListingTemu2Controller::class, 'zeroLowNroi'])->name('listing_temu2.zero_low_nroi');
     Route::post('/listing_temu2/import', [ListingTemu2Controller::class, 'import'])->name('listing_temu2.import');
     Route::post('/listing_temu2/publish', [ListingTemu2Controller::class, 'publish'])->name('listing_temu2.publish');
     // Temu 1 / 2 / 3: attribute values picked in the "missing attributes" window before publishing again.

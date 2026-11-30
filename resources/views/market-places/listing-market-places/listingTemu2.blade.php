@@ -692,9 +692,13 @@
                                 <span class="listing-stat-badge listing-stat-badge--listed">Listed:<span id="listed-total">0</span></span>
                                 <span class="listing-stat-badge listing-stat-badge--pending" id="missing-l-badge" role="button" tabindex="0" title="Click to show Missing L SKUs (REQ + not listed), including the ones with 0 inventory. Click again to clear.">Missing L = 0:<span id="pending-total">0</span></span>
                                 <span class="listing-stat-badge listing-stat-badge--pending" id="missing-l-inv-badge" role="button" tabindex="0" title="Click to show Missing L SKUs (REQ + not listed) that have inventory (INV above 0). Click again to clear.">Missing L > 0:<span id="pending-inv-total">0</span></span>
-                                <span class="listing-stat-badge listing-stat-badge--nroi" id="nroi-low-badge" role="button" tabindex="0" title="SKUs with NROI% below 30% (at their Std Prc). These are published to Temu 2 with 0 inventory. Click to show them, click again to clear.">NROI% &lt; 30:<span id="nroi-low-total">0</span></span>
+                                <span class="listing-stat-badge listing-stat-badge--nroi" id="nroi-low-badge" role="button" tabindex="0" title="SKUs with NROI% below 30% at their Temu 2 price (Std Prc when not on Temu 2 yet). These are kept at 0 inventory. Click to show them, click again to clear.">NROI% &lt; 30:<span id="nroi-low-total">0</span></span>
                                 <span class="listing-stat-badge listing-stat-badge--rows">Rows:<span id="rows-total">0</span></span>
                             </div>
+
+                            <button type="button" class="btn btn-sm btn-danger" id="nroi-auto-pull-btn" title="Auto Pull: set inventory to 0 on Temu 2 for every SKU whose NROI% (at its Temu 2 price) is below 30%.">
+                                <i class="ri-download-2-line"></i> Auto Pull
+                            </button>
 
                             <select id="row-data-type" class="form-select form-select-sm filter-select" aria-label="Data Type">
                                 <option value="all" selected>Data Type</option>
@@ -1277,7 +1281,7 @@
                         headerHozAlign: 'center',
                         sorter: 'number',
                         width: 90,
-                        headerTooltip: 'NROI% at the Std Prc (same formula as Temu 2 Analytics). Below 30% = published with 0 inventory.',
+                        headerTooltip: 'NROI% at the Temu 2 marketplace price (same formula and price as Temu 2 Analytics; Std Prc for SKUs not on Temu 2 yet). Below 30% = 0 inventory.',
                         formatter: function (cell) {
                             const data = cell.getRow().getData();
                             if (data.is_parent) return '';
@@ -1407,6 +1411,47 @@
                 applyListingFilters();
             }
             $(document).on('click', '#nroi-low-badge', toggleNroiLowFilter);
+            // Auto Pull: set inventory to 0 on Temu 2 for every SKU below NROI 30% (asks first, shows the count).
+            $(document).on('click', '#nroi-auto-pull-btn', function () {
+                const $btn = $(this);
+                if ($btn.prop('disabled')) return;
+                const label = $btn.html();
+                const reset = function () { $btn.prop('disabled', false).html(label); };
+                const call = function (preview) {
+                    return $.ajax({
+                        url: "{{ route('listing_temu2.zero_low_nroi') }}",
+                        type: 'POST',
+                        dataType: 'json',
+                        data: { preview: preview ? 1 : 0 },
+                        timeout: 600000,
+                        headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
+                    });
+                };
+                $btn.prop('disabled', true).text('Checking...');
+                call(true).done(function (res) {
+                    const n = parseInt(res && res.linked, 10) || 0;
+                    if (!n) {
+                        showNotification('info', 'No listed SKU is below NROI 30% (' + (parseInt(res && res.below_30, 10) || 0) + ' below 30%, none with a Temu 2 listing).');
+                        reset();
+                        return;
+                    }
+                    if (!window.confirm('Set inventory to 0 on Temu 2 for ' + n + ' SKU(s) with NROI% below 30?')) {
+                        reset();
+                        return;
+                    }
+                    $btn.text('Updating ' + n + '...');
+                    call(false).done(function (r) {
+                        const failed = parseInt(r && r.failed, 10) || 0;
+                        showNotification(failed > 0 ? 'warning' : 'success', 'Temu 2: ' + (parseInt(r && r.updated, 10) || 0) + ' SKU(s) set to 0' + (failed ? ', ' + failed + ' failed' : '') + '. ' + (r && r.message ? r.message : ''));
+                        if (temu2ListingTable) temu2ListingTable.setData('/listing_temu2/view-data');
+                    }).fail(function (xhr) {
+                        showNotification('danger', (xhr.responseJSON && xhr.responseJSON.message) || 'Auto Pull failed.');
+                    }).always(reset);
+                }).fail(function (xhr) {
+                    showNotification('danger', (xhr.responseJSON && xhr.responseJSON.message) || 'Could not check NROI% SKUs.');
+                    reset();
+                });
+            });
             $(document).on('keydown', '#nroi-low-badge', function (e) {
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();

@@ -174,6 +174,86 @@ class Temu2InventorySyncService
     }
 
     /**
+     * Set these SKUs to 0 inventory on Temu 2 (the Listing Temu 2 "Auto Pull" for NROI% below 30).
+     * Only SKUs with a Temu 2 goods id are touched; nothing is read from or pushed to Shopify.
+     *
+     * @param  array<int, string>  $skus
+     * @param  bool  $preview  count what would be sent, push nothing
+     * @return array{linked: int, updated: int, failed: int, skipped: int, message: string, skus: list<string>}
+     */
+    public function zeroSkus(array $skus, bool $preview = false): array
+    {
+        $wantedNorms = [];
+        $wantedRaw = [];
+        foreach ($skus as $sku) {
+            $sku = trim((string) $sku);
+            if ($sku === '') {
+                continue;
+            }
+            $wantedRaw[$sku] = true;
+            $norm = ShopifySku::normalizeSkuForShopifyLookup($sku);
+            if ($norm !== '') {
+                $wantedNorms[$norm] = true;
+            }
+        }
+        if ($wantedRaw === []) {
+            return ['linked' => 0, 'updated' => 0, 'failed' => 0, 'skipped' => 0, 'message' => 'No SKUs to set to 0.', 'skus' => []];
+        }
+
+        $items = [];
+        $seen = [];
+        foreach (Temu2Metric::query()
+            ->whereNotNull('goods_id')
+            ->where('sku', '!=', '')
+            ->whereColumn('sku', '!=', 'goods_id')
+            ->get() as $metric) {
+            $raw = trim((string) $metric->sku);
+            $norm = ShopifySku::normalizeSkuForShopifyLookup($raw);
+            if (! isset($wantedRaw[$raw]) && ! ($norm !== '' && isset($wantedNorms[$norm]))) {
+                continue;
+            }
+            $goodsId = (string) $metric->goods_id;
+            if (! MarketplaceLiveInventoryRules::isLinked($goodsId, $raw)) {
+                continue;
+            }
+            $key = strtoupper($raw);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $items[] = ['goods_id' => $goodsId, 'sku_id' => $metric->sku_id, 'sku' => $raw, 'quantity' => 0];
+        }
+
+        $skipped = max(0, count($wantedRaw) - count($items));
+        $skuList = array_map(static fn (array $i) => (string) $i['sku'], $items);
+        if ($preview || $items === []) {
+            return [
+                'linked' => count($items),
+                'updated' => 0,
+                'failed' => 0,
+                'skipped' => $skipped,
+                'message' => $items === [] ? 'None of these SKUs has a Temu 2 listing to update.' : count($items).' SKU(s) would be set to 0 inventory on Temu 2.',
+                'skus' => $skuList,
+            ];
+        }
+
+        if (! $this->temuApi->isConfigured()) {
+            return ['linked' => count($items), 'updated' => 0, 'failed' => 0, 'skipped' => $skipped, 'message' => 'Temu 2 API credentials missing.', 'skus' => $skuList];
+        }
+
+        $bulk = $this->temuApi->updateItemInventoryBulk($items);
+        $this->persistLocalStock(MarketplaceListingsAfterPush::acceptedRows($items, $bulk));
+
+        return [
+            'linked' => count($items),
+            'updated' => (int) ($bulk['pushed'] ?? 0),
+            'failed' => (int) ($bulk['failed'] ?? 0),
+            'skipped' => $skipped,
+            'message' => (string) ($bulk['message'] ?? ('Set '.count($items).' SKU(s) to 0 inventory on Temu 2.')),
+            'skus' => $skuList,
+        ];
+    }
+    /**
      * @return array{updated: int, failed: int, skipped: int, message: string}
      */
     public function syncAllFromShopify(bool $dryRun = false): array
