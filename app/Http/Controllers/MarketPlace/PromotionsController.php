@@ -145,7 +145,8 @@ class PromotionsController extends Controller
         // Macy's (also Mirakl): same slab → discount price with dates (MacysPromotionService).
         'macy' => 'macys',
         'macys' => 'macys',
-        // Newegg.com: Dil → PRMT% slab → time-boxed promo price via the ITEM_PROMOTION_DATA feed (NeweggPromotionService).
+        // Newegg.com: Dil → PRMT% slab (saved). Live promotion submission (ITEM_PROMOTION_DATA) is DISABLED: unsupported through the
+        // documented API (see App\Support\NeweggPromoGuard / config/newegg_promotion.php).
         'newegg' => 'newegg',
         'neweggb2c' => 'newegg',
         'neweggcom' => 'newegg',
@@ -249,6 +250,8 @@ class PromotionsController extends Controller
         // Amazon: PRMT% + S PRC saved and changed prices pushed to Amazon immediately (no --skip-push).
         // Temu: PRMT% saved on every SKU, then the eligible SKUs are enrolled in Lightning deals (temu:lightning-slab).
         // Shopify B2B / B2C / SHEIN: PRMT% saved and the live promotion follows it. TikTok: PRMT% saved only.
+        // Newegg promotion submissions are disabled: Save & Apply only saves PRMT% (no --push), the command would block it anyway.
+        $neweggBlocked = $channel === 'newegg' && ! \App\Support\NeweggPromoGuard::enabled();
         $artisanCmd = $channel === 'amazon'
             ? 'amazon:dil-prmt-auto-push'
             : ($isTemu
@@ -256,7 +259,7 @@ class PromotionsController extends Controller
                 : ($isDoba
                     ? 'promo:doba-slab --apply'    // only runs when Save & Apply is clicked: saves PRMT% and creates Doba sales for SPUs without one
                     : ($isSlab
-                    ? 'promo:slab-apply '.escapeshellarg($channel).(\App\Services\ChannelSlabPromoService::pushes($channel) ? ' --push' : '')
+                    ? 'promo:slab-apply '.escapeshellarg($channel).(\App\Services\ChannelSlabPromoService::pushes($channel) && ! $neweggBlocked ? ' --push' : '')
                     : 'ebay:dil-prmt-auto-apply '.escapeshellarg($channel))));
 
         try {
@@ -278,10 +281,19 @@ class PromotionsController extends Controller
                     .' >> '.escapeshellarg($log).' 2>&1 &', 'r'));
             }
 
+            if ($neweggBlocked) {
+                \Illuminate\Support\Facades\Log::warning('Newegg promotion submission blocked', [
+                    'entry_point' => 'PromotionsController::prmtApply', 'user' => optional($request->user())->email,
+                ]);
+            }
+
             return response()->json([
                 'success' => true,
                 'running' => false,
-                'message' => $channel === 'amazon'
+                'blocked' => $neweggBlocked,
+                'message' => $neweggBlocked
+                    ? 'Saving Dil→PRMT% on every newegg SKU in the background. NO promotion is submitted to Newegg: it is unsupported through the documented API (a feed only creates a deal request).'
+                    : ($channel === 'amazon'
                     ? 'Applying Dil→PRMT% and S PRC and pushing changed prices to Amazon now in the background.'
                     : ($isTemu
                         ? 'Saving Dil→PRMT% on every '.$channel.' SKU and enrolling the eligible SKUs in the not-started Lightning deals in the background.'
@@ -291,7 +303,7 @@ class PromotionsController extends Controller
                             ? (\App\Services\ChannelSlabPromoService::pushes($channel)
                                 ? 'Saving Dil→PRMT% on every '.$channel.' SKU and applying the percentage-off promotions on the live channel in the background.'
                                 : 'Saving Dil→PRMT% on every '.$channel.' SKU in the background (create the TikTok discount from the TikTok Promo popup).')
-                            : 'Applying Dil→PRMT% to '.$channel.' in the background.'))),
+                            : 'Applying Dil→PRMT% to '.$channel.' in the background.')))),
             ]);
         } catch (\Throwable $e) {
             Log::warning('Promotions Prmt% apply spawn failed: '.$e->getMessage());
@@ -394,6 +406,27 @@ class PromotionsController extends Controller
      */
     private function prmtProgress(string $key): ?array
     {
+        // Newegg: no "pushed / total" bar. A feed Newegg accepted is a deal request, not a live promotion, so the column
+        // shows the honest status counts instead. The saved progress file is left untouched.
+        if ($key === 'newegg') {
+            $statuses = [];
+            try {
+                $statuses = app(\App\Services\NeweggPromotionService::class)->statusSummary();
+            } catch (\Throwable $e) {
+                Log::warning('Promotions Newegg status summary failed: '.$e->getMessage());
+            }
+
+            return [
+                'unsupported' => true,
+                'pushed' => null,
+                'total' => null,
+                'state' => 'unsupported',
+                'submissions_enabled' => \App\Support\NeweggPromoGuard::enabled(),
+                'note' => \App\Support\NeweggPromoGuard::message(),
+                'statuses' => $statuses,
+                'updated_at' => null,
+            ];
+        }
         $pushable = str_starts_with($key, 'ebay') || str_starts_with($key, 'temu') || $key === 'doba'
             || \App\Services\ChannelSlabPromoService::pushes($key);
         $p = \App\Support\PromoProgress::read($key);

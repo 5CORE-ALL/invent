@@ -7,11 +7,18 @@ use App\Models\NeweggDataView;
 use App\Models\NeweggPricing;
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
+use App\Support\NeweggPromoGuard;
+use App\Support\NeweggPromoStatus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Newegg.com percentage-off promotion (slab promo).
+ *
+ * LIVE SUBMISSION IS DISABLED (config/newegg_promotion.php, App\Support\NeweggPromoGuard): ITEM_PROMOTION_DATA is only a
+ * deal request for Newegg's promotion team, and Newegg's documented API gives no way to apply a promotion or read its status.
+ * plan() (dry run) still works; apply()/remove()/cleanupEnded() do nothing while the guard is off. The text below describes
+ * the original design, which assumed an accepted feed meant a live promotion. That assumption is wrong.
  *
  * Newegg's time-boxed promotional price is the ITEM_PROMOTION_DATA feed: every item gets
  *   PromoSellingPrice = BASE × (1 − pct/100)   between PromoStartDate and PromoEndDate
@@ -216,6 +223,15 @@ class NeweggPromotionService
      */
     protected function sendFeed(array $feedRows, string &$requestId): array
     {
+        if (! NeweggPromoGuard::enabled()) {          // backstop; apply()/remove() already stop earlier
+            $msg = NeweggPromoGuard::logBlocked('NeweggPromotionService::sendFeed', ['rows' => count($feedRows)]);
+            $out = [];
+            foreach ($feedRows as $r) {
+                $out[strtoupper(trim((string) $r['seller_part_number']))] = $msg;
+            }
+
+            return $out;
+        }
         $res = $this->newegg->submitItemPromotionsAndWait($feedRows);
         $requestId = (string) ($res['request_id'] ?? '');
         $out = [];
@@ -272,6 +288,9 @@ class NeweggPromotionService
      */
     public function apply(array $skus, float $pct, ?int $endTs, bool $allowBelowCost, ?string $user = null, string $source = 'manual'): array
     {
+        if (! NeweggPromoGuard::enabled()) {
+            return $this->blockedResult('NeweggPromotionService::apply', $skus, ['pct' => $pct, 'source' => $source, 'user' => $user]);
+        }
         @set_time_limit(0);
         $takeHome = $this->takeHome();
         $plan = $this->plan($skus, $pct, $allowBelowCost);
@@ -347,6 +366,28 @@ class NeweggPromotionService
         ];
     }
 
+    /**
+     * Result of an apply/remove stopped by the guard: nothing is sent, nothing is stored, every SKU is reported as blocked.
+     *
+     * @param  list<string>  $skus
+     * @param  array<string, mixed>  $context
+     * @return array{success: false, blocked: true, message: string, applied: 0, removed: 0, failed: 0, results: list<array<string, mixed>>}
+     */
+    protected function blockedResult(string $entryPoint, array $skus, array $context): array
+    {
+        $msg = NeweggPromoGuard::logBlocked($entryPoint, ['skus' => count($skus)] + $context);
+
+        return [
+            'success' => false,
+            'blocked' => true,
+            'message' => $msg,
+            'applied' => 0,
+            'removed' => 0,
+            'failed' => 0,
+            'results' => array_map(static fn ($s) => ['sku' => (string) $s, 'status' => 'blocked', 'message' => $msg], array_values($skus)),
+        ];
+    }
+
     protected function storeApplied(string $sku, float $pct, float $base, float $new, string $startYmd, int $endTs, string $source, string $requestId): void
     {
         $dv = $this->findView($sku) ?? new NeweggDataView(['sku' => $sku]);
@@ -394,6 +435,9 @@ class NeweggPromotionService
                 'cancelled' => ! empty($v['PROMO_CANCELLED']),
                 'applied_at' => (int) ($v['PROMO_APPLIED_AT'] ?? 0),
                 'source' => (string) ($v['PROMO_SOURCE'] ?? 'manual'),
+                // "applied_at" is when the feed was accepted. It does not mean the promotion is live (see NeweggPromoStatus).
+                'status' => NeweggPromoStatus::fromValue($v),
+                'status_label' => NeweggPromoStatus::label(NeweggPromoStatus::fromValue($v)),
             ];
         }
         usort($out, fn ($a, $b) => strnatcasecmp($a['sku'], $b['sku']));
@@ -401,9 +445,30 @@ class NeweggPromotionService
         return $out;
     }
 
-    /** Newegg already put the regular price back on its own: clear our keys. */
+    /**
+     * Records per honest status (read only), for the Progress column on /promotions.
+     *
+     * @return list<array{key: string, label: string, count: int}>
+     */
+    public function statusSummary(): array
+    {
+        $values = [];
+        foreach (NeweggDataView::query()->where('value', 'like', '%PROMO_PCT%')->get() as $dv) {
+            $values[] = $this->valueOf($dv);
+        }
+
+        return NeweggPromoStatus::summarize($values);
+    }
+
+    /**
+     * Newegg already put the regular price back on its own: clear our keys.
+     * Disabled together with submissions so that no promotion history is deleted while Newegg promotions are unsupported.
+     */
     public function cleanupEnded(): int
     {
+        if (! NeweggPromoGuard::enabled()) {
+            return 0;
+        }
         $n = 0;
         foreach ($this->active(true) as $a) {
             if (! $a['ended']) {
@@ -433,6 +498,9 @@ class NeweggPromotionService
      */
     public function remove(array $skus, ?string $user = null): array
     {
+        if (! NeweggPromoGuard::enabled()) {
+            return $this->blockedResult('NeweggPromotionService::remove', $skus, ['user' => $user]);
+        }
         @set_time_limit(0);
         $results = [];
         $removed = 0;

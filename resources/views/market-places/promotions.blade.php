@@ -301,6 +301,13 @@
                         with the percentage-off promotion for that slab, and puts the original price back when the slab becomes 0%)
                         If <strong>INV = 0</strong>, PRMT% is <strong>0</strong>.
                     </p>
+                    <div class="alert alert-warning small py-2 d-none" id="promo-prmt-newegg-warning" role="alert">
+                        <strong><i class="fas fa-exclamation-triangle me-1"></i>Newegg promotions are not supported through Newegg's documented API.</strong>
+                        The promotion feed (ITEM_PROMOTION_DATA) only submits a <em>deal request</em> to Newegg's promotion team; it does not create a
+                        Product Discount, returns no approval status, and an accepted feed does not mean a promotion is live.
+                        <strong>Save &amp; Apply only saves PRMT% per SKU. Nothing is sent to Newegg.</strong>
+                        Feed status and real promotion approval are shown separately in the Progress column.
+                    </div>
                     <div class="table-responsive">
                         <table class="table table-sm table-bordered align-middle mb-0" id="promo-prmt-table">
                             <thead class="table-light">
@@ -1143,6 +1150,18 @@
                 if (!key || !p) {
                     return '<span class="text-muted" title="Appears after Save &amp; Apply has run for this channel">—</span>';
                 }
+                // Newegg: promotions are unsupported through the documented API. Feed status is shown, never "pushed / applied".
+                if (p.unsupported) {
+                    const st = Array.isArray(p.statuses) ? p.statuses : [];
+                    const lines = st.length
+                        ? st.map(function (s) { return escapeHtml(s.label) + ': ' + s.count; })
+                        : ['Not Submitted'];
+                    const tipNe = (p.note || '') + ' Feed submission status is not the same as promotion approval.'
+                        + (st.length ? ' Records: ' + st.map(function (s) { return s.label + ' = ' + s.count; }).join('; ') + '.' : '');
+                    return '<div title="' + escapeHtml(tipNe) + '" style="line-height:1.15">'
+                        + '<div class="small fw-semibold text-danger"><i class="fas fa-ban me-1"></i>Unsupported (API)</div>'
+                        + '<div class="small text-muted">' + lines.slice(0, 2).join('<br>') + '</div></div>';
+                }
                 // The slabs were edited after the last run (or it never ran): the old pushed numbers no longer apply.
                 if (p.stale) {
                     const total = (p.total === null || p.total === undefined) ? '?' : p.total;
@@ -1708,6 +1727,7 @@
             $('#promo-prmt-status').text('Could not load saved rules — showing defaults.');
         });
         $('#promo-prmt-save-apply').data('channel', row.prmt_rule);
+        $('#promo-prmt-newegg-warning').toggleClass('d-none', row.prmt_rule !== 'newegg');
         $('#promo-prmt-temu-sheet').toggleClass('d-none', String(row.prmt_rule || '').indexOf('temu') !== 0);
     }
 
@@ -1862,7 +1882,13 @@
             + '• SPUs that already have a Doba sale are skipped. Items that would sell below cost are left out.\n\nContinue?')) {
             return;
         }
-        if (PRMT_LIVE_PROMO_CHANNELS.indexOf(channel) !== -1 && !window.confirm(
+        if (channel === 'newegg' && !window.confirm(
+            'WARNING: Newegg promotions are NOT supported through Newegg\'s documented API.\n\n'
+            + 'Save & Apply will only save PRMT% on every Newegg SKU. NO promotion is submitted to Newegg and no price or deal is changed.\n'
+            + 'Earlier Newegg feeds were only deal requests; their real status is unknown until verified in Seller Portal.\n\nContinue?')) {
+            return;
+        }
+        if (channel !== 'newegg' && PRMT_LIVE_PROMO_CHANNELS.indexOf(channel) !== -1 && !window.confirm(
             'Save & Apply will CHANGE LIVE PRICES on ' + channel + ' for every SKU whose Dil slab has a PRMT% above 0.\n\n'
             + 'The % comes from the slab; the original price is put back when a SKU drops to 0%. '
             + 'SKUs that are out of stock, have no LP or would sell below cost are skipped. Promotions you made by hand are not touched.'
