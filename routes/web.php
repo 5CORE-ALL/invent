@@ -5843,6 +5843,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/listing_temu2/save-status', [ListingTemu2Controller::class, 'saveStatus']);
     Route::post('/listing_temu2/import', [ListingTemu2Controller::class, 'import'])->name('listing_temu2.import');
     Route::post('/listing_temu2/publish', [ListingTemu2Controller::class, 'publish'])->name('listing_temu2.publish');
+    // Temu 1 / 2 / 3: attribute values picked in the "missing attributes" window before publishing again.
+    Route::post('/listing-temu-attributes/save', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingPublishCommonController::class, 'saveTemuAttributes'])->name('listing.temu.attributes.save');
     Route::post('/listing_temu2/publish-preview', [ListingTemu2Controller::class, 'publishPreview'])->name('listing_temu2.publish.preview');
     Route::get('/listing_temu2/export', [ListingTemu2Controller::class, 'export'])->name('listing_temu2.export');
 

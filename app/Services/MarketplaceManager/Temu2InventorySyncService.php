@@ -3,9 +3,11 @@
 namespace App\Services\MarketplaceManager;
 
 use App\Models\MarketplaceSyncSettings;
+use App\Models\ProductMaster;
 use App\Models\ProductStockMapping;
 use App\Models\ShopifySku;
 use App\Models\Temu2Metric;
+use App\Support\Marketplace\Temu2Nroi;
 use App\Services\ShopifyApiService;
 use App\Services\Temu2ApiService;
 use Illuminate\Support\Facades\Log;
@@ -92,6 +94,15 @@ class Temu2InventorySyncService
 
         $apiItems = [];
         $skipped = 0;
+        $zeroedLowNroi = 0;
+
+        // Temu 2 rule: a SKU whose NROI% at its Temu 2 price is below 30% is kept at 0 inventory.
+        $productsBySku = [];
+        foreach ($metrics->pluck('sku')->map(static fn ($s) => trim((string) $s))->unique()->chunk(500) as $chunk) {
+            foreach (ProductMaster::query()->whereIn('sku', $chunk->all())->get() as $pm) {
+                $productsBySku[strtoupper(trim((string) $pm->sku))] = $pm;
+            }
+        }
 
         foreach ($metrics as $metric) {
             $sku = (string) $metric->sku;
@@ -118,6 +129,21 @@ class Temu2InventorySyncService
 
             $qty = MarketplaceLiveInventoryRules::qtyFromLiveShopify($shopifyStock, $qtyPercent, $maxQty, $qtyOffset);
 
+            $pm = $productsBySku[strtoupper($sku)] ?? null;
+            $livePrice = (float) ($metric->base_price ?? 0);
+            if ($pm && $livePrice > 0) {
+                try {
+                    if (Temu2Nroi::isLow(Temu2Nroi::forProduct($pm, $livePrice))) {
+                        if ($qty > 0) {
+                            $zeroedLowNroi++;
+                        }
+                        $qty = 0;
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('Temu2InventorySync: NROI check failed, using normal qty', ['sku' => $sku, 'error' => $e->getMessage()]);
+                }
+            }
+
             $apiItems[] = [
                 'goods_id' => $goodsId,
                 'sku_id' => $metric->sku_id,
@@ -142,7 +168,8 @@ class Temu2InventorySyncService
             'updated' => (int) ($bulk['pushed'] ?? 0),
             'failed' => (int) ($bulk['failed'] ?? 0),
             'skipped' => $skipped,
-            'message' => $bulk['message'] ?? ('Pushed '.count($apiItems).' inventory row(s) to Temu 2.'),
+            'message' => ($bulk['message'] ?? ('Pushed '.count($apiItems).' inventory row(s) to Temu 2.'))
+                .($zeroedLowNroi > 0 ? " {$zeroedLowNroi} SKU(s) sent as 0 (NROI below ".Temu2Nroi::LOW_BELOW.'%).' : ''),
         ];
     }
 
