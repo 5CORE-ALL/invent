@@ -329,15 +329,13 @@ class AceController extends Controller
             [$page, $source] = $this->resolvePage($request, $trigger === 'column');
         }
         $dynamic = AcePages::isDynamicKey($page);
-        if ($trigger === 'badge' && ! $dynamic) {
-            return response()->json(['ok' => false, 'message' => 'Badges are only available on analytics pages.'], 422);
-        }
+        // Badge rules work on every page (analytics pages and the built-in Users / Active Channels pages).
         if ($dynamic && ! $existing && ! Schema::hasColumn('auto_chat_events', 'source_url')) {
             return response()->json(['ok' => false, 'message' => 'This page needs a database update. Run php artisan migrate.'], 503);
         }
 
         $colRule = ['required', 'string', 'max:80'];
-        if (! $dynamic) {
+        if (! $dynamic && $trigger !== 'badge') {
             $colRule[] = Rule::in(array_column(AcePages::columns($page), 'key'));
         }
 
@@ -396,7 +394,7 @@ class AceController extends Controller
             $v['assignee_id'] = $fixedIds[0];
         }
 
-        $conditions = $this->cleanConditions($v['conditions'] ?? [], $page, $dynamic, $trigger === 'badge');
+        $conditions = $this->cleanConditions($v['conditions'] ?? [], $page, $dynamic || $trigger === 'badge', $trigger === 'badge');
         foreach ($conditions as $c) {
             if (! in_array($c['operator'], ['empty', 'not_empty'], true) && trim((string) $c['value']) === '') {
                 return response()->json(['ok' => false, 'message' => 'Enter a value for every condition (or use "is empty" / "is not empty").'], 422);
@@ -590,7 +588,7 @@ class AceController extends Controller
             return response()->json(['ok' => true, 'rules' => []]);
         }
         [$page] = $this->resolvePage($request, false);
-        if (! AcePages::isDynamicKey($page) || \App\Support\Ace\AceBadgeProviders::has($page)) {
+        if (\App\Support\Ace\AceBadgeProviders::has($page)) {
             // Pages whose badges the server computes are checked by the daily scheduler run instead.
             return response()->json(['ok' => true, 'rules' => []]);
         }

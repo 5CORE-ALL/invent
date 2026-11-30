@@ -267,6 +267,7 @@
                  store: @json(route('ace.store')), base: @json(url('/ace')), badgeRules: @json(route('ace.badge.rules')) };
     var SERVER_SOURCE = @json($aceSource ?? null);
     var DYNAMIC = /^p_/.test(PAGE);          // analytics / active-channels page: rows come from its data endpoint
+    var BADGES = true;                       // the Badges block is available on every page (built-in ones included)
     var meta = null, rules = [], source = null, titles = {}, editing = null;
     var titleOrder = [];
     var kind = 'col', colsReady = !DYNAMIC, colsPromise = null, lastFetch = 0;
@@ -444,12 +445,27 @@
     }
     function readBadges() {
         var root = document.querySelector('.content-page') || document.body, seen = {}, out = [];
-        root.querySelectorAll('.badge, .amz-missing-badge').forEach(function (el) {
-            if (el.closest('.tabulator, .modal, table, .dropdown-menu, .offcanvas, nav, .navbar-custom, .leftside-menu')) return;
+        var PURE_NUM = /^\s*[-+]?\s*[$\u20b9\u20ac\u00a3]?\s*[-+]?\d[\d,]*(?:\.\d+)?\s*[kKmMbB%]?\s*$/;
+        // Bootstrap badges, custom "*-badge" chips, data-metric counters and the "Red <strong id=x-count-red>3</strong>" style counters.
+        root.querySelectorAll('.badge, .amz-missing-badge, [class*="badge"], [data-metric], [id*="count" i], [id*="total" i]').forEach(function (el) {
+            if (el.closest('.tabulator, .modal, table, .dropdown-menu, .offcanvas, nav, .navbar-custom, .leftside-menu, .topbar-ace, .ace-modal')) return;
+            if (/^(input|textarea|select|option|script|style)$/i.test(el.tagName)) return;
             if (el.classList.contains('d-none')) return;
             var cs = window.getComputedStyle(el);
             if (cs.display === 'none' || cs.visibility === 'hidden') return;
-            var p = parseBadge(el.textContent);
+            var txt = el.textContent;
+            if (txt.length > 80) return; // a badge / counter is short; skip containers that only match by id
+            if (PURE_NUM.test(txt)) {
+                // a bare number: take its caption from the text just before it ("Red " + 3) or from its parent chip
+                var prev = el.previousSibling, cap = '';
+                if (prev && prev.nodeType === 3) cap = prev.textContent.replace(/\s+/g, ' ').trim();
+                if (!cap && el.parentElement && el.parentElement !== root) {
+                    var pt = el.parentElement.textContent.replace(/\s+/g, ' ').trim();
+                    if (pt.length <= 60 && pt !== txt.trim() && el.parentElement.children.length === 1) cap = pt.replace(txt.trim(), '').replace(/[:=\s]+$/, '').trim();
+                }
+                if (cap) txt = cap.replace(/[:=\s]+$/, '') + ': ' + txt.trim();
+            }
+            var p = parseBadge(txt);
             if (!p) return;
             var label = p.label || (el.id ? el.id.replace(/[-_]+/g, ' ').replace(/\s*badge$/i, '').trim() : '');
             var key = el.id || (el.getAttribute('data-metric') ? 'm:' + el.getAttribute('data-metric') : (slugOf(label) ? 'l:' + slugOf(label) : ''));
@@ -767,10 +783,10 @@
             fillForm();
             resetForm();
             if (editing && editing.form) applyForm(editing.form);
-            // Badges are only on analytics pages; the Column block is the default.
-            $('kindWrap').classList.toggle('d-none', !DYNAMIC);
+            // Column block is the default; the Badges block is offered on every page.
+            $('kindWrap').classList.toggle('d-none', !BADGES);
             var f = editing && editing.form ? editing.form : null;
-            setKind(DYNAMIC && f && f.trigger_type === 'badge' ? 'badge' : 'col');
+            setKind(BADGES && f && f.trigger_type === 'badge' ? 'badge' : 'col');
             buildBadgeBlock(f);
             buildColumnBlock(f);
             $('newTitle').innerHTML = editing ? '&#9998; Edit ATE' : '&#9889; Auto Task Event';
@@ -1009,7 +1025,7 @@
     // The page's real badges are read; when a rule's condition holds on two reads in a row (so the
     // initial "0" placeholders while the table loads can't trigger it), the server creates the task
     // once per day / week / month.
-    if (DYNAMIC) {
+    if (BADGES) {
         var pending = [], firedHere = {}, streak = {}, started = Date.now(), busy = false;
 
         function tablesLoaded() {
