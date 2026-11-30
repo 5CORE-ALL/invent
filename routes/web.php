@@ -5611,6 +5611,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/ebay-tabulator-view', [EbayController::class, 'ebayTabulatorView'])->name('ebay.tabulator.view');
     Route::get('/volume-pricing', [\App\Http\Controllers\VolumePricingController::class, 'index'])->name('volume.pricing');
     Route::get('/volume-pricing/data', [\App\Http\Controllers\VolumePricingController::class, 'data'])->name('volume.pricing.data');
+    Route::get('/volume-pricing/rules', [\App\Http\Controllers\VolumePricingController::class, 'rules'])->name('volume.pricing.rules');
+    Route::post('/volume-pricing/rules', [\App\Http\Controllers\VolumePricingController::class, 'saveRule'])->name('volume.pricing.rules.save');
+    Route::post('/volume-pricing/rules/{id}/toggle', [\App\Http\Controllers\VolumePricingController::class, 'toggleRule'])->whereNumber('id')->name('volume.pricing.rules.toggle');
+    Route::delete('/volume-pricing/rules/{id}', [\App\Http\Controllers\VolumePricingController::class, 'deleteRule'])->whereNumber('id')->name('volume.pricing.rules.delete');
     Route::get('/ebay-volume-pricing', [EbayVolumePricingController::class, 'index'])->name('ebay.volume-pricing');
     Route::get('/ebay-volume-pricing/ship-slabs', [EbayVolumePricingController::class, 'shipSlabs'])->name('ebay.volume-pricing.ship-slabs');
     Route::get('/ebay-volume-pricing/rules', [EbayVolumePricingController::class, 'rules'])->name('ebay.volume-pricing.rules');
