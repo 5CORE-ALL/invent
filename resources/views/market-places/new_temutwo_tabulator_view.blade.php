@@ -666,17 +666,6 @@
                     <span class="badge fs-6 p-2" id="newtemutwo-lmp-alert-badge"
                         style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
                         title="LMP Alert Prc with INV &gt; 0. Click to filter."><i class="fas fa-exclamation-triangle"></i> 0</span>
-                    <span class="badge fs-6 p-2" id="newtemutwo-price-alert-badge"
-                        style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
-                        title="Price alerts: SKUs whose Temu Price is higher than the LMP or than their Amz / eBay 1-3 / TikTok 1-2 price. Click to filter."><i class="fas fa-exclamation-triangle"></i> Price Alerts: 0</span>
-                    <button type="button" class="btn btn-sm btn-outline-danger" id="newtemutwo-price-alert-open-btn"
-                        style="display:none;" title="Open the Price Alerts modal (edit S PRC / match to eBay S PRC)">
-                        <i class="fas fa-edit"></i> S PRC
-                    </button>
-                    <button type="button" class="btn btn-sm btn-danger" id="newtemutwo-match-price-btn"
-                        title="Match Temu S PRC to the Amz / eBay 1-3 / TikTok 1-2 price, one channel at a time">
-                        <i class="fas fa-equals"></i> Match Price
-                    </button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="newtemutwo-clear-sprice-btn"
                         title="Clear the saved S PRC of the selected SKUs (every SKU when none is selected), including hand-set / matched ones. The Dil / Std rules fill it again.">
                         <i class="fas fa-eraser"></i> Clear S PRC
@@ -928,104 +917,6 @@
         </div>
     </div>
 
-    {{-- Match Price: per compared channel, how many SKUs Temu is priced above, and a button to match Temu S PRC to that channel --}}
-    <div class="modal fade" id="ntoMatchPriceModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header py-2">
-                    <h5 class="modal-title"><i class="fas fa-equals text-danger"></i> Match Price</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="small text-muted mb-2">
-                        Each row compares Temu Price with that channel's price for the same SKU. <strong>Match</strong> sets the Temu S PRC of the SKUs
-                        Temu is priced above to that channel's price (only those SKUs, and only that channel; other S PRC are not touched).
-                        A matched S PRC stays as set, the Dil / Std rules and the LMP cap do not change it. Nothing is pushed to Temu from here.
-                        The LMP row works the same way with the SKU's LMP. <strong>Match Lowest S PRC</strong> (last row) sets each SKU to the lowest of the seven prices
-                        (Amazon, eBay 1-3, TikTok 1-2 and LMP). <strong>Match Lowest 6 S PRC</strong> does the same without the LMP.
-                    </div>
-                    <div class="form-check mb-2">
-                        <input class="form-check-input" type="checkbox" id="nto-mp-skip-loss" checked>
-                        <label class="form-check-label small" for="nto-mp-skip-loss">Skip SKUs that would lose money at the matched price (SGROI below 0)</label>
-                    </div>
-                    <table class="table table-sm table-bordered align-middle mb-0" style="font-size:13px;">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Channel</th>
-                                <th class="text-end" title="SKUs that have a price on this channel">Priced</th>
-                                <th class="text-end" title="Temu Price is higher than this channel's price">Temu higher</th>
-                                <th class="text-end" title="Of those, S PRC would be below cost (SGROI &lt; 0) at the channel price">Loss</th>
-                                <th class="text-end" title="Temu higher SKUs whose S PRC already equals this channel's price">Matched</th>
-                                <th class="text-center">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody id="nto-mp-body"></tbody>
-                    </table>
-                    <div class="small text-muted mt-2" id="nto-mp-status"></div>
-                </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- Price Alerts: SKUs whose Temu Price is above the LMP / another channel's price. Edit or match S PRC to eBay S PRC. --}}
-    <div class="modal fade" id="ntoPriceAlertModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header py-2">
-                    <h5 class="modal-title"><i class="fas fa-exclamation-triangle text-danger"></i> Price Alerts <span class="badge bg-danger" id="nto-pa-count">0</span></h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <label class="small fw-semibold mb-0" for="nto-pa-source">eBay S PRC to use</label>
-                        <select id="nto-pa-source" class="form-select form-select-sm" style="width:auto;">
-                            <option value="lowest">Lowest of eBay 1 / 2 / 3</option>
-                            <option value="ebay1">eBay 1</option>
-                            <option value="ebay2">eBay 2</option>
-                            <option value="ebay3">eBay 3</option>
-                        </select>
-                        <button type="button" class="btn btn-sm btn-primary" id="nto-pa-match-btn"
-                            title="Clears every S PRC first, then sets the S PRC of each SKU below to its eBay S PRC">
-                            <i class="fas fa-equals"></i> Match Temu price to eBay S PRC
-                        </button>
-                        <span class="small text-muted" id="nto-pa-status"></span>
-                    </div>
-                    <div class="small text-muted mb-2">
-                        <strong>Match</strong> first clears the saved S PRC on every SKU, then sets the S PRC of the SKUs below to the eBay S PRC chosen above
-                        (SKUs with no eBay S PRC are left on the normal rule). The S PRC column is editable: type a price and press Enter / leave the cell to save it
-                        (empty = back to the rule). An edited or matched S PRC stays as typed, the Dil / Std rules and the LMP cap do not change it.
-                        Nothing is pushed to Temu from here.
-                    </div>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-bordered mb-0" id="nto-pa-table" style="font-size:12.5px;">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>SKU</th>
-                                    <th class="text-end">Temu Price</th>
-                                    <th class="text-end">LMP</th>
-                                    <th class="text-end">eBay 1</th>
-                                    <th class="text-end">eBay 2</th>
-                                    <th class="text-end">eBay 3</th>
-                                    <th class="text-end">eBay 1 S PRC</th>
-                                    <th class="text-end">eBay 2 S PRC</th>
-                                    <th class="text-end">eBay 3 S PRC</th>
-                                    <th>S PRC</th>
-                                    <th>Alerts</th>
-                                </tr>
-                            </thead>
-                            <tbody id="nto-pa-body"></tbody>
-                        </table>
-                    </div>
-                </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
-                </div>
-            </div>
-        </div>
-    </div>
 @endsection
 
 @section('script-bottom')
@@ -3934,11 +3825,7 @@
                 note: (raw > 0 && Math.abs(raw - lmp) > 0.005) ? ' (LMP column $' + raw.toFixed(2) + ' = $' + lmp.toFixed(2) + ' in Temu recovery terms)' : ''
             });
         }
-        if (row._nto_agg) return out;
-        Object.keys(NTO_TEMU_ALERT_FIELDS).forEach(function(f) {
-            const p = parseFloat(row[f]) || 0;
-            if (p > 0 && temu - p > 0.005) out.push({ key: f, label: NTO_TEMU_ALERT_FIELDS[f] + ' price', price: p });
-        });
+        // Other marketplaces' prices are not compared on this page: only the LMP.
         return out;
     }
     function ntoTemuAlertTri(title) {
@@ -4771,9 +4658,6 @@
                             + redTri + purpleTri;
                     }
                 },
-                ...ntoMarketPrcColumns(),
-                ...ntoMarketIdColumns(),
-                ...ntoMarketLinkColumns(),
                 {
                     title: '12% $',
                     field: 'temu_price_12',
