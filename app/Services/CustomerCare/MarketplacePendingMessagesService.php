@@ -127,9 +127,9 @@ class MarketplacePendingMessagesService
             'mirakl:purchasingpower' => $this->fetchMirakl('purchasingpower'),
             'reverb' => $this->fetchReverb(),
             'shein' => $this->fetchShein(),
-            'shopify' => $this->fetchShopify('shopify'),
-            'shopify_b5c' => $this->fetchShopify('shopify_b5c'),
-            'shopify_pls' => $this->fetchShopify('prolightsounds'),
+            // Shopify's Admin API has no inbox/conversations query
+            // ("Field 'conversationsCount' doesn't exist on type 'QueryRoot'").
+            'shopify', 'shopify_b5c', 'shopify_pls' => $this->impossible($driver, 'Shopify Admin API has no inbox/messages endpoint.'),
             'temu' => $this->fetchTemu(app(TemuApiService::class), 'temu'),
             'temu2' => $this->fetchTemu(app(Temu2ApiService::class), 'temu2'),
             'tiktok' => $this->fetchTikTok(app(TikTokShopService::class), 'tiktok'),
@@ -463,12 +463,21 @@ class MarketplacePendingMessagesService
             return $this->makeResult(0, self::STATUS_ERROR, 'Mirakl shop API key is missing.', $configKey);
         }
 
+        // The inbox API has no "reply needed" filter and threads needing a
+        // reply are spread through the whole list (Macy's has 3,000+ threads),
+        // so every page must be scanned. 100/page is the largest size the API
+        // accepts; pages are throttled and 429s retried so the scan finishes.
+        @set_time_limit(180);
+
         $count = 0;
+        $scanned = 0;
         $pageToken = null;
         $pages = 0;
+        $maxPages = 150;
+        $partialReason = null;
         do {
             $pages++;
-            $query = ['with_messages' => 'false', 'limit' => 50];
+            $query = ['with_messages' => 'false', 'limit' => 100];
             $shopId = config('services.'.$configKey.'.shop_id');
             if ($shopId !== null && $shopId !== '') {
                 $query['shop_id'] = (int) $shopId;
@@ -476,23 +485,40 @@ class MarketplacePendingMessagesService
             if ($pageToken) {
                 $query['page_token'] = $pageToken;
             }
-            try {
-                $response = Http::withoutVerifying()
-                    ->withHeaders([
-                        'Authorization' => $apiKey,
-                        'Accept' => 'application/json',
-                    ])
-                    ->timeout(12)
-                    ->connectTimeout(6)
-                    ->get($baseUrl.'/api/inbox/threads', $query);
-            } catch (Throwable $e) {
-                return $this->makeResult(0, self::STATUS_ERROR, $e->getMessage(), $configKey.':mirakl');
+
+            $response = null;
+            for ($attempt = 0; $attempt < 4; $attempt++) {
+                try {
+                    $response = Http::withoutVerifying()
+                        ->withHeaders([
+                            'Authorization' => $apiKey,
+                            'Accept' => 'application/json',
+                        ])
+                        ->timeout(20)
+                        ->connectTimeout(6)
+                        ->get($baseUrl.'/api/inbox/threads', $query);
+                } catch (Throwable $e) {
+                    return $this->makeResult(0, self::STATUS_ERROR, $e->getMessage(), $configKey.':mirakl');
+                }
+                if ($response->status() !== 429) {
+                    break;
+                }
+                sleep(2 + $attempt * 2);
             }
-            if (! $response->successful()) {
-                return $this->makeResult(0, self::STATUS_ERROR, 'Mirakl inbox HTTP '.$response->status(), $configKey.':mirakl');
+
+            if ($response === null || ! $response->successful()) {
+                $status = $response?->status() ?? 0;
+                if ($scanned === 0) {
+                    return $this->makeResult(0, self::STATUS_ERROR, 'Mirakl inbox HTTP '.$status, $configKey.':mirakl');
+                }
+                // Rate-limited / failed part-way: report what was counted so far.
+                $partialReason = 'HTTP '.$status;
+                break;
             }
+
             $json = $response->json() ?? [];
             foreach ($json['data'] ?? [] as $thread) {
+                $scanned++;
                 $needed = $thread['metadata']['shop_reply_needed_since']
                     ?? $thread['shop_reply_needed_since']
                     ?? null;
@@ -501,9 +527,19 @@ class MarketplacePendingMessagesService
                 }
             }
             $pageToken = $json['next_page_token'] ?? null;
-        } while ($pageToken && $pages < 20);
+            if ($pageToken) {
+                usleep(300000); // stay under the Mirakl rate limit
+            }
+        } while ($pageToken && $pages < $maxPages);
 
-        return $this->makeResult($count, self::STATUS_OK, null, $configKey.':mirakl');
+        if ($pageToken && $partialReason === null) {
+            $partialReason = 'page limit reached';
+        }
+        $note = $partialReason !== null
+            ? 'Partial count (at least '.$count.'): scanned '.$scanned.' threads, stopped on '.$partialReason.'.'
+            : null;
+
+        return $this->makeResult($count, self::STATUS_OK, $note, $configKey.':mirakl');
     }
 
     /**
