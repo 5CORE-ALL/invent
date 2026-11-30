@@ -92,12 +92,18 @@ class ContainerQuotationController extends Controller
             }
         }
 
+        $hidden = Schema::hasTable('container_quotation_hidden')
+            ? DB::table('container_quotation_hidden')->whereIn('container_number', $containers)->pluck('container_number')->all()
+            : [];
+        $hidden = array_flip($hidden);
+
         $rows = [];
         foreach ($containers as $name) {
             $q = $quotes->get($name);
             $rows[] = [
                 'container_number' => $name,
                 'has_details' => (bool) $q,
+                'hidden' => isset($hidden[$name]),
                 'supplier' => $q->supplier ?? null,
                 'container_size' => $q->container_size ?? null,
                 'pickup_address' => $q->pickup_address ?? null,
@@ -113,6 +119,48 @@ class ContainerQuotationController extends Controller
         }
 
         return response()->json($rows);
+    }
+
+    /**
+     * Hide / unhide containers from the default list (shared by everyone; nothing is deleted).
+     */
+    public function hide(Request $request): JsonResponse
+    {
+        if (! $this->canFill()) {
+            return $this->forbidden();
+        }
+
+        $data = $request->validate([
+            'containers' => 'required|array|min:1|max:500',
+            'containers.*' => 'required|string|max:191',
+            'hidden' => 'required|boolean',
+        ]);
+
+        if (! Schema::hasTable('container_quotation_hidden')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hide is not set up on the server yet — run: php artisan migrate',
+            ], 500);
+        }
+
+        $names = array_values(array_intersect(array_unique($data['containers']), $this->readyToShipContainers()));
+        if ($names === []) {
+            return response()->json(['success' => false, 'message' => 'No matching containers.'], 404);
+        }
+
+        if ($data['hidden']) {
+            $by = trim((string) (Auth::user()->name ?? '')) ?: 'System';
+            foreach ($names as $name) {
+                DB::table('container_quotation_hidden')->updateOrInsert(
+                    ['container_number' => $name],
+                    ['hidden_by' => $by, 'hidden_at' => now()]
+                );
+            }
+        } else {
+            DB::table('container_quotation_hidden')->whereIn('container_number', $names)->delete();
+        }
+
+        return response()->json(['success' => true, 'containers' => $names, 'hidden' => (bool) $data['hidden']]);
     }
 
     /** Approval time in California time (America/Los_Angeles), e.g. "18 NOV 26, 10:33 AM PST". */
