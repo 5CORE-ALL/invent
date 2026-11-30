@@ -3920,26 +3920,6 @@
                     }
                 },
                 {
-                    title: 'Promo Base Prc',
-                    field: 'promo_base_prc',
-                    hozAlign: 'center',
-                    width: 80,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = ntoRowPromoBasePrc(aRow.getData() || {});
-                        const y = ntoRowPromoBasePrc(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'Promo Base Prc = Price After Discount − Ship Disc.',
-                    formatter: function(cell) {
-                        const row = cell.getRow().getData() || {};
-                        const v = ntoRowPromoBasePrc(row);
-                        if (v == null) return '<span style="color: #6c757d;">—</span>';
-                        const tip = 'Price After Discount $' + ntoRowPriceAfterDisc(row).toFixed(2)
-                            + ' − Ship Disc $' + (ntoRowShipDisc(row) || 0).toFixed(2) + ' = $' + v.toFixed(2);
-                        return '<span style="font-weight: 600;" title="' + tip + '">$' + v.toFixed(2) + '</span>';
-                    }
-                },
-                {
                     title: 'LP',
                     field: 'lp',
                     hozAlign: 'center',
