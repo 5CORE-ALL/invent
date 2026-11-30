@@ -1888,4 +1888,85 @@ class DobaApiService
             return ['success' => false, 'message' => $e->getMessage()];
         }
     }
+
+    /**
+     * Diagnostic (php artisan doba:image-probe): which image fields Doba's goods/detail returns for a SKU.
+     *
+     * @return array<string, mixed>
+     */
+    public function imageProbe(string $identifier): array
+    {
+        $itemNo = (string) ($this->resolveSkuToItemNo($identifier) ?? '');
+        if ($itemNo === '') {
+            return ['error' => 'SKU not found in doba_metrics / doba data view.'];
+        }
+        $spuId = '';
+        try {
+            $spuId = trim((string) (DobaMetric::query()->where('item_id', $itemNo)->value('goods_id') ?? ''));
+        } catch (\Throwable) {
+        }
+        if ($spuId !== '') {
+            Cache::forget($this->dobaProductCacheKey($spuId));
+        }
+        $product = $this->dobaLiveProduct($spuId, $itemNo);
+        if ($product === null) {
+            return ['item_no' => $itemNo, 'spu_id' => $spuId, 'error' => 'goods/detail returned no product.'];
+        }
+        $imageish = static function (array $arr): array {
+            $o = [];
+            foreach ($arr as $k => $v) {
+                if (preg_match('/img|image|pic|photo|gallery/i', (string) $k)) {
+                    $o[$k] = mb_substr(json_encode($v, JSON_UNESCAPED_SLASHES) ?: '', 0, 700);
+                }
+            }
+
+            return $o;
+        };
+        $idx = $this->dobaSkuIndex($product, $itemNo, trim($identifier));
+        $sku = $idx !== null ? (array) ($product['skus'][$idx] ?? []) : [];
+
+        return [
+            'item_no' => $itemNo,
+            'spu_id' => (string) ($product['spuId'] ?? $spuId),
+            'product_keys' => array_keys($product),
+            'product_image_fields' => $imageish($product),
+            'sku_index' => $idx,
+            'sku_keys' => array_keys($sku),
+            'sku_image_fields' => $imageish($sku),
+        ];
+    }
+
+    /**
+     * Diagnostic: try the likely Doba "Upload Product Image" endpoints with one image and report each answer.
+     * Doba only accepts images hosted on its own platform, so external URLs sent through goods/update are ignored.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function probeImageUpload(string $imageUrl): array
+    {
+        $bytes = Http::withoutVerifying()->timeout(40)->get($imageUrl);
+        if (! $bytes->successful()) {
+            return [['error' => 'Could not download the image: HTTP '.$bytes->status()]];
+        }
+        $name = basename((string) parse_url($imageUrl, PHP_URL_PATH)) ?: 'image.jpg';
+        $out = [];
+        foreach (['/goods/image/upload', '/goods/upload/image', '/goods/picture/upload', '/goods/img/upload', '/image/upload', '/goods/upload'] as $path) {
+            $timestamp = $this->getMillisecond();
+            $sign = $this->generateSignature($this->getContent($timestamp));
+            try {
+                $res = Http::withoutVerifying()->timeout(40)->withHeaders([
+                    'appKey' => config('services.doba.app_key'),
+                    'signType' => 'rsa2',
+                    'timestamp' => (string) $timestamp,
+                    'sign' => $sign,
+                ])->attach('file', $bytes->body(), $name)->post($this->baseUrl.$path, ['type' => 'main', 'imageType' => 'main']);
+                $out[] = ['path' => $path, 'status' => $res->status(), 'body' => mb_substr((string) $res->body(), 0, 400)];
+            } catch (\Throwable $e) {
+                $out[] = ['path' => $path, 'error' => $e->getMessage()];
+            }
+            usleep(400000);
+        }
+
+        return $out;
+    }
 }
