@@ -24,7 +24,7 @@ class ImportTikTok2OrderToShopify implements ShouldQueue, ShouldBeUnique
 
     public int $timeout = 180;
 
-    public int $uniqueFor = 900;
+    public int $uniqueFor = 21600;
 
     public array $backoff = [30, 60, 120, 300, 600];
 

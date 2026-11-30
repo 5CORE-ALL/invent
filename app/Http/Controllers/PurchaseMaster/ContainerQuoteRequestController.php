@@ -653,6 +653,11 @@ class ContainerQuoteRequestController extends Controller
                     'document_charges' => $q && $q->document_charges !== null ? (float) $q->document_charges : null,
                     'freight' => $q && $q->freight !== null ? (float) $q->freight : null,
                     'total' => $q && $q->total !== null ? (float) $q->total : null,
+                    'quote_id' => $q ? (int) $q->id : null,
+                    'approved_by' => $q->approved_by ?? null,
+                    'approved_at' => ($q && ! empty($q->approved_at))
+                        ? \Illuminate\Support\Carbon::parse($q->approved_at)->setTimezone('America/Los_Angeles')->format('j M y, g:i A T')
+                        : null,
                     'changed' => (bool) $r->quote_changed_at,
                     'changed_at' => $r->quote_changed_at ? $r->quote_changed_at->format('d M Y, H:i') : null,
                     'changes' => $r->quote_changed_at && $r->quote_changes

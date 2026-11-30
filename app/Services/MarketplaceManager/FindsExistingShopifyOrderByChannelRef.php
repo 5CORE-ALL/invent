@@ -49,7 +49,7 @@ trait FindsExistingShopifyOrderByChannelRef
                 $candidates[$stripped] = true;
             }
         }
-        $candidates = array_keys($candidates);
+        $candidates = array_map('strval', array_keys($candidates));
         if ($candidates === []) {
             return [
                 'id' => null,

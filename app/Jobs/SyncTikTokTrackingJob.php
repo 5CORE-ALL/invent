@@ -20,7 +20,7 @@ class SyncTikTokTrackingJob implements ShouldQueue, ShouldBeUnique
 
     public int $timeout = 1200;
 
-    public int $uniqueFor = 1500;
+    public int $uniqueFor = 21600;
 
     public array $backoff = [20, 60, 120];
 

@@ -7,6 +7,7 @@ use App\Models\MarketplaceSyncSettings;
 use App\Models\Tiktok2Order;
 use App\Services\TikTok2ShopService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
@@ -128,6 +129,15 @@ class TikTok2OrderSyncService
 
         $paidOnly = MarketplaceSyncSettings::importPaidOrdersOnly('tiktok2', $settings);
 
+        // Orders that already have an import job waiting are not queued again, even if the unique
+        // lock is gone (cache cleared, expired) or the row was reset to "ready" by the age-out.
+        // Null = backlog too large, queue nothing more. Checked first: the stuck-queue release below
+        // compares every queued row with every waiting payload, far too slow on a 100k+ backlog.
+        $pendingOrders = $this->pendingImportOrderIds(MarketplaceManagerRegistry::queueFor('tiktok2'));
+        if ($pendingOrders === null) {
+            return 0;
+        }
+
         $this->releaseStuckQueuedImports();
 
         $cutoff = $this->autoImportFromDate();
@@ -174,6 +184,16 @@ class TikTok2OrderSyncService
                 continue;
             }
 
+            if (isset($pendingOrders[$orderId])) {
+                // A job is already waiting: keep the row "queued" instead of letting it flip to ready.
+                Tiktok2Order::query()
+                    ->where('order_id', $orderId)
+                    ->whereNull('shopify_order_id')
+                    ->where('import_status', '!=', 'queued')
+                    ->update(['import_status' => 'queued']);
+                continue;
+            }
+
             if (! $this->isEligibleForAutoImport($order)) {
                 continue;
             }
@@ -203,6 +223,64 @@ class TikTok2OrderSyncService
         }
 
         return $dispatched;
+    }
+
+    /**
+     * TikTok 2 order ids that already have an ImportTikTok2OrderToShopify job waiting on the queue.
+     *
+     * @return array<string, true>|null null when the queue is over MAX_PENDING_JOBS_BEFORE_PAUSE
+     */
+    public function pendingImportOrderIds(string $queue): ?array
+    {
+        try {
+            $waiting = DB::table('jobs')->where('queue', $queue)->count();
+            if ($waiting > TikTokOrderSyncService::MAX_PENDING_JOBS_BEFORE_PAUSE) {
+                Log::warning('TikTok2OrderSyncService: import queue backlog too large, not queuing more imports', [
+                    'queue' => $queue,
+                    'waiting' => $waiting,
+                    'hint' => 'php artisan tiktok:dedupe-import-queue --channel=tiktok2 --apply',
+                ]);
+
+                return null;
+            }
+
+            $rowIds = [];
+            foreach (DB::table('jobs')
+                ->where('queue', $queue)
+                ->where('payload', 'like', '%ImportTikTok2OrderToShopify%')
+                ->pluck('payload') as $payload) {
+                $rowId = self::importRowIdFromPayload((string) $payload);
+                if ($rowId !== null) {
+                    $rowIds[$rowId] = true;
+                }
+            }
+            if ($rowIds === []) {
+                return [];
+            }
+
+            $orders = [];
+            foreach (array_chunk(array_keys($rowIds), 1000) as $chunk) {
+                foreach (Tiktok2Order::query()->whereIn('id', $chunk)->pluck('order_id') as $orderId) {
+                    $orders[(string) $orderId] = true;
+                }
+            }
+
+            return $orders;
+        } catch (\Throwable $e) {
+            Log::warning('TikTok2OrderSyncService: could not read pending import jobs', ['error' => $e->getMessage()]);
+
+            return [];
+        }
+    }
+
+    /** tiktok2_orders.id held by a queued ImportTikTok2OrderToShopify payload. */
+    public static function importRowIdFromPayload(string $payload): ?int
+    {
+        if (preg_match('/tiktok2OrderId\\\\?";i:(\d+);/', $payload, $m) === 1) {
+            return (int) $m[1];
+        }
+
+        return null;
     }
 
     protected function releaseStuckQueuedImports(): void
