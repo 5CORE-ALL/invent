@@ -502,7 +502,8 @@ class NewTemuoneController extends Controller
             $nk = $normalizeSku($sku);
             $b2 = (float) ($temu2Bases[$nk] ?? 0);
             $b3 = (float) ($temu3Bases[$nk] ?? 0);
-            $r['temu2_prc'] = $b2 > 0 ? round(TemuShopifySalesService::computeFullTemuPrice($b2), 2) : 0.0;
+            // Same as /new-temu2 Price (it now uses the /new-temuone formula).
+            $r['temu2_prc'] = $b2 > 0 ? TemuShopifySalesService::newTemuonePriceFromBase($b2) : 0.0;
             $r['temu3_prc'] = $b3 > 0 ? TemuShopifySalesService::newTemuonePriceFromBase($b3) : 0.0;
         }
         unset($r);
