@@ -1802,6 +1802,25 @@ class DobaApiService
                 }
             }
 
+            // Doba only keeps images hosted on its own platform (image.doba.com): anything else sent through
+            // goods/update is silently dropped. So upload every image to Doba first and use the links it returns.
+            $uploaded = [];
+            $uploadErrors = [];
+            foreach ($images as $i => $src) {
+                $up = $this->uploadImageToDoba($src);
+                if ($up['success']) {
+                    $uploaded[] = $up['url'];
+                } else {
+                    $uploadErrors[] = 'Image '.($i + 1).': '.$up['message'];
+                }
+                usleep(250000);
+            }
+            if ($uploaded === []) {
+                return ['success' => false, 'message' => 'Doba image upload failed for all '.count($images).' image(s). '.implode(' | ', array_slice($uploadErrors, 0, 3))];
+            }
+            $uploadNote = $uploadErrors === [] ? '' : ' '.count($uploadErrors).' of '.count($images).' image(s) could not be uploaded to Doba and were skipped ('.implode(' | ', array_slice($uploadErrors, 0, 2)).').';
+            $images = array_values(array_unique($uploaded));
+
             $urlOf = static fn ($img): string => trim((string) (is_array($img) ? ($img['url'] ?? $img['imageUrl'] ?? $img['src'] ?? '') : $img));
             $before = [];
             $spuSeen = '';
@@ -1881,11 +1900,79 @@ class DobaApiService
                 ? ' (could not read the live listing back to confirm)'
                 : ' (confirmed live: now '.count($liveUrls).' image(s))';
 
-            return ['success' => true, 'message' => $res['message'].$note, 'normalized_urls' => $images];
+            return ['success' => true, 'message' => $res['message'].$note.$uploadNote, 'normalized_urls' => $images];
         } catch (\Throwable $e) {
             Log::error('Doba updateImages failed', ['identifier' => $identifier, 'error' => $e->getMessage()]);
 
             return ['success' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * POST /goods/image/upload (type "dg" = SKU main picture). Doba downloads imageUrl itself; imageData (base64) is
+     * the fallback when it cannot reach the URL. Returns the image.doba.com link to use in goods/update.
+     *
+     * @return array{success: bool, url: string, message: string}
+     */
+    public function uploadImageToDoba(string $sourceUrl): array
+    {
+        $sourceUrl = trim($sourceUrl);
+        $host = strtolower((string) (parse_url($sourceUrl, PHP_URL_HOST) ?? ''));
+        if ($host === 'image.doba.com') {
+            return ['success' => true, 'url' => $sourceUrl, 'message' => 'Already hosted on Doba.'];
+        }
+
+        $headers = function (): array {
+            $timestamp = $this->getMillisecond();
+
+            return [
+                'appKey' => config('services.doba.app_key'),
+                'signType' => 'rsa2',
+                'timestamp' => (string) $timestamp,
+                'sign' => $this->generateSignature($this->getContent($timestamp)),
+            ];
+        };
+        $parse = function ($res): array {
+            $data = $res->json();
+            $data = is_array($data) ? $data : [];
+            $biz = is_array($data['businessData'] ?? null) ? $data['businessData'] : [];
+            $url = trim((string) (($biz['data']['imageUrl'] ?? '')));
+            if (($biz['successful'] ?? null) === true || ($url !== '' && (string) ($biz['businessStatus'] ?? '') === '000000')) {
+                return ['success' => $url !== '', 'url' => $url, 'message' => $url !== '' ? 'OK' : 'Doba returned no image link.'];
+            }
+            $msg = trim((string) ($biz['businessMessage'] ?? $data['responseMessage'] ?? ''));
+
+            return ['success' => false, 'url' => '', 'message' => $msg !== '' ? $msg : 'HTTP '.$res->status().' '.mb_substr((string) $res->body(), 0, 150)];
+        };
+
+        try {
+            // 1) let Doba fetch the image from the URL (the documented parameters are query parameters)
+            $res = Http::withoutVerifying()->timeout(60)->withHeaders($headers())
+                ->post($this->baseUrl.'/goods/image/upload?'.http_build_query(['imageUrl' => $sourceUrl, 'type' => 'dg']));
+            $out = $parse($res);
+            if ($out['success']) {
+                return $out;
+            }
+            $firstError = $out['message'];
+
+            // 2) send the image itself (base64) when Doba could not download it
+            $img = Http::withoutVerifying()->timeout(60)->get($sourceUrl);
+            if (! $img->successful()) {
+                return ['success' => false, 'url' => '', 'message' => 'Doba could not fetch the image ('.$firstError.') and our server could not read it either (HTTP '.$img->status().').'];
+            }
+            usleep(300000);
+            $res = Http::withoutVerifying()->timeout(90)->withHeaders($headers())->asForm()
+                ->post($this->baseUrl.'/goods/image/upload', ['imageData' => base64_encode($img->body()), 'type' => 'dg']);
+            $out = $parse($res);
+            if (! $out['success']) {
+                $out['message'] = $firstError.' / '.$out['message'];
+            }
+
+            return $out;
+        } catch (\Throwable $e) {
+            Log::warning('Doba image upload failed', ['source' => $sourceUrl, 'error' => $e->getMessage()]);
+
+            return ['success' => false, 'url' => '', 'message' => $e->getMessage()];
         }
     }
 
