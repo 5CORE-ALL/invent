@@ -1950,21 +1950,38 @@ class DobaApiService
         }
         $name = basename((string) parse_url($imageUrl, PHP_URL_PATH)) ?: 'image.jpg';
         $out = [];
-        foreach (['/goods/image/upload', '/goods/upload/image', '/goods/picture/upload', '/goods/img/upload', '/image/upload', '/goods/upload'] as $path) {
+        // /goods/image/upload exists and wants "imageData or imageUrl"; try the likely shapes until one succeeds.
+        $variants = [
+            'json imageUrl' => ['json', ['imageUrl' => $imageUrl]],
+            'json imageUrl+imageType 1' => ['json', ['imageUrl' => $imageUrl, 'imageType' => 1]],
+            'json imageUrl+type 1' => ['json', ['imageUrl' => $imageUrl, 'type' => 1]],
+            'form imageUrl' => ['form', ['imageUrl' => $imageUrl]],
+            'json imageData base64' => ['json', ['imageData' => base64_encode($bytes->body()), 'imageName' => $name]],
+            'json imageData base64+type 1' => ['json', ['imageData' => base64_encode($bytes->body()), 'imageName' => $name, 'imageType' => 1]],
+        ];
+        foreach ($variants as $label => [$mode, $payload]) {
             $timestamp = $this->getMillisecond();
             $sign = $this->generateSignature($this->getContent($timestamp));
             try {
-                $res = Http::withoutVerifying()->timeout(40)->withHeaders([
+                $pending = Http::withoutVerifying()->timeout(60)->withHeaders([
                     'appKey' => config('services.doba.app_key'),
                     'signType' => 'rsa2',
                     'timestamp' => (string) $timestamp,
                     'sign' => $sign,
-                ])->attach('file', $bytes->body(), $name)->post($this->baseUrl.$path, ['type' => 'main', 'imageType' => 'main']);
-                $out[] = ['path' => $path, 'status' => $res->status(), 'body' => mb_substr((string) $res->body(), 0, 400)];
+                ]);
+                $res = $mode === 'json'
+                    ? $pending->asJson()->post($this->baseUrl.'/goods/image/upload', $payload)
+                    : $pending->asForm()->post($this->baseUrl.'/goods/image/upload', $payload);
+                $body = (string) $res->body();
+                $out[] = ['variant' => $label, 'status' => $res->status(), 'body' => mb_substr($body, 0, 500)];
+                $data = $res->json();
+                if (is_array($data) && ($data['businessData']['successful'] ?? false) === true) {
+                    break;
+                }
             } catch (\Throwable $e) {
-                $out[] = ['path' => $path, 'error' => $e->getMessage()];
+                $out[] = ['variant' => $label, 'error' => $e->getMessage()];
             }
-            usleep(400000);
+            usleep(600000);
         }
 
         return $out;
