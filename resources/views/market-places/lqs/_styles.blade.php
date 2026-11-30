@@ -265,7 +265,7 @@
         .amz-copy-sku i { pointer-events: none; }
         #lqs-pulse { position: relative; margin: 0 0 14px; padding: 14px 16px 8px; border-radius: 18px; color: #f8fafc; background: #0b1020; overflow: hidden; box-shadow: 0 10px 30px rgba(15,23,42,.18); }
         #lqs-pulse::before { content: ''; position: absolute; inset: 0; padding: 1px; border-radius: 18px; background: linear-gradient(120deg,#f472b6,#a78bfa,#22d3ee); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
-        #lqs-pulse .lqs-pulse-shine { position: absolute; top: 0; bottom: 0; width: 28%; background: linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent); animation: lqsPulseShine 7s linear infinite; pointer-events: none; }
+        #lqs-pulse .lqs-pulse-shine { position: absolute; top: 0; bottom: 0; width: 28%; background: linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent); left: 0; will-change: transform; animation: lqsPulseShine 7s linear infinite; pointer-events: none; }
         #lqs-pulse .lqs-pulse-head { position: relative; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
         #lqs-pulse .lqs-pulse-kicker { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: #c4b5fd; font-weight: 700; }
         #lqs-pulse .lqs-pulse-title { font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
@@ -277,5 +277,5 @@
         #lqs-pulse .lqs-pulse-ranges button { border: 0; background: rgba(255,255,255,.08); color: #cbd5e1; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 4px 10px; cursor: pointer; }
         #lqs-pulse .lqs-pulse-ranges button.on { background: #fff; color: #0b1020; }
         #lqs-pulse .lqs-pulse-canvas { position: relative; height: 148px; margin-top: 6px; }
-        @keyframes lqsPulseShine { from { left: -30%; } to { left: 110%; } }
+        @keyframes lqsPulseShine { from { transform: translateX(-120%); } to { transform: translateX(400%); } }
     </style>

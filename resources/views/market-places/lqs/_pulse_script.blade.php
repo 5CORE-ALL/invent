@@ -178,12 +178,16 @@
                 });
                 window.lqsReloadPulse();
                 if (!pulseStill) {
-                    (function loop() {
+                    // Decorative glow: redraw about 20 times a second, and only while the chart is on screen.
+                    let pulseLast = 0;
+                    (function loop(now) {
                         requestAnimationFrame(loop);
+                        if (now - pulseLast < 50) return;
+                        pulseLast = now;
                         if (document.hidden || !pulseChart || !pulseChart.$pulseReady) return;
                         const box = pulseChart.canvas.getBoundingClientRect();
                         if (box.bottom < 0 || box.top > window.innerHeight) return;
                         pulseChart.draw();
-                    })();
+                    })(0);
                 }
             }

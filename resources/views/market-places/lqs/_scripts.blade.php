@@ -6,6 +6,7 @@
         let amzSummaryCache = [];
         let amzAllRows = [];
         let amzApplyingFilters = false;
+        let amzLoadedPasses = 0;
         const lqsHasAudit = @json(!empty($lqsPage['has_audit']));
         const lqsPercent = @json(!empty($lqsPage['lqs_percent']));
         const lqsHasApiSync = @json(!empty($lqsPage['has_api_sync']));
@@ -271,8 +272,9 @@
             });
         }
 
-        function amzApplyFilters() {
+        function amzApplyFilters(fromUser) {
             if (!amzTable || amzApplyingFilters) return;
+            if (fromUser) amzLoadedPasses = 0;
 
             const filtered = amzGetFilteredRows();
             const current  = amzNormalizeRows(amzTable.getData());
@@ -422,6 +424,7 @@
                         return [];
                     }
                     amzAllRows = amzNormalizeRows(response);
+                    amzLoadedPasses = 0;
                     amzSummaryCache = amzAllRows;
                     amzUpdateSummary(amzAllRows);
                     return amzAllRows;
@@ -806,7 +809,9 @@
                     }
                 ],
                 dataLoaded: function() {
-                    if (amzApplyingFilters) {
+                    // Re-filtering reloads the table, which fires this again. Allow only a couple of passes so a
+                    // filter that never settles can never loop and freeze the page.
+                    if (amzApplyingFilters || ++amzLoadedPasses > 3) {
                         return;
                     }
                     amzApplyFilters();
@@ -814,12 +819,12 @@
             });
 
             // ── Filter events ──────────────────────────────────────────
-            $('#amz-sku-search').on('input', function()      { amzApplyFilters(); });
-            $('#amz-row-type-filter').on('change', function() { amzApplyFilters(); });
-            $('#amz-inv-filter').on('change',    function()  { amzApplyFilters(); });
-            $('#amz-score-filter').on('change',  function()  { amzApplyFilters(); });
-            $('#amz-seo-filter').on('change', function() { amzApplyFilters(); });
-            $('#amz-read-filter').on('change', function() { amzApplyFilters(); });
+            $('#amz-sku-search').on('input', function()      { amzApplyFilters(true); });
+            $('#amz-row-type-filter').on('change', function() { amzApplyFilters(true); });
+            $('#amz-inv-filter').on('change',    function()  { amzApplyFilters(true); });
+            $('#amz-score-filter').on('change',  function()  { amzApplyFilters(true); });
+            $('#amz-seo-filter').on('change', function() { amzApplyFilters(true); });
+            $('#amz-read-filter').on('change', function() { amzApplyFilters(true); });
             $(document).on('click', '.lqs-yoast-row', function() {
                 const kind = $(this).closest('[data-kind]').data('kind');
                 const rating = $(this).data('rating');
@@ -830,7 +835,7 @@
                 if (next !== 'all') {
                     $(this).addClass('active');
                 }
-                amzApplyFilters();
+                amzApplyFilters(true);
             });
             $('#lqs-yoast-sync-btn').on('click', function() {
                 const $btn = $(this);
@@ -869,7 +874,7 @@
                 const circle = $(this).find('.amz-sc').clone();
                 $('#amz-dil-btn').html('').append(circle).append('DIL%');
                 $(this).closest('.amz-lqs-dropdown').removeClass('show');
-                amzApplyFilters();
+                amzApplyFilters(true);
             });
             $(document).on('click', function() {
                 $('.amz-lqs-dropdown').removeClass('show');
