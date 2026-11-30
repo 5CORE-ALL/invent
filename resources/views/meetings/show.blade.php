@@ -445,7 +445,7 @@
                     'formId' => 'editMeetingForm', 'action' => route('meetings.update', $meeting), 'method' => 'PUT',
                     'users' => $users, 'me' => $me, 'meeting' => $meeting,
                     'title' => 'Edit meeting', 'submitLabel' => 'Save & update Google Calendar',
-                    'googleReady' => $google['ok'], 'googleMessage' => $google['message'],
+                    'googleReady' => $google['ok'] || $meeting->isManualMeet(), 'googleMessage' => $google['message'],
                 ])
             </div>
         </div>

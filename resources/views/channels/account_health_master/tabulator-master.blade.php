@@ -100,6 +100,20 @@
             min-height: 24px;
         }
 
+        .link-edit-btn {
+            border: 0;
+            background: transparent;
+            padding: 0 2px;
+            font-size: 10px;
+            line-height: 1;
+            color: #6b7280;
+            cursor: pointer;
+        }
+
+        .link-edit-btn:hover {
+            color: #2563eb;
+        }
+
         .link-empty-dot {
             display: inline-block;
             width: 10px;
@@ -1372,18 +1386,46 @@
                 a.target = '_blank';
                 a.rel = 'noopener noreferrer';
                 a.className = iconColorClass + ' text-decoration-none';
-                a.title = link + ' — double-click to edit';
+                a.title = link + ' — click to open · double-click or use the pencil to edit';
                 a.setAttribute('aria-label', ariaLabel);
                 a.innerHTML = '<i class="fa-solid fa-link" aria-hidden="true"></i>';
+
+                // Single click opens the link after a short delay so the first
+                // click of a double-click does not open a new tab (which steals
+                // focus and prevents dblclick from ever firing).
+                let openTimer = null;
                 a.addEventListener('click', function(ev) {
                     ev.stopPropagation();
+                    ev.preventDefault();
+                    if (ev.detail > 1) return;
+                    clearTimeout(openTimer);
+                    openTimer = setTimeout(function() {
+                        openTimer = null;
+                        window.open(link, '_blank', 'noopener,noreferrer');
+                    }, 350);
                 });
                 a.addEventListener('dblclick', function(ev) {
                     ev.stopPropagation();
                     ev.preventDefault();
+                    clearTimeout(openTimer);
+                    openTimer = null;
                     openScopeLinkModal(channelId, channelName, fieldName, link);
                 });
                 wrap.appendChild(a);
+
+                // Explicit edit button — no double-click needed.
+                const editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.className = 'link-edit-btn';
+                editBtn.title = 'Edit link';
+                editBtn.setAttribute('aria-label', 'Edit link');
+                editBtn.innerHTML = '<i class="fa-solid fa-pen" aria-hidden="true"></i>';
+                editBtn.addEventListener('click', function(ev) {
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                    openScopeLinkModal(channelId, channelName, fieldName, link);
+                });
+                wrap.appendChild(editBtn);
                 return wrap;
             }
 

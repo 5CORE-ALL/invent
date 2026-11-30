@@ -96,6 +96,9 @@
         <div class="mt-meta mt-2">Pick as many people as you need. Each gets a Google Calendar invitation with the Google Meet link.</div>
     </div>
     <div class="modal-footer">
+        @if(! ($googleReady ?? true))
+            <span class="text-danger small me-auto"><i class="ri-error-warning-line"></i> Save is disabled: Google is not connected (see the message at the top of this form).</span>
+        @endif
         <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
         <button type="submit" class="btn btn-primary" data-mt-submit data-busy="{{ $method === 'POST' ? 'Creating Google Meet…' : 'Updating Google Calendar…' }}" {{ ($googleReady ?? true) ? '' : 'disabled' }}>{{ $submitLabel }}</button>
     </div>

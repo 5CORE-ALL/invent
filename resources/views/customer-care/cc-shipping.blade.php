@@ -1005,7 +1005,7 @@
                     openTimer = setTimeout(() => {
                         openTimer = null;
                         window.open(link, '_blank', 'noopener,noreferrer');
-                    }, 280);
+                    }, 350);
                 });
                 a.addEventListener('dblclick', ev => {
                     ev.stopPropagation();

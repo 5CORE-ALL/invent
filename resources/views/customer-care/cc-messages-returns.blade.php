@@ -835,10 +835,25 @@
                 img.className = 'ccmr-link-arrow';
                 img.title = 'Link';
                 a.appendChild(img);
-                a.addEventListener('click', ev => ev.stopPropagation());
+                // Single click opens the link, double-click edits it. The open is
+                // delayed so the first click of a double-click does not navigate
+                // to a new tab (which steals focus and kills the dblclick).
+                let openTimer = null;
+                a.addEventListener('click', ev => {
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                    if (ev.detail > 1) return;
+                    clearTimeout(openTimer);
+                    openTimer = setTimeout(() => {
+                        openTimer = null;
+                        window.open(link, '_blank', 'noopener,noreferrer');
+                    }, 350);
+                });
                 a.addEventListener('dblclick', ev => {
                     ev.stopPropagation();
                     ev.preventDefault();
+                    clearTimeout(openTimer);
+                    openTimer = null;
                     openScopeLinkModal(channelId, channelName, fieldName, link);
                 });
                 wrap.appendChild(a);
