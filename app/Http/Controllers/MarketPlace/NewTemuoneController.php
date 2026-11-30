@@ -519,7 +519,7 @@ class NewTemuoneController extends Controller
      * @param  list<array<string, mixed>>  $rows
      * @return list<array<string, mixed>>
      */
-    public function parentSummaryRows(array $rows): array
+    public function parentSummaryRows(array $rows, bool $withRedAlert = true): array
     {
         $groups = [];
         foreach ($rows as $r) {
@@ -530,7 +530,7 @@ class NewTemuoneController extends Controller
             $groups[$parent][] = $r;
         }
 
-        $alertByGoods = $this->listingIssueByGoodsId($rows);
+        $alertByGoods = $withRedAlert ? $this->listingIssueByGoodsId($rows) : [];
 
         $out = [];
         foreach ($groups as $parent => $kids) {

@@ -899,13 +899,13 @@ class NewTemutwoController extends Controller
             }
 
             // Same page-only extras as /new-temuone: other-marketplace prices / ids / links, eBay S PRCs and the
-            // one-per-parent summary rows (INV / L30 / Views totals, Red Alert).
+            // one-per-parent summary rows (INV / L30 / Views totals). No Red Alert on this page.
             $t1 = app(NewTemuoneController::class);
             $result = $t1->attachMarketplaceLinks($t1->attachMarketplaceIds(
                 $t1->attachEbaySprices($t1->attachMarketplacePrices($result))
             ));
 
-            return response()->json(array_merge($result, $t1->parentSummaryRows($result)));
+            return response()->json(array_merge($result, $t1->parentSummaryRows($result, false)));
         } catch (\Exception $e) {
             Log::error('Error fetching New Temu Two data: ' . $e->getMessage());
 
