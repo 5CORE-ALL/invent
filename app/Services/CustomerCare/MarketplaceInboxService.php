@@ -560,7 +560,7 @@ class MarketplaceInboxService
 
     /**
      * eBay returns each message as a full HTML email. The sender's own text is in
-     * the element with class "UserInputtedText" (older quoted messages use
+     * the element with id "UserInputtedText" (older quoted messages use
      * "UserInputtedText1", "UserInputtedText2", ...), so take only that element.
      */
     protected function ebayUserText(string $html): string
@@ -576,9 +576,7 @@ class MarketplaceInboxService
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
 
-        $nodes = (new \DOMXPath($dom))->query(
-            "//*[contains(concat(' ', normalize-space(@class), ' '), ' UserInputtedText ')]"
-        );
+        $nodes = (new \DOMXPath($dom))->query("//*[@id='UserInputtedText']");
         if ($nodes !== false && $nodes->length > 0) {
             return $this->plainText((string) $nodes->item(0)->textContent);
         }
