@@ -1955,16 +1955,18 @@ class DobaApiService
         // Second round: only the FORM-encoded call got past validation (JSON bodies are not read), and answered
         // "Upload failed" for a Doba-hosted URL. So send form fields, with the image as a URL or as base64 data.
         $b64 = base64_encode($bytes->body());
-        $mime = (string) ($bytes->header('Content-Type') ?: 'image/jpeg');
-        $variants = [
-            'form imageData(base64) + type=main' => ['form', ['imageData' => $b64, 'type' => 'main']],
-            'form imageData(base64)+imageName + type=main' => ['form', ['imageData' => $b64, 'imageName' => $name, 'type' => 'main']],
-            'form imageData(data-uri) + type=main' => ['form', ['imageData' => 'data:'.$mime.';base64,'.$b64, 'type' => 'main']],
-            'form imageData(base64) + type=description' => ['form', ['imageData' => $b64, 'type' => 'description']],
-            'form imageUrl + type=description' => ['form', ['imageUrl' => $imageUrl, 'type' => 'description']],
-            'form imageUrl + type=1' => ['form', ['imageUrl' => $imageUrl, 'type' => '1']],
-            'form imageUrl + type=2' => ['form', ['imageUrl' => $imageUrl, 'type' => '2']],
-        ];
+        // Third round: every variant so far ended in a generic "Upload failed". Vary the type value and the way
+        // the image travels (form URL, form base64, multipart file part named imageData) to see which one changes.
+        $variants = [];
+        foreach (['3', '4', '0', 'MAIN_IMAGE', 'DESC_IMAGE', 'mainImage', 'descImage', 'SKU', 'SPU', 'image', 'picture'] as $type) {
+            $variants['form imageUrl + type='.$type] = ['form', ['imageUrl' => $imageUrl, 'type' => $type]];
+        }
+        foreach (['1', '2', '0', 'MAIN_IMAGE'] as $type) {
+            $variants['form imageData(base64) + type='.$type] = ['form', ['imageData' => $b64, 'type' => $type]];
+        }
+        foreach (['main', '1', '2'] as $type) {
+            $variants['multipart imageData(file) + type='.$type] = ['multipart', ['type' => $type]];
+        }
         foreach ($variants as $label => [$mode, $payload]) {
             $timestamp = $this->getMillisecond();
             $sign = $this->generateSignature($this->getContent($timestamp));
@@ -1975,9 +1977,13 @@ class DobaApiService
                     'timestamp' => (string) $timestamp,
                     'sign' => $sign,
                 ]);
-                $res = $mode === 'json'
-                    ? $pending->asJson()->post($this->baseUrl.'/goods/image/upload', $payload)
-                    : $pending->asForm()->post($this->baseUrl.'/goods/image/upload', $payload);
+                if ($mode === 'multipart') {
+                    $res = $pending->attach('imageData', $bytes->body(), $name)->post($this->baseUrl.'/goods/image/upload', $payload);
+                } else {
+                    $res = $mode === 'json'
+                        ? $pending->asJson()->post($this->baseUrl.'/goods/image/upload', $payload)
+                        : $pending->asForm()->post($this->baseUrl.'/goods/image/upload', $payload);
+                }
                 $body = (string) $res->body();
                 $out[] = ['variant' => $label, 'status' => $res->status(), 'body' => mb_substr($body, 0, 500)];
                 $data = $res->json();
