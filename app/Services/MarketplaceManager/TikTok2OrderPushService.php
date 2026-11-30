@@ -24,6 +24,14 @@ class TikTok2OrderPushService
     /** Set when import linked an existing Shopify order instead of creating one. */
     public ?string $lastDuplicateLinkMessage = null;
 
+    /**
+     * When true, importToShopify() stops right after the Shopify order exists and is linked,
+     * and queues FinishTikTok2OrderImport for the slow follow-ups (customer / address sync,
+     * inventory push, Veeqo fulfilment). Those take ~40 s and used to hold up every order
+     * behind them. The queued import job sets this; the manual Push button leaves it false.
+     */
+    public bool $deferFinish = false;
+
     public function importToShopify(Tiktok2Order $order): ?string
     {
         $this->lastDuplicateLinkMessage = null;
@@ -135,22 +143,68 @@ class TikTok2OrderPushService
                 'import_status' => 'imported',
             ]);
 
+        // The order is on Shopify and linked. Everything below is follow-up work: hand it to
+        // the finish queue so the next order is not kept waiting ~40 s behind it.
+        if ($this->deferFinish) {
+            try {
+                \App\Jobs\FinishTikTok2OrderImport::dispatch((int) $order->id);
+
+                return $shopifyOrderId;
+            } catch (\Throwable $e) {
+                Log::warning('TikTok2OrderPushService: could not queue finish job, finishing inline', [
+                    'order_id' => $orderId,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
         $shipping = is_array($plan['payload']['shipping_address'] ?? null) ? $plan['payload']['shipping_address'] : [];
         $customer = is_array($plan['payload']['customer'] ?? null) ? $plan['payload']['customer'] : [];
+        $this->runPostCreateSteps($order, $config, $shopifyOrderId, $shipping, $customer, true);
+
+        return $shopifyOrderId;
+    }
+
+    /**
+     * Follow-up work for an order imported with $deferFinish. Safe to run more than once.
+     */
+    public function finalizeAfterImport(Tiktok2Order $order): void
+    {
+        $order = $order->fresh() ?? $order;
+        $shopifyOrderId = trim((string) $order->shopify_order_id);
+        if ($shopifyOrderId === '') {
+            return;
+        }
+
+        $rawJson = $this->normalizeTikTokRawJson($order->raw_json);
+        $shipping = $this->resolveShopifyShippingFromOrder($order, enrich: true);
+        $rawJson = $this->normalizeTikTokRawJson(($order->fresh() ?? $order)->raw_json) ?: $rawJson;
+        if (! empty($shipping['address1'])) {
+            $shipping = $this->withShopifyCountryName($shipping);
+        }
+        [, $customer] = $this->tikTokShopifyCustomerAndEmail((string) $order->order_id, $rawJson, $shipping, 'tiktok2');
+
+        $this->runPostCreateSteps($order, $this->shopifyConfig(), $shopifyOrderId, $shipping, $customer, true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $shipping
+     * @param  array<string, mixed>  $customer
+     */
+    protected function runPostCreateSteps(Tiktok2Order $order, array $config, string $shopifyOrderId, array $shipping, array $customer, bool $freshlyCreated): void
+    {
         if (! empty($shipping['address1'])) {
             $this->syncShopifyCustomerFromAddress($config, $shopifyOrderId, $shipping, $customer);
         }
 
-        if ($this->lastDuplicateLinkMessage === null) {
+        if ($freshlyCreated && $this->lastDuplicateLinkMessage === null) {
             $this->syncInventoryAfterPush($order);
         }
 
         $fresh = $order->fresh() ?? $order;
         $fresh->shopify_order_id = $shopifyOrderId;
         $this->syncShippingAddressToShopify($fresh);
-        $this->fulfillShopifyForImportedMarketplaceOrder('tiktok2', (int) $fresh->id, ['order_id' => $orderId]);
-
-        return $shopifyOrderId;
+        $this->fulfillShopifyForImportedMarketplaceOrder('tiktok2', (int) $fresh->id, ['order_id' => trim((string) $order->order_id)]);
     }
 
     /**
@@ -464,8 +518,13 @@ class TikTok2OrderPushService
             $payload['note_attributes'][] = ['name' => 'tiktok2_email_is_placeholder', 'value' => 'true'];
         }
 
-        if (! empty($settings['order']['keep_order_number_from_channel'])) {
-            $payload['name'] = '#TT2-'.$orderId;
+        // Always carry the channel's own order number and the moment the buyer placed the order,
+        // so an order imported late still shows its real number and date in Shopify.
+        $payload['name'] = '#TT2-'.$orderId;
+        $placedAt = $this->tikTokOrderPlacedAtIso($rawJson, $order->order_created_at);
+        if ($placedAt !== null) {
+            $payload['processed_at'] = $placedAt;
+            $payload['note_attributes'][] = ['name' => 'tiktok2_order_placed_at', 'value' => $placedAt];
         }
 
         return [

@@ -44,6 +44,64 @@ class MarketplaceManagerRegistry
     }
 
     /**
+     * Channels whose Shopify order import and its slow follow-up work each get their own
+     * queue + worker, so a backlog of other mm-{slug} jobs (inventory, tracking, address
+     * sync ...) can never hold orders back from Shopify again.
+     * Add a slug here to give another channel the same isolation.
+     *
+     * @var list<string>
+     */
+    public const SPLIT_ORDER_QUEUE_SLUGS = ['tiktok2'];
+
+    /** Queue that only runs "create the order on Shopify" jobs for a split channel. */
+    public static function importQueueFor(string $slug): string
+    {
+        $slug = strtolower(trim($slug));
+
+        return in_array($slug, self::SPLIT_ORDER_QUEUE_SLUGS, true)
+            ? self::queueFor($slug).'-import'
+            : self::queueFor($slug);
+    }
+
+    /** Queue for the post-create follow-ups (customer / address sync, inventory push, Veeqo). */
+    public static function finishQueueFor(string $slug): string
+    {
+        $slug = strtolower(trim($slug));
+
+        return in_array($slug, self::SPLIT_ORDER_QUEUE_SLUGS, true)
+            ? self::queueFor($slug).'-finish'
+            : self::queueFor($slug);
+    }
+
+    /**
+     * Every queue an import job for this channel may be waiting on (the legacy
+     * mm-{slug} queue can still hold jobs queued before the split).
+     *
+     * @return list<string>
+     */
+    public static function importQueuesToScan(string $slug): array
+    {
+        return array_values(array_unique([self::importQueueFor($slug), self::queueFor($slug)]));
+    }
+
+    /**
+     * Route an import job pushed to a channel's main queue onto its dedicated import queue.
+     */
+    public static function routeImportQueue(string $queue, object $job): string
+    {
+        if (! preg_match('/^App\\\\Jobs\\\\Import\w+ToShopify$/', $job::class)) {
+            return $queue;
+        }
+        foreach (self::SPLIT_ORDER_QUEUE_SLUGS as $slug) {
+            if ($queue === self::queueFor($slug)) {
+                return self::importQueueFor($slug);
+            }
+        }
+
+        return $queue;
+    }
+
+    /**
      * All dedicated marketplace queue names (for workers / status).
      *
      * @return list<string>
@@ -55,6 +113,10 @@ class MarketplaceManagerRegistry
             $names[] = self::queueFor($slug);
             // High-priority listing syncs (TikTok etc.) — avoid waiting behind order/inventory backlog.
             $names[] = self::queueFor($slug).'-listings';
+            if (in_array($slug, self::SPLIT_ORDER_QUEUE_SLUGS, true)) {
+                $names[] = self::importQueueFor($slug);
+                $names[] = self::finishQueueFor($slug);
+            }
         }
 
         return array_values(array_unique($names));

@@ -31,7 +31,7 @@ class ImportTikTok2OrderToShopify implements ShouldQueue, ShouldBeUnique
     public function __construct(
         protected int $tiktok2OrderId
     ) {
-        $this->onQueue(MarketplaceManagerRegistry::queueFor('tiktok2'));
+        $this->onQueue(MarketplaceManagerRegistry::importQueueFor('tiktok2'));
     }
 
     public function uniqueId(): string
@@ -71,6 +71,9 @@ class ImportTikTok2OrderToShopify implements ShouldQueue, ShouldBeUnique
             return;
         }
 
+        // Create the order on Shopify here; customer/address sync, inventory push and Veeqo
+        // run in FinishTikTok2OrderImport so the next order is not held up behind them.
+        $pushService->deferFinish = true;
         $shopifyOrderId = $pushService->importToShopify($order);
 
         if ($shopifyOrderId) {

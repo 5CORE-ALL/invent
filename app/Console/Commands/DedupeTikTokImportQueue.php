@@ -54,7 +54,7 @@ class DedupeTikTokImportQueue extends Command
             return self::FAILURE;
         }
         $this->importJob = $channel === 'tiktok2' ? self::IMPORT_JOB_2 : self::IMPORT_JOB;
-        $queue = trim((string) $this->option('queue')) ?: MarketplaceManagerRegistry::queueFor($channel);
+        $queue = trim((string) $this->option('queue')) ?: MarketplaceManagerRegistry::importQueueFor($channel);
         $apply = (bool) $this->option('apply');
 
         $this->info("Reading waiting jobs on {$queue} ...");

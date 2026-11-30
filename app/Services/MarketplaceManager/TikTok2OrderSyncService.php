@@ -133,7 +133,7 @@ class TikTok2OrderSyncService
         // lock is gone (cache cleared, expired) or the row was reset to "ready" by the age-out.
         // Null = backlog too large, queue nothing more. Checked first: the stuck-queue release below
         // compares every queued row with every waiting payload, far too slow on a 100k+ backlog.
-        $pendingOrders = $this->pendingImportOrderIds(MarketplaceManagerRegistry::queueFor('tiktok2'));
+        $pendingOrders = $this->pendingImportOrderIds(MarketplaceManagerRegistry::importQueueFor('tiktok2'));
         if ($pendingOrders === null) {
             return 0;
         }
@@ -205,7 +205,7 @@ class TikTok2OrderSyncService
             try {
                 if (! MarketplaceShopifyImportQueue::push(
                     new ImportTikTok2OrderToShopify((int) $order->id),
-                    MarketplaceManagerRegistry::queueFor('tiktok2')
+                    MarketplaceManagerRegistry::importQueueFor('tiktok2')
                 )) {
                     continue;
                 }
@@ -232,8 +232,14 @@ class TikTok2OrderSyncService
      */
     public function pendingImportOrderIds(string $queue): ?array
     {
+        // Import jobs queued before the queue split still sit on mm-tiktok2; count both.
+        $queues = array_values(array_unique(array_merge([$queue], MarketplaceManagerRegistry::importQueuesToScan('tiktok2'))));
+
         try {
-            $waiting = DB::table('jobs')->where('queue', $queue)->count();
+            $waiting = DB::table('jobs')
+                ->whereIn('queue', $queues)
+                ->where('payload', 'like', '%ImportTikTok2OrderToShopify%')
+                ->count();
             if ($waiting > TikTokOrderSyncService::MAX_PENDING_JOBS_BEFORE_PAUSE) {
                 Log::warning('TikTok2OrderSyncService: import queue backlog too large, not queuing more imports', [
                     'queue' => $queue,
@@ -246,7 +252,7 @@ class TikTok2OrderSyncService
 
             $rowIds = [];
             foreach (DB::table('jobs')
-                ->where('queue', $queue)
+                ->whereIn('queue', $queues)
                 ->where('payload', 'like', '%ImportTikTok2OrderToShopify%')
                 ->pluck('payload') as $payload) {
                 $rowId = self::importRowIdFromPayload((string) $payload);
@@ -287,7 +293,7 @@ class TikTok2OrderSyncService
     {
         MarketplaceShopifyImportQueue::prepareForDispatch(
             Tiktok2Order::class,
-            MarketplaceManagerRegistry::queueFor('tiktok2'),
+            MarketplaceManagerRegistry::importQueueFor('tiktok2'),
             function ($q) {
                 $q->where('order_created_at', '>=', $this->autoImportFromDate());
             }

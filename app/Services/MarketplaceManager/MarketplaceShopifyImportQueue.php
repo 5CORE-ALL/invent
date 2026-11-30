@@ -75,18 +75,29 @@ class MarketplaceShopifyImportQueue
             return 0;
         }
 
-        $payloads = DB::table('jobs')->where('queue', $queue)->pluck('payload');
+        // One pass over the waiting payloads collecting every id they mention (was ids x payloads,
+        // which stalled the dispatcher once the queue held thousands of jobs).
+        $referencedIds = [];
+        $queues = array_values(array_unique(array_merge(
+            [$queue],
+            self::companionImportQueues($queue)
+        )));
+        foreach (DB::table('jobs')->whereIn('queue', $queues)->orderBy('id')->pluck('payload') as $payload) {
+            $blob = (string) $payload;
+            if (preg_match_all('/;i:(\d+);|;s:\d+:"(\d+)";|import[-:](\d+)/', $blob, $m) > 0) {
+                foreach ([1, 2, 3] as $g) {
+                    foreach ($m[$g] as $found) {
+                        if ($found !== '') {
+                            $referencedIds[(int) $found] = true;
+                        }
+                    }
+                }
+            }
+        }
 
         $stuck = [];
         foreach ($ids as $id) {
-            $referenced = false;
-            foreach ($payloads as $payload) {
-                if (self::payloadReferencesId((string) $payload, $id)) {
-                    $referenced = true;
-                    break;
-                }
-            }
-            if (! $referenced) {
+            if (! isset($referencedIds[$id])) {
                 $stuck[] = $id;
             }
         }
@@ -110,13 +121,39 @@ class MarketplaceShopifyImportQueue
     }
 
     /**
+     * Other queues that can hold import jobs for the same channel as $queue
+     * (a split channel keeps its imports on mm-{slug}-import).
+     *
+     * @return list<string>
+     */
+    protected static function companionImportQueues(string $queue): array
+    {
+        $out = [];
+        foreach (MarketplaceManagerRegistry::SPLIT_ORDER_QUEUE_SLUGS as $slug) {
+            if ($queue === MarketplaceManagerRegistry::queueFor($slug) || $queue === MarketplaceManagerRegistry::importQueueFor($slug)) {
+                $out[] = MarketplaceManagerRegistry::queueFor($slug);
+                $out[] = MarketplaceManagerRegistry::importQueueFor($slug);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Queue an import job. A unique job whose lock is held (same marketplace order already
      * queued or running) is not queued again — releasing that lock here used to put two
      * imports of one order on the queue. Returns false when skipped for that reason.
      */
     public static function push(object $job, string $queue): bool
     {
+        $queue = MarketplaceManagerRegistry::routeImportQueue($queue, $job);
+
         if ($job instanceof ShouldBeUnique) {
+            // The lock must outlive the time a job can wait in a backlog. A lock that expires
+            // while the job is still queued lets the dispatcher add a second copy every cycle.
+            if (property_exists($job, 'uniqueFor') && (int) $job->uniqueFor < 21600) {
+                $job->uniqueFor = 21600;
+            }
             try {
                 if (! (new UniqueLock(app('cache.store')))->acquire($job)) {
                     return false;
@@ -192,7 +229,9 @@ class MarketplaceShopifyImportQueue
     {
         self::markLinkedAsImported($modelClass, $constrain);
         $released = self::releaseStuckQueued($modelClass, $queue, $constrain);
-        $released += self::releaseStaleQueuedByAge($modelClass, 20, $constrain);
+        // Only age rows out after the unique-lock window (6 h). A shorter age-out flipped rows that
+        // still had a waiting job back to "ready" and the dispatcher queued them again, forever.
+        $released += self::releaseStaleQueuedByAge($modelClass, 360, $constrain);
 
         return $released;
     }

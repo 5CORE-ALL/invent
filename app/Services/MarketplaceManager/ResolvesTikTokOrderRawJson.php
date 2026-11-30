@@ -389,6 +389,27 @@ trait ResolvesTikTokOrderRawJson
     }
 
     /**
+     * Exact moment the buyer placed the TikTok order, ISO-8601 with offset, for
+     * Shopify processed_at. Taken from the API create_time (unix seconds, so no
+     * timezone guesswork); falls back to the stored order_created_at column.
+     *
+     * @param  array<string, mixed>  $rawJson
+     */
+    protected function tikTokOrderPlacedAtIso(array $rawJson, mixed $storedCreatedAt = null): ?string
+    {
+        $ts = $rawJson['create_time'] ?? null;
+        if (is_numeric($ts) && (int) $ts > 946684800) {
+            return \Carbon\Carbon::createFromTimestampUTC((int) $ts)->toIso8601String();
+        }
+
+        if ($storedCreatedAt instanceof \DateTimeInterface) {
+            return \Carbon\Carbon::instance($storedCreatedAt)->toIso8601String();
+        }
+
+        return null;
+    }
+
+    /**
      * @param  array<string, mixed>  $rawJson
      * @param  array<string, mixed>  $shipping
      * @return array{0: string, 1: array<string, mixed>, 2: bool}
