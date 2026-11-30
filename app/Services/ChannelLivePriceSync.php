@@ -548,7 +548,7 @@ class ChannelLivePriceSync
         }
 
         $liveCompare = in_array(self::normalize($channel), ['temu', 'temu2', 'temu3'], true)
-            ? round(strtolower(trim($channel)) === 'newtemuone'
+            ? round(in_array(strtolower(trim($channel)), ['newtemuone', 'newtemutwo'], true)
                 ? TemuShopifySalesService::newTemuonePriceFromBase($live)
                 : TemuShopifySalesService::computeFullTemuPrice($live), 2)
             : $live;

@@ -236,7 +236,7 @@ class NewTemutwoSprcDilAutoPushService
             $res['sprice'] = $after;
             $res['base'] = $after;
             $res['promo_base'] = $after;
-            $res['full'] = round(TemuShopifySalesService::computeFullTemuPrice($after), 2);
+            $res['full'] = round(TemuShopifySalesService::newTemuonePriceFromBase($after), 2);
             $res['lmp_cvr_disc'] = $pct;
         }
 
@@ -330,7 +330,7 @@ class NewTemutwoSprcDilAutoPushService
         $lmpDiscApplied = $discountedBeforeLmp !== null
             && ($discountedBeforeLmp - $discounted) > 0.009;
         $liveBase = (float) ($row['live_base'] ?? 0);
-        $temuPrice = $liveBase > 0 ? TemuShopifySalesService::computeFullTemuPrice($liveBase) : 0.0;
+        $temuPrice = $liveBase > 0 ? TemuShopifySalesService::newTemuonePriceFromBase($liveBase) : 0.0;
         $twelvePct = round($temuPrice * 0.12, 2);
         $discAmt = max(0.0, round($std - $discounted, 2));
         $priceAfterDisc = round($std - $twelvePct - $discAmt, 2);
@@ -374,7 +374,7 @@ class NewTemutwoSprcDilAutoPushService
         // A row may carry its own clearance_nroi (tests); otherwise the saved Sprc Dil modal value.
         $nroi = isset($row['clearance_nroi']) && is_numeric($row['clearance_nroi']) ? (float) $row['clearance_nroi'] : $this->clearanceNroi();
         $liveBase = (float) ($row['live_base'] ?? 0);
-        $temuPrice = $liveBase > 0 ? TemuShopifySalesService::computeFullTemuPrice($liveBase) : 0.0;
+        $temuPrice = $liveBase > 0 ? TemuShopifySalesService::newTemuonePriceFromBase($liveBase) : 0.0;
         $twelvePct = round($temuPrice * 0.12, 2);
         $prc = round(((($lp * (1 + max(0.0, $nroi) / 100)) + $ship + ($std * $adsPct / 100)) / 0.95) * 100 - 0.00001) / 100;
         $maxPromo = round($std - $twelvePct, 2);
@@ -420,7 +420,7 @@ class NewTemutwoSprcDilAutoPushService
             'labels' => [],
             'base' => $effective,
             'promo_base' => $effective,
-            'full' => round(TemuShopifySalesService::computeFullTemuPrice($effective), 2),
+            'full' => round(TemuShopifySalesService::newTemuonePriceFromBase($effective), 2),
         ];
     }
 
@@ -577,7 +577,7 @@ class NewTemutwoSprcDilAutoPushService
         $liveBase = (float) ($row['live_base'] ?? 0);
         $diffPct = \App\Support\EbayRuleSprice::stdPriceDiffPct(
             \App\Support\EbayRuleSprice::diffRefPrice($std, (float) (($row['lmp_raw'] ?? 0) > 0 ? $row['lmp_raw'] : ($row['lmp'] ?? 0))),
-            $liveBase > 0 ? TemuShopifySalesService::computeFullTemuPrice($liveBase) : 0.0
+            $liveBase > 0 ? TemuShopifySalesService::newTemuonePriceFromBase($liveBase) : 0.0
         );
         $target += AmazonDilGroiRule::diffAdjPoints($diffPct, $this->diffAdjConfig());
         $price = round(

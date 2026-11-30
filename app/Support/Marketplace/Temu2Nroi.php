@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Log;
  * NROI% of a SKU on Temu 2 at the base price it is listed / published with.
  *
  * Same formula as /new-temutwo (and /temu2-decrease):
- *   R Price = Base (+ $2.99 when Base <= $26.99), Full Price = Base x full-price multiplier
- *   NPFT $  = R Price x Temu 2 margin - LP - Temu ship - (Full Price x channel Ads% / 100)
+ *   Recovery = Base + $2.99 when that is under $30, else Base; Price = Recovery / 0.88 (same as /new-temuone)
+ *   NPFT $  = Recovery x Temu 2 margin - LP - Temu ship - (Price x channel Ads% / 100)
  *   NROI %  = NPFT $ / LP x 100
  *
  * Rule: a SKU whose NROI% is below LOW_BELOW is published to Temu 2 with 0 inventory.
@@ -85,14 +85,15 @@ class Temu2Nroi
 
         $ship = ProductMasterTemuShip::forPricing(self::values($pm), $pm);
         $margin = TemuShopifySalesService::temu2MarginDecimal();
-        $rPrice = TemuShopifySalesService::computeRPrice($basePrice);
-        $fullPrice = round(TemuShopifySalesService::computeFullTemuPrice($basePrice), 2);
-        if (! ($rPrice > 0)) {
+        // Same as /new-temuone: recovery = what Temu pays for this base, Price = recovery ÷ 0.88.
+        $recovery = TemuShopifySalesService::newTemuoneRecoveryFromBase($basePrice);
+        if (! ($recovery > 0)) {
             return null;
         }
+        $priceBasis = $recovery / TemuShopifySalesService::S_RECOVERY_RATE;
 
-        $gpftDollars = TemuShopifySalesService::computeGroiProfit($rPrice, $margin, $lp, $ship);
-        $npftDollars = $gpftDollars - ($fullPrice * (self::adsPercent() / 100));
+        $gpftDollars = TemuShopifySalesService::computeGroiProfit($recovery, $margin, $lp, $ship);
+        $npftDollars = $gpftDollars - ($priceBasis * (self::adsPercent() / 100));
 
         return round(($npftDollars / $lp) * 100, 2);
     }

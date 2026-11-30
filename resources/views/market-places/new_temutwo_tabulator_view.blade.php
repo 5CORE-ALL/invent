@@ -424,7 +424,7 @@
                     </select>
                     <select id="gpft-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;"
-                        title="Filter by GPFT% = Gpft ÷ T Price.">
+                        title="Filter by GPFT% = Gpft ÷ Price (recovery ÷ 0.88).">
                         <option value="all">GPFT%</option>
                         <option value="negative">Negative</option>
                         <option value="0-10">0-10%</option>
@@ -1271,13 +1271,36 @@
         return TEMU_MARGIN_FALLBACK;
     }
 
-    /** Gpft$ = (Price After Discount × margin) − Temu Ship − LP. */
+    /**
+     * Same as /new-temuone: what Temu pays the seller for the live base = exact inverse of S Base Prc
+     * (base + $2.99 when that is under $30, else base).
+     */
+    function ntoRecoveryFromBase(base) {
+        const b = parseFloat(base);
+        if (!isFinite(b) || b <= 0) return null;
+        const sR = Math.round((b + 2.99) * 100) / 100;
+        return sR < 30 ? sR : b;
+    }
+    function temuPriceRecovery(row) {
+        if (!row || row.is_parent_summary) return null;
+        const sku = (typeof ntoRowSku === 'function') ? ntoRowSku(row) : String(row.sku || '');
+        if (sku && sku.toUpperCase().indexOf('PARENT') === 0) return null;
+        return ntoRecoveryFromBase(row.base_price);
+    }
+    /** The Price the Gpft / Npft percentages and the Ads cut are taken on: recovery ÷ 0.88. Falls back to Temu Price. */
+    function temuPriceBasis(row) {
+        const recovery = temuPriceRecovery(row);
+        if (recovery > 0) return recovery / 0.88;
+        return parseFloat(row && row.t_price) || 0;
+    }
+
+    /** Gpft$ = recovery of the live Temu base × margin − Temu Ship − LP (same as /new-temuone). */
     function temuGpftDollars(row) {
-        const pad = (typeof ntoRowPriceAfterDisc === 'function') ? ntoRowPriceAfterDisc(row) : null;
-        if (pad == null || !(pad > 0)) return null;
+        const recovery = temuPriceRecovery(row);
+        if (recovery == null) return null;
         const lp = parseFloat(row && row.lp) || 0;
         const ship = parseFloat(row && row.temu_ship) || 0;
-        return (pad * temuRowMargin(row)) - ship - lp;
+        return (recovery * temuRowMargin(row)) - ship - lp;
     }
 
     /** SPFT$ = (S Promo Prc × 0.95) − Temu Ship − LP. S Promo Prc is the overwritten price when LMP Alert Prc is set. */
@@ -1291,9 +1314,9 @@
 
     function temuGpftPercent(row) {
         const gpft = temuGpftDollars(row);
-        const tPrice = parseFloat(row && row.t_price) || 0;
-        if (gpft == null || !(tPrice > 0)) return null;
-        return (gpft / tPrice) * 100;
+        const basis = temuPriceBasis(row);
+        if (gpft == null || !(basis > 0)) return null;
+        return (gpft / basis) * 100;
     }
 
     function temuGroiPercent(row) {
@@ -1332,12 +1355,11 @@
         return Number.isFinite(n) ? n : 0;
     }
 
-    /** NPFT$ = Gpft$ − (T Price × Ads%). */
+    /** NPFT$ = Gpft$ − (Price basis × Ads%). */
     function temuNpftDollars(row) {
         const gpft = temuGpftDollars(row);
         if (gpft == null) return null;
-        const tPrice = parseFloat(row && row.t_price) || 0;
-        return gpft - (tPrice * (temuAdsPercentForNet() / 100));
+        return gpft - (temuPriceBasis(row) * (temuAdsPercentForNet() / 100));
     }
 
     /** SNPFT$ = SPFT$ − (Std Prc × Ads%). */
@@ -1352,9 +1374,9 @@
 
     function temuNpftPercent(row) {
         const npft = temuNpftDollars(row);
-        const tPrice = parseFloat(row && row.t_price) || 0;
-        if (npft == null || !(tPrice > 0)) return null;
-        return (npft / tPrice) * 100;
+        const basis = temuPriceBasis(row);
+        if (npft == null || !(basis > 0)) return null;
+        return (npft / basis) * 100;
     }
 
     function temuNroiPercent(row) {
@@ -3741,21 +3763,6 @@
                     }
                 },
                 {
-                    title: 'B Price',
-                    field: 'base_price',
-                    hozAlign: 'center',
-                    width: 66,
-                    sorter: 'number',
-                    headerTooltip: 'B Price = Base price (the Base Price on Temu). Temu Price = (Base × 1.1364); +$2.99 if that result ≤ $26.99',
-                    formatter: function(cell) {
-                        const base = parseFloat(cell.getValue()) || 0;
-                        if (!(base > 0)) {
-                            return '<span style="color: #6c757d;">—</span>';
-                        }
-                        return '<span style="font-weight: 600;">$' + base.toFixed(2) + '</span>';
-                    }
-                },
-                {
                     title: 'Temu Price',
                     field: 't_price',
                     hozAlign: 'center',
@@ -3763,7 +3770,7 @@
                     cellMouseLeave: function() { temuRuleTipScheduleHide(); },
                     width: 70,
                     sorter: 'number',
-                    headerTooltip: 'Temu Price = (Base × 1.1364); +$2.99 if that result ≤ $26.99',
+                    headerTooltip: 'Temu Price = the S PRC that gives this base = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88. Exact inverse of S Base Prc (same as New Temu One).',
                     formatter: function(cell) {
                         const row = cell.getRow().getData();
                         const base = parseFloat(row.base_price) || 0;
@@ -3771,10 +3778,10 @@
                         if (!(tPrice > 0) || !(base > 0)) {
                             return '<span style="color: #6c757d;">—</span>';
                         }
-                        const afterMult = +(base * 1.1364).toFixed(2);
-                        const tip = afterMult <= 26.99
-                            ? ('Temu Price = (Base × 1.1364) + $2.99 → $' + base.toFixed(2) + ' × 1.1364 = $' + afterMult.toFixed(2) + ' + $2.99 = $' + tPrice.toFixed(2))
-                            : ('Temu Price = (Base × 1.1364) → $' + base.toFixed(2) + ' × 1.1364 = $' + tPrice.toFixed(2) + ' (no +$2.99, result > $26.99)');
+                        const withShip = +(base + 2.99).toFixed(2);
+                        const tip = withShip < 30
+                            ? ('Temu Price = (Base + $2.99) ÷ 0.88 → ($' + base.toFixed(2) + ' + $2.99) ÷ 0.88 = $' + tPrice.toFixed(2))
+                            : ('Temu Price = Base ÷ 0.88 → $' + base.toFixed(2) + ' ÷ 0.88 = $' + tPrice.toFixed(2) + ' (S R prc $30 or more, no $2.99)');
                         const live = parseFloat(row.temu_price || tPrice) || tPrice;
                         const lmp = temuBadgeLmpValue(row);
                         const redTri = (window.PriceGtLmpBadge
@@ -3921,7 +3928,7 @@
                         const y = temuGpftDollars(bRow.getData() || {});
                         return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
                     },
-                    headerTooltip: 'Pft $ = Gpft $ = (Price After Discount × Temu margin) − Temu Ship − LP. Same Gpft the GROI% / GPFT% columns use.',
+                    headerTooltip: 'Pft $ = Gpft $ = (recovery of the live base × Temu margin) − Temu Ship − LP. Recovery = Base + $2.99 when under $30, else Base. Same as New Temu One.',
                     formatter: function(cell) {
                         const row = cell.getRow().getData() || {};
                         const v = temuGpftDollars(row);
@@ -3959,7 +3966,7 @@
                         const y = temuGroiPercent(bRow.getData() || {});
                         return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
                     },
-                    headerTooltip: 'GROI% = Gpft ÷ LP. Gpft = (Price After Discount × Temu margin) − Temu Ship − LP. Margin from marketplace_percentages "Temu".',
+                    headerTooltip: 'GROI% = Gpft ÷ LP. Gpft = (recovery of the live base × Temu margin) − Temu Ship − LP. Same as New Temu One.',
                     formatter: function(cell) {
                         const row = cell.getRow().getData();
                         const value = temuGroiPercent(row);
@@ -3981,14 +3988,14 @@
                         const y = temuGpftPercent(bRow.getData() || {});
                         return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
                     },
-                    headerTooltip: 'GPFT% = Gpft ÷ T Price. Gpft = (Price After Discount × Temu margin) − Temu Ship − LP. Margin from marketplace_percentages "Temu".',
+                    headerTooltip: 'GPFT% = Gpft ÷ Price (recovery ÷ 0.88). Gpft = (recovery of the live base × Temu margin) − Temu Ship − LP. Same as New Temu One.',
                     formatter: function(cell) {
                         const row = cell.getRow().getData();
                         const value = temuGpftPercent(row);
                         if (value == null) return '<span style="color: #6c757d;">—</span>';
                         const gpft = temuGpftDollars(row);
                         const tip = 'Gpft $' + gpft.toFixed(2)
-                            + ' ÷ T Price $' + (parseFloat(row.t_price) || 0).toFixed(2)
+                            + ' ÷ Price $' + temuPriceBasis(row).toFixed(2)
                             + ' (margin ' + Math.round(temuRowMargin(row) * 100) + '%)';
                         return temuPercentCell(value, 'pft', tip);
                     }
@@ -4003,7 +4010,7 @@
                         const y = temuNroiPercent(bRow.getData() || {});
                         return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
                     },
-                    headerTooltip: 'GNROI% = GNPFT ÷ LP. GNPFT = Gpft − (T Price × Ads%). Same formula as /temu2-decrease NROI.',
+                    headerTooltip: 'GNROI% = GNPFT ÷ LP. GNPFT = Gpft − (Price × Ads%). Same as New Temu One.',
                     formatter: function(cell) {
                         const row = cell.getRow().getData();
                         const value = temuNroiPercent(row);
@@ -4025,14 +4032,14 @@
                         const y = temuNpftPercent(bRow.getData() || {});
                         return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
                     },
-                    headerTooltip: 'GNPFT% = GNPFT ÷ T Price. GNPFT = Gpft − (T Price × Ads%). Ads% is the channel Ads badge — same formula as /temu2-decrease NPFT.',
+                    headerTooltip: 'GNPFT% = GNPFT ÷ Price. GNPFT = Gpft − (Price × Ads%). Ads% is the channel Ads badge. Same as New Temu One.',
                     formatter: function(cell) {
                         const row = cell.getRow().getData();
                         const value = temuNpftPercent(row);
                         if (value == null) return '<span style="color: #6c757d;">—</span>';
                         const npft = temuNpftDollars(row);
                         const tip = 'GNPFT $' + npft.toFixed(2)
-                            + ' ÷ T Price $' + (parseFloat(row.t_price) || 0).toFixed(2)
+                            + ' ÷ Price $' + temuPriceBasis(row).toFixed(2)
                             + ' (Ads ' + temuAdsPercentForNet().toFixed(2) + '%)';
                         return temuPercentCell(value, 'pft', tip);
                     }

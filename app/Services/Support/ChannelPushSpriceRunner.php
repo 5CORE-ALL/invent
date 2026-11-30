@@ -371,7 +371,7 @@ class ChannelPushSpriceRunner
                         $full = \App\Services\TemuShopifySalesService::computeFullTemuPrice($stamp);
                         NewTemuoneSuggestedPriceStore::markPushed($sku, $stamp, $full);
                     } elseif ($this->channel === 'newtemutwo') {
-                        $full = \App\Services\TemuShopifySalesService::computeFullTemuPrice($stamp);
+                        $full = \App\Services\TemuShopifySalesService::newTemuonePriceFromBase($stamp);
                         NewTemutwoSuggestedPriceStore::markPushed($sku, $stamp, $full);
                     } else {
                         ChannelLivePriceSync::confirmAfterPush($this->channel, $sku, $stamp);

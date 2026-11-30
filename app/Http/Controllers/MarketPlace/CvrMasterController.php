@@ -12706,7 +12706,7 @@ class CvrMasterController extends Controller
      * formulas as /new-temuone and /new-temu2, so /price-increase never disagrees with the analytics pages:
      *  - base price: temu_metrics / temu2_metrics (Temu 2: temu2_pricing sheet wins)
      *  - Temu 1: Price = (base [+2.99 under 30]) / 0.88, GPFT/GROI on the recovered base (new-temuone)
-     *  - Temu 2: Price = base × 1.1364 (+2.99), GPFT/GROI on the R price (new-temu2)
+     *  - Temu 2: same as Temu 1 (new-temu2 matches new-temuone)
      *  - L30: temu_orders (Temu 1) / the /temu2-tabulator order rows (Temu 2), channel-master L30 window
      *  - Views: *_view_data clicks, else metric clicks + ads clicks
      *  - Ads%: channel Ads% (ads spend / L30 order sales), Margin: temuMarginDecimal / temu2MarginDecimal
@@ -12931,19 +12931,12 @@ class CvrMasterController extends Controller
                 $basePrice = $sheetBaseByNorm[$n];
             }
 
-            if ($second) {
-                $rPrice = TemuShopifySalesService::computeRPrice($basePrice);
-                $tPrice = $basePrice > 0 ? round(TemuShopifySalesService::computeFullTemuPrice($basePrice), 2) : 0.0;
-                $gpftDollars = TemuShopifySalesService::computeGroiProfit($rPrice, $margin, $lp, $ship);
-                $priceBasis = $tPrice;
-                $hasCalc = $rPrice > 0 && $tPrice > 0;
-            } else {
-                $recovery = TemuShopifySalesService::newTemuoneRecoveryFromBase($basePrice);
-                $tPrice = $basePrice > 0 ? round(TemuShopifySalesService::newTemuonePriceFromBase($basePrice), 2) : 0.0;
-                $priceBasis = $recovery > 0 ? $recovery / TemuShopifySalesService::S_RECOVERY_RATE : 0.0;
-                $gpftDollars = TemuShopifySalesService::computeGroiProfit($recovery, $margin, $lp, $ship);
-                $hasCalc = $recovery > 0 && $priceBasis > 0;
-            }
+            // Temu 1 and Temu 2 share one formula (new-temu2 now matches new-temuone).
+            $recovery = TemuShopifySalesService::newTemuoneRecoveryFromBase($basePrice);
+            $tPrice = $basePrice > 0 ? round(TemuShopifySalesService::newTemuonePriceFromBase($basePrice), 2) : 0.0;
+            $priceBasis = $recovery > 0 ? $recovery / TemuShopifySalesService::S_RECOVERY_RATE : 0.0;
+            $gpftDollars = TemuShopifySalesService::computeGroiProfit($recovery, $margin, $lp, $ship);
+            $hasCalc = $recovery > 0 && $priceBasis > 0;
             $gpft = ($hasCalc && $priceBasis > 0) ? round(($gpftDollars / $priceBasis) * 100, 2) : 0.0;
             $groi = ($hasCalc && $lp > 0) ? round(($gpftDollars / $lp) * 100, 2) : 0.0;
             $npftDollars = $gpftDollars - ($priceBasis * ($adsPercent / 100));
