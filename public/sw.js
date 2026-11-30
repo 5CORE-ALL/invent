@@ -150,6 +150,8 @@ function imSummary(job) {
     uploaded: (job.urls || []).length,
     message: job.message || '',
     auto_push: !!job.auto_push,
+    stage: !!job.stage,
+    urls: job.urls || [],
     created_at: job.created_at,
     updated_at: job.updated_at,
   };
@@ -333,6 +335,7 @@ function imHandleMessage(event) {
         main_by_marketplace: j.main_by_marketplace || {},
         csrf: j.csrf || '',
         auto_push: !!j.auto_push,
+        stage: !!j.stage,
         status: 'queued',
         message: '',
         created_at: Date.now(),

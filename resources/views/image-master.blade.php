@@ -3329,7 +3329,39 @@ document.addEventListener('DOMContentLoaded', () => {
         return true;
     }
 
+    // "Add to list" also runs in the background (upload + save to Product Master), so leaving the page
+    // cannot interrupt it. When it finishes while this modal is still open, the images appear in the list.
+    async function addToListInBackground(sku) {
+        const allowed = pendingUploadAllowance();
+        if (allowed === false) return 'handled';
+        const count = Math.min(pendingFiles.length, allowed);
+        const started = await window.ImBgUpload.start({
+            sku,
+            files: pendingFiles.slice(0, allowed),
+            base_urls: [...modalUrls],
+            removed_urls: [],
+            main_by_marketplace: mainByMarketplacePayload(),
+            auto_push: false,
+            stage: true,
+        });
+        if (!started) return 'fallback';
+        pendingFiles = [];
+        updatePendingFileUi();
+        const msg = document.getElementById('uploadSuccessMsg');
+        if (msg) {
+            msg.textContent = `Uploading ${count} image${count > 1 ? 's' : ''} in the background…`;
+            msg.style.display = 'inline';
+        }
+        toast('Uploading in the background. You can leave this page; progress is shown at the bottom-left.');
+        return 'handled';
+    }
+
     document.getElementById('uploadImagesBtn')?.addEventListener('click', async function () {
+        if (pendingFiles.length && window.ImBgUpload && window.ImBgUpload.supported()) {
+            const sku = document.getElementById('modalSku').value;
+            if (await addToListInBackground(sku) === 'handled') return;
+            toast('Background upload is not available in this browser tab; uploading here instead. Stay on this page until it finishes.', false);
+        }
         await uploadPendingFiles();
     });
     // ── END ADD IMAGES ───────────────────────────────────────────────────────────
@@ -4140,6 +4172,22 @@ document.addEventListener('DOMContentLoaded', () => {
             if (j.status !== 'done' || imHandledUploadJobs.has(j.id)) return;
             imHandledUploadJobs.add(j.id);
             const finishedWhileOpen = (j.updated_at || 0) > imPageStartedAt;
+            // "Add to list" job: if the same SKU is still open in the editor, show the new images in it.
+            const modalEl = document.getElementById('editImModal');
+            if (j.stage && modalEl?.classList.contains('show')
+                && document.getElementById('modalSku').value === j.sku && Array.isArray(j.urls)) {
+                const fresh = j.urls.filter(u => !modalUrls.includes(u));
+                if (fresh.length) {
+                    modalUrls = modalUrls.concat(fresh).slice(0, PM_MAX_IMAGES);
+                    knownImageUrls = knownImageUrls.concat(fresh);
+                    renderSlots();
+                }
+                const msg = document.getElementById('uploadSuccessMsg');
+                if (msg) {
+                    msg.textContent = `${fresh.length} image${fresh.length === 1 ? '' : 's'} uploaded successfully!`;
+                    msg.style.display = 'inline';
+                }
+            }
             if (j.auto_push) {
                 // Done while this page was closed or open: either way push now, then clear the job.
                 loadData().then(() => queueAutoPush(j.sku, 'images uploaded')).finally(() => window.ImBgUpload.dismiss(j.id));

@@ -164,6 +164,7 @@
                     removed_urls: opts.removed_urls || [],
                     main_by_marketplace: opts.main_by_marketplace || {},
                     auto_push: !!opts.auto_push,
+                    stage: !!opts.stage,
                     csrf: csrf()
                 }
             }).then(function (ok) {
@@ -171,7 +172,7 @@
                     // Show it immediately; the worker's broadcast will replace this.
                     applyState(jobs.concat([{
                         id: id, sku: opts.sku, status: 'queued', total: opts.files.length, done: 0,
-                        uploaded: 0, message: '', auto_push: !!opts.auto_push, created_at: Date.now()
+                        uploaded: 0, message: '', auto_push: !!opts.auto_push, stage: !!opts.stage, urls: [], created_at: Date.now()
                     }]));
                 }
                 return ok;
