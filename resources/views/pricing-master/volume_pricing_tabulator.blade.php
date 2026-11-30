@@ -299,6 +299,9 @@
                             const d = cell.getData() || {};
                             if (isSlab(d)) {
                                 if (d.blocked) return '<span class="vp-muted">' + d.qty_from + '+ pcs</span>';
+                                if (d.open_ended) {
+                                    return '<span class="vp-qty" title="' + d.qty_from + ' and any quantity above, up to ' + d.qty_to + ' pcs (shipment cap)">' + d.qty_from + '+</span> <span class="vp-muted">pcs</span>';
+                                }
                                 return '<span class="vp-qty">' + (d.qty_from === d.qty_to ? d.qty_from : d.qty_from + '–' + d.qty_to) + '</span> <span class="vp-muted">pcs</span>';
                             }
                             if (!d.rule_id) return '<span class="vp-muted">-</span>';
@@ -804,7 +807,7 @@
                 const slabsHtml = draft.slabs.map(function(s, i) {
                     return '<div class="vp-slab-edit">'
                         + '<div><span class="vp-pill s' + (i + 1) + '"><i></i>Slab ' + (i + 1) + '</span></div>'
-                        + fld('From qty (pcs)', 'vp-e-q' + i, s.min_qty, { step: '1', min: 2, ph: '2' })
+                        + fld('From qty (pcs) &amp; above', 'vp-e-q' + i, s.min_qty, { step: '1', min: 2, ph: '2', hint: i === draft.slabs.length - 1 ? 'This qty and every qty above it (up to the shipment cap).' : '' })
                         + fld('Discount off SPRICE $ (%)', 'vp-e-p' + i, s.pct, { step: '0.1', min: 0, max: 80, ph: '5' })
                         + (draft.slabs.length > 1 ? '<button type="button" class="vp-icon-btn del" data-act="rm-slab" data-i="' + i + '" title="Remove slab"><i class="fas fa-times"></i></button>' : '<span></span>')
                         + '</div>';
@@ -867,7 +870,7 @@
                         const blocked = !(w > 0) || x.q > maxQty;
                         let to = i + 1 < s.length ? s[i + 1].q - 1 : maxQty;
                         to = blocked ? x.q : Math.min(to, maxQty);
-                        return { no: i + 1, from: x.q, to: to, pct: x.p, blocked: blocked };
+                        return { no: i + 1, from: x.q, to: to, pct: x.p, blocked: blocked, open: i + 1 === s.length };
                     })
                 };
             }
@@ -905,7 +908,7 @@
                     if (s.blocked) {
                         rowsHtml += '<div class="vp-prev-row"><span>' + pill + ' &nbsp;' + s.from + '+ pcs</span><span class="vp-warn">starts above ' + cap + ' LB (' + (s.from * w).toFixed(1) + ' LB) — not offered</span></div>';
                     } else {
-                        rowsHtml += '<div class="vp-prev-row"><span>' + pill + ' &nbsp;' + (s.from === s.to ? s.from : s.from + '–' + s.to) + ' pcs</span><span><b>−' + trimNum(s.pct) + '%</b> &middot; ships ' + (s.from * w).toFixed(1) + (s.from === s.to ? '' : '–' + (s.to * w).toFixed(1)) + ' LB</span></div>';
+                        rowsHtml += '<div class="vp-prev-row"><span>' + pill + ' &nbsp;' + (s.open ? s.from + '+' : (s.from === s.to ? s.from : s.from + '–' + s.to)) + ' pcs</span><span><b>−' + trimNum(s.pct) + '%</b> &middot; ships ' + (s.from * w).toFixed(1) + (s.from === s.to ? '' : '–' + (s.to * w).toFixed(1)) + ' LB</span></div>';
                     }
                 });
                 host.innerHTML = '<div class="small mb-2"><b>' + r.maxQty + '</b> pcs fit in ' + cap + ' LB (' + (r.maxQty * w).toFixed(1) + ' LB shipped)</div>'

@@ -177,6 +177,8 @@ class VolumePricingRule
                 'qty_to' => $blocked ? $from : $to,
                 'pct' => (float) $s['pct'],
                 'blocked' => $blocked,
+                // the last slab is "from this qty and any quantity above it" (shown as N+, limited only by the shipment cap)
+                'open_ended' => $i + 1 === $n,
                 'ship_lb_from' => $weightLb !== null ? round($from * $weightLb, 2) : null,
                 'ship_lb_to' => $weightLb !== null ? round(($blocked ? $from : $to) * $weightLb, 2) : null,
             ];
