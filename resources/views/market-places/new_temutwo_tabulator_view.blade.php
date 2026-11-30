@@ -3741,6 +3741,21 @@
                     }
                 },
                 {
+                    title: 'B Price',
+                    field: 'base_price',
+                    hozAlign: 'center',
+                    width: 66,
+                    sorter: 'number',
+                    headerTooltip: 'B Price = Base price (the Base Price on Temu). Temu Price = (Base × 1.1364); +$2.99 if that result ≤ $26.99',
+                    formatter: function(cell) {
+                        const base = parseFloat(cell.getValue()) || 0;
+                        if (!(base > 0)) {
+                            return '<span style="color: #6c757d;">—</span>';
+                        }
+                        return '<span style="font-weight: 600;">$' + base.toFixed(2) + '</span>';
+                    }
+                },
+                {
                     title: 'Temu Price',
                     field: 't_price',
                     hozAlign: 'center',
