@@ -9101,7 +9101,7 @@ class SalesOrderFulfillmentController extends Controller
                     'ebay3' => ['EbayThree', 'eBay 3'],
                     'tiktok', 'tiktok2' => ['TiktokShop', 'TikTok Shop'],
                     'purchasingpower' => ['Purchase'],
-                    'newegg' => ['Neweggb2c', 'Newegg'],
+                    'newegg' => ['Neweggb2c', 'Newegg', 'Newwgg'],
                     default => [],
                 }
             );

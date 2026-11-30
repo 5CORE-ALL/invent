@@ -283,7 +283,9 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
             $amount = is_numeric($row['amount'] ?? null) ? (float) $row['amount'] : 0.0;
             // Est. loss = money really lost (negative profit); a thin positive margin is a loss sell but loses no money
             $loss = ($isLoss && $pct !== null && $pct < 0 && $amount > 0) ? round($amount * $pct / 100, 2) : 0.0;
-            $sku = trim((string) ($row['sku'] ?? ''));
+            // Multi-SKU orders carry a label like "RTRO MIC CH BLU +1" — not a real SKU, so the
+            // /price-increase lookup (image, LMP, SPRICE, INV, L30, Dil%) found nothing. Use the first SKU.
+            $sku = trim((string) preg_replace('/\s*\+\d+$/', '', trim((string) ($row['sku'] ?? ''))));
 
             // Every sold SKU, per day — the sibling rows of the loss modal show their own sales from this
             if ($sku !== '') {
