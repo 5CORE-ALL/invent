@@ -2278,6 +2278,12 @@ function dilSbidSetPushBusy(on, label) {
             : btn.getAttribute('data-label');
     });
 }
+// The push buttons sit on the page, but the status / error lines live inside the modal. Show the result as a toast too.
+function dilSbidNotify(type, msg) {
+    try {
+        if (typeof window.showToast === 'function') window.showToast(type, String(msg || ''));
+    } catch (e) {}
+}
 function dilSbidApply() {
     const errEl = document.getElementById('dil-sbid-err');
     const statusEl = document.getElementById('dil-sbid-status');
@@ -2309,10 +2315,12 @@ function dilSbidApply() {
     if (!ids.length) {
         const msg = alreadyMatching ? ('All ' + alreadyMatching + ' listings already match') : 'No listings loaded';
         if (statusEl) statusEl.textContent = msg;
+        dilSbidNotify(alreadyMatching ? 'info' : 'warning', msg);
         return;
     }
     dilSbidSetPushBusy(true, 'Pushing ' + ids.length + '…');
     if (statusEl) statusEl.textContent = 'Applying ' + ids.length + '…';
+    dilSbidNotify('info', 'Pushing ' + ids.length + ' listing(s) to eBay…');
     $.ajax({
         url: DIL_SBID_APPLY_URL,
         method: 'POST',
@@ -2325,18 +2333,30 @@ function dilSbidApply() {
             if (resp && resp.error) {
                 if (errEl) { errEl.textContent = resp.error; errEl.classList.remove('d-none'); }
                 if (statusEl) statusEl.textContent = '';
+                dilSbidNotify('error', 'Bid push: ' + resp.error);
                 return;
             }
             const s = resp.success || 0, f = resp.failed || 0, sk = resp.skipped || 0;
             dilSbidPaintStatus(resp);
             if (statusEl) statusEl.textContent = 'Applied: ' + s + ' pushed · ' + f + ' failed · ' + sk + ' skipped';
+            const rows = Array.isArray(resp.results) ? resp.results : [];
+            const firstFail = rows.find(function(r) { return r && r.status === 'failed'; });
+            const firstSkip = rows.find(function(r) { return r && r.status === 'skipped'; });
+            let note = '';
+            if (firstFail) note = ' First failure: ' + (firstFail.listing_id || '') + ' — ' + (firstFail.reason || 'unknown');
+            else if (!s && firstSkip) note = ' First skip: ' + (firstSkip.listing_id || '') + ' — ' + (firstSkip.reason || '');
+            dilSbidNotify(f ? 'error' : (s ? 'success' : 'warning'),
+                'Bid push: ' + s + ' pushed · ' + (resp.unchanged || 0) + ' unchanged · ' + f + ' failed · ' + sk + ' skipped.' + note);
         },
         error: function(xhr) {
             dilSbidSetPushBusy(false);
+            const errMsg = (xhr.responseJSON && (xhr.responseJSON.error || xhr.responseJSON.message))
+                || (xhr.status ? ('HTTP ' + xhr.status + ' ' + (xhr.statusText || '')) : 'Network error or timeout');
             if (errEl) {
                 errEl.textContent = (xhr.responseJSON && xhr.responseJSON.error) || xhr.responseText || 'Apply failed';
                 errEl.classList.remove('d-none');
             }
+            dilSbidNotify('error', 'Bid push failed: ' + errMsg);
         }
     });
 }

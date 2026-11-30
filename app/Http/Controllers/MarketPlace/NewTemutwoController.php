@@ -45,6 +45,8 @@ class NewTemutwoController extends Controller
         return view('market-places.new_temutwo_tabulator_view', [
             'temuMargin' => TemuShopifySalesService::temu2MarginDecimal(),
             'temuAds' => $this->temuChannelAdsSummary(),
+            // Auto push switch (saved per channel). Defaults to OFF until someone turns it on.
+            'newtemutwoPageReloadPushEnabled' => ChannelPromoPricingController::isPageReloadPushEnabled('newtemutwo'),
             'newtemutwoPushSpriceLive' => ChannelPushSpriceRunner::livePushAllowed(),
         ]);
     }
@@ -552,7 +554,7 @@ class NewTemutwoController extends Controller
             };
 
             $temuMetricsBySku = [];
-            foreach (Temu2Metric::query()->get(['sku', 'base_price', 'goods_id', 'sku_id', 'product_clicks_l30']) as $metric) {
+            foreach (Temu2Metric::query()->get(['sku', 'base_price', 'goods_id', 'sku_id', 'product_clicks_l30', 'quantity']) as $metric) {
                 $key = $normalizeSku($metric->sku);
                 if ($key === '') {
                     continue;
@@ -831,6 +833,8 @@ class NewTemutwoController extends Controller
                     'inventory' => $inv,
                     'L30' => $ovL30,
                     'moq' => $moq,
+                    'temu_stock' => (float) ($temuMetric->quantity ?? 0),
+                    'image_path' => TemuShopifySalesService::cpMasterImageUrl($pm, $values),
                     'temu_l30' => $temuL30,
                     'temu_l45' => $temuL45,
                     'temu_l60' => $temuL60,
@@ -861,6 +865,7 @@ class NewTemutwoController extends Controller
                     'lmp_entries' => $lmpInfo['entries'],
                     'sprice' => $sprice > 0 ? $sprice : null,
                     'SPRICE' => $sprice > 0 ? $sprice : null,
+                    'sprc_dil' => ($suggested['sprc_dil'] ?? 0) > 0 ? $suggested['sprc_dil'] : null,
                     's_base_price' => $sBasePrice > 0 ? $sBasePrice : null,
                     's_r_price' => $sRPrice > 0 ? $sRPrice : null,
                     'profit_percent' => $gpftPercent,
@@ -876,6 +881,8 @@ class NewTemutwoController extends Controller
                     'nto_pushed_at' => $suggested['pushed_at'] ?? null,
                     'nto_push_status' => $suggested['push_status'] ?? null,
                     'nto_push_error_at' => $suggested['push_error_at'] ?? null,
+                    'nto_s_promo_base' => null,
+                    'nto_push_hold' => null,
                     'pm_applied_pct' => $suggested['pm_applied_pct'] ?? null,
                     'pm_applied_price' => $suggested['pm_applied_price'] ?? null,
                     'pm_applied_at' => $suggested['pm_applied_at'] ?? null,
@@ -891,7 +898,14 @@ class NewTemutwoController extends Controller
                 ];
             }
 
-            return response()->json($result);
+            // Same page-only extras as /new-temuone: other-marketplace prices / ids / links, eBay S PRCs and the
+            // one-per-parent summary rows (INV / L30 / Views totals, Red Alert).
+            $t1 = app(NewTemuoneController::class);
+            $result = $t1->attachMarketplaceLinks($t1->attachMarketplaceIds(
+                $t1->attachEbaySprices($t1->attachMarketplacePrices($result))
+            ));
+
+            return response()->json(array_merge($result, $t1->parentSummaryRows($result)));
         } catch (\Exception $e) {
             Log::error('Error fetching New Temu Two data: ' . $e->getMessage());
 
@@ -943,7 +957,8 @@ class NewTemutwoController extends Controller
                     (float) ($row['ship'] ?? 0),
                     (float) ($row['sprc_dil'] ?? 0),
                     is_array($row['labels'] ?? null) ? $row['labels'] : [],
-                    ! empty($row['lmp_alert'])
+                    ! empty($row['lmp_alert']),
+                    ! empty($row['manual'])
                 );
                 $saved++;
             } else {
@@ -954,6 +969,15 @@ class NewTemutwoController extends Controller
         $store->flush();
 
         return response()->json(['success' => true, 'cleared' => $cleared, 'saved' => $saved]);
+    }
+
+    /**
+     * Same call /new-temuone makes after it paints a promo base. New Temu Two keeps no promo base, so there is
+     * nothing to store; answer success so the shared page script carries on.
+     */
+    public function savePromoBase(Request $request)
+    {
+        return response()->json(['success' => true, 'saved' => 0]);
     }
 
     public function saveLinks(Request $request)

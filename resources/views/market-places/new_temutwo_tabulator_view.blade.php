@@ -223,6 +223,22 @@
             height: 14px;
         }
         #column-dropdown-menu .col-vis-item > label:hover { background: #e9ecef; }
+        .nto-parent-toggle {
+            display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; margin-right: 4px;
+            border: 1px solid #93c5fd; border-radius: 10px; background: #eff6ff; color: #1d4ed8;
+            font-size: 11px; font-weight: 700; line-height: 1.4; cursor: pointer;
+        }
+        .nto-parent-toggle:hover { background: #dbeafe; }
+        .nto-parent-toggle svg { transition: transform .15s; }
+        .nto-parent-toggle.is-open svg { transform: rotate(90deg); }
+        .nto-parent-row,
+        .nto-parent-row .tabulator-cell,
+        .nto-parent-row.tabulator-row-even,
+        .nto-parent-row.tabulator-row-odd,
+        .nto-parent-row.tabulator-selectable:hover,
+        .nto-parent-row.tabulator-selectable:hover .tabulator-cell {
+            background-color: #fffbe0 !important;
+        }
         @include('partials.channel-std-prc-vs-dil', ['channelStdPrcPart' => 'css', 'channelPromoChannel' => 'newtemutwo'])
         @include('partials.ebay-sprc-dil', [
             'ebaySprcDilPart' => 'css',
@@ -244,6 +260,79 @@
             color: #475569;
             line-height: 1.2;
             margin: 0;
+        }
+        .nto-reload-push-switch {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            flex: 0 0 auto;
+            white-space: nowrap;
+            padding: 4px 10px 4px 12px;
+            border: 1px solid #86efac;
+            border-radius: 999px;
+            background: #f0fdf4;
+            font-size: 12px;
+            font-weight: 700;
+            color: #15803d;
+            line-height: 1.2;
+            cursor: pointer;
+            user-select: none;
+            margin: 0;
+        }
+        .nto-reload-push-switch.is-off {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+            color: #64748b;
+        }
+        .nto-reload-push-switch .nto-reload-push-text {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .nto-reload-push-switch .nto-reload-push-state {
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            color: #16a34a;
+        }
+        .nto-reload-push-switch.is-off .nto-reload-push-state {
+            color: #94a3b8;
+        }
+        .nto-reload-push-switch > input[type="checkbox"] {
+            appearance: none;
+            -webkit-appearance: none;
+            position: relative !important;
+            float: none !important;
+            left: auto !important;
+            margin: 0 !important;
+            flex: 0 0 36px;
+            width: 36px;
+            height: 20px;
+            border: 0;
+            border-radius: 999px;
+            background: #86efac;
+            box-shadow: inset 0 0 0 1px #4ade80;
+            cursor: pointer;
+        }
+        .nto-reload-push-switch.is-off > input[type="checkbox"] {
+            background: #cbd5e1;
+            box-shadow: inset 0 0 0 1px #94a3b8;
+        }
+        .nto-reload-push-switch > input[type="checkbox"]::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, .25);
+            transition: left .15s ease;
+        }
+        .nto-reload-push-switch > input[type="checkbox"]:checked::after {
+            left: 18px;
         }
         .nto-reload-push-cluster {
             display: inline-flex;
@@ -368,6 +457,16 @@
     </style>
     @push('page-title-after')
         <div class="nto-reload-push-cluster" id="nto-reload-push-cluster">
+            <label class="nto-reload-push-switch{{ !empty($newtemutwoPageReloadPushEnabled) ? '' : ' is-off' }}"
+                id="nto-reload-push-wrap"
+                title="When ON, this page queues S Base Prc for blue-triangle SKUs (S Base Prc ≠ Promo Base Prc) on load and when you flip the switch. When OFF, this page does not auto-queue (manual Push and the background job still work). Progress shows in the bar.">
+                <span class="nto-reload-push-text">
+                    Auto push
+                    <span class="nto-reload-push-state" id="nto-reload-push-label">{{ !empty($newtemutwoPageReloadPushEnabled) ? 'On' : 'Off' }}</span>
+                </span>
+                <input type="checkbox" role="switch" id="nto-reload-push-switch"
+                    {{ !empty($newtemutwoPageReloadPushEnabled) ? 'checked' : '' }}>
+            </label>
             <div id="nto-reload-push-progress" class="nto-reload-push-progress"
                 aria-live="polite" title="Blue-triangle S Base Prc push progress">
                 <div class="nto-reload-push-progress-track">
@@ -398,6 +497,13 @@
         <div class="card shadow-sm">
             <div class="card-body py-2">
                 <div id="summary-stats" class="d-flex align-items-center flex-wrap gap-1">
+                    <select id="view-type-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;"
+                        title="SKU = child SKU rows only, Parent = parent summary rows only, ALL = Parent + SKU rows">
+                        <option value="sku" selected>SKU</option>
+                        <option value="parent">Parent</option>
+                        <option value="all">ALL</option>
+                    </select>
                     <select id="inventory-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;">
                         <option value="all">All INV</option>
@@ -424,7 +530,7 @@
                     </select>
                     <select id="gpft-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;"
-                        title="Filter by GPFT% = Gpft ÷ Price (recovery ÷ 0.88).">
+                        title="Filter by GPFT% = Gpft ÷ T Price.">
                         <option value="all">GPFT%</option>
                         <option value="negative">Negative</option>
                         <option value="0-10">0-10%</option>
@@ -532,7 +638,7 @@
                             onclick="event.stopPropagation();"><i class="fas fa-arrow-up-right-from-square"></i></a></span>
                     <span class="badge bg-info fs-6 p-2" id="total-views-badge"
                         style="color: black; font-weight: bold;"
-                        title="Σ Views once per Parent. Variations of the same parent share one listing, so CS04 2W and CS04 2W G both at 154 count as 154, not 308.">Views: 0</span>
+                        title="Σ Views once per Parent. Variations of the same parent share one listing.">Views: 0</span>
                     @include('partials.analytics-dil-badge', ['dilChannel' => 'temu2'])
                     <span class="badge bg-danger fs-6 p-2" id="avg-cvr-badge"
                         style="color: white; font-weight: bold;"
@@ -560,6 +666,21 @@
                     <span class="badge fs-6 p-2" id="newtemutwo-lmp-alert-badge"
                         style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
                         title="LMP Alert Prc with INV &gt; 0. Click to filter."><i class="fas fa-exclamation-triangle"></i> 0</span>
+                    <span class="badge fs-6 p-2" id="newtemutwo-price-alert-badge"
+                        style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
+                        title="Price alerts: SKUs whose Temu Price is higher than the LMP or than their Amz / eBay 1-3 / TikTok 1-2 price. Click to filter."><i class="fas fa-exclamation-triangle"></i> Price Alerts: 0</span>
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="newtemutwo-price-alert-open-btn"
+                        style="display:none;" title="Open the Price Alerts modal (edit S PRC / match to eBay S PRC)">
+                        <i class="fas fa-edit"></i> S PRC
+                    </button>
+                    <button type="button" class="btn btn-sm btn-danger" id="newtemutwo-match-price-btn"
+                        title="Match Temu S PRC to the Amz / eBay 1-3 / TikTok 1-2 price, one channel at a time">
+                        <i class="fas fa-equals"></i> Match Price
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="newtemutwo-clear-sprice-btn"
+                        title="Clear the saved S PRC of the selected SKUs (every SKU when none is selected), including hand-set / matched ones. The Dil / Std rules fill it again.">
+                        <i class="fas fa-eraser"></i> Clear S PRC
+                    </button>
                     @include('partials.price-gt-lmp-badge-script')
                     @include('partials.price-lt80-lmp-badge', [
                         'pltBadgeId' => 'newtemutwo-price-lt80-lmp-badge',
@@ -568,7 +689,7 @@
                     ])
                     <span class="badge fs-6 p-2" id="newtemutwo-blue-triangle-badge"
                         style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                        title="Blue triangle: S PRC ≠ T Price. Click to filter."><i class="fas fa-exclamation-triangle"></i> 0</span>
+                        title="Blue triangle: S Base Prc ≠ Promo Base Prc. Click to filter."><i class="fas fa-exclamation-triangle"></i> 0</span>
                     @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'newtemutwo-clearance-badge'])
                 </div>
             </div>
@@ -584,7 +705,7 @@
         </div>
     </div>
 
-    <div class="modal fade" id="newTemuoneEditLinksModal" tabindex="-1" aria-hidden="true">
+    <div class="modal fade" id="newTemutwoEditLinksModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
@@ -593,20 +714,20 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-2">
-                        <small class="text-muted">SKU: <span id="newTemuoneEditLinksSku" class="fw-bold"></span></small>
+                        <small class="text-muted">SKU: <span id="newTemutwoEditLinksSku" class="fw-bold"></span></small>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Seller Link (S)</label>
-                        <input type="url" class="form-control" id="newTemuoneSellerLinkInput" placeholder="https://...">
+                        <input type="url" class="form-control" id="newTemutwoSellerLinkInput" placeholder="https://...">
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Buyer Link (B)</label>
-                        <input type="url" class="form-control" id="newTemuoneBuyerLinkInput" placeholder="https://...">
+                        <input type="url" class="form-control" id="newTemutwoBuyerLinkInput" placeholder="https://...">
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="newTemuoneSaveLinksBtn">Save</button>
+                    <button type="button" class="btn btn-primary" id="newTemutwoSaveLinksBtn">Save</button>
                 </div>
             </div>
         </div>
@@ -806,123 +927,144 @@
             </div>
         </div>
     </div>
+
+    {{-- Match Price: per compared channel, how many SKUs Temu is priced above, and a button to match Temu S PRC to that channel --}}
+    <div class="modal fade" id="ntoMatchPriceModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h5 class="modal-title"><i class="fas fa-equals text-danger"></i> Match Price</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-2">
+                        Each row compares Temu Price with that channel's price for the same SKU. <strong>Match</strong> sets the Temu S PRC of the SKUs
+                        Temu is priced above to that channel's price (only those SKUs, and only that channel; other S PRC are not touched).
+                        A matched S PRC stays as set, the Dil / Std rules and the LMP cap do not change it. Nothing is pushed to Temu from here.
+                        The LMP row works the same way with the SKU's LMP. <strong>Match Lowest S PRC</strong> (last row) sets each SKU to the lowest of the seven prices
+                        (Amazon, eBay 1-3, TikTok 1-2 and LMP). <strong>Match Lowest 6 S PRC</strong> does the same without the LMP.
+                    </div>
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="nto-mp-skip-loss" checked>
+                        <label class="form-check-label small" for="nto-mp-skip-loss">Skip SKUs that would lose money at the matched price (SGROI below 0)</label>
+                    </div>
+                    <table class="table table-sm table-bordered align-middle mb-0" style="font-size:13px;">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Channel</th>
+                                <th class="text-end" title="SKUs that have a price on this channel">Priced</th>
+                                <th class="text-end" title="Temu Price is higher than this channel's price">Temu higher</th>
+                                <th class="text-end" title="Of those, S PRC would be below cost (SGROI &lt; 0) at the channel price">Loss</th>
+                                <th class="text-end" title="Temu higher SKUs whose S PRC already equals this channel's price">Matched</th>
+                                <th class="text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="nto-mp-body"></tbody>
+                    </table>
+                    <div class="small text-muted mt-2" id="nto-mp-status"></div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Price Alerts: SKUs whose Temu Price is above the LMP / another channel's price. Edit or match S PRC to eBay S PRC. --}}
+    <div class="modal fade" id="ntoPriceAlertModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h5 class="modal-title"><i class="fas fa-exclamation-triangle text-danger"></i> Price Alerts <span class="badge bg-danger" id="nto-pa-count">0</span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <label class="small fw-semibold mb-0" for="nto-pa-source">eBay S PRC to use</label>
+                        <select id="nto-pa-source" class="form-select form-select-sm" style="width:auto;">
+                            <option value="lowest">Lowest of eBay 1 / 2 / 3</option>
+                            <option value="ebay1">eBay 1</option>
+                            <option value="ebay2">eBay 2</option>
+                            <option value="ebay3">eBay 3</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-primary" id="nto-pa-match-btn"
+                            title="Clears every S PRC first, then sets the S PRC of each SKU below to its eBay S PRC">
+                            <i class="fas fa-equals"></i> Match Temu price to eBay S PRC
+                        </button>
+                        <span class="small text-muted" id="nto-pa-status"></span>
+                    </div>
+                    <div class="small text-muted mb-2">
+                        <strong>Match</strong> first clears the saved S PRC on every SKU, then sets the S PRC of the SKUs below to the eBay S PRC chosen above
+                        (SKUs with no eBay S PRC are left on the normal rule). The S PRC column is editable: type a price and press Enter / leave the cell to save it
+                        (empty = back to the rule). An edited or matched S PRC stays as typed, the Dil / Std rules and the LMP cap do not change it.
+                        Nothing is pushed to Temu from here.
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered mb-0" id="nto-pa-table" style="font-size:12.5px;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>SKU</th>
+                                    <th class="text-end">Temu Price</th>
+                                    <th class="text-end">LMP</th>
+                                    <th class="text-end">eBay 1</th>
+                                    <th class="text-end">eBay 2</th>
+                                    <th class="text-end">eBay 3</th>
+                                    <th class="text-end">eBay 1 S PRC</th>
+                                    <th class="text-end">eBay 2 S PRC</th>
+                                    <th class="text-end">eBay 3 S PRC</th>
+                                    <th>S PRC</th>
+                                    <th>Alerts</th>
+                                </tr>
+                            </thead>
+                            <tbody id="nto-pa-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @section('script-bottom')
     @include('partials.lazy-chart-js')
 <script>
     let table = null;
-    let newTemuoneEditLinksRow = null;
+    let newTemutwoEditLinksRow = null;
 
     function chPromoRound2(n) {
         return Math.round((Number(n) || 0) * 100) / 100;
     }
-    function chPromoTemuInvertSgroiAtSprice(sprice, lp, ship) {
-        const s = Number(sprice);
-        const cost = Number(lp);
-        const shipN = Number(ship);
-        if (!(s > 0) || !(cost > 0) || !isFinite(s) || !isFinite(cost)) return null;
-        const shipUse = isFinite(shipN) && shipN > 0 ? shipN : 0;
-        const mult = 1.1364;
-        const candidates = [(s - 2.99) / mult, s / mult];
-        let best = 0;
-        let bestErr = Infinity;
-        candidates.forEach(function(base) {
-            if (!(base > 0)) return;
-            let full = base * mult;
-            if (full <= 26.99) full += 2.99;
-            const err = Math.abs(full - s);
-            if (err < bestErr - 1e-6) {
-                bestErr = err;
-                best = base;
-            } else if (Math.abs(err - bestErr) <= 1e-6 && base < best) {
-                best = base;
-            }
-        });
-        // Reject base×1.1364 with the $2.99 missing ($1.63 when Temu Price is $4.62).
-        if (!(best > 0) || bestErr > 0.05) return null;
-        const sR = best <= 26.99 ? best + 2.99 : best;
-        return ((sR * 0.95 - shipUse - cost) / cost) * 100;
-    }
-    function chPromoTemuAdsPct() {
-        if (typeof temuAdsPercentForNet === 'function') {
-            const n = parseFloat(temuAdsPercentForNet());
-            if (isFinite(n) && n > 0) return n;
-        }
-        return 0;
-    }
-    /** Live SNROI at S PRC: SGROI − (S PRC × Ads%) / LP. Dil + CVR target this, not SGROI. */
-    function chPromoTemuInvertSnroiAtSprice(sprice, lp, ship) {
-        const sgroi = chPromoTemuInvertSgroiAtSprice(sprice, lp, ship);
-        if (sgroi == null) return null;
-        const ads = chPromoTemuAdsPct();
-        const s = Number(sprice);
-        const cost = Number(lp);
-        if (!(ads > 0) || !(s > 0) || !(cost > 0)) return sgroi;
-        return sgroi - ((s * ads / 100) / cost) * 100;
-    }
-    /** Inverted S R of a full Temu price. Same base pick as S Base Prc / the PHP save. */
-    function chPromoTemuInvertSrAtSprice(sprice) {
-        const s = Number(sprice);
-        if (!(s > 0) || !isFinite(s)) return 0;
-        const mult = 1.1364;
-        const candidates = [(s - 2.99) / mult, s / mult];
-        let best = 0;
-        let bestErr = Infinity;
-        candidates.forEach(function(base) {
-            if (!(base > 0)) return;
-            let full = base * mult;
-            if (full <= 26.99) full += 2.99;
-            const err = Math.abs(full - s);
-            if (err < bestErr - 1e-6) {
-                bestErr = err;
-                best = base;
-            } else if (Math.abs(err - bestErr) <= 1e-6 && (best <= 0 || base < best)) {
-                best = base;
-            }
-        });
-        if (!(best > 0) || bestErr > 0.05) return 0;
-        return best <= 26.99 ? best + 2.99 : best;
-    }
-    /** Full Temu Price whose inverted S R matches the target (same as PHP spriceFromTargetSR). */
-    function chPromoTemuSpriceFromTargetSR(targetSR) {
-        const sr = Number(targetSR);
-        if (!(sr > 0) || !isFinite(sr)) return 0;
-        const mult = 1.1364;
-        const base = sr > 26.99 ? sr : Math.max(0.01, sr - 2.99);
-        let official = base * mult;
-        if (official <= 26.99) official += 2.99;
-        const cands = [chPromoRound2(official), chPromoRound2(base * mult + 2.99), chPromoRound2(base * mult)];
-        let best = 0;
-        let bestErr = Infinity;
-        cands.forEach(function(full) {
-            if (!(full > 0)) return;
-            const inv = chPromoTemuInvertSrAtSprice(full);
-            if (!(inv > 0)) return;
-            const err = Math.abs(inv - sr);
-            if (err < bestErr - 0.001) {
-                bestErr = err;
-                best = full;
-            }
-        });
-        return best > 0 ? best : 0;
-    }
     const chPromoSnroiPriceCache = {};
-    /** Back-solve S PRC so the measured SNROI (same invert as SGROI) equals the target. */
+    /** Live SNROI at a candidate S PRC. Same math as the SNROI column ((S Profit − S PRC × Ads%) ÷ LP). */
+    function chPromoTemuSnroiAt(d, price, lp) {
+        const parts = temuSpriceCalcParts(d, price);
+        if (!parts || parts.sgroi == null || !isFinite(parts.sgroi)) return null;
+        const ads = (typeof temuAdsPercentForNet === 'function') ? (parseFloat(temuAdsPercentForNet()) || 0) : 0;
+        if (!(ads > 0) || !(lp > 0) || parts.spft == null) return parts.sgroi;
+        return ((parts.spft - (price * ads / 100)) / lp) * 100;
+    }
+    /**
+     * Back-solve S PRC so the SNROI column (S Recovery = S PRC × 0.88; S Profit = S R × margin − ship − LP) equals the target.
+     * Same as /temu3-decrease chPromoSpriceFromTargetRoi.
+     */
     function chPromoSpriceFromTargetRoi(d, roiPct) {
-        const lp = parseFloat(d && (d.LP_productmaster != null ? d.LP_productmaster : d.lp)) || 0;
+        const lp = parseFloat(d && (d.lp != null ? d.lp : d.LP_productmaster)) || 0;
         if (!(lp > 0)) return 0;
         const ship = parseFloat(d && (d.temu_ship != null ? d.temu_ship : d.Ship_productmaster)) || 0;
         const roi = isFinite(Number(roiPct)) ? Number(roiPct) : 0;
-        const ads = chPromoTemuAdsPct();
-        const key = lp.toFixed(2) + '|' + ship.toFixed(2) + '|' + roi.toFixed(2) + '|' + ads.toFixed(2);
+        const margin = temuRowMargin(d);
+        const ads = (typeof temuAdsPercentForNet === 'function') ? (parseFloat(temuAdsPercentForNet()) || 0) : 0;
+        const key = lp.toFixed(2) + '|' + ship.toFixed(2) + '|' + roi.toFixed(2) + '|' + ads.toFixed(2) + '|' + Number(margin).toFixed(4);
         if (chPromoSnroiPriceCache[key] != null) return chPromoSnroiPriceCache[key];
         let best = 0;
         let bestErr = Infinity;
         function consider(price) {
             const p = chPromoRound2(price);
             if (!(p >= 0.01)) return;
-            const sn = chPromoTemuInvertSnroiAtSprice(p, lp, ship);
+            const sn = chPromoTemuSnroiAt(d, p, lp);
             if (sn == null || !isFinite(sn)) return;
             const err = Math.abs(sn - roi);
             if (err < bestErr - 0.0001) {
@@ -930,9 +1072,11 @@
                 best = p;
             }
         }
-        const seedSr = (lp * (1 + roi / 100) + ship) / 0.95;
-        const seed = chPromoTemuSpriceFromTargetSR(seedSr);
-        if (seed > 0) consider(seed);
+        const denom = (TEMU_S_RECOVERY_RATE * margin) - (ads / 100);
+        if (denom > 0) {
+            const seed = (lp * (1 + roi / 100) + ship) / denom;
+            if (isFinite(seed) && seed > 0) consider(seed);
+        }
         const hi = Math.max(80, lp * 6 + ship * 4 + 20);
         for (let cents = 50; cents <= Math.round(hi * 100); cents += 5) consider(cents / 100);
         if (best > 0) {
@@ -967,8 +1111,336 @@
     window.chPromoDil = chPromoDil;
     window.chPromoListingDil = chPromoListingDil;
 
+    @include('partials.ebay-sprc-dil', [
+        'ebaySprcDilPart' => 'script',
+        'ebaySprcDilChannel' => 'newtemutwo',
+        'ebaySprcDilZeroSoldUsesMinGroi' => true,
+        'ebaySprcDilClampToNearest' => true,
+    ])
+
+    function temuParseMoney(v) {
+        const n = parseFloat(v);
+        return (isFinite(n) && n > 0) ? n : 0;
+    }
+
+    function temuLmpRefPrice(row) {
+        return temuParseMoney(row && (row.lmp_raw != null ? row.lmp_raw : row.lmp));
+    }
+
+    function ntoSavedSprice(row) {
+        const n = parseFloat(row && (row.sprice != null ? row.sprice : row.SPRICE));
+        return (isFinite(n) && n > 0) ? +n.toFixed(2) : 0;
+    }
+
+    /**
+     * Discounted Price = the ON rule (same as /temu3-decrease): Sprc Dil switch ON = the Sprc Dil price (Dil slab + CVR / Age / Diff
+     * points, solved to the Target SNROI); switch OFF = Std prc vs dil. A SKU with no Sprc Dil price gets none.
+     */
+    function temuDiscountedPrice(row) {
+        if (!row || row.is_parent_summary) return 0;
+        // Sprc Dil and Std prc vs dil both switched OFF: no rule sets a price, S PRC stays as saved.
+        if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none') return 0;
+        if (ntoDilRuleOn()) {
+            const meta = (typeof ebayDilGroiMetaForRow === 'function') ? ebayDilGroiMetaForRow(row) : null;
+            const dilPrice = meta ? Number(meta.sprc) : 0;
+            return dilPrice > 0 ? +dilPrice.toFixed(2) : 0;
+        }
+        if (typeof window.chStdPriceForRow === 'function') {
+            const stdRule = Number(window.chStdPriceForRow(row)) || 0;
+            if (stdRule > 0) return +stdRule.toFixed(2);
+        }
+        return 0;
+    }
+
+    // The cap chain runs a GROI bisection per call, and a dozen formatters plus the badge
+    // pass ask for the same row's cap. Memoize per render pass; every event that can change
+    // a cap (redraw after a Sprc Dil edit, new data, refilter) clears it first.
+    const temuCapMemo = new Map();
+    // Per-row memo for the S chain (Sum disc -> Disc $ -> Price After Discount, S PRC -> S Base Prc). Every cell, sorter,
+    // badge loop and the Push test used to re-run that whole chain; now each step runs once per row per render pass.
+    let ntoDerivedMemo = new WeakMap();
+    function ntoMemo(d, key, fn) {
+        if (!d || typeof d !== 'object') return fn();
+        let m = ntoDerivedMemo.get(d);
+        if (!m) { m = Object.create(null); ntoDerivedMemo.set(d, m); }
+        if (key in m) return m[key];
+        return (m[key] = fn());
+    }
+
+    // PARENT rows show the same calculated columns as a SKU row. Price inputs are the average of the parent's SKUs,
+    // sold / INV are the parent's own sums, and every calculation (Dil rules, discounts, S PRC, profit, ROI...) runs
+    // through the same SKU formulas on that one parent "aggregate row".
+    let ntoParentAggCache = new Map();
+    // PARENT arrow: in the default (unfiltered) All view the SKUs of a parent stay folded until its arrow is clicked.
+    const ntoExpandedParents = new Set();
+    const ntoParentChildCount = new Map();
+    let ntoCollapseActive = false;
+    function ntoParentKey(d) { return String((d && (d.Parent || d.parent)) || '').trim(); }
+    function ntoHeaderFilterActive() {
+        try {
+            return (table.getHeaderFilters() || []).some(function(h) { return h && String(h.value == null ? '' : h.value).trim() !== ''; });
+        } catch (e) { return false; }
+    }
+    /** Rows the badges / exports work on: every SKU while the arrow-fold is hiding some of them. */
+    function ntoActiveDataRows() {
+        return ntoCollapseActive ? (table.getData() || []) : (table.getData('active') || []);
+    }
+    const ntoParentFirstChild = new Map();
+    const NTO_PARENT_AVG_FIELDS = [
+        't_price', 'temu_price', 'base_price', 'r_price', 'STANDARD_PRICE', 'lp', 'LP_productmaster',
+        'temu_ship', 'Ship_productmaster', 'lmp_raw', 'lmp', 'a_price', 'e_price', 'e2_price'
+    ];
+    const NTO_PARENT_CALC_FIELDS = new Set([
+        'STANDARD_PRICE', 'std_prc_diff', 't_price', 'temu_price_12', 'disc_amt', 'price_after_disc', 'ship_disc',
+        'promo_base_prc', 'temu_ship', 'gpft_dollar', 'roi_percent', 'profit_percent', 'npft_percent', 'nroi_percent',
+        'lmp_raw', 'SPRC_DIL', 'sprice', 's_recovery', 'stemu_price', 's_profit', 'sgroi_percent', 'snroi_percent',
+        'sgprft_percent', 'snpft_percent', 'lp'
+    ]);
+    function ntoIsParentCalcField(field) {
+        const f = String(field || '');
+        return NTO_PARENT_CALC_FIELDS.has(f) || /^(age|dil|lmp|moq_m|buss|pricing|roi|zero_sold|cvr|review|sum)_discount(_amt)?$|^t_discounts$/i.test(f);
+    }
+    /** Average the price inputs of each parent's SKUs onto the parent row (raw values only, no rules). */
+    function ntoPrepareParentRows(rows) {
+        const kidsByParent = {};
+        rows.forEach(function(r) {
+            if (!r || r.is_parent_summary) return;
+            const p = String(r.Parent || r.parent || '').trim();
+            if (!p) return;
+            (kidsByParent[p] = kidsByParent[p] || []).push(r);
+        });
+        ntoParentFirstChild.clear();
+        ntoParentChildCount.clear();
+        rows.forEach(function(r) {
+            if (!r || !r.is_parent_summary) return;
+            const p = String(r.Parent || r.parent || '').trim();
+            const kids = kidsByParent[p] || [];
+            if (!kids.length) return;
+            ntoParentFirstChild.set(p, kids[0]);
+            ntoParentChildCount.set(p, kids.length);
+            NTO_PARENT_AVG_FIELDS.forEach(function(f) {
+                let sum = 0, n = 0;
+                kids.forEach(function(k) {
+                    const v = parseFloat(k[f]);
+                    if (isFinite(v) && v > 0) { sum += v; n++; }
+                });
+                if (n > 0) r[f] = +(sum / n).toFixed(2);
+            });
+            const pct = kids.map(function(k) { return parseFloat(k.percentage); }).find(function(v) { return isFinite(v) && v > 0; });
+            if (pct != null) r.percentage = pct;
+        });
+    }
+    /** The SKU-like row every parent calculation runs on (cached until the next render / data change). */
+    function ntoParentAgg(d) {
+        if (!d || !d.is_parent_summary) return d;
+        const p = String(d.Parent || d.parent || '').trim();
+        if (ntoParentAggCache.has(p)) return ntoParentAggCache.get(p);
+        const first = ntoParentFirstChild.get(p) || {};
+        const agg = Object.assign({}, first, d);
+        agg.is_parent_summary = false;
+        agg._nto_agg = true;
+        agg.sku = 'AGG ' + p;
+        agg['(Child) sku'] = 'AGG ' + p;
+        agg.SKU = agg.sku;
+        // Prices are worked out live from the averaged inputs, never from a saved SKU price.
+        agg.sprice = null;
+        agg.SPRICE = null;
+        agg.sprc_dil = null;
+        agg.has_custom_sprice = false;
+        agg.nto_use_saved = false;
+        agg.lmp_entries = [];
+        ntoParentAggCache.set(p, agg);
+        return agg;
+    }
+    function ntoParentCellProxy(cell, agg) {
+        const row = cell.getRow();
+        const rowProxy = {
+            getData: function() { return agg; },
+            getElement: function() { return row.getElement(); },
+            getCell: function(f) { return row.getCell(f); },
+            getTable: function() { return row.getTable(); },
+            update: function() { return Promise.resolve(); }
+        };
+        return {
+            getValue: function() { return agg[cell.getField()]; },
+            getField: function() { return cell.getField(); },
+            getElement: function() { return cell.getElement(); },
+            getRow: function() { return rowProxy; },
+            getColumn: function() { return cell.getColumn(); },
+            getData: function() { return agg; },
+            getTable: function() { return cell.getTable(); }
+        };
+    }
+    function ntoParentRowProxy(row, agg) {
+        return {
+            getData: function() { return agg; },
+            getElement: function() { return row.getElement(); },
+            getCell: function(f) { return row.getCell(f); },
+            getTable: function() { return row.getTable(); }
+        };
+    }
+    /** Parent rows render / sort these columns from the aggregate row; SKU rows are untouched. */
+    function ntoWrapParentCalcColumns(cols) {
+        return cols.map(function(col) {
+            if (!col || !ntoIsParentCalcField(col.field)) return col;
+            const out = Object.assign({}, col);
+            if (typeof col.formatter === 'function') {
+                out.formatter = function(cell, fp, onRendered) {
+                    const d = cell.getRow().getData() || {};
+                    if (!d.is_parent_summary) return col.formatter.call(this, cell, fp, onRendered);
+                    return col.formatter.call(this, ntoParentCellProxy(cell, ntoParentAgg(d)), fp, onRendered);
+                };
+            }
+            if (typeof col.sorter === 'function') {
+                out.sorter = function(a, b, aRow, bRow, column, dir, params) {
+                    const da = (aRow && aRow.getData && aRow.getData()) || {};
+                    const db = (bRow && bRow.getData && bRow.getData()) || {};
+                    const ra = da.is_parent_summary ? ntoParentRowProxy(aRow, ntoParentAgg(da)) : aRow;
+                    const rb = db.is_parent_summary ? ntoParentRowProxy(bRow, ntoParentAgg(db)) : bRow;
+                    return col.sorter.call(this, a, b, ra, rb, column, dir, params);
+                };
+            }
+            if (typeof col.cellMouseEnter === 'function') {
+                const enter = col.cellMouseEnter;
+                out.cellMouseEnter = function(e, cell) {
+                    const d = cell.getRow().getData() || {};
+                    if (d.is_parent_summary) return; // rule hover tips are per SKU
+                    return enter.call(this, e, cell);
+                };
+            }
+            return out;
+        });
+    }
+
+    function temuClearCapMemo() {
+        temuCapMemo.clear();
+        ntoDerivedMemo = new WeakMap();
+        ntoParentAggCache = new Map();
+    }
+
+    /** Memoized entry point. Callers passing an ad-hoc row must use temuSpriceCapCompute. */
+    function temuSpriceCapResult(row, rawSprice, extra) {
+        if (rawSprice !== undefined || extra !== undefined) {
+            return temuSpriceCapCompute(row, rawSprice, extra);
+        }
+        const key = row && (row['(Child) sku'] || row.sku);
+        if (!key) return temuSpriceCapCompute(row);
+        if (temuCapMemo.has(key)) return temuCapMemo.get(key);
+        const cap = temuSpriceCapCompute(row);
+        temuCapMemo.set(key, cap);
+        return cap;
+    }
+
+    /**
+     * S PRC = Std prc vs dil / Sprc Dil price, then LMP × (1 − x%) when the price reaches LMP (and SNROI at LMP is 20% or more),
+     * then Std Prc as the maximum when Sprc Dil is ON. Same as /temu3-decrease (temuSpriceCapResult).
+     */
+    function temuSpriceCapCompute(row, rawSprice, extra) {
+        extra = extra || {};
+        if (!row || row.is_parent_summary) return { sprice: 0, labels: [], lmpAlert: false, lmp: 0 };
+        // Hand-set S PRC (Price Alerts modal): kept exactly as typed / matched, no rule, LMP cap or Std cap on top.
+        if (row.nto_manual_sprice) {
+            const hand = ntoSavedSprice(row);
+            if (hand > 0) return { sprice: hand, labels: [], lmpAlert: false, lmp: 0 };
+        }
+        // Clearance (Inv days clearance = YES): only the Clearance Target NROI% prices it, in either mode.
+        if (ntoIsClearance(row)) {
+            const cp = typeof window.ebayClearancePriceForRow === 'function' ? Number(window.ebayClearancePriceForRow(row)) || 0 : 0;
+            return { sprice: cp > 0 ? +cp.toFixed(2) : 0, labels: [], lmpAlert: false, lmp: 0 };
+        }
+        const liveDiscounted = temuDiscountedPrice(row);
+        const passed = parseFloat(rawSprice);
+        let discounted = 0;
+        if (extra.use_passed_as_discounted && passed > 0) {
+            discounted = +passed.toFixed(2);
+        } else if (liveDiscounted > 0) {
+            discounted = +liveDiscounted.toFixed(2);
+        }
+        let sprice = discounted > 0 ? discounted : 0;
+        if (!(sprice > 0)) return { sprice: 0, labels: [], lmpAlert: false, lmp: 0 };
+
+        const lmp = extra.skip_lmp_cap ? 0 : temuLmpRefPrice(row);
+        const zeroSoldOwns = typeof chPromoTemuZeroSoldOwnsSprice === 'function'
+            && chPromoTemuZeroSoldOwnsSprice(row);
+
+        let lmpAlert = false;
+        if (!zeroSoldOwns && lmp > 0 && sprice + 0.0001 >= lmp) {
+            const atLmp = temuSpriceCalcParts(row, lmp);
+            if (!atLmp || atLmp.sgroi == null || atLmp.sgroi >= 20) {
+                // x% follows the SKU's Dil band (Sprc Dil modal, LMP cap table; default 2% = LMP × 0.98).
+                const bandPct = (typeof window.ebayLmpReducePctForRow === 'function') ? Number(window.ebayLmpReducePctForRow(row)) : NaN;
+                sprice = +(lmp * (1 - ((isFinite(bandPct) && bandPct >= 0 ? bandPct : 3) / 100))).toFixed(2);
+                lmpAlert = true;
+            }
+        }
+        // Sprc Dil ON: Std Prc is the maximum S PRC. A blank Std Prc leaves the price.
+        if (ntoDilRuleOn()) {
+            const stdMax = ntoRowSpriceStart(row) || 0;
+            if (stdMax > 0 && sprice > stdMax + 0.0001) sprice = +stdMax.toFixed(2);
+        }
+        // CVR up / down rule (Sprc Dil modal): Disc % of Std Prc comes off the final S PRC, after the LMP cap and the Std Prc maximum.
+        if (typeof window.ebayLmpCvrApplyToPrice === 'function') {
+            const ruled = Number(window.ebayLmpCvrApplyToPrice(row, sprice));
+            if (isFinite(ruled) && ruled > 0) sprice = ruled;
+        }
+        return { sprice: +sprice.toFixed(2), labels: [], lmpAlert: lmpAlert, lmp: lmp };
+    }
+
+    /** Live SGROI at a candidate S PRC (S Profit ÷ LP). Same as /temu3-decrease temuSpriceCalcParts. */
+    function temuSpriceCalcParts(row, spriceOverride) {
+        const recovery = temuSRecovery(temuRowSpriceValue(row, spriceOverride));
+        const lp = parseFloat(row && row.lp) || 0;
+        const ship = parseFloat(row && row.temu_ship) || 0;
+        if (!(recovery > 0) || !(lp > 0)) return { sgroi: null, recovery: recovery, spft: null };
+        const spft = recovery * temuRowMargin(row) - ship - lp;
+        return { sgroi: (spft / lp) * 100, recovery: recovery, spft: spft };
+    }
+
+    function temuSpriceCellModel(row) {
+        if (!row) return { value: 0, lmpAlert: false, lmp: 0 };
+        const cap = temuSpriceCapResult(row);
+        const value = (cap && cap.sprice > 0) ? cap.sprice : ntoSavedSprice(row);
+        return {
+            value: value,
+            lmpAlert: !!(cap && cap.lmpAlert),
+            lmp: (cap && cap.lmp) || 0,
+        };
+    }
+
+    function temuDisplayedSprice(row) {
+        const cap = typeof temuSpriceCapResult === 'function' ? temuSpriceCapResult(row) : null;
+        if (cap && cap.sprice > 0) return cap.sprice;
+        return ntoSavedSprice(row);
+    }
+
+    /**
+     * S R Prc = S PRC × 0.88. When S PRC is showing the LMP (capped at LMP), S PRC is the LMP,
+     * so the same rule applies to it. Mirrors TemuShopifySalesService::newTemutwoSRPrice().
+     */
+    function temuSRPriceFromSprice(sprice) {
+        const s = parseFloat(sprice) || 0;
+        if (!(s > 0)) return 0;
+        return +(Math.round(s * 0.88 * 100) / 100).toFixed(2);
+    }
+
+    /**
+     * S Base Prc = S R Prc; when S R Prc < $30 it is S R Prc − $2.99.
+     * Mirrors TemuShopifySalesService::newTemutwoSBasePrice().
+     */
+    function temuSBaseFromSprice(sprice) {
+        const sR = temuSRPriceFromSprice(sprice);
+        if (!(sR > 0)) return 0;
+        const base = sR < 30 ? Math.round((sR - 2.99) * 100) / 100 : sR;
+        return base > 0 ? +base.toFixed(2) : 0;
+    }
+    window.temuSBaseFromSprice = temuSBaseFromSprice;
+    window.temuSRPriceFromSprice = temuSRPriceFromSprice;
+
+    function ntoCsrf() {
+        return (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+    }
     function chPromoSku(d) {
-        return String((d && (d['(Child) sku'] || d.sku || d.SKU)) || '').trim();
+        return String((d && (d['(Child) sku'] || d.sku)) || '').trim();
     }
     function chPromoGetSprice(d) {
         return ntoSavedSprice(d);
@@ -982,15 +1454,39 @@
             nto_use_saved: n > 0
         };
     }
+    function chPromoWipeSpriceRow(row) {
+        if (!row || typeof row.update !== 'function') return;
+        row.update({
+            SPRICE: 0,
+            sprice: 0,
+            sprc_dil: 0,
+            s_base_price: null,
+            s_r_price: null,
+            has_custom_sprice: false,
+            nto_use_saved: false,
+            sgpft_percent: null,
+            sroi_percent: null,
+            sgroi_percent: null,
+            snpft_percent: null,
+            snroi_percent: null
+        });
+    }
+    function chPromoFinalSpriceToSave(d, price) {
+        const cap = temuSpriceCapCompute(d, price, { use_passed_as_discounted: true });
+        return (cap && cap.sprice > 0) ? cap.sprice : (+Number(price || 0).toFixed(2) || 0);
+    }
     function chPromoEachTableRow(fn) {
         if (!table || typeof table.getRows !== 'function') return;
+        temuClearCapMemo(); // callers write prices, so never read a memo from before the rules changed
         (table.getRows('all') || []).forEach(function(row) {
-            fn(row, row.getData() || {});
+            const d = row.getData() || {};
+            if (d.is_parent_summary) return; // parent summary rows are display-only
+            fn(row, d);
         });
     }
     const CH_PROMO_RULES_BASE = '/channel-promo-pricing/newtemutwo';
     function chPromoCsrf() {
-        return (typeof ntoPushCsrf === 'function') ? ntoPushCsrf() : '';
+        return ntoCsrf();
     }
     function chPromoStdBase(d) {
         const raw = d && (d.STANDARD_PRICE != null && d.STANDARD_PRICE !== '' ? d.STANDARD_PRICE : d.standard_price);
@@ -1026,88 +1522,75 @@
         if (!row || typeof row.update !== 'function' || !patch) return;
         try { row.update(patch); } catch (e) { /* ignore */ }
     }
-    // The browser never writes S PRC. The server job (newtemutwo:sprc-dil-auto-push) saves + pushes it.
-    function saveChannelSpriceBatch() {
-        return $.Deferred().resolve().promise();
+    function saveChannelSpriceBatch(updates) {
+        if (typeof ntoSaveSpriceChunks !== 'function') return $.Deferred().resolve().promise();
+        return ntoSaveSpriceChunks(updates || []);
     }
-    // S PRC is saved + pushed by the server (newtemutwo:sprc-dil-auto-push). The page only shows it.
-    window.CH_STD_SERVER_OWNED = true;
-    // After Save and Apply succeeds, reload the page so S PRC, S Promo Prc, SNROI% and Push show the new rules.
-    window.CH_STD_RELOAD_AFTER_APPLY = true;
     @include('partials.channel-std-prc-vs-dil', ['channelStdPrcPart' => 'script', 'channelPromoChannel' => 'newtemutwo'])
-    window.chPromoSku = chPromoSku;
-    window.chPromoGetSprice = chPromoGetSprice;
-    window.chPromoSpricePatch = chPromoSpricePatch;
-    window.chPromoEachTableRow = chPromoEachTableRow;
-
-    @include('partials.ebay-sprc-dil', [
-        'ebaySprcDilPart' => 'script',
-        'ebaySprcDilChannel' => 'newtemutwo',
-        'ebaySprcDilZeroSoldUsesMinGroi' => true,
-        'ebaySprcDilClampToNearest' => true,
-    ])
-
-    const NTO2_SAVE_SPRICE_URL = '{{ route("newtemutwo.save.sprice") }}';
-    function ntoCsrf2() {
-        return (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
-    }
-    /** Repaint the grid with the active rule right now. Keeps the scroll position. */
-    function ntoRepaintNow() {
-        if (!table) return;
-        temuClearCapMemo();
-        const holder = document.querySelector('#new-temu2-table .tabulator-tableholder');
-        const top = holder ? holder.scrollTop : 0;
-        const left = holder ? holder.scrollLeft : 0;
-        try { table.redraw(true); } catch (e) { /* ignore */ }
-        if (holder) { holder.scrollTop = top; holder.scrollLeft = left; }
-        if (typeof updateSummary === 'function') {
-            try { updateSummary(); } catch (e) { /* ignore */ }
+    // Save and Apply (Std prc vs dil) writes S PRC through this route in a background server process.
+    window.CH_BG_SPRICE_URL = '{{ route("newtemutwo.save.sprice") }}';
+    // After Save and Apply succeeds, reload the page so S PRC, S Base Prc, SNROI% and Push show the new rules.
+    window.CH_STD_RELOAD_AFTER_APPLY = true;
+    async function ntoSaveSpriceChunks(updates) {
+        const size = 200;
+        for (let i = 0; i < updates.length; i += size) {
+            const chunk = updates.slice(i, i + size);
+            await $.ajax({
+                url: '{{ route("newtemutwo.save.sprice") }}',
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': ntoCsrf(),
+                    'Accept': 'application/json'
+                },
+                // JSON body: a form-encoded chunk is 6+ vars per SKU and blows PHP's max_input_vars (1000).
+                contentType: 'application/json',
+                data: JSON.stringify({ updates: chunk, _token: ntoCsrf() })
+            });
         }
     }
     /**
-     * Save the painted S Promo Base Prc as the SKU's S PRC (NT2_SPRICE) so the page and the 04:20 / 20:20 server job
-     * agree. Only SKUs whose painted price differs from the saved one are written. Nothing is pushed.
+     * Dil GET / slab edit: persist the painted (capped) S PRC like Amazon.
+     * Only writes SKUs whose cell $ differs from the last saved NTO_SPRICE.
      */
     async function ntoPersistDisplayedSprice() {
-        // Sprc Dil and Std prc vs dil both switched OFF: no rule prices anything, nothing is saved.
-        if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none') return 0;
-        temuClearCapMemo();
         const updates = [];
         const rows = [];
         chPromoEachTableRow(function(row, d) {
             if (!chPromoIsChildRow(d) || !(chPromoInv(d) > 0)) return;
             const sku = chPromoSku(d);
             if (!sku) return;
-            const price = typeof ntoRowPushPrice === 'function' ? ntoRowPushPrice(d) : 0;
+            const live = typeof temuDiscountedPrice === 'function' ? temuDiscountedPrice(d) : 0;
+            const cap = typeof temuSpriceCapCompute === 'function'
+                ? temuSpriceCapCompute(d, live, { use_passed_as_discounted: true })
+                : null;
+            const price = (cap && cap.sprice > 0)
+                ? cap.sprice
+                : chPromoFinalSpriceToSave(d, live);
             if (!(price > 0)) return;
-            if (Math.abs(ntoSavedSprice(d) - price) < 0.005) return;
+            const current = ntoSavedSprice(d);
+            if (Math.abs(current - price) < 0.015) return;
+            const labels = [];
             updates.push({
                 sku: sku,
                 sprice: price,
                 lp: parseFloat(d.lp) || 0,
                 ship: parseFloat(d.temu_ship) || 0,
-                sprc_dil: price,
-                labels: [],
-                lmp_alert: typeof ntoRowLmpAlertPrc === 'function' && ntoRowLmpAlertPrc(d) != null
+                sprc_dil: live,
+                labels: labels
             });
-            rows.push({ row: row, price: price });
+            rows.push({ row: row, price: price, labels: labels, sprcDil: live });
         });
         if (!updates.length) return 0;
-        const size = 200;
-        for (let i = 0; i < updates.length; i += size) {
-            await $.ajax({
-                url: NTO2_SAVE_SPRICE_URL,
-                method: 'POST',
-                headers: { 'X-CSRF-TOKEN': ntoCsrf2(), 'Accept': 'application/json' },
-                data: { updates: updates.slice(i, i + size), _token: ntoCsrf2() }
-            });
-        }
+        await ntoSaveSpriceChunks(updates);
         const blocked = table && typeof table.blockRedraw === 'function';
         if (blocked) table.blockRedraw();
         try {
             rows.forEach(function(item) {
                 if (item.row && typeof item.row.update === 'function') {
-                    item.row.update(chPromoSpricePatch(item.price));
+                    item.row.update(Object.assign(chPromoSpricePatch(item.price), {
+                        sprc_dil: item.sprcDil > 0 ? item.sprcDil : item.price,
+                        sprice_labels: item.labels || []
+                    }));
                 }
             });
         } finally {
@@ -1120,9 +1603,70 @@
         return updates.length;
     }
     /**
+     * Save the painted S Base Prc so the headless Auto push (10-minute job, page closed) sends the same price
+     * as the Push column. Only runs once the Std prc vs dil rules are loaded: before that the discount is 0 and the
+     * price would be too high.
+     */
+    let ntoPromoPersistBusy = false;
+    async function ntoPersistPromoBase() {
+        if (ntoPromoPersistBusy || !table) return 0;
+        if (typeof ntoLmpAlertRulesReady === 'function' && !ntoLmpAlertRulesReady()) return 0;
+        ntoPromoPersistBusy = true;
+        try {
+            const updates = [];
+            const rows = [];
+            chPromoEachTableRow(function(row, d) {
+                if (!chPromoIsChildRow(d)) return;
+                const sku = chPromoSku(d);
+                if (!sku) return;
+                const price = chPromoInv(d) > 0 ? ntoRowPushPrice(d) : 0;
+                const saved = parseFloat(d.nto_s_promo_base) || 0;
+                if (Math.abs(saved - price) < 0.005) return;
+                updates.push({ sku: sku, promo_base: price });
+                rows.push({ row: row, price: price });
+            });
+            if (!updates.length) return 0;
+            const size = 200;
+            for (let i = 0; i < updates.length; i += size) {
+                await $.ajax({
+                    url: '{{ route("newtemutwo.save.promo-base") }}',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': ntoCsrf(), 'Accept': 'application/json' },
+                    contentType: 'application/json',
+                    data: JSON.stringify({ updates: updates.slice(i, i + size), _token: ntoCsrf() })
+                });
+            }
+            rows.forEach(function(item) {
+                try {
+                    const d = item.row.getData();
+                    d.nto_s_promo_base = item.price > 0 ? item.price : null; // data only, no repaint
+                } catch (e) { /* ignore */ }
+            });
+            return updates.length;
+        } finally {
+            ntoPromoPersistBusy = false;
+        }
+    }
+    window.ntoPersistPromoBase = ntoPersistPromoBase;
+    /**
+     * Dil Save writes the painted S PRC cell into NTO_SPRICE.
+     * Push queues that same cell dollar (S Base of the cell), not a second solve.
+     */
+    /** Repaint the grid with the active rule right now. Keeps the scroll position. */
+    function ntoRepaintNow() {
+        if (!table) return;
+        temuClearCapMemo();
+        const holder = document.querySelector('#new-temu2-table .tabulator-tableholder');
+        const top = holder ? holder.scrollTop : 0;
+        const left = holder ? holder.scrollLeft : 0;
+        try { table.redraw(true); } catch (e) { /* ignore */ }
+        if (holder) { holder.scrollTop = top; holder.scrollLeft = left; }
+        if (typeof updateSummaryNow === 'function') updateSummaryNow();
+    }
+    /**
      * The Sprc Dil / Std prc vs dil switch was flipped. Same steps as Amazon, with the Temu formula:
-     * 1) repaint every S column from the ON rule at once (S Promo Prc, S Promo Base Prc, SNROI% ...),
-     * 2) save the new S PRC in the background (no push).
+     * 1) repaint every S column from the ON rule at once (S PRC, S Base Prc, SNROI% ...),
+     * 2) save the new S PRC and S Base Prc in the background (no push).
      */
     let ntoRuleSwitchSeq = 0;
     window.spriceOnRuleSwitched = function(rule) {
@@ -1130,137 +1674,34 @@
         ntoRepaintNow();
         (async function() {
             try {
-                if (seq !== ntoRuleSwitchSeq) return;
                 await ntoPersistDisplayedSprice();
+                if (seq !== ntoRuleSwitchSeq) return; // flipped again meanwhile: the newer run saves
+                await ntoPersistPromoBase();
             } catch (e) {
                 if (typeof showToast === 'function') showToast('Could not save the recalculated prices', 'error');
             }
         })();
     };
-    // Sprc Dil slab / CVR edit or Save and Apply: repaint first, then save the painted prices.
-    window.chPromoClearThenApplyAllRules = async function(opts) {
+    async function chPromoClearThenApplyAllRules(opts) {
         opts = opts || {};
         if (opts.persist !== true) return 0;
-        ntoRepaintNow();
-        return await ntoPersistDisplayedSprice();
-    };
-
-    function temuParseMoney(v) {
-        const n = parseFloat(v);
-        return (isFinite(n) && n > 0) ? n : 0;
-    }
-
-    function temuLmpRefPrice(row) {
-        return temuParseMoney(row && (row.lmp_raw != null ? row.lmp_raw : row.lmp));
-    }
-
-    function temuStdPrc(row) {
-        return temuParseMoney(row && (row.temu_price != null ? row.temu_price : row.t_price));
-    }
-
-    function ntoRowUsesSaved(row) {
-        if (!row) return false;
-        const flag = row.nto_use_saved;
-        return flag === true || flag === 1 || flag === '1';
-    }
-
-    function ntoSavedSprice(row) {
-        const n = parseFloat(row && (row.sprice != null ? row.sprice : row.SPRICE));
-        return (isFinite(n) && n > 0) ? +n.toFixed(2) : 0;
-    }
-
-    function ntoSavedSgroi(row) {
-        if (!row || row.sgroi_percent == null || row.sgroi_percent === '') return null;
-        const n = Number(row.sgroi_percent);
-        return isFinite(n) ? n : null;
-    }
-
-    // The cap chain runs a GROI bisection per call, and a dozen formatters plus the badge
-    // pass ask for the same row's cap. Memoize per render pass; every event that can change
-    // a cap (new data, refilter, LMP edit) clears it first.
-    const temuCapMemo = new Map();
-
-    // Sprc Dil Target SNROI and its price, once per row per render pass (the Dil slab match is not free).
-    let ntoDilMemoMap = new WeakMap();
-    function ntoDilMemo(d, key, fn) {
-        if (!d || typeof d !== 'object') return fn();
-        let m = ntoDilMemoMap.get(d);
-        if (!m) { m = Object.create(null); ntoDilMemoMap.set(d, m); }
-        if (key in m) return m[key];
-        return (m[key] = fn());
-    }
-    function temuClearCapMemo() {
-        temuCapMemo.clear();
-        ntoDilMemoMap = new WeakMap();
-    }
-
-    /** Memoized entry point. Callers passing an ad-hoc row must use temuSpriceCapCompute. */
-    function temuSpriceCapResult(row, rawSprice, extra) {
-        if (rawSprice !== undefined || extra !== undefined) {
-            return temuSpriceCapCompute(row, rawSprice, extra);
+        ntoRepaintNow(); // new slabs / rules show in the grid first, saving follows
+        const n = await ntoPersistDisplayedSprice();
+        try { await ntoPersistPromoBase(); } catch (e) { /* ignore */ }
+        if (opts.push === true) {
+            window._ntoReloadPushQueued = false;
+            if (typeof ntoTryQueuePushOnReload === 'function') ntoTryQueuePushOnReload({ manual: true });
         }
-        const key = row && (row['(Child) sku'] || row.sku);
-        if (!key) return temuSpriceCapCompute(row);
-        if (temuCapMemo.has(key)) return temuCapMemo.get(key);
-        const cap = temuSpriceCapCompute(row);
-        temuCapMemo.set(key, cap);
-        return cap;
+        return n;
     }
-
-    /**
-     * S PRC is set by the server (newtemutwo:sprc-dil-auto-push): Std prc vs dil, then the LMP cap.
-     * The page only shows the saved dollar and the LMP reference. No Amazon / eBay cap.
-     */
-    function temuSpriceCapCompute(row, rawSprice, extra) {
-        extra = extra || {};
-        const passed = parseFloat(rawSprice);
-        const saved = (extra.use_passed_as_discounted && passed > 0) ? +passed.toFixed(2) : ntoSavedSprice(row);
-        const lmp = extra.skip_lmp_cap ? 0 : +temuLmpRefPrice(row).toFixed(2);
-        if (!(saved > 0)) return { sprice: 0, labels: [], lmpAlert: false, lmp: lmp };
-        // Capped only when S PRC is the LMP. A higher price is not a cap.
-        const lmpAlert = lmp > 0 && !ntoIsClearance(row) && Math.abs(+saved.toFixed(2) - lmp) < 0.02;
-        return { sprice: saved, labels: [], lmpAlert: lmpAlert, lmp: lmp };
-    }
-
-    function temuSpriceCellModel(row) {
-        if (!row) return { value: 0, lmpAlert: false, lmp: 0 };
-        const cap = temuSpriceCapResult(row);
-        const value = (cap && cap.sprice > 0) ? cap.sprice : ntoSavedSprice(row);
-        return {
-            value: value,
-            lmpAlert: !!(cap && cap.lmpAlert),
-            lmp: (cap && cap.lmp) || 0,
-        };
-    }
-
-    function temuDisplayedSprice(row) {
-        const cap = typeof temuSpriceCapResult === 'function' ? temuSpriceCapResult(row) : null;
-        if (cap && cap.sprice > 0) return cap.sprice;
-        return ntoSavedSprice(row);
-    }
-
-    /**
-     * S R Prc = S PRC × 0.88. When S PRC is showing the LMP (capped at LMP), S PRC is the LMP,
-     * so the same rule applies to it. Mirrors TemuShopifySalesService::newTemuoneSRPrice().
-     */
-    function temuSRPriceFromSprice(sprice) {
-        const s = parseFloat(sprice) || 0;
-        if (!(s > 0)) return 0;
-        return +(Math.round(s * 0.88 * 100) / 100).toFixed(2);
-    }
-
-    /**
-     * S Base Prc = S R Prc; when S R Prc < $30 it is S R Prc − $2.99.
-     * Mirrors TemuShopifySalesService::newTemuoneSBasePrice().
-     */
-    function temuSBaseFromSprice(sprice) {
-        const sR = temuSRPriceFromSprice(sprice);
-        if (!(sR > 0)) return 0;
-        const base = sR < 30 ? Math.round((sR - 2.99) * 100) / 100 : sR;
-        return base > 0 ? +base.toFixed(2) : 0;
-    }
-    window.temuSBaseFromSprice = temuSBaseFromSprice;
-    window.temuSRPriceFromSprice = temuSRPriceFromSprice;
+    window.chPromoSku = chPromoSku;
+    window.chPromoGetSprice = chPromoGetSprice;
+    window.chPromoSpricePatch = chPromoSpricePatch;
+    window.chPromoWipeSpriceRow = chPromoWipeSpriceRow;
+    window.chPromoFinalSpriceToSave = chPromoFinalSpriceToSave;
+    window.chPromoEachTableRow = chPromoEachTableRow;
+    window.chPromoUsesClearThenApply = function() { return true; };
+    window.chPromoClearThenApplyAllRules = chPromoClearThenApplyAllRules;
 
     const TEMU_MARGIN_FALLBACK = {{ (float) $temuMargin }};
 
@@ -1272,8 +1713,11 @@
     }
 
     /**
-     * Same as /new-temuone: what Temu pays the seller for the live base = exact inverse of S Base Prc
-     * (base + $2.99 when that is under $30, else base).
+     * What Temu pays the seller for the base price it holds now: the exact inverse of S Base Prc.
+     * S side: S R prc = S PRC × 0.88, S Base Prc = S R prc − $2.99 when S R prc < $30 (else S R prc).
+     * So a base that matches S Base Prc has the same recovery as the S side (base + $2.99 under $27.01).
+     * Running this on Temu Price × 0.88 instead left out the $2.99 and made GPFT / GROI / NPFT / NROI
+     * differ from SGPFT / SGROI / SNPFT / SNROI even when the two bases were identical.
      */
     function ntoRecoveryFromBase(base) {
         const b = parseFloat(base);
@@ -1281,53 +1725,85 @@
         const sR = Math.round((b + 2.99) * 100) / 100;
         return sR < 30 ? sR : b;
     }
+
+    /**
+     * Price side, same chain as the S side: recovery of the live Temu base (Promo Base Prc), see ntoRecoveryFromBase.
+     * Profit = recovery × margin − Temu Ship − LP. null on parent rows or without a base / Price.
+     */
     function temuPriceRecovery(row) {
         if (!row || row.is_parent_summary) return null;
         const sku = (typeof ntoRowSku === 'function') ? ntoRowSku(row) : String(row.sku || '');
         if (sku && sku.toUpperCase().indexOf('PARENT') === 0) return null;
-        return ntoRecoveryFromBase(row.base_price);
+        return ntoRecoveryFromBase(ntoRowPromoBasePrc(row));
     }
-    /** The Price the Gpft / Npft percentages and the Ads cut are taken on: recovery ÷ 0.88. Falls back to Temu Price. */
+
+    /**
+     * The Price the Gpft / Npft percentages and the Ads cut are taken on: the S PRC that gives this base
+     * (recovery ÷ 0.88), the same way S Profit is taken on S PRC. Falls back to Temu Price.
+     */
     function temuPriceBasis(row) {
         const recovery = temuPriceRecovery(row);
         if (recovery > 0) return recovery / 0.88;
         return parseFloat(row && row.t_price) || 0;
     }
 
-    /** Gpft$ = recovery of the live Temu base × margin − Temu Ship − LP (same as /new-temuone). */
-    function temuGpftDollars(row) {
+    /** Gpft$ = recovery of the live Temu base × margin − Temu Ship − LP. The profit behind GPFT$ / GROI% / GPRFT% / NPFT% / NROI%. */
+    function temuPriceProfit(row) {
         const recovery = temuPriceRecovery(row);
         if (recovery == null) return null;
         const lp = parseFloat(row && row.lp) || 0;
         const ship = parseFloat(row && row.temu_ship) || 0;
         return (recovery * temuRowMargin(row)) - ship - lp;
     }
+    function temuGpftDollars(row) { return temuPriceProfit(row); }
 
-    /** SPFT$ = (S Promo Prc × 0.95) − Temu Ship − LP. S Promo Prc is the overwritten price when LMP Alert Prc is set. */
-    function temuSpftDollars(row) {
-        const pad = (typeof ntoRowSPriceAfterDisc === 'function') ? ntoRowSPriceAfterDisc(row) : null;
-        if (pad == null || !(pad > 0)) return null;
-        const lp = parseFloat(row && row.lp) || 0;
-        const ship = parseFloat(row && row.temu_ship) || 0;
-        return (pad * 0.95) - ship - lp;
+    /** S Recovery = S PRC × 0.88. */
+    const TEMU_S_RECOVERY_RATE = 0.88;
+    function temuSRecovery(sprice) {
+        const s = parseFloat(sprice);
+        if (!isFinite(s) || s <= 0) return 0;
+        return s * TEMU_S_RECOVERY_RATE;
     }
 
+    /** The S PRC a profit formula runs on: an explicit override, else the displayed S PRC, else the saved one. */
+    function temuRowSpriceValue(row, spriceOverride) {
+        if (spriceOverride != null) {
+            const n = parseFloat(spriceOverride);
+            if (isFinite(n) && n > 0) return +n.toFixed(2);
+        }
+        const shown = temuDisplayedSprice(row);
+        if (shown > 0) return shown;
+        return ntoSavedSprice(row);
+    }
+
+    /** S Profit (SPFT$) = S Recovery × margin − LP − Temu Ship, S Recovery = S PRC × 0.88. Same as /temu3-decrease temu2SProfit. */
+    function temuSpftDollars(row, spriceOverride) {
+        const recovery = temuSRecovery(temuRowSpriceValue(row, spriceOverride));
+        if (!(recovery > 0)) return null;
+        const lp = parseFloat(row && row.lp) || 0;
+        const ship = parseFloat(row && row.temu_ship) || 0;
+        return (recovery * temuRowMargin(row)) - lp - ship;
+    }
+
+    /** GPRFT% = Gpft ÷ Price basis (the S PRC equivalent of the live base, like SGPRFT% ÷ S PRC). */
     function temuGpftPercent(row) {
-        const gpft = temuGpftDollars(row);
+        const gpft = temuPriceProfit(row);
         const basis = temuPriceBasis(row);
         if (gpft == null || !(basis > 0)) return null;
         return (gpft / basis) * 100;
     }
 
+    /** GROI% = Pft$ ÷ LP. */
     function temuGroiPercent(row) {
-        const gpft = temuGpftDollars(row);
+        const gpft = temuPriceProfit(row);
         const lp = parseFloat(row && row.lp) || 0;
         if (gpft == null || !(lp > 0)) return null;
         return (gpft / lp) * 100;
     }
 
+    /** SGPRFT% = S Profit ÷ S PRC. */
     function temuSgpftPercent(row) {
-        const sprice = ntoRowSpriceStart(row);
+        const sprice = temuRowSpriceValue(row);
         const spft = temuSpftDollars(row);
         if (spft == null || !(sprice > 0)) return null;
         return (spft / sprice) * 100;
@@ -1346,48 +1822,28 @@
         return temuSroiPercent(row);
     }
 
-    // Channel-level Ads% (same value as the Ads badge) — Temu 2 nets every row against
-    // the one channel Ads%, not a per-SKU spend.
+    // Channel-level Ads% (the header Ads badge, same as /channel-master), applied like Amazon:
+    // SNPFT% = SGPRFT% − Ads%, SNROI = (S Profit − S PRC × Ads%) ÷ LP, NPFT$ = Gpft − (Temu Price × Ads%).
     const TEMU_ADS_PERCENT = {{ (float) ($temuAds['percent'] ?? 0) }};
 
     function temuAdsPercentForNet() {
         const n = parseFloat(TEMU_ADS_PERCENT);
-        return Number.isFinite(n) ? n : 0;
+        return (Number.isFinite(n) && n > 0) ? n : 0;
     }
+    // The SNROI Cap (Std prc vs dil) judges the same Ads% the SNROI column uses.
+    window.CH_PROMO_ADS_FN = function() { return temuAdsPercentForNet(); };
 
-    /** NPFT$ = Gpft$ − (Price basis × Ads%). */
-    function temuNpftDollars(row) {
-        const gpft = temuGpftDollars(row);
-        if (gpft == null) return null;
-        return gpft - (temuPriceBasis(row) * (temuAdsPercentForNet() / 100));
-    }
-
-    /** SNPFT$ = SPFT$ − (Std Prc × Ads%). */
+    /** SNPFT$ = S Profit − (S PRC × Ads%). */
     function temuSnpftDollars(row, spriceOverride) {
         const spft = temuSpftDollars(row, spriceOverride);
         if (spft == null) return null;
-        const sprice = spriceOverride != null
-            ? (parseFloat(spriceOverride) || 0)
-            : (ntoRowSpriceStart(row) || 0);
+        const sprice = temuRowSpriceValue(row, spriceOverride);
         return spft - ((sprice > 0 ? sprice : 0) * (temuAdsPercentForNet() / 100));
     }
 
-    function temuNpftPercent(row) {
-        const npft = temuNpftDollars(row);
-        const basis = temuPriceBasis(row);
-        if (npft == null || !(basis > 0)) return null;
-        return (npft / basis) * 100;
-    }
-
-    function temuNroiPercent(row) {
-        const npft = temuNpftDollars(row);
-        const lp = parseFloat(row && row.lp) || 0;
-        if (npft == null || !(lp > 0)) return null;
-        return (npft / lp) * 100;
-    }
-
+    /** SNPFT% = (S Profit − S PRC × Ads%) ÷ S PRC = SGPRFT% − Ads%. */
     function temuSnpftPercent(row) {
-        const sprice = ntoRowSpriceStart(row);
+        const sprice = temuRowSpriceValue(row);
         const snpft = temuSnpftDollars(row, sprice);
         if (snpft == null || !(sprice > 0)) return null;
         return (snpft / sprice) * 100;
@@ -1400,8 +1856,50 @@
         return (snpft / lp) * 100;
     }
 
+    /** NPFT$ = Gpft − (Temu Price × Ads%). Ads% is the header Ads badge (L30 ad spend ÷ L30 sales). */
+    function temuNpftDollars(row) {
+        const gpft = temuPriceProfit(row);
+        if (gpft == null) return null;
+        return gpft - (temuPriceBasis(row) * (temuAdsPercentForNet() / 100));
+    }
+
+    /** NPFT% = NPFT$ ÷ Price basis. */
+    function temuNpftPercent(row) {
+        const npft = temuNpftDollars(row);
+        const basis = temuPriceBasis(row);
+        if (npft == null || !(basis > 0)) return null;
+        return (npft / basis) * 100;
+    }
+
+    /** NROI% = NPFT$ ÷ LP. */
+    function temuNroiPercent(row) {
+        const npft = temuNpftDollars(row);
+        const lp = parseFloat(row && row.lp) || 0;
+        if (npft == null || !(lp > 0)) return null;
+        return (npft / lp) * 100;
+    }
+
+    /**
+     * Sorter for columns whose displayed value is computed client-side (live S PRC cap, Ads%, etc.).
+     * The stored row field can be null/stale, so sort by the same function the formatter uses.
+     * Rows with no value ("—") always sort as lowest.
+     */
+    function temuComputedSorter(valueFn) {
+        return function(a, b, aRow, bRow) {
+            const toNum = function(row) {
+                let v = null;
+                try { v = valueFn(row.getData()); } catch (e) { v = null; }
+                return (v == null || !isFinite(v)) ? -Infinity : v;
+            };
+            const x = toNum(aRow);
+            const y = toNum(bRow);
+            if (x === y) return 0;
+            return x < y ? -1 : 1;
+        };
+    }
+
     // CVR 30 vs CVR 60, ±0.1pp dead band. Same rule the Amazon tabulator uses for its
-    // CVR arrow, and the same trend the Std prc vs dil CVR Disc uses.
+    // CVR arrow, and the same trend that shifts the Sprc Dil Target GROI by ±10.
     const TEMU_CVR_TREND_TOL = 0.1;
 
     function temuCvrTrend(cvr, cvrPrior) {
@@ -1410,6 +1908,11 @@
         if (val === 0 || val < prior - TEMU_CVR_TREND_TOL) return 'down';
         if (val > prior + TEMU_CVR_TREND_TOL) return 'up';
         return 'flat';
+    }
+
+    function temuFormatCvrPct(val) {
+        const n = parseFloat(val) || 0;
+        return (n > 3.5 ? String(Math.round(n)) : n.toFixed(1)) + '%';
     }
 
     function temuCvrTrendArrowHtml(cvr, cvrPrior) {
@@ -1476,7 +1979,7 @@
         return isFinite(n) && n >= 0 ? n : 0;
     }
 
-    /** INV = 0 or CVR = 0 → 0. Same as New Temu One. */
+    /** INV = 0 or CVR = 0 → 0. Same as /temu1-data. */
     function temuCpnForRow(row) {
         if (!row || row.is_parent_summary) return 0;
         const inv = parseFloat(row.INV != null ? row.INV : row.inventory) || 0;
@@ -1555,7 +2058,7 @@
             temuRenderCvrCpnModalTable();
             $('#newtemutwo-cvr-cpn-status').text(res && res.is_default
                 ? 'Using first-time defaults (0.01–1% → 9 … > 7% → 0, no 0% slab). Save Rule to store.'
-                : 'Loaded saved CVR → CPN slabs (same as New Temu One).');
+                : 'Loaded saved CVR → CPN slabs (same as /temu1-data).');
             if (table) {
                 try { table.redraw(true); } catch (e) { /* ignore */ }
             }
@@ -1624,6 +2127,7 @@
     }
     window.temuDisplayedSprice = temuDisplayedSprice;
     window.temuSpriceCapResult = temuSpriceCapResult;
+    window.temuDiscountedPrice = temuDiscountedPrice;
 
     function showToast(message, type = 'info') {
         const toastContainer = document.querySelector('.toast-container');
@@ -1709,8 +2213,7 @@
             '<input type="text" class="form-control form-control-sm lmp-link border-0 bg-transparent" placeholder="https://...">' +
             '<a href="#" class="btn btn-sm btn-outline-primary lmp-open-link" target="_blank" rel="noopener" title="Open link"><i class="fas fa-external-link-alt"></i></a></div></td>' +
             '<td class="align-middle text-center"><input type="checkbox" class="form-check-input lmp-ignore-cb" title="Ignore for L1"></td>' +
-            '<td class="align-middle text-nowrap"><button type="button" class="btn btn-sm btn-outline-warning lmp-edit-row me-1" title="Edit Price / Delivery / Link"><i class="fas fa-pencil-alt"></i></button>' +
-            '<button type="button" class="btn btn-sm btn-outline-danger lmp-remove-row" title="Remove"><i class="fas fa-trash-alt"></i></button></td></tr>');
+            '<td class="align-middle"><button type="button" class="btn btn-sm btn-outline-danger lmp-remove-row" title="Remove"><i class="fas fa-trash-alt"></i></button></td></tr>');
         tr.find('.lmp-price').val(price !== '' && price != null ? price : '');
         tr.find('.lmp-delivery').val(delivery !== '' && delivery != null ? delivery : '');
         tr.find('.lmp-link').val(link || '');
@@ -1884,22 +2387,22 @@
     }
 
     function openNewTemutwoEditLinksModal(row) {
-        newTemuoneEditLinksRow = row;
+        newTemutwoEditLinksRow = row;
         const d = row.getData();
         const sku = d['(Child) sku'] || d.sku || '';
-        document.getElementById('newTemuoneEditLinksSku').textContent = sku;
-        document.getElementById('newTemuoneSellerLinkInput').value = d['S Link'] || '';
-        document.getElementById('newTemuoneBuyerLinkInput').value = d['B Link'] || '';
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('newTemuoneEditLinksModal')).show();
+        document.getElementById('newTemutwoEditLinksSku').textContent = sku;
+        document.getElementById('newTemutwoSellerLinkInput').value = d['S Link'] || '';
+        document.getElementById('newTemutwoBuyerLinkInput').value = d['B Link'] || '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('newTemutwoEditLinksModal')).show();
     }
 
     let blueTriangleFilterActive = false;
-    let lmpCapFilterActive = false;
     let zeroSoldFilterActive = false;
     let moreSoldFilterActive = false;
     let priceLt80LmpFilterActive = false;
     let missingLmpFilterActive = false;
     let lmpAlertFilterActive = false;
+    let priceAlertFilterActive = false;
 
     // Same LMP basis /temu2-decrease passes in: lmp is the recovery price, lmp_raw the landed one.
     function temuBadgeLmpValue(row) {
@@ -1937,41 +2440,121 @@
         return !temuHasLmp(row);
     }
 
-    function temuHasLmpAlert(row) {
-        if (!row || row.is_parent_summary) return false;
-        if (!((parseFloat(row.INV) || 0) > 0)) return false;
-        return typeof ntoRowLmpAlertPrc === 'function' && ntoRowLmpAlertPrc(row) != null;
-    }
-
     function temuHasPriceLt80Lmp(row) {
         return !!(window.PriceLt80LmpBadge
             && PriceLt80LmpBadge.hasPurpleTriangle(row, 'temu_price'));
     }
 
-    function temuHasLmpCap(row) {
-        const cap = temuSpriceCapResult(row);
-        if (!cap || !(cap.sprice > 0)) return false;
-        return !!cap.lmpAlert;
+    /** Red alert: a child SKU with INV > 0 whose S PRC reached LMP, so it lands on LMP × 0.98 (the red triangle on S PRC). */
+    function temuHasLmpAlert(row) {
+        if (!row || row.is_parent_summary) return false;
+        if (!((parseFloat(row.INV) || 0) > 0)) return false;
+        return !!temuSpriceCellModel(row).lmpAlert;
     }
 
-    /** Blue triangle: INV > 0 and S PRC differs from the live T Price (same as Amazon). */
+    function temuLiveListingPrice(row) {
+        const t = parseFloat(row && row.temu_price);
+        if (isFinite(t) && t > 0) return t;
+        const r = parseFloat(row && row.t_price);
+        return (isFinite(r) && r > 0) ? r : 0;
+    }
+
+    /**
+     * Blue triangle: the base we push (S Base Prc) is not the base Temu holds (Promo Base Prc). Same test as the blue
+     * triangles in the two base cells, the S PRC cell and the newtemutwo:push-blue-prices job (S Base ≠ live Temu base).
+     * Comparing S PRC with Price flagged SKUs whose bases already matched, because S PRC → base rounds to the cent
+     * and Price → S PRC cannot be exact for every S PRC.
+     */
     function temuHasBlueTriangle(row) {
-        if (!(parseFloat(row && row.INV) > 0)) return false;
-        const sprice = temuDisplayedSprice(row);
-        const live = parseFloat(row && (row.temu_price || row.t_price)) || 0;
-        return sprice > 0 && live > 0 && Math.round(sprice * 100) !== Math.round(live * 100);
+        if (!row || row.is_parent_summary) return false;
+        return ntoBaseMismatch(row);
+    }
+
+    /**
+     * A blue-triangle SKU the push can still act on. The badge / filter count every blue triangle; the Auto push queue
+     * leaves out the ones that must not be sent again:
+     *  - S Base Prc is already pushed (or being pushed): Temu only shows the new base a few days later;
+     *  - the push is blocked by the negative-SNROI guard.
+     * Failed rows stay in so they retry.
+     */
+    function temuBluePushReason(row) {
+        if (!temuHasBlueTriangle(row)) return '';
+        if (typeof ntoRowPushState === 'function') {
+            const st = ntoRowPushState(row);
+            if (st === 'pushed' || st === 'pushing') return 'pushed';
+            // Temu refused the last try (still reviewing the previous change, or an error): hold it, do not re-send now.
+            // It is retried on the next page load after the hold window, and by the 10-minute server job.
+            if (st === 'error') return 'hold';
+        }
+        if (row && row.nto_push_hold) return 'hold';
+        if (typeof ntoRowPushPrice === 'function') {
+            const pushPrc = ntoRowPushPrice(row);
+            if (pushPrc > 0) {
+                const liveBase = parseFloat(row && row.base_price) || 0;
+                if (liveBase > 0 && Math.round(pushPrc * 100) === Math.round(liveBase * 100)) return 'same';
+                if (ntoRowNegSnroiBlocked(row, pushPrc)) return 'neg';
+            }
+        }
+        return 'push';
+    }
+    function temuNeedsBluePush(row) {
+        return temuBluePushReason(row) === 'push';
     }
     window.temuHasBlueTriangle = temuHasBlueTriangle;
+    window.temuNeedsBluePush = temuNeedsBluePush;
+
+    // New Temu One pushes every SKU, negative SNROI included (NegativeSnroiPushGuard is off for it).
+    const NTO_IGNORE_NEG_SNROI = false;
+    /**
+     * Same test as NegativeSnroiPushGuard::shouldSkipTemuPromoBase(): promo price = base (+ $2.99 when base ≤ $27.01),
+     * SNPFT = promo price × 0.95 − Ship − LP − Std Prc × Ads%. Negative SNROI is never pushed.
+     */
+    function ntoRowNegSnroiBlocked(row, basePrc) {
+        if (!NTO_IGNORE_NEG_SNROI) return false;
+        const base = parseFloat(basePrc) || 0;
+        const lp = parseFloat(row && row.lp) || 0;
+        if (!(base > 0) || !(lp > 0)) return false;
+        const ship = parseFloat(row && row.temu_ship) || 0;
+        const promo = base <= 27.01 ? base + 2.99 : base;
+        const stdRaw = typeof ntoRowSpriceStart === 'function' ? ntoRowSpriceStart(row) : null;
+        const std = stdRaw > 0 ? stdRaw : promo;
+        const ads = (typeof temuAdsPercentForNet === 'function' ? temuAdsPercentForNet() : 0) / 100;
+        return (((promo * 0.95) - ship - lp - (std * ads)) / lp) * 100 < 0;
+    }
+    window.ntoRowNegSnroiBlocked = ntoRowNegSnroiBlocked;
 
     const NTO_PUSH_SPRICE_URL = '/channel-push-sprice/newtemutwo';
     const NTO_PUSH_SPRICE_LIVE = @json(!empty($newtemutwoPushSpriceLive));
-    const NTO_PUSH_SPRICE_CHUNK = 200;
+    let ntoPageReloadPushEnabled = @json(!empty($newtemutwoPageReloadPushEnabled));
     let ntoPushSpricePollTimer = null;
     let ntoPushSpriceExpecting = false;
     let ntoPushSpriceLastToastKey = '';
 
     function ntoPushCsrf() {
         return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    }
+    // Auto push switch: when ON the page queues blue-triangle S Base Prc pushes on load / when flipped on.
+    // When OFF only manual actions (Push buttons, Dil Save & push) queue a push.
+    function ntoPageReloadPushAllowed() {
+        return ntoPageReloadPushEnabled === true;
+    }
+    function syncNtoReloadPushSwitchUi() {
+        const on = ntoPageReloadPushAllowed();
+        const $wrap = $('#nto-reload-push-wrap');
+        const $sw = $('#nto-reload-push-switch');
+        $wrap.toggleClass('is-off', !on);
+        $('#nto-reload-push-label').text(on ? 'On' : 'Off');
+        if ($sw.length && $sw.prop('checked') !== on) $sw.prop('checked', on);
+    }
+    function saveNtoPageReloadPush(enabled) {
+        ntoPageReloadPushEnabled = !!enabled;
+        syncNtoReloadPushSwitchUi();
+        return $.ajax({
+            url: '/channel-promo-pricing/newtemutwo/page-reload-push',
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': ntoPushCsrf(), 'Accept': 'application/json' },
+            data: { _token: ntoPushCsrf(), enabled: enabled ? 1 : 0 },
+        });
     }
     function setNtoPushSpriceProgress(opts) {
         opts = opts || {};
@@ -1995,7 +2578,7 @@
 
         let msg = opts.msg || '';
         if (!msg && total) {
-            msg = done + '/' + total + ' jobs · ' + ok + ' ok'
+            msg = done + '/' + total + ' SKUs · ' + ok + ' ok'
                 + (fail ? (' · ' + fail + ' failed') : '');
         }
         $('#nto-reload-push-progress-msg').text(msg || 'Ready');
@@ -2011,335 +2594,21 @@
             }, 8000);
         }
     }
-    @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'nto'])
+    @include('partials.temu-rule-hover', ['temuRuleHoverKind' => 'temu3'])
     @include('partials.channel-clearance-badge', ['chClrPart' => 'script'])
     function ntoRowSku(d) {
         return String((d && (d['(Child) sku'] || d.SKU || d.sku)) || '').trim();
     }
-    /** Promo base = S PRC (the Promo Price) as a Temu base: S R Prc, − $2.99 under $30. Sent as the Temu promotion price. */
-    function ntoRowPromoBase(d) {
-        if (!d || d.is_parent_summary) return 0;
-        const sku = ntoRowSku(d);
-        if (!sku || sku.toUpperCase().indexOf('PARENT') === 0) return 0;
-        const sprice = typeof temuDisplayedSprice === 'function' ? temuDisplayedSprice(d) : 0;
-        return typeof temuSBaseFromSprice === 'function' ? temuSBaseFromSprice(sprice) : 0;
-    }
-    /** Full (regular) price base = Std Price as a Temu base. Used by the promotion check, not the Push column. */
-    function ntoRowSBase(d) {
-        if (!d || d.is_parent_summary) return 0;
-        const sku = ntoRowSku(d);
-        if (!sku || sku.toUpperCase().indexOf('PARENT') === 0) return 0;
-        const std = temuParseMoney(d.STANDARD_PRICE != null ? d.STANDARD_PRICE : d.standard_price);
-        return (std > 0 && typeof temuSBaseFromSprice === 'function') ? temuSBaseFromSprice(std) : 0;
-    }
-    /** Price the Push column sends: the S Promo Base Prc cell. */
-    function ntoRowPushPrice(d) {
-        const n = typeof ntoRowSPromoBasePrc === 'function' ? ntoRowSPromoBasePrc(d) : null;
-        return (n != null && n > 0) ? n : 0;
-    }
-    function ntoMoneyEq(a, b) {
-        return Math.round((Number(a) || 0) * 100) === Math.round((Number(b) || 0) * 100);
-    }
-    function ntoRowPushState(d) {
-        if (!d || d.is_parent_summary) return '';
-        const queued = String(d.nto_push_status || '');
-        if (queued === 'pushing') return 'pushing';
-        if (queued === 'error') return 'error';
-        const sBase = ntoRowPushPrice(d);
-        const pushed = parseFloat(d.nto_pushed_base);
-        if (sBase > 0 && pushed > 0 && ntoMoneyEq(sBase, pushed)) return 'pushed';
-        return '';
-    }
-    function ntoPushCellHtml(d) {
-        const sBase = ntoRowPushPrice(d);
-        if (!(sBase > 0)) return '';
-        const sku = ntoRowSku(d);
-        const esc = String(sku).replace(/"/g, '&quot;');
-        const state = ntoRowPushState(d);
-        if (state === 'pushing') {
-            return '<i class="fas fa-spinner fa-spin" style="color:#ffc107;" title="Pushing S Promo Base Prc $'
-                + sBase.toFixed(2) + '…"></i>';
-        }
-        if (state === 'pushed') {
-            const when = d.nto_pushed_at ? String(d.nto_pushed_at) : '';
-            const tip = 'Pushed S Promo Base Prc $' + sBase.toFixed(2)
-                + (when ? ' at ' + when : '');
-            return '<i class="fa-solid fa-check-double nto-push-ok" title="'
-                + tip.replace(/"/g, '&quot;') + '"></i>';
-        }
-        if (state === 'error') {
-            return '<button type="button" class="nto-push-single-btn" data-sku="' + esc
-                + '" data-price="' + sBase + '" title="Push failed — click to retry S Promo Base Prc $' + sBase.toFixed(2) + '">'
-                + '<i class="fas fa-times nto-push-fail"></i></button>';
-        }
-        return '<button type="button" class="nto-push-single-btn" data-sku="' + esc
-            + '" data-price="' + sBase + '" title="Push S Promo Base Prc $' + sBase.toFixed(2)
-            + ' — or all checked SKUs"><i class="fas fa-upload"></i></button>';
-    }
-    function ntoPatchPushRows(skus, patch) {
-        if (!table || typeof table.getRows !== 'function' || !skus || !skus.length) return;
-        const want = {};
-        skus.forEach(function(sku) { want[String(sku).toUpperCase()] = true; });
-        table.getRows().forEach(function(row) {
-            const d = row.getData() || {};
-            if (!want[ntoRowSku(d).toUpperCase()]) return;
-            row.update(patch);
-            try { row.reformat(); } catch (e) { /* ignore */ }
-        });
-    }
-    function ntoApplyPushTaskResults(tasks) {
-        if (!table || typeof table.getRows !== 'function' || !Array.isArray(tasks)) return;
-        const bySku = {};
-        tasks.forEach(function(task) {
-            const sku = String((task && task.sku) || '').trim();
-            if (sku) bySku[sku.toUpperCase()] = task;
-        });
-        table.getRows().forEach(function(row) {
-            const d = row.getData() || {};
-            const task = bySku[ntoRowSku(d).toUpperCase()];
-            if (!task) return;
-            const st = String(task.status || '');
-            const price = parseFloat(task.price) || 0;
-            const next = {};
-            if (st === 'ok' || st === 'pushed') {
-                next.nto_push_status = 'pushed';
-                if (price > 0) next.nto_pushed_base = +price.toFixed(2);
-                next.nto_pushed_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
-            } else if (st === 'pushing') {
-                next.nto_push_status = 'pushing';
-            } else if (st === 'failed' || st === 'error') {
-                next.nto_push_status = 'error';
-            }
-            if (Object.keys(next).length) {
-                row.update(next);
-                try { row.reformat(); } catch (e) { /* ignore */ }
-            }
-        });
-    }
-    function collectNtoPushItemsFromRows(rows) {
-        const seen = {};
-        const items = [];
-        (rows || []).forEach(function(d) {
-            if (!d) return;
-            const sku = ntoRowSku(d);
-            const key = sku.toUpperCase();
-            if (!sku || seen[key] || key.indexOf('PARENT') === 0) return;
-            const base = ntoRowPushPrice(d);
-            if (!(base > 0)) return;
-            seen[key] = true;
-            items.push({ sku: sku, price: base });
-        });
-        return items;
-    }
-    function collectNtoSelectedPushItems() {
-        if (typeof table === 'undefined' || !table || typeof table.getSelectedData !== 'function') return [];
-        return collectNtoPushItemsFromRows(table.getSelectedData() || []);
-    }
-    function stopNtoPushSpricePoll() {
-        if (ntoPushSpricePollTimer) {
-            clearInterval(ntoPushSpricePollTimer);
-            ntoPushSpricePollTimer = null;
-        }
-        ntoPushStartedAt = 0;
-    }
-    let ntoPushPollFails = 0;
-    let ntoPushStartedAt = 0;
-    const NTO_PUSH_SPINNER_MAX_MS = 3 * 60 * 1000;
-    /**
-     * A row can only keep the spinner while a push job is really running. Anything still "pushing" after the job
-     * finished (or the status call keeps failing) is settled here so it never spins forever.
-     * outcome: 'ok' = job finished with no failures, 'error' = failed or unknown.
-     */
-    function ntoSettleStuckPushing(outcome) {
-        if (!table || typeof table.getRows !== 'function') return;
-        table.getRows().forEach(function(row) {
-            const d = row.getData() || {};
-            if (String(d.nto_push_status || '') !== 'pushing') return;
-            const next = {};
-            if (outcome === 'ok') {
-                const price = ntoRowPushPrice(d);
-                next.nto_push_status = 'pushed';
-                if (price > 0) next.nto_pushed_base = +price.toFixed(2);
-                next.nto_pushed_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
-            } else {
-                next.nto_push_status = 'error';
-            }
-            row.update(next);
-            try { row.reformat(); } catch (e) { /* ignore */ }
-        });
-    }
-    function pollNtoPushSpriceStatus() {
-        $.ajax({
-            url: NTO_PUSH_SPRICE_URL + '/status',
-            method: 'GET',
-            headers: { 'Accept': 'application/json' },
-            timeout: 20000,
-        }).fail(function() {
-            ntoPushPollFails++;
-            const tooLong = ntoPushStartedAt > 0 && (Date.now() - ntoPushStartedAt) > NTO_PUSH_SPINNER_MAX_MS;
-            if (ntoPushPollFails >= 3 || tooLong) {
-                stopNtoPushSpricePoll();
-                ntoSettleStuckPushing('error');
-                setNtoPushSpriceProgress({ active: false, done: 0, total: 0, pct: 0, msg: 'Push status unavailable' });
-                showToast('Push status could not be read (server error). Reload the page to check what was pushed.', 'error');
-            }
-        }).done(function(resp) {
-            ntoPushPollFails = 0;
-            if (!resp) return;
-            const elapsed = ntoPushStartedAt > 0 ? (Date.now() - ntoPushStartedAt) : 0;
-            if ((resp.active && elapsed > NTO_PUSH_SPINNER_MAX_MS * 3)
-                || (!resp.active && elapsed > NTO_PUSH_SPINNER_MAX_MS)) {
-                stopNtoPushSpricePoll();
-                ntoSettleStuckPushing('error');
-                setNtoPushSpriceProgress({ active: false, done: 0, total: 0, pct: 0, msg: 'Ready' });
-                return;
-            }
-            if (ntoPushSpriceExpecting && !resp.active && !(Number(resp.total) > 0)) {
-                return;
-            }
-            const active = !!resp.active;
-            setNtoPushSpriceProgress({
-                active: active,
-                done: Number(resp.done_count) || 0,
-                total: Number(resp.total) || 0,
-                ok: Number(resp.ok_count) || 0,
-                fail: Number(resp.fail_count) || 0,
-                pct: Number(resp.pct) || 0,
-                msg: active ? '' : (resp.message || ''),
-            });
-            if (Array.isArray(resp.tasks) && resp.tasks.length) {
-                ntoApplyPushTaskResults(resp.tasks);
-            }
-            if (!active) {
-                stopNtoPushSpricePoll();
-                // Rows the task list did not settle (no task for them, or an old job) must not keep spinning.
-                ntoSettleStuckPushing(
-                    (Number(resp.total) || 0) > 0 && !(Number(resp.fail_count) || 0) && (Number(resp.ok_count) || 0) > 0
-                        ? 'ok' : 'error'
-                );
-                const jobStatus = resp.job && resp.job.status ? String(resp.job.status) : '';
-                const toastKey = jobStatus + '|' + resp.ok_count + '|' + resp.fail_count + '|' + resp.total;
-                if (toastKey !== ntoPushSpriceLastToastKey && (Number(resp.total) || 0) > 0) {
-                    ntoPushSpriceLastToastKey = toastKey;
-                    showToast(
-                        resp.message || ('S Base Prc: ' + (resp.ok_count || 0) + ' ok'),
-                        (Number(resp.fail_count) || 0) && !(Number(resp.ok_count) || 0) ? 'error' : 'success'
-                    );
-                }
-                // Follow-up of a push a person started: apply the promotion for the SKUs just pushed.
-                if (typeof ntoApplyPromotions === 'function') setTimeout(function() { ntoApplyPromotions({ manual: true }); }, 2500);
-            }
-        });
-    }
-    function startNtoPushSpricePoll() {
-        stopNtoPushSpricePoll();
-        ntoPushPollFails = 0;
-        if (!ntoPushStartedAt) ntoPushStartedAt = Date.now();
-        ntoPushSpricePollTimer = setInterval(pollNtoPushSpriceStatus, 1500);
-        pollNtoPushSpriceStatus();
-    }
-    function postNtoPushSpriceItems(items) {
-        if (!items || !items.length) return $.Deferred().resolve(null).promise();
-        setNtoPushSpriceProgress({
-            active: true,
-            done: 0,
-            total: items.length,
-            ok: 0,
-            fail: 0,
-            pct: 0,
-        });
-        return $.ajax({
-            url: NTO_PUSH_SPRICE_URL,
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': ntoPushCsrf(), 'Accept': 'application/json' },
-            data: { _token: ntoPushCsrf(), items: items },
-            timeout: 60000,
-        }).done(function(resp) {
-            ntoPushSpriceExpecting = false;
-            startNtoPushSpricePoll();
-            if (resp) {
-                setNtoPushSpriceProgress({
-                    active: !!resp.active,
-                    done: Number(resp.done_count) || 0,
-                    total: Number(resp.total) || items.length,
-                    ok: Number(resp.ok_count) || 0,
-                    fail: Number(resp.fail_count) || 0,
-                    pct: Number(resp.pct) || 0,
-                });
-            }
-        }).fail(function(xhr) {
-            ntoPushSpriceExpecting = false;
-            showToast((xhr.responseJSON && xhr.responseJSON.message) || 'Could not queue blue-triangle prices', 'error');
-            setNtoPushSpriceProgress({
-                active: false,
-                done: 0,
-                total: items.length,
-                pct: 0,
-                msg: 'Queue failed',
-            });
-        });
-    }
-    function queueNtoPushSpriceItems(items, opts) {
-        opts = opts || {};
-        if (!NTO_PUSH_SPRICE_LIVE) {
-            if (!opts.silent) {
-                showToast('Live S Promo Base Prc push is disabled on this environment', 'error');
-            }
-            return;
-        }
-        if (!items || !items.length) return;
-        ntoPushSpriceExpecting = true;
-        if (!opts.silent) {
-            setNtoPushSpriceProgress({
-                active: true,
-                done: 0,
-                total: items.length,
-                ok: 0,
-                fail: 0,
-                pct: 0,
-            });
-        }
-        let i = 0;
-        function nextChunk() {
-            if (i >= items.length) return;
-            const chunk = items.slice(i, i + NTO_PUSH_SPRICE_CHUNK);
-            i += chunk.length;
-            postNtoPushSpriceItems(chunk).always(nextChunk);
-        }
-        nextChunk();
-    }
-    function cancelNtoPushSpriceJob() {
-        $.ajax({
-            url: NTO_PUSH_SPRICE_URL + '/cancel',
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': ntoPushCsrf(), 'Accept': 'application/json' },
-            data: { _token: ntoPushCsrf() },
-        }).done(function(resp) {
-            showToast((resp && resp.message) || 'Price push cancelled', 'success');
-            pollNtoPushSpriceStatus();
-        }).fail(function(xhr) {
-            showToast((xhr.responseJSON && xhr.responseJSON.message) || 'Cancel failed', 'error');
-        });
-    }
-    // ---- Temu 2 Promotion API (PM column) -------------------------------------------------
-    // PM = Sum disc. Sum disc 2 → promotion 2%. Promotion is always ON: every SKU with a Sum disc is enrolled. Nothing is applied on page load (manual-push only, same as Temu 1).
-    const NTO_PROMO_PUSH_URL = '/new-temu2-promotion-push';
-    const NTO_PROMO_SETTING_URL = '/new-temu2-promotion-setting';
-    const NTO_PROMO_CHUNK = 10;
-    const NTO_PROMO_FAIL_KEY = 'nt2PromoFailed';
-    const NTO_PROMO_FAIL_TTL_MS = 6 * 60 * 60 * 1000;
-    // Temu 2 is manual-push only (same as Temu 1): no Auto-push switch, nothing runs on page load.
-    const ntoAutoPaused = true;
-    let ntoPromoBusy = false;
-
     /** PM = Sum disc of the row (child SKUs with stock only). */
     function ntoRowPm(d) {
         if (!d || d.is_parent_summary) return 0;
-        const sku = ntoRowSku(d);
-        if (!sku || sku.toUpperCase().indexOf('PARENT') === 0) return 0;
-        if (typeof chStdSumDisc !== 'function') return 0;
-        const n = Number(chStdSumDisc(d)) || 0;
-        return n > 0 ? +n.toFixed(2) : 0;
+        return ntoMemo(d, 'pm', function() {
+            const sku = ntoRowSku(d);
+            if (!sku || sku.toUpperCase().indexOf('PARENT') === 0) return 0;
+            if (typeof chStdSumDisc !== 'function') return 0;
+            const n = Number(chStdSumDisc(d)) || 0;
+            return n > 0 ? +n.toFixed(2) : 0;
+        });
     }
     /** Disc $ = Std Price × Disc % (Disc % = Sum disc = PM). */
     function ntoRowDiscAmt(d) {
@@ -2368,11 +2637,11 @@
         if (p == null) return null;
         return p <= 30 ? 2.99 : 0;
     }
-    /** Promo Base Prc = Price After Discount − Ship Disc. */
-    function ntoRowPromoBasePrc(d) {
-        const p = ntoRowPriceAfterDisc(d);
-        if (p == null) return null;
-        return +(p - (ntoRowShipDisc(d) || 0)).toFixed(2);
+    /** Promo Base Prc = the base price Temu holds on its server (last pull). Never calculated; null when not pulled. */
+    function temuServerBasePrc(d) {
+        if (!d || d.is_parent_summary) return null;
+        const n = parseFloat(d.base_price);
+        return (isFinite(n) && n > 0) ? +n.toFixed(2) : null;
     }
     /** Std Prc for the S breakup. Same STANDARD_PRICE as the Std Price column. */
     function ntoRowSpriceStart(d) {
@@ -2382,117 +2651,17 @@
         const std = temuParseMoney(d.STANDARD_PRICE != null ? d.STANDARD_PRICE : d.standard_price);
         return std > 0 ? +Number(std).toFixed(2) : null;
     }
-    /** S 12% $ = Std Prc × 12%. */
-    function ntoRowSTwelvePct(d) {
-        const s = ntoRowSpriceStart(d);
-        return s > 0 ? +(s * 0.12).toFixed(2) : 0;
-    }
-    /**
-     * Highest S Promo Prc the SNROI Cap allows. Solves the SNROI% column for the price:
-     *   SNROI = ((S Promo Prc × 0.95 − Temu Ship − LP) − Std Prc × Ads%) / LP × 100
-     * so S Promo Prc = (LP × (1 + target/100) + Ship + Std × Ads%) / 0.95, rounded down to the cent.
-     * Null when the SKU's Dil slab has no cap (or LP is missing). Same math as NewTemutwoSprcDilAutoPushService.
-     */
-    function ntoRowSnroiCapPrc(d) {
-        if (typeof window.chStdSnroiCapTarget !== 'function') return null;
-        const std = ntoRowSpriceStart(d);
-        const lp = parseFloat(d && d.lp) || 0;
-        if (!(std > 0) || !(lp > 0)) return null;
-        const target = window.chStdSnroiCapTarget(d);
-        if (target == null) return null;
-        const ship = parseFloat(d && d.temu_ship) || 0;
-        const adsFrac = (typeof temuAdsPercentForNet === 'function' ? temuAdsPercentForNet() : 0) / 100;
-        const cap = Math.floor((((lp * (1 + target / 100)) + ship + (std * adsFrac)) / 0.95) * 100 + 0.00001) / 100;
-        return cap > 0 ? cap : null;
-    }
-    /**
-     * S Disc $ = Std Prc × Disc % (Disc % = Sum disc = PM).
-     * SNROI Cap (same as Amazon): when the SKU's Dil slab has a Target SNROI %, S Promo Prc is the price that lands on that
-     * target and the Dil / Age / CVR ... discounts are not used. Std Prc less S 12% $ is the highest it can be, so a target
-     * that needs more than that holds there with no discount.
-     */
-    /** The Sprc Dil switch is ON: S Promo Prc comes from the Sprc Dil Target SNROI, not from Std prc vs dil. */
+    /** The Sprc Dil switch is ON: S PRC comes from the Sprc Dil Target SNROI, not from Std prc vs dil. */
     function ntoDilRuleOn() {
         return typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'dil';
     }
-    /** Target SNROI% for the row: its Dil slab (INV > 0 child SKUs) plus the CVR up / down overlay. Null when none. */
     /**
      * A SKU under clearance (Inv days clearance = YES): only the Clearance Target NROI% (last row of the Sprc Dil modal) prices it,
-     * in Std prc vs dil and Sprc Dil alike. No slab, CVR, Diff, discount or LMP rule applies. The server saves the price;
-     * this keeps the S Promo chain on the page in step with it. The shared hover reads the flag.
+     * in Std prc vs dil and Sprc Dil alike. No slab, CVR, Diff, discount or LMP rule applies. The shared hover reads this flag.
      */
     window.NTO_CLEARANCE_NROI_PRICED = true;
     function ntoIsClearance(d) {
         return !!d && !d.is_parent_summary && typeof window.chStdIsClearance === 'function' && !!window.chStdIsClearance(d);
-    }
-    function ntoRowSprcDilTarget(d) {
-        if (ntoIsClearance(d)) {
-            if (typeof ebayDgIsChild !== 'function' || !ebayDgIsChild(d) || !(ebayDgInv(d) > 0)) return null;
-            const c = typeof window.ebayClearanceNroiValue === 'function' ? window.ebayClearanceNroiValue() : null;
-            return (c != null && isFinite(Number(c))) ? Number(c) : null;
-        }
-        if (typeof ebayDilGroiResolve !== 'function' || typeof ebayDilGroiApplyCvrAdj !== 'function'
-            || typeof ebayDgIsChild !== 'function' || typeof ebayDgInv !== 'function') return null;
-        return ntoDilMemo(d, 'target', function() {
-            if (!d || d.is_parent_summary || !ebayDgIsChild(d) || !(ebayDgInv(d) > 0)) return null;
-            const dil = ebayDgDil(d);
-            const rule = ebayDilGroiMatch(dil) || ebayDilGroiResolve(dil);
-            if (!rule) return null;
-            const t = Number(ebayDilGroiApplyCvrAdj(rule.groi, d));
-            return isFinite(t) ? t : null;
-        });
-    }
-    /**
-     * S Promo Prc that lands exactly on the Sprc Dil Target SNROI (Temu formula, same as the SNROI% column):
-     *   SNROI = ((S Promo Prc × 0.95 − Temu Ship − LP) − Std Prc × Ads%) / LP × 100
-     *   S Promo Prc = (LP × (1 + target/100) + Ship + Std × Ads%) / 0.95, rounded to the nearest cent (same as Amazon).
-     */
-    function ntoRowDilTargetPrc(d) {
-        return ntoDilMemo(d, ntoIsClearance(d) ? 'prcClr' : 'prc', function() {
-            const target = ntoRowSprcDilTarget(d);
-            if (target == null) return null;
-            const std = ntoRowSpriceStart(d);
-            const lp = parseFloat(d && d.lp) || 0;
-            if (!(std > 0) || !(lp > 0)) return null;
-            const ship = parseFloat(d && d.temu_ship) || 0;
-            const adsFrac = (typeof temuAdsPercentForNet === 'function' ? temuAdsPercentForNet() : 0) / 100;
-            const prc = Math.round(((((lp * (1 + target / 100)) + ship + (std * adsFrac)) / 0.95) * 100) - 0.00001) / 100;
-            return prc > 0 ? prc : null;
-        });
-    }
-    function ntoRowSDiscAmt(d) {
-        const s = ntoRowSpriceStart(d);
-        if (!(s > 0)) return 0;
-        if (ntoDilRuleOn() || ntoIsClearance(d)) {
-            // Same as Amazon: with Sprc Dil ON the Std prc vs dil discounts are not used. The target price replaces them.
-            // Std Prc less S 12% $ is the most it can be, so a target that needs more holds there with no discount.
-            const dilPrc = ntoRowDilTargetPrc(d);
-            if (dilPrc == null) return 0;
-            const maxPromoDil = s - ntoRowSTwelvePct(d);
-            return dilPrc >= maxPromoDil ? 0 : +(maxPromoDil - dilPrc).toFixed(2);
-        }
-        const pm = ntoRowPm(d);
-        let amt = pm > 0 ? +(s * pm / 100).toFixed(2) : 0;
-        const capPrc = ntoRowSnroiCapPrc(d);
-        if (capPrc != null) {
-            // Same as Amazon: the capped price replaces the discount price. Std Prc less S 12% $ is the most it can be.
-            const maxPromo = s - ntoRowSTwelvePct(d);
-            amt = capPrc >= maxPromo ? 0 : +(maxPromo - capPrc).toFixed(2);
-        }
-        return amt;
-    }
-    /** S Promo Prc before the LMP alert overwrite: Std Prc − S 12% $ − S Disc $. */
-    function ntoRowSPromoPrcBase(d) {
-        const s = ntoRowSpriceStart(d);
-        if (s == null) return null;
-        return +(s - ntoRowSTwelvePct(d) - ntoRowSDiscAmt(d)).toFixed(2);
-    }
-    /** Same as Amazon (AMZ_DIL_LMP_REDUCE_PCT): when the price reaches LMP it lands on LMP × 0.98. */
-    const NTO_LMP_REDUCE_PCT = 3;
-    /** Same as eBay: the LMP reduce % follows the SKU's Dil band set in the Sprc Dil modal (LMP cap table; default 2%). */
-    function ntoLmpReducePct(d) {
-        const n = (typeof window.ebayLmpReducePctForRow === 'function') ? Number(window.ebayLmpReducePctForRow(d)) : NaN;
-        return isFinite(n) && n >= 0 ? n : NTO_LMP_REDUCE_PCT;
     }
     /** Diff rule (same as eBay 1): Diff = (Std Prc − Price) / Price above 20% adds +10 to the Target SNROI. Price = Temu Price. */
     window.ebayDiffStdPrice = function(d) { return (typeof ntoRowSpriceStart === 'function' ? ntoRowSpriceStart(d) : null) || parseFloat(d && d.STANDARD_PRICE) || 0; };
@@ -2529,301 +2698,421 @@
         return html;
     }
     /**
-     * LMP Alert Prc = LMP × (1 − x%), x from the Dil band (default 2% = LMP × 0.98). Same rule as Amazon (amazonShouldCapSpriceToLmp / amazonCapSpriceToLmp):
-     * it applies when the base S Promo Prc is at or above LMP, and SNROI at LMP is at least 20%
-     * (Temu take-home 0.95: (LMP × 0.95 − Temu Ship − LP) / LP). Otherwise blank, S Promo Prc stays as calculated.
+     * Promo Base Prc = the base price Temu holds for this SKU (last pull, same as the Temu API / Seller Center).
+     * When it was not pulled yet it is worked out from the live Temu Price the same way S Base Prc is worked out from
+     * S PRC: S R prc = Price × 0.88, then − $2.99 when that is under $30.
      */
-    function ntoRowLmpAlertPrc(d) {
-        if (ntoIsClearance(d)) return null;
-        const promo = ntoRowSPromoPrcBase(d);
-        const lmp = typeof temuLmpRefPrice === 'function' ? temuLmpRefPrice(d) : 0;
-        if (promo == null || !(lmp > 0) || promo + 0.0001 < lmp) return null;
-        const lp = parseFloat(d && d.lp) || 0;
-        if (lp > 0) {
-            const ship = parseFloat(d && d.temu_ship) || 0;
-            const sgroiAtLmp = ((lmp * 0.95 - ship - lp) / lp) * 100;
-            if (sgroiAtLmp < 20) return null;
-        }
-        return +(lmp * (1 - ntoLmpReducePct(d) / 100)).toFixed(2);
-    }
-    /** Shown S Promo Prc. When the LMP rule applies it is LMP × 0.98 (the LMP Alert Prc), as on Amazon. */
-    function ntoRowSPriceAfterDisc(d) {
-        const base = ntoRowSPromoPrcBase(d);
-        if (base == null) return null;
-        const alert = ntoRowLmpAlertPrc(d);
-        if (alert == null) return base;
-        return alert;
-    }
-    /** S Ship Disc = $2.99 when S Price After Discount is $30 or less, otherwise 0. */
-    function ntoRowSShipDisc(d) {
-        const p = ntoRowSPriceAfterDisc(d);
-        if (p == null) return null;
-        return p <= 30 ? 2.99 : 0;
-    }
-    /** S Promo Base Prc = S Price After Discount − S Ship Disc. */
-    function ntoRowSPromoBasePrc(d) {
-        const p = ntoRowSPriceAfterDisc(d);
-        if (p == null) return null;
-        return +(p - (ntoRowSShipDisc(d) || 0)).toFixed(2);
-    }
-    function ntoRowPmApplied(d) {
-        const n = Number(d && d.pm_applied_pct) || 0;
-        return n > 0 ? n : 0;
-    }
-    function ntoRowPmIsApplied(d) {
-        const pm = ntoRowPm(d);
-        const applied = ntoRowPmApplied(d);
-        if (!(pm > 0 && applied > 0 && Math.abs(applied - pm) < 0.01)) return false;
-        // S PRC (the promo price) changed since the promotion was sent → send it again.
-        const promoBase = ntoRowPromoBase(d);
-        const appliedPrice = Number(d && d.pm_applied_price) || 0;
-        if (promoBase > 0 && appliedPrice > 0 && !ntoMoneyEq(promoBase, appliedPrice)) return false;
-        return true;
-    }
-    function ntoPmCellHtml(d) {
-        const pm = ntoRowPm(d);
-        if (!(pm > 0)) return '<span style="color:#adb5bd;font-weight:600;">—</span>';
-        const shown = Math.round(pm * 10) / 10;
-        const esc = function(s) { return String(s || '').replace(/"/g, '&quot;'); };
-        if (d.pm_push_status === 'pushing') {
-            return '<i class="fas fa-spinner fa-spin" style="color:#ffc107;" title="Applying ' + shown + '% promotion…"></i>';
-        }
-        if (d.pm_push_status === 'error') {
-            return '<span style="color:#dc3545;font-weight:700;" title="' + esc('Promotion failed: ' + (d.pm_error || 'unknown error')) + '">'
-                + shown + ' <i class="fas fa-times"></i></span>';
-        }
-        if (ntoRowPmIsApplied(d)) {
-            const when = d.pm_applied_at ? (' at ' + d.pm_applied_at) : '';
-            const act = d.pm_activity_id ? (' · activity ' + d.pm_activity_id) : '';
-            return '<span style="color:#15803d;font-weight:700;" title="' + esc('Promotion ' + shown + '% applied (= Sum disc)' + when + act) + '">'
-                + shown + ' <i class="fa-solid fa-check-double"></i></span>';
-        }
-        const applied = ntoRowPmApplied(d);
-        if (ntoRowPushState(d) !== 'pushed') {
-            return '<span style="color:#b45309;font-weight:700;" title="' + esc('Promotion ' + shown + '% waits until the full price (Std base) is pushed to Temu.') + '">' + shown + '</span>';
-        }
-        return '<span style="color:#0f172a;font-weight:700;" title="' + esc('Promotion ' + shown + '% waiting to be applied (= Sum disc)'
-            + (applied > 0 ? (' · last applied ' + applied + '%') : '')) + '">' + shown + '</span>';
-    }
-    // Eligibility = Temu lists the goods as a candidate for the promotion activity.
-    // state: null = not loaded / Temu unavailable, otherwise { goods: {goodsId: {allowed, skus}}, activity_id, activity_name }
-    let ntoPromoEligibility = null;
-    let ntoPromoEligibilityError = '';
-    function ntoRowPromoEligible(d) {
-        // true = eligible, false = not eligible, null = unknown (not loaded yet / Temu unreachable)
+    function ntoRowPromoBasePrc(d) {
         if (!d || d.is_parent_summary) return null;
-        if (!ntoPromoEligibility || !ntoPromoEligibility.goods) return null;
-        const gid = String(d.temu_goods_id || '');
-        if (!gid) return false;
-        const g = ntoPromoEligibility.goods[gid];
-        return !!(g && g.allowed);
-    }
-    function ntoPromoEligibleHtml(d) {
-        if (!d || d.is_parent_summary) return '';
         const sku = ntoRowSku(d);
-        if (!sku || sku.toUpperCase().indexOf('PARENT') === 0) return '';
-        const esc = function(t) { return String(t || '').replace(/"/g, '&quot;'); };
-        const el = ntoRowPromoEligible(d);
-        if (el === null) {
-            const why = ntoPromoEligibilityError || 'Eligibility not loaded yet.';
-            return '<span style="color:#94a3b8;font-weight:600;" title="' + esc(why) + '">—</span>';
-        }
-        const act = ntoPromoEligibility.activity_name
-            ? (ntoPromoEligibility.activity_name + ' (' + ntoPromoEligibility.activity_id + ')')
-            : String(ntoPromoEligibility.activity_id || '');
-        if (el) {
-            const g = ntoPromoEligibility.goods[String(d.temu_goods_id)] || {};
-            const rec = Number((g.skus || {})[String(d.temu_sku_id || '')]) || 0;
-            const base = Number(d.base_price) || 0;
-            let tip = 'Eligible — Temu lists this goods as a candidate for ' + act + '.';
-            if (rec > 0) {
-                tip += ' Temu recommended promotion price $' + rec.toFixed(2)
-                    + (base > 0 ? (' (' + (Math.round((1 - rec / base) * 1000) / 10) + '% off base $' + base.toFixed(2) + ')') : '') + '.';
-            }
-            return '<span style="color:#15803d;font-weight:700;" title="' + esc(tip) + '"><i class="fas fa-check-circle"></i> Eligible</span>';
-        }
-        return '<span style="color:#dc3545;font-weight:700;" title="'
-            + esc('Not eligible — this goods is not on Temu\'s candidate list for ' + act + '. A promotion would be rejected.')
-            + '"><i class="fas fa-times-circle"></i> NE</span>';
+        if (!sku || sku.toUpperCase().indexOf('PARENT') === 0) return null;
+        const server = temuServerBasePrc(d);
+        if (server != null) return server;
+        const live = parseFloat(d.t_price) || parseFloat(d.temu_price) || 0;
+        return live > 0 ? (temuSBaseFromSprice(live) || null) : null;
     }
-    function loadNtoPromoEligibility(refresh) {
-        return $.ajax({
-            url: '/new-temu2-promotion-eligibility' + (refresh ? '?refresh=1' : ''),
-            method: 'GET',
-            headers: { 'Accept': 'application/json' },
-            timeout: 120000,
-        }).done(function(resp) {
-            if (resp && resp.success && resp.goods) {
-                ntoPromoEligibility = resp;
-                ntoPromoEligibilityError = '';
-            } else {
-                ntoPromoEligibility = null;
-                ntoPromoEligibilityError = (resp && resp.message) || 'Could not load Temu eligibility.';
-            }
-        }).fail(function(xhr) {
-            ntoPromoEligibility = null;
-            ntoPromoEligibilityError = (xhr.responseJSON && xhr.responseJSON.message) || 'Could not load Temu eligibility.';
-        }).always(function() {
-            if (typeof table !== 'undefined' && table && typeof table.getRows === 'function') {
-                try { table.getRows().forEach(function(r) { r.reformat(); }); } catch (e) { /* ignore */ }
-            }
-        });
-    }
-    function ntoPromoFailedMap() {
-        try { return JSON.parse(localStorage.getItem(NTO_PROMO_FAIL_KEY) || '{}') || {}; } catch (e) { return {}; }
-    }
-    function ntoPromoRememberFailure(sku, pct, on) {
-        try {
-            const map = ntoPromoFailedMap();
-            const key = String(sku).toUpperCase();
-            if (on) map[key] = { pct: pct, t: Date.now() };
-            else delete map[key];
-            localStorage.setItem(NTO_PROMO_FAIL_KEY, JSON.stringify(map));
-        } catch (e) { /* storage unavailable */ }
+    /** True when Promo Base Prc comes from Temu's stored base (not the fallback worked out from Price). */
+    function ntoPromoBaseIsServer(d) {
+        return temuServerBasePrc(d) != null;
     }
     /**
-     * With the switch ON the server saves S PRC = Std price (or the LMP cap of it). Until it has,
-     * the saved S PRC is still Std − Sum disc and a promotion on top would discount twice.
+     * S Base Prc = S R prc, where S R prc = S PRC × 0.88; when S R prc is under $30 it is S R prc − $2.99.
+     * Same as /temu3-decrease (temu2SBasePrcFromRow) and TemuShopifySalesService::newTemutwoSBasePrice().
      */
-    function ntoPromoSpriceReady(d) {
-        const sp = ntoSavedSprice(d);
-        if (!(sp > 0)) return false;
-        const std = temuParseMoney(d.STANDARD_PRICE != null ? d.STANDARD_PRICE : d.standard_price);
-        if (!(std > 0)) return false;
-        if (sp >= std - 0.01) return true;
-        const lmp = temuLmpRefPrice(d);
-        return lmp > 0 && Math.abs(sp - lmp) < 0.01;
-    }
-    /** The server re-saves S PRC in the background after a switch flip; reload the rows as it lands. */
-    function ntoReloadAfterRecompute() {
-        [20000, 60000, 120000, 240000].forEach(function(ms) {
-            setTimeout(function() {
-                if (typeof table !== 'undefined' && table && typeof table.setData === 'function') {
-                    table.setData('{{ route("newtemutwo.data.json") }}');
-                }
-            }, ms);
+    function ntoRowSBasePrc(d) {
+        if (!d || d.is_parent_summary) return null;
+        return ntoMemo(d, 'sBase', function() {
+            const sprice = temuDisplayedSprice(d);
+            return sprice > 0 ? (temuSBaseFromSprice(sprice) || null) : null;
         });
     }
-    /** Rows whose Sum disc differs from what Temu was last given. */
-    function collectNtoPromotionItems(opts) {
-        opts = opts || {};
-        const failed = opts.manual ? {} : ntoPromoFailedMap();
-        const seen = {};
-        const items = [];
-        if (typeof table === 'undefined' || !table || typeof table.getRows !== 'function') return items;
+    /** Price the Push column sends: the S Base Prc cell. */
+    function ntoRowPushPrice(d) {
+        const n = ntoRowSBasePrc(d);
+        return (n != null && n > 0) ? n : 0;
+    }
+    function ntoMoneyEq(a, b) {
+        return Math.round((Number(a) || 0) * 100) === Math.round((Number(b) || 0) * 100);
+    }
+    /**
+     * S Base Prc and Promo Base Prc are both shown but differ: the base we want on Temu is not the base Temu shows.
+     * Both cells show a blue triangle (see ntoPaintBaseMismatch).
+     */
+    function ntoBaseMismatch(d) {
+        if (!d || d.is_parent_summary) return false;
+        const sBase = ntoRowSBasePrc(d);
+        const promo = ntoRowPromoBasePrc(d);
+        if (!(sBase > 0) || !(promo > 0)) return false;
+        return !ntoMoneyEq(sBase, promo);
+    }
+    /** Blue triangle shown next to the price in both base cells when S Base Prc and Promo Base Prc differ. */
+    const NTO_BASE_MISMATCH_TRI = '<i class="fas fa-exclamation-triangle" style="color:#0d6efd;font-size:11px;margin-left:4px;"></i>';
+    /** Returns whether this row is a mismatch and clears any cell fill (the alert is the blue triangle, not a background). */
+    function ntoPaintBaseMismatch(cell, d) {
+        const el = cell && cell.getElement ? cell.getElement() : null;
+        if (!el) return false;
+        const bad = ntoBaseMismatch(d);
+        // Reset any earlier fill: the alert is the blue triangle only, the cell background stays plain.
+        el.style.backgroundColor = '';
+        el.style.color = '';
+        return bad;
+    }
+    function ntoRowPushState(d) {
+        if (!d || d.is_parent_summary) return '';
+        const queued = String(d.nto_push_status || '');
+        if (queued === 'pushing') return 'pushing';
+        if (queued === 'error') return 'error';
+        const sBase = ntoRowPushPrice(d);
+        const pushed = parseFloat(d.nto_pushed_base);
+        if (sBase > 0 && pushed > 0 && ntoMoneyEq(sBase, pushed)) return 'pushed';
+        return '';
+    }
+    function ntoPushCellHtml(d) {
+        const sBase = ntoRowPushPrice(d);
+        if (!(sBase > 0)) return '';
+        const sku = ntoRowSku(d);
+        const esc = String(sku).replace(/"/g, '&quot;');
+        const state = ntoRowPushState(d);
+        if (state === 'pushing') {
+            return '<i class="fas fa-spinner fa-spin" style="color:#ffc107;" title="Pushing S Base Prc $'
+                + sBase.toFixed(2) + '…"></i>';
+        }
+        if (state === 'pushed') {
+            const when = d.nto_pushed_at ? String(d.nto_pushed_at) : '';
+            const tip = 'Pushed S Base Prc $' + sBase.toFixed(2)
+                + (when ? ' at ' + when : '');
+            // "Pushed" only means our call was accepted, Temu may not have applied it. So the tick stays clickable
+            // to push the same price again (spinner + progress bar run like any other push).
+            return '<button type="button" class="nto-push-single-btn" data-sku="' + esc
+                + '" data-price="' + sBase + '" title="' + (tip + ' — click to push again').replace(/"/g, '&quot;') + '">'
+                + '<i class="fa-solid fa-check-double nto-push-ok"></i></button>';
+        }
+        if (state === 'error') {
+            return '<button type="button" class="nto-push-single-btn" data-sku="' + esc
+                + '" data-price="' + sBase + '" title="Push failed — click to retry">'
+                + '<i class="fas fa-times nto-push-fail"></i></button>';
+        }
+        return '<button type="button" class="nto-push-single-btn" data-sku="' + esc
+            + '" data-price="' + sBase + '" title="Push S Base Prc $' + sBase.toFixed(2)
+            + ' — or all checked SKUs"><i class="fas fa-upload"></i></button>';
+    }
+    function ntoPatchPushRows(skus, patch) {
+        if (!table || typeof table.getRows !== 'function' || !skus || !skus.length) return;
+        const want = {};
+        skus.forEach(function(sku) { want[String(sku).toUpperCase()] = true; });
+        const hits = table.getRows().filter(function(row) {
+            return want[ntoRowSku(row.getData() || {}).toUpperCase()];
+        });
+        if (!hits.length) return;
+        // A single click repaints its own row right away; only big batches need the redraw blocked.
+        const blocked = hits.length > 10 && typeof table.blockRedraw === 'function';
+        if (blocked) table.blockRedraw();
+        try {
+            hits.forEach(function(row) {
+                row.update(patch);
+                try { row.reformat(); } catch (e) { /* ignore */ }
+            });
+        } finally {
+            if (blocked) table.restoreRedraw();
+        }
+    }
+    function ntoApplyPushTaskResults(tasks) {
+        if (!table || typeof table.getRows !== 'function' || !Array.isArray(tasks)) return;
+        const bySku = {};
+        tasks.forEach(function(task) {
+            const sku = String((task && task.sku) || '').trim();
+            if (sku) bySku[sku.toUpperCase()] = task;
+        });
+        const changed = [];
         table.getRows().forEach(function(row) {
             const d = row.getData() || {};
+            const task = bySku[ntoRowSku(d).toUpperCase()];
+            if (!task) return;
+            const st = String(task.status || '');
+            const price = parseFloat(task.price) || 0;
+            const next = {};
+            if ((st === 'ok' || st === 'pushed') && String(task.message || '') === 'negative SNROI') {
+                // Skipped by the negative-SNROI guard: nothing was sent, so it is not "pushed". Remember it so the
+                // blue-badge queue does not keep re-adding it.
+                window._ntoNegSkip = window._ntoNegSkip || {};
+                window._ntoNegSkip[ntoRowSku(d).toUpperCase() + '|' + price.toFixed(2)] = true;
+            } else if ((st === 'ok' || st === 'pushed') && String(task.message || '') === 'waiting for Temu review') {
+                // Temu is still reviewing the previous price change: nothing was sent, so it is not "pushed". Hold it.
+                if (d.nto_push_hold === 'pending_review') return;
+                next.nto_push_hold = 'pending_review';
+            } else if (st === 'ok' || st === 'pushed') {
+                next.nto_push_status = 'pushed';
+                if (price > 0) next.nto_pushed_base = +price.toFixed(2);
+                next.nto_pushed_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
+            } else if (st === 'pushing') {
+                next.nto_push_status = 'pushing';
+            } else if (st === 'failed' || st === 'error') {
+                next.nto_push_status = 'error';
+            }
+            if (!Object.keys(next).length) return;
+            // The status poll re-sends every task every 1.5s. Skip rows that already show this result, otherwise
+            // hundreds of rows are rewritten and repainted on every poll.
+            const same = String(d.nto_push_status || '') === next.nto_push_status
+                && (next.nto_pushed_base == null || ntoMoneyEq(d.nto_pushed_base, next.nto_pushed_base));
+            if (same) return;
+            changed.push({ row: row, next: next });
+        });
+        if (!changed.length) return;
+        const blocked = changed.length > 10 && typeof table.blockRedraw === 'function';
+        if (blocked) table.blockRedraw();
+        try {
+            changed.forEach(function(item) {
+                item.row.update(item.next);
+                try { item.row.reformat(); } catch (e) { /* ignore */ }
+            });
+        } finally {
+            if (blocked) table.restoreRedraw();
+        }
+    }
+    function collectNtoPushItemsFromRows(rows) {
+        const seen = {};
+        const items = [];
+        (rows || []).forEach(function(d) {
+            if (!d) return;
             const sku = ntoRowSku(d);
             const key = sku.toUpperCase();
-            if (!sku || seen[key]) return;
-            const pm = ntoRowPm(d);
-            if (!(pm > 0) || pm >= 100) return;
-            if (!((parseFloat(d.INV) || 0) >= 1)) return;
-            if (ntoRowPmIsApplied(d)) return;
-            // The promotion sits on the pushed Std price, so the S Base push has to be done first.
-            if (ntoRowPushState(d) !== 'pushed') return;
-            // S PRC is the Promo Price (saved by the server). It has to be a real discount under the Std (full) price.
-            const promoBase = ntoRowPromoBase(d);
-            const fullBase = ntoRowSBase(d);
-            if (!(promoBase > 0) || !(fullBase > 0) || promoBase >= fullBase - 0.001) return;
-            // Temu would reject a goods that is not on its candidate list, so don't call it.
-            if (ntoRowPromoEligible(d) === false) return;
-            const f = failed[key];
-            if (f && Math.abs((Number(f.pct) || 0) - pm) < 0.01 && (Date.now() - (Number(f.t) || 0)) < NTO_PROMO_FAIL_TTL_MS) return;
+            if (!sku || seen[key] || key.indexOf('PARENT') === 0) return;
+            const base = ntoRowPushPrice(d);
+            if (!(base > 0)) return;
             seen[key] = true;
-            // The promotion price is S PRC (Promo Price). The server turns it into the Temu promo base.
-            let sp = 0;
-            try { sp = Number(temuDisplayedSprice(d)) || 0; } catch (e) { sp = 0; }
-            const stdPrice = temuParseMoney(d.STANDARD_PRICE != null ? d.STANDARD_PRICE : d.standard_price);
-            items.push({ sku: sku, pct: pm, std: stdPrice > 0 ? +stdPrice.toFixed(2) : 0, sprice: sp > 0 ? +sp.toFixed(2) : 0 });
+            items.push({ sku: sku, price: base });
         });
         return items;
     }
-    function ntoApplyPromotions(opts) {
-        opts = opts || {};
-        if (ntoPromoBusy) return;
-        // Paused: no automatic promotion pushes. A person clicking (opts.manual) still goes through.
-        if (ntoAutoPaused && !opts.manual) return;
-        const items = collectNtoPromotionItems(opts);
-        if (!items.length) {
-            if (opts.manual) showToast('Promotion: every SKU already has its Sum disc applied.', 'success');
-            return;
+    function collectNtoSelectedPushItems() {
+        if (typeof table === 'undefined' || !table || typeof table.getSelectedData !== 'function') return [];
+        temuClearCapMemo(); // what gets pushed must come from fresh numbers
+        return collectNtoPushItemsFromRows(table.getSelectedData() || []);
+    }
+    function collectNtoReloadPushItems() {
+        temuClearCapMemo(); // what gets pushed must come from fresh numbers
+        const seen = {};
+        const items = [];
+        function consider(d) {
+            if (!d) return;
+            const sku = String(d['(Child) sku'] || d.SKU || d.sku || '').trim();
+            const key = sku.toUpperCase();
+            if (!sku || seen[key] || key.indexOf('PARENT') === 0) return;
+            if (!temuNeedsBluePush(d)) return;
+            const base = ntoRowPushPrice(d);
+            if (!(base > 0)) return;
+            if (window._ntoNegSkip && window._ntoNegSkip[key + '|' + (+base).toFixed(2)]) return;
+            seen[key] = true;
+            items.push({ sku: sku, price: base });
         }
-        ntoPromoBusy = true;
-        ntoPatchPushRows(items.map(function(i) { return i.sku; }), { pm_push_status: 'pushing', pm_error: null });
-        showToast('Promotion: applying Sum disc to ' + items.length + ' SKU(s)…', 'info');
-        let i = 0, ok = 0, fail = 0, lastError = '';
-        function finish() {
-            ntoPromoBusy = false;
-            showToast(
-                'Promotion: ' + ok + ' applied' + (fail ? (', ' + fail + ' failed' + (lastError ? (' — ' + lastError) : '')) : ''),
-                fail && !ok ? 'error' : 'success'
-            );
-        }
-        function failChunk(chunk, message, remember) {
-            if (remember !== false) chunk.forEach(function(it) { ntoPromoRememberFailure(it.sku, it.pct, true); });
-            ntoPatchPushRows(chunk.map(function(c) { return c.sku; }), { pm_push_status: 'error', pm_error: message });
-            fail += chunk.length;
-            lastError = message;
-        }
-        function next() {
-            if (i >= items.length) {
-                if (i < items.length) {
-                    ntoPatchPushRows(items.slice(i).map(function(it) { return it.sku; }), { pm_push_status: null });
-                }
-                return finish();
-            }
-            const chunk = items.slice(i, i + NTO_PROMO_CHUNK);
-            i += chunk.length;
-            $.ajax({
-                url: NTO_PROMO_PUSH_URL,
-                method: 'POST',
-                contentType: 'application/json',
-                dataType: 'json',
-                headers: { 'X-CSRF-TOKEN': ntoPushCsrf(), 'Accept': 'application/json' },
-                data: JSON.stringify({ items: chunk, manual: opts.manual ? 1 : 0 }),
-                timeout: 180000,
-            }).done(function(resp) {
-                const byKey = {};
-                ((resp && resp.results) || []).forEach(function(r) { byKey[String(r.sku).toUpperCase()] = r; });
-                chunk.forEach(function(it) {
-                    const r = byKey[String(it.sku).toUpperCase()];
-                    if (r && r.status === 'ok') {
-                        ok++;
-                        ntoPromoRememberFailure(it.sku, it.pct, false);
-                        ntoPatchPushRows([it.sku], {
-                            pm_applied_pct: Number(r.pct) || it.pct,
-                            pm_applied_price: Number(r.price) || null,
-                            pm_applied_at: r.applied_at || '',
-                            pm_activity_id: r.activity_id || null,
-                            pm_push_status: null,
-                            pm_error: null,
-                        });
-                    } else {
-                        failChunk([it], (r && r.message) || 'No result returned');
-                    }
-                });
-                next();
-            }).fail(function(xhr) {
-                const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Promotion request failed';
-                const blocked = xhr.status === 409 || xhr.status === 502;
-                failChunk(chunk, msg, !blocked);
-                // Auto-push paused (409) or no open Temu activity (502): the rest would fail the same way.
-                if (blocked) {
-                    ntoPatchPushRows(items.slice(i).map(function(it) { return it.sku; }), { pm_push_status: null });
-                    i = items.length;
-                }
-                next();
+        if (typeof table !== 'undefined' && table && typeof table.getRows === 'function') {
+            table.getRows().forEach(function(row) {
+                consider(row.getData());
             });
         }
-        next();
+        return items;
     }
-    window.ntoApplyPromotions = ntoApplyPromotions;
-    function initNtoPromotionUi() {
-        // Eligibility only (PM column display). Promotions are applied by hand, never on page load.
-        loadNtoPromoEligibility(false);
+    function stopNtoPushSpricePoll() {
+        if (ntoPushSpricePollTimer) {
+            clearInterval(ntoPushSpricePollTimer);
+            ntoPushSpricePollTimer = null;
+        }
+    }
+    function pollNtoPushSpriceStatus() {
+        $.ajax({
+            url: NTO_PUSH_SPRICE_URL + '/status',
+            method: 'GET',
+            headers: { 'Accept': 'application/json' },
+            timeout: 20000,
+        }).done(function(resp) {
+            if (!resp) return;
+            if (ntoPushSpriceExpecting && !resp.active && !(Number(resp.total) > 0)) {
+                return;
+            }
+            const active = !!resp.active;
+            setNtoPushSpriceProgress({
+                active: active,
+                done: Number(resp.done_count) || 0,
+                total: Number(resp.total) || 0,
+                ok: Number(resp.ok_count) || 0,
+                fail: Number(resp.fail_count) || 0,
+                pct: Number(resp.pct) || 0,
+                msg: active ? '' : (resp.message || ''),
+            });
+            if (Array.isArray(resp.tasks) && resp.tasks.length) {
+                ntoApplyPushTaskResults(resp.tasks);
+            }
+            if (!active) {
+                stopNtoPushSpricePoll();
+                const jobStatus = resp.job && resp.job.status ? String(resp.job.status) : '';
+                const toastKey = jobStatus + '|' + resp.ok_count + '|' + resp.fail_count + '|' + resp.total;
+                if (toastKey !== ntoPushSpriceLastToastKey && (Number(resp.total) || 0) > 0) {
+                    ntoPushSpriceLastToastKey = toastKey;
+                    showToast(
+                        resp.message || ('S Base Prc: ' + (resp.ok_count || 0) + ' ok'),
+                        (Number(resp.fail_count) || 0) && !(Number(resp.ok_count) || 0) ? 'error' : 'success'
+                    );
+                }
+                setTimeout(ntoPushLeftoverBlues, 1500);
+            }
+        });
+    }
+    function startNtoPushSpricePoll() {
+        stopNtoPushSpricePoll();
+        ntoPushSpricePollTimer = setInterval(function() {
+            if (document.hidden) return; // nobody is looking at the bar; catch up when the tab is back
+            pollNtoPushSpriceStatus();
+        }, 2500);
+        pollNtoPushSpriceStatus();
+    }
+    function postNtoPushSpriceItems(items, opts) {
+        opts = opts || {};
+        if (!items || !items.length) return $.Deferred().resolve(null).promise();
+        // Show the whole batch (e.g. 637), not just this 200-SKU chunk, so the bar matches the blue badge.
+        const progressTotal = Number(opts.progressTotal) > 0 ? Number(opts.progressTotal) : items.length;
+        setNtoPushSpriceProgress({
+            active: true,
+            done: Number(opts.progressDone) || 0,
+            total: progressTotal,
+            ok: 0,
+            fail: 0,
+            pct: 0,
+        });
+        return $.ajax({
+            url: NTO_PUSH_SPRICE_URL,
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': ntoPushCsrf(), 'Accept': 'application/json' },
+            data: { _token: ntoPushCsrf(), items: items },
+            timeout: 60000,
+        }).done(function(resp) {
+            ntoPushSpriceExpecting = false;
+            startNtoPushSpricePoll();
+            if (resp) {
+                setNtoPushSpriceProgress({
+                    active: !!resp.active,
+                    done: Number(resp.done_count) || 0,
+                    total: Number(resp.total) || progressTotal,
+                    ok: Number(resp.ok_count) || 0,
+                    fail: Number(resp.fail_count) || 0,
+                    pct: Number(resp.pct) || 0,
+                });
+            }
+        }).fail(function(xhr) {
+            ntoPushSpriceExpecting = false;
+            showToast((xhr.responseJSON && xhr.responseJSON.message) || 'Could not queue blue-triangle prices', 'error');
+            setNtoPushSpriceProgress({
+                active: false,
+                done: 0,
+                total: items.length,
+                pct: 0,
+                msg: 'Queue failed',
+            });
+        });
+    }
+    function queueNtoPushSpriceItems(items, opts) {
+        opts = opts || {};
+        if (!NTO_PUSH_SPRICE_LIVE) {
+            if (!opts.silent) {
+                showToast('Live S Base Prc push is disabled on this environment', 'error');
+            }
+            return;
+        }
+        if (!items || !items.length) return;
+        ntoPushSpriceExpecting = true;
+        if (!opts.silent) {
+            setNtoPushSpriceProgress({
+                active: true,
+                done: 0,
+                total: items.length,
+                ok: 0,
+                fail: 0,
+                pct: 0,
+            });
+        }
+        // One POST with every SKU (same as Amazon) so the bar total equals the blue badge and the server
+        // queue is created once, instead of 200-SKU chunks that each re-queue and respawn the worker.
+        postNtoPushSpriceItems(items, { progressTotal: items.length, progressDone: 0 });
+    }
+    function ntoPushLeftoverBlues() {
+        if (!ntoPageReloadPushAllowed()) return;
+        // A job is already running/polling: re-queuing now only re-appends the same SKUs. The poll calls this
+        // again when the job finishes.
+        if (ntoPushSpricePollTimer || ntoPushSpriceExpecting) return;
+        const items = collectNtoReloadPushItems();
+        if (!items.length) {
+            window._ntoLeftoverLastN = 0;
+            return;
+        }
+        if (items.length !== window._ntoLeftoverLastN) {
+            window._ntoLeftoverLastN = items.length;
+            window._ntoLeftoverPasses = 0;
+        }
+        if ((window._ntoLeftoverPasses || 0) >= 12) return;
+        window._ntoLeftoverPasses = (window._ntoLeftoverPasses || 0) + 1;
+        window._ntoReloadPushQueued = true;
+        queueNtoPushSpriceItems(items, { silent: true });
+    }
+    window.ntoPushLeftoverBlues = ntoPushLeftoverBlues;
+    function ntoTryQueuePushOnReload(opts) {
+        opts = opts || {};
+        // A manual action (e.g. Dil Save & push) always queues; otherwise the Auto push switch decides.
+        if (!opts.manual && !ntoPageReloadPushAllowed()) return;
+        if (window._ntoReloadPushQueued) return;
+        // The discount rules are not loaded yet: S Base Prc would be too high. Wait for chStd:settled.
+        if (typeof ntoLmpAlertRulesReady === 'function' && !ntoLmpAlertRulesReady()) {
+            window._ntoPushAfterRules = true;
+            return;
+        }
+        const retry = opts.retry || 0;
+        if (typeof table === 'undefined' || !table || typeof table.getDataCount !== 'function' || table.getDataCount() === 0) {
+            if (retry < 12) {
+                setTimeout(function() {
+                    ntoTryQueuePushOnReload({ retry: retry + 1, manual: true });
+                }, 400);
+            }
+            return;
+        }
+        const items = collectNtoReloadPushItems();
+        window._ntoReloadPushQueued = true;
+        if (!items.length) return;
+        queueNtoPushSpriceItems(items, { silent: true });
+    }
+    function cancelNtoPushSpriceJob() {
+        $.ajax({
+            url: NTO_PUSH_SPRICE_URL + '/cancel',
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': ntoPushCsrf(), 'Accept': 'application/json' },
+            data: { _token: ntoPushCsrf() },
+        }).done(function(resp) {
+            showToast((resp && resp.message) || 'Price push cancelled', 'success');
+            pollNtoPushSpriceStatus();
+        }).fail(function(xhr) {
+            showToast((xhr.responseJSON && xhr.responseJSON.message) || 'Cancel failed', 'error');
+        });
     }
     function initNtoReloadPushUi() {
+        syncNtoReloadPushSwitchUi();
+        $('#nto-reload-push-switch').off('change.ntoReload').on('change.ntoReload', function() {
+            const on = !!this.checked;
+            const prev = ntoPageReloadPushAllowed();
+            saveNtoPageReloadPush(on)
+                .done(function() {
+                    showToast(
+                        on
+                            ? 'Push on reload on — blue-triangle SKUs will queue S Base Prc (S Base Prc ≠ Promo Base Prc).'
+                            : 'Push on reload off — nothing auto-pushes.',
+                        'success'
+                    );
+                    if (!on) return;
+                    window._ntoReloadPushQueued = false;
+                    ntoTryQueuePushOnReload();
+                })
+                .fail(function(xhr) {
+                    ntoPageReloadPushEnabled = prev;
+                    syncNtoReloadPushSwitchUi();
+                    showToast((xhr.responseJSON && xhr.responseJSON.message) || 'Could not save reload-push switch', 'error');
+                });
+        });
         $('#nto-reload-push-progress-cancel').off('click.ntoReload').on('click.ntoReload', function(e) {
             e.preventDefault();
             cancelNtoPushSpriceJob();
@@ -2837,7 +3126,7 @@
             if (selected.length) {
                 ntoPatchPushRows(selected.map(function(i) { return i.sku; }), { nto_push_status: 'pushing' });
                 queueNtoPushSpriceItems(selected);
-                showToast('Queued S Promo Base Prc for ' + selected.length + ' selected SKU(s)', 'success');
+                showToast('Queued S Base Prc for ' + selected.length + ' selected SKU(s)', 'success');
                 return;
             }
             const sku = String($btn.attr('data-sku') || '').trim();
@@ -2855,7 +3144,7 @@
             }
             const base = rowData ? ntoRowPushPrice(rowData) : (parseFloat($btn.attr('data-price')) || 0);
             if (!(base > 0)) {
-                showToast('No S Promo Base Prc to push for ' + sku, 'error');
+                showToast('No S Base Prc to push for ' + sku, 'error');
                 return;
             }
             ntoPatchPushRows([sku], { nto_push_status: 'pushing' });
@@ -2890,11 +3179,14 @@
             ['#more-sold-count-badge', moreSoldFilterActive],
             ['#newtemutwo-blue-triangle-badge', blueTriangleFilterActive],
             ['#newtemutwo-missing-lmp-badge', missingLmpFilterActive],
-            ['#newtemutwo-lmp-alert-badge', lmpAlertFilterActive]
+            ['#newtemutwo-lmp-alert-badge', lmpAlertFilterActive],
+            ['#newtemutwo-price-alert-badge', priceAlertFilterActive]
         ];
         pairs.forEach(function(p) {
             $(p[0]).css('box-shadow', p[1] ? '0 0 0 3px rgba(13,110,253,0.55)' : 'none');
         });
+        $('#newtemutwo-price-alert-open-btn').toggle(!!priceAlertFilterActive);
+        // This one paints its own active state (yellow outline) via the shared module.
         if (window.PriceLt80LmpBadge) {
             PriceLt80LmpBadge.setOutline(
                 document.getElementById('newtemutwo-price-lt80-lmp-badge'), priceLt80LmpFilterActive
@@ -2902,17 +3194,18 @@
         }
     }
 
+    /** Badge row — all totals follow the filters currently applied to the table. */
     function ntoSummaryRows() {
         if (!table || typeof table.getData !== 'function') return [];
-        const active = table.getData('active');
-        if (Array.isArray(active) && active.length) return active;
+        const active = ntoActiveDataRows();
+        if (Array.isArray(active) && active.length) {
+            // Parent summary rows repeat their children's totals, so badges use the SKU rows
+            // (only the Parent view, which has no SKU rows, counts the parent rows themselves).
+            const kids = active.filter(function(r) { return !(r && r.is_parent_summary); });
+            return kids.length ? kids : active;
+        }
         const all = table.getData();
-        return Array.isArray(all) ? all : [];
-    }
-
-    function ntoBadgeInt(n) {
-        const v = Math.round(Number(n) || 0);
-        return (v === 0 ? 0 : v).toLocaleString();
+        return Array.isArray(all) ? all.filter(function(r) { return !(r && r.is_parent_summary); }) : [];
     }
 
     function ntoRowViews(row) {
@@ -2920,16 +3213,10 @@
         return (isFinite(n) && n > 0) ? n : 0;
     }
 
-    function ntoParentKey(row) {
-        const parent = String((row && (row.Parent || row.parent)) || '').replace(/^PARENT\s+/i, '').trim();
-        const sku = String((row && (row.sku || row['(Child) sku'])) || '').trim();
-        return (parent || sku).toUpperCase();
-    }
-
     /**
      * Views are Goods ID level (variants of one listing share the same clicks), so each Goods ID counts once.
-     * Same as /temu2-decrease. A Parent can hold several listings, so counting once per Parent under-counts Views
-     * and pushes CVR too high. Rows with no Goods ID add their own Views.
+     * A Parent can hold several listings, so counting once per Parent under-counts Views and pushes CVR too high.
+     * Rows with no Goods ID add their own Views.
      */
     function ntoViewsForBadge(rows) {
         const byGoods = {};
@@ -2949,10 +3236,20 @@
         return total;
     }
 
-    /** Badge row — all totals follow the filters currently applied to the table. */
+    // Filters, paging, data loads and push polls all ask for a badge refresh; one pass over the grid is enough.
+    let ntoSummaryTimer = null;
     function updateSummary() {
+        if (ntoSummaryTimer) return;
+        ntoSummaryTimer = setTimeout(function() {
+            ntoSummaryTimer = null;
+            updateSummaryNow();
+        }, 60);
+    }
+
+    function updateSummaryNow() {
         try { if (window.chClr) chClr.refresh(); } catch (e) { /* ignore */ }
         if (!table) return;
+        temuClearCapMemo();
         const rows = ntoSummaryRows();
 
         let rowsCount = 0;
@@ -2964,6 +3261,8 @@
         let gpftBase = 0;
         let gpftLp = 0;
         let blueTriangle = 0;
+        const blueBreakdown = { push: 0, pushed: 0, hold: 0, neg: 0, same: 0 };
+
         rows.forEach(function(row) {
             rowsCount++;
             const inv = parseFloat(row.INV) || 0;
@@ -2982,7 +3281,11 @@
                 gpftLp += lp;
             }
 
-            if (temuHasBlueTriangle(row)) blueTriangle++;
+            const blueWhy = temuBluePushReason(row);
+            if (blueWhy) {
+                blueTriangle++;
+                blueBreakdown[blueWhy] = (blueBreakdown[blueWhy] || 0) + 1;
+            }
         });
 
         totalViews = ntoViewsForBadge(rows);
@@ -2992,17 +3295,29 @@
         $('#rows-count-badge').text('Rows: ' + rowsCount.toLocaleString());
         $('#zero-sold-count-badge').text('0 Sold: ' + zeroSold.toLocaleString());
         $('#more-sold-count-badge').text('> 0 Sold: ' + moreSold.toLocaleString());
-        $('#total-l30-badge').text('L30: ' + ntoBadgeInt(totalL30));
-        $('#total-views-badge').text('Views: ' + ntoBadgeInt(totalViews));
+        $('#total-l30-badge').text('L30: ' + totalL30.toLocaleString());
+        $('#total-views-badge').text('Views: ' + totalViews.toLocaleString());
         $('#avg-cvr-badge').text('CVR: ' + cvr.toFixed(1) + '%');
         $('#avg-gpft-badge').text('GPFT: ' + Math.round(gpftPct) + '%');
         $('#avg-groi-badge').text('GROI: ' + Math.round(groiPct) + '%');
         $('#newtemutwo-blue-triangle-badge').html(
             '<i class="fas fa-exclamation-triangle"></i> ' + blueTriangle.toLocaleString()
         );
-        // Counted over the whole dataset, not the filtered view — same as /temu2-decrease.
-        const allRows = table.getData();
+        $('#newtemutwo-blue-triangle-badge').attr('title',
+            'Blue triangle: S Base Prc ≠ Promo Base Prc. Click to filter.'
+            + '\n' + blueTriangle.toLocaleString() + ' SKUs: '
+            + blueBreakdown.push.toLocaleString() + ' will be pushed, '
+            + blueBreakdown.pushed.toLocaleString() + ' already pushed (waiting for Temu to apply), '
+            + blueBreakdown.hold.toLocaleString() + ' on hold (Temu is still reviewing the last price change, or the last try failed), '
+            + blueBreakdown.neg.toLocaleString() + ' blocked by negative SNROI, '
+            + blueBreakdown.same.toLocaleString() + ' already at Temu\'s base.');
+        if (blueTriangle > 0 && typeof window.ntoPushLeftoverBlues === 'function') {
+            clearTimeout(window._ntoLeftoverTimer);
+            window._ntoLeftoverTimer = setTimeout(window.ntoPushLeftoverBlues, 2000);
+        }
         ntoRefreshLmpAlertBadge(true);
+        // Counted over the whole dataset, not the filtered view — same as /temu2-decrease.
+        const allRows = (table.getData() || []).filter(function(r) { return !(r && r.is_parent_summary); });
         if (window.PriceLt80LmpBadge) {
             PriceLt80LmpBadge.update('#newtemutwo-price-lt80-lmp-badge', allRows, '', 'temu_price');
         }
@@ -3010,6 +3325,27 @@
         (allRows || []).forEach(function(row) {
             if (temuIsMissingLmp(row)) missingLmp++;
         });
+        // Price alerts (red triangles): SKUs with Temu Price above the LMP / another channel's price — whole dataset.
+        try {
+            const alertBy = {};
+            let alertSkus = 0;
+            let alertIssues = 0;
+            allRows.forEach(function(row) {
+                const issues = ntoTemuPriceIssues(row);
+                if (!issues.length) return;
+                alertSkus++;
+                alertIssues += issues.length;
+                issues.forEach(function(i) { alertBy[i.label] = (alertBy[i.label] || 0) + 1; });
+            });
+            $('#newtemutwo-price-alert-badge')
+                .html('<i class="fas fa-exclamation-triangle"></i> Price Alerts: ' + alertSkus.toLocaleString())
+                .css('background-color', alertSkus === 0 ? '#28a745' : '#dc3545')
+                .attr('title', 'Price alerts: ' + alertSkus.toLocaleString() + ' SKUs have Temu Price above the LMP or another channel\'s price ('
+                    + alertIssues.toLocaleString() + ' red triangles in total). Click to filter.'
+                    + Object.keys(alertBy).map(function(k) { return '\n' + k + ': ' + alertBy[k].toLocaleString(); }).join(''));
+        } catch (err) {
+            if (window.console && console.warn) console.warn('Price alert badge', err);
+        }
         const missingEl = $('#newtemutwo-missing-lmp-badge');
         missingEl.text('M LMP: ' + missingLmp.toLocaleString());
         missingEl.css({
@@ -3022,7 +3358,7 @@
         if (window.AnalyticsDilBadge) {
             var __dilRows = (typeof allTableData !== 'undefined' && Array.isArray(allTableData) && allTableData.length) ? allTableData
                 : (typeof summaryDataCache !== 'undefined' && Array.isArray(summaryDataCache) && summaryDataCache.length) ? summaryDataCache
-                : (typeof table !== 'undefined' && table && typeof table.getData === 'function') ? (function () { try { return table.getData() || []; } catch (e) { return []; } })()
+                : (typeof table !== 'undefined' && table && typeof table.getData === 'function') ? (function () { try { return (table.getData() || []).filter(function(r) { return !(r && r.is_parent_summary); }); } catch (e) { return []; } })()
                 : (typeof tableData !== 'undefined' && Array.isArray(tableData) ? tableData : []);
             AnalyticsDilBadge.paintFromRows(__dilRows);
         }
@@ -3054,7 +3390,7 @@
                 return;
             }
             let rows = [];
-            try { rows = table.getData('active') || []; } catch (e) { rows = []; }
+            try { rows = ntoActiveDataRows().filter(function(r) { return !(r && r.is_parent_summary); }); } catch (e) { rows = []; }
             let count = 0;
             rows.forEach(function(row) {
                 if (temuHasLmpAlert(row)) count++;
@@ -3066,19 +3402,46 @@
     }
     window.ntoRefreshLmpAlertBadge = ntoRefreshLmpAlertBadge;
     $(document).off('chStd:settled.ntoLmpAlert').on('chStd:settled.ntoLmpAlert', function() {
+        try { temuClearCapMemo(); } catch (e) { /* ignore */ }
         // The grid is redrawn right after this event, so count again once it has settled.
-        ntoRefreshLmpAlertBadge(true);
-        [300, 1200, 3000].forEach(function(ms) { setTimeout(function() { ntoRefreshLmpAlertBadge(true); }, ms); });
-        if (typeof updateSummary === 'function') updateSummary();
+        // updateSummary() recounts every badge, the LMP alert one included, and is coalesced.
+        updateSummary();
+        setTimeout(updateSummary, 1200);
+        setTimeout(function() {
+            ntoPersistPromoBase().catch(function() {});
+            if (window._ntoPushAfterRules) {
+                window._ntoPushAfterRules = false;
+                ntoTryQueuePushOnReload();
+            }
+        }, 1600);
     });
     // If the rules event never arrives, still show a count instead of staying on "…".
     setTimeout(function() { ntoLmpAlertReadyFallback = true; ntoRefreshLmpAlertBadge(true); }, 8000);
 
     // Clearance "C" badge: count + click-to-filter (partials/channel-clearance-badge).
     if (window.chClr) chClr.init({ badgeId: 'newtemutwo-clearance-badge', getTable: function() { return table; }, applyFilters: function() { applyFilters(); } });
+    // Each addFilter() used to re-filter and repaint the grid on its own (up to ~10 passes per change).
+    // Blocking the redraw makes Tabulator filter and paint once, when the last filter is in.
     function applyFilters() {
         if (!table) return;
+        const blocked = typeof table.blockRedraw === 'function';
+        if (blocked) table.blockRedraw();
+        try {
+            applyFiltersCore();
+        } finally {
+            if (blocked) table.restoreRedraw();
+        }
+        ntoSyncParentArrows();
+        updateSummary();
+    }
 
+    let ntoFilterTimer = null;
+    function applyFiltersDebounced() {
+        clearTimeout(ntoFilterTimer);
+        ntoFilterTimer = setTimeout(applyFilters, 250);
+    }
+
+    function applyFiltersCore() {
         const inventoryFilter = $('#inventory-filter').val();
         const dilFilter = $('#dil-filter').val();
         const cvrFilter = $('#cvr-filter').val();
@@ -3090,6 +3453,16 @@
 
         table.clearFilter();
         if (window.chClr && chClr.filterOn()) table.addFilter(chClr.filterFn);
+
+        // View: All | Parent (parent summary rows only) | SKU (child SKU rows only)
+        const viewTypeFilter = $('#view-type-filter').val() || 'all';
+        if (viewTypeFilter === 'parent' || viewTypeFilter === 'sku') {
+            table.addFilter(function(data) {
+                const sku = String((data && (data['(Child) sku'] || data.SKU || data.sku)) || '').trim();
+                const isParent = !!(data && data.is_parent_summary) || sku.toUpperCase().indexOf('PARENT') === 0;
+                return viewTypeFilter === 'parent' ? isParent : !isParent;
+            });
+        }
 
         if (inventoryFilter === 'zero') {
             table.addFilter('INV', '=', 0);
@@ -3180,9 +3553,6 @@
         if (blueTriangleFilterActive) {
             table.addFilter(function(data) { return temuHasBlueTriangle(data); });
         }
-        if (lmpCapFilterActive) {
-            table.addFilter(function(data) { return temuHasLmpCap(data); });
-        }
         if (priceLt80LmpFilterActive) {
             table.addFilter(function(data) { return temuHasPriceLt80Lmp(data); });
         }
@@ -3192,11 +3562,47 @@
         if (lmpAlertFilterActive) {
             table.addFilter(function(data) { return temuHasLmpAlert(data); });
         }
+        if (priceAlertFilterActive) {
+            table.addFilter(function(data) { return ntoTemuPriceIssues(data).length > 0; });
+        }
 
+        // PARENT arrow fold: only in the plain All view (no filter / search active), so a filtered or searched SKU is never hidden.
+        ntoCollapseActive = (viewTypeFilter === 'all') && !(table.getFilters() || []).length;
+        if (ntoCollapseActive) {
+            table.addFilter(function(data) {
+                if (!data || data.is_parent_summary) return true;
+                const p = ntoParentKey(data);
+                if (!p || !ntoParentChildCount.has(p)) return true;
+                if (ntoHeaderFilterActive()) return true;
+                return ntoExpandedParents.has(p);
+            });
+        }
+    }
+
+    function ntoToggleParent(cell) {
+        const d = (cell && cell.getRow().getData()) || {};
+        const p = ntoParentKey(d);
+        if (!p || !ntoCollapseActive) return;
+        if (ntoExpandedParents.has(p)) ntoExpandedParents.delete(p); else ntoExpandedParents.add(p);
+        if (typeof table.refreshFilter === 'function') table.refreshFilter(); else applyFilters();
+        ntoSyncParentArrows();
         updateSummary();
     }
 
-    // Same hide/show + persist as /temu1-data, stored under this page's channel (newtemu2).
+    /** Arrows follow the fold state (also after filters change or a page is drawn). */
+    function ntoSyncParentArrows() {
+        document.querySelectorAll('#new-temu2-table .nto-parent-toggle').forEach(function(btn) {
+            const pk = btn.getAttribute('data-parent') || '';
+            const n = ntoParentChildCount.get(pk) || 0;
+            const open = !ntoCollapseActive || ntoExpandedParents.has(pk);
+            btn.classList.toggle('is-open', open);
+            btn.title = ntoCollapseActive
+                ? (open ? 'Hide' : 'Show') + ' the ' + n + ' SKUs of this parent'
+                : n + ' SKUs (clear filters to fold)';
+        });
+    }
+
+    // Same hide/show + persist as /temu1-data, stored under this page's channel.
     const TABULATOR_COLUMN_CHANNEL = 'newtemutwo';
     const TABULATOR_COLUMN_VISIBILITY_URL = '{{ url("/tabulator-column-visibility") }}';
     const COL_VIS_CATEGORY_KEYS = ['basics', 'pricing', 'discounts', 'advertisement', 'others'];
@@ -3214,7 +3620,6 @@
         // Every discount column goes under one Discounts header.
         if (/^(age|dil|lmp|moq_m|buss|pricing|roi|zero_sold|cvr|review|sum)_discount(_amt)?$|^t_discounts$/i.test(f)) return 'discounts';
         const t = String(title || field || '').replace(/<[^>]*>/g, '');
-        const fl = f.toLowerCase();
         const tl = t.toLowerCase();
         if (
             /^(spend|spend_l30|ad_sold_l30|acos_ad|ad_clicks|t_clicks|impressions|ads_percent)$/i.test(f) ||
@@ -3223,14 +3628,14 @@
             return 'advertisement';
         }
         if (
-            /^(_select|parent|\(child\) sku|links_column|inv|inventory|l30|temu_l30|moq|req_m|dil_moq|views|dil%)$/i.test(f) ||
+            /^(_select|image_path|parent|\(child\) sku|links_column|red_alert|inv|inventory|temu_stock|l30|temu_l30|views|dil%)$/i.test(f) || /_(pid|link)$/i.test(f) ||
             /\b(sku|links|inv|stock|ovl|dil|temu\s*l\d+|views|parent)\b/i.test(tl)
         ) {
             return 'basics';
         }
         if (
-            /^(_push|cvr_percent|cvr_30|cvr_pct|cpn_pct|base_price|r_price|t_price|temu_price|standard_price|lmp_raw|lmp|lmp_alert_prc|sprice|s_twelve|s_disc_amt|s_price_after_disc|s_ship_disc|s_promo_base_prc|s_base_price|s_r_price|profit_percent|roi_percent|sgpft_percent|sroi_percent|sgroi_percent|npft_percent|nroi_percent|snpft_percent|snroi_percent)$/i.test(f) ||
-            /\b(cvr|cpn|price|prc|gpft|npft|groi|nroi|lmp|sprc\s*dil|s\s*prc|sgpft|sgroi|snpft|snroi)\b/i.test(tl)
+            /^(_push|cvr_percent|cvr_30|cvr_45|cpn_pct|base_price|r_price|t_price|temu_price|standard_price|lmp_raw|lmp|sprc_dil|sprice|s_recovery|stemu_price|s_profit|temu_price_12|disc_amt|price_after_disc|ship_disc|promo_base_prc|lp|temu_ship|gpft_dollar|pm_discount|age_discount|dil_discount|lmp_discount|moq_m_discount|buss_discount|pricing_discount|roi_discount|zero_sold_discount|cvr_discount|review_discount|sum_discount|sum_discount_amt|profit_percent|roi_percent|npft_percent|nroi_percent|sgprft_percent|sgroi_percent|snpft_percent|snroi_percent)$/i.test(f) ||
+            /\b(cvr|cpn|price|prc|gpft|gprft|groi|npft|nroi|lmp|sprc\s*dil|s\s*prc|s\s*profit|s\s*r\s*prc|sgprft|sgroi|snpft|snroi)\b/i.test(tl)
         ) {
             return 'pricing';
         }
@@ -3417,23 +3822,6 @@
         return s;
     }
 
-    function ntoRowMoq(d) {
-        const n = Number(d && d.moq);
-        return isFinite(n) ? n : null;
-    }
-    /** Req M = MOQ ÷ 4. */
-    function ntoRowReqM(d) {
-        const moq = ntoRowMoq(d);
-        if (moq == null) return null;
-        return +(moq / 4).toFixed(2);
-    }
-    /** Dil MOQ % = OV L30 ÷ Req M. */
-    function ntoRowDilMoq(d) {
-        const req = ntoRowReqM(d);
-        if (!(req > 0)) return null;
-        const ov = parseFloat(d && d.L30) || 0;
-        return Math.round((ov / req) * 100);
-    }
     function temuDownloadSheet(filename) {
         if (!table) return;
         // Every column of the page (shown or hidden): js/tabulator-download-all-columns.js
@@ -3445,50 +3833,50 @@
             const def = col.getDefinition();
             return String(def.title || def.field).replace(/<[^>]*>/g, '').trim();
         });
-        const rows = table.getData('active') || [];
+        const rows = ntoActiveDataRows();
         const lines = [headers.map(temuCsvEscape).join(',')];
-        rows.forEach(function(row) {
+        temuClearCapMemo(); // prices are worked out fresh from the rules that are ON now
+        rows.forEach(function(sheetRow) {
+            // PARENT rows show S PRC, S R prc, S Base Prc, Sprc Dil and the S profit columns from the averaged SKU-like
+            // row (the grid does the same): reading them off the raw parent row left every one of them empty.
+            const row = (sheetRow && sheetRow.is_parent_summary && typeof ntoParentAgg === 'function') ? ntoParentAgg(sheetRow) : sheetRow;
             lines.push(cols.map(function(col) {
                 const field = col.getDefinition().field;
-                let v = row[field];
+                let v = sheetRow[field];
                 if (field === 'links_column') {
                     v = [row['B Link'] || '', row['S Link'] || ''].filter(Boolean).join(' | ');
                 } else if (field === 'cpn_pct') {
                     v = temuCpnForRow(row);
                 } else if (field === 'sprice') {
-                    const std = (typeof ntoRowSpriceStart === 'function') ? ntoRowSpriceStart(row) : 0;
-                    v = std > 0 ? std : '';
-                } else if (field === 's_twelve') {
-                    const amt = ntoRowSTwelvePct(row);
-                    v = amt > 0 ? amt : '';
-                } else if (field === 's_disc_amt') {
-                    const amt = ntoRowSDiscAmt(row);
-                    v = amt > 0 ? amt : '';
-                } else if (field === 's_price_after_disc') {
-                    const amt = ntoRowSPriceAfterDisc(row);
+                    const s = temuDisplayedSprice(row);
+                    v = s > 0 ? s : '';
+                } else if (field === 'SPRC_DIL') {
+                    const meta = (typeof ebayDilGroiMetaForRow === 'function') ? ebayDilGroiMetaForRow(row) : null;
+                    v = (meta && meta.sprc > 0) ? +Number(meta.sprc).toFixed(2) : '';
+                } else if (field === 's_recovery') {
+                    const s = temuDisplayedSprice(row);
+                    v = s > 0 ? +temuSRecovery(s).toFixed(2) : '';
+                } else if (field === 'stemu_price') {
+                    const amt = ntoRowSBasePrc(row);
                     v = amt == null ? '' : amt;
-                } else if (field === 'lmp_alert_prc') {
-                    const amt = ntoRowLmpAlertPrc(row);
+                } else if (field === 's_profit') {
+                    const amt = temuSpftDollars(row);
+                    v = amt == null ? '' : +amt.toFixed(2);
+                } else if (field === 'sgroi_percent') {
+                    const n = temuSgroiPercent(row);
+                    v = n == null ? '' : Math.round(n);
+                } else if (field === 'snroi_percent') {
+                    const n = temuSnroiPercent(row);
+                    v = n == null ? '' : Math.round(n);
+                } else if (field === 'sgprft_percent') {
+                    const n = temuSgpftPercent(row);
+                    v = n == null ? '' : Math.round(n);
+                } else if (field === 'snpft_percent') {
+                    const n = temuSnpftPercent(row);
+                    v = n == null ? '' : Math.round(n);
+                } else if (field === 'promo_base_prc') {
+                    const amt = ntoRowPromoBasePrc(row);
                     v = amt == null ? '' : amt;
-                } else if (field === 's_ship_disc') {
-                    const amt = ntoRowSShipDisc(row);
-                    v = amt > 0 ? amt : '';
-                } else if (field === 's_promo_base_prc') {
-                    const amt = ntoRowSPromoBasePrc(row);
-                    v = amt == null ? '' : amt;
-                } else if (field === 's_base_price') {
-                    const base = (typeof ntoRowPromoBase === 'function') ? ntoRowPromoBase(row) : 0;
-                    v = base > 0 ? base : '';
-                } else if (field === 's_r_price') {
-                    const sprice = (typeof temuDisplayedSprice === 'function') ? temuDisplayedSprice(row) : 0;
-                    const sR = (typeof temuSRPriceFromSprice === 'function') ? temuSRPriceFromSprice(sprice) : 0;
-                    v = sR > 0 ? sR : '';
-                } else if (field === 'req_m') {
-                    const n = ntoRowReqM(row);
-                    v = n == null ? '' : n;
-                } else if (field === 'dil_moq') {
-                    const n = ntoRowDilMoq(row);
-                    v = n == null ? '' : n;
                 } else if (field === 'Dil%') {
                     const inv = parseFloat(row.INV) || 0;
                     const ov = parseFloat(row.L30) || 0;
@@ -3500,7 +3888,7 @@
         const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = filename || 'new_temuone_l30.csv';
+        a.download = filename || 'new_temu2_l30.csv';
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -3508,14 +3896,525 @@
     }
 
     // Same SKU sequence as Listing Temu: Parent group, then SKU (not A–Z across the catalog).
+    // One shared collator: localeCompare(..., options) builds a new one on every call, which made the sort slow.
+    const temuSkuCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: false });
     function temuListingSkuSequence(a, b) {
         const parentA = String((a && (a.Parent || a.parent)) || '').replace(/^PARENT\s+/i, '').trim();
         const parentB = String((b && (b.Parent || b.parent)) || '').replace(/^PARENT\s+/i, '').trim();
-        const parentCmp = parentA.localeCompare(parentB, undefined, { sensitivity: 'base' });
+        const parentCmp = temuSkuCollator.compare(parentA, parentB);
         if (parentCmp !== 0) return parentCmp;
+        const sumA = !!(a && a.is_parent_summary), sumB = !!(b && b.is_parent_summary);
+        if (sumA !== sumB) return sumA ? 1 : -1; // SKUs on top, the PARENT summary below them
         const skuA = String((a && (a['(Child) sku'] || a.sku)) || '');
         const skuB = String((b && (b['(Child) sku'] || b.sku)) || '');
-        return skuA.localeCompare(skuB, undefined, { sensitivity: 'base', numeric: false });
+        return temuSkuCollator.compare(skuA, skuB);
+    }
+
+    // Temu Price above the LMP or above the same SKU's price on Amazon / eBay 1-3 / TikTok 1-2 is a pricing issue:
+    // a red triangle goes on Temu Price and on every price Temu is out of line with; hover shows the issue.
+    const NTO_TEMU_ALERT_FIELDS = {
+        amz_prc: 'Amazon', ebay1_prc: 'eBay 1', ebay2_prc: 'eBay 2', ebay3_prc: 'eBay 3',
+        tiktok1_prc: 'TikTok 1', tiktok2_prc: 'TikTok 2'
+    };
+    function ntoTemuLivePrice(row) {
+        return parseFloat(row && (row.t_price || row.temu_price)) || 0;
+    }
+    /** Every price this SKU's Temu Price is higher than: [{key, label, price}]. Parent (averaged) rows only check the LMP. */
+    function ntoTemuPriceIssues(row) {
+        const out = [];
+        if (!row || row.is_parent_summary) return out;
+        const temu = ntoTemuLivePrice(row);
+        if (!(temu > 0)) return out;
+        const lmp = temuBadgeLmpValue(row);
+        if (lmp > 0 && temu - lmp > 0.005) {
+            // Compared on the same basis the old Price triangle used (row.lmp, the LMP in Temu recovery terms).
+            const raw = parseFloat(row.lmp_raw) || 0;
+            out.push({
+                key: 'lmp', label: 'LMP', price: lmp,
+                note: (raw > 0 && Math.abs(raw - lmp) > 0.005) ? ' (LMP column $' + raw.toFixed(2) + ' = $' + lmp.toFixed(2) + ' in Temu recovery terms)' : ''
+            });
+        }
+        if (row._nto_agg) return out;
+        Object.keys(NTO_TEMU_ALERT_FIELDS).forEach(function(f) {
+            const p = parseFloat(row[f]) || 0;
+            if (p > 0 && temu - p > 0.005) out.push({ key: f, label: NTO_TEMU_ALERT_FIELDS[f] + ' price', price: p });
+        });
+        return out;
+    }
+    function ntoTemuAlertTri(title) {
+        return ' <i class="fas fa-exclamation-triangle" style="color:#dc3545;font-size:10px;margin-left:3px;cursor:help;" title="'
+            + String(title).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/\n/g, '&#10;') + '"></i>';
+    }
+    /** Triangle for the Temu Price cell: lists every price Temu is higher than. */
+    function ntoTemuPriceAlertHtml(row) {
+        const issues = ntoTemuPriceIssues(row);
+        if (!issues.length) return '';
+        const temu = ntoTemuLivePrice(row);
+        return ntoTemuAlertTri(issues.map(function(i) {
+            return 'Temu price $' + temu.toFixed(2) + ' is higher than ' + i.label + ' $' + i.price.toFixed(2) + (i.note || '');
+        }).join('\n'));
+    }
+    /** Triangle for the price cell Temu is out of line with (key = 'lmp' or a *_prc field). */
+    function ntoTemuAffectedAlertHtml(row, key) {
+        const hit = ntoTemuPriceIssues(row).filter(function(i) { return i.key === key; })[0];
+        if (!hit) return '';
+        return ntoTemuAlertTri('Temu price $' + ntoTemuLivePrice(row).toFixed(2) + ' is higher than this '
+            + hit.label + ' $' + hit.price.toFixed(2) + (hit.note || ''));
+    }
+
+    // ===================== Price Alerts modal: edit S PRC / match Temu S PRC to eBay S PRC =====================
+    function ntoPaEsc(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function ntoPaMoney(v) {
+        const n = parseFloat(v);
+        return n > 0 ? '$' + n.toFixed(2) : '<span class="text-muted">—</span>';
+    }
+    /** Child SKU rows that carry at least one price alert. */
+    function ntoPaAlertRows() {
+        const out = [];
+        chPromoEachTableRow(function(row, d) {
+            if (!chPromoIsChildRow(d)) return;
+            if (ntoTemuPriceIssues(d).length) out.push({ row: row, d: d });
+        });
+        out.sort(function(a, b) { return temuListingSkuSequence(a.d, b.d); });
+        return out;
+    }
+    /** The eBay S PRC to match: one eBay channel, or the lowest of the three. 0 when there is none. */
+    function ntoPaEbaySprice(d, source) {
+        const vals = { ebay1: parseFloat(d.ebay1_sprice) || 0, ebay2: parseFloat(d.ebay2_sprice) || 0, ebay3: parseFloat(d.ebay3_sprice) || 0 };
+        if (source && source !== 'lowest') return vals[source] > 0 ? vals[source] : 0;
+        const pos = [vals.ebay1, vals.ebay2, vals.ebay3].filter(function(v) { return v > 0; });
+        return pos.length ? Math.min.apply(null, pos) : 0;
+    }
+    function ntoPaRender() {
+        const items = ntoPaAlertRows();
+        document.getElementById('nto-pa-count').textContent = items.length.toLocaleString();
+        const body = document.getElementById('nto-pa-body');
+        if (!items.length) {
+            body.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-3">No price alerts.</td></tr>';
+            return;
+        }
+        body.innerHTML = items.map(function(it) {
+            const d = it.d;
+            const sku = chPromoSku(d);
+            const sp = temuDisplayedSprice(d);
+            const manual = !!d.nto_manual_sprice;
+            const issues = ntoTemuPriceIssues(d).map(function(i) { return i.label + ' $' + i.price.toFixed(2); }).join(', ');
+            return '<tr data-sku="' + ntoPaEsc(sku) + '">'
+                + '<td class="fw-semibold">' + ntoPaEsc(sku) + '</td>'
+                + '<td class="text-end">' + ntoPaMoney(ntoTemuLivePrice(d)) + '</td>'
+                + '<td class="text-end">' + ntoPaMoney(temuBadgeLmpValue(d)) + '</td>'
+                + '<td class="text-end">' + ntoPaMoney(d.ebay1_prc) + '</td>'
+                + '<td class="text-end">' + ntoPaMoney(d.ebay2_prc) + '</td>'
+                + '<td class="text-end">' + ntoPaMoney(d.ebay3_prc) + '</td>'
+                + '<td class="text-end">' + ntoPaMoney(d.ebay1_sprice) + '</td>'
+                + '<td class="text-end">' + ntoPaMoney(d.ebay2_sprice) + '</td>'
+                + '<td class="text-end">' + ntoPaMoney(d.ebay3_sprice) + '</td>'
+                + '<td style="min-width:120px;"><input type="number" step="0.01" min="0" class="form-control form-control-sm nto-pa-sprice"'
+                + ' data-sku="' + ntoPaEsc(sku) + '" value="' + (sp > 0 ? sp.toFixed(2) : '') + '"'
+                + (manual ? ' style="border-color:#6f42c1;background:#f6f0ff;" title="Typed / matched by hand"' : ' title="Edit to set your own S PRC"') + '></td>'
+                + '<td class="text-danger" style="font-size:11.5px;">Temu above: ' + ntoPaEsc(issues) + '</td>'
+                + '</tr>';
+        }).join('');
+    }
+    function ntoOpenPriceAlertModal() {
+        ntoPaRender();
+        document.getElementById('nto-pa-status').textContent = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('ntoPriceAlertModal')).show();
+    }
+    window.ntoOpenPriceAlertModal = ntoOpenPriceAlertModal;
+
+    /** Save one SKU's hand-set S PRC (0 / empty = clear it, the rule takes over again). */
+    function ntoPaSaveOne(row, price) {
+        const d = row.getData();
+        const sku = chPromoSku(d);
+        const update = price > 0
+            ? { sku: sku, sprice: price, lp: parseFloat(d.lp) || 0, ship: parseFloat(d.temu_ship) || 0, sprc_dil: 0, manual: true }
+            : { sku: sku, sprice: 0 };
+        return ntoSaveSpriceChunks([update]).then(function() {
+            if (price > 0) {
+                row.update(Object.assign(chPromoSpricePatch(price), { nto_manual_sprice: true, sprc_dil: price }));
+            } else {
+                chPromoWipeSpriceRow(row);
+                row.update({ nto_manual_sprice: false });
+            }
+            ntoRepaintNow();
+        });
+    }
+    $(document).on('change', '#nto-pa-body .nto-pa-sprice', function() {
+        const input = this;
+        const sku = input.getAttribute('data-sku');
+        const found = ntoPaAlertRows().filter(function(it) { return chPromoSku(it.d) === sku; })[0];
+        if (!found) return;
+        const raw = String(input.value || '').trim();
+        const price = raw === '' ? 0 : +parseFloat(raw).toFixed(2);
+        if (raw !== '' && !(price >= 0)) { showToast('Enter a valid S PRC', 'error'); return; }
+        const status = document.getElementById('nto-pa-status');
+        input.disabled = true;
+        ntoPaSaveOne(found.row, price).then(function() {
+            showToast(price > 0 ? sku + ' S PRC saved: $' + price.toFixed(2) : sku + ' S PRC cleared (rule applies)', 'success');
+            status.textContent = '';
+            ntoPaRender();
+        }).catch(function() {
+            showToast('Could not save S PRC for ' + sku, 'error');
+            input.disabled = false;
+        });
+    });
+
+    /** Clear every saved S PRC, then set the S PRC of the alert SKUs to their eBay S PRC. */
+    async function ntoPaMatchToEbay() {
+        const source = document.getElementById('nto-pa-source').value;
+        const alerts = ntoPaAlertRows();
+        if (!alerts.length) { showToast('No price alerts to match', 'info'); return; }
+        const matches = [];
+        alerts.forEach(function(it) {
+            const p = ntoPaEbaySprice(it.d, source);
+            if (p > 0) matches.push({ row: it.row, d: it.d, price: p });
+        });
+        if (!matches.length) { showToast('None of the alert SKUs has an eBay S PRC', 'error'); return; }
+        if (!confirm('This clears the saved S PRC on every SKU first, then sets the S PRC of ' + matches.length.toLocaleString()
+            + ' alert SKU(s) to their eBay S PRC.\n\nNothing is pushed to Temu. Continue?')) return;
+
+        const btn = document.getElementById('nto-pa-match-btn');
+        const status = document.getElementById('nto-pa-status');
+        btn.disabled = true;
+        try {
+            // 1) clear the whole S PRC column
+            status.textContent = 'Clearing S PRC…';
+            const wipe = [];
+            const wipeRows = [];
+            chPromoEachTableRow(function(row, d) {
+                if (!chPromoIsChildRow(d)) return;
+                const sku = chPromoSku(d);
+                if (!sku) return;
+                wipe.push({ sku: sku, sprice: 0 });
+                wipeRows.push(row);
+            });
+            await ntoSaveSpriceChunks(wipe);
+            const blocked = table && typeof table.blockRedraw === 'function';
+            if (blocked) table.blockRedraw();
+            try {
+                wipeRows.forEach(function(row) { chPromoWipeSpriceRow(row); row.update({ nto_manual_sprice: false }); });
+            } finally {
+                if (blocked) table.restoreRedraw();
+            }
+            // 2) apply the eBay S PRC
+            status.textContent = 'Applying eBay S PRC…';
+            await ntoSaveSpriceChunks(matches.map(function(m) {
+                return { sku: chPromoSku(m.d), sprice: m.price, lp: parseFloat(m.d.lp) || 0, ship: parseFloat(m.d.temu_ship) || 0, sprc_dil: 0, manual: true };
+            }));
+            if (blocked) table.blockRedraw();
+            try {
+                matches.forEach(function(m) {
+                    m.row.update(Object.assign(chPromoSpricePatch(m.price), { nto_manual_sprice: true, sprc_dil: m.price }));
+                });
+            } finally {
+                if (blocked) table.restoreRedraw();
+            }
+            ntoRepaintNow();
+            ntoPaRender();
+            status.textContent = '';
+            showToast('S PRC cleared, then ' + matches.length.toLocaleString() + ' SKU(s) set to their eBay S PRC (' + (alerts.length - matches.length) + ' had none)', 'success');
+        } catch (err) {
+            status.textContent = '';
+            showToast('Match failed: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
+        } finally {
+            btn.disabled = false;
+        }
+    }
+    // ===================== Match Price modal: one compared channel at a time =====================
+    /**
+     * One entry per compared price: the six channels, the LMP, and 'lowest' (the lowest of those seven for each SKU).
+     * items = SKUs Temu is priced above on that price, with the price to match. Loss = S PRC at that price is below cost.
+     */
+    function ntoMpStats() {
+        const out = {};
+        Object.keys(NTO_TEMU_ALERT_FIELDS).forEach(function(f) {
+            out[f] = { label: NTO_TEMU_ALERT_FIELDS[f], priced: 0, items: [], loss: 0, matched: 0 };
+        });
+        out.lmp = { label: 'LMP', priced: 0, items: [], loss: 0, matched: 0 };
+        out.lowest6 = { label: 'Lowest of 6 channels (no LMP)', priced: 0, items: [], loss: 0, matched: 0, lowest: true };
+        out.lowest = { label: 'Lowest of all 7', priced: 0, items: [], loss: 0, matched: 0, lowest: true };
+        chPromoEachTableRow(function(row, d) {
+            if (!chPromoIsChildRow(d)) return;
+            const issues = ntoTemuPriceIssues(d);
+            const hits = {};
+            issues.forEach(function(i) { hits[i.key] = true; });
+            const prices = {};
+            Object.keys(NTO_TEMU_ALERT_FIELDS).forEach(function(f) { prices[f] = parseFloat(d[f]) || 0; });
+            prices.lmp = parseFloat(temuBadgeLmpValue(d)) || 0;
+            let lowestPrice = 0;
+            let lowest6Price = 0;
+            Object.keys(prices).forEach(function(f) {
+                const p = prices[f];
+                if (!(p > 0)) return;
+                if (!(lowestPrice > 0) || p < lowestPrice) lowestPrice = p;
+                if (f !== 'lmp' && (!(lowest6Price > 0) || p < lowest6Price)) lowest6Price = p;
+                out[f].priced++;
+                if (!hits[f]) return;
+                const parts = temuSpriceCalcParts(d, p);
+                const loses = !!(parts && parts.sgroi != null && parts.sgroi < 0);
+                if (loses) out[f].loss++;
+                if (d.nto_manual_sprice && Math.abs(ntoSavedSprice(d) - p) < 0.015) out[f].matched++;
+                out[f].items.push({ row: row, d: d, price: +p.toFixed(2), loses: loses });
+            });
+            if (lowest6Price > 0) {
+                out.lowest6.priced++;
+                // Temu must be above at least one of the six channel prices (an LMP-only alert does not count here).
+                if (issues.some(function(i) { return i.key !== 'lmp'; })) {
+                    const l6 = temuSpriceCalcParts(d, lowest6Price);
+                    const l6Loses = !!(l6 && l6.sgroi != null && l6.sgroi < 0);
+                    if (l6Loses) out.lowest6.loss++;
+                    if (d.nto_manual_sprice && Math.abs(ntoSavedSprice(d) - lowest6Price) < 0.015) out.lowest6.matched++;
+                    out.lowest6.items.push({ row: row, d: d, price: +lowest6Price.toFixed(2), loses: l6Loses });
+                }
+            }
+            if (!(lowestPrice > 0)) return;
+            out.lowest.priced++;
+            if (!issues.length) return; // Temu is not above any of the seven
+            const lp = temuSpriceCalcParts(d, lowestPrice);
+            const lowLoses = !!(lp && lp.sgroi != null && lp.sgroi < 0);
+            if (lowLoses) out.lowest.loss++;
+            if (d.nto_manual_sprice && Math.abs(ntoSavedSprice(d) - lowestPrice) < 0.015) out.lowest.matched++;
+            out.lowest.items.push({ row: row, d: d, price: +lowestPrice.toFixed(2), loses: lowLoses });
+        });
+        return out;
+    }
+    function ntoMpRender() {
+        const stats = ntoMpStats();
+        document.getElementById('nto-mp-body').innerHTML = Object.keys(stats).map(function(f) {
+            const s = stats[f];
+            const n = s.items.length;
+            return '<tr' + (s.lowest ? ' class="table-light fw-bold"' : '') + '>'
+                + '<td class="fw-semibold">' + ntoPaEsc(s.label) + '</td>'
+                + '<td class="text-end">' + s.priced.toLocaleString() + '</td>'
+                + '<td class="text-end ' + (n ? 'text-danger fw-bold' : 'text-muted') + '">' + n.toLocaleString() + '</td>'
+                + '<td class="text-end ' + (s.loss ? 'text-warning fw-bold' : 'text-muted') + '">' + s.loss.toLocaleString() + '</td>'
+                + '<td class="text-end">' + s.matched.toLocaleString() + '</td>'
+                + '<td class="text-center"><button type="button" class="btn btn-sm ' + (s.lowest ? 'btn-danger' : 'btn-outline-danger') + ' py-0 nto-mp-apply" data-field="' + f + '"'
+                + (n ? '' : ' disabled') + '>' + (f === 'lowest6' ? 'Match Lowest 6 S PRC' : (s.lowest ? 'Match Lowest S PRC' : 'Match to ' + ntoPaEsc(s.label))) + '</button></td>'
+                + '</tr>';
+        }).join('');
+    }
+    function ntoMpIsLowest6(s) { return !!(s && s.lowest && String(s.label).indexOf('6 channels') !== -1); }
+    async function ntoMpApply(field) {
+        const stats = ntoMpStats();
+        const s = stats[field];
+        if (!s) return;
+        const skipLoss = document.getElementById('nto-mp-skip-loss').checked;
+        const todo = s.items.filter(function(it) { return !(skipLoss && it.loses); });
+        const skipped = s.items.length - todo.length;
+        if (!todo.length) { showToast('Nothing to match for ' + s.label + (skipped ? ' (' + skipped + ' would lose money)' : ''), 'info'); return; }
+        if (!confirm('Set the Temu S PRC of ' + todo.length.toLocaleString() + ' SKU(s) to their ' + (ntoMpIsLowest6(s) ? 'lowest of the 6 channel prices (LMP not included)' : (s.lowest ? 'lowest of the 7 compared prices (6 channels + LMP)' : s.label + ' price'))
+            + (skipped ? ' (' + skipped.toLocaleString() + ' skipped: loss)' : '') + '?\n\nNothing is pushed to Temu.')) return;
+        const status = document.getElementById('nto-mp-status');
+        const buttons = document.querySelectorAll('#nto-mp-body .nto-mp-apply');
+        buttons.forEach(function(b) { b.disabled = true; });
+        status.textContent = 'Saving ' + todo.length.toLocaleString() + ' S PRC…';
+        try {
+            await ntoSaveSpriceChunks(todo.map(function(it) {
+                return { sku: chPromoSku(it.d), sprice: it.price, lp: parseFloat(it.d.lp) || 0, ship: parseFloat(it.d.temu_ship) || 0, sprc_dil: 0, manual: true };
+            }));
+            const blocked = table && typeof table.blockRedraw === 'function';
+            if (blocked) table.blockRedraw();
+            try {
+                todo.forEach(function(it) {
+                    it.row.update(Object.assign(chPromoSpricePatch(it.price), { nto_manual_sprice: true, sprc_dil: it.price }));
+                });
+            } finally {
+                if (blocked) table.restoreRedraw();
+            }
+            ntoRepaintNow();
+            showToast(todo.length.toLocaleString() + ' SKU(s): Temu S PRC matched to ' + s.label + (skipped ? ', ' + skipped + ' skipped (loss)' : ''), 'success');
+        } catch (err) {
+            showToast('Match failed: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
+        } finally {
+            status.textContent = '';
+            ntoMpRender();
+        }
+    }
+    function ntoOpenMatchPriceModal() {
+        ntoMpRender();
+        document.getElementById('nto-mp-status').textContent = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('ntoMatchPriceModal')).show();
+    }
+    $(document).on('click', '#newtemutwo-match-price-btn', function() { ntoOpenMatchPriceModal(); });
+
+    /**
+     * Clear the saved S PRC (hand-set / matched ones too). The rules fill S PRC again.
+     * Ticked rows only when some are ticked; every SKU when none is ticked (or all of them are).
+     */
+    async function ntoClearAllSprice() {
+        const wipe = [];
+        const wipeRows = [];
+        let manual = 0;
+        const picked = ((table && typeof table.getSelectedRows === 'function') ? table.getSelectedRows() : []).filter(function(row) {
+            return chPromoIsChildRow(row.getData() || {});
+        });
+        const add = function(row, d) {
+            if (!chPromoIsChildRow(d)) return;
+            const sku = chPromoSku(d);
+            if (!sku) return;
+            if (d.nto_manual_sprice) manual++;
+            wipe.push({ sku: sku, sprice: 0 });
+            wipeRows.push(row);
+        };
+        if (picked.length) {
+            picked.forEach(function(row) { add(row, row.getData() || {}); });
+        } else {
+            chPromoEachTableRow(function(row, d) { add(row, d); });
+        }
+        const scope = picked.length ? 'the ' + wipe.length.toLocaleString() + ' selected' : 'all ' + wipe.length.toLocaleString();
+        if (!wipe.length) { showToast('No SKUs to clear', 'info'); return; }
+        if (!confirm('Clear the saved S PRC of ' + scope + ' SKU(s)'
+            + (manual ? ', including ' + manual.toLocaleString() + ' set by hand / matched' : '')
+            + '?\n\nThe Dil / Std rules fill S PRC again. Nothing is pushed to Temu.')) return;
+        const btn = document.getElementById('newtemutwo-clear-sprice-btn');
+        const html = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Clearing…';
+        try {
+            await ntoSaveSpriceChunks(wipe);
+            const blocked = table && typeof table.blockRedraw === 'function';
+            if (blocked) table.blockRedraw();
+            try {
+                wipeRows.forEach(function(row) { chPromoWipeSpriceRow(row); row.update({ nto_manual_sprice: false }); });
+            } finally {
+                if (blocked) table.restoreRedraw();
+            }
+            ntoRepaintNow();
+            if ($('#ntoPriceAlertModal').hasClass('show')) ntoPaRender();
+            if ($('#ntoMatchPriceModal').hasClass('show')) ntoMpRender();
+            showToast('S PRC cleared on ' + wipe.length.toLocaleString() + ' ' + (picked.length ? 'selected ' : '') + 'SKU(s)', 'success');
+        } catch (err) {
+            showToast('Clear failed: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = html;
+        }
+    }
+    $(document).on('click', '#newtemutwo-clear-sprice-btn', function() { ntoClearAllSprice(); });
+    $(document).on('click', '#nto-mp-body .nto-mp-apply', function() { ntoMpApply(this.getAttribute('data-field')); });
+
+    $(document).on('click', '#nto-pa-match-btn', function() { ntoPaMatchToEbay(); });
+    $(document).on('click', '#newtemutwo-price-alert-open-btn', function() { ntoOpenPriceAlertModal(); });
+
+    // Live price of the same SKU on the other marketplaces (server: NewTemutwoController::attachMarketplacePrices),
+    // shown exactly as each marketplace's own page shows its current price.
+    function ntoMarketPrcColumns() {
+        return [
+            ['amz_prc', 'Amz Prc', 'Amazon'],
+            ['ebay1_prc', 'eBay 1 Prc', 'eBay 1'],
+            ['ebay2_prc', 'eBay 2 Prc', 'eBay 2'],
+            ['ebay3_prc', 'eBay 3 Prc', 'eBay 3'],
+            ['shein_prc', 'Shein Prc', 'Shein'],
+            ['tiktok1_prc', 'TikTok 1 Prc', 'TikTok 1'],
+            ['tiktok2_prc', 'TikTok 2 Prc', 'TikTok 2'],
+            ['temu2_prc', 'Temu 2 Prc', 'Temu 2'],
+            ['temu3_prc', 'Temu 3 Prc', 'Temu 3']
+        ].map(function(def) {
+            return {
+                title: def[1],
+                field: def[0],
+                hozAlign: 'center',
+                width: 82,
+                sorter: 'number',
+                headerTooltip: 'Current ' + def[2] + ' price of this SKU (same value as the ' + def[2] + ' page). Blank when the SKU has no price there.',
+                formatter: function(cell) {
+                    const row = cell.getRow().getData() || {};
+                    if (row.is_parent_summary) return '';
+                    const v = parseFloat(cell.getValue());
+                    if (!(v > 0)) return '<span style="color: #6c757d;">—</span>';
+                    return '<span style="font-weight: 600;">$' + v.toFixed(2) + '</span>' + ntoTemuAffectedAlertHtml(row, def[0]);
+                }
+            };
+        });
+    }
+
+    // Listing / product id of the SKU on the other marketplaces (server: NewTemutwoController::attachMarketplaceIds).
+    // A parent-level id is already put on every SKU of that parent; the PARENT row shows its first SKU's id.
+    function ntoMarketIdColumns() {
+        return [
+            ['amz_pid', 'Amz ID', 'Amazon ASIN'],
+            ['ebay1_pid', 'eBay 1 ID', 'eBay 1 item ID'],
+            ['ebay2_pid', 'eBay 2 ID', 'eBay 2 item ID'],
+            ['ebay3_pid', 'eBay 3 ID', 'eBay 3 item ID'],
+            ['shein_pid', 'Shein ID', 'Shein product (SPU) ID'],
+            ['tiktok1_pid', 'TikTok 1 ID', 'TikTok 1 product ID'],
+            ['tiktok2_pid', 'TikTok 2 ID', 'TikTok 2 product ID'],
+            ['temu2_pid', 'Temu 2 ID', 'Temu 2 goods ID'],
+            ['temu3_pid', 'Temu 3 ID', 'Temu 3 goods ID']
+        ].map(function(def) {
+            const field = def[0];
+            const valueOf = function(row) {
+                row = row || {};
+                if (row.is_parent_summary) {
+                    const first = ntoParentFirstChild.get(String(row.Parent || row.parent || '').trim());
+                    return String((first && first[field]) || '').trim();
+                }
+                return String(row[field] || '').trim();
+            };
+            return {
+                title: def[1],
+                field: field,
+                hozAlign: 'center',
+                width: 110,
+                headerSort: true,
+                sorter: 'string',
+                sorterParams: { alignEmptyValues: 'bottom' },
+                headerFilter: 'input',
+                headerFilterPlaceholder: 'Search...',
+                headerTooltip: def[2] + ' of this SKU. A parent-level ID is used on every SKU of that parent.',
+                accessorDownload: function(value, data) { return valueOf(data); },
+                formatter: function(cell) {
+                    const v = valueOf(cell.getRow().getData());
+                    if (!v) return '<span style="color: #6c757d;">—</span>';
+                    const esc = v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                    return '<span title="' + esc + '" style="font-size:11.5px;">' + esc + '</span>';
+                }
+            };
+        });
+    }
+
+    // Link to the SKU's listing (server: NewTemutwoController::attachMarketplaceLinks). A parent-level link is already
+    // put on every SKU of that parent; the PARENT row shows its first SKU's link.
+    function ntoMarketLinkColumns() {
+        return [
+            ['amz_link', 'Amz Link', 'Amazon'],
+            ['ebay1_link', 'eBay 1 Link', 'eBay 1'],
+            ['ebay2_link', 'eBay 2 Link', 'eBay 2'],
+            ['ebay3_link', 'eBay 3 Link', 'eBay 3'],
+            ['tiktok1_link', 'TikTok 1 Link', 'TikTok 1'],
+            ['tiktok2_link', 'TikTok 2 Link', 'TikTok 2']
+        ].map(function(def) {
+            const field = def[0];
+            const valueOf = function(row) {
+                row = row || {};
+                if (row.is_parent_summary) {
+                    const first = ntoParentFirstChild.get(String(row.Parent || row.parent || '').trim());
+                    return String((first && first[field]) || '').trim();
+                }
+                return String(row[field] || '').trim();
+            };
+            return {
+                title: def[1],
+                field: field,
+                hozAlign: 'center',
+                width: 80,
+                headerSort: true,
+                sorter: function(a, b) { return (a ? 1 : 0) - (b ? 1 : 0); },
+                headerTooltip: 'Link to this SKU\'s ' + def[2] + ' listing. If the parent has a link, the parent link is used for every SKU of that parent.',
+                accessorDownload: function(value, data) { return valueOf(data); },
+                formatter: function(cell) {
+                    const v = valueOf(cell.getRow().getData());
+                    if (!/^https?:\/\//i.test(v)) return '<span style="color: #6c757d;">—</span>';
+                    const esc = v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                    return '<a href="' + esc + '" target="_blank" rel="noopener noreferrer" class="text-info" title="' + esc
+                        + '" style="font-size:12px;text-decoration:none;" onclick="event.stopPropagation();"><i class="fa fa-link"></i> Open</a>';
+                }
+            };
+        });
     }
 
     $(document).ready(function() {
@@ -3524,8 +4423,10 @@
             ajaxSorting: false,
             layout: 'fitData',
             layoutColumnsOnNewData: true,
+            // ~43 columns x 100 rows: only build cells for the columns on screen so left/right scroll stays smooth.
+            renderHorizontal: 'virtual',
             pagination: true,
-            paginationSize: 100,
+            paginationSize: 50,
             paginationSizeSelector: [10, 25, 50, 100, 200],
             paginationCounter: 'rows',
             langs: {
@@ -3541,16 +4442,21 @@
                 const sku = ntoRowSku(d);
                 return !!(sku && !d.is_parent_summary && sku.toUpperCase().indexOf('PARENT') !== 0);
             },
+            rowFormatter: function(row) {
+                const d = row.getData() || {};
+                row.getElement().classList.toggle('nto-parent-row', !!d.is_parent_summary);
+            },
             ajaxResponse: function(url, params, response) {
                 const rows = Array.isArray(response) ? response : [];
                 rows.forEach(function(r) {
                     if (!r) return;
                     if (r.Parent && !r.parent) r.parent = r.Parent;
                 });
+                ntoPrepareParentRows(rows);
                 rows.sort(temuListingSkuSequence);
                 return rows;
             },
-            columns: [
+            columns: ntoWrapParentCalcColumns([
                 {
                     title: '',
                     field: '_select',
@@ -3562,6 +4468,24 @@
                     frozen: true,
                     width: 36,
                     headerTooltip: 'Select SKUs, then click any upload icon to push S Base Prc for all checked rows'
+                },
+                {
+                    title: 'Image',
+                    field: 'image_path',
+                    frozen: true,
+                    width: 54,
+                    hozAlign: 'center',
+                    headerSort: true,
+                    sorter: function(a, b) {
+                        const x = a ? 1 : 0;
+                        const y = b ? 1 : 0;
+                        return x - y;
+                    },
+                    formatter: function(cell) {
+                        const v = cell.getValue();
+                        if (!v) return '';
+                        return '<img src="' + String(v).replace(/"/g, '&quot;') + '" alt="Product" style="width: 40px; height: 40px; object-fit: cover;">';
+                    }
                 },
                 {
                     title: 'Parent',
@@ -3590,11 +4514,29 @@
                     sorter: function(a, b, aRow, bRow) {
                         return temuListingSkuSequence(aRow.getData(), bRow.getData());
                     },
+                    cellClick: function(e, cell) {
+                        if (e.target.closest && e.target.closest('.nto-parent-toggle')) {
+                            e.stopPropagation();
+                            ntoToggleParent(cell);
+                        }
+                    },
                     formatter: function(cell) {
                         const sku = cell.getValue() || '';
                         if (!sku) return '';
                         const esc = String(sku).replace(/"/g, '&quot;');
-                        return '<span>' + String(sku).replace(/</g, '&lt;') + '</span>'
+                        const rowData = cell.getRow().getData() || {};
+                        let arrow = '';
+                        if (rowData.is_parent_summary) {
+                            const pk = ntoParentKey(rowData);
+                            const n = ntoParentChildCount.get(pk) || 0;
+                            if (n > 0) {
+                                const open = !ntoCollapseActive || ntoExpandedParents.has(pk);
+                                arrow = '<button type="button" data-parent="' + pk.replace(/"/g, '&quot;') + '" class="nto-parent-toggle' + (open ? ' is-open' : '') + '" title="'
+                                    + (ntoCollapseActive ? (open ? 'Hide' : 'Show') + ' the ' + n + ' SKUs of this parent' : n + ' SKUs (clear filters to fold)')
+                                    + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M5.5 2.5 11 8l-5.5 5.5-1.4-1.4L8.2 8 4.1 3.9z"/></svg><span>' + n + '</span></button> ';
+                            }
+                        }
+                        return arrow + '<span>' + String(sku).replace(/</g, '&lt;') + '</span>'
                             + ' <button type="button" class="btn btn-sm ms-1 copy-sku-btn" data-sku="' + esc
                             + '" title="Copy SKU" style="border:none;background:none;color:#87CEEB;padding:2px 6px;">'
                             + '<i class="fa fa-copy"></i></button>';
@@ -3635,109 +4577,117 @@
                     }
                 },
                 {
+                    title: 'Red Alert',
+                    field: 'red_alert',
+                    width: 260,
+                    minWidth: 120,
+                    hozAlign: 'left',
+                    headerHozAlign: 'center',
+                    headerTooltip: 'Listing issue on the parent (Temu ad reject / failure message). Parent rows only.',
+                    tooltip: false,
+                    sorter: function(a, b) {
+                        return (String(a || '').trim() ? 1 : 0) - (String(b || '').trim() ? 1 : 0);
+                    },
+                    formatter: function(cell) {
+                        const d = cell.getRow().getData() || {};
+                        if (!d.is_parent_summary) return '';
+                        const text = String(cell.getValue() || '').trim();
+                        if (!text) return '';
+                        const esc = text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        return '<span title="' + esc + '" style="display:flex;align-items:center;gap:5px;min-width:0;cursor:help;color:#b91c1c;font-size:11.5px;font-weight:600;">'
+                            + '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="flex:0 0 auto;color:#dc2626;"><path fill="currentColor" d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>'
+                            + '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc + '</span></span>';
+                    }
+                },
+                {
                     title: 'INV',
                     field: 'INV',
                     hozAlign: 'center',
-                    width: 50,
+                    width: 60,
                     sorter: 'number'
                 },
                 {
-                    title: 'OV L30',
+                    title: 'Temu Stock',
+                    field: 'temu_stock',
+                    hozAlign: 'center',
+                    width: 70,
+                    sorter: 'number',
+                    headerTooltip: 'Temu stock quantity from the Temu metrics.',
+                    formatter: function(cell) {
+                        const v = cell.getValue();
+                        if (v === null || v === undefined || v === '') return '<span style="color: #6c757d;">—</span>';
+                        const n = parseFloat(v);
+                        return isFinite(n) ? n.toLocaleString() : '<span style="color: #6c757d;">—</span>';
+                    }
+                },
+                {
+                    title: 'OVL30',
                     field: 'L30',
                     hozAlign: 'center',
-                    width: 50,
+                    width: 65,
                     sorter: 'number'
                 },
                 {
-                    title: 'Dil',
+                    title: 'Dil%',
                     field: 'Dil%',
                     hozAlign: 'center',
-                    sorter: 'number',
-                    headerTooltip: 'Dil% = OV L30 ÷ INV. Same Dil the Std prc vs dil Dil Disc uses.',
+                    width: 60,
+                    sorter: function(a, b, aRow, bRow) {
+                        const val = function(row) {
+                            return (typeof chPromoDil === 'function') ? chPromoDil(row) : (parseFloat(row['Dil%']) || 0);
+                        };
+                        return val(aRow.getData()) - val(bRow.getData());
+                    },
+                    headerTooltip: 'Dil = OV L30 ÷ Shopify INV, per SKU. Red <25% · Green 25–50% · Pink 50%+. Same Dil the 0–0 count uses.',
                     formatter: function(cell) {
                         const rowData = cell.getRow().getData();
-                        const INV = parseFloat(rowData.INV) || 0;
-                        const dil = typeof chPromoDil === 'function'
+                        const dil = (typeof chPromoDil === 'function')
                             ? chPromoDil(rowData)
-                            : (INV > 0 ? ((parseFloat(rowData.L30) || 0) / INV) * 100 : 0);
-
-                        if (INV === 0) return '<span style="color: #6c757d;">0%</span>';
-
+                            : ((parseFloat(rowData.INV) || 0) > 0 ? ((parseFloat(rowData.L30) || 0) / (parseFloat(rowData.INV) || 1)) * 100 : 0);
+                        if (!(dil > 0)) return '<span style="color: #6c757d;">0%</span>';
                         let color = '';
-
-                        if (dil < 25) color = '#dc3545';
+                        if (dil < 25) color = '#a00211';
                         else if (dil >= 25 && dil < 50) color = '#28a745';
                         else color = '#e83e8c';
-
-                        return `<span style="color: ${color}; font-weight: 600;">${Math.round(dil)}%</span>`;
-                    },
-                    width: 50
+                        return '<span style="color: ' + color + '; font-weight: 600;" title="OV L30 ÷ Shopify INV">' + Math.round(dil) + '%</span>';
+                    }
                 },
                 {
-                    title: 'L30',
+                    title: 'CVR 45',
+                    field: 'cvr_45',
+                    hozAlign: 'center',
+                    sorter: 'number',
+                    width: 60,
+                    visible: false,
+                    formatter: function(cell) {
+                        const val = parseFloat(cell.getValue()) || 0;
+                        const color = val <= 4 ? '#a00211' : (val > 4 && val <= 7 ? '#ffc107' : (val > 7 && val <= 13 ? '#28a745' : '#e83e8c'));
+                        return '<span style="color: ' + color + '; font-weight: 600;">' + temuFormatCvrPct(val) + '</span>';
+                    }
+                },
+                {
+                    title: 'CVR 30',
+                    field: 'cvr_30',
+                    hozAlign: 'center',
+                    sorter: 'number',
+                    width: 78,
+                    headerTooltip: 'CVR 30 = (Temu L30 / Views) × 100 — same as /temu1-data. Arrow compares CVR 30 against CVR 60 (prior 30 days). Down + CVR < 7% subtracts 10 from the Sprc Dil Target NROI; Up + CVR > 10% adds 10.',
+                    formatter: function(cell) {
+                        const val = parseFloat(cell.getValue()) || 0;
+                        const color = val <= 4 ? '#a00211' : (val > 4 && val <= 7 ? '#ffc107' : (val > 7 && val <= 13 ? '#28a745' : '#e83e8c'));
+                        const cell1 = '<span style="color: ' + color + '; font-weight: 600;">' + temuFormatCvrPct(val) + '</span>';
+                        const row = cell.getRow().getData() || {};
+                        if (row.is_parent_summary) return cell1;
+                        return cell1 + temuCvrTrendArrowHtml(val, parseFloat(row.cvr_60) || 0);
+                    }
+                },
+                {
+                    title: 'Temu L30',
                     field: 'temu_l30',
                     hozAlign: 'center',
-                    width: 50,
+                    width: 80,
                     sorter: 'number',
                     headerTooltip: 'Temu L30 qty from temu2_orders — same sales table, Pacific L30 window, and SKU match (normalize + no-space) as /temu2-tabulator'
-                },
-                {
-                    title: 'MOQ',
-                    field: 'moq',
-                    hozAlign: 'center',
-                    width: 56,
-                    sorter: 'number',
-                    headerTooltip: 'MOQ from Forecast Analysis (/forecast.analysis). Approved qty when it is set, otherwise the product master MOQ.',
-                    formatter: function(cell) {
-                        const raw = cell.getValue();
-                        if (raw === null || raw === undefined || raw === '' || !isFinite(Number(raw))) {
-                            return '<span style="color: #6c757d;">—</span>';
-                        }
-                        const n = Number(raw);
-                        const shown = Math.abs(n - Math.round(n)) < 0.001 ? String(Math.round(n)) : n.toFixed(2);
-                        return '<span style="font-weight: 600;">' + shown + '</span>';
-                    }
-                },
-                {
-                    title: 'Req M',
-                    field: 'req_m',
-                    hozAlign: 'center',
-                    width: 56,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = ntoRowReqM(aRow.getData() || {});
-                        const y = ntoRowReqM(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'Req M = MOQ ÷ 4.',
-                    formatter: function(cell) {
-                        const n = ntoRowReqM(cell.getRow().getData() || {});
-                        if (n == null) return '<span style="color: #6c757d;">—</span>';
-                        const shown = Math.abs(n - Math.round(n)) < 0.001 ? String(Math.round(n)) : String(n);
-                        const moq = ntoRowMoq(cell.getRow().getData() || {});
-                        const tip = 'MOQ ' + moq + ' ÷ 4 = ' + shown;
-                        return '<span style="font-weight: 600;" title="' + tip + '">' + shown + '</span>';
-                    }
-                },
-                {
-                    title: 'Dil MOQ',
-                    field: 'dil_moq',
-                    hozAlign: 'center',
-                    width: 62,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = ntoRowDilMoq(aRow.getData() || {});
-                        const y = ntoRowDilMoq(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'Dil MOQ = OV L30 ÷ Req M, as a percent.',
-                    formatter: function(cell) {
-                        const row = cell.getRow().getData() || {};
-                        const pct = ntoRowDilMoq(row);
-                        if (pct == null) return '<span style="color: #6c757d;">—</span>';
-                        const ov = parseFloat(row.L30) || 0;
-                        const req = ntoRowReqM(row);
-                        const tip = 'OV L30 ' + ov + ' ÷ Req M ' + req + ' = ' + pct + '%';
-                        return '<span style="font-weight: 600;" title="' + tip + '">' + pct + '%</span>';
-                    }
                 },
                 {
                     title: 'Views',
@@ -3745,42 +4695,24 @@
                     hozAlign: 'center',
                     width: 60,
                     sorter: 'number',
-                    headerTooltip: 'Same as New Temu One Views: SUM(temu2_view_data.product_clicks) by Goods ID; Ads API fallback when the sheet has no row',
-                    formatter: function(cell) {
-                        return ntoBadgeInt(ntoRowViews(cell.getRow().getData()));
-                    }
+                    headerTooltip: 'Same as New Temu One Views: SUM(temu2_view_data.product_clicks) by Goods ID; Ads API fallback when the sheet has no row'
                 },
                 @include('partials.analytics-sku-reviews-column', ['marketplace' => 'temu2'])
                 {
-                    title: 'CVR',
-                    field: 'cvr_percent',
-                    hozAlign: 'center',
-                    width: 78,
-                    sorter: 'number',
-                    headerTooltip: 'CVR = (Temu L30 / Views) × 100 — same as New Temu One. Arrow compares CVR 30 against CVR 60 (prior 30 days), the same up/down rule as the Amazon tabulator. The server S PRC job uses the same trend for the CVR Disc.',
-                    formatter: function(cell) {
-                        const val = parseFloat(cell.getValue()) || 0;
-                        const color = val <= 4 ? '#a00211' : (val > 4 && val <= 7 ? '#ffc107' : (val > 7 && val <= 13 ? '#28a745' : '#e83e8c'));
-                        const label = (val > 3.5 ? String(Math.round(val)) : val.toFixed(1)) + '%';
-                        const cell1 = '<span style="color: ' + color + '; font-weight: 600;">' + label + '</span>';
-                        const row = cell.getRow().getData() || {};
-                        if (row.is_parent_summary) return cell1;
-                        return cell1 + temuCvrTrendArrowHtml(val, parseFloat(row.cvr_60) || 0);
-                    }
-                },
-                {
-                    title: 'Std Price',
+                    title: 'Std Prc',
                     field: 'STANDARD_PRICE',
                     hozAlign: 'center',
-                    width: 70,
+                    width: 88,
                     sorter: 'number',
-                    headerTooltip: 'Standard Price — same amazon_data_view.STANDARD_PRICE source as /temu2-decrease',
+                    headerTooltip: 'Standard Price (Std Prc) — same shared value as /amazon-tabulator-view.',
                     formatter: function(cell) {
-                        const value = parseFloat(cell.getValue());
-                        if (value === null || value === undefined || isNaN(value) || value <= 0) {
-                            return '<span style="color: #6c757d;">—</span>';
-                        }
-                        return '<span style="font-weight: 600;">$' + value.toFixed(2) + '</span>';
+                        const rowData = cell.getRow().getData();
+                        if (rowData.is_parent_summary) return '';
+                        const std = parseFloat(cell.getValue()) || 0;
+                        if (!(std > 0)) return '<span style="color: #6c757d;">—</span>';
+                        const tri = (window.SpriceLmpCap && typeof SpriceLmpCap.reviewStdTriangleHtml === 'function')
+                            ? SpriceLmpCap.reviewStdTriangleHtml(rowData) : '';
+                        return '<span style="display:inline-flex;align-items:center;justify-content:center;gap:4px;font-weight:600;">$' + std.toFixed(2) + tri + '</span>';
                     }
                 },
                 {
@@ -3800,7 +4732,7 @@
                     hozAlign: 'center',
                     width: 66,
                     sorter: 'number',
-                    headerTooltip: 'B Price = the Base Price Temu holds now. Temu Price = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88.',
+                    headerTooltip: 'B Price = the Base Price Temu holds now. Price = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88.',
                     formatter: function(cell) {
                         const base = parseFloat(cell.getValue()) || 0;
                         if (!(base > 0)) {
@@ -3810,14 +4742,14 @@
                     }
                 },
                 {
-                    title: 'Temu Price',
+                    title: 'Price',
                     field: 't_price',
                     hozAlign: 'center',
                     cellMouseEnter: function(e, cell) { temuRuleTipShow('price', cell); },
                     cellMouseLeave: function() { temuRuleTipScheduleHide(); },
                     width: 70,
                     sorter: 'number',
-                    headerTooltip: 'Temu Price = the S PRC that gives this base = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88. Exact inverse of S Base Prc (same as New Temu One).',
+                    headerTooltip: 'Temu Price = the S PRC that gives this base = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88. Exact inverse of S Base Prc.',
                     formatter: function(cell) {
                         const row = cell.getRow().getData();
                         const base = parseFloat(row.base_price) || 0;
@@ -3831,14 +4763,17 @@
                             : ('Temu Price = Base ÷ 0.88 → $' + base.toFixed(2) + ' ÷ 0.88 = $' + tPrice.toFixed(2) + ' (S R prc $30 or more, no $2.99)');
                         const live = parseFloat(row.temu_price || tPrice) || tPrice;
                         const lmp = temuBadgeLmpValue(row);
-                        const redTri = (window.PriceGtLmpBadge
-                            ? PriceGtLmpBadge.triangleHtml(live, lmp) : '');
+                        // Red = Temu Price is above the LMP or above Amazon / eBay 1-3 / TikTok 1-2 (hover lists which).
+                        const redTri = ntoTemuPriceAlertHtml(row);
                         const purpleTri = (window.PriceLt80LmpBadge
                             ? PriceLt80LmpBadge.triangleHtml(live, lmp) : '');
                         return '<span style="font-weight: 600;">$' + tPrice.toFixed(2) + '</span>'
                             + redTri + purpleTri;
                     }
                 },
+                ...ntoMarketPrcColumns(),
+                ...ntoMarketIdColumns(),
+                ...ntoMarketLinkColumns(),
                 {
                     title: '12% $',
                     field: 'temu_price_12',
@@ -3879,27 +4814,6 @@
                     }
                 },
                 {
-                    title: 'Price After Discount',
-                    field: 'price_after_disc',
-                    hozAlign: 'center',
-                    width: 80,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = ntoRowPriceAfterDisc(aRow.getData() || {});
-                        const y = ntoRowPriceAfterDisc(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'Price After Discount = Std Price − 12% $ − Disc $.',
-                    formatter: function(cell) {
-                        const row = cell.getRow().getData() || {};
-                        const p = ntoRowPriceAfterDisc(row);
-                        if (p == null) return '<span style="color: #6c757d;">—</span>';
-                        const std = temuParseMoney(row.STANDARD_PRICE != null ? row.STANDARD_PRICE : row.standard_price);
-                        const tip = 'Std $' + std.toFixed(2) + ' − 12% $' + ntoRowTwelvePct(row).toFixed(2)
-                            + ' − Disc $' + ntoRowDiscAmt(row).toFixed(2) + ' = $' + p.toFixed(2);
-                        return '<span style="font-weight: 600;" title="' + tip + '">$' + p.toFixed(2) + '</span>';
-                    }
-                },
-                {
                     title: 'Ship Disc',
                     field: 'ship_disc',
                     hozAlign: 'center',
@@ -3920,19 +4834,6 @@
                     }
                 },
                 {
-                    title: 'LP',
-                    field: 'lp',
-                    hozAlign: 'center',
-                    width: 60,
-                    sorter: 'number',
-                    headerTooltip: 'LP from Product Master.',
-                    formatter: function(cell) {
-                        const v = parseFloat(cell.getValue());
-                        if (!(v > 0)) return '<span style="color: #6c757d;">—</span>';
-                        return '<span style="font-weight: 600;">$' + v.toFixed(2) + '</span>';
-                    }
-                },
-                {
                     title: 'Temu Ship',
                     field: 'temu_ship',
                     hozAlign: 'center',
@@ -3946,129 +4847,79 @@
                     }
                 },
                 {
-                    title: 'Pft $',
-                    field: 'pft_dollars',
+                    title: 'GPFT$',
+                    field: 'gpft_dollar',
                     hozAlign: 'center',
-                    width: 66,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = temuGpftDollars(aRow.getData() || {});
-                        const y = temuGpftDollars(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'Pft $ = Gpft $ = (recovery of the live base × Temu margin) − Temu Ship − LP. Recovery = Base + $2.99 when under $30, else Base. Same as New Temu One.',
+                    width: 80,
+                    sorter: temuComputedSorter(temuGpftDollars),
+                    headerTooltip: 'GPFT$ = recovery of the live Temu base × margin − LP − Temu Ship (recovery = base + $2.99 when under $27.01, the exact inverse of S Base Prc). Same chain as S Profit, so equal S Base Prc and Promo Base Prc give equal GPFT$ and SPFT$.',
                     formatter: function(cell) {
-                        const row = cell.getRow().getData() || {};
-                        const v = temuGpftDollars(row);
-                        if (v == null) return '<span style="color: #6c757d;">—</span>';
-                        const pad = ntoRowPriceAfterDisc(row);
-                        const tip = '($' + pad.toFixed(2) + ' × ' + Math.round(temuRowMargin(row) * 100) + '%) − Ship $'
-                            + (parseFloat(row.temu_ship) || 0).toFixed(2) + ' − LP $' + (parseFloat(row.lp) || 0).toFixed(2)
-                            + ' = $' + v.toFixed(2);
-                        const color = v < 0 ? '#dc3545' : '#198754';
-                        return '<span style="font-weight: 600; color: ' + color + ';" title="' + tip + '">$' + v.toFixed(2) + '</span>';
-                    }
-                },
-                {
-                    title: 'PM',
-                    field: 'pm_discount',
-                    hozAlign: 'center',
-                    vertAlign: 'middle',
-                    width: 58,
-                    headerSort: true,
-                    sorter: function(a, b, aRow, bRow) {
-                        return ntoRowPm(aRow.getData() || {}) - ntoRowPm(bRow.getData() || {});
-                    },
-                    headerTooltip: 'PM = Promotion % sent to the Temu 2 Promotion API. Same as Sum disc (Sum disc 2 → promotion 2). Green with a double tick = applied on Temu. Black/orange = waiting to be applied (auto-push paused or S Base Prc not pushed yet).',
-                    formatter: function(cell) {
-                        return ntoPmCellHtml(cell.getRow().getData() || {});
+                        const n = temuGpftDollars(cell.getRow().getData() || {});
+                        if (n == null) return '';
+                        const color = n < 0 ? '#dc3545' : (n > 0 ? '#28a745' : '#6c757d');
+                        return '<span style="color: ' + color + '; font-weight: 600;">$' + n.toFixed(2) + '</span>';
                     }
                 },
                 {
                     title: 'GROI%',
                     field: 'roi_percent',
                     hozAlign: 'center',
-                    width: 60,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = temuGroiPercent(aRow.getData() || {});
-                        const y = temuGroiPercent(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'GROI% = Gpft ÷ LP. Gpft = (recovery of the live base × Temu margin) − Temu Ship − LP. Same as New Temu One.',
+                    width: 80,
+                    sorter: temuComputedSorter(temuGroiPercent),
+                    headerTooltip: 'GROI% = Gpft / LP. Gpft = recovery of the live Temu base (base + $2.99 under $27.01) × margin − Temu Ship − LP, same chain as S Profit on S PRC',
                     formatter: function(cell) {
-                        const row = cell.getRow().getData();
+                        const row = cell.getRow().getData() || {};
                         const value = temuGroiPercent(row);
                         if (value == null) return '<span style="color: #6c757d;">—</span>';
-                        const gpft = temuGpftDollars(row);
-                        const tip = 'Gpft $' + gpft.toFixed(2)
-                            + ' ÷ LP $' + (parseFloat(row.lp) || 0).toFixed(2)
-                            + ' (margin ' + Math.round(temuRowMargin(row) * 100) + '%)';
+                        const tip = 'Gpft $' + temuPriceProfit(row).toFixed(2) + ' ÷ LP $' + (parseFloat(row.lp) || 0).toFixed(2);
                         return temuPercentCell(value, 'roi', tip);
                     }
                 },
                 {
-                    title: 'GPFT%',
+                    title: 'GPRFT%',
                     field: 'profit_percent',
                     hozAlign: 'center',
-                    width: 60,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = temuGpftPercent(aRow.getData() || {});
-                        const y = temuGpftPercent(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'GPFT% = Gpft ÷ Price (recovery ÷ 0.88). Gpft = (recovery of the live base × Temu margin) − Temu Ship − LP. Same as New Temu One.',
+                    width: 80,
+                    sorter: temuComputedSorter(temuGpftPercent),
+                    headerTooltip: 'GPRFT% = Gpft / Price (S PRC equivalent of the live base). Gpft = recovery of the live Temu base (base + $2.99 under $27.01) × margin − Temu Ship − LP, same chain as S Profit on S PRC',
                     formatter: function(cell) {
-                        const row = cell.getRow().getData();
+                        const row = cell.getRow().getData() || {};
                         const value = temuGpftPercent(row);
                         if (value == null) return '<span style="color: #6c757d;">—</span>';
-                        const gpft = temuGpftDollars(row);
-                        const tip = 'Gpft $' + gpft.toFixed(2)
-                            + ' ÷ Price $' + temuPriceBasis(row).toFixed(2)
-                            + ' (margin ' + Math.round(temuRowMargin(row) * 100) + '%)';
+                        const tip = 'Gpft $' + temuPriceProfit(row).toFixed(2) + ' ÷ Price $' + temuPriceBasis(row).toFixed(2);
                         return temuPercentCell(value, 'pft', tip);
                     }
                 },
                 {
-                    title: 'GNROI%',
-                    field: 'nroi_percent',
-                    hozAlign: 'center',
-                    width: 60,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = temuNroiPercent(aRow.getData() || {});
-                        const y = temuNroiPercent(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'GNROI% = GNPFT ÷ LP. GNPFT = Gpft − (Price × Ads%). Same as New Temu One.',
-                    formatter: function(cell) {
-                        const row = cell.getRow().getData();
-                        const value = temuNroiPercent(row);
-                        if (value == null) return '<span style="color: #6c757d;">—</span>';
-                        const npft = temuNpftDollars(row);
-                        const tip = 'GNPFT $' + npft.toFixed(2)
-                            + ' ÷ LP $' + (parseFloat(row.lp) || 0).toFixed(2)
-                            + ' (Ads ' + temuAdsPercentForNet().toFixed(2) + '%)';
-                        return temuPercentCell(value, 'roi', tip);
-                    }
-                },
-                {
-                    title: 'GNPFT%',
+                    title: 'NPFT%',
                     field: 'npft_percent',
                     hozAlign: 'center',
-                    width: 60,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = temuNpftPercent(aRow.getData() || {});
-                        const y = temuNpftPercent(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'GNPFT% = GNPFT ÷ Price. GNPFT = Gpft − (Price × Ads%). Ads% is the channel Ads badge. Same as New Temu One.',
+                    width: 80,
+                    sorter: temuComputedSorter(temuNpftPercent),
+                    headerTooltip: 'NPFT% = NPFT$ ÷ Price. NPFT$ = Gpft − (Price × Ads%), Price = S PRC equivalent of the live base. Ads% is the header Ads badge. Gpft = recovery of the live Temu base (base + $2.99 under $27.01) × margin − Temu Ship − LP, same chain as S Profit on S PRC',
                     formatter: function(cell) {
-                        const row = cell.getRow().getData();
+                        const row = cell.getRow().getData() || {};
                         const value = temuNpftPercent(row);
                         if (value == null) return '<span style="color: #6c757d;">—</span>';
-                        const npft = temuNpftDollars(row);
-                        const tip = 'GNPFT $' + npft.toFixed(2)
-                            + ' ÷ Price $' + temuPriceBasis(row).toFixed(2)
-                            + ' (Ads ' + temuAdsPercentForNet().toFixed(2) + '%)';
+                        const tip = 'NPFT $' + temuNpftDollars(row).toFixed(2) + ' (Gpft $' + temuPriceProfit(row).toFixed(2)
+                            + ' − Ads ' + temuAdsPercentForNet().toFixed(1) + '% of Price) ÷ Price $'
+                            + temuPriceBasis(row).toFixed(2);
                         return temuPercentCell(value, 'pft', tip);
+                    }
+                },
+                {
+                    title: 'NROI%',
+                    field: 'nroi_percent',
+                    hozAlign: 'center',
+                    width: 80,
+                    sorter: temuComputedSorter(temuNroiPercent),
+                    headerTooltip: 'NROI% = NPFT$ ÷ LP. NPFT$ = Gpft − (Temu Price × Ads%). Ads% is the header Ads badge.',
+                    formatter: function(cell) {
+                        const row = cell.getRow().getData() || {};
+                        const value = temuNroiPercent(row);
+                        if (value == null) return '<span style="color: #6c757d;">—</span>';
+                        const tip = 'NPFT $' + temuNpftDollars(row).toFixed(2) + ' ÷ LP $' + (parseFloat(row.lp) || 0).toFixed(2);
+                        return temuPercentCell(value, 'roi', tip);
                     }
                 },
                 {
@@ -4085,6 +4936,8 @@
                         const display = displayVal != null
                             ? (displayVal % 1 === 0 ? displayVal.toLocaleString() : displayVal.toFixed(2))
                             : '-';
+                        // PARENT rows: average LMP only, the entries / edit modal belong to a SKU.
+                        if (row._nto_agg) return displayVal != null ? '<span class="lmp-display">' + display + '</span>' : '<span style="color: #999;">-</span>';
                         const sku = String(row.sku || row['(Child) sku'] || '').replace(/"/g, '&quot;');
                         const count = Array.isArray(row.lmp_entries) ? row.lmp_entries.length : 0;
                         const title = count > 0
@@ -4092,7 +4945,7 @@
                             : 'Click to add LMP';
                         return '<span class="lmp-display" title="' + title.replace(/"/g, '&quot;') + '">'
                             + (display !== '-' ? display : '<span style="color: #999;">-</span>')
-                            + '</span> <button type="button" class="btn btn-sm btn-link p-0 lmp-eye-btn" data-sku="' + sku + '" title="' + title.replace(/"/g, '&quot;') + '"><i class="fas fa-info-circle text-info"></i></button>';
+                            + '</span>' + ntoTemuAffectedAlertHtml(row, 'lmp') + ' <button type="button" class="btn btn-sm btn-link p-0 lmp-eye-btn" data-sku="' + sku + '" title="' + title.replace(/"/g, '&quot;') + '"><i class="fas fa-info-circle text-info"></i></button>';
                     },
                     cellClick: function(e, cell) {
                         if (e.target.closest('.lmp-eye-btn')) {
@@ -4102,71 +4955,119 @@
                         }
                     }
                 },
+                // Age Disc, Dil Disc, LMP Disc, B Disc, Pricing, 0 Sold, CVR Disc, Rev Disc, Sum disc, Sum Disc $ — the same Std prc vs dil
+                // discount columns /amazon-tabulator-view and /temu3-decrease show (Sum disc is the Disc % Disc $ uses).
+                ...((typeof chStdDiscColumns === 'function')
+                    ? chStdDiscColumns().filter(function(c) { return typeof chStdAppendDiscColumnsFilter !== 'function' || chStdAppendDiscColumnsFilter(c); })
+                    : []),
                 {
-                    title: 'Std Prc',
-                    field: 'sprice',
+                    title: 'Sprc Dil',
+                    field: 'SPRC_DIL',
                     hozAlign: 'center',
                     width: 78,
                     sorter: function(a, b, aRow, bRow) {
-                        const x = ntoRowSpriceStart(aRow.getData() || {}) || 0;
-                        const y = ntoRowSpriceStart(bRow.getData() || {}) || 0;
-                        return x - y;
+                        const val = function(row) {
+                            return (typeof ebaySprcDilForRow === 'function')
+                                ? (ebaySprcDilForRow(row) || 0)
+                                : 0;
+                        };
+                        return val(aRow.getData()) - val(bRow.getData());
                     },
-                    headerTooltip: 'Std Prc — same Standard Price as the Std Price column (amazon_data_view.STANDARD_PRICE).',
+                    headerTooltip: 'Dil → Target NROI price (before eBay / Amazon / LMP caps). Temu L30 = 0 still uses the Dil-matching slab. Dil below the first From or above the last To uses the nearest slab.',
                     formatter: function(cell) {
-                        const stdRow = cell.getRow().getData() || {};
-                        const value = ntoRowSpriceStart(stdRow);
-                        if (!(value > 0)) return '<span style="color: #6c757d;">—</span>';
-                        // Orange triangle when LMP is above Std Prc: review the Std price (same as Amazon / eBay).
-                        const reviewTri = (window.SpriceLmpCap && typeof SpriceLmpCap.reviewStdTriangleHtml === 'function')
-                            ? SpriceLmpCap.reviewStdTriangleHtml(stdRow)
+                        const rowData = cell.getRow().getData();
+                        if (typeof ebayDilGroiMetaForRow !== 'function') return '';
+                        const meta = ebayDilGroiMetaForRow(rowData);
+                        if (!meta || !(meta.sprc > 0)) return '';
+                        const tip = (typeof ebayDilGroiTipText === 'function')
+                            ? ebayDilGroiTipText(meta, { zeroSoldLabel: '0 Sold Temu L30 → min Target NROI' })
+                            : ('Dil ' + (isFinite(meta.dil) ? meta.dil.toFixed(1) : '0') + '%'
+                                + ' → ' + meta.label
+                                + ' → GROI ' + meta.groi + '%'
+                                + ' → $' + meta.sprc.toFixed(2));
+                        return '<span title="' + String(tip).replace(/"/g, '&quot;') + '" style="font-weight:600;color:#6f42c1;">$'
+                            + Number(meta.sprc).toFixed(2) + '</span>';
+                    }
+                },
+                {
+                    title: 'S PRC',
+                    field: 'sprice',
+                    cellMouseEnter: function(e, cell) { temuRuleTipShow('sprice', cell); },
+                    cellMouseLeave: function() { temuRuleTipScheduleHide(); },
+                    download: true,
+                    accessorDownload: function(value, data) {
+                        const shown = temuDisplayedSprice(data);
+                        return shown > 0 ? +Number(shown).toFixed(2) : '';
+                    },
+                    hozAlign: 'center',
+                    width: 88,
+                    headerSort: true,
+                    sorter: temuComputedSorter(function(d) { return temuDisplayedSprice(d); }),
+                    headerTooltip: 'S PRC follows the ON switch. Sprc Dil ON: the price that lands SNROI on the Dil slab\'s Target SNROI (plus CVR / Age / Diff points), then LMP − x%, and never above Std Prc. Std prc vs dil ON: Std minus Age, Dil, CVR and Review discounts, then LMP. Red triangle = LMP. Blue triangle = S Base Prc ≠ Promo Base Prc.',
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData();
+                        if (rowData.is_parent_summary) return '';
+                        const model = temuSpriceCellModel(rowData);
+                        const value = model.value;
+                        if (!(value > 0)) return '';
+                        const live = parseFloat(rowData.t_price) || parseFloat(rowData.temu_price) || 0;
+                        const lmp = model.lmp || temuLmpRefPrice(rowData) || 0;
+                        const formatted = '$' + value.toFixed(2);
+                        const zeroSoldOwns = typeof chPromoTemuZeroSoldOwnsSprice === 'function'
+                            && chPromoTemuZeroSoldOwnsSprice(rowData);
+                        // Clearance "C" and Std Prc cap marks (same as Amazon). A Std cap replaces the red LMP triangle.
+                        const stdM = (window.chClr && typeof chClr.stdMarks === 'function') ? chClr.stdMarks(rowData, value, lmp) : { kind: '', color: '', html: '' };
+                        const overLmp = !zeroSoldOwns && !stdM.kind && (model.lmpAlert || (lmp > 0 && value + 0.0001 >= lmp));
+                        const priceHtml = overLmp
+                            ? '<span style="color:#dc3545;font-weight:600;">' + formatted + '</span>'
+                            : (stdM.color ? '<span style="color:' + stdM.color + ';font-weight:600;">' + formatted + '</span>' : formatted);
+                        const redTri = overLmp
+                            ? '<i class="fas fa-exclamation-triangle" style="color:#dc3545;font-size:10px;margin-left:3px;" title="S PRC capped at LMP $'
+                                + Number(lmp || 0).toFixed(2) + '"></i>'
                             : '';
-                        return '<span style="white-space:nowrap;display:inline-flex;align-items:center;gap:2px;font-weight:600;">$' + value.toFixed(2) + reviewTri + '</span>';
+                        const blueTri = ntoBaseMismatch(rowData)
+                            ? '<i class="fas fa-exclamation-triangle" style="color:#0d6efd;font-size:10px;margin-left:3px;" title="S Base Prc $'
+                                + Number(ntoRowSBasePrc(rowData)).toFixed(2) + ' ≠ Promo Base Prc $' + Number(ntoRowPromoBasePrc(rowData)).toFixed(2) + '"></i>'
+                            : '';
+                        const clrMark = (window.chClr && chClr.markHtml) ? chClr.markHtml(rowData) : '';
+                        return '<span style="white-space:nowrap;display:inline-flex;align-items:center;gap:2px;">' + priceHtml + clrMark + redTri + blueTri + (stdM.html || '') + '</span>';
                     }
                 },
                 {
-                    title: 'LMP Alert Prc',
-                    field: 'lmp_alert_prc',
+                    title: 'S R prc',
+                    field: 's_recovery',
                     hozAlign: 'center',
-                    width: 110,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = ntoRowLmpAlertPrc(aRow.getData() || {});
-                        const y = ntoRowLmpAlertPrc(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'LMP Alert Prc = LMP − x% (x by Dil band in Sprc Dil, default 2% = LMP × 0.98) when S Promo Prc is at or above LMP and SNROI at LMP is at least 20%. A red triangle marks that alert.',
+                    width: 70,
+                    sorter: temuComputedSorter(function(d) { const s = temuDisplayedSprice(d); return s > 0 ? temuSRecovery(s) : null; }),
+                    headerTooltip: 'S R prc = S PRC × 0.88. When S PRC is showing the LMP, the same rule applies to the LMP.',
                     formatter: function(cell) {
-                        const row = cell.getRow().getData() || {};
-                        const alert = ntoRowLmpAlertPrc(row);
-                        if (alert == null) return '<span style="color: #6c757d;">—</span>';
-                        const lmp = temuLmpRefPrice(row);
-                        const promo = ntoRowSPromoPrcBase(row) || 0;
-                        const tip = 'S Promo Prc $' + promo.toFixed(2) + ' reaches LMP $' + lmp.toFixed(2)
-                            + ' → $' + lmp.toFixed(2) + ' × ' + (1 - ntoLmpReducePct(row) / 100).toFixed(3).replace(/0+$/, '') + ' = $' + alert.toFixed(2);
-                        return '<span style="white-space:nowrap;display:inline-flex;align-items:center;gap:2px;font-weight:600;" title="' + tip + '">$'
-                            + alert.toFixed(2)
-                            + '<i class="fas fa-exclamation-triangle" style="color:#dc3545;font-size:10px;margin-left:3px;" title="'
-                            + tip.replace(/"/g, '&quot;') + '"></i></span>';
+                        const sprice = temuDisplayedSprice(cell.getRow().getData() || {});
+                        if (!(sprice > 0)) return '';
+                        return '$' + temuSRecovery(sprice).toFixed(2);
                     }
                 },
                 {
-                    title: 'S Ship Disc',
-                    field: 's_ship_disc',
+                    title: 'S Base Prc',
+                    field: 'stemu_price',
                     hozAlign: 'center',
-                    width: 66,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = ntoRowSShipDisc(aRow.getData() || {});
-                        const y = ntoRowSShipDisc(bRow.getData() || {});
-                        return (x == null ? -1 : x) - (y == null ? -1 : y);
+                    width: 78,
+                    sorter: temuComputedSorter(ntoRowSBasePrc),
+                    download: true,
+                    downloadTitle: 'S Base Prc',
+                    accessorDownload: function(value, data) {
+                        const n = ntoRowSBasePrc(data);
+                        return n == null ? '' : n;
                     },
-                    headerTooltip: 'S Ship Disc = $2.99 when S Promo Prc is $30 or less. Otherwise blank.',
+                    headerTooltip: 'S Base Prc = S R prc. When S R prc is under $30, S Base Prc = S R prc − $2.99. This is the base that gets pushed.',
                     formatter: function(cell) {
                         const row = cell.getRow().getData() || {};
-                        const v = ntoRowSShipDisc(row);
-                        if (!(v > 0)) return '<span style="color: #6c757d;">—</span>';
-                        const p = ntoRowSPriceAfterDisc(row);
-                        const tip = 'S Promo Prc $' + p.toFixed(2) + ' ≤ $30 → S Ship Disc $' + v.toFixed(2);
-                        return '<span style="font-weight: 600;" title="' + tip + '">$' + v.toFixed(2) + '</span>';
+                        const n = ntoRowSBasePrc(row);
+                        const bad = ntoPaintBaseMismatch(cell, row);
+                        if (n == null) return '';
+                        if (!bad) return '$' + n.toFixed(2);
+                        const promo = ntoRowPromoBasePrc(row);
+                        return '<span style="font-weight: 600;white-space:nowrap;" title="S Base Prc $' + n.toFixed(2) + ' does not match Promo Base Prc $' + promo.toFixed(2) + '">$' + n.toFixed(2) + '</span>'
+                            + NTO_BASE_MISMATCH_TRI;
                     }
                 },
                 {
@@ -4185,72 +5086,38 @@
                         };
                         return rank(aRow.getData()) - rank(bRow.getData());
                     },
-                    headerTooltip: 'Push S Promo Base Prc to Temu. Double tick = that price is already pushed. Checked rows push together.',
+                    headerTooltip: 'Push to Temu: Std Prc as the cross (strikethrough) price and S Base Prc as the base price. Double tick = that price is already pushed. Arrow = not pushed, or the price changed after the last push. Checked rows push together.',
                     formatter: function(cell) {
                         return ntoPushCellHtml(cell.getRow().getData());
                     }
                 },
                 {
-                    title: 'PM Elig',
-                    field: 'pm_eligible',
+                    title: 'S Profit',
+                    field: 's_profit',
                     hozAlign: 'center',
-                    vertAlign: 'middle',
-                    width: 96,
-                    headerSort: true,
-                    sorter: function(a, b, aRow, bRow) {
-                        const rank = function(d) {
-                            const e = ntoRowPromoEligible(d);
-                            return e === true ? 2 : (e === false ? 1 : 0);
-                        };
-                        return rank(aRow.getData() || {}) - rank(bRow.getData() || {});
-                    },
-                    headerTooltip: 'Is this SKU eligible for the Temu promotion? Eligible = Temu lists the goods as a candidate for the open promotion activity (hover for its recommended price). Not eligible = a promotion would be rejected, so none is sent.',
+                    width: 88,
+                    sorter: temuComputedSorter(function(d) { return temuSpftDollars(d); }),
+                    headerTooltip: 'S Profit = S Recovery × marketplace% − LP − Temu Ship',
                     formatter: function(cell) {
-                        return ntoPromoEligibleHtml(cell.getRow().getData() || {});
+                        const sProfit = temuSpftDollars(cell.getRow().getData() || {});
+                        if (sProfit == null) return '';
+                        const color = sProfit < 0 ? '#dc3545' : (sProfit > 0 ? '#28a745' : '#6c757d');
+                        return '<span style="color: ' + color + '; font-weight: 600;">$' + sProfit.toFixed(2) + '</span>';
                     }
                 },
                 {
                     title: 'SGROI%',
                     field: 'sgroi_percent',
                     hozAlign: 'center',
-                    width: 65,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = temuSgroiPercent(aRow.getData() || {});
-                        const y = temuSgroiPercent(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'SGROI% = SPFT ÷ LP. SPFT = (S Promo Prc × 0.95) − Temu Ship − LP.',
+                    width: 70,
+                    sorter: temuComputedSorter(temuSgroiPercent),
+                    headerTooltip: 'SGROI% = S Profit ÷ LP. S Profit = S Recovery × margin − LP − Temu Ship. Gross (before Ads%). SNROI% = this minus the ads on S PRC.',
                     formatter: function(cell) {
-                        const row = cell.getRow().getData();
-                        const value = temuSgroiPercent(row);
-                        if (value == null) return '<span style="color: #6c757d;">—</span>';
-                        const spft = temuSpftDollars(row);
-                        const tip = 'SPFT $' + (spft != null ? spft.toFixed(2) : '—')
-                            + ' ÷ LP $' + (parseFloat(row.lp) || 0).toFixed(2);
-                        return temuPercentCell(value, 'roi', tip);
-                    }
-                },
-                {
-                    title: 'SGPFT%',
-                    field: 'sgpft_percent',
-                    hozAlign: 'center',
-                    width: 65,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = temuSgpftPercent(aRow.getData() || {});
-                        const y = temuSgpftPercent(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'SGPFT% = SPFT ÷ Std Prc. SPFT = (S Promo Prc × 0.95) − Temu Ship − LP.',
-                    formatter: function(cell) {
-                        const row = cell.getRow().getData();
-                        const value = temuSgpftPercent(row);
-                        if (value == null) return '<span style="color: #6c757d;">—</span>';
-                        const spft = temuSpftDollars(row);
-                        const pad = ntoRowSPriceAfterDisc(row);
-                        const tip = 'SPFT $' + spft.toFixed(2)
-                            + ' = S Promo Prc $' + (pad == null ? '—' : pad.toFixed(2)) + ' × 0.95 − Temu Ship − LP'
-                            + ' ÷ Std Prc $' + (ntoRowSpriceStart(row) || 0).toFixed(2);
-                        return temuPercentCell(value, 'pft', tip);
+                        const row = cell.getRow().getData() || {};
+                        const v = temuSgroiPercent(row);
+                        if (v == null) return '';
+                        const tip = 'S Profit $' + (temuSpftDollars(row) || 0).toFixed(2) + ' ÷ LP $' + (parseFloat(row.lp) || 0).toFixed(2);
+                        return temuPercentCell(v, 'roi', tip);
                     }
                 },
                 {
@@ -4258,46 +5125,60 @@
                     field: 'snroi_percent',
                     hozAlign: 'center',
                     width: 70,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = temuSnroiPercent(aRow.getData() || {});
-                        const y = temuSnroiPercent(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'SNROI% = live SNPFT ÷ LP. SNPFT uses Std Prc. SGROI is the gross ROI on that same price.',
+                    sorter: temuComputedSorter(temuSnroiPercent),
+                    headerTooltip: 'SNROI% = live SNPFT$ ÷ LP at S PRC. SNPFT$ = S Profit − (S PRC × Ads%), Ads% = the header Ads badge. With Sprc Dil ON it matches the Dil + CVR + Age + Diff Target SNROI (lower only when LMP or Std Prc caps S PRC). With Std prc vs dil ON it follows that rule\'s price.',
                     formatter: function(cell) {
-                        const row = cell.getRow().getData();
-                        const value = temuSnroiPercent(row);
-                        if (value == null) return '<span style="color: #6c757d;">—</span>';
-                        const snpft = temuSnpftDollars(row);
-                        const tip = 'SNPFT $' + (snpft != null ? snpft.toFixed(2) : '—')
-                            + ' ÷ LP $' + (parseFloat(row.lp) || 0).toFixed(2);
-                        return temuPercentCell(value, 'roi', tip);
+                        const row = cell.getRow().getData() || {};
+                        const v = temuSnroiPercent(row);
+                        if (v == null) return '';
+                        const tip = 'SNPFT $' + (temuSnpftDollars(row) || 0).toFixed(2) + ' (S Profit − Ads ' + temuAdsPercentForNet().toFixed(1) + '% of S PRC) ÷ LP $' + (parseFloat(row.lp) || 0).toFixed(2);
+                        return temuPercentCell(v, 'roi', tip);
                     }
                 },
                 {
-                    title: 'SNPFT%',
+                    title: 'SGPRFT%',
+                    field: 'sgprft_percent',
+                    hozAlign: 'center',
+                    width: 78,
+                    sorter: temuComputedSorter(temuSgpftPercent),
+                    headerTooltip: 'SGPRFT% = S Profit ÷ S PRC. S Profit = S R prc × margin − LP − Temu Ship',
+                    formatter: function(cell) {
+                        const row = cell.getRow().getData() || {};
+                        const v = temuSgpftPercent(row);
+                        if (v == null) return '';
+                        const tip = 'S Profit $' + (temuSpftDollars(row) || 0).toFixed(2) + ' ÷ S PRC $' + temuRowSpriceValue(row).toFixed(2);
+                        return temuPercentCell(v, 'pft', tip);
+                    }
+                },
+                {
+                    title: 'SNPFT',
                     field: 'snpft_percent',
                     hozAlign: 'center',
-                    width: 65,
-                    sorter: function(a, b, aRow, bRow) {
-                        const x = temuSnpftPercent(aRow.getData() || {});
-                        const y = temuSnpftPercent(bRow.getData() || {});
-                        return (x == null ? -Infinity : x) - (y == null ? -Infinity : y);
-                    },
-                    headerTooltip: 'SNPFT% = SNPFT ÷ Std Prc. SNPFT = SPFT − (Std Prc × Ads%). Same formula as /temu2-decrease.',
+                    width: 70,
+                    sorter: temuComputedSorter(temuSnpftPercent),
+                    headerTooltip: 'SNPFT% = (S Profit − S PRC × Ads%) ÷ S PRC = SGPRFT% − Ads%. Ads% is the header Ads badge, same as Amazon.',
                     formatter: function(cell) {
-                        const row = cell.getRow().getData();
-                        const value = temuSnpftPercent(row);
-                        if (value == null) return '<span style="color: #6c757d;">—</span>';
-                        const sprice = ntoRowSpriceStart(row) || 0;
-                        const snpft = temuSnpftDollars(row, sprice);
-                        const tip = 'SNPFT $' + snpft.toFixed(2)
-                            + ' ÷ Std Prc $' + sprice.toFixed(2)
-                            + ' (Ads ' + temuAdsPercentForNet().toFixed(2) + '%)';
-                        return temuPercentCell(value, 'pft', tip);
+                        const row = cell.getRow().getData() || {};
+                        const v = temuSnpftPercent(row);
+                        if (v == null) return '';
+                        const tip = 'SNPFT $' + (temuSnpftDollars(row) || 0).toFixed(2) + ' (S Profit − Ads ' + temuAdsPercentForNet().toFixed(1) + '% of S PRC) ÷ S PRC $' + temuRowSpriceValue(row).toFixed(2);
+                        return temuPercentCell(v, 'pft', tip);
                     }
-                }
-            ]
+                },
+                {
+                    title: 'LP',
+                    field: 'lp',
+                    hozAlign: 'center',
+                    width: 60,
+                    sorter: 'number',
+                    headerTooltip: 'LP from Product Master.',
+                    formatter: function(cell) {
+                        const v = parseFloat(cell.getValue());
+                        if (!(v > 0)) return '<span style="color: #6c757d;">—</span>';
+                        return '<span style="font-weight: 600;">$' + v.toFixed(2) + '</span>';
+                    }
+                },
+            ])
         });
 
         table.on('tableBuilt', function() {
@@ -4319,29 +5200,31 @@
             temuClearCapMemo();
             setTimeout(applySavedColumnVisibility, 2000);
             applyFilters();
+            window._ntoReloadPushQueued = false;
             setTimeout(function() {
                 temuClearCapMemo();
                 if (typeof updateSummary === 'function') updateSummary();
+                // New Temu Two: S PRC is saved by the server (newtemutwo:sprc-dil-auto-push). Opening the page only
+                // reads it, so nothing is written back here. The Auto push switch (off by default) still works.
+                ntoTryQueuePushOnReload();
             }, 800);
         });
 
         initNtoReloadPushUi();
-        initNtoPromotionUi();
 
-        // Every render starts from a clean memo, so a stale cap is never served.
+        // Every render starts from a clean memo, so a Sprc Dil slab edit (which redraws
+        // the table) can never be served a stale cap.
         table.on('renderStarted', temuClearCapMemo);
+        table.on('renderComplete', ntoSyncParentArrows);
         table.on('dataChanged', temuClearCapMemo);
 
         // Authoritative badge refresh: fires after Tabulator finishes filtering.
         table.on('dataFiltered', function() {
             updateSummary();
         });
-        ['dataSorted', 'renderComplete', 'dataLoaded'].forEach(function(evt) {
-            table.on(evt, function() { ntoRefreshLmpAlertBadge(); });
-        });
 
-        $('#sku-search, #parent-search').on('keyup', applyFilters);
-        $('#inventory-filter, #dil-filter, #cvr-filter, #gpft-filter, #groi-filter, #cvr-trend-filter').on('change', applyFilters);
+        $('#sku-search, #parent-search').on('input', applyFiltersDebounced);
+        $('#view-type-filter, #inventory-filter, #dil-filter, #cvr-filter, #gpft-filter, #groi-filter, #cvr-trend-filter').on('change', applyFilters);
 
         temuLoadCvrCpnRules();
 
@@ -4392,7 +5275,7 @@
 
         $('#export-l30-btn').on('click', function(e) {
             e.preventDefault();
-            temuDownloadSheet('new_temuone_l30.csv');
+            temuDownloadSheet('new_temu2_l30.csv');
         });
 
         if (window.TemuViewDataUpload) {
@@ -4406,7 +5289,6 @@
                 }
             });
         }
-
         $('#startPricingUploadBtn').on('click', function() {
             const fileInput = document.getElementById('pricingFile');
             const file = fileInput && fileInput.files && fileInput.files[0];
@@ -4494,7 +5376,7 @@
         $('#newtemutwo-cvr-vs-cpn-btn').on('click', function(e) {
             e.preventDefault();
             temuRenderCvrCpnModalTable();
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('newTemuoneCvrVsCpnModal')).show();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('newTemutwoCvrVsCpnModal')).show();
         });
         $('#newtemutwo-cvr-cpn-save-btn').on('click', function(e) {
             e.preventDefault();
@@ -4511,7 +5393,8 @@
             ['#newtemutwo-blue-triangle-badge', 'blueTriangle'],
             ['#newtemutwo-price-lt80-lmp-badge', 'priceLt80Lmp'],
             ['#newtemutwo-missing-lmp-badge', 'missingLmp'],
-            ['#newtemutwo-lmp-alert-badge', 'lmpAlert']
+            ['#newtemutwo-lmp-alert-badge', 'lmpAlert'],
+            ['#newtemutwo-price-alert-badge', 'priceAlert']
         ];
         badgeFilters.forEach(function(pair) {
             $(document).on('click', pair[0], function(e) {
@@ -4522,29 +5405,31 @@
                     zeroSold: false,
                     moreSold: false,
                     blueTriangle: false,
-                    lmpCap: false,
                     priceLt80Lmp: false,
                     missingLmp: false,
-                    lmpAlert: false
+                    lmpAlert: false,
+                    priceAlert: false
                 };
                 const current = {
                     zeroSold: zeroSoldFilterActive,
                     moreSold: moreSoldFilterActive,
                     blueTriangle: blueTriangleFilterActive,
-                    lmpCap: lmpCapFilterActive,
                     priceLt80Lmp: priceLt80LmpFilterActive,
                     missingLmp: missingLmpFilterActive,
-                    lmpAlert: lmpAlertFilterActive
+                    lmpAlert: lmpAlertFilterActive,
+                    priceAlert: priceAlertFilterActive
                 };
                 next[want] = !current[want];
                 zeroSoldFilterActive = next.zeroSold;
                 moreSoldFilterActive = next.moreSold;
                 blueTriangleFilterActive = next.blueTriangle;
-                lmpCapFilterActive = next.lmpCap;
                 priceLt80LmpFilterActive = next.priceLt80Lmp;
                 missingLmpFilterActive = next.missingLmp;
                 lmpAlertFilterActive = next.lmpAlert;
+                priceAlertFilterActive = next.priceAlert;
                 applyFilters();
+                // Alert button ON: open the modal (edit S PRC / match to eBay S PRC).
+                if (want === 'priceAlert' && priceAlertFilterActive) ntoOpenPriceAlertModal();
             });
         });
 
@@ -4556,12 +5441,12 @@
             });
         });
 
-        $(document).on('click', '#newTemuoneSaveLinksBtn', function() {
-            if (!newTemuoneEditLinksRow) return;
-            const d = newTemuoneEditLinksRow.getData();
+        $(document).on('click', '#newTemutwoSaveLinksBtn', function() {
+            if (!newTemutwoEditLinksRow) return;
+            const d = newTemutwoEditLinksRow.getData();
             const sku = d['(Child) sku'] || d.sku || '';
-            const sellerLink = document.getElementById('newTemuoneSellerLinkInput').value.trim();
-            const buyerLink = document.getElementById('newTemuoneBuyerLinkInput').value.trim();
+            const sellerLink = document.getElementById('newTemutwoSellerLinkInput').value.trim();
+            const buyerLink = document.getElementById('newTemutwoBuyerLinkInput').value.trim();
             const $btn = $(this);
             $btn.prop('disabled', true).text('Saving...');
 
@@ -4578,16 +5463,16 @@
                 },
                 success: function(res) {
                     if (res && res.success) {
-                        newTemuoneEditLinksRow.update({
+                        newTemutwoEditLinksRow.update({
                             'S Link': res.seller_link || '',
                             'B Link': res.buyer_link || ''
                         }).then(function() {
-                            newTemuoneEditLinksRow.reformat();
+                            newTemutwoEditLinksRow.reformat();
                         }).catch(function() {
-                            newTemuoneEditLinksRow.reformat();
+                            newTemutwoEditLinksRow.reformat();
                         });
                         showToast('Links saved', 'success');
-                        bootstrap.Modal.getOrCreateInstance(document.getElementById('newTemuoneEditLinksModal')).hide();
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById('newTemutwoEditLinksModal')).hide();
                     } else {
                         showToast((res && res.message) || 'Error saving links', 'error');
                     }
@@ -4641,10 +5526,6 @@
             scheduleLmpAutosave();
         });
 
-        $(document).on('click', '#lmpEntriesContainer .lmp-edit-row', function() {
-            // Price/Delivery/Link are always-live inputs — Edit just focuses Price so typing starts right away.
-            $(this).closest('tr').find('.lmp-price').trigger('focus').select();
-        });
         $(document).on('click', '#lmpEntriesContainer .lmp-remove-row', function() {
             $(this).closest('tr').remove();
             renumberLmpRows();

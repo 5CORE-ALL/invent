@@ -165,7 +165,7 @@ class NewTemuoneController extends Controller
      * @param  list<array<string, mixed>>  $rows
      * @return list<array<string, mixed>>
      */
-    private function attachEbaySprices(array $rows): array
+    public function attachEbaySprices(array $rows): array
     {
         $skus = [];
         foreach ($rows as $r) {
@@ -222,7 +222,7 @@ class NewTemuoneController extends Controller
      * @param  list<array<string, mixed>>  $rows
      * @return list<array<string, mixed>>
      */
-    private function attachMarketplaceIds(array $rows): array
+    public function attachMarketplaceIds(array $rows): array
     {
         $key = static fn ($sku) => preg_replace('/\s+/u', '', strtoupper(str_replace(["\xC2\xA0", "\xE2\x80\xAF", "\xA0"], ' ', trim((string) $sku))));
 
@@ -298,7 +298,7 @@ class NewTemuoneController extends Controller
      * @param  list<array<string, mixed>>  $rows
      * @return list<array<string, mixed>>
      */
-    private function attachMarketplaceLinks(array $rows): array
+    public function attachMarketplaceLinks(array $rows): array
     {
         $key = static fn ($sku) => preg_replace('/\s+/u', '', strtoupper(str_replace(["\xC2\xA0", "\xE2\x80\xAF", "\xA0"], ' ', trim((string) $sku))));
         $isUrl = static fn ($v) => is_string($v) && preg_match('#^https?://#i', $v) === 1;
@@ -366,7 +366,7 @@ class NewTemuoneController extends Controller
      * @param  list<array<string, mixed>>  $rows
      * @return list<array<string, mixed>>
      */
-    private function attachMarketplacePrices(array $rows): array
+    public function attachMarketplacePrices(array $rows): array
     {
         $normalizeSku = static fn ($sku) => TemuShopifySalesService::normalizeTemuSku((string) $sku);
         $plainSku = static function ($sku) {
@@ -519,7 +519,7 @@ class NewTemuoneController extends Controller
      * @param  list<array<string, mixed>>  $rows
      * @return list<array<string, mixed>>
      */
-    private function parentSummaryRows(array $rows): array
+    public function parentSummaryRows(array $rows): array
     {
         $groups = [];
         foreach ($rows as $r) {
