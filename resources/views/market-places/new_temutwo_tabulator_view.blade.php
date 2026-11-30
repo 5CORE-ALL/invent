@@ -4125,43 +4125,6 @@
                     }
                 },
                 {
-                    title: 'S 12% $',
-                    field: 's_twelve',
-                    hozAlign: 'center',
-                    width: 66,
-                    sorter: function(a, b, aRow, bRow) {
-                        return ntoRowSTwelvePct(aRow.getData() || {}) - ntoRowSTwelvePct(bRow.getData() || {});
-                    },
-                    headerTooltip: 'S 12% $ = Std Prc × 12%. Std Prc is the same Standard Price as the Std Price column.',
-                    formatter: function(cell) {
-                        const row = cell.getRow().getData() || {};
-                        const s = ntoRowSpriceStart(row);
-                        if (!(s > 0)) return '<span style="color: #6c757d;">—</span>';
-                        const amt = ntoRowSTwelvePct(row);
-                        const tip = '12% of Std Prc → $' + s.toFixed(2) + ' × 12% = $' + amt.toFixed(2);
-                        return '<span style="font-weight: 600;" title="' + tip + '">$' + amt.toFixed(2) + '</span>';
-                    }
-                },
-                {
-                    title: 'S Disc $',
-                    field: 's_disc_amt',
-                    hozAlign: 'center',
-                    width: 66,
-                    sorter: function(a, b, aRow, bRow) {
-                        return ntoRowSDiscAmt(aRow.getData() || {}) - ntoRowSDiscAmt(bRow.getData() || {});
-                    },
-                    headerTooltip: 'S Disc $ = Std Prc × Disc % (Disc % = Sum disc).',
-                    formatter: function(cell) {
-                        const row = cell.getRow().getData() || {};
-                        const amt = ntoRowSDiscAmt(row);
-                        if (!(amt > 0)) return '<span style="color: #6c757d;">—</span>';
-                        const s = ntoRowSpriceStart(row) || 0;
-                        const pm = ntoRowPm(row);
-                        const tip = 'S Disc $ = Std Prc × Disc % → $' + s.toFixed(2) + ' × ' + pm + '% = $' + amt.toFixed(2);
-                        return '<span style="font-weight: 600;" title="' + tip.replace(/"/g, '&quot;') + '">$' + amt.toFixed(2) + '</span>';
-                    }
-                },
-                {
                     title: 'LMP Alert Prc',
                     field: 'lmp_alert_prc',
                     hozAlign: 'center',
