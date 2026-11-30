@@ -20,7 +20,7 @@ class SyncB5cB2bTrackingJob implements ShouldQueue, ShouldBeUnique
 
     public int $timeout = 600;
 
-    public int $uniqueFor = 900;
+    public int $uniqueFor = 21600;
 
     public array $backoff = [20, 60, 120];
 

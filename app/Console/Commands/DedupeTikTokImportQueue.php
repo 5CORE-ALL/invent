@@ -2,9 +2,12 @@
 
 namespace App\Console\Commands;
 
+use App\Jobs\ImportTikTok2OrderToShopify;
 use App\Jobs\ImportTikTokOrderToShopify;
+use App\Models\Tiktok2Order;
 use App\Models\TiktokOrder;
 use App\Services\MarketplaceManager\MarketplaceManagerRegistry;
+use App\Services\MarketplaceManager\TikTok2OrderSyncService;
 use App\Services\MarketplaceManager\TikTokOrderSyncService;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Console\Command;
@@ -23,7 +26,8 @@ class DedupeTikTokImportQueue extends Command
 {
     protected $signature = 'tiktok:dedupe-import-queue
         {--apply : Delete the duplicates (without it only counts them)}
-        {--queue= : Queue to clean (default: the TikTok 1 order queue)}';
+        {--queue= : Queue to clean (default: the order queue of --channel)}
+        {--channel=tiktok : tiktok (TikTok 1) or tiktok2 (TikTok 2)}';
 
     protected $description = 'Remove duplicate waiting TikTok 1 Shopify-import jobs (keeps one per order)';
 
@@ -37,9 +41,20 @@ class DedupeTikTokImportQueue extends Command
 
     private const IMPORT_JOB = 'App\Jobs\ImportTikTokOrderToShopify';
 
+    private const IMPORT_JOB_2 = 'App\Jobs\ImportTikTok2OrderToShopify';
+
+    private string $importJob = self::IMPORT_JOB;
+
     public function handle(): int
     {
-        $queue = trim((string) $this->option('queue')) ?: MarketplaceManagerRegistry::queueFor('tiktok');
+        $channel = strtolower(trim((string) $this->option('channel'))) ?: 'tiktok';
+        if (! in_array($channel, ['tiktok', 'tiktok2'], true)) {
+            $this->error('--channel must be tiktok or tiktok2');
+
+            return self::FAILURE;
+        }
+        $this->importJob = $channel === 'tiktok2' ? self::IMPORT_JOB_2 : self::IMPORT_JOB;
+        $queue = trim((string) $this->option('queue')) ?: MarketplaceManagerRegistry::queueFor($channel);
         $apply = (bool) $this->option('apply');
 
         $this->info("Reading waiting jobs on {$queue} ...");
@@ -54,12 +69,13 @@ class DedupeTikTokImportQueue extends Command
         }
         $orderByRow = [];
         foreach (array_chunk(array_keys($rowIds), 1000) as $chunk) {
-            foreach (TiktokOrder::query()->whereIn('id', $chunk)->pluck('order_id', 'id') as $id => $orderId) {
+            $model = $this->importJob === self::IMPORT_JOB_2 ? Tiktok2Order::class : TiktokOrder::class;
+            foreach ($model::query()->whereIn('id', $chunk)->pluck('order_id', 'id') as $id => $orderId) {
                 $orderByRow[(int) $id] = (string) $orderId;
             }
         }
 
-        $plan = self::plan($jobs, $orderByRow);
+        $plan = self::plan($jobs, $orderByRow, $this->importJob);
 
         $this->table(['Job', 'Waiting', 'Keep', 'Delete'], array_map(
             static fn (string $class, array $c) => [$class, $c['total'], $c['total'] - $c['delete'], $c['delete']],
@@ -89,7 +105,8 @@ class DedupeTikTokImportQueue extends Command
         $lock = new UniqueLock(app('cache.store'));
         foreach ($plan['keptImportRows'] as $rowId) {
             try {
-                if ($lock->acquire(new ImportTikTokOrderToShopify((int) $rowId))) {
+                $cmd = $this->importJob === self::IMPORT_JOB_2 ? new ImportTikTok2OrderToShopify((int) $rowId) : new ImportTikTokOrderToShopify((int) $rowId);
+                if ($lock->acquire($cmd)) {
                     $locked++;
                 }
             } catch (\Throwable $e) {
@@ -99,6 +116,13 @@ class DedupeTikTokImportQueue extends Command
         $this->info("Unique lock taken for {$locked} kept import job(s).");
 
         return self::SUCCESS;
+    }
+
+    /** Waiting copies of these do identical work: the housekeeping list plus every Sync*TrackingJob (mm-tracking). */
+    private static function isRepeatSafe(string $class): bool
+    {
+        return in_array($class, self::REPEAT_SAFE, true)
+            || preg_match('/^App\\\\Jobs\\\\Sync\w+TrackingJob$/', $class) === 1;
     }
 
     /**
@@ -120,9 +144,11 @@ class DedupeTikTokImportQueue extends Command
                     }
                     $rowId = null;
                     $hash = '';
-                    if ($class === self::IMPORT_JOB) {
-                        $rowId = TikTokOrderSyncService::importRowIdFromPayload($payload);
-                    } elseif (in_array($class, self::REPEAT_SAFE, true)) {
+                    if ($class === $this->importJob) {
+                        $rowId = $class === self::IMPORT_JOB_2
+                            ? TikTok2OrderSyncService::importRowIdFromPayload($payload)
+                            : TikTokOrderSyncService::importRowIdFromPayload($payload);
+                    } elseif (self::isRepeatSafe($class)) {
                         $decoded = json_decode($payload, true);
                         $hash = md5((string) ($decoded['data']['command'] ?? $payload));
                     }
@@ -146,7 +172,7 @@ class DedupeTikTokImportQueue extends Command
      * @param  array<int, string>  $orderByRow  tiktok_orders.id => TikTok order id
      * @return array{delete: list<int>, byClass: array<string, array{total:int, delete:int}>, keptImportRows: list<int>}
      */
-    public static function plan(array $jobs, array $orderByRow): array
+    public static function plan(array $jobs, array $orderByRow, string $importJob = self::IMPORT_JOB): array
     {
         $groups = [];
         $byClass = [];
@@ -155,9 +181,9 @@ class DedupeTikTokImportQueue extends Command
             $byClass[$class] ??= ['total' => 0, 'delete' => 0];
             $byClass[$class]['total']++;
 
-            if ($job['class'] === self::IMPORT_JOB && $job['row'] !== null) {
+            if ($job['class'] === $importJob && $job['row'] !== null) {
                 $key = 'import|'.($orderByRow[$job['row']] ?? 'row:'.$job['row']);
-            } elseif (in_array($job['class'], self::REPEAT_SAFE, true)) {
+            } elseif (self::isRepeatSafe($job['class'])) {
                 $key = $job['class'].'|'.$job['hash'];
             } else {
                 continue;
@@ -185,7 +211,7 @@ class DedupeTikTokImportQueue extends Command
                 $delete[] = $copy['id'];
                 $byClass[$copy['class']]['delete']++;
             }
-            if ($keep['class'] === self::IMPORT_JOB && $keep['row'] !== null) {
+            if ($keep['class'] === $importJob && $keep['row'] !== null) {
                 $keptImportRows[] = $keep['row'];
             }
         }

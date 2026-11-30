@@ -195,7 +195,10 @@ final class ShopifyOrderCreateClaim
             }
         }
 
-        return array_keys($out);
+        // PHP turns numeric-string array keys into ints. An int in "ref IN (577610370930938872, 'tt2-577...')"
+        // makes MySQL compare the varchar column as DOUBLE: DELETE fails with 1292 (Truncated incorrect DOUBLE
+        // value) and long ids lose precision. Keep every ref a string.
+        return array_map('strval', array_keys($out));
     }
 
     private static function tableReady(): bool
