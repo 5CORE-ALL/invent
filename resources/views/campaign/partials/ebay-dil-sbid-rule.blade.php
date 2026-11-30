@@ -2298,9 +2298,10 @@ function dilSbidApply() {
         const id = dilSbidRowListingId(d);
         if (!id || seenIds[id]) return;
         seenIds[id] = true;
-        // Listing-wise: always send the parent item so the server pulls live C Bid
-        // and writes it onto the listing. SKU-wise still skips a local match.
-        if (!DIL_SBID_LISTING_WISE && DIL_SBID_EXT && dilSbidEnabled) {
+        // Always send the listing: the server pulls the LIVE C Bid from eBay and compares it with the wanted bid
+        // (Ads Rule PMT bid when it is on, else the S Bid). The grid's C Bid is only the last stored pull, and the grid
+        // knows only the Dil vs SBid S Bid, so skipping on a local match left stale / PMT-ruled listings unpushed.
+        if (false) {
             const res = dilSbidOfRow(d);
             const live = parseFloat(d.ca_bid_percentage != null ? d.ca_bid_percentage : d.bid_percentage);
             const running = String(d.ca_campaign_status || d.campaign_status || '').trim().toUpperCase() === 'RUNNING';
