@@ -635,6 +635,9 @@
                             <a href="{{ route('customer.care.cc.messages.returns') }}">CC Message</a>
                         </li>
                         <li>
+                            <a href="{{ route('customer.care.inbox') }}">CC Inbox</a>
+                        </li>
+                        <li>
                             <a href="{{ route('customer.care.report') }}">RETURNS REPORT</a>
                         </li>
                         <li>
