@@ -4738,32 +4738,6 @@
                     }
                 },
                 {
-                    title: 'Promo Base Prc',
-                    field: 'promo_base_prc',
-                    hozAlign: 'center',
-                    width: 80,
-                    sorter: temuComputedSorter(ntoRowPromoBasePrc),
-                    headerTooltip: 'Promo Base Prc = the base price Temu holds now (same as the Temu API). If it has not been pulled yet: Price × 0.88, minus $2.99 when under $30 (same rule as S Base Prc).',
-                    formatter: function(cell) {
-                        const row = cell.getRow().getData() || {};
-                        const v = ntoRowPromoBasePrc(row);
-                        if (v == null) { ntoPaintBaseMismatch(cell, row); return '<span style="color: #6c757d;">—</span>'; }
-                        let tip = ntoPromoBaseIsServer(row)
-                            ? 'Base price on Temu now: $' + v.toFixed(2)
-                            : 'Not pulled from Temu yet. Worked out from Price $' + (parseFloat(row.t_price) || 0).toFixed(2) + ' (× 0.88, − $2.99 if under $30) = $' + v.toFixed(2);
-                        const pushed = parseFloat(row.nto_pushed_base);
-                        if (pushed > 0 && !ntoMoneyEq(pushed, v)) {
-                            tip += '\nPushed $' + pushed.toFixed(2) + ' is waiting for Temu to apply it.';
-                        }
-                        const mismatch = ntoPaintBaseMismatch(cell, row);
-                        if (mismatch) {
-                            tip += '\nBlue: S Base Prc $' + ntoRowSBasePrc(row).toFixed(2) + ' does not match Promo Base Prc $' + v.toFixed(2) + '.';
-                        }
-                        return '<span style="font-weight: 600;white-space:nowrap;" title="' + tip.replace(/"/g, '&quot;') + '">$' + v.toFixed(2) + '</span>'
-                            + (mismatch ? NTO_BASE_MISMATCH_TRI : '');
-                    }
-                },
-                {
                     title: 'Temu Ship',
                     field: 'temu_ship',
                     hozAlign: 'center',
