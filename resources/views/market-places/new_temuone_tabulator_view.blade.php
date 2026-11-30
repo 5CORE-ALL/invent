@@ -4631,6 +4631,21 @@
                     }
                 },
                 {
+                    title: 'B Price',
+                    field: 'base_price',
+                    hozAlign: 'center',
+                    width: 66,
+                    sorter: 'number',
+                    headerTooltip: 'B Price = the Base Price Temu holds now. Price = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88.',
+                    formatter: function(cell) {
+                        const base = parseFloat(cell.getValue()) || 0;
+                        if (!(base > 0)) {
+                            return '<span style="color: #6c757d;">—</span>';
+                        }
+                        return '<span style="font-weight: 600;">$' + base.toFixed(2) + '</span>';
+                    }
+                },
+                {
                     title: 'Price',
                     field: 't_price',
                     hozAlign: 'center',
