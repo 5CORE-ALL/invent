@@ -465,6 +465,15 @@ class DobaApiService
                 $props[] = ['propName' => 'Style', 'propValue' => $shopify !== '' ? $shopify : trim((string) ($sku['skuCode'] ?? ''))];
             }
             $sku['variationProps'] = $props;
+            // goods/detail returns image links but goods/update wants image ids (the dg-<id> part of the link).
+            if (isset($sku['images']) && is_array($sku['images'])) {
+                $sku['images'] = array_values(array_filter(array_map(function ($img) {
+                    $v = trim((string) (is_array($img) ? ($img['url'] ?? $img['imageUrl'] ?? '') : $img));
+                    $id = $this->dobaImageIdFromUrl($v);
+
+                    return $id !== '' ? $id : $v;
+                }, $sku['images']), fn ($v) => $v !== ''));
+            }
             $skus[$i] = array_filter($sku, fn ($v) => $v !== null);
         }
 
@@ -1805,11 +1814,13 @@ class DobaApiService
             // Doba only keeps images hosted on its own platform (image.doba.com): anything else sent through
             // goods/update is silently dropped. So upload every image to Doba first and use the links it returns.
             $uploaded = [];
+            $imageIds = [];
             $uploadErrors = [];
             foreach ($images as $i => $src) {
                 $up = $this->uploadImageToDoba($src);
-                if ($up['success']) {
+                if ($up['success'] && ($up['id'] ?? '') !== '') {
                     $uploaded[] = $up['url'];
+                    $imageIds[] = $up['id'];
                 } else {
                     $uploadErrors[] = 'Image '.($i + 1).': '.$up['message'];
                 }
@@ -1819,41 +1830,21 @@ class DobaApiService
                 return ['success' => false, 'message' => 'Doba image upload failed for all '.count($images).' image(s). '.implode(' | ', array_slice($uploadErrors, 0, 3))];
             }
             $uploadNote = $uploadErrors === [] ? '' : ' '.count($uploadErrors).' of '.count($images).' image(s) could not be uploaded to Doba and were skipped ('.implode(' | ', array_slice($uploadErrors, 0, 2)).').';
+            $imageIds = array_values(array_unique($imageIds));
             $images = array_values(array_unique($uploaded));
 
             $urlOf = static fn ($img): string => trim((string) (is_array($img) ? ($img['url'] ?? $img['imageUrl'] ?? $img['src'] ?? '') : $img));
             $before = [];
             $spuSeen = '';
             $itemSeen = (string) ($this->resolveSkuToItemNo($identifier) ?? '');
-            $res = $this->dobaContentUpdate($identifier, 'images', function (array $product, int $skuIndex) use ($images, $urlOf, &$before, &$spuSeen) {
+            $res = $this->dobaContentUpdate($identifier, 'images', function (array $product, int $skuIndex) use ($imageIds, $urlOf, &$before, &$spuSeen) {
                 $existing = $product['skus'][$skuIndex]['images'] ?? [];
                 $existing = is_array($existing) ? array_values($existing) : [];
                 $before = array_values(array_filter(array_map($urlOf, $existing), fn ($u) => $u !== ''));
                 $spuSeen = trim((string) ($product['spuId'] ?? ''));
 
-                // Keep the shape Doba itself uses for this SKU's images (plain URLs, or objects with a url key).
-                if (is_array($existing[0] ?? null)) {
-                    $template = $existing[0];
-                    $urlKey = array_key_exists('imageUrl', $template) && ! array_key_exists('url', $template) ? 'imageUrl' : 'url';
-                    $product['skus'][$skuIndex]['images'] = array_map(function (string $u, int $i) use ($template, $urlKey) {
-                        $o = $template;
-                        $o[$urlKey] = $u;
-                        foreach (['sort', 'sortOrder', 'position', 'index'] as $k) {
-                            if (array_key_exists($k, $o)) {
-                                $o[$k] = $i;
-                            }
-                        }
-                        foreach (['isMain', 'main', 'primary'] as $k) {
-                            if (array_key_exists($k, $o)) {
-                                $o[$k] = $i === 0;
-                            }
-                        }
-
-                        return $o;
-                    }, $images, array_keys($images));
-                } else {
-                    $product['skus'][$skuIndex]['images'] = $images;
-                }
+                // goods/update takes image IDS here (from "Upload Product Image"), not links; links are ignored.
+                $product['skus'][$skuIndex]['images'] = $imageIds;
 
                 return $product;
             }, 'Doba product images updated.', true);
@@ -1908,6 +1899,12 @@ class DobaApiService
         }
     }
 
+    /** "https://image.doba.com/dg-AbC123/name.jpg" => "AbC123" (goods/update takes image ids, not links). */
+    private function dobaImageIdFromUrl(string $url): string
+    {
+        return preg_match('#image\.doba\.com/(?:dg|dgd)-([A-Za-z0-9]+)/#', $url, $m) ? $m[1] : '';
+    }
+
     /**
      * POST /goods/image/upload (type "dg" = SKU main picture). Doba downloads imageUrl itself; imageData (base64) is
      * the fallback when it cannot reach the URL. Returns the image.doba.com link to use in goods/update.
@@ -1919,7 +1916,7 @@ class DobaApiService
         $sourceUrl = trim($sourceUrl);
         $host = strtolower((string) (parse_url($sourceUrl, PHP_URL_HOST) ?? ''));
         if ($host === 'image.doba.com') {
-            return ['success' => true, 'url' => $sourceUrl, 'message' => 'Already hosted on Doba.'];
+            return ['success' => true, 'url' => $sourceUrl, 'id' => $this->dobaImageIdFromUrl($sourceUrl), 'message' => 'Already hosted on Doba.'];
         }
 
         $headers = function (): array {
@@ -1937,12 +1934,13 @@ class DobaApiService
             $data = is_array($data) ? $data : [];
             $biz = is_array($data['businessData'] ?? null) ? $data['businessData'] : [];
             $url = trim((string) (($biz['data']['imageUrl'] ?? '')));
+            $id = trim((string) (($biz['data']['imageId'] ?? ''))) ?: $this->dobaImageIdFromUrl($url);
             if (($biz['successful'] ?? null) === true || ($url !== '' && (string) ($biz['businessStatus'] ?? '') === '000000')) {
-                return ['success' => $url !== '', 'url' => $url, 'message' => $url !== '' ? 'OK' : 'Doba returned no image link.'];
+                return ['success' => $id !== '', 'url' => $url, 'id' => $id, 'message' => $id !== '' ? 'OK' : 'Doba returned no image id.'];
             }
             $msg = trim((string) ($biz['businessMessage'] ?? $data['responseMessage'] ?? ''));
 
-            return ['success' => false, 'url' => '', 'message' => $msg !== '' ? $msg : 'HTTP '.$res->status().' '.mb_substr((string) $res->body(), 0, 150)];
+            return ['success' => false, 'url' => '', 'id' => '', 'message' => $msg !== '' ? $msg : 'HTTP '.$res->status().' '.mb_substr((string) $res->body(), 0, 150)];
         };
 
         try {
