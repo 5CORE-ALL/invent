@@ -548,48 +548,55 @@ class MarketplacePendingReturnsService extends MarketplacePendingMessagesService
     }
 
     /**
-     * Newegg RMA Info API. Pending = RMAs with status Open (1).
+     * Newegg RMA Info API. Pending = Open (1) + Processing (2). The others
+     * are history: 3 Rejected, 4 Void, 5 Closed.
      *
      * @return array{pending_count: int, fetch_status: string, fetch_note: ?string, source: ?string}
      */
     protected function fetchNeweggReturns(): array
     {
-        try {
-            $res = app(NeweggApiService::class)->request(
-                'PUT',
-                '/marketplace/servicemgmt/rma/rmainfo',
-                ['version' => '309'],
-                [
-                    'OperationType' => 'GetRMAInfoRequest',
-                    'RequestBody' => [
-                        'PageInfo' => ['PageIndex' => 1, 'PageSize' => 10],
-                        'Status' => 1,
-                        'RMAType' => 0,
-                        'ProcessedBy' => 0,
-                    ],
-                ]
-            );
-        } catch (Throwable $e) {
-            return $this->makeResult(0, self::STATUS_ERROR, $e->getMessage(), 'newegg');
+        $api = app(NeweggApiService::class);
+        $count = 0;
+
+        foreach ([1, 2] as $status) {
+            try {
+                $res = $api->request(
+                    'PUT',
+                    '/marketplace/servicemgmt/rma/rmainfo',
+                    ['version' => '309'],
+                    [
+                        'OperationType' => 'GetRMAInfoRequest',
+                        'RequestBody' => [
+                            'PageInfo' => ['PageIndex' => 1, 'PageSize' => 10],
+                            'Status' => $status,
+                            'RMAType' => 0,
+                            'ProcessedBy' => 0,
+                        ],
+                    ]
+                );
+            } catch (Throwable $e) {
+                return $this->makeResult(0, self::STATUS_ERROR, $e->getMessage(), 'newegg');
+            }
+
+            if (! empty($res['blocked_by_cloudflare'])) {
+                return $this->makeResult(0, self::STATUS_ERROR, 'Newegg API blocked by Cloudflare.', 'newegg');
+            }
+
+            $body = $res['json']['NeweggAPIResponse'] ?? null;
+            if (empty($res['ok']) || ! is_array($body) || strtolower((string) ($body['IsSuccess'] ?? '')) !== 'true') {
+                $msg = $body['Errors'][0]['Message'] ?? ('Newegg RMA HTTP '.($res['status'] ?? '?'));
+
+                return $this->makeResult(0, self::STATUS_ERROR, is_string($msg) ? $msg : 'Newegg RMA pull failed.', 'newegg');
+            }
+
+            $total = $body['ResponseBody']['PageInfo']['TotalCount'] ?? null;
+            if (! is_numeric($total)) {
+                return $this->makeResult(0, self::STATUS_ERROR, 'Newegg RMA response had no TotalCount.', 'newegg');
+            }
+            $count += max(0, (int) $total);
         }
 
-        if (! empty($res['blocked_by_cloudflare'])) {
-            return $this->makeResult(0, self::STATUS_ERROR, 'Newegg API blocked by Cloudflare.', 'newegg');
-        }
-
-        $body = $res['json']['NeweggAPIResponse'] ?? null;
-        if (empty($res['ok']) || ! is_array($body) || strtolower((string) ($body['IsSuccess'] ?? '')) !== 'true') {
-            $msg = $body['Errors'][0]['Message'] ?? ('Newegg RMA HTTP '.($res['status'] ?? '?'));
-
-            return $this->makeResult(0, self::STATUS_ERROR, is_string($msg) ? $msg : 'Newegg RMA pull failed.', 'newegg');
-        }
-
-        $total = $body['ResponseBody']['PageInfo']['TotalCount'] ?? null;
-        if (! is_numeric($total)) {
-            return $this->makeResult(0, self::STATUS_ERROR, 'Newegg RMA response had no TotalCount.', 'newegg');
-        }
-
-        return $this->makeResult((int) $total, self::STATUS_OK, null, 'newegg:rma');
+        return $this->makeResult($count, self::STATUS_OK, null, 'newegg:rma');
     }
 
     /**
