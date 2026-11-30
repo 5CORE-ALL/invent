@@ -42,14 +42,40 @@
         color: #188038;
         line-height: 1;
     }
+    .excel-stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+    .excel-stat-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        max-width: 100%;
+        padding: 4px 12px;
+        background: #fff;
+        border: 1px solid #e3e6ea;
+        border-radius: 999px;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+        line-height: 1.4;
+    }
     .excel-stat-label {
-        font-size: 11px;
+        font-size: 10px;
         letter-spacing: .04em;
+        text-transform: uppercase;
+        color: #6c757d;
+        white-space: nowrap;
     }
     .excel-stat-value {
-        font-size: 18px;
+        font-size: 13px;
         font-weight: 650;
-        margin-top: 4px;
+        color: #313a46;
+        min-width: 0;
+        max-width: 420px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
     .excel-scroll {
         overflow: auto;
@@ -173,7 +199,7 @@
     </div>
 
     <div id="excel-workspace" hidden>
-        <div class="row g-2 mb-3">
+        <div class="excel-stats">
             <x-excel.stat label="Uploaded file" id="excel-filename" />
             <x-excel.stat label="Worksheets" id="excel-sheet-count" />
             <x-excel.stat label="Records in worksheet" id="excel-record-count" />
