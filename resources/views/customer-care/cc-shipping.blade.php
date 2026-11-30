@@ -106,6 +106,20 @@
             min-height: 24px;
         }
 
+        .link-edit-btn {
+            border: 0;
+            background: transparent;
+            padding: 0 2px;
+            font-size: 11px;
+            line-height: 1;
+            color: #6b7280;
+            cursor: pointer;
+        }
+
+        .link-edit-btn:hover {
+            color: #2563eb;
+        }
+
         .link-empty-dot {
             display: inline-block;
             width: 10px;
@@ -1026,6 +1040,20 @@
                     }
                 });
                 wrap.appendChild(a);
+
+                // Explicit edit button — no double-click needed.
+                const editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.className = 'link-edit-btn';
+                editBtn.title = 'Edit link';
+                editBtn.setAttribute('aria-label', 'Edit link');
+                editBtn.innerHTML = '<i class="fa-solid fa-pen" aria-hidden="true"></i>';
+                editBtn.addEventListener('click', ev => {
+                    ev.stopPropagation();
+                    ev.preventDefault();
+                    openScopeLinkModal(channelId, channelName, fieldName, link);
+                });
+                wrap.appendChild(editBtn);
                 return wrap;
             }
 
