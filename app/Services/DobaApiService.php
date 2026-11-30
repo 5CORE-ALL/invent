@@ -430,6 +430,23 @@ class DobaApiService
         $skus = array_values(array_filter($product['skus'] ?? [], 'is_array'));
         $shopifyTitles = $this->shopifyVariantTitles(array_map(fn ($s) => (string) ($s['skuCode'] ?? ''), $skus));
 
+        // Every value Doba knows per property name, across all SKUs (used to decode SKU-code abbreviations).
+        $allOptions = [];
+        foreach ($skus as $sku) {
+            foreach (($sku['variationProps'] ?? []) as $prop) {
+                if (! is_array($prop)) {
+                    continue;
+                }
+                $n = trim((string) ($prop['propName'] ?? ''));
+                foreach (explode(',', (string) ($prop['propValue'] ?? '')) as $o) {
+                    $o = trim($o);
+                    if ($o !== '' && ! in_array($o, $allOptions[$n] ?? [], true)) {
+                        $allOptions[$n][] = $o;
+                    }
+                }
+            }
+        }
+
         $used = [];
         foreach ($skus as $i => $sku) {
             $props = [];
@@ -442,7 +459,12 @@ class DobaApiService
                 $options = array_values(array_filter(array_map('trim', explode(',', $raw)), fn ($v) => $v !== ''));
                 $shopify = $shopifyTitles[strtoupper(trim((string) ($sku['skuCode'] ?? '')))] ?? '';
 
-                $value = count($options) === 1 ? $options[0] : '';
+                // SKU code suffix ("CAPO AL BLU" -> BLU) decoded against the property's values ("Blue"): the most
+                // reliable per-SKU answer, and it also repairs values that an earlier push assigned by position.
+                $value = $this->dobaOptionFromSkuCode((string) ($sku['skuCode'] ?? ''), $allOptions[$name] ?? $options);
+                if ($value === '') {
+                    $value = count($options) === 1 ? $options[0] : '';
+                }
                 if ($value === '' && $shopify !== '') {
                     foreach ($options as $opt) {
                         if (strcasecmp($opt, $shopify) === 0) {
@@ -481,6 +503,43 @@ class DobaApiService
         $payload['skus'] = $skus;
 
         return $payload;
+    }
+
+    /**
+     * Match the last word of a SKU code (BLK, BLU, SLV, YLW...) to the one option whose letters contain it in order
+     * and start with the same letter (Black, Blue, Silver, Yellow). Returns '' unless exactly one option matches.
+     *
+     * @param  list<string>  $options
+     */
+    private function dobaOptionFromSkuCode(string $skuCode, array $options): string
+    {
+        $parts = preg_split('/[\s_\-]+/', trim($skuCode)) ?: [];
+        $token = strtoupper((string) preg_replace('/[^A-Za-z]/', '', (string) end($parts)));
+        if (strlen($token) < 2 || count($options) < 2) {
+            return '';
+        }
+        $hits = [];
+        foreach ($options as $opt) {
+            $letters = strtoupper((string) preg_replace('/[^A-Za-z]/', '', $opt));
+            if ($letters === '' || $letters[0] !== $token[0]) {
+                continue;
+            }
+            $pos = 0;
+            $ok = true;
+            foreach (str_split($token) as $ch) {
+                $f = strpos($letters, $ch, $pos);
+                if ($f === false) {
+                    $ok = false;
+                    break;
+                }
+                $pos = $f + 1;
+            }
+            if ($ok) {
+                $hits[] = $opt;
+            }
+        }
+
+        return count($hits) === 1 ? $hits[0] : '';
     }
 
     /**
