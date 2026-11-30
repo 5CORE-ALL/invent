@@ -39,6 +39,9 @@ class ChannelSlabPromoCommand extends Command
             $limit,
             fn (string $msg) => $this->line($msg)
         );
+        if (! empty($stats['blocked'])) {
+            $this->warn('  Newegg promotion submission is DISABLED (unsupported through the documented API): only PRMT% was saved, nothing was sent to Newegg.');
+        }
         if (($stats['skip_reasons'] ?? []) !== []) {
             arsort($stats['skip_reasons']);
             foreach (array_slice($stats['skip_reasons'], 0, 8, true) as $why => $n) {

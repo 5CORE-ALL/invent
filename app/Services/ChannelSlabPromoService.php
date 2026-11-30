@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\NeweggPromoGuard;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -66,6 +67,16 @@ class ChannelSlabPromoService
         return in_array($channel, self::PUSH_CHANNELS, true);
     }
 
+    /** Can a live (non dry-run) push really run on this channel right now? Newegg is off unless NeweggPromoGuard allows it. */
+    public static function livePushAllowed(string $channel): bool
+    {
+        if (! self::pushes($channel)) {
+            return false;
+        }
+
+        return $channel !== 'newegg' || NeweggPromoGuard::enabled();
+    }
+
     /**
      * Dil of every SKU with INV > 0 (one entry per SKU). Read-only; feeds the Prmt% modal's Count column.
      *
@@ -93,7 +104,14 @@ class ChannelSlabPromoService
             'skus' => 0, 'prmt_saved' => 0, 'prmt_unchanged' => 0,
             'apply' => 0, 'applied' => 0, 'remove' => 0, 'removed' => 0, 'unchanged' => 0,
             'skipped_manual' => 0, 'skipped' => 0, 'failed' => 0, 'errors' => [], 'skip_reasons' => [],
+            'blocked' => false,
         ];
+        // Newegg: a live push is blocked (PRMT% is still saved). A dry run never sends anything, so it keeps working.
+        if ($push && ! $dryRun && ! self::livePushAllowed($channel)) {
+            $push = false;
+            $stats['blocked'] = true;
+            $log(NeweggPromoGuard::logBlocked('ChannelSlabPromoService::run', ['channel' => $channel, 'limit' => $limit]));
+        }
 
         $lock = Cache::lock('channel-slab-promo-run-'.$channel, 7200);
         if (! $lock->get()) {
@@ -288,7 +306,10 @@ class ChannelSlabPromoService
 
     private function neweggActive(): array
     {
-        $this->newegg->cleanupEnded();
+        // cleanupEnded() deletes promotion records; it is a no-op while Newegg promotions are disabled (history is kept).
+        if (NeweggPromoGuard::enabled()) {
+            $this->newegg->cleanupEnded();
+        }
 
         return $this->newegg->active();
     }
@@ -336,6 +357,11 @@ class ChannelSlabPromoService
     
     private function applyChunk(string $channel, array $skus, float $pct): array
     {
+        if ($channel === 'newegg' && ! NeweggPromoGuard::enabled()) {
+            NeweggPromoGuard::logBlocked('ChannelSlabPromoService::applyChunk', ['skus' => count($skus), 'pct' => $pct]);
+
+            return ['applied' => 0, 'failed' => 0, 'blocked' => true, 'results' => []];
+        }
         try {
             return match ($channel) {
                 'shopify_b2b' => $this->b2b->apply($skus, $pct, null, false, 'slab', self::SOURCE),
@@ -384,6 +410,11 @@ class ChannelSlabPromoService
      */
     private function removeChunk(string $channel, array $skus): array
     {
+        if ($channel === 'newegg' && ! NeweggPromoGuard::enabled()) {
+            NeweggPromoGuard::logBlocked('ChannelSlabPromoService::removeChunk', ['skus' => count($skus)]);
+
+            return ['removed' => 0, 'failed' => 0, 'blocked' => true, 'results' => []];
+        }
         try {
             return match ($channel) {
                 'shopify_b2b' => $this->b2b->remove($skus, 'slab'),

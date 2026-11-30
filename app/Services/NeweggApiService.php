@@ -3427,10 +3427,19 @@ class NeweggApiService
      * anywhere automatically; invalid rows are dropped.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{success: bool, message: string, request_id?: string, blocked_by_cloudflare?: bool}
+     * Blocked (nothing is sent) unless NeweggPromoGuard allows live submissions (off by default).
+     *
+     * @return array{success: bool, message: string, request_id?: string, blocked_by_cloudflare?: bool, blocked?: bool}
      */
     public function submitItemPromotions(array $rows): array
     {
+        if (! \App\Support\NeweggPromoGuard::enabled()) {
+            return [
+                'success' => false,
+                'blocked' => true,
+                'message' => \App\Support\NeweggPromoGuard::logBlocked('NeweggApiService::submitItemPromotions', ['rows' => count($rows)]),
+            ];
+        }
         $xml = self::buildItemPromotionFeedXml($rows);
         if ($xml === '') {
             return ['success' => false, 'message' => 'No valid promotion rows (need part number, price > 0, start and end dates with end after start).'];
@@ -3444,13 +3453,18 @@ class NeweggApiService
      * Used by the slab promotion (NeweggPromotionService).
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{success: bool, message: string, request_id: string, status: string, errors: list<string>, error_count: int, success_count: int}
+     * @return array{success: bool, message: string, request_id: string, status: string, errors: list<string>, error_count: int, success_count: int, blocked?: bool}
      */
     public function submitItemPromotionsAndWait(array $rows, int $maxWaitSeconds = 300): array
     {
         $out = ['success' => false, 'message' => '', 'request_id' => '', 'status' => '', 'errors' => [], 'error_count' => 0, 'success_count' => 0];
         $sub = $this->submitItemPromotions($rows);
         $out['message'] = (string) ($sub['message'] ?? '');
+        if (! empty($sub['blocked'])) {
+            $out['blocked'] = true;
+
+            return $out;
+        }
         if (empty($sub['success'])) {
             return $out;
         }
@@ -3493,6 +3507,14 @@ class NeweggApiService
      */
     protected function submitXmlFeed(string $xml, string $requestType, string $platform = 'b2c'): array
     {
+        // Backstop: no code path can send a promotion feed while the guard is off (other feed types are untouched).
+        if (strtoupper($requestType) === 'ITEM_PROMOTION_DATA' && ! \App\Support\NeweggPromoGuard::enabled()) {
+            return [
+                'success' => false,
+                'blocked' => true,
+                'message' => \App\Support\NeweggPromoGuard::logBlocked('NeweggApiService::submitXmlFeed', ['request_type' => $requestType]),
+            ];
+        }
         $paths = $platform === 'b2b'
             ? ['/marketplace/b2b/datafeedmgmt/feeds/submitfeed', '/marketplace/datafeedmgmt/feeds/submitfeed']
             : ['/marketplace/datafeedmgmt/feeds/submitfeed', '/marketplace/b2b/datafeedmgmt/feeds/submitfeed'];
