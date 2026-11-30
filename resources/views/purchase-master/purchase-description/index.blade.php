@@ -39,6 +39,12 @@
         .pd-copy-btn.copied { background: #dcfce7; color: #166534; }
         .pd-edit-btn { border: 0; background: #e0f2fe; color: #0369a1; border-radius: 6px; padding: 3px 9px; }
         .pd-edit-btn:hover { background: #bae6fd; }
+        .pd-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #22c55e; border: 2px solid #15803d; cursor: pointer; vertical-align: middle; box-shadow: 0 0 0 3px rgba(34,197,94,.2); }
+        .pd-dot:hover { background: #16a34a; box-shadow: 0 0 0 4px rgba(34,197,94,.3); }
+        .pd-hovercard { position: fixed; z-index: 2000; width: 460px; max-width: calc(100vw - 24px); background: #fff; border: 1px solid #cbd5e1; border-radius: 12px;
+            box-shadow: 0 18px 44px -12px rgba(15,42,61,.45); display: none; }
+        .pd-hovercard .pd-hc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: #f1f8f8; border-bottom: 1px solid #dbe7ea; border-radius: 12px 12px 0 0; font-size: .8rem; font-weight: 700; color: #334155; }
+        .pd-hovercard .pd-hc-body { padding: 10px 14px; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: .9rem; line-height: 1.4; }
         .pd-count { font-size: .8rem; }
         .pd-count.over { color: #dc2626; font-weight: 700; }
     </style>
@@ -87,6 +93,13 @@
         </div>
     </div>
 
+    {{-- Hover popup: the whole description of the SKU under the green dot --}}
+    <div class="pd-hovercard" id="pd-hovercard" role="dialog" aria-label="Purchase description">
+        <div class="pd-hc-head"><span id="pd-hc-title">Purchase description</span>
+            <button type="button" class="pd-copy-btn" id="pd-hc-copy" title="Copy description"><i class="fas fa-copy"></i> Copy</button></div>
+        <div class="pd-hc-body" id="pd-hc-body"></div>
+    </div>
+
     {{-- Edit / bulk edit modal --}}
     <div class="modal fade" id="pdEditModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog">
@@ -97,11 +110,11 @@
                 </div>
                 <div class="modal-body">
                     <div class="small text-muted mb-2" id="pd-modal-info"></div>
-                    <textarea id="pd-modal-input" class="form-control" rows="4" maxlength="{{ $max }}"
-                        placeholder="Short purchase description (max {{ $max }} characters)" aria-label="Purchase description"></textarea>
+                    <textarea id="pd-modal-input" class="form-control" rows="6"
+                        placeholder="Purchase description (no character limit)" aria-label="Purchase description"></textarea>
                     <div class="d-flex justify-content-between mt-1">
                         <span class="small text-muted" id="pd-modal-hint"></span>
-                        <span class="pd-count" id="pd-modal-count">0 / {{ $max }}</span>
+                        <span class="pd-count" id="pd-modal-count">0 characters</span>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -234,21 +247,26 @@
                                 if (v === null || v === undefined) return '<b>-</b>';
                                 return '<span style="color:' + dilColor(v) + ';font-weight:600;">' + Math.round(v) + '%</span>';
                             }},
-                        {title: 'Purchase Description (max ' + MAX + ')', field: 'description', sorter: 'string',
-                            minWidth: 320, widthGrow: 5, variableHeight: true,
+                        {title: 'Purchase Description', field: 'description', sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
+                            minWidth: 150, widthGrow: 2,
                             formatter: (cell) => {
                                 const row = cell.getRow().getData();
                                 if (row.isParent) return '<span class="text-muted">-</span>';
                                 const v = String(cell.getValue() || '');
-                                if (!v) return '<span class="pd-desc-empty">Missing</span>';
-                                return '<div class="pd-desc-wrap"><span class="pd-desc-text">' + esc(v) + '</span>'
-                                    + '<button type="button" class="pd-copy-btn" title="Copy description"><i class="fas fa-copy"></i></button></div>';
+                                if (!v.trim()) return '<span class="pd-desc-empty">Missing</span>';
+                                return '<span class="pd-dot"></span>';
                             },
+                            cellMouseEnter: (e, cell) => {
+                                const r = cell.getRow().getData();
+                                if (r.isParent || !String(r.description || '').trim()) return;
+                                showCard(cell.getElement().querySelector('.pd-dot') || cell.getElement(), r);
+                            },
+                            cellMouseLeave: () => scheduleHideCard(),
                             cellClick: (e, cell) => {
-                                const btn = e.target.closest('.pd-copy-btn');
-                                if (!btn) return;
-                                e.stopPropagation();
-                                copyText(String(cell.getValue() || ''), btn);
+                                // touch screens: tap the dot to open the same popup
+                                if (!e.target.closest('.pd-dot')) return;
+                                const r = cell.getRow().getData();
+                                showCard(e.target.closest('.pd-dot'), r);
                             }},
                         {title: 'Edit', field: 'edit', headerSort: false, hozAlign: 'center', headerHozAlign: 'center', width: 80,
                             formatter: (cell) => cell.getRow().getData().isParent
@@ -307,6 +325,34 @@
                 });
             }
 
+            // ---------------------------------------------------------------- hover popup (full description)
+            const card = $('pd-hovercard');
+            let cardTimer = null;
+            let cardText = '';
+            function showCard(anchor, r) {
+                clearTimeout(cardTimer);
+                cardText = String(r.description || '');
+                $('pd-hc-title').textContent = r.sku;
+                $('pd-hc-body').textContent = cardText;
+                card.style.display = 'block';
+                const a = anchor.getBoundingClientRect();
+                const w = card.offsetWidth, h = card.offsetHeight;
+                let left = Math.min(Math.max(12, a.left + a.width / 2 - w / 2), window.innerWidth - w - 12);
+                let top = a.bottom + 8;
+                if (top + h > window.innerHeight - 12) top = Math.max(12, a.top - h - 8);
+                card.style.left = left + 'px';
+                card.style.top = top + 'px';
+            }
+            function scheduleHideCard() {
+                clearTimeout(cardTimer);
+                cardTimer = setTimeout(() => { card.style.display = 'none'; }, 220);
+            }
+            card.addEventListener('mouseenter', () => clearTimeout(cardTimer));
+            card.addEventListener('mouseleave', scheduleHideCard);
+            $('pd-hc-copy').addEventListener('click', function () { copyText(cardText, this); });
+            // hide when the page / table scrolls (but not while scrolling inside the popup itself)
+            document.addEventListener('scroll', (e) => { if (!card.contains(e.target)) card.style.display = 'none'; }, true);
+
             // ---------------------------------------------------------------- copy
             async function copyText(text, btn) {
                 try {
@@ -326,7 +372,7 @@
                     btn.innerHTML = '<i class="fas fa-check"></i>';
                     setTimeout(() => {
                         btn.classList.remove('copied');
-                        btn.innerHTML = '<i class="fas fa-copy"></i>';
+                        btn.innerHTML = btn.id === 'pd-hc-copy' ? '<i class="fas fa-copy"></i> Copy' : '<i class="fas fa-copy"></i>';
                     }, 1200);
                 } catch (err) {
                     flash('danger', 'Could not copy to clipboard.');
@@ -337,8 +383,7 @@
             function updateModalCount() {
                 const len = $('pd-modal-input').value.length;
                 const el = $('pd-modal-count');
-                el.textContent = len + ' / ' + MAX;
-                el.classList.toggle('over', len > MAX);
+                el.textContent = len.toLocaleString() + ' character' + (len === 1 ? '' : 's');
             }
 
             function openEdit(rows) {
@@ -364,7 +409,6 @@
 
             async function saveEdit() {
                 const description = $('pd-modal-input').value.trim();
-                if (description.length > MAX) { flash('warning', 'Purchase description can be at most ' + MAX + ' characters.'); return; }
                 if (editTargets.length > 1 && !description
                     && !confirm('Clear the purchase description of ' + editTargets.length + ' SKUs?')) return;
                 const btn = $('pd-modal-save');

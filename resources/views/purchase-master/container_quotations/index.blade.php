@@ -185,11 +185,6 @@
             <span class="qz-logo"><img src="{{ asset('images/5core_logo_tight.png') }}" alt="5 Core"></span>
             <h1>Quotations Container</h1>
             <p>Request, compare and book freight quotes for every open container &mdash; calm, clear and in one place.</p>
-            <div class="qz-chips">
-                <span class="qz-chip"><i class="fas fa-box me-1"></i><span id="qz-hero-count">0</span> open containers</span>
-                <span class="qz-chip"><i class="fas fa-ship me-1"></i><span id="qz-hero-quotes">0</span> Forwarder quotes</span>
-                <span class="qz-chip"><i class="fas fa-ranking-star me-1"></i><span id="qz-hero-ranked">0</span> L1 &middot; L2 &middot; L3 ranking</span>
-            </div>
         </div>
     </div>
 
@@ -227,7 +222,8 @@
                                 <i class="fas fa-eye-slash"></i> <span id="qc-hide-btn-label">Hide selected</span>
                             </button>
                         @endif
-                        <span class="badge bg-light text-dark fs-6" id="qc-count">0 containers</span>
+                        <span class="badge fs-6 fw-semibold" id="qc-pending" style="background:#fff7e0;color:#92600a;border:1px solid #f1d58a;border-radius:999px;padding:7px 14px;font-size:.85rem !important;"
+                            title="Containers in the list, not counting the hidden ones">Quotation Pending: <span id="qc-pending-n">0</span></span>
                         @if ($canEdit)
                             <span class="text-muted small">Click <b>Q</b> to enter or edit a container's quotation details.</span>
                         @else
@@ -984,8 +980,14 @@
                 } catch (e) { return; }
                 const heroQuotes = document.getElementById('qz-hero-quotes'); if (heroQuotes) heroQuotes.textContent = quoteCount;
                 const heroRanked = document.getElementById('qz-hero-ranked'); if (heroRanked) heroRanked.textContent = rankedCount;
-                document.getElementById('qc-count').textContent = n + ' container' + (n === 1 ? '' : 's');
+                const countEl = document.getElementById('qc-count');
+                if (countEl) countEl.textContent = n + ' container' + (n === 1 ? '' : 's');
                 const heroCount = document.getElementById('qz-hero-count'); if (heroCount) heroCount.textContent = n;
+                // Quotation Pending = every container row except the hidden ones (ignores search / filter).
+                try {
+                    const pendingEl = document.getElementById('qc-pending-n');
+                    if (pendingEl) pendingEl.textContent = table.getData().filter(r => !r.hidden).length;
+                } catch (e) { /* table not ready yet */ }
             }
             // Update on every way the data can arrive or change (load, filter, edit, redraw).
             ['tableBuilt', 'dataLoaded', 'dataProcessed', 'dataFiltered', 'renderComplete'].forEach(function (ev) {
