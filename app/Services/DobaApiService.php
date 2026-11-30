@@ -1958,6 +1958,15 @@ class DobaApiService
         }
     }
 
+    /**
+     * Re-send the product unchanged so dobaUpdatePayload re-derives every SKU's variation value (color etc.).
+     * Repairs values that an earlier push assigned wrongly.
+     */
+    public function repairVariations(string $identifier): array
+    {
+        return $this->dobaContentUpdate($identifier, 'variations', fn (array $product, int $skuIndex) => $product, 'Doba variation values re-synced.', true);
+    }
+
     /** "https://image.doba.com/dg-AbC123/name.jpg" => "AbC123" (goods/update takes image ids, not links). */
     private function dobaImageIdFromUrl(string $url): string
     {
