@@ -477,8 +477,13 @@ class TikTokOrderPushService
             $payload['note_attributes'][] = ['name' => 'tiktok_email_is_placeholder', 'value' => 'true'];
         }
 
-        if (! empty($settings['order']['keep_order_number_from_channel'])) {
-            $payload['name'] = '#TT-'.$orderId;
+        // Always carry the channel's own order number and the moment the buyer placed the order,
+        // so an order imported late still shows its real number and date in Shopify.
+        $payload['name'] = '#TT-'.$orderId;
+        $placedAt = $this->tikTokOrderPlacedAtIso($rawJson, $order->order_created_at);
+        if ($placedAt !== null) {
+            $payload['processed_at'] = $placedAt;
+            $payload['note_attributes'][] = ['name' => 'tiktok_order_placed_at', 'value' => $placedAt];
         }
 
         return [
