@@ -34,6 +34,26 @@
             padding: 0; cursor: pointer; box-shadow: 0 0 0 3px rgba(34, 197, 94, .2); vertical-align: middle;
         }
         .qc-l-dot:hover { background: #16a34a; box-shadow: 0 0 0 4px rgba(34, 197, 94, .3); }
+        #qfModal .modal-dialog { margin: .5rem auto; }
+        #qfModal .modal-body { padding: 10px 18px; }
+        #qfModal .modal-header { padding: 10px 18px !important; }
+        #qfModal .modal-footer { padding: 8px 18px !important; }
+        #qfModal .form-control { padding: .2rem .5rem; font-size: .8rem; min-height: 0; }
+        #qfModal .form-label { margin-bottom: 1px; font-size: .75rem; }
+        #qfModal table { font-size: .78rem; }
+        #qfModal #qfRequestsWrap table th, #qfModal #qfRequestsWrap table td { text-align: center !important; vertical-align: middle; }
+        #qfModal #qfRequestsWrap table th { line-height: 1.2; }
+        #qfModal table th, #qfModal table td { padding: .25rem .4rem; }
+        #qfModal .qf-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+        @media (max-width: 991px) { #qfModal .qf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        #qfModal tr.qf-approved > td { background-color: #bbf7d0 !important; box-shadow: none !important; }
+        .qc-addr-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #22c55e; border: 2px solid #15803d; vertical-align: middle; cursor: help; }
+        .qc-copy-btn { border: 0; background: transparent; color: #4a6272; padding: 2px 5px; margin-left: 4px; border-radius: 6px; cursor: pointer; vertical-align: middle; }
+        .qc-copy-btn:hover { background: #e6f4f4; color: #0f766e; }
+        .qc-copy-btn.copied { color: #16a34a; }
+        .qz-page .tabulator .tabulator-cell, .qz-page .tabulator .tabulator-col-title { font-size: .82rem; }
+        .qz-page .tabulator .tabulator-cell { padding: 6px 4px; }
+        .qz-page .tabulator .tabulator-header .tabulator-col .tabulator-col-content { padding: 6px 4px; }
         /* Draft email: grow to fit the whole message (the page scrolls if the screen is short) */
         #draftModal .modal-body { overflow: visible; }
         #draftModal #dfBody { min-height: 40vh; }
@@ -340,12 +360,12 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="alert alert-warning py-2 d-none" id="qfNoQ">The Q details are not filled in yet — fill them with the Q button first.</div>
+                    <div class="alert alert-warning py-1 mb-2 small d-none" id="qfNoQ">The Q details are not filled in yet — fill them with the Q button first.</div>
                     <div class="d-flex align-items-center mb-2">
                         <button type="button" class="qf-sec-toggle" data-target="qfQ" aria-expanded="true" title="Hide / show"><i class="fas fa-chevron-down"></i></button>
                         <div class="fw-bold text-uppercase small text-muted">Container details (from Q — auto-filled, not editable)</div>
                     </div>
-                    <div class="row g-3 mb-4" id="qfQ"></div>
+                    <div class="row g-2 mb-2" id="qfQ"></div>
                     <div class="d-flex align-items-center mb-1">
                         <button type="button" class="qf-sec-toggle" data-target="qfQuoteBody" aria-expanded="true" title="Hide / show"><i class="fas fa-chevron-down"></i></button>
                         <div class="fw-bold text-uppercase small text-muted">Forwarder quote</div>
@@ -355,14 +375,14 @@
                     </div>
                     <div id="qfQuoteBody">
                     <div class="text-muted small mb-2">Forwarders fill this in through the link emailed to them. Use <b>+ Add</b> to enter another forwarder's quote yourself.</div>
-                    <div class="row g-3 mb-4">
-                        <div class="col-md-4"><label class="form-label small fw-semibold">Forwarder</label><input class="form-control qf-locked" disabled></div>
-                        <div class="col-md-4"><label class="form-label small fw-semibold">Shipping Line</label><input class="form-control qf-locked" disabled></div>
-                        <div class="col-md-4"><label class="form-label small fw-semibold">Est Dt Sail</label><input type="date" class="form-control qf-locked" disabled></div>
-                        <div class="col-md-4"><label class="form-label small fw-semibold">Pickup Charges ($)</label><input class="form-control qf-locked" disabled></div>
-                        <div class="col-md-4"><label class="form-label small fw-semibold">Document Charges ($)</label><input class="form-control qf-locked" disabled></div>
-                        <div class="col-md-4"><label class="form-label small fw-semibold">Freight ($)</label><input class="form-control qf-locked" disabled></div>
-                        <div class="col-md-4"><label class="form-label small fw-semibold">Total ($) <span class="text-muted fw-normal">(incl. of all charges)</span></label><input class="form-control qf-locked" disabled></div>
+                    <div class="qf-grid mb-2">
+                        <div><label class="form-label small fw-semibold">Forwarder</label><input class="form-control qf-locked" disabled></div>
+                        <div><label class="form-label small fw-semibold">Shipping Line</label><input class="form-control qf-locked" disabled></div>
+                        <div><label class="form-label small fw-semibold">Est Dt Sail</label><input type="date" class="form-control qf-locked" disabled></div>
+                        <div><label class="form-label small fw-semibold">Pickup Charges ($)</label><input class="form-control qf-locked" disabled></div>
+                        <div><label class="form-label small fw-semibold">Document Charges ($)</label><input class="form-control qf-locked" disabled></div>
+                        <div><label class="form-label small fw-semibold">Freight ($)</label><input class="form-control qf-locked" disabled></div>
+                        <div><label class="form-label small fw-semibold">Total ($)</label><input class="form-control qf-locked" disabled></div>
                     </div>
                     </div>
                     <div class="d-flex align-items-center mb-2">
@@ -373,7 +393,7 @@
                         <table class="table table-sm align-middle mb-0">
                             <thead class="table-light"><tr>
                                 <th>Rank</th><th>Forwarder</th><th>Email</th><th>Sent</th><th>Status</th>
-                                <th>Shipping Line</th><th>Est Dt Sail</th><th class="text-end">Pickup Charges ($)</th><th class="text-end">Document Charges ($)</th><th class="text-end">Freight ($)</th><th class="text-end">Total ($)</th><th></th>
+                                <th>Shipping<br>Line</th><th>Est Dt<br>Sail</th><th>Pickup<br>Charges ($)</th><th>Document<br>Charges ($)</th><th>Freight<br>($)</th><th>Total<br>($)</th><th>Link</th><th style="min-width:120px;">Approved</th>
                             </tr></thead>
                             <tbody id="qfRequests"></tbody>
                         </table>
@@ -630,6 +650,18 @@
             function esc(v) {
                 return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             }
+            // Any "17 Nov 2026, 10:35" / "18 NOV 26, 10:33 AM PST" / "1 Dec, 10:33 AM PST" -> "17 Nov 26"
+            // (withTime keeps the time after the date: "18 Nov 26, 10:33 AM PST").
+            function dayOf(s, withTime) {
+                s = String(s ?? '').trim();
+                const m = /^(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\.?\s*(\d{4}|\d{2})?/.exec(s);
+                if (!m) return s;
+                const mon = m[2].charAt(0).toUpperCase() + m[2].slice(1).toLowerCase();
+                const yr = m[3] ? m[3].slice(-2) : String(new Date().getFullYear()).slice(-2);
+                const out = Number(m[1]) + ' ' + mon + ' ' + yr;
+                const time = s.indexOf(',') > -1 ? s.slice(s.indexOf(',') + 1).trim() : '';
+                return withTime && time ? out + ', ' + time : out;
+            }
             // 2026-04-01 -> "1 Apr 26"
             function fmtDate(v) {
                 const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? ''));
@@ -646,6 +678,27 @@
                 const v = String(cell.getValue() ?? '').trim();
                 if (!v) return '<span class="text-muted">—</span>';
                 return '<div class="qc-wrap2" title="' + esc(v) + '">' + esc(v) + '</div>';
+            }
+            // Pickup address: green dot when an address is saved (full text on hover) + a copy icon.
+            function addressCell(cell) {
+                const v = String(cell.getValue() ?? '').trim();
+                if (!v) return '<span class="text-muted">—</span>';
+                return '<span class="qc-addr-dot" title="' + esc(v) + '"></span>' +
+                    '<button type="button" class="qc-copy-btn" title="Copy address"><i class="far fa-copy"></i></button>';
+            }
+            function copyText(text, done) {
+                const fallback = function () {
+                    const ta = document.createElement('textarea');
+                    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                    document.body.appendChild(ta); ta.select();
+                    try { document.execCommand('copy'); done(true); } catch (e) { done(false); }
+                    document.body.removeChild(ta);
+                };
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+                } else {
+                    fallback();
+                }
             }
             function numCell(prefix, suffix) {
                 return function (cell) {
@@ -685,7 +738,7 @@
             const table = new Tabulator('#quotations-container-table', {
                 ajaxURL: dataUrl,
                 ajaxConfig: 'GET',
-                layout: 'fitData',
+                layout: 'fitColumns',
                 pagination: true,
                 paginationSize: 50,
                 paginationMode: 'local',
@@ -695,10 +748,10 @@
                 placeholder: 'No containers found on the Ready To Ship page.',
                 index: 'container_number',
                 columns: [
-                    { title: 'CNTR', field: 'container_number', frozen: true, headerSort: true, minWidth: 100,
+                    { title: 'CNTR', field: 'container_number', frozen: true, headerSort: true, minWidth: 80, widthGrow: 1,
                       // Shown short ("Container 108" -> "CNTR 108"); the real name stays in the data and in the hover.
                       formatter: c => '<b title="' + esc(c.getValue()) + '">' + esc(String(c.getValue() ?? '').replace(/^container\s*/i, 'CNTR ')) + '</b>' },
-                    { title: 'Q', field: 'has_details', frozen: true, width: 56, hozAlign: 'center', headerSort: false,
+                    { title: 'Q', field: 'has_details', frozen: true, width: 46, hozAlign: 'center', headerSort: false,
                       headerHozAlign: 'center',
                       formatter: function (cell) {
                           const filled = cell.getValue() ? ' filled' : '';
@@ -712,21 +765,35 @@
                     { title: 'Supplier', field: 'supplier', formatter: function (cell) {
                           const v = String(cell.getValue() ?? '').trim();
                           return v ? esc(toNameCase(v)) : '<span class="text-muted">—</span>';
-                      }, minWidth: 140 },
-                    { title: 'Size', field: 'container_size', formatter: textCell },
-                    { title: 'Pickup Address Supplier', field: 'pickup_address', formatter: wrapCell, width: 260 },
-                    { title: 'Load Port', field: 'loading_port', formatter: textCell },
+                      }, minWidth: 100, widthGrow: 2 },
+                    { title: 'Size', field: 'container_size', formatter: textCell, minWidth: 50, widthGrow: 1 },
+                    { title: 'Address', field: 'pickup_address', formatter: addressCell, width: 90, hozAlign: 'center', headerHozAlign: 'center',
+                      headerSort: false,
+                      cellClick: function (e, cell) {
+                          const btn = e.target.closest('.qc-copy-btn');
+                          if (!btn) return;
+                          const text = String(cell.getValue() ?? '').trim();
+                          copyText(text, function (ok) {
+                              const icon = btn.querySelector('i');
+                              btn.classList.toggle('copied', ok);
+                              if (icon) icon.className = ok ? 'fas fa-check' : 'fas fa-triangle-exclamation';
+                              btn.title = ok ? 'Copied' : 'Copy failed';
+                              setTimeout(function () {
+                                  btn.classList.remove('copied');
+                                  if (icon) icon.className = 'far fa-copy';
+                                  btn.title = 'Copy address';
+                              }, 1500);
+                          });
+                      } },
+                    { title: 'Load Port', field: 'loading_port', formatter: textCell, minWidth: 70, widthGrow: 1 },
                     { title: 'Via Port', field: 'via_port', formatter: textCell, visible: false },
                     { title: 'Discharge Port', field: 'discharge_port', formatter: textCell, visible: false },
                     { title: 'Gross Weight', field: 'gross_weight', formatter: textCell, visible: false },
-                    { title: 'Updated', field: 'updated_at', formatter: function (cell) {
+                    { title: 'Updated', field: 'updated_at', minWidth: 70, widthGrow: 1, formatter: function (cell) {
                           const d = cell.getData();
                           if (!d.updated_at) return '<span class="text-muted">—</span>';
-                          // Compact: "17 NOV 26" (day, month, 2-digit year); hover shows the full time and who updated it.
-                          const parts = String(d.updated_at).split(',')[0].trim().split(/\s+/);   // ["17", "Nov", "2026"]
-                          const dateOnly = parts.length === 3
-                              ? (String(parseInt(parts[0], 10)) + ' ' + parts[1].toUpperCase() + ' ' + parts[2].slice(-2))
-                              : parts.join(' ');
+                          // "17 Nov 26"; hover shows the full time and who updated it.
+                          const dateOnly = dayOf(d.updated_at);
                           const full = d.updated_at + (d.updated_by ? ' — ' + d.updated_by : '');
                           return '<span class="small" title="' + esc(full) + '" style="cursor:help;">' + esc(dateOnly) + '</span>';
                       } },
@@ -741,7 +808,7 @@
                       cellClick: function (e, cell) {
                           if (canEdit && e.target.closest('.qc-qr-btn')) openQrModal(cell.getRow().getData());
                       } },
-                    { title: 'QR', field: 'requests', width: 90, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
+                    { title: 'QR', field: 'requests', width: 76, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                       formatter: function (cell) {
                           const reqs = cell.getValue() || [];
                           const done = reqs.filter(r => r.submitted_at).length;
@@ -758,7 +825,7 @@
                       cellClick: function (e, cell) {
                           if (canEdit && e.target.closest('.qc-qf-btn')) openFormModal(cell.getRow().getData());
                       } },
-                    { title: 'Draft', field: 'container_number', width: 80, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
+                    { title: 'Draft', field: 'container_number', width: 56, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                       formatter: function () {
                           return '<button type="button" class="qc-draft-btn" title="' + (canEdit ? 'View the draft email before sending' : 'Only 5Core users can open this') + '"' +
                               (canEdit ? '' : ' disabled') + '><i class="fas fa-envelope-open-text"></i></button>';
@@ -766,7 +833,7 @@
                       cellClick: function (e, cell) {
                           if (canEdit && e.target.closest('.qc-draft-btn')) openDraftModal(cell.getRow().getData());
                       } },
-                    { title: 'Send', field: 'requests', width: 70, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
+                    { title: 'Send', field: 'requests', width: 52, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                       formatter: function (cell) {
                           const reqs = cell.getValue() || [];
                           const cls = reqs.some(r => r.sent_at) ? ' filled' : '';
@@ -776,14 +843,14 @@
                       cellClick: function (e, cell) {
                           if (canEdit && e.target.closest('.qc-send-btn')) openSendModal(cell.getRow().getData());
                       } },
-                    { title: 'Count', field: 'quotes', width: 80, hozAlign: 'center', headerHozAlign: 'center',
+                    { title: 'Count', field: 'quotes', width: 56, hozAlign: 'center', headerHozAlign: 'center',
                       sorter: (a, b) => (a || []).length - (b || []).length,
                       formatter: function (cell) {
                           const n = (cell.getValue() || []).length;
                           return n ? '<b>' + n + '</b>' : '<span class="text-muted">0</span>';
                       } },
                     // L1: green dot when the lowest quote exists; click to see L1, L2 and L3 in a popup.
-                    { title: 'L1', field: 'quotes', width: 70, hozAlign: 'center', headerHozAlign: 'center',
+                    { title: 'L1', field: 'quotes', width: 46, hozAlign: 'center', headerHozAlign: 'center',
                       sorter: function (a, b) {
                           const x = rankedQuotes(a)[0], y = rankedQuotes(b)[0];
                           if (!x && !y) return 0;
@@ -801,7 +868,7 @@
                     Object.assign(lowestColumn('L2', 1), { visible: false }),
                     Object.assign(lowestColumn('L3', 2), { visible: false }),
                     // Approved: shows the approved quote's approver + time (California). Approve from the L1 popup.
-                    { title: 'Approved', field: 'quotes', minWidth: 170, hozAlign: 'center', headerHozAlign: 'center',
+                    { title: 'Approved', field: 'quotes', minWidth: 110, widthGrow: 2, hozAlign: 'center', headerHozAlign: 'center',
                       headerSort: false,
                       formatter: function (cell) {
                           const ap = (cell.getValue() || []).find(q => q.approved_at);
@@ -809,7 +876,7 @@
                               return '<div style="line-height:1.3" title="Approved quote: ' + esc(ap.forwarder || '') + ' — locked">' +
                                   '<input type="checkbox" class="form-check-input qc-approve-cb" checked disabled style="opacity:1;accent-color:#16a34a;">' +
                                   '<div class="small fw-semibold">' + esc(ap.approved_by || '') + '</div>' +
-                                  '<div class="small text-muted">' + esc(ap.approved_at) + '</div></div>';
+                                  '<div class="small text-muted">' + esc(dayOf(ap.approved_at, true)) + '</div></div>';
                           }
                           return '<input type="checkbox" class="form-check-input qc-approve-cb" title="Open the L1 / L2 / L3 popup to approve a quote">';
                       },
@@ -821,7 +888,7 @@
                           else alert('No quotes received yet for ' + d.container_number + '.');
                       } },
                     // Accepted: the forwarder whose quote was approved for this container.
-                    { title: 'Accepted', field: 'quotes', minWidth: 140, hozAlign: 'center', headerHozAlign: 'center',
+                    { title: 'Accepted', field: 'quotes', minWidth: 90, widthGrow: 2, hozAlign: 'center', headerHozAlign: 'center',
                       headerSort: false,
                       formatter: function (cell) {
                           const ap = (cell.getValue() || []).find(q => q.approved_at);
@@ -830,7 +897,7 @@
                               (ap.shipping_line ? '<div class="small text-muted">' + esc(ap.shipping_line) + '</div>' : '') + '</div>';
                       } },
                     // Accepted Amount: the approved quote's total, with its rate (freight) underneath.
-                    { title: 'Accepted Amount', field: 'quotes', minWidth: 150, hozAlign: 'center', headerHozAlign: 'center',
+                    { title: 'Accepted Amount', field: 'quotes', minWidth: 100, widthGrow: 2, hozAlign: 'center', headerHozAlign: 'center',
                       sorter: function (a, b) {
                           const f = qs => { const ap = (qs || []).find(q => q.approved_at); return ap && ap.total !== null && ap.total !== undefined ? Number(ap.total) : null; };
                           const x = f(a), y = f(b);
@@ -979,7 +1046,7 @@
                     tr.dataset.approved = '1';
                     tr.classList.add('table-success');
                     tr.querySelectorAll('input, select').forEach(el => { el.disabled = true; });
-                    tr.querySelector('.qr-del').outerHTML = '<i class="fas fa-lock text-success" title="Approved by ' + esc(q.approved_by || '') + ' — ' + esc(q.approved_at) + ' — locked"></i>';
+                    tr.querySelector('.qr-del').outerHTML = '<i class="fas fa-lock text-success" title="Approved by ' + esc(q.approved_by || '') + ' — ' + esc(dayOf(q.approved_at, true)) + ' — locked"></i>';
                 }
                 qrBody.appendChild(tr);
                 qrRecalc();
@@ -1158,7 +1225,7 @@
                 const approveCell = function (q) {
                     if (q.approved_at) {
                         return '<div style="line-height:1.3"><input type="checkbox" class="form-check-input" checked disabled style="opacity:1;accent-color:#16a34a;" title="Approved — locked">' +
-                            '<div class="small fw-semibold">' + esc(q.approved_by || '') + '</div><div class="small text-muted">' + esc(q.approved_at) + '</div></div>';
+                            '<div class="small fw-semibold">' + esc(q.approved_by || '') + '</div><div class="small text-muted">' + esc(dayOf(q.approved_at, true)) + '</div></div>';
                     }
                     // one approved quote per container: the other boxes are switched off
                     const off = !canEdit || !!approvedQ;
@@ -1207,14 +1274,14 @@
                     const d = j.details;
                     document.getElementById('qfNoQ').classList.toggle('d-none', !!d.has_details);
                     const fieldsQ = [
-                        ['Container', d.container_number, 4], ['Container Size', d.container_size, 4], ['Gross Weight', d.gross_weight, 4],
-                        ['Load Port', d.loading_port, 4], ['Via Port', d.via_port, 4], ['Discharge Port', d.discharge_port, 4],
+                        ['Container', d.container_number, 2], ['Container Size', d.container_size, 2], ['Gross Weight', d.gross_weight, 2],
+                        ['Load Port', d.loading_port, 2], ['Via Port', d.via_port, 2], ['Discharge Port', d.discharge_port, 2],
                     ];
                     qBox.innerHTML = fieldsQ.map(f =>
                         '<div class="col-md-' + f[2] + '"><label class="form-label small fw-semibold">' + f[0] + '</label>' +
                         '<input class="form-control qf-locked" disabled value="' + esc(f[1] || '') + '"></div>').join('') +
-                        '<div class="col-12"><label class="form-label small fw-semibold">Pickup Address Supplier</label>' +
-                        '<textarea class="form-control qf-locked" rows="2" disabled>' + esc(d.pickup_address || '') + '</textarea></div>';
+                        '<div class="col-12"><label class="form-label small fw-semibold">Address</label>' +
+                        '<textarea class="form-control qf-locked" rows="1" style="resize:none;" title="' + esc(d.pickup_address || '') + '" disabled>' + esc(d.pickup_address || '') + '</textarea></div>';
                     renderRequestRows(j.requests);
                 } catch (err) {
                     qBox.innerHTML = '<div class="col-12 text-danger">' + esc(err.message) + '</div>';
@@ -1223,12 +1290,13 @@
             function renderRequestRows(reqs) {
                 const reqBody = document.getElementById('qfRequests');
                 if (!reqs.length) {
-                    reqBody.innerHTML = '<tr><td colspan="12" class="text-muted">Nothing sent yet — use the Send button.</td></tr>';
+                    reqBody.innerHTML = '<tr><td colspan="13" class="text-muted">Nothing sent yet — use the Send button.</td></tr>';
                     return;
                 }
                 const hasTotal = r => r.total !== null && r.total !== undefined && r.total !== '';
+                // Whole dollars (rounded off): $10,800 not $10,800.00
                 const usd = v => (v === null || v === undefined || v === '') ? '—'
-                    : '$' + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    : '$' + Math.round(Number(v)).toLocaleString(undefined, { maximumFractionDigits: 0 });
                 // Lowest total on top (L1, L2, L3 …); requests without a total follow, in the order they were sent.
                 reqs = reqs.map((r, i) => ({ r: r, i: i })).sort(function (a, b) {
                     const x = hasTotal(a.r), y = hasTotal(b.r);
@@ -1247,6 +1315,7 @@
                     const high = v !== null && v !== undefined && v !== '' && colMin[k] !== null && Number(v) > colMin[k];
                     return '<td class="text-end ' + (extra || '') + (high ? ' text-danger' : '') + '">' + usd(v) + '</td>';
                 };
+                const anyApproved = reqs.some(r => r.approved_at);
                 let rankNo = 0;
                 reqBody.innerHTML = reqs.map(function (r) {
                     const isL1 = hasTotal(r) && rankNo === 0;
@@ -1254,25 +1323,31 @@
                         ? '<span class="badge ' + (isL1 ? 'bg-success' : 'bg-secondary') + '">L' + (++rankNo) + '</span>'
                         : '<span class="text-muted">—</span>';
                     const status = r.submitted_at
-                        ? '<span class="badge bg-success">Submitted</span><div class="small text-muted">' + esc(r.submitted_at) + '</div>'
+                        ? '<span class="badge bg-success">Submitted</span><div class="small text-muted" title="' + esc(r.submitted_at) + '">' + esc(dayOf(r.submitted_at)) + '</div>'
                         : (r.last_error ? '<span class="badge bg-danger" title="' + esc(r.last_error) + '">Send failed</span>'
                             : '<span class="badge bg-warning text-dark">Awaiting quote</span>');
                     const money = f => ['Pickup Charges', 'Document Charges', 'Freight', 'Total'].includes(f);
                     const show = (f, v) => (v === null || v === undefined || v === '') ? '<i>empty</i>'
                         : esc(money(f) ? '$' + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : (f === 'Est Dt Sail' ? fmtDate(v) : v));
                     const alertRow = r.changed
-                        ? '<tr class="table-danger"><td colspan="12"><i class="fas fa-triangle-exclamation qc-alert-tri"></i>' +
-                          '<b>' + esc(r.forwarder) + ' changed the quote after saving</b> <span class="small text-muted">(' + esc(r.changed_at || '') + ')</span>' +
+                        ? '<tr class="table-danger"><td colspan="13"><i class="fas fa-triangle-exclamation qc-alert-tri"></i>' +
+                          '<b>' + esc(r.forwarder) + ' changed the quote after saving</b> <span class="small text-muted">(' + esc(dayOf(r.changed_at || '')) + ')</span>' +
                           '<div class="small mt-1">' + (r.changes || []).map(c =>
                               '<span class="me-3">' + esc(c.label) + ': <s>' + show(c.label, c.old) + '</s> → <b>' + show(c.label, c.new) + '</b></span>').join('') + '</div>' +
                           '<button type="button" class="btn btn-sm btn-outline-danger mt-1 qf-ack" data-id="' + r.id + '"><i class="fas fa-check me-1"></i>Acknowledge</button></td></tr>'
                         : '';
-                    return '<tr' + (isL1 ? ' class="table-success"' : (r.changed ? ' class="table-danger"' : '')) + '><td>' + rank + '</td><td>' + esc(r.forwarder) + '</td><td class="small">' + esc(r.email) + '</td>' +
-                        '<td class="small">' + (r.sent_at ? esc(r.sent_at) : '—') + '</td><td>' + status + '</td>' +
+                    const apprCell = r.approved_at
+                        ? '<td class="text-center" style="line-height:1.25" title="Approved — locked"><input type="checkbox" class="form-check-input" checked disabled style="opacity:1;accent-color:#16a34a;">' +
+                            '<div class="small fw-semibold">' + esc(r.approved_by || '') + '</div><div class="small text-muted">' + esc(dayOf(r.approved_at, true)) + '</div></td>'
+                        : '<td class="text-center"><input type="checkbox" class="form-check-input qf-approve" data-quote="' + (r.quote_id || '') + '" data-forwarder="' + esc(r.forwarder) + '" data-total="' + (r.total ?? '') + '"' +
+                            (!canEdit || !r.quote_id || anyApproved ? ' disabled' : '') +
+                            ' title="' + (!r.quote_id ? 'No quote received from this forwarder yet' : (anyApproved ? 'Another quote is already approved' : 'Tick to approve this quote (cannot be undone)')) + '"></td>';
+                    return '<tr' + (r.approved_at ? ' class="qf-approved"' : (isL1 ? ' class="table-success"' : (r.changed ? ' class="table-danger"' : ''))) + '><td>' + rank + '</td><td>' + esc(r.forwarder) + '</td><td>' + (String(r.email || '').trim() ? '<span class="qc-addr-dot" title="' + esc(r.email) + '"></span><button type="button" class="qc-copy-btn" data-copy="' + esc(r.email) + '" title="Copy email"><i class="far fa-copy"></i></button>' : '<span class="text-muted">—</span>') + '</td>' +
+                        '<td class="small text-nowrap">' + (r.sent_at ? '<span title="' + esc(r.sent_at) + '">' + esc(dayOf(r.sent_at)) + '</span>' : '—') + '</td><td>' + status + '</td>' +
                         '<td>' + (r.shipping_line ? esc(r.shipping_line) : '—') + '</td>' +
                         '<td class="text-nowrap">' + (r.est_dt_sail ? esc(fmtDate(r.est_dt_sail)) : '—') + '</td>' +
                         amt(r, 'pickup_charges') + amt(r, 'document_charges') + amt(r, 'freight') + amt(r, 'total', 'fw-bold') +
-                        '<td><button type="button" class="btn btn-sm btn-outline-secondary qf-copy" data-url="' + esc(r.url || '') + '" title="Copy the forwarder\'s form link"><i class="fas fa-link"></i></button></td></tr>' + alertRow;
+                        '<td><button type="button" class="btn btn-sm btn-outline-secondary qf-copy" data-url="' + esc(r.url || '') + '" title="Copy the forwarder\'s form link"><i class="fas fa-link"></i></button></td>' + apprCell + '</tr>' + alertRow;
                 }).join('');
             }
             // Open / close toggle for the "Requests sent for this container" list
@@ -1296,6 +1371,45 @@
                     if ((row.quotes || []).length) qrAddRow().querySelector('.qr-forwarder').focus();
                 }, { once: true });
                 bootstrap.Modal.getOrCreateInstance(qfModalEl).hide();
+            });
+            // Copy icon next to the green dot (email) in the requests table.
+            qfModalEl.addEventListener('click', function (e) {
+                const btn = e.target.closest('.qc-copy-btn[data-copy]');
+                if (!btn) return;
+                copyText(btn.dataset.copy, function (ok) {
+                    const icon = btn.querySelector('i');
+                    btn.classList.toggle('copied', ok);
+                    if (icon) icon.className = ok ? 'fas fa-check' : 'fas fa-triangle-exclamation';
+                    btn.title = ok ? 'Copied' : 'Copy failed';
+                    setTimeout(function () {
+                        btn.classList.remove('copied');
+                        if (icon) icon.className = 'far fa-copy';
+                        btn.title = 'Copy email';
+                    }, 1500);
+                });
+            });
+            // Approve one forwarder's quote from the QR Form: green row, locked, shows who approved and when.
+            qfModalEl.addEventListener('change', async function (e) {
+                const cb = e.target.closest('.qf-approve');
+                if (!cb || !cb.checked) return;
+                const total = cb.dataset.total === '' ? '' : ' (\$' + Number(cb.dataset.total).toLocaleString(undefined, { minimumFractionDigits: 2 }) + ')';
+                if (!confirm('Approve the quote from ' + (cb.dataset.forwarder || 'this forwarder') + total + '?\n\nThis is locked after approval and cannot be undone.')) { cb.checked = false; return; }
+                cb.disabled = true;
+                try {
+                    const res = await fetch(@json(route('container.quotations.approve')), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
+                        body: JSON.stringify({ quote_id: Number(cb.dataset.quote) }),
+                    });
+                    const json = await res.json().catch(() => ({}));
+                    if (!res.ok || !json.success) throw new Error(json.message || 'Could not approve.');
+                    table.updateData([{ container_number: json.container_number, quotes: json.quotes, requests: json.requests }]);
+                    renderRequestRows(json.requests);
+                } catch (err) {
+                    cb.checked = false;
+                    cb.disabled = false;
+                    alert(err.message);
+                }
             });
             qfModalEl.addEventListener('click', async function (e) {
                 const ack = e.target.closest('.qf-ack');
@@ -1493,7 +1607,7 @@
                         const rq = reqByEmail[first];
                         let note = '';
                         if (rq && rq.submitted_at) note = ' <span class="badge bg-success ms-1">Quote received</span>';
-                        else if (rq && rq.sent_at) note = ' <span class="badge bg-warning text-dark ms-1">Sent ' + esc(rq.sent_at) + '</span>';
+                        else if (rq && rq.sent_at) note = ' <span class="badge bg-warning text-dark ms-1">Sent ' + esc(dayOf(rq.sent_at)) + '</span>';
                         const dis = r.has_email ? '' : ' disabled';
                         return '<label class="list-group-item d-flex align-items-center gap-2' + (r.has_email ? '' : ' text-muted') + '">' +
                             '<input class="form-check-input send-cb m-0" type="checkbox" value="' + r.id + '"' + dis + (sendSel.has(r.id) ? ' checked' : '') + '>' +

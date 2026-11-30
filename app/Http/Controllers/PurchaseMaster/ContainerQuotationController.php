@@ -172,6 +172,7 @@ class ContainerQuotationController extends Controller
             'quotes' => $this->quoteRows(
                 ContainerQuoteReceived::where('container_number', $quote->container_number)->orderBy('id')->get()
             ),
+            'requests' => app(ContainerQuoteRequestController::class)->requestRows($quote->container_number, true),
         ]);
     }
 
