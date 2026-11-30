@@ -242,7 +242,7 @@ class DobaApiService
      * @param  callable(array<string, mixed>, int): array<string, mixed>  $mutate  receives the product and the target SKU index
      * @return array{success: bool, message: string}
      */
-    private function dobaContentUpdate(string $identifier, string $label, callable $mutate, string $okMessage): array
+    private function dobaContentUpdate(string $identifier, string $label, callable $mutate, string $okMessage, bool $fresh = false): array
     {
         try {
             $itemNo = $this->resolveSkuToItemNo($identifier);
@@ -256,6 +256,9 @@ class DobaApiService
                 $spuId = '';
             }
 
+            if ($fresh && $spuId !== '') {
+                Cache::forget($this->dobaProductCacheKey($spuId));
+            }
             $product = $this->dobaLiveProduct($spuId, (string) $itemNo);
             if ($product === null) {
                 return ['success' => false, 'message' => 'Could not load this product from Doba (goods/detail) to update it. Check the Doba listing exists, then push again.'];
@@ -1799,18 +1802,86 @@ class DobaApiService
                 }
             }
 
-            $res = $this->dobaContentUpdate($identifier, 'images', function (array $product, int $skuIndex) use ($images) {
-                $product['skus'][$skuIndex]['images'] = $images;
+            $urlOf = static fn ($img): string => trim((string) (is_array($img) ? ($img['url'] ?? $img['imageUrl'] ?? $img['src'] ?? '') : $img));
+            $before = [];
+            $spuSeen = '';
+            $itemSeen = (string) ($this->resolveSkuToItemNo($identifier) ?? '');
+            $res = $this->dobaContentUpdate($identifier, 'images', function (array $product, int $skuIndex) use ($images, $urlOf, &$before, &$spuSeen) {
+                $existing = $product['skus'][$skuIndex]['images'] ?? [];
+                $existing = is_array($existing) ? array_values($existing) : [];
+                $before = array_values(array_filter(array_map($urlOf, $existing), fn ($u) => $u !== ''));
+                $spuSeen = trim((string) ($product['spuId'] ?? ''));
+
+                // Keep the shape Doba itself uses for this SKU's images (plain URLs, or objects with a url key).
+                if (is_array($existing[0] ?? null)) {
+                    $template = $existing[0];
+                    $urlKey = array_key_exists('imageUrl', $template) && ! array_key_exists('url', $template) ? 'imageUrl' : 'url';
+                    $product['skus'][$skuIndex]['images'] = array_map(function (string $u, int $i) use ($template, $urlKey) {
+                        $o = $template;
+                        $o[$urlKey] = $u;
+                        foreach (['sort', 'sortOrder', 'position', 'index'] as $k) {
+                            if (array_key_exists($k, $o)) {
+                                $o[$k] = $i;
+                            }
+                        }
+                        foreach (['isMain', 'main', 'primary'] as $k) {
+                            if (array_key_exists($k, $o)) {
+                                $o[$k] = $i === 0;
+                            }
+                        }
+
+                        return $o;
+                    }, $images, array_keys($images));
+                } else {
+                    $product['skus'][$skuIndex]['images'] = $images;
+                }
 
                 return $product;
-            }, 'Doba product images updated.');
+            }, 'Doba product images updated.', true);
             if (empty($res['success'])) {
                 return $res;
             }
 
-            $this->saveImageUrlsToMetricsRow('doba_metrics', trim($identifier), $images);
+            // Read the live product back (not the cached copy): Doba answering OK does not prove the images changed.
+            $liveUrls = null;
+            for ($attempt = 0; $attempt < 3 && $itemSeen !== ''; $attempt++) {
+                if ($attempt > 0) {
+                    sleep(3);
+                }
+                if ($spuSeen !== '') {
+                    Cache::forget($this->dobaProductCacheKey($spuSeen));
+                }
+                $live = $this->dobaLiveProduct($spuSeen, $itemSeen);
+                if (is_array($live)) {
+                    $idx = $this->dobaSkuIndex($live, $itemSeen, trim($identifier));
+                    if ($idx !== null) {
+                        $liveImgs = $live['skus'][$idx]['images'] ?? [];
+                        $liveUrls = array_values(array_filter(array_map($urlOf, is_array($liveImgs) ? array_values($liveImgs) : []), fn ($u) => $u !== ''));
+                        if ($liveUrls !== $before || $before === $images) {
+                            break;
+                        }
+                    }
+                }
+            }
+            if ($spuSeen !== '') {
+                Cache::forget($this->dobaProductCacheKey($spuSeen));
+            }
 
-            return $res + ['normalized_urls' => $images];
+            if ($liveUrls !== null && $liveUrls === $before && $before !== $images) {
+                Log::warning('Doba images unchanged after update', ['identifier' => $identifier, 'item_no' => $itemSeen, 'before' => $before, 'sent' => $images]);
+
+                return [
+                    'success' => false,
+                    'message' => 'Doba accepted the update but the live listing still shows the same '.count($before).' image(s), so nothing changed. Doba may be holding the change for review, or it does not apply images sent this way for this product.',
+                ];
+            }
+
+            $this->saveImageUrlsToMetricsRow('doba_metrics', trim($identifier), $images);
+            $note = $liveUrls === null
+                ? ' (could not read the live listing back to confirm)'
+                : ' (confirmed live: now '.count($liveUrls).' image(s))';
+
+            return ['success' => true, 'message' => $res['message'].$note, 'normalized_urls' => $images];
         } catch (\Throwable $e) {
             Log::error('Doba updateImages failed', ['identifier' => $identifier, 'error' => $e->getMessage()]);
 
