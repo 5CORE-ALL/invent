@@ -485,6 +485,18 @@ class ImageMasterController extends Controller
             ]);
         }
 
+        // "The API said OK" is not proof the listing changed: read the live listing back where we can
+        // and say plainly when the marketplace only queued the change.
+        $verify = null;
+        if ($remoteOk && $imagesForPush !== []) {
+            $verify = $this->verifyLiveImages($mp, $sku, $imagesForPush);
+            if (($verify['state'] ?? '') === 'fail') {
+                $remoteOk = false;
+                $remote['message'] = (string) ($verify['note'] ?? 'The live listing did not change.');
+                Log::warning('ImageMaster push verification failed', ['marketplace' => $mp, 'sku' => $sku, 'note' => $verify['note'] ?? null]);
+            }
+        }
+
         $urlsForMetrics = $imagesForPush;
         if ($remoteOk && ! empty($remote['normalized_urls']) && is_array($remote['normalized_urls'])) {
             $urlsForMetrics = array_values($remote['normalized_urls']);
@@ -509,12 +521,74 @@ class ImageMasterController extends Controller
         if ($remoteOk && ! $saved) {
             $message .= ' Metrics not saved.';
         }
+        if ($remoteOk && $verify !== null && ($verify['note'] ?? '') !== '') {
+            $message .= ' '.$verify['note'];
+        }
+        if ($imagesForPush !== []) {
+            $message .= ' [Sent '.count($imagesForPush).' image(s); first: '.$this->shortImageName((string) $imagesForPush[0]).']';
+        }
 
         return [
             'success' => $remoteOk,
+            // ok = confirmed / accepted, pending = accepted but the marketplace applies it later, failed = not changed
+            'state' => ! $remoteOk ? 'failed' : (($verify['state'] ?? 'ok') === 'pending' ? 'pending' : (($verify['state'] ?? 'ok') === 'warn' ? 'warn' : 'ok')),
             'metrics_saved' => $saved,
             'message' => $message,
+            'images_count' => count($imagesForPush),
         ];
+    }
+
+    private function shortImageName(string $url): string
+    {
+        $path = (string) (parse_url($url, PHP_URL_PATH) ?? $url);
+        $name = basename($path);
+
+        return mb_substr($name !== '' ? $name : $url, 0, 60);
+    }
+
+    /**
+     * Read the live listing back after a push (eBay, Amazon) or explain when the marketplace only queues the change.
+     *
+     * @param  list<string>  $pushed
+     * @return array{state: string, note: string}  state: ok | warn | pending | fail | unchecked
+     */
+    private function verifyLiveImages(string $mp, string $sku, array $pushed): array
+    {
+        $n = count($pushed);
+        try {
+            if (in_array($mp, ['ebay', 'ebay2', 'ebay3'], true)) {
+                $live = $this->fetchEbayGallery($sku, $mp);
+                if (! ($live['success'] ?? false)) {
+                    return ['state' => 'unchecked', 'note' => 'Not verified: could not read the live eBay listing back ('.($live['message'] ?? 'unknown error').').'];
+                }
+                $c = count($live['images'] ?? []);
+                $item = ($live['item_id'] ?? '') !== '' ? ' (item '.$live['item_id'].')' : '';
+                if ($c === 0) {
+                    return ['state' => 'fail', 'note' => "eBay accepted the push but the live listing{$item} shows no pictures, so nothing changed."];
+                }
+                if ($c !== $n) {
+                    return ['state' => 'warn', 'note' => "Live eBay listing{$item} shows {$c} picture(s) but {$n} were sent."];
+                }
+
+                return ['state' => 'ok', 'note' => "Verified live: eBay listing{$item} shows {$c} picture(s)."];
+            }
+
+            if ($mp === 'amazon') {
+                $res = app(AmazonSpApiService::class)->getListingsItemMedia($sku);
+                $c = count($res['images'] ?? []);
+
+                return ['state' => 'pending', 'note' => 'Amazon accepted the update and applies it in the background (usually within about 15 minutes).'
+                    .(($res['success'] ?? false) ? " Live listing shows {$c} image(s) right now." : '')];
+            }
+
+            if (in_array($mp, ['walmart', 'newegg'], true)) {
+                return ['state' => 'pending', 'note' => ucfirst($mp).' received the images as a feed. It validates and applies the feed later, so check its feed status in the seller portal if the images do not change.'];
+            }
+        } catch (\Throwable $e) {
+            return ['state' => 'unchecked', 'note' => 'Not verified: '.$e->getMessage()];
+        }
+
+        return ['state' => 'ok', 'note' => ''];
     }
 
     public function pushJobStatus(Request $request, ImageMasterPushJobStore $store)

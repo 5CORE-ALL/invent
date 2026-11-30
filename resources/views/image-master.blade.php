@@ -956,12 +956,45 @@ document.addEventListener('DOMContentLoaded', () => {
             const fail = Number(st.fail_count || 0);
             const good = status === 'completed' && fail === 0;
             icon = good ? '<i class="fas fa-check-circle text-success"></i>' : '<i class="fas fa-exclamation-circle text-danger"></i>';
-            text = status === 'completed' ? `${ok} ok${fail ? ', ' + fail + ' failed' : ''}` : esc(st.last_message || 'Stopped');
-            const bad = (st.messages || []).filter(m => m && m.ok === false).slice(-3).map(m => esc(m.message || ''));
-            if (bad.length) extra = `<div class="text-danger" style="margin-top:2px;word-break:break-word;">${bad.join('<br>')}</div>`;
+            const pend = (Array.isArray(st.tasks) ? st.tasks : []).filter(tk => tk && tk.status === 'done' && tk.result && (tk.result.state === 'pending' || tk.result.state === 'warn')).length;
+            text = status === 'completed'
+                ? `${Math.max(0, ok - pend)} confirmed${pend ? ', ' + pend + ' to check' : ''}${fail ? ', ' + fail + ' failed' : ''}`
+                : esc(st.last_message || 'Stopped');
+            if (pend && !fail && status === 'completed') icon = '<i class="fas fa-hourglass-half text-warning"></i>';
             actions = `<button type="button" class="btn-close" style="font-size:9px;" data-pq-act="dismiss" data-id="${esc(t.id)}" aria-label="Dismiss"></button>`;
         }
+        extra = pushTaskLinesHtml(st, status);
         return `<div style="padding:6px 10px;border-top:1px solid #e2e8f0;"><div style="display:flex;align-items:center;gap:6px;">${icon}<b style="flex:0 1 auto;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(t.sku)}">${esc(t.sku)}</b><span class="text-muted" style="flex:1;">${text}</span>${actions}</div>${extra}</div>`;
+    }
+
+    /** One line per marketplace of a push: updated / waiting for the marketplace / failed, with the reason. */
+    function pushTaskLinesHtml(st, status) {
+        const tasks = Array.isArray(st.tasks) ? st.tasks : [];
+        if (!tasks.length) return '';
+        const curIdx = Number(st.current_index || 0);
+        const rows = tasks.map((tk, i) => {
+            const mp = String(tk.marketplace || '');
+            const name = esc(LABELS[mp] || mp);
+            const r = tk.result || {};
+            const msg = esc(String(r.message || '')).replace(/\n/g, '<br>');
+            let ic, label, cls = '';
+            if (tk.status === 'done') {
+                const s = r.state || 'ok';
+                if (s === 'pending') { ic = '<i class="fas fa-hourglass-half text-warning"></i>'; label = 'Accepted, marketplace applies it later'; cls = 'text-warning'; }
+                else if (s === 'warn') { ic = '<i class="fas fa-exclamation-triangle text-warning"></i>'; label = 'Pushed, please check'; cls = 'text-warning'; }
+                else { ic = '<i class="fas fa-check-circle text-success"></i>'; label = 'Updated'; cls = 'text-success'; }
+            } else if (tk.status === 'failed') {
+                ic = '<i class="fas fa-times-circle text-danger"></i>'; label = 'Failed'; cls = 'text-danger';
+            } else if (status === 'running' && i === curIdx) {
+                ic = '<i class="fas fa-spinner fa-spin text-primary"></i>'; label = 'Pushing…'; cls = 'text-primary';
+            } else {
+                ic = '<i class="fas fa-clock text-secondary"></i>'; label = 'Waiting'; cls = 'text-muted';
+            }
+            const reason = msg && (tk.status === 'done' || tk.status === 'failed')
+                ? `<div class="${tk.status === 'failed' ? 'text-danger' : 'text-muted'}" style="margin:1px 0 0 18px;font-size:11px;word-break:break-word;">${msg}</div>` : '';
+            return `<div style="margin-top:3px;"><div style="display:flex;gap:6px;align-items:baseline;">${ic}<b>${name}</b><span class="${cls}">${label}</span></div>${reason}</div>`;
+        });
+        return `<div style="margin-top:4px;padding-left:2px;">${rows.join('')}</div>`;
     }
 
     function renderPushQueue() {
@@ -1046,7 +1079,12 @@ document.addEventListener('DOMContentLoaded', () => {
         return (api) => {
             const ok = Number(api?.total_success ?? 0);
             const fail = Number(api?.total_failed ?? 0);
-            if (!quiet) toast(fail ? `${sku}: ${fail} marketplace(s) failed` : `${sku}: pushed to ${ok} marketplace(s)`, !fail);
+            const tasks = Array.isArray(api?.job?.tasks) ? api.job.tasks : [];
+            const pend = tasks.filter(tk => tk && tk.status === 'done' && tk.result && (tk.result.state === 'pending' || tk.result.state === 'warn')).length;
+            const failedNames = tasks.filter(tk => tk && tk.status === 'failed').map(tk => LABELS[tk.marketplace] || tk.marketplace);
+            if (!quiet) toast(fail
+                ? `${sku}: failed on ${failedNames.join(', ') || fail + ' marketplace(s)'} — see the push queue for the reason`
+                : `${sku}: ${ok - pend} updated${pend ? `, ${pend} accepted but still to be applied/checked` : ''}`, !fail);
             scheduleReload();
         };
     }
