@@ -3580,6 +3580,14 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping(12)
             ->appendOutputTo($log);
 
+        // Listing Temu 2 "Auto Push" switch: keep SKUs with NROI% below 30 at 0 inventory (does nothing while the switch is off).
+        $schedule->command('temu2:auto-push-low-nroi')
+            ->everyThirtyMinutes()
+            ->timezone('Asia/Kolkata')
+            ->name('temu2-auto-push-low-nroi')
+            ->withoutOverlapping(25)
+            ->runInBackground()
+            ->appendOutputTo($log);
         // Auto tracking from Shopify fulfillments (settings: push_tracking_to_temu2).
         $schedule->job(new \App\Jobs\SyncTemu2TrackingJob(true, 40))
             ->everyFiveMinutes()

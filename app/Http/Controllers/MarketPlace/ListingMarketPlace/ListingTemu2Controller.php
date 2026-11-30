@@ -5,17 +5,13 @@ namespace App\Http\Controllers\MarketPlace\ListingMarketPlace;
 use App\Http\Controllers\Controller;
 use App\Models\ProductMaster;
 use App\Models\Temu2ListingStatus;
-use App\Models\Temu2Metric;
-use App\Models\Temu2Pricing;
-use App\Services\MarketplaceManager\Temu2InventorySyncService;
-use App\Services\TemuShopifySalesService;
+use App\Services\MarketplaceManager\Temu2LowNroiAutoPush;
 use App\Services\MarketplaceManager\Temu2ListingPublishService;
 use App\Support\Marketplace\AutomatedListingPage;
 use App\Support\Marketplace\ChannelListingRegistry;
 use App\Support\Marketplace\Temu2Nroi;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ListingTemu2Controller extends Controller
@@ -39,6 +35,7 @@ class ListingTemu2Controller extends Controller
             'temuPercentage' => $percentage,
             'mode' => $mode,
             'demo' => $demo,
+            'autoPushLowNroi' => Temu2LowNroiAutoPush::isEnabled(),
         ]);
     }
 
@@ -46,96 +43,31 @@ class ListingTemu2Controller extends Controller
     {
         return response()->json([
             'status' => 200,
-            'data' => $this->rowsWithNroi(),
+            'data' => Temu2LowNroiAutoPush::rowsWithNroi(),
         ]);
     }
 
     /**
-     * Temu 2 listing rows with NROI% at the Temu 2 marketplace price (the live base price on Temu 2, same number the
-     * Temu 2 Analytics page uses). A SKU that is not on Temu 2 yet has no marketplace price, so it uses its Std Prc,
-     * which is the price it would be published with.
+     * Auto Push switch (NROI% below 30 = 0 inventory on Temu 2).
+     * preview=1: only count the SKUs. enabled=1: switch ON and push now (the schedule keeps it going). enabled=0: switch OFF.
      */
-    private function rowsWithNroi()
-    {
-        $rows = AutomatedListingPage::rows('temu2');
-        $live = $this->temu2MarketplacePrices();
-        foreach ($rows as $row) {
-            $key = TemuShopifySalesService::normalizeTemuSku((string) $row->sku);
-            $price = $live[$key] ?? null;
-            $source = 'temu2';
-            if (! ($price > 0)) {
-                $price = isset($row->std_price) ? (float) $row->std_price : null;
-                $source = 'std';
-            }
-            try {
-                $row->nroi_percent = Temu2Nroi::forProduct($row, $price);
-            } catch (\Throwable $e) {
-                $row->nroi_percent = null;
-            }
-            $row->nroi_price = $price > 0 ? round((float) $price, 2) : null;
-            $row->nroi_price_source = $row->nroi_percent === null ? null : $source;
-        }
-
-        return $rows;
-    }
-
-    /**
-     * @return array<string, float> normalized SKU => base price on Temu 2. A price on the Temu 2 pricing sheet wins over the
-     *                              synced marketplace price, as it does on the Temu 2 Analytics page.
-     */
-    private function temu2MarketplacePrices(): array
-    {
-        $out = [];
-        foreach (Temu2Metric::query()->get(['sku', 'base_price']) as $metric) {
-            $key = TemuShopifySalesService::normalizeTemuSku((string) $metric->sku);
-            $price = (float) ($metric->base_price ?? 0);
-            if ($key !== '' && $price > 0 && ! isset($out[$key])) {
-                $out[$key] = $price;
-            }
-        }
-        if (Schema::hasTable('temu2_pricing')) {
-            $seen = [];
-            foreach (Temu2Pricing::query()->get(['sku', 'base_price']) as $sheet) {
-                $key = TemuShopifySalesService::normalizeTemuSku((string) $sheet->sku);
-                $price = ($sheet->base_price !== null && $sheet->base_price !== '') ? (float) $sheet->base_price : 0.0;
-                if ($key !== '' && $price > 0 && ! isset($seen[$key])) {
-                    $seen[$key] = true;
-                    $out[$key] = $price;
-                }
-            }
-        }
-
-        return $out;
-    }
-
-    /**
-     * "Auto Pull": set inventory to 0 on Temu 2 for every SKU whose NROI% (at its Temu 2 price) is below 30.
-     * With preview=1 it only reports how many SKUs it would change.
-     */
-    public function zeroLowNroi(Request $request, Temu2InventorySyncService $sync)
+    public function autoPushLowNroi(Request $request, Temu2LowNroiAutoPush $auto)
     {
         if (function_exists('set_time_limit')) {
             @set_time_limit(300);
         }
 
-        $low = [];
-        foreach ($this->rowsWithNroi() as $row) {
-            $sku = trim((string) $row->sku);
-            if ($sku === '' || stripos($sku, 'PARENT') !== false || ($row->nr_req ?? '') === 'NR') {
-                continue;
-            }
-            if (Temu2Nroi::isLow($row->nroi_percent !== null ? (float) $row->nroi_percent : null)) {
-                $low[] = $sku;
-            }
+        if ($request->boolean('preview')) {
+            return response()->json(['success' => true, 'enabled' => Temu2LowNroiAutoPush::isEnabled()] + $auto->run(true));
         }
 
-        $result = $sync->zeroSkus($low, $request->boolean('preview'));
-        $result['below_30'] = count($low);
-        $result['preview'] = $request->boolean('preview');
-        $result['success'] = true;
-        unset($result['skus']);
+        $enabled = $request->boolean('enabled');
+        Temu2LowNroiAutoPush::setEnabled($enabled);
+        if (! $enabled) {
+            return response()->json(['success' => true, 'enabled' => false, 'message' => 'Auto Push is OFF.']);
+        }
 
-        return response()->json($result);
+        return response()->json(['success' => true, 'enabled' => true] + $auto->run(false));
     }
     public function saveStatus(Request $request, Temu2ListingPublishService $publisher)
     {

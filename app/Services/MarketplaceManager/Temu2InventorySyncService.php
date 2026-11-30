@@ -174,14 +174,15 @@ class Temu2InventorySyncService
     }
 
     /**
-     * Set these SKUs to 0 inventory on Temu 2 (the Listing Temu 2 "Auto Pull" for NROI% below 30).
+     * Set these SKUs to 0 inventory on Temu 2 (the Listing Temu 2 "Auto Push" for NROI% below 30).
      * Only SKUs with a Temu 2 goods id are touched; nothing is read from or pushed to Shopify.
      *
      * @param  array<int, string>  $skus
      * @param  bool  $preview  count what would be sent, push nothing
+     * @param  bool  $skipAlreadyZero  leave SKUs alone whose synced Temu 2 quantity is already 0
      * @return array{linked: int, updated: int, failed: int, skipped: int, message: string, skus: list<string>}
      */
-    public function zeroSkus(array $skus, bool $preview = false): array
+    public function zeroSkus(array $skus, bool $preview = false, bool $skipAlreadyZero = false): array
     {
         $wantedNorms = [];
         $wantedRaw = [];
@@ -202,6 +203,7 @@ class Temu2InventorySyncService
 
         $items = [];
         $seen = [];
+        $alreadyZero = 0;
         foreach (Temu2Metric::query()
             ->whereNotNull('goods_id')
             ->where('sku', '!=', '')
@@ -221,10 +223,15 @@ class Temu2InventorySyncService
                 continue;
             }
             $seen[$key] = true;
+            if ($skipAlreadyZero && $metric->quantity !== null && $metric->quantity !== '' && is_numeric($metric->quantity) && (int) $metric->quantity === 0) {
+                $alreadyZero++;
+                continue;
+            }
             $items[] = ['goods_id' => $goodsId, 'sku_id' => $metric->sku_id, 'sku' => $raw, 'quantity' => 0];
         }
 
         $skipped = max(0, count($wantedRaw) - count($items));
+        $zeroNote = $alreadyZero > 0 ? ' '.$alreadyZero.' already at 0.' : '';
         $skuList = array_map(static fn (array $i) => (string) $i['sku'], $items);
         if ($preview || $items === []) {
             return [
@@ -232,7 +239,7 @@ class Temu2InventorySyncService
                 'updated' => 0,
                 'failed' => 0,
                 'skipped' => $skipped,
-                'message' => $items === [] ? 'None of these SKUs has a Temu 2 listing to update.' : count($items).' SKU(s) would be set to 0 inventory on Temu 2.',
+                'message' => ($items === [] ? ($alreadyZero > 0 ? 'Nothing to change.' : 'None of these SKUs has a Temu 2 listing to update.') : count($items).' SKU(s) would be set to 0 inventory on Temu 2.').$zeroNote,
                 'skus' => $skuList,
             ];
         }
@@ -249,7 +256,7 @@ class Temu2InventorySyncService
             'updated' => (int) ($bulk['pushed'] ?? 0),
             'failed' => (int) ($bulk['failed'] ?? 0),
             'skipped' => $skipped,
-            'message' => (string) ($bulk['message'] ?? ('Set '.count($items).' SKU(s) to 0 inventory on Temu 2.')),
+            'message' => (string) ($bulk['message'] ?? ('Set '.count($items).' SKU(s) to 0 inventory on Temu 2.')).$zeroNote,
             'skus' => $skuList,
         ];
     }

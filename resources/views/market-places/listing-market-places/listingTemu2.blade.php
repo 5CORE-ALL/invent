@@ -696,10 +696,10 @@
                                 <span class="listing-stat-badge listing-stat-badge--rows">Rows:<span id="rows-total">0</span></span>
                             </div>
 
-                            <button type="button" class="btn btn-sm btn-danger" id="nroi-auto-pull-btn" title="Auto Pull: set inventory to 0 on Temu 2 for every SKU whose NROI% (at its Temu 2 price) is below 30%.">
-                                <i class="ri-download-2-line"></i> Auto Pull
-                            </button>
-
+                            <div class="form-check form-switch d-flex align-items-center gap-2 mb-0 px-2 py-1 border rounded bg-white" id="nroi-auto-push-wrap" title="Auto Push: while ON, every SKU whose NROI% (at its Temu 2 price) is below 30% is set to 0 inventory on Temu 2, now and every 30 minutes.">
+                                <input class="form-check-input ms-0" type="checkbox" role="switch" id="nroi-auto-push-switch" {{ ($autoPushLowNroi ?? false) ? 'checked' : '' }}>
+                                <label class="form-check-label fw-semibold mb-0" for="nroi-auto-push-switch" style="white-space:nowrap;">Auto Push <span id="nroi-auto-push-state" class="{{ ($autoPushLowNroi ?? false) ? 'text-success' : 'text-muted' }}">{{ ($autoPushLowNroi ?? false) ? 'ON' : 'OFF' }}</span></label>
+                            </div>
                             <select id="row-data-type" class="form-select form-select-sm filter-select" aria-label="Data Type">
                                 <option value="all" selected>Data Type</option>
                                 <option value="sku">SKU (Child)</option>
@@ -1411,47 +1411,58 @@
                 applyListingFilters();
             }
             $(document).on('click', '#nroi-low-badge', toggleNroiLowFilter);
-            // Auto Pull: set inventory to 0 on Temu 2 for every SKU below NROI 30% (asks first, shows the count).
-            $(document).on('click', '#nroi-auto-pull-btn', function () {
-                const $btn = $(this);
-                if ($btn.prop('disabled')) return;
-                const label = $btn.html();
-                const reset = function () { $btn.prop('disabled', false).html(label); };
-                const call = function (preview) {
+            // Auto Push switch: ON = keep every SKU below NROI 30% at 0 inventory on Temu 2 (now + every 30 min); OFF = stop.
+            (function () {
+                const $sw = $('#nroi-auto-push-switch');
+                function showState(on) {
+                    $sw.prop('checked', on);
+                    $('#nroi-auto-push-state').text(on ? 'ON' : 'OFF').toggleClass('text-success', on).toggleClass('text-muted', !on);
+                }
+                function post(data) {
                     return $.ajax({
-                        url: "{{ route('listing_temu2.zero_low_nroi') }}",
+                        url: "{{ route('listing_temu2.auto_push_low_nroi') }}",
                         type: 'POST',
                         dataType: 'json',
-                        data: { preview: preview ? 1 : 0 },
+                        data: data,
                         timeout: 600000,
                         headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
                     });
-                };
-                $btn.prop('disabled', true).text('Checking...');
-                call(true).done(function (res) {
-                    const n = parseInt(res && res.linked, 10) || 0;
-                    if (!n) {
-                        showNotification('info', 'No listed SKU is below NROI 30% (' + (parseInt(res && res.below_30, 10) || 0) + ' below 30%, none with a Temu 2 listing).');
-                        reset();
+                }
+                $sw.on('change', function () {
+                    const turnOn = $sw.prop('checked');
+                    $sw.prop('disabled', true);
+                    const done = function () { $sw.prop('disabled', false); };
+                    const fail = function (xhr, fallback) {
+                        showNotification('danger', (xhr.responseJSON && xhr.responseJSON.message) || fallback);
+                        showState(!turnOn);
+                        done();
+                    };
+                    if (!turnOn) {
+                        post({ enabled: 0 }).done(function () {
+                            showState(false);
+                            showNotification('success', 'Auto Push is OFF.');
+                            done();
+                        }).fail(function (xhr) { fail(xhr, 'Could not turn Auto Push off.'); });
                         return;
                     }
-                    if (!window.confirm('Set inventory to 0 on Temu 2 for ' + n + ' SKU(s) with NROI% below 30?')) {
-                        reset();
-                        return;
-                    }
-                    $btn.text('Updating ' + n + '...');
-                    call(false).done(function (r) {
-                        const failed = parseInt(r && r.failed, 10) || 0;
-                        showNotification(failed > 0 ? 'warning' : 'success', 'Temu 2: ' + (parseInt(r && r.updated, 10) || 0) + ' SKU(s) set to 0' + (failed ? ', ' + failed + ' failed' : '') + '. ' + (r && r.message ? r.message : ''));
-                        if (temu2ListingTable) temu2ListingTable.setData('/listing_temu2/view-data');
-                    }).fail(function (xhr) {
-                        showNotification('danger', (xhr.responseJSON && xhr.responseJSON.message) || 'Auto Pull failed.');
-                    }).always(reset);
-                }).fail(function (xhr) {
-                    showNotification('danger', (xhr.responseJSON && xhr.responseJSON.message) || 'Could not check NROI% SKUs.');
-                    reset();
+                    post({ preview: 1 }).done(function (res) {
+                        const n = parseInt(res && res.linked, 10) || 0;
+                        const msg = 'Turn Auto Push ON?\n\n' + n + ' listed SKU(s) with NROI% below 30 will be set to 0 inventory on Temu 2 now, and kept at 0 automatically (checked every 30 minutes).';
+                        if (!window.confirm(msg)) {
+                            showState(false);
+                            done();
+                            return;
+                        }
+                        post({ enabled: 1 }).done(function (r) {
+                            showState(true);
+                            const failed = parseInt(r && r.failed, 10) || 0;
+                            showNotification(failed > 0 ? 'warning' : 'success', 'Auto Push is ON. Temu 2: ' + (parseInt(r && r.updated, 10) || 0) + ' SKU(s) set to 0' + (failed ? ', ' + failed + ' failed' : '') + '. ' + (r && r.message ? r.message : ''));
+                            if (temu2ListingTable) temu2ListingTable.setData('/listing_temu2/view-data');
+                            done();
+                        }).fail(function (xhr) { fail(xhr, 'Could not turn Auto Push on.'); });
+                    }).fail(function (xhr) { fail(xhr, 'Could not check the NROI% SKUs.'); });
                 });
-            });
+            })();
             $(document).on('keydown', '#nroi-low-badge', function (e) {
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
