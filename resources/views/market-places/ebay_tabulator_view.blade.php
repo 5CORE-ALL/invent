@@ -40,7 +40,8 @@
         }
         #ebay-filter-bar #sprice-filter { width: 78px !important; }
         #ebay-filter-bar #parent-search,
-        #ebay-filter-bar #sku-search {
+        #ebay-filter-bar #sku-search,
+        #ebay-filter-bar #global-search {
             width: 140px !important;
         }
         #summary-stats {
@@ -666,6 +667,7 @@
                 <div class="d-flex align-items-center flex-wrap" id="ebay-filter-bar">
                     <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="width: 180px; display: inline-block;">
                     <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="width: 180px; display: inline-block;">
+                    <input type="text" id="global-search" class="form-control form-control-sm" placeholder="Search all columns..." title="Search across every column" style="width: 180px; display: inline-block;">
 
                     <select id="inventory-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;">
@@ -6233,6 +6235,16 @@
                 }, 50);
             });
 
+            // Global (all columns) search
+            let globalSearchTimer = null;
+            $('#global-search').on('input keyup', function() {
+                clearTimeout(globalSearchTimer);
+                globalSearchTimer = setTimeout(function() {
+                    applyFilters();
+                    if (typeof updateSelectAllCheckbox === 'function') updateSelectAllCheckbox();
+                }, 250);
+            });
+
             // NR/REQ dropdown change handler
             $(document).on('change', '.nr-req-dropdown', function() {
                 const $select = $(this);
@@ -6548,6 +6560,20 @@
 
                 table.clearFilter(true);
                 if (window.chClr && chClr.filterOn()) table.addFilter(chClr.filterFn);
+
+                // Global search: matches the typed text against every column of the row
+                const globalSearchTerm = String($('#global-search').val() || '').trim().toLowerCase();
+                if (globalSearchTerm) {
+                    table.addFilter(function(data) {
+                        for (const key in data) {
+                            if (!Object.prototype.hasOwnProperty.call(data, key)) continue;
+                            const v = data[key];
+                            if (v === null || v === undefined || typeof v === 'object') continue;
+                            if (String(v).toLowerCase().indexOf(globalSearchTerm) !== -1) return true;
+                        }
+                        return false;
+                    });
+                }
 
                 // When Play is active: show only current parent group (child SKUs + parent summary row, like product-master photo)
                 // Skip View so we always show both children and parent row for that group
