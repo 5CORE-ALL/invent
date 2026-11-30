@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Schema;
  */
 class PurchaseDescriptionController extends Controller
 {
-    private const MAX = 180;
+    /** No character limit (the column is TEXT); this only guards against absurd payloads. */
+    private const MAX = 60000;
 
     private const TABLE = 'comparison_purchase_descriptions';
 
@@ -47,7 +48,7 @@ class PurchaseDescriptionController extends Controller
 
     /**
      * Save one description for one or many SKUs.
-     * Body: { skus: string[], description: string (<= 180 chars, blank clears) }
+     * Body: { skus: string[], description: string (any length, blank clears) }
      */
     public function saveBulk(Request $request)
     {
@@ -56,7 +57,7 @@ class PurchaseDescriptionController extends Controller
             'skus.*' => 'required|string|max:191',
             'description' => 'nullable|string|max:'.self::MAX,
         ], [
-            'description.max' => 'Purchase description can be at most '.self::MAX.' characters.',
+            'description.max' => 'Purchase description is too long.',
         ]);
 
         if (! Schema::hasTable(self::TABLE)) {
