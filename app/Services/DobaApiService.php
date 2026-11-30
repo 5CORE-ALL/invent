@@ -1951,14 +1951,13 @@ class DobaApiService
         $name = basename((string) parse_url($imageUrl, PHP_URL_PATH)) ?: 'image.jpg';
         $out = [];
         // /goods/image/upload exists and wants "imageData or imageUrl"; try the likely shapes until one succeeds.
-        $variants = [
-            'json imageUrl' => ['json', ['imageUrl' => $imageUrl]],
-            'json imageUrl+imageType 1' => ['json', ['imageUrl' => $imageUrl, 'imageType' => 1]],
-            'json imageUrl+type 1' => ['json', ['imageUrl' => $imageUrl, 'type' => 1]],
-            'form imageUrl' => ['form', ['imageUrl' => $imageUrl]],
-            'json imageData base64' => ['json', ['imageData' => base64_encode($bytes->body()), 'imageName' => $name]],
-            'json imageData base64+type 1' => ['json', ['imageData' => base64_encode($bytes->body()), 'imageName' => $name, 'imageType' => 1]],
-        ];
+        // The first round showed the endpoint also requires a "type" field (main / description pictures).
+        $variants = [];
+        foreach (['main', 'description', 'MAIN', 'DESCRIPTION', 'product', 'sku', '1', '2', '0'] as $type) {
+            $variants['json imageUrl + type='.$type] = ['json', ['imageUrl' => $imageUrl, 'type' => $type]];
+        }
+        $variants['form imageUrl + type=main'] = ['form', ['imageUrl' => $imageUrl, 'type' => 'main']];
+        $variants['json imageData + type=main'] = ['json', ['imageData' => base64_encode($bytes->body()), 'imageName' => $name, 'type' => 'main']];
         foreach ($variants as $label => [$mode, $payload]) {
             $timestamp = $this->getMillisecond();
             $sign = $this->generateSignature($this->getContent($timestamp));
