@@ -9,6 +9,7 @@ use App\Services\NeweggApiService;
 use App\Services\ReverbApiService;
 use App\Services\Temu2ApiService;
 use App\Services\TemuApiService;
+use App\Services\ShopifyPlsTokenService;
 use App\Services\TikTok2ShopService;
 use App\Services\TikTokShopService;
 use App\Services\WalmartApiService;
@@ -364,6 +365,15 @@ class MarketplacePendingReturnsService extends MarketplacePendingMessagesService
         $domain = preg_replace('#^https?://#', '', (string) ($cfg['domain'] ?? $cfg['store_url'] ?? ''));
         $domain = rtrim((string) $domain, '/');
         $token = (string) ($cfg['access_token'] ?? $cfg['password'] ?? '');
+
+        // PLS uses short-lived tokens minted via client credentials (the static
+        // .env token is stale), so go through the app's token service.
+        if ($configKey === 'prolightsounds') {
+            $pls = app(ShopifyPlsTokenService::class);
+            $domain = (string) ($pls->getDomain() ?: $domain);
+            $token = (string) ($pls->getAccessToken() ?: $token);
+        }
+
         if ($domain === '' || $token === '') {
             return $this->makeResult(0, self::STATUS_ERROR, 'Shopify credentials are missing.', $configKey);
         }
