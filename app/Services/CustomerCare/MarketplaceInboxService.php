@@ -437,9 +437,156 @@ class MarketplaceInboxService
             $page++;
         } while ($more && $page <= 5);
 
+        // Our own replies live in eBay's Sent folder, not in GetMemberMessages.
+        $warning = null;
+        try {
+            $earliest = null;
+            foreach ($messages as $m) {
+                if ($m['at'] !== '' && ($earliest === null || $m['at'] < $earliest)) {
+                    $earliest = $m['at'];
+                }
+            }
+            $sinceTs = $earliest !== null ? (strtotime($earliest) ?: 0) - 3600 : 0;
+            $sinceTs = max($sinceTs, strtotime('-'.self::EBAY_WINDOW_DAYS.' days'));
+            $seller = (string) ($meta['seller_id'] ?? '');
+
+            foreach ($this->ebaySentMessages($thread->marketplace, $token, $buyer, $itemId, $sinceTs, $seller) as $sent) {
+                $messages[] = $sent;
+            }
+        } catch (Throwable $e) {
+            Log::warning('CC inbox eBay sent messages failed', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
+            $warning = 'Your earlier replies could not be loaded from eBay ('.$e->getMessage().').';
+        }
+
         usort($messages, fn ($a, $b) => strcmp($a['at'], $b['at']));
 
-        return ['ok' => true, 'error' => null, 'messages' => $messages];
+        return ['ok' => true, 'error' => null, 'messages' => $messages, 'warning' => $warning];
+    }
+
+    /**
+     * Messages we sent to this buyer about this listing (eBay "Sent" folder).
+     *
+     * Headers for the whole Sent folder are listed once per account/day-window and
+     * cached briefly; message bodies are then fetched only for this conversation.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function ebaySentMessages(string $marketplace, string $token, string $buyer, string $itemId, int $sinceTs, string $seller): array
+    {
+        $cacheKey = 'cc_inbox:ebay_sent:'.$marketplace.':'.gmdate('Ymd', $sinceTs);
+        $headers = \Illuminate\Support\Facades\Cache::remember($cacheKey, 180, function () use ($marketplace, $token, $sinceTs) {
+            $all = [];
+            for ($page = 1; $page <= 40; $page++) {
+                $xml = new \SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><GetMyMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"/>');
+                $xml->addChild('RequesterCredentials')->addChild('eBayAuthToken', htmlspecialchars($token, ENT_XML1));
+                $xml->addChild('DetailLevel', 'ReturnHeaders');
+                $xml->addChild('FolderID', '1'); // 1 = Sent
+                $xml->addChild('StartTime', gmdate('Y-m-d\TH:i:s.000\Z', $sinceTs));
+                $xml->addChild('EndTime', gmdate('Y-m-d\TH:i:s.000\Z'));
+                $pagination = $xml->addChild('Pagination');
+                $pagination->addChild('EntriesPerPage', '200');
+                $pagination->addChild('PageNumber', (string) $page);
+
+                $parsed = $this->pending->ebayTradingCall($marketplace, 'GetMyMessages', $xml->asXML() ?: '');
+                if (! $parsed['ok']) {
+                    throw new \RuntimeException((string) $parsed['error']);
+                }
+                $rows = $parsed['data']['Messages']['Message'] ?? [];
+                if (isset($rows['MessageID'])) {
+                    $rows = [$rows];
+                }
+                foreach ($rows as $r) {
+                    $all[] = [
+                        'id' => $this->scalar($r['MessageID'] ?? ''),
+                        'to' => $this->scalar($r['SendToName'] ?? ''),
+                        'item' => $this->scalar($r['ItemID'] ?? ''),
+                        'at' => $this->scalar($r['ReceiveDate'] ?? ''),
+                    ];
+                }
+                if (count($rows) < 200) {
+                    break;
+                }
+            }
+
+            return $all;
+        });
+
+        $mine = array_values(array_filter(
+            $headers,
+            fn ($h) => strcasecmp($h['to'], $buyer) === 0 && ($itemId === '' || $h['item'] === $itemId) && $h['id'] !== ''
+        ));
+        usort($mine, fn ($a, $b) => strcmp($b['at'], $a['at']));
+        $mine = array_slice($mine, 0, 20);
+
+        $out = [];
+        foreach (array_chunk($mine, 10) as $chunk) {
+            $xml = new \SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><GetMyMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"/>');
+            $xml->addChild('RequesterCredentials')->addChild('eBayAuthToken', htmlspecialchars($token, ENT_XML1));
+            $xml->addChild('DetailLevel', 'ReturnMessages');
+            $xml->addChild('FolderID', '1');
+            $ids = $xml->addChild('MessageIDs');
+            foreach ($chunk as $h) {
+                $ids->addChild('MessageID', htmlspecialchars($h['id'], ENT_XML1));
+            }
+
+            $parsed = $this->pending->ebayTradingCall($marketplace, 'GetMyMessages', $xml->asXML() ?: '');
+            if (! $parsed['ok']) {
+                throw new \RuntimeException((string) $parsed['error']);
+            }
+            $rows = $parsed['data']['Messages']['Message'] ?? [];
+            if (isset($rows['MessageID'])) {
+                $rows = [$rows];
+            }
+            $dates = array_column($chunk, 'at', 'id');
+            foreach ($rows as $r) {
+                $id = $this->scalar($r['MessageID'] ?? '');
+                $text = $this->ebayUserText($this->scalar($r['Text'] ?? ''));
+                if ($text === '') {
+                    continue;
+                }
+                $out[] = [
+                    'id' => $id,
+                    'direction' => 'out',
+                    'author' => $seller !== '' ? $seller : 'Us',
+                    'at' => (string) ($dates[$id] ?? $this->scalar($r['ReceiveDate'] ?? '')),
+                    'body' => $text,
+                    'attachments' => [],
+                ];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * eBay returns each message as a full HTML email. The sender's own text is in
+     * the element with class "UserInputtedText" (older quoted messages use
+     * "UserInputtedText1", "UserInputtedText2", ...), so take only that element.
+     */
+    protected function ebayUserText(string $html): string
+    {
+        if (trim($html) === '') {
+            return '';
+        }
+
+        $withBreaks = preg_replace('#<br\s*/?>#i', "\n", $html) ?? $html;
+        $previous = libxml_use_internal_errors(true);
+        $dom = new \DOMDocument();
+        $dom->loadHTML('<?xml encoding="utf-8" ?>'.$withBreaks);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        $nodes = (new \DOMXPath($dom))->query(
+            "//*[contains(concat(' ', normalize-space(@class), ' '), ' UserInputtedText ')]"
+        );
+        if ($nodes !== false && $nodes->length > 0) {
+            return $this->plainText((string) $nodes->item(0)->textContent);
+        }
+
+        // Unknown template: fall back to the whole email as text, capped.
+        $stripped = preg_replace('#<(style|script|head)\b.*?</\1>#is', '', $html) ?? $html;
+
+        return mb_substr($this->plainText($stripped), 0, 1500);
     }
 
     // ------------------------------------------------------------------

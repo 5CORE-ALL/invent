@@ -231,6 +231,7 @@
                         els.msgs.appendChild(el('div', 'ccin-empty', 'No messages returned.'));
                     }
                     els.msgs.scrollTop = els.msgs.scrollHeight;
+                    if (j.warning) showAlert('warning', j.warning);
                     els.body.value = '';
                     updateCount();
                     els.reply.style.display = 'block';

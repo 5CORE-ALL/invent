@@ -110,6 +110,7 @@ class CcInboxController extends Controller
         return response()->json([
             'success' => $conversation['ok'],
             'message' => $conversation['error'],
+            'warning' => $conversation['warning'] ?? null,
             'thread' => [
                 'id' => $thread->id,
                 'marketplace' => $thread->marketplace,
