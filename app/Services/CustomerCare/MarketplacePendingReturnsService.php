@@ -354,8 +354,8 @@ class MarketplacePendingReturnsService extends MarketplacePendingMessagesService
     }
 
     /**
-     * Shopify: orders whose aggregated return status is "requested" or
-     * "in progress".
+     * Shopify: orders whose aggregated return status is "return requested"
+     * (awaiting the seller's decision) — matches the Shopify admin filter.
      *
      * @return array{pending_count: int, fetch_status: string, fetch_note: ?string, source: ?string}
      */
@@ -378,7 +378,11 @@ class MarketplacePendingReturnsService extends MarketplacePendingMessagesService
             return $this->makeResult(0, self::STATUS_ERROR, 'Shopify credentials are missing.', $configKey);
         }
 
-        $query = '{ ordersCount(query: "return_status:return_requested OR return_status:in_progress", limit: null) { count } }';
+        // Only "Return requested" (the Shopify admin filter of the same name).
+        // "in_progress" is NOT counted: it holds hundreds of old orders (back to
+        // 2021) whose return record was never closed in Shopify, so it never
+        // reflects returns that actually need action (490 stale vs 4 real).
+        $query = '{ ordersCount(query: "return_status:return_requested", limit: null) { count } }';
 
         try {
             $response = Http::withoutVerifying()
