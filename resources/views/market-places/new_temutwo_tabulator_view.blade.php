@@ -3261,17 +3261,52 @@
             const def = col.getDefinition();
             if (def.field) visibility[def.field] = col.isVisible();
         });
+        // The latest choice is the one to re-apply when columns are added after the table is built.
+        savedColumnVisibility = Object.assign({}, visibility);
         fetch(TABULATOR_COLUMN_VISIBILITY_URL, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'Accept': 'application/json',
                 'X-CSRF-TOKEN': '{{ csrf_token() }}',
             },
             body: JSON.stringify({
                 channel: TABULATOR_COLUMN_CHANNEL,
                 visibility: visibility,
             }),
+        }).then(function(response) {
+            if (!response.ok) console.error('Column visibility was not saved (HTTP ' + response.status + ')');
         }).catch(function(err) { console.error('Error saving column visibility:', err); });
+    }
+
+    // The saved column choices (field -> shown). Columns the Std prc vs dil partial adds after the table is built
+    // (Age / Dil / B / 0 Sold ... Disc) come up visible, so the saved choice is applied again once they exist.
+    let savedColumnVisibility = null;
+    let savedVisibilityPasses = 0;
+
+    function applySavedColumnVisibility() {
+        if (!table || !savedColumnVisibility) return;
+        table.getColumns().forEach(function(col) {
+            const def = col.getDefinition();
+            if (!def.field || !Object.prototype.hasOwnProperty.call(savedColumnVisibility, def.field)) return;
+            const want = savedColumnVisibility[def.field] !== false;
+            if (col.isVisible() === want) return;
+            if (want) col.show();
+            else col.hide();
+        });
+        enforceAlwaysHiddenColumns();
+        // Keep the column box in step with what the table shows.
+        document.querySelectorAll('#column-dropdown-menu .col-vis-field-toggle').forEach(function(cb) {
+            const col = table.getColumn(cb.value);
+            if (col) cb.checked = col.isVisible();
+        });
+        document.querySelectorAll('#column-dropdown-menu .col-vis-group').forEach(syncGroupHeaderCheckbox);
+    }
+
+    function scheduleSavedColumnVisibility() {
+        if (savedVisibilityPasses >= 3) return;
+        savedVisibilityPasses++;
+        [200, 1900, 4000].forEach(function(ms) { setTimeout(applySavedColumnVisibility, ms); });
     }
 
     function applyColumnVisibilityFromServer() {
@@ -3285,16 +3320,13 @@
         })
             .then(function(response) { return response.json(); })
             .then(function(savedVisibility) {
-                if (savedVisibility && typeof savedVisibility === 'object') {
-                    table.getColumns().forEach(function(col) {
-                        const def = col.getDefinition();
-                        if (def.field && savedVisibility.hasOwnProperty(def.field)) {
-                            if (savedVisibility[def.field]) col.show();
-                            else col.hide();
-                        }
-                    });
+                if (savedVisibility && typeof savedVisibility === 'object' && !Array.isArray(savedVisibility)
+                    && savedColumnVisibility === null) {
+                    savedColumnVisibility = savedVisibility;
                 }
+                applySavedColumnVisibility();
                 enforceAlwaysHiddenColumns();
+                scheduleSavedColumnVisibility();
             })
             .catch(function(err) { console.error('Error applying column visibility:', err); });
     }
@@ -3760,6 +3792,21 @@
                     sorter: tabSortBlankLast(function(d) { return ntoStdPrcDiffPct(d); }),
                     formatter: function(cell) {
                         return ntoRenderStdPrcDiff(cell.getElement(), cell.getRow().getData());
+                    }
+                },
+                {
+                    title: 'B Price',
+                    field: 'base_price',
+                    hozAlign: 'center',
+                    width: 66,
+                    sorter: 'number',
+                    headerTooltip: 'B Price = the Base Price Temu holds now. Temu Price = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88.',
+                    formatter: function(cell) {
+                        const base = parseFloat(cell.getValue()) || 0;
+                        if (!(base > 0)) {
+                            return '<span style="color: #6c757d;">—</span>';
+                        }
+                        return '<span style="font-weight: 600;">$' + base.toFixed(2) + '</span>';
                     }
                 },
                 {
@@ -4393,6 +4440,7 @@
 
         table.on('dataLoaded', function() {
             temuClearCapMemo();
+            setTimeout(applySavedColumnVisibility, 2000);
             applyFilters();
             setTimeout(function() {
                 temuClearCapMemo();
