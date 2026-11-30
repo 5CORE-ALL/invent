@@ -4,6 +4,11 @@ namespace App\Services\CustomerCare;
 
 use App\Models\CcReturnsPending;
 use App\Models\ChannelMaster;
+use App\Services\AliExpressApiService;
+use App\Services\NeweggApiService;
+use App\Services\ReverbApiService;
+use App\Services\Temu2ApiService;
+use App\Services\TemuApiService;
 use App\Services\TikTok2ShopService;
 use App\Services\TikTokShopService;
 use App\Services\WalmartApiService;
@@ -124,6 +129,7 @@ class MarketplacePendingReturnsService extends MarketplacePendingMessagesService
     {
         return match ($this->slugFor($channel)) {
             'business5coreb2b', 'b5cb2b' => 'shopify_b5c',
+            'newegg' => 'newegg', // no messages API, but it has an RMA (returns) API
             default => parent::driverFor($channel),
         };
     }
@@ -138,6 +144,8 @@ class MarketplacePendingReturnsService extends MarketplacePendingMessagesService
         return in_array($this->driverFor($channel), [
             'ebay', 'ebay2', 'ebay3', 'walmart', 'tiktok', 'tiktok2',
             'shopify', 'shopify_b5c', 'shopify_pls',
+            'mirakl:bestbuy', 'mirakl:macy', 'mirakl:purchasingpower',
+            'temu', 'temu2', 'reverb', 'newegg', 'aliexpress',
         ], true);
     }
 
@@ -155,6 +163,14 @@ class MarketplacePendingReturnsService extends MarketplacePendingMessagesService
             'shopify' => $this->fetchShopifyReturns('shopify'),
             'shopify_b5c' => $this->fetchShopifyReturns('shopify_b5c'),
             'shopify_pls' => $this->fetchShopifyReturns('prolightsounds'),
+            'mirakl:bestbuy' => $this->fetchMiraklReturns('bestbuy'),
+            'mirakl:macy' => $this->fetchMiraklReturns('macy'),
+            'mirakl:purchasingpower' => $this->fetchMiraklReturns('purchasingpower'),
+            'temu' => $this->fetchTemuReturns(app(TemuApiService::class), 'temu'),
+            'temu2' => $this->fetchTemuReturns(app(Temu2ApiService::class), 'temu2'),
+            'reverb' => $this->fetchReverbReturns(),
+            'newegg' => $this->fetchNeweggReturns(),
+            'aliexpress' => $this->fetchAliExpressReturns(),
             default => $this->noReturnsApi($this->slugFor($channel)),
         };
     }
@@ -376,6 +392,232 @@ class MarketplacePendingReturnsService extends MarketplacePendingMessagesService
         $err = $json['errors'][0]['message'] ?? ('Shopify HTTP '.$response->status());
 
         return $this->makeResult(0, self::STATUS_ERROR, (string) $err, $configKey);
+    }
+
+    /**
+     * Mirakl Seller API RT11 (GET /api/returns). Pending = returns still open:
+     * WAITING_ACCEPTANCE (awaiting us) + IN_PROGRESS. CLOSED / CANCELED /
+     * REFUSED are history and excluded.
+     *
+     * @return array{pending_count: int, fetch_status: string, fetch_note: ?string, source: ?string}
+     */
+    protected function fetchMiraklReturns(string $configKey): array
+    {
+        $key = trim((string) config("services.{$configKey}.mcm_api_key"));
+        $base = rtrim((string) config("services.{$configKey}.mcm_base_url"), '/');
+        $shopId = config("services.{$configKey}.shop_id");
+        if ($key === '' || $base === '') {
+            return $this->makeResult(0, self::STATUS_ERROR, ucfirst($configKey).' Mirakl credentials are missing.', $configKey);
+        }
+
+        $count = 0;
+        $pageToken = null;
+        $pages = 0;
+
+        do {
+            $pages++;
+            if ($pageToken !== null) {
+                $url = $base.'/api/returns?'.http_build_query(['page_token' => $pageToken]);
+            } else {
+                $url = $base.'/api/returns?return_state=WAITING_ACCEPTANCE&return_state=IN_PROGRESS&limit=100';
+                if ($shopId) {
+                    $url .= '&shop_id='.(int) $shopId;
+                }
+            }
+
+            try {
+                $response = Http::withoutVerifying()
+                    ->withHeaders(['Authorization' => $key, 'Accept' => 'application/json'])
+                    ->timeout(20)
+                    ->connectTimeout(6)
+                    ->get($url);
+                if ($response->status() === 429) {
+                    sleep(2);
+                    $response = Http::withoutVerifying()
+                        ->withHeaders(['Authorization' => $key, 'Accept' => 'application/json'])
+                        ->timeout(20)
+                        ->get($url);
+                }
+            } catch (Throwable $e) {
+                return $this->makeResult(0, self::STATUS_ERROR, $e->getMessage(), $configKey);
+            }
+
+            if (! $response->successful()) {
+                return $this->makeResult(0, self::STATUS_ERROR, 'Mirakl returns HTTP '.$response->status(), $configKey);
+            }
+
+            $json = $response->json() ?? [];
+            $count += is_array($json['data'] ?? null) ? count($json['data']) : 0;
+            $pageToken = ($json['next_page_token'] ?? null) ?: null;
+            if ($pageToken !== null) {
+                usleep(250000);
+            }
+        } while ($pageToken !== null && $pages < 50);
+
+        $note = $pageToken !== null ? 'Partial — stopped after '.$pages.' pages.' : null;
+
+        return $this->makeResult($count, self::STATUS_OK, $note, $configKey.':mirakl.returns');
+    }
+
+    /**
+     * Temu bg.aftersales.parentaftersales.list.get. Pending = every open
+     * after-sales status group (pending, requested, package shipped, under
+     * platform review). The API's own `total` is unreliable, so rows are
+     * counted page by page.
+     *
+     * @param  TemuApiService|Temu2ApiService  $api
+     * @return array{pending_count: int, fetch_status: string, fetch_note: ?string, source: ?string}
+     */
+    protected function fetchTemuReturns($api, string $label): array
+    {
+        if (! $api->isConfigured()) {
+            return $this->makeResult(0, self::STATUS_ERROR, 'Temu API credentials missing.', $label);
+        }
+
+        $pageSize = 50;
+        $count = 0;
+        foreach ([1, 2, 3, 4] as $group) {
+            for ($page = 1; $page <= 20; $page++) {
+                $resp = $api->callOpenApi('bg.aftersales.parentaftersales.list.get', [
+                    'updateAtStart' => time() - 85 * 86400,
+                    'updateAtEnd' => time(),
+                    'afterSalesStatusGroup' => $group,
+                    'pageSize' => $pageSize,
+                    'pageNo' => $page,
+                ], 30);
+
+                if (empty($resp['success'])) {
+                    return $this->makeResult(
+                        0,
+                        self::STATUS_ERROR,
+                        (string) ($resp['errorMsg'] ?? $resp['message'] ?? 'Temu after-sales pull failed.'),
+                        $label
+                    );
+                }
+
+                $rows = $resp['result']['data'] ?? [];
+                $n = is_array($rows) ? count($rows) : 0;
+                $count += $n;
+                if ($n < $pageSize) {
+                    break;
+                }
+            }
+        }
+
+        return $this->makeResult($count, self::STATUS_OK, null, $label.':aftersales');
+    }
+
+    /**
+     * Reverb refund requests where we are the seller (the default listing is
+     * the active ones: awaiting our response / conditionally approved).
+     *
+     * @return array{pending_count: int, fetch_status: string, fetch_note: ?string, source: ?string}
+     */
+    protected function fetchReverbReturns(): array
+    {
+        $token = ReverbApiService::getReverbBearerToken();
+        if (! $token) {
+            return $this->makeResult(0, self::STATUS_ERROR, 'Reverb credentials are missing.', 'reverb');
+        }
+
+        try {
+            $response = Http::withoutVerifying()
+                ->withHeaders([
+                    'Authorization' => 'Bearer '.$token,
+                    'Accept' => 'application/hal+json',
+                    'Content-Type' => 'application/hal+json',
+                    'Accept-Version' => '3.0',
+                ])
+                ->timeout(20)
+                ->connectTimeout(6)
+                ->get('https://api.reverb.com/api/my/refund_requests/selling', ['per_page' => 1]);
+        } catch (Throwable $e) {
+            return $this->makeResult(0, self::STATUS_ERROR, $e->getMessage(), 'reverb');
+        }
+
+        if (! $response->successful()) {
+            return $this->makeResult(0, self::STATUS_ERROR, 'Reverb refund requests HTTP '.$response->status(), 'reverb');
+        }
+
+        $total = $response->json('total');
+        if (! is_numeric($total)) {
+            return $this->makeResult(0, self::STATUS_ERROR, 'Reverb refund response had no total.', 'reverb');
+        }
+
+        return $this->makeResult((int) $total, self::STATUS_OK, null, 'reverb:refund_requests');
+    }
+
+    /**
+     * Newegg RMA Info API. Pending = RMAs with status Open (1).
+     *
+     * @return array{pending_count: int, fetch_status: string, fetch_note: ?string, source: ?string}
+     */
+    protected function fetchNeweggReturns(): array
+    {
+        try {
+            $res = app(NeweggApiService::class)->request(
+                'PUT',
+                '/marketplace/servicemgmt/rma/rmainfo',
+                ['version' => '309'],
+                [
+                    'OperationType' => 'GetRMAInfoRequest',
+                    'RequestBody' => [
+                        'PageInfo' => ['PageIndex' => 1, 'PageSize' => 10],
+                        'Status' => 1,
+                        'RMAType' => 0,
+                        'ProcessedBy' => 0,
+                    ],
+                ]
+            );
+        } catch (Throwable $e) {
+            return $this->makeResult(0, self::STATUS_ERROR, $e->getMessage(), 'newegg');
+        }
+
+        if (! empty($res['blocked_by_cloudflare'])) {
+            return $this->makeResult(0, self::STATUS_ERROR, 'Newegg API blocked by Cloudflare.', 'newegg');
+        }
+
+        $body = $res['json']['NeweggAPIResponse'] ?? null;
+        if (empty($res['ok']) || ! is_array($body) || strtolower((string) ($body['IsSuccess'] ?? '')) !== 'true') {
+            $msg = $body['Errors'][0]['Message'] ?? ('Newegg RMA HTTP '.($res['status'] ?? '?'));
+
+            return $this->makeResult(0, self::STATUS_ERROR, is_string($msg) ? $msg : 'Newegg RMA pull failed.', 'newegg');
+        }
+
+        $total = $body['ResponseBody']['PageInfo']['TotalCount'] ?? null;
+        if (! is_numeric($total)) {
+            return $this->makeResult(0, self::STATUS_ERROR, 'Newegg RMA response had no TotalCount.', 'newegg');
+        }
+
+        return $this->makeResult((int) $total, self::STATUS_OK, null, 'newegg:rma');
+    }
+
+    /**
+     * AliExpress dispute/issue list (aliexpress.issue.issuelist.get) with
+     * status "processing" = open after-sales issues.
+     *
+     * @return array{pending_count: int, fetch_status: string, fetch_note: ?string, source: ?string}
+     */
+    protected function fetchAliExpressReturns(): array
+    {
+        try {
+            $resp = app(AliExpressApiService::class)->callRestGateway('aliexpress.issue.issuelist.get', [
+                'query_dto' => ['current_page' => 1, 'page_size' => 10, 'issue_status' => 'processing'],
+            ]);
+        } catch (Throwable $e) {
+            return $this->makeResult(0, self::STATUS_ERROR, $e->getMessage(), 'aliexpress');
+        }
+
+        if (empty($resp['success'])) {
+            return $this->makeResult(0, self::STATUS_ERROR, (string) ($resp['message'] ?? 'AliExpress issues pull failed.'), 'aliexpress');
+        }
+
+        $total = $resp['data']['total_item'] ?? null;
+        if (! is_numeric($total)) {
+            return $this->makeResult(0, self::STATUS_ERROR, 'AliExpress issues response had no total_item.', 'aliexpress');
+        }
+
+        return $this->makeResult((int) $total, self::STATUS_OK, null, 'aliexpress:issues');
     }
 
     /**

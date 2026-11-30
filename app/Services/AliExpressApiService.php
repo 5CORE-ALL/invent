@@ -3854,7 +3854,7 @@ class AliExpressApiService
      *
      * @param  array<string, mixed>  $businessParams  Flat business fields (e.g. current_page, page_size)
      */
-    protected function callRestGateway(string $method, array $businessParams = []): array
+    public function callRestGateway(string $method, array $businessParams = []): array
     {
         if ($this->appKey === '' || $this->appSecret === '') {
             return ['success' => false, 'message' => 'AliExpress app_key / app_secret are missing.'];
