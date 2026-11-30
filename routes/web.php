@@ -6600,6 +6600,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post('/quotations-container/save', 'save')->name('container.quotations.save');
         Route::post('/quotations-container/quotes', 'saveQuotes')->name('container.quotations.quotes.save');
         Route::post('/quotations-container/approve', 'approve')->name('container.quotations.approve');
+        Route::post('/quotations-container/hide', 'hide')->name('container.quotations.hide');
     });
 
     Route::controller(\App\Http\Controllers\PurchaseMaster\ContainerQuoteRequestController::class)->group(function () {

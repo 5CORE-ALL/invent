@@ -46,7 +46,9 @@
         #qfModal table th, #qfModal table td { padding: .25rem .4rem; }
         #qfModal .qf-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
         @media (max-width: 991px) { #qfModal .qf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        .qz-page .tabulator-row.qc-row-approved, .qz-page .tabulator-row.qc-row-approved .tabulator-cell, .qz-page .tabulator-row.qc-row-approved:hover { background-color: #bbf7d0 !important; }
         #qfModal tr.qf-approved > td { background-color: #bbf7d0 !important; box-shadow: none !important; }
+        .qz-page .tabulator-row.qc-row-hidden { opacity: .55; }
         .qc-addr-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #22c55e; border: 2px solid #15803d; vertical-align: middle; cursor: help; }
         .qc-copy-btn { border: 0; background: transparent; color: #4a6272; padding: 2px 5px; margin-left: 4px; border-radius: 6px; cursor: pointer; vertical-align: middle; }
         .qc-copy-btn:hover { background: #e6f4f4; color: #0f766e; }
@@ -211,6 +213,17 @@
                                 <i class="fas fa-plus"></i> Add Container
                             </button>
                         @endif
+                        <select id="qc-hide-filter" class="form-select form-select-sm" style="width:auto;border-radius:6px;" title="Show or hide hidden containers">
+                            <option value="visible" selected>All except hidden</option>
+                            <option value="hidden">Hide (hidden only)</option>
+                            <option value="all">All incl. hidden</option>
+                        </select>
+                        @if ($canEdit)
+                            <button type="button" id="qc-hide-btn" class="btn btn-outline-secondary btn-sm" style="border-radius: 6px;" disabled
+                                title="Tick containers in the first column, then hide them from the list">
+                                <i class="fas fa-eye-slash"></i> <span id="qc-hide-btn-label">Hide selected</span>
+                            </button>
+                        @endif
                         <span class="badge bg-light text-dark fs-6" id="qc-count">0 containers</span>
                         @if ($canEdit)
                             <span class="text-muted small">Click <b>Q</b> to enter or edit a container's quotation details.</span>
@@ -356,7 +369,7 @@
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width:98vw;width:98vw;">
             <div class="modal-content border-0 shadow-lg">
                 <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title fw-bold"><i class="fas fa-file-lines me-2"></i>QR Form — <span id="qfContainer"></span></h5>
+                    <h5 class="modal-title fw-bold"><i class="fas fa-file-lines me-2"></i>QR Form — <span id="qfContainer"></span><span class="fw-normal ms-3" id="qfSub" style="font-size:.85rem;opacity:.9;"></span></h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -735,6 +748,7 @@
                     },
                 };
             }
+            const selectedCn = new Set();
             const table = new Tabulator('#quotations-container-table', {
                 ajaxURL: dataUrl,
                 ajaxConfig: 'GET',
@@ -747,7 +761,35 @@
                 height: '70vh',
                 placeholder: 'No containers found on the Ready To Ship page.',
                 index: 'container_number',
-                columns: [
+                // A container whose quote is approved turns green.
+                rowFormatter: function (row) {
+                    const approved = (row.getData().quotes || []).some(q => q && q.approved_at);
+                    row.getElement().classList.toggle('qc-row-approved', approved);
+                    row.getElement().classList.toggle('qc-row-hidden', !!row.getData().hidden);
+                },                columns: [
+                    // First column: tick containers, then use "Hide selected".
+                    { title: '', field: 'container_number', frozen: true, width: 40, hozAlign: 'center', headerHozAlign: 'center',
+                      headerSort: false, resizable: false, visible: canEdit,
+                      titleFormatter: function () { return '<input type="checkbox" class="form-check-input qc-sel-all" title="Select all shown">'; },
+                      headerClick: function (e) {
+                          if (!e.target.closest('.qc-sel-all')) return;
+                          const on = e.target.checked;
+                          table.getRows('active').forEach(function (r) {
+                              const cn = r.getData().container_number;
+                              if (on) selectedCn.add(cn); else selectedCn.delete(cn);
+                              r.reformat();
+                          });
+                          updateHideBtn();
+                      },
+                      formatter: function (cell) {
+                          return '<input type="checkbox" class="form-check-input qc-sel"' + (selectedCn.has(cell.getValue()) ? ' checked' : '') + '>';
+                      },
+                      cellClick: function (e, cell) {
+                          const cb = e.target.closest('.qc-sel');
+                          if (!cb) return;
+                          if (cb.checked) selectedCn.add(cell.getValue()); else selectedCn.delete(cell.getValue());
+                          updateHideBtn();
+                      } },
                     { title: 'CNTR', field: 'container_number', frozen: true, headerSort: true, minWidth: 80, widthGrow: 1,
                       // Shown short ("Container 108" -> "CNTR 108"); the real name stays in the data and in the hover.
                       formatter: c => '<b title="' + esc(c.getValue()) + '">' + esc(String(c.getValue() ?? '').replace(/^container\s*/i, 'CNTR ')) + '</b>' },
@@ -868,8 +910,8 @@
                     Object.assign(lowestColumn('L2', 1), { visible: false }),
                     Object.assign(lowestColumn('L3', 2), { visible: false }),
                     // Approved: shows the approved quote's approver + time (California). Approve from the L1 popup.
-                    { title: 'Approved', field: 'quotes', minWidth: 110, widthGrow: 2, hozAlign: 'center', headerHozAlign: 'center',
-                      headerSort: false,
+                    { title: 'Approved', field: 'quotes', visible: false, minWidth: 110, widthGrow: 2, hozAlign: 'center', headerHozAlign: 'center',
+                      sorter: (a, b) => ((a || []).some(q => q && q.approved_at) ? 1 : 0) - ((b || []).some(q => q && q.approved_at) ? 1 : 0),
                       formatter: function (cell) {
                           const ap = (cell.getValue() || []).find(q => q.approved_at);
                           if (ap) {
@@ -909,19 +951,27 @@
                       formatter: function (cell) {
                           const ap = (cell.getValue() || []).find(q => q.approved_at);
                           if (!ap || ap.total === null || ap.total === undefined) return '<span class="text-muted">—</span>';
-                          const usd = v => '$' + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                          return '<div style="line-height:1.3"><div class="fw-bold">' + usd(ap.total) + '</div>' +
-                              (ap.freight !== null && ap.freight !== undefined ? '<div class="small text-muted">Rate (freight): ' + usd(ap.freight) + '</div>' : '') + '</div>';
+                          // Total only, rounded off to whole dollars.
+                          return '<div class="fw-bold">$' + Math.round(Number(ap.total)).toLocaleString(undefined, { maximumFractionDigits: 0 }) + '</div>';
                       } },
                 ],
             });
 
+            // Approved containers go to the bottom (sorted by the Approved column; click its header to change).
+            function approvedToBottom() {
+                try {
+                    const col = table.getColumns().find(c => c.getDefinition().title === 'Approved');
+                    if (col) table.setSort([{ column: col, dir: 'asc' }]);
+                } catch (e) { /* table not ready yet */ }
+            }
+            table.on('tableBuilt', approvedToBottom);
+            table.on('dataLoaded', approvedToBottom);
+
             function refreshCount() {
                 let n = 0;
                 try {
-                    const searching = (document.getElementById('qc-search')?.value || '').trim() !== '';
-                    // all containers when nothing is searched, otherwise only the ones matching the search
-                    n = searching ? table.getRows('active').length : table.getDataCount();
+                    // containers shown after the search and the hide filter
+                    n = table.getRows('active').length;
                 } catch (e) { return; }
                 document.getElementById('qc-count').textContent = n + ' container' + (n === 1 ? '' : 's');
                 const heroCount = document.getElementById('qz-hero-count'); if (heroCount) heroCount.textContent = n;
@@ -932,17 +982,62 @@
             });
 
             const searchEl = document.getElementById('qc-search');
-            searchEl.addEventListener('input', function () {
+            const hideFilterEl = document.getElementById('qc-hide-filter');
+            // Search + hide filter together. Default: everything except the hidden containers.
+            function applyFilters() {
                 const terms = searchEl.value.toLowerCase().split(/\s+/).filter(Boolean);
-                if (!terms.length) { table.clearFilter(); return; }
+                const mode = hideFilterEl.value;
                 table.setFilter(function (row) {
+                    if (mode === 'visible' && row.hidden) return false;
+                    if (mode === 'hidden' && !row.hidden) return false;
+                    if (!terms.length) return true;
                     const hay = [row.container_number, (row.quotes || []).map(q => q.forwarder).join(' '), row.supplier, row.container_size, row.pickup_address, row.loading_port, row.via_port,
                         row.discharge_port, row.gross_weight]
                         .map(v => String(v ?? '').toLowerCase()).join(' ');
                     return terms.every(t => hay.indexOf(t) !== -1);
                 });
+            }
+            searchEl.addEventListener('input', applyFilters);
+            hideFilterEl.addEventListener('change', function () {
+                selectedCn.clear();
+                applyFilters();
+                table.redraw(true);
+                updateHideBtn();
             });
+            table.on('tableBuilt', applyFilters);
 
+            // Hide / unhide the ticked containers (shared by everyone).
+            function updateHideBtn() {
+                const btn = document.getElementById('qc-hide-btn');
+                if (!btn) return;
+                const unhide = hideFilterEl.value === 'hidden';
+                btn.disabled = selectedCn.size === 0;
+                document.getElementById('qc-hide-btn-label').textContent =
+                    (unhide ? 'Unhide' : 'Hide') + ' selected' + (selectedCn.size ? ' (' + selectedCn.size + ')' : '');
+            }
+            document.getElementById('qc-hide-btn')?.addEventListener('click', async function () {
+                const list = Array.from(selectedCn);
+                if (!list.length) return;
+                const hide = hideFilterEl.value !== 'hidden';
+                const btn = this;
+                btn.disabled = true;
+                try {
+                    const res = await fetch(@json(route('container.quotations.hide')), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
+                        body: JSON.stringify({ containers: list, hidden: hide }),
+                    });
+                    const json = await res.json().catch(() => ({}));
+                    if (!res.ok || !json.success) throw new Error(json.message || 'Could not update.');
+                    selectedCn.clear();
+                    table.updateData(json.containers.map(cn => ({ container_number: cn, hidden: json.hidden })));
+                    applyFilters();
+                    table.redraw(true);
+                } catch (err) {
+                    alert(err.message);
+                }
+                updateHideBtn();
+            });
             // ── Add Container (same function as on /ready-to-ship) ───────
             document.getElementById('qc-add-container-btn')?.addEventListener('click', async function () {
                 // Pre-fill with the next free number (last container + 1).
@@ -1138,6 +1233,7 @@
                         throw new Error(msg);
                     }
                     table.updateData([{ container_number: json.container_number, quotes: json.quotes }]);
+                    approvedToBottom();
                     // Newly typed shipping lines become dropdown choices straight away (and stay for next time via the DB).
                     const slList = document.getElementById('qcShippingLineList');
                     (json.quotes || []).forEach(function (q) {
@@ -1207,6 +1303,7 @@
                     const json = await res.json().catch(() => ({}));
                     if (!res.ok || !json.success) throw new Error(json.message || 'Could not approve.');
                     table.updateData([{ container_number: json.container_number, quotes: json.quotes }]);
+                    approvedToBottom();
                     if (lRow) { lRow.quotes = json.quotes; renderLModal(lRow); }
                 } catch (err) {
                     cb.checked = false;
@@ -1264,6 +1361,21 @@
             const qfModalEl = document.getElementById('qfModal');
             async function openFormModal(row) {
                 document.getElementById('qfContainer').textContent = row.container_number;
+                // Title: container number · load port · supplier (the Q details start collapsed).
+                const setSub = function (port, supplier) {
+                    const bits = [];
+                    if (String(port || '').trim()) bits.push('Load Port: <b>' + esc(String(port).trim()) + '</b>');
+                    if (String(supplier || '').trim()) bits.push('Supplier: <b>' + esc(toNameCase(String(supplier).trim())) + '</b>');
+                    document.getElementById('qfSub').innerHTML = bits.join(' &nbsp;|&nbsp; ');
+                };
+                setSub(row.loading_port, row.supplier);
+                // By default only "Forwarder quote" is open.
+                [['qfQ', false], ['qfQuoteBody', true], ['qfRequestsWrap', false]].forEach(function (s) {
+                    const el = document.getElementById(s[0]);
+                    const btn = qfModalEl.querySelector('.qf-sec-toggle[data-target="' + s[0] + '"]');
+                    if (el) el.classList.toggle('d-none', !s[1]);
+                    if (btn) { btn.setAttribute('aria-expanded', s[1] ? 'true' : 'false'); btn.classList.toggle('collapsed', !s[1]); }
+                });
                 const qBox = document.getElementById('qfQ');
                 const reqBody = document.getElementById('qfRequests');
                 qBox.innerHTML = '<div class="col-12 text-muted">Loading…</div>';
@@ -1272,6 +1384,7 @@
                 try {
                     const j = await api(urls.formData + '?container=' + encodeURIComponent(row.container_number));
                     const d = j.details;
+                    setSub(d.loading_port || row.loading_port, d.supplier || row.supplier);
                     document.getElementById('qfNoQ').classList.toggle('d-none', !!d.has_details);
                     const fieldsQ = [
                         ['Container', d.container_number, 2], ['Container Size', d.container_size, 2], ['Gross Weight', d.gross_weight, 2],
@@ -1404,6 +1517,7 @@
                     const json = await res.json().catch(() => ({}));
                     if (!res.ok || !json.success) throw new Error(json.message || 'Could not approve.');
                     table.updateData([{ container_number: json.container_number, quotes: json.quotes, requests: json.requests }]);
+                    approvedToBottom();
                     renderRequestRows(json.requests);
                 } catch (err) {
                     cb.checked = false;
