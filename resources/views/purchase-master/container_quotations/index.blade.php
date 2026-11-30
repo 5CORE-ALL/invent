@@ -55,6 +55,9 @@
         .qc-copy-btn.copied { color: #16a34a; }
         .qz-page .tabulator .tabulator-cell, .qz-page .tabulator .tabulator-col-title { font-size: .82rem; }
         .qz-page .tabulator .tabulator-cell { padding: 6px 4px; }
+        /* header words never break in the middle; multi-word headers wrap only at spaces */
+        .qz-page .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title { word-break: keep-all; overflow-wrap: normal; hyphens: none; white-space: normal; font-size: .76rem; line-height: 1.15; }
+        .qz-page .tabulator .tabulator-header .tabulator-col .tabulator-col-content { padding: 6px 2px; }
         .qz-page .tabulator .tabulator-header .tabulator-col .tabulator-col-content { padding: 6px 4px; }
         /* Draft email: grow to fit the whole message (the page scrolls if the screen is short) */
         #draftModal .modal-body { overflow: visible; }
@@ -827,7 +830,7 @@
                               }, 1500);
                           });
                       } },
-                    { title: 'Load Port', field: 'loading_port', formatter: textCell, minWidth: 70, widthGrow: 1 },
+                    { title: 'Load<br>Port', field: 'loading_port', formatter: textCell, minWidth: 70, widthGrow: 1 },
                     { title: 'Via Port', field: 'via_port', formatter: textCell, visible: false },
                     { title: 'Discharge Port', field: 'discharge_port', formatter: textCell, visible: false },
                     { title: 'Gross Weight', field: 'gross_weight', formatter: textCell, visible: false },
@@ -850,7 +853,7 @@
                       cellClick: function (e, cell) {
                           if (canEdit && e.target.closest('.qc-qr-btn')) openQrModal(cell.getRow().getData());
                       } },
-                    { title: 'QR', field: 'requests', width: 76, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
+                    { title: 'QR', field: 'requests', width: 84, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                       formatter: function (cell) {
                           const reqs = cell.getValue() || [];
                           const done = reqs.filter(r => r.submitted_at).length;
@@ -867,7 +870,7 @@
                       cellClick: function (e, cell) {
                           if (canEdit && e.target.closest('.qc-qf-btn')) openFormModal(cell.getRow().getData());
                       } },
-                    { title: 'Draft', field: 'container_number', width: 56, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
+                    { title: 'Draft', field: 'container_number', width: 62, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                       formatter: function () {
                           return '<button type="button" class="qc-draft-btn" title="' + (canEdit ? 'View the draft email before sending' : 'Only 5Core users can open this') + '"' +
                               (canEdit ? '' : ' disabled') + '><i class="fas fa-envelope-open-text"></i></button>';
@@ -875,7 +878,7 @@
                       cellClick: function (e, cell) {
                           if (canEdit && e.target.closest('.qc-draft-btn')) openDraftModal(cell.getRow().getData());
                       } },
-                    { title: 'Send', field: 'requests', width: 52, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
+                    { title: 'Send', field: 'requests', width: 58, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                       formatter: function (cell) {
                           const reqs = cell.getValue() || [];
                           const cls = reqs.some(r => r.sent_at) ? ' filled' : '';
@@ -885,14 +888,14 @@
                       cellClick: function (e, cell) {
                           if (canEdit && e.target.closest('.qc-send-btn')) openSendModal(cell.getRow().getData());
                       } },
-                    { title: 'Count', field: 'quotes', width: 56, hozAlign: 'center', headerHozAlign: 'center',
+                    { title: 'Count', field: 'quotes', width: 64, hozAlign: 'center', headerHozAlign: 'center',
                       sorter: (a, b) => (a || []).length - (b || []).length,
                       formatter: function (cell) {
                           const n = (cell.getValue() || []).length;
                           return n ? '<b>' + n + '</b>' : '<span class="text-muted">0</span>';
                       } },
                     // L1: green dot when the lowest quote exists; click to see L1, L2 and L3 in a popup.
-                    { title: 'L1', field: 'quotes', width: 46, hozAlign: 'center', headerHozAlign: 'center',
+                    { title: 'L1', field: 'quotes', width: 50, hozAlign: 'center', headerHozAlign: 'center',
                       sorter: function (a, b) {
                           const x = rankedQuotes(a)[0], y = rankedQuotes(b)[0];
                           if (!x && !y) return 0;
@@ -939,7 +942,7 @@
                               (ap.shipping_line ? '<div class="small text-muted">' + esc(ap.shipping_line) + '</div>' : '') + '</div>';
                       } },
                     // Accepted Amount: the approved quote's total, with its rate (freight) underneath.
-                    { title: 'Accepted Amount', field: 'quotes', minWidth: 100, widthGrow: 2, hozAlign: 'center', headerHozAlign: 'center',
+                    { title: 'Accepted<br>Amount', field: 'quotes', minWidth: 100, widthGrow: 2, hozAlign: 'center', headerHozAlign: 'center',
                       sorter: function (a, b) {
                           const f = qs => { const ap = (qs || []).find(q => q.approved_at); return ap && ap.total !== null && ap.total !== undefined ? Number(ap.total) : null; };
                           const x = f(a), y = f(b);
@@ -1369,8 +1372,8 @@
                     document.getElementById('qfSub').innerHTML = bits.join(' &nbsp;|&nbsp; ');
                 };
                 setSub(row.loading_port, row.supplier);
-                // By default only "Forwarder quote" is open.
-                [['qfQ', false], ['qfQuoteBody', true], ['qfRequestsWrap', false]].forEach(function (s) {
+                // By default "Forwarder quote" and "Requests sent" are open; the Q details are collapsed.
+                [['qfQ', false], ['qfQuoteBody', true], ['qfRequestsWrap', true]].forEach(function (s) {
                     const el = document.getElementById(s[0]);
                     const btn = qfModalEl.querySelector('.qf-sec-toggle[data-target="' + s[0] + '"]');
                     if (el) el.classList.toggle('d-none', !s[1]);
