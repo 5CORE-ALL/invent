@@ -1435,6 +1435,7 @@
 
 @section('script')
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>window.DOBA_MARGIN = (function () { const p = {{ (float) ($dobaPercentage ?? 95) }} / 100; return p > 0 ? p : 0.95; })();</script>
     <!--for popup modal script-->
     <script>
         flatpickr("#duration", {
@@ -2058,7 +2059,7 @@
                                 const price = Number(item['doba Price']) || 0;
                                 const ship = Number(item.Ship_productmaster) || 0;
                                 const lp = Number(item.LP_productmaster) || 0;
-                                const npft_pct = price > 0 ? ((price * 0.95) - ship - lp) / price : 0;
+                                const npft_pct = price > 0 ? ((price * window.DOBA_MARGIN) - ship - lp) / price : 0;
                                 const price_pu = price - ship;
                                 const sold = Number(item['doba L30']) || 0;
                                 const promo = sold === 0 ? price * 0.90 : 0;
@@ -3598,10 +3599,10 @@
                         const LP = parseFloat(item.raw_data.LP) || 0;
                         const SPRICE = parseFloat(updatedValue) || 0;
 
-                        // Calculate Spft% using formula: (SPRICE * 0.77 - LP - SH) / SPRICE
+                        // Calculate Spft% using formula: (SPRICE * window.DOBA_MARGIN - LP - SH) / SPRICE
                         let Spft = 0;
                         if (SPRICE !== 0) {
-                            Spft = (SPRICE * 0.77 - LP - SH) / SPRICE;
+                            Spft = (SPRICE * window.DOBA_MARGIN - LP - SH) / SPRICE;
                         }
 
                         // Update Spft% in cache and local data
@@ -3774,7 +3775,7 @@
 
                                 let Spft = 0;
                                 if (SPRICE !== 0) {
-                                    Spft = (SPRICE * 0.77 - LP - SH) / SPRICE;
+                                    Spft = (SPRICE * window.DOBA_MARGIN - LP - SH) / SPRICE;
                                 }
 
                                 dobaViewDataCache.updateField(itemId, 'Spft%', Spft);
@@ -4630,8 +4631,8 @@
                     const SPRICE = parseFloat(this.value) || 0;
 
                     if (SPRICE > 0) {
-                        const SPFT = ((SPRICE * 0.95) - LP - SHIP) / SPRICE;
-                        const SROI = ((SPRICE * 0.95) - LP - SHIP) / LP;
+                        const SPFT = ((SPRICE * window.DOBA_MARGIN) - LP - SHIP) / SPRICE;
+                        const SROI = ((SPRICE * window.DOBA_MARGIN) - LP - SHIP) / LP;
 
                         $spftInput.val((SPFT * 100).toFixed(2) + '%');
                         $sroiInput.val(isFinite(SROI) ? (SROI * 100).toFixed(2) + '%' : '∞');

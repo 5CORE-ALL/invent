@@ -1596,6 +1596,7 @@
 
 @section('script')
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>window.DOBA_MARGIN = (function () { const p = {{ (float) ($dobaPercentage ?? 95) }} / 100; return p > 0 ? p : 0.95; })();</script>
     <script>
         $(document).ready(function() {
             $(document).on('dblclick', '.sPriceText', function() {
@@ -4008,10 +4009,10 @@
                         const LP = parseFloat(item.raw_data.LP) || 0;
                         const SPRICE = parseFloat(updatedValue) || 0;
 
-                        // Calculate Spft% using formula: (SPRICE * 0.77 - LP - SH) / SPRICE
+                        // Calculate Spft% using formula: (SPRICE * window.DOBA_MARGIN - LP - SH) / SPRICE
                         let Spft = 0;
                         if (SPRICE !== 0) {
-                            Spft = (SPRICE * 0.77 - LP - SH) / SPRICE;
+                            Spft = (SPRICE * window.DOBA_MARGIN - LP - SH) / SPRICE;
                         }
 
                         // Update Spft% in cache and local data
@@ -4184,7 +4185,7 @@
 
                                 let Spft = 0;
                                 if (SPRICE !== 0) {
-                                    Spft = (SPRICE * 0.77 - LP - SH) / SPRICE;
+                                    Spft = (SPRICE * window.DOBA_MARGIN - LP - SH) / SPRICE;
                                 }
 
                                 dobaViewDataCache.updateField(itemId, 'Spft%', Spft);

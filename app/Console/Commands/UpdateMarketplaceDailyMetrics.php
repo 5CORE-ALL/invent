@@ -2640,8 +2640,8 @@ class UpdateMarketplaceDailyMetrics extends Command
             ->get()
             ->keyBy('sku');
 
-        // Doba uses 0.95 margin (matching DobaSalesController)
-        $margin = 0.95;
+        // Doba take-home % from the Marketplace % page (matching DobaSalesController).
+        $margin = MarketplacePercentage::takeHomeDecimalOrDefault(0.95, 'Doba');
         [$dobaSlabs, $dobaRates] = \App\Http\Controllers\Sales\EbaySalesController::shipSlabLookup();
 
         $totalOrders = 0;

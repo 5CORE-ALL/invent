@@ -746,7 +746,8 @@ class YesterdayMarketplaceMetricsService
         $cogs = 0.0;
         $qty = 0;
         $orders = [];
-        $margin = 0.95;
+        // Doba take-home % from the Marketplace % page.
+        $margin = MarketplacePercentage::takeHomeDecimalOrDefault(0.95, 'Doba');
 
         foreach ($rows as $order) {
             if (! $order->sku) {

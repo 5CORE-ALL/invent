@@ -13021,7 +13021,8 @@ class ChannelMasterController extends Controller
         $rawSkus = $orders->pluck('sku')->filter()->unique()->values()->toArray();
         $productMasters = ProductMaster::whereIn('sku', $rawSkus)->get()->keyBy('sku');
 
-        $margin = 0.95;
+        // Doba take-home % from the Marketplace % page (95% only when no row exists).
+        $margin = \App\Models\MarketplacePercentage::takeHomeDecimalOrDefault(0.95, 'Doba');
         [$dobaSlabs, $dobaRates] = \App\Http\Controllers\Sales\EbaySalesController::shipSlabLookup();
         $sales = 0.0;
         $orderCount = 0;

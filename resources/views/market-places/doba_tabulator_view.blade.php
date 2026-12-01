@@ -556,6 +556,8 @@
          */
         const TABULATOR_COLUMN_VISIBILITY_URL = '/tabulator-column-visibility';
         const TABULATOR_COLUMN_CHANNEL = 'doba_tabulator';
+        // Doba take-home margin = the Doba % on the Marketplace % page (never hard-coded).
+        const DOBA_MARGIN = (function () { const p = {{ (float) ($dobaPercentage ?? 95) }} / 100; return p > 0 ? p : 0.95; })();
         function dobaEscapeHtml(s) {
             if (s == null || s === undefined) return '';
             return String(s)
@@ -843,7 +845,7 @@
             if (!(sprice > 0)) return null;
             const lp = parseFloat(row && row.LP_productmaster) || 0;
             const ship = parseFloat(row && row.Ship_productmaster) || 0;
-            return (sprice * 0.95) - ship - lp - (sprice * (dobaAdsPercentForNet() / 100));
+            return (sprice * DOBA_MARGIN) - ship - lp - (sprice * (dobaAdsPercentForNet() / 100));
         }
         function dobaSgroiPercent(row) {
             if (!row || isDobaParentRow(row)) {
@@ -854,7 +856,7 @@
             const lp = parseFloat(row && row.LP_productmaster) || 0;
             const ship = parseFloat(row && row.Ship_productmaster) || 0;
             if (!(sprice > 0) || !(lp > 0)) return null;
-            return ((sprice * 0.95) - ship - lp) / lp * 100;
+            return ((sprice * DOBA_MARGIN) - ship - lp) / lp * 100;
         }
         /** Back-solve S PRC so SNROI (Dil + CVR Target NROI) matches. */
         function chPromoSpriceFromTargetRoi(d, roiPct) {
@@ -863,7 +865,7 @@
             const ship = parseFloat(d && (d.Ship_productmaster != null ? d.Ship_productmaster : d.ship)) || 0;
             const roi = isFinite(Number(roiPct)) ? Number(roiPct) : 0;
             const ads = dobaAdsPercentForNet();
-            const denom = 0.95 - (ads / 100);
+            const denom = DOBA_MARGIN - (ads / 100);
             if (!(denom > 0)) return 0;
             const price = (lp * (1 + roi / 100) + ship) / denom;
             return (isFinite(price) && price > 0) ? Math.round(price * 100) / 100 : 0;
@@ -1289,8 +1291,8 @@
                         let spftValue = 0;
                         let sroiValue = 0;
                         if (newPrice > 0 && lp > 0) {
-                            spftValue = ((newPrice * 0.95) - ship - lp) / newPrice * 100;
-                            sroiValue = ((newPrice * 0.95) - ship - lp) / lp * 100;
+                            spftValue = ((newPrice * DOBA_MARGIN) - ship - lp) / newPrice * 100;
+                            sroiValue = ((newPrice * DOBA_MARGIN) - ship - lp) / lp * 100;
                         }
                         dobaPersistClearThenSave(sku, {
                             sprice: newPrice,
@@ -1412,8 +1414,8 @@
                         let spftValue = 0;
                         let sroiValue = 0;
                         if (newPrice > 0 && lp > 0) {
-                            spftValue = ((newPrice * 0.95) - ship - lp) / newPrice * 100;
-                            sroiValue = ((newPrice * 0.95) - ship - lp) / lp * 100;
+                            spftValue = ((newPrice * DOBA_MARGIN) - ship - lp) / newPrice * 100;
+                            sroiValue = ((newPrice * DOBA_MARGIN) - ship - lp) / lp * 100;
                         }
                         
                         dobaPersistClearThenSave(sku, {
@@ -1464,8 +1466,8 @@
                 const d = row.getData() || {};
                 const lp = parseFloat(d.LP_productmaster) || 0;
                 const ship = parseFloat(d.Ship_productmaster) || 0;
-                const spft = price > 0 ? ((price * 0.95) - ship - lp) / price * 100 : 0;
-                const sroi = lp > 0 ? ((price * 0.95) - ship - lp) / lp * 100 : 0;
+                const spft = price > 0 ? ((price * DOBA_MARGIN) - ship - lp) / price * 100 : 0;
+                const sroi = lp > 0 ? ((price * DOBA_MARGIN) - ship - lp) / lp * 100 : 0;
                 const sPick = Math.max(0, +(price - ship).toFixed(2));
                 const patch = (typeof chPromoSpricePatch === 'function')
                     ? chPromoSpricePatch(price)
@@ -1575,8 +1577,8 @@
                         const ship = parseFloat(rowData.Ship_productmaster) || 0;
                         
                         // Calculate SPFT and SROI; S Pick = SPRICE − Ship
-                        const spftValue = suggestedPrice > 0 ? ((suggestedPrice * 0.95) - ship - lp) / suggestedPrice * 100 : 0;
-                        const sroiValue = lp > 0 ? (((suggestedPrice * 0.95) - ship - lp) / lp) * 100 : 0;
+                        const spftValue = suggestedPrice > 0 ? ((suggestedPrice * DOBA_MARGIN) - ship - lp) / suggestedPrice * 100 : 0;
+                        const sroiValue = lp > 0 ? (((suggestedPrice * DOBA_MARGIN) - ship - lp) / lp) * 100 : 0;
                         const selfPickValue = Math.max(0, parseFloat((suggestedPrice - ship).toFixed(2)));
                         
                         // Update row
@@ -1644,8 +1646,8 @@
                         const ship = parseFloat(rowData.Ship_productmaster) || 0;
                         
                         // Calculate SPFT and SROI
-                        const spftValue = suggestedPrice > 0 ? ((suggestedPrice * 0.95) - ship - lp) / suggestedPrice * 100 : 0;
-                        const sroiValue = lp > 0 ? (((suggestedPrice * 0.95) - ship - lp) / lp) * 100 : 0;
+                        const spftValue = suggestedPrice > 0 ? ((suggestedPrice * DOBA_MARGIN) - ship - lp) / suggestedPrice * 100 : 0;
+                        const sroiValue = lp > 0 ? (((suggestedPrice * DOBA_MARGIN) - ship - lp) / lp) * 100 : 0;
                         const selfPickValue = Math.max(0, parseFloat((suggestedPrice - ship).toFixed(2)));
                         
                         // Update row
@@ -2196,9 +2198,9 @@
                             const npft_pct = Number(item.PFT_percentage) || 0;
                             // SPFT and SROI calculations using same formula as PFT and ROI
                             const sprice = Number(item.SPRICE) || 0;
-                            const spft = sprice > 0 ? ((sprice * 0.95) - ship - lp) / sprice * 100 : 0;
-                            const sprofit = sprice > 0 ? (sprice * 0.95) - ship - lp : 0;
-                            const sroi = lp > 0 && sprice > 0 ? (((sprice * 0.95) - ship - lp) / lp) * 100 : 0;
+                            const spft = sprice > 0 ? ((sprice * DOBA_MARGIN) - ship - lp) / sprice * 100 : 0;
+                            const sprofit = sprice > 0 ? (sprice * DOBA_MARGIN) - ship - lp : 0;
+                            const sroi = lp > 0 && sprice > 0 ? (((sprice * DOBA_MARGIN) - ship - lp) / lp) * 100 : 0;
                             // Pick Price = live Doba Pick Up (selfPickAnticipatedIncome).
                             // S Pick Price stays SPRICE − Ship (what we would push).
                             const livePick = Number(item.self_pick_price) || 0;
@@ -2267,7 +2269,7 @@
                                 sprofit: sprofit,
                                 sroi: item.SROI || sroi,
                                 snroi: lp > 0 && sprice > 0
-                                    ? (((sprice * 0.95) - ship - lp) / lp) * 100
+                                    ? (((sprice * DOBA_MARGIN) - ship - lp) / lp) * 100
                                     : (item.SROI || sroi),
                                 s_self_pick: sPickPrice, // always SPRICE − Ship
                                 s_l30: Number(item.s_l30) || 0,  // S L30 from doba_daily_data
@@ -2620,7 +2622,7 @@
                             };
                             return val(aRow.getData()) - val(bRow.getData());
                         },
-                        headerTooltip: "S PRC from Dil → Target NROI% slabs. Dil = OV L30 ÷ Shop INV (same as Amazon). Dil = 0 uses the 0–0 slab. Doba L30 = 0 still uses the Dil-matching slab. Formula: (LP × (1 + NROI%/100) + Ship) / (0.95 − Ads%/100) so SNROI = target.",
+                        headerTooltip: "S PRC from Dil → Target NROI% slabs. Dil = OV L30 ÷ Shop INV (same as Amazon). Dil = 0 uses the 0–0 slab. Doba L30 = 0 still uses the Dil-matching slab. Formula: (LP × (1 + NROI%/100) + Ship) / (Doba % − Ads%/100) so SNROI = target.",
                         formatter: function(cell) {
                             const rowData = cell.getRow().getData();
                             if (isDobaParentRow(rowData)) return '';
@@ -2767,7 +2769,7 @@
                             const v = dobaSgroiPercent(data);
                             return (v == null || !isFinite(v) || v === 0) ? '' : Math.round(v);
                         },
-                        headerTooltip: "SGROI% = live (S PRC × 0.95 − Ship − LP) / LP. Dil + CVR set SNROI, not this column.",
+                        headerTooltip: "SGROI% = live (S PRC × Doba % − Ship − LP) / LP. Dil + CVR set SNROI, not this column.",
                         formatter: function(cell) {
                             const value = dobaSgroiPercent(cell.getRow().getData());
                             if (value == null || !isFinite(value) || value === 0) return '';

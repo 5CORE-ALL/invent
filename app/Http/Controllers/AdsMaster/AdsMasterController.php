@@ -1030,6 +1030,27 @@ class AdsMasterController extends Controller
                     'walmart' => 0.80
                 ];
 
+                // The Marketplace % page values win over the built-in defaults above.
+                $mpPageNames = [
+                    'shein' => ['Shein'],
+                    'amz' => ['Amazon'],
+                    'ebay' => ['Ebay'],
+                    'shopifyb2c' => ['ShopifyB2C'],
+                    'ebay2' => ['EbayTwo'],
+                    'ebay3' => ['EbayThree'],
+                    'doba' => ['Doba'],
+                    'temu' => ['Temu'],
+                    'reverb' => ['Reverb'],
+                    'macy' => ['Macys', 'Macy'],
+                    'walmart' => ['Walmart'],
+                ];
+                foreach ($mpPageNames as $mpKey => $mpNames) {
+                    $fromPage = \App\Models\MarketplacePercentage::takeHomeOrNull(...$mpNames);
+                    if ($fromPage !== null && isset($marketplaces[$mpKey])) {
+                        $marketplaces[$mpKey] = $fromPage;
+                    }
+                }
+
                 foreach ($marketplaces as $mp => $percent) {
                     $shipping = ($mp === 'temu') ? $temuship : $ship;
                     $spft = $sprice > 0 ? round(((($sprice * $percent) - $lp - $shipping) / $sprice) * 100, 2) : 0;
