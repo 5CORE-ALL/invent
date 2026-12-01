@@ -128,8 +128,15 @@ class Amz1DataService
             return ['state' => 'none', 'columns' => [], 'error' => ''];
         }
         $columns = json_decode((string) ($row->columns ?? ''), true);
+        $columns = is_array($columns) ? $columns : [];
+        // A yes/no field was stored with its options cast to text ("" and "1"): it is simply true / false.
+        foreach ($columns as $i => $column) {
+            if (is_array($column) && ($column['type'] ?? '') === 'boolean') {
+                $columns[$i]['enum'] = ['true', 'false'];
+            }
+        }
 
-        return ['state' => 'ready', 'columns' => is_array($columns) ? $columns : [], 'error' => (string) ($row->error ?? '')];
+        return ['state' => 'ready', 'columns' => $columns, 'error' => (string) ($row->error ?? '')];
     }
 
     /**
@@ -263,7 +270,9 @@ class Amz1DataService
             }
 
             $enum = [];
-            if (is_array($itemProps['value']['enum'] ?? null)) {
+            if ($valueType === 'boolean') {
+                $enum = ['true', 'false'];
+            } elseif (is_array($itemProps['value']['enum'] ?? null)) {
                 foreach ($itemProps['value']['enum'] as $option) {
                     if (is_scalar($option)) {
                         $enum[] = (string) $option;
@@ -517,7 +526,8 @@ class Amz1DataService
     private function typedValue(array $column, string $text, string &$why): string|int|float|bool|null
     {
         $enum = array_values(array_filter((array) ($column['enum'] ?? []), 'is_string'));
-        if ($enum !== []) {
+        // Yes/no fields are checked as booleans (true / false / yes / no), never against a stored list of options.
+        if ($enum !== [] && ($column['type'] ?? '') !== 'boolean') {
             foreach ($enum as $option) {
                 if (strcasecmp($option, $text) === 0) {
                     return $this->castValue((string) ($column['type'] ?? 'string'), $option, $why);
