@@ -653,13 +653,43 @@ class Amz1DataService
                 $attributes[$key] = $entries;
             }
         }
-        $body = ['productType' => $newType, 'requirements' => 'LISTING_PRODUCT_ONLY', 'attributes' => (object) $attributes];
 
-        // 1. Amazon checks it; nothing is changed.
-        $check = $this->putListing($sellerSku, $body, true);
+        // The attributes of the old product type that the new one does not define (for example included_components when
+        // moving to ITEM_STAND) make Amazon refuse the whole change, so they are left out of what is sent again.
+        $allowed = $this->schemaPropertyNames($newType);
+        $dropped = [];
+        if ($allowed !== []) {
+            foreach (array_keys($attributes) as $key) {
+                if (! isset($allowed[(string) $key])) {
+                    $dropped[] = (string) $key;
+                    unset($attributes[$key]);
+                }
+            }
+        }
+
+        // 1. Amazon checks it; nothing is changed. An attribute Amazon names as "does not belong to this product type" is
+        // dropped and the check repeated, so one leftover field never blocks the move.
+        $check = ['ok' => false, 'message' => '', 'issues' => [], 'bad' => []];
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $body = ['productType' => $newType, 'requirements' => 'LISTING_PRODUCT_ONLY', 'attributes' => (object) $attributes];
+            $check = $this->putListing($sellerSku, $body, true);
+            if ($check['ok']) {
+                break;
+            }
+            $strip = array_values(array_filter($check['bad'], static fn ($name) => isset($attributes[$name])));
+            if ($strip === []) {
+                break;
+            }
+            foreach ($strip as $name) {
+                $dropped[] = $name;
+                unset($attributes[$name]);
+            }
+        }
         $result['issues'] = $check['issues'];
         if (! $check['ok']) {
-            $result['message'] = 'Amazon would not accept '.$newType.' for this listing. Nothing was changed.';
+            $errors = array_values(array_filter($check['issues'], static fn ($i) => ($i['severity'] ?? '') === 'ERROR'));
+            $why = implode(' ', array_slice(array_map(static fn ($i) => (string) $i['message'], $errors !== [] ? $errors : $check['issues']), 0, 3));
+            $result['message'] = 'Amazon would not accept '.$newType.' for this listing'.($why !== '' ? ': '.$why : '.').' Nothing was changed.';
 
             return $result;
         }
@@ -670,7 +700,8 @@ class Amz1DataService
             return $result;
         }
 
-        // 2. The real change.
+        // 2. The real change (the same attributes the check accepted).
+        $body = ['productType' => $newType, 'requirements' => 'LISTING_PRODUCT_ONLY', 'attributes' => (object) $attributes];
         $real = $this->putListing($sellerSku, $body, false);
         $result['issues'] = $real['issues'];
         if (! $real['ok']) {
@@ -687,7 +718,7 @@ class Amz1DataService
 
     /**
      * @param  array<string, mixed>  $body
-     * @return array{ok: bool, message: string, issues: list<array{severity: string, message: string}>}
+     * @return array{ok: bool, message: string, issues: list<array{severity: string, message: string}>, bad: list<string>}
      */
     private function putListing(string $sellerSku, array $body, bool $previewOnly): array
     {
@@ -698,12 +729,13 @@ class Amz1DataService
         }
         $response = $this->call('PUT', $path, $query, $body, 60);
         if ($response === null) {
-            return ['ok' => false, 'message' => $this->lastError !== '' ? $this->lastError : 'Amazon did not answer.', 'issues' => []];
+            return ['ok' => false, 'message' => $this->lastError !== '' ? $this->lastError : 'Amazon did not answer.', 'issues' => [], 'bad' => []];
         }
         $json = $response->json();
         $json = is_array($json) ? $json : [];
 
         $issues = [];
+        $bad = [];
         $hasError = false;
         foreach ((array) ($json['issues'] ?? []) as $issue) {
             if (! is_array($issue)) {
@@ -715,6 +747,12 @@ class Amz1DataService
                 continue;
             }
             $names = array_filter((array) ($issue['attributeNames'] ?? []), 'is_string');
+            // "Attribute X does not belong / is no longer applicable to the product type": X can simply be left out.
+            if (preg_match('/does not belong|no longer applicable|not applicable to the product type|not supported for (this|the) product type/i', $message) === 1) {
+                foreach ($names as $name) {
+                    $bad[] = $name;
+                }
+            }
             $issues[] = ['severity' => $severity !== '' ? $severity : 'ERROR', 'message' => $message.($names !== [] ? ' ['.implode(', ', $names).']' : '')];
             if ($severity === 'ERROR' || $severity === '') {
                 $hasError = true;
@@ -723,14 +761,66 @@ class Amz1DataService
         $status = strtoupper((string) ($json['status'] ?? ''));
         $okStatus = in_array($status, ['VALID', 'ACCEPTED'], true);
         if ($response->successful() && $okStatus && ! $hasError) {
-            return ['ok' => true, 'message' => '', 'issues' => $issues];
+            return ['ok' => true, 'message' => '', 'issues' => $issues, 'bad' => []];
         }
         $message = $issues === [] ? trim((string) ($json['errors'][0]['message'] ?? '')) : '';
         if ($message === '' && $issues === []) {
             $message = 'HTTP '.$response->status().($status !== '' ? ' '.$status : '');
         }
 
-        return ['ok' => false, 'message' => $message, 'issues' => $issues];
+        return ['ok' => false, 'message' => $message, 'issues' => $issues, 'bad' => array_values(array_unique($bad))];
+    }
+
+    /**
+     * Every attribute the product type defines (simple or nested), as a lookup. Read from the type's schema and kept for a
+     * day. Empty when Amazon cannot be read: the change then relies on Amazon's own check alone.
+     *
+     * @return array<string, true>
+     */
+    private function schemaPropertyNames(string $productType): array
+    {
+        $type = strtoupper(trim($productType));
+        $key = 'amz1_schema_props_'.$type;
+        try {
+            $cached = \Illuminate\Support\Facades\Cache::get($key);
+            if (is_array($cached) && $cached !== []) {
+                return $cached;
+            }
+        } catch (\Throwable) {
+            // read it again below
+        }
+        $response = $this->call('GET', '/definitions/2020-09-01/productTypes/'.rawurlencode($type), [
+            'marketplaceIds' => $this->marketplaceId(),
+            'requirements' => 'LISTING',
+            'requirementsEnforced' => 'ENFORCED',
+            'locale' => 'en_US',
+        ], null, 40);
+        if ($response === null || ! $response->successful()) {
+            return [];
+        }
+        $link = trim((string) ($response->json('schema.link.resource') ?? ''));
+        if ($link === '') {
+            return [];
+        }
+        try {
+            $schema = Http::withoutVerifying()->timeout(60)->acceptJson()->get($link)->json();
+        } catch (\Throwable) {
+            return [];
+        }
+        $props = is_array($schema) && is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+        $names = [];
+        foreach (array_keys($props) as $name) {
+            $names[(string) $name] = true;
+        }
+        if ($names !== []) {
+            try {
+                \Illuminate\Support\Facades\Cache::put($key, $names, now()->addDay());
+            } catch (\Throwable) {
+                // not kept
+            }
+        }
+
+        return $names;
     }
 
     // ---- Browse category (the breadcrumb a shopper sees, e.g. Musical Instruments > Microphones & Accessories > Microphones) ----

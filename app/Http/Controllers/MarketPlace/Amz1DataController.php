@@ -1518,9 +1518,7 @@ class Amz1DataController extends Ebay1DataController
                 $results[] = ['sku' => $sku, 'ebay' => 'pushed', 'message' => $already ? 'Amazon already has '.$type.'.' : 'Changed on Amazon.'];
                 $toSave[] = $sku;
             } else {
-                $why = (string) ($res['message'] ?? '');
-                $first = $res['issues'][0]['message'] ?? '';
-                $results[] = ['sku' => $sku, 'ebay' => 'failed', 'message' => trim($why.($first !== '' ? ' '.$first : '')) ?: 'Amazon did not accept the change.'];
+                $results[] = ['sku' => $sku, 'ebay' => 'failed', 'message' => trim((string) ($res['message'] ?? '')) ?: 'Amazon did not accept the change.'];
             }
             Log::warning('AmzData: change category', [
                 'user_id' => $userId, 'sku' => $sku, 'to' => $type,
