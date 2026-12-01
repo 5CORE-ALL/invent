@@ -47,6 +47,12 @@ class TeamLoggerService
      */
     private const CACHE_TTL_MINUTES = 30;
 
+    /** Cache flag set after an API failure so page loads skip the API for a few minutes. */
+    private const API_DOWN_KEY = 'teamlogger_api_down';
+    private const API_DOWN_MINUTES = 5;
+    /** Timeout for cached/interactive lookups (ingestion jobs keep the full 30s). */
+    private const INTERACTIVE_TIMEOUT_SECONDS = 6;
+
     /**
      * TeamLogger org settings (Employee Summary):
      * - Timezone: GMT+0530 (Asia/Kolkata)
@@ -78,10 +84,10 @@ class TeamLoggerService
 
             // Layer 2: persistent cross-request cache. The external API call can take several
             // seconds (up to a 30s timeout), so caching the processed result keeps page loads fast.
-            $loader = function () use ($startDate, $endDate) {
+            $loader = function (int $timeout = 30) use ($startDate, $endDate) {
                 [$startTime, $endTime] = $this->epochRangeForDates($startDate, $endDate);
 
-                $response = $this->callApi($startTime, $endTime);
+                $response = $this->callApi($startTime, $endTime, $timeout);
 
                 if (!$response['success']) {
                     Log::error('TeamLogger API failed', ['error' => $response['error']]);
@@ -95,13 +101,30 @@ class TeamLoggerService
                 $employeeDataMap = Cache::get($cacheKey);
 
                 if (!is_array($employeeDataMap)) {
-                    $employeeDataMap = $loader();
+                    // Circuit breaker: when the API recently failed/timed out, don't make every
+                    // page load wait for the timeout again. Serve the last good copy (if any).
+                    // Only single-day lookups (page widgets) use this fast path; multi-day
+                    // ranges (payroll) keep the full timeout and are never short-circuited.
+                    $singleDay = $startDate === $endDate;
+                    if ($singleDay && Cache::has(self::API_DOWN_KEY)) {
+                        $employeeDataMap = null;
+                    } elseif ($singleDay) {
+                        // Interactive page loads must not hang for the full 30s ingestion timeout.
+                        $employeeDataMap = $loader(self::INTERACTIVE_TIMEOUT_SECONDS);
+                        if (!is_array($employeeDataMap)) {
+                            Cache::put(self::API_DOWN_KEY, 1, now()->addMinutes(self::API_DOWN_MINUTES));
+                        }
+                    } else {
+                        $employeeDataMap = $loader();
+                    }
 
                     if (is_array($employeeDataMap)) {
                         Cache::put($cacheKey, $employeeDataMap, now()->addMinutes(self::CACHE_TTL_MINUTES));
+                        Cache::put($cacheKey . '_stale', $employeeDataMap, now()->addDay());
                         Log::info("TeamLogger: Cached " . count($employeeDataMap) . " employee records for {$startDate} to {$endDate}");
                     } else {
-                        $employeeDataMap = [];
+                        $stale = Cache::get($cacheKey . '_stale');
+                        $employeeDataMap = is_array($stale) ? $stale : [];
                     }
                 }
             } else {
@@ -200,7 +223,7 @@ class TeamLoggerService
      * @param int $endTime Timestamp in milliseconds
      * @return array Response with success status and data
      */
-    private function callApi($startTime, $endTime)
+    private function callApi($startTime, $endTime, int $timeout = 30)
     {
         $curl = curl_init();
         $url = "{$this->apiUrl}?startTime={$startTime}&endTime={$endTime}";
@@ -210,7 +233,7 @@ class TeamLoggerService
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_ENCODING => '',
             CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 30,
+            CURLOPT_TIMEOUT => $timeout,
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
