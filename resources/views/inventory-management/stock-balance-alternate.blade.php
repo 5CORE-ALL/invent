@@ -146,6 +146,24 @@
         .from-sku-column .custom-sku-option:last-child {
             border-bottom: none;
         }
+
+        .sba-row {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 6px;
+            overflow-x: auto;
+        }
+        .sba-row .form-select,
+        .sba-row .form-control,
+        .sba-row .btn {
+            flex: 0 0 auto;
+        }
+        #parent-filter { width: 160px; }
+        #dil-filter { width: 132px; }
+        #action-filter { width: 72px; }
+        #sku-search { width: 150px; }
+        .sba-row .history-search { width: 120px; }
     </style>
 @endsection
 
@@ -166,62 +184,49 @@
     
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4>Stock Alternate</h4>
-
-                <!-- Filters -->
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                    <select id="parent-filter" class="form-select form-select-sm" style="width: auto;">
+            <div class="card-body py-2">
+                <div class="sba-row">
+                    <select id="parent-filter" class="form-select form-select-sm" title="Parent">
                         <option value="">All Parents</option>
                     </select>
-                    
-                    <select id="dil-filter" class="form-select form-select-sm" style="width: auto;">
-                        <option value="">All DIL%</option>
-                        <option value="red">Red (&lt;25%)</option>
-                        <option value="green">Green (25-50%)</option>
-                        <option value="pink">Pink (50%+)</option>
+                    <select id="dil-filter" class="form-select form-select-sm" title="DIL%">
+                        <option value="">All DIL</option>
+                        <option value="red">Red &lt;25</option>
+                        <option value="green">Green 25-50</option>
+                        <option value="pink">Pink 50+</option>
                     </select>
-                    
-                    <select id="action-filter" class="form-select form-select-sm" style="width: auto;">
-                        <option value="">Show All</option>
+                    <select id="action-filter" class="form-select form-select-sm" title="Action">
+                        <option value="">All</option>
                         <option value="RB" selected>RB</option>
                         <option value="NRB">NRB</option>
-                        <option value="--">-- (No Action)</option>
+                        <option value="--">--</option>
                     </select>
-                    
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary">
-                        <i class="fa fa-eye"></i> Show All Columns
+                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show All Columns" aria-label="Show All Columns">
+                        <i class="fa fa-eye"></i>
                     </button>
-                    
-                    <button id="export-btn" class="btn btn-sm btn-info">
-                        <i class="fas fa-file-excel"></i> Export CSV
+                    <button id="export-btn" class="btn btn-sm btn-info" title="Export CSV" aria-label="Export CSV">
+                        <i class="fas fa-file-excel"></i>
                     </button>
-                    
-                    <button id="transfer-mode-btn" class="btn btn-sm btn-primary" style="display: none;">
-                        <i class="fas fa-exchange-alt"></i> Transfer Mode
+                    <button id="transfer-mode-btn" class="btn btn-sm btn-primary" style="display: none;" title="Transfer Mode" aria-label="Transfer Mode">
+                        <i class="fas fa-exchange-alt"></i>
                     </button>
-                    
-                    <button id="toggle-history-btn" class="btn btn-sm btn-secondary">
-                        <i class="fas fa-history"></i> Show History
+                    <button id="toggle-history-btn" class="btn btn-sm btn-secondary" title="Show History" aria-label="Show History">
+                        <i class="fas fa-history"></i>
+                    </button>
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" title="Search SKU">
+                    <button type="button" id="refresh-inventory-data-btn" class="btn btn-sm btn-outline-primary" title="INV and Sold are from last sync. Reload table data from server." aria-label="Refresh">
+                        <i class="fas fa-sync-alt"></i>
                     </button>
                 </div>
-            
-            <!-- History Table Container (Hidden by default) -->
-            <div class="card-body" id="history-table-container" style="display: none; padding: 0;">
-                <div class="p-3 bg-light border-bottom">
-                    <div class="d-flex align-items-center flex-wrap gap-2" style="row-gap: 0.5rem;">
-                        <h5 class="mb-0 me-2"><i class="fas fa-history"></i> Transfer History</h5>
-                        <span class="d-none d-md-inline bg-secondary rounded" style="width: 1px; height: 24px; margin: 0 0.25rem;" aria-hidden="true"></span>
-                        <label class="mb-0 small text-muted align-middle me-1">From Parent:</label>
-                        <input type="text" id="history-search-from-parent" class="form-control form-control-sm align-middle" placeholder="From Parent" style="max-width: 120px; height: 31px;">
-                        <label class="mb-0 small text-muted align-middle me-1">To Parent:</label>
-                        <input type="text" id="history-search-to-parent" class="form-control form-control-sm align-middle" placeholder="To Parent" style="max-width: 120px; height: 31px;">
-                        <label class="mb-0 small text-muted align-middle me-1">From SKU:</label>
-                        <input type="text" id="history-search-from-sku" class="form-control form-control-sm align-middle" placeholder="From SKU" autocomplete="off" style="max-width: 140px; height: 31px;">
-                        <label class="mb-0 small text-muted align-middle me-1">To SKU:</label>
-                        <input type="text" id="history-search-to-sku" class="form-control form-control-sm align-middle" placeholder="To SKU" autocomplete="off" style="max-width: 140px; height: 31px;">
-                        <button type="button" id="history-search-clear" class="btn btn-outline-secondary btn-sm align-middle" style="height: 31px;">Clear</button>
-                    </div>
+            </div>
+
+            <div id="history-table-container" style="display: none;">
+                <div class="sba-row px-2 py-1 border-bottom bg-light">
+                    <input type="text" id="history-search-from-parent" class="form-control form-control-sm history-search" placeholder="From Parent" title="From Parent">
+                    <input type="text" id="history-search-to-parent" class="form-control form-control-sm history-search" placeholder="To Parent" title="To Parent">
+                    <input type="text" id="history-search-from-sku" class="form-control form-control-sm history-search" placeholder="From SKU" autocomplete="off" title="From SKU">
+                    <input type="text" id="history-search-to-sku" class="form-control form-control-sm history-search" placeholder="To SKU" autocomplete="off" title="To SKU">
+                    <button type="button" id="history-search-clear" class="btn btn-outline-secondary btn-sm">Clear</button>
                 </div>
                 <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
                     <table class="table table-bordered table-hover mb-0" id="history-table">
@@ -248,38 +253,26 @@
                 </div>
             </div>
             
-            <div class="card-body" style="padding: 0;">
-                <!-- Bulk Actions Panel (shown when SKUs are selected) -->
-                <div id="bulk-actions-panel" class="p-2 bg-warning border-bottom" style="display: none;">
-                    <div class="d-flex align-items-center gap-2">
-                        <span id="selected-count" class="fw-bold">0 SKUs selected</span>
-                        <button id="bulk-action-blank" class="btn btn-sm btn-secondary">
-                            Set to --
-                        </button>
-                        <button id="bulk-action-rb" class="btn btn-sm btn-success">
-                            <i class="fas fa-circle"></i> Set to RB
-                        </button>
-                        <button id="bulk-action-nrb" class="btn btn-sm btn-danger">
-                            <i class="fas fa-circle"></i> Set to NRB
-                        </button>
-                        <button id="clear-selection" class="btn btn-sm btn-light">
-                            <i class="fas fa-times"></i> Clear Selection
-                        </button>
-                    </div>
+            <div id="bulk-actions-panel" class="p-2 bg-warning border-bottom" style="display: none;">
+                <div class="d-flex align-items-center gap-2">
+                    <span id="selected-count" class="fw-bold">0 SKUs selected</span>
+                    <button id="bulk-action-blank" class="btn btn-sm btn-secondary">
+                        Set to --
+                    </button>
+                    <button id="bulk-action-rb" class="btn btn-sm btn-success">
+                        <i class="fas fa-circle"></i> Set to RB
+                    </button>
+                    <button id="bulk-action-nrb" class="btn btn-sm btn-danger">
+                        <i class="fas fa-circle"></i> Set to NRB
+                    </button>
+                    <button id="clear-selection" class="btn btn-sm btn-light">
+                        <i class="fas fa-times"></i> Clear Selection
+                    </button>
                 </div>
-                
-                <div id="stock-balance-table-wrapper" style="height: calc(100vh - 250px); display: flex; flex-direction: column;">
-                    <!-- SKU Search + Inventory note & Refresh -->
-                    <div class="p-2 bg-light border-bottom d-flex align-items-center gap-3 flex-wrap">
-                        <input type="text" id="sku-search" class="form-control" placeholder="Search SKU..." style="max-width: 220px;">
-                        <span class="text-muted small">INV and Sold are from last sync. If numbers look wrong, click Refresh.</span>
-                        <button type="button" id="refresh-inventory-data-btn" class="btn btn-sm btn-outline-primary" title="Reload table data from server">
-                            <i class="fas fa-sync-alt"></i> Refresh
-                        </button>
-                    </div>
-                    <!-- Table -->
-                    <div id="stock-balance-table" style="flex: 1;"></div>
-                </div>
+            </div>
+
+            <div id="stock-balance-table-wrapper" style="height: calc(100vh - 160px); display: flex; flex-direction: column;">
+                <div id="stock-balance-table" style="flex: 1;"></div>
             </div>
         </div>
     </div>
@@ -482,10 +475,10 @@
             
             if (isVisible) {
                 $container.slideUp(300);
-                $(this).html('<i class="fas fa-history"></i> Show History');
+                $(this).html('<i class="fas fa-history"></i>').attr('title', 'Show History').attr('aria-label', 'Show History');
             } else {
                 $container.slideDown(300);
-                $(this).html('<i class="fas fa-history"></i> Hide History');
+                $(this).html('<i class="fas fa-history"></i>').attr('title', 'Hide History').attr('aria-label', 'Hide History');
                 // Load history data if not already loaded
                 loadHistoryData();
             }
@@ -578,7 +571,7 @@
             transferModeActive = !transferModeActive;
             
             if (transferModeActive) {
-                $(this).removeClass('btn-primary').addClass('btn-danger').html('<i class="fas fa-exchange-alt"></i> Transfer ON');
+                $(this).removeClass('btn-primary').addClass('btn-danger').html('<i class="fas fa-exchange-alt"></i>').attr('title', 'Transfer ON').attr('aria-label', 'Transfer ON');
                 // Show transfer columns
                 table.getColumn('Parent').show();
                 table.getColumn('from_qty').show();
@@ -597,7 +590,7 @@
                     restoreSavedFromSku();
                 }, 100);
             } else {
-                $(this).removeClass('btn-danger').addClass('btn-primary').html('<i class="fas fa-exchange-alt"></i> Transfer Mode');
+                $(this).removeClass('btn-danger').addClass('btn-primary').html('<i class="fas fa-exchange-alt"></i>').attr('title', 'Transfer Mode').attr('aria-label', 'Transfer Mode');
                 // Hide transfer columns
                 table.getColumn('Parent').hide();
                 table.getColumn('from_qty').hide();
@@ -1225,10 +1218,10 @@
             const $btn = $(this);
             $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
             table.setData().then(function() {
-                $btn.prop('disabled', false).html('<i class="fas fa-sync-alt"></i> Refresh');
+                $btn.prop('disabled', false).html('<i class="fas fa-sync-alt"></i>');
                 showToast('Table data refreshed', 'success', 3000);
             }).catch(function() {
-                $btn.prop('disabled', false).html('<i class="fas fa-sync-alt"></i> Refresh');
+                $btn.prop('disabled', false).html('<i class="fas fa-sync-alt"></i>');
                 showToast('Failed to refresh data', 'error');
             });
         });
