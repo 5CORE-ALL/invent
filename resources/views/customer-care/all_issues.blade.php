@@ -479,13 +479,19 @@
         }
 
         /* Column dropdown filters (Marketplace / Created By / Issue / Action / Carrier). */
+        #all-issues-filters {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            scrollbar-width: thin;
+        }
+        #all-issues-filters > * { flex: 0 0 auto; }
         #all-issues-filters .ai-col-filter {
             font-size: 12px;
             padding: 2px 24px 2px 8px;
             height: 31px;
-            width: 170px;
-            min-width: 140px;
-            max-width: 220px;
+            width: 148px;
+            min-width: 130px;
+            max-width: 160px;
             border-radius: 0.375rem;
             border: 1px solid #dee2e6;
             cursor: pointer;
@@ -619,8 +625,8 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div id="all-issues-toolbar" class="d-flex align-items-center gap-2 mb-3">
+            <div class="card-body py-2">
+                <div id="all-issues-toolbar" class="d-flex align-items-center gap-2 mb-1">
                     <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal"
                         data-bs-target="#ordersOnHoldIssueModal">
                         <i class="fa-solid fa-plus"></i> {{ $addIssueButtonText }}
@@ -664,12 +670,12 @@
                         style="cursor:pointer;"
                         title="One row per order and department, listing every SKU of that order. Turn off to see one row per SKU.">
                         <input type="checkbox" class="form-check-input mt-0" id="ai-merge-skus" checked>
-                        <span>Merge SKUs of one order</span>
+                        <span>Merge SKUs</span>
                     </label>
                     <span id="hold_issue_total_count_wrap" class="badge bg-light text-dark align-self-center"
                         title="Total active error groups">Total: <span id="hold_issue_total_count">0</span></span>
                 </div>
-                <div id="all-issues-filters" class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <div id="all-issues-filters" class="d-flex flex-nowrap align-items-center gap-2">
                     <select id="ai-f-marketplace_1" class="form-select form-select-sm ai-col-filter"
                         data-filter-field="marketplace_1" data-all-label="All Marketplaces"
                         aria-label="Filter by marketplace">
@@ -707,7 +713,7 @@
             </div>
             <div class="card-body" style="padding: 0;">
                 <div id="all-issues-table-wrapper"
-                    style="height: calc(100vh - 220px); min-height: 320px; display: flex; flex-direction: column;">
+                    style="height: calc(100vh - 180px); min-height: 320px; display: flex; flex-direction: column;">
                     <div class="ai-loader-wrap" style="flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0;">
                         <div id="ai-main-loader" class="ai-loader">
                             <div class="spinner-border spinner-border-sm" role="status"></div> Loading issues…
