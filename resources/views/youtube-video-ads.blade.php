@@ -63,13 +63,27 @@
             z-index: 1080 !important;
         }
 
+        #yva-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
+        }
+        #yva-toolbar .btn,
+        #yva-toolbar .dropdown { flex: 0 0 auto; }
+        #yva-toolbar #faas-search {
+            flex: 1 1 180px;
+            width: auto;
+            min-width: 160px;
+            max-width: 280px;
+        }
         .faas-stat-badge {
             display: inline-block;
-            flex-shrink: 0;
+            flex: 0 0 auto;
             color: #fff;
             font-size: 12px;
             font-weight: 700;
-            padding: 6px 12px;
+            padding: 4px 8px;
             border-radius: 6px;
             white-space: nowrap;
             line-height: 1.2;
@@ -101,21 +115,8 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex align-items-center justify-content-between flex-nowrap gap-2">
-                    {{-- Left group: title + sum-badges. flex-grow + overflow-x-auto
-                         lets the strip scroll horizontally on narrow screens
-                         instead of pushing the right-side controls onto a
-                         second line. --}}
-                    <div class="d-flex align-items-center flex-nowrap gap-2 flex-grow-1 overflow-x-auto py-1"
-                         style="min-width:0;">
-                        {{-- Live sums of the IMPR / CLK columns
-                             across whatever rows are currently visible
-                             (after search / header filters). Updated by
-                             updateMetricBadges() in the script below. --}}
-                        {{-- Count badge — number of rows currently
-                             visible (after search + Sbgt filter). Not
-                             a chart link; clicking does nothing. --}}
+            <div class="card-body py-2">
+                <div id="yva-toolbar">
                         <span id="faasCountBadge" class="faas-stat-badge faas-stat-badge--count"
                               title="Visible row count">Count:<span id="faasCountValue">0</span></span>
                         <span id="faasImpressionsBadge" data-metric="impr" data-label="Impr"
@@ -142,12 +143,6 @@
                         <span id="faasCvrBadge" data-metric="cvr" data-label="CVR"
                               class="faas-stat-badge faas-stat-badge--cvr badge-chart-link"
                               title="Click for 32-day trend">CVR:<span id="faasCvrValue">0%</span></span>
-                    </div>
-
-                    {{-- Right group: stays on the same row as the badges
-                         (flex-shrink-0 prevents the badge strip from
-                         pushing it down). --}}
-                    <div class="d-flex align-items-center flex-nowrap gap-2 flex-shrink-0">
                         {{-- Column visibility (saved per-page in
                              channel_tabulator_column_settings, channel
                              "facebook_all_ads_sheet") --}}
@@ -222,16 +217,6 @@
                                 data-bs-target="#faasUploadModal">
                             <i class="fas fa-cloud-upload-alt"></i>
                         </button>
-                    </div>
-                </div>
-            </div>
-
-            {{-- Second toolbar row — sits between the badge strip and
-                 the table headers. Same card so the borders flow as
-                 one continuous chrome. --}}
-            <div class="card-body py-2 border-top">
-                {{-- Order: Type · Search · Sbgt (2nd-last) · Stat (last) --}}
-                <div class="d-flex align-items-center flex-nowrap gap-2">
                     {{-- Type multi-select. Uses the AD_TYPE_COLORS
                          palette for the leading dot and shortAdType()
                          for compact labels. --}}
@@ -263,8 +248,7 @@
                     <input type="text"
                            id="faas-search"
                            class="form-control form-control-sm"
-                           placeholder="Search across all columns…"
-                           style="flex-grow:1; min-width:220px;">
+                           placeholder="Search across all columns…">
 
                     {{-- Sbgt-band multi-select (penultimate). --}}
                     <div class="dropdown faas-sbgt-dropdown" style="flex-shrink:0;">
@@ -315,7 +299,7 @@
             </div>
 
             <div class="card-body" style="padding: 0;">
-                <div id="faas-table-wrapper" style="height: calc(100vh - 230px); display: flex; flex-direction: column;">
+                <div id="faas-table-wrapper" style="height: calc(100vh - 170px); display: flex; flex-direction: column;">
                     <div id="youtube-video-ads-table" style="flex: 1;"></div>
                 </div>
             </div>
