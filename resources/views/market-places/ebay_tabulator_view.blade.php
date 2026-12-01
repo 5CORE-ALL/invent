@@ -58,68 +58,33 @@
             align-items: center;
         }
 
-        /* Grouped summary blocks — same look as the Yesterday / L30 / Projected blocks on /amazon-tabulator-view */
         #summary-stats.amz-sum-grid {
             max-width: 100%;
             min-width: 0;
-            overflow: visible;
-            display: grid;
-            grid-template-columns: repeat(10, minmax(0, 1fr));
-            gap: 0.5rem;
-            align-items: start;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
             background: transparent !important;
             padding: 0 !important;
         }
-        #summary-stats .amz-sum-block {
-            min-width: 0;
-            border-radius: 12px;
-            padding: 0.55rem 0.6rem 0.65rem;
-            border: 1px solid #facc15;
-            background: #fef9c3;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-        }
-        #summary-stats .amz-sum-block-title {
-            font-size: 0.68rem;
-            font-weight: 800;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-            line-height: 1;
-            margin: 0 0 0.35rem;
-            color: #854d0e;
-        }
-        #summary-stats .amz-sum-block--yesterday { grid-column: 1 / 3; grid-row: 1; }
-        #summary-stats .amz-sum-block--l30 { grid-column: 3 / 7; grid-row: 1; }
-        #summary-stats .amz-sum-block--projected { grid-column: 7 / 11; grid-row: 1; }
-        #summary-stats .amz-sum-block--alerts { grid-column: 1 / 11; grid-row: 2; }
-        #summary-stats .amz-sum-row {
-            display: grid;
-            align-items: stretch;
-            gap: 0.4rem;
-            width: 100%;
-            max-width: 100%;
-            overflow: visible;
-        }
-        #summary-stats .amz-sum-row--yesterday,
-        #summary-stats .amz-sum-row--sold { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        #summary-stats .amz-sum-row--l30 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-        #summary-stats .amz-sum-row--projected { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); }
-        #summary-stats .amz-sum-row--alerts { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+        #summary-stats .amz-sum-block,
+        #summary-stats .amz-sum-row { display: contents; }
+        #summary-stats .amz-sum-block-title { display: none; }
         #summary-stats .amz-sum-row > .badge {
-            width: 100%;
+            flex: 0 0 auto;
+            width: auto;
             min-width: 0;
-            max-width: none;
-            min-height: 42px;
-            height: 100%;
-            font-size: 0.85rem !important;
+            min-height: 0;
+            height: auto;
+            font-size: 12px !important;
             line-height: 1.2 !important;
-            padding: 0.4rem 0.45rem !important;
-            border-radius: 0.375rem !important;
-            font-weight: bold !important;
+            padding: .25rem .4rem !important;
+            border-radius: 6px !important;
+            font-weight: 700 !important;
             box-sizing: border-box;
             display: inline-flex !important;
             align-items: center;
-            justify-content: center;
-            text-align: center;
             white-space: nowrap;
             text-decoration: none;
         }

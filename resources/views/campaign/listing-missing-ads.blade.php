@@ -82,23 +82,19 @@
         <div class="col-12">
             <div class="card shadow-sm border-0 mb-3">
                 <div class="card-body py-3">
-                    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
-                            @if ($idField !== 'sku')
-                                <input type="text" id="search-id" class="form-control form-control-sm"
-                                       placeholder="Search {{ $idLabel }}" style="width: 180px;">
-                            @endif
-                            <input type="text" id="search-sku" class="form-control form-control-sm"
-                                   placeholder="Search SKU" style="width: 160px;">
-                            <a href="{{ $adsUrl }}" class="btn btn-sm btn-outline-secondary">{{ $adsLabel }}</a>
-                        </div>
-                        <button type="button" id="export-btn" class="btn btn-sm btn-success" title="Export CSV">
+                    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                        @if ($idField !== 'sku')
+                            <input type="text" id="search-id" class="form-control form-control-sm"
+                                   placeholder="Search {{ $idLabel }}" style="flex:1 1 140px; min-width:120px; max-width:180px;">
+                        @endif
+                        <input type="text" id="search-sku" class="form-control form-control-sm"
+                               placeholder="Search SKU" style="flex:1 1 140px; min-width:120px; max-width:180px;">
+                        <a href="{{ $adsUrl }}" class="btn btn-sm btn-outline-secondary" title="{{ $adsLabel }}" aria-label="{{ $adsLabel }}"><i class="fa fa-bullhorn"></i></a>
+                        <button type="button" id="export-btn" class="btn btn-sm btn-success" title="Export CSV" aria-label="Export CSV">
                             <i class="fa fa-download"></i>
                         </button>
-                    </div>
-                    <div class="mt-2 p-3 bg-light rounded">
-                        <span class="badge fs-6 p-2" id="missing-count"
-                              style="background-color: #dc3545; color: white; font-weight: bold;"
+                        <span class="badge" id="missing-count"
+                              style="background-color: #dc3545; color: white; font-weight: bold; font-size: 12px; padding: .25rem .4rem;"
                               title="{{ $pageSubtitle }}">
                             Missing: <span class="missing-ads-badge-val">0</span>
                         </span>

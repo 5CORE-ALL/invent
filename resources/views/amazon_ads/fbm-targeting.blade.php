@@ -158,19 +158,8 @@
     <div class="row">
         <div class="col-12">
             <div class="card shadow-sm">
-                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <h4 class="mb-0"><i class="mdi mdi-bullseye-arrow"></i> Keyword Targeting</h4>
-                    <div class="d-flex gap-2 align-items-center flex-wrap">
-                        <button type="button" id="aft-sel-clear" class="btn btn-outline-light btn-sm d-none" title="Clear the selection">Clear</button>
-                        <button type="button" id="aft-activate" class="btn btn-warning btn-sm fw-bold"
-                                title="Turn PARENT campaigns that are paused on Amazon back on when inventory is available (Inv > 0 and the Dil% rule is clear) and budget is available (SBGT above 0, no red ACOS pause rule). Ticked campaigns only, or every paused PARENT campaign when nothing is ticked. You see the list before anything is sent.">
-                            <i class="fas fa-play-circle"></i> Activate ready ads
-                        </button>
-                    </div>
-                    <span class="small">Campaign names from the same SP reports table as Ads All. Targets from Amazon Ads (keywords + product targets).</span>
-                </div>
                 <div class="card-body">
-                    <div class="mb-3 d-flex gap-1 flex-nowrap align-items-center aft-oneline" style="overflow-x:auto;">
+                    <div class="mb-2 d-flex gap-1 flex-wrap align-items-center">
                         <div class="flex-shrink-0" id="aft-type-group">
                             <button type="button" id="aft-type-btn" class="btn btn-sm btn-outline-primary dropdown-toggle text-nowrap" aria-haspopup="true" aria-expanded="false"
                                     title="Campaign type: tick several to combine">Type: All</button>
@@ -220,17 +209,26 @@
                               title="Campaigns with fewer than 10 specific negative keywords. Click to filter.">Specific neg KW &lt; 10: 0</span>
                         <span class="text-muted text-nowrap flex-shrink-0" style="font-size:.7rem;" id="aft-lt-coverage"
                               title="Clicks LT / Sold LT add up the stored daily Amazon Ads campaign reports. Amazon only serves about the last 95 days."></span>
-                        <button type="button" id="aft-pull-lt" class="btn btn-sm btn-info ms-auto flex-shrink-0 text-nowrap"
-                                title="Fetch missing daily campaign reports (clicks / sold) from the Amazon Ads API for the Clicks LT / Sold LT columns. Runs in the background.">
-                            <i class="fas fa-chart-line"></i> Pull LT
+                        <button type="button" id="aft-sel-clear" class="btn btn-outline-secondary btn-sm d-none" title="Clear the selection" aria-label="Clear"><i class="fa fa-times"></i></button>
+                        <button type="button" id="aft-activate" class="btn btn-warning btn-sm"
+                                title="Activate ready ads: turn paused PARENT campaigns back on when inventory and budget are available. Ticked campaigns only, or every paused PARENT when nothing is ticked."
+                                aria-label="Activate ready ads">
+                            <i class="fas fa-play-circle"></i>
                         </button>
-                        <button type="button" id="aft-pull-kw" class="btn btn-sm btn-success flex-shrink-0 text-nowrap"
-                                title="Add keywords that exist in Amazon KW campaigns but not in the app. Existing keywords are kept.">
-                            <i class="fas fa-cloud-download-alt"></i> Pull KW
+                        <button type="button" id="aft-pull-lt" class="btn btn-sm btn-info flex-shrink-0"
+                                title="Pull LT: fetch missing daily campaign reports for Clicks LT / Sold LT"
+                                aria-label="Pull LT">
+                            <i class="fas fa-chart-line"></i>
                         </button>
-                        <button type="button" id="aft-pull-neg" class="btn btn-sm btn-danger flex-shrink-0 text-nowrap"
-                                title="Add negative keywords that exist in Amazon KW campaigns but not in the app. Existing negative keywords are kept.">
-                            <i class="fas fa-ban"></i> Pull Neg KW
+                        <button type="button" id="aft-pull-kw" class="btn btn-sm btn-success flex-shrink-0"
+                                title="Pull KW: add keywords that exist on Amazon but not in the app"
+                                aria-label="Pull KW">
+                            <i class="fas fa-cloud-download-alt"></i>
+                        </button>
+                        <button type="button" id="aft-pull-neg" class="btn btn-sm btn-danger flex-shrink-0"
+                                title="Pull Neg KW: add negative keywords that exist on Amazon but not in the app"
+                                aria-label="Pull Neg KW">
+                            <i class="fas fa-ban"></i>
                         </button>
                     </div>
                     <div id="aft-pull-msg" class="small mb-2" style="display:none;"></div>

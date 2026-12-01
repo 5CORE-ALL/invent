@@ -37,17 +37,13 @@
     <div class="row">
         <div class="col-12">
             <div class="card shadow-sm">
-                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                    <h4 class="mb-0"><i class="mdi mdi-link-variant"></i> Amz Campaign Link</h4>
-                    <span class="small">Link SP campaigns into groups so keywords can be pushed across the whole group.</span>
-                </div>
                 <div class="card-body">
-                    <div class="mb-3 d-flex gap-2 flex-wrap align-items-center">
+                    <div class="mb-2 d-flex gap-2 flex-wrap align-items-center">
                         <input type="text" id="acl-search-campaign" class="form-control form-control-sm"
-                               style="max-width: 320px;" placeholder="Search campaign...">
-                        <button type="button" id="acl-bulk-push" class="btn btn-sm btn-success ms-auto"
-                                title="Import keywords into every linked campaign at once">
-                            <i class="fas fa-cloud-download-alt"></i> Bulk Push (all linked)
+                               style="flex:1 1 160px; min-width:140px; max-width:240px;" placeholder="Search campaign...">
+                        <button type="button" id="acl-bulk-push" class="btn btn-sm btn-success"
+                                title="Bulk Push (all linked)" aria-label="Bulk Push (all linked)">
+                            <i class="fas fa-cloud-download-alt"></i>
                         </button>
                     </div>
                     <div id="acl-table"></div>

@@ -460,21 +460,19 @@
             min-width: 0;
         }
         /* Filter bar */
-        #amz-raw-filter-bar { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; }
+        #amz-raw-filter-bar { background: transparent; border: 0; border-radius: 0; padding: 0; margin-bottom: .35rem !important; }
         #amz-raw-filter-bar .amz-raw-filter-fields {
-            display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem;
+            display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
         }
         #amz-raw-filter-bar .amz-raw-filter-field {
-            flex: 0 1 auto; min-width: 110px;
+            flex: 0 0 auto; min-width: 0; width: auto;
         }
-        #amz-raw-filter-bar .amz-raw-filter-actions { flex: 0 0 auto; }
-        #amz-raw-filter-bar .amz-raw-filter-label {
-            display: block; font-size: 0.75rem; font-weight: 600; color: #475569; margin-bottom: 4px; letter-spacing: 0.01em;
-        }
+        #amz-raw-filter-bar .amz-raw-filter-actions { flex: 0 0 auto; align-items: center !important; }
+        #amz-raw-filter-bar .amz-raw-filter-label { display: none; }
         #amz-raw-filter-bar .amz-raw-filter-select,
         #amz-raw-filter-bar .amz-raw-date-input {
-            width: 100%; min-width: 0; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff;
-            font-size: 0.8125rem; padding: 0.35rem 0.4rem;
+            width: auto; min-width: 0; max-width: 140px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff;
+            font-size: 12px; padding: 0.25rem 0.4rem;
         }
         #amz-raw-filter-bar .amz-raw-filter-select { color: #64748b; }
         #amz-raw-filter-bar .amz-stat-filter { min-width: 150px; }
@@ -546,35 +544,21 @@
         .amz-metric-block-label {
             font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #334155;
         }
-        /* ── Summary cards (same structure as Google Shopping): yellow card + title + equal-size tiles ── */
+        /* Summary tiles sit on one wrapping row. */
         .amz-cards {
-            display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0.5rem; align-items: start; margin-bottom: 0.5rem;
+            display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem;
         }
-        .amz-card {
-            min-width: 0; border-radius: 12px; padding: 0.55rem 0.6rem 0.65rem;
-            background: #fef9c3; border: 1px solid #facc15; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-        }
-        .amz-card--yesterday, .amz-card--l30, .amz-card--projected { grid-column: span 4; }
-        .amz-card--util { grid-column: span 2; }
-        .amz-card--sbgt { grid-column: span 4; }
-        .amz-card--sbgt .amz-card-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .amz-kpi-tile.amz-sbgt-group { flex-direction: row; gap: 8px; }
-        .amz-bgt-refresh-btn { cursor: pointer; gap: 6px; font-weight: 700; }
+        .amz-card, .amz-card-tiles { display: contents; }
+        .amz-card-title { display: none; }
+        .amz-kpi-tile.amz-sbgt-group { flex-direction: row; gap: 6px; }
+        .amz-bgt-refresh-btn { cursor: pointer; gap: 4px; font-weight: 700; }
         .amz-bgt-refresh-btn:disabled { cursor: progress; opacity: .75; }
         .amz-bgt-refresh-btn.is-busy i { animation: amzBgtSpin 0.9s linear infinite; }
         @keyframes amzBgtSpin { to { transform: rotate(360deg); } }
-        .amz-card--util .amz-card-tiles { grid-template-columns: minmax(0, 1fr); }
-        .amz-card-title {
-            font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
-            line-height: 1; margin: 0 0 0.35rem; color: #854d0e;
-        }
-        .amz-card-tiles { display: grid; gap: 0.4rem; align-items: stretch; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        /* Tiles grow with their text: label and value wrap onto a second line instead of overflowing the tile. */
         .amz-kpi-tile {
-            display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; text-align: center;
-            column-gap: 4px; row-gap: 0;
-            width: 100%; min-width: 0; min-height: 36px; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere;
-            font-size: clamp(0.68rem, 0.62vw + 0.28rem, 0.78rem); font-weight: 700; line-height: 1.25; padding: 0.3rem 0.4rem; border-radius: 0.375rem;
+            display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; text-align: center;
+            column-gap: 4px; width: auto; min-width: 0; min-height: 0; box-sizing: border-box; white-space: nowrap;
+            font-size: 12px; font-weight: 700; line-height: 1.2; padding: .25rem .4rem; border-radius: 6px;
             background: #fff; color: #111827; border: 1px solid #e5e7eb;
         }
         .amz-kpi-tile .amz-badge-history-dot { margin-right: 2px; flex: 0 0 auto; }
@@ -1437,12 +1421,12 @@
                             <button type="button" id="amazonAdsSectionExportBtn" class="btn btn-sm btn-success amz-raw-icon-btn" title="Download all rows as Excel (same columns, order and header colours as the table)" aria-label="Download all rows as Excel">
                                 <i class="fas fa-file-excel"></i>
                             </button>
-                            <a href="{{ route('amazon-ads.push-logs.index') }}" class="btn btn-sm btn-outline-secondary" title="Failed / skipped bid & budget pushes">Fail Cpg</a>
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsBgtRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="Budget rules for SP and SB campaigns (HL campaigns are set in SBGT HL)">BGT Rules</button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsBgtCapRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtCapModal" title="Cap the suggested budget of yellow and red ACOS% ads (KW, PT, HL)">BGT CAP rules</button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsSbgtHlRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="Budget rules for HL campaigns only (Sponsored Brands &quot;... HL&quot; / &quot;... HEAD&quot;)">SBGT HL</button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsSbidRuleBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsSbidRuleModal" title="Edit U2%/U1% thresholds and CPC multipliers for suggested SBID">SBID RULE</button>
-                            <button type="button" class="btn btn-sm btn-outline-danger" id="amazonAdsPrRuleBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsPrRuleModal" title="Auto-pause campaigns when Dil% is at or above your threshold. Only PARENT campaigns turn back on.">Pause Rule</button>
+                            <a href="{{ route('amazon-ads.push-logs.index') }}" class="btn btn-sm btn-outline-secondary" title="Failed / skipped bid and budget pushes" aria-label="Fail Cpg"><i class="fas fa-triangle-exclamation"></i></a>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsBgtRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="BGT Rules" aria-label="BGT Rules"><i class="fas fa-scale-balanced"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsBgtCapRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtCapModal" title="BGT CAP rules" aria-label="BGT CAP rules"><i class="fas fa-gauge-high"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsSbgtHlRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="SBGT HL" aria-label="SBGT HL"><i class="fas fa-heading"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsSbidRuleBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsSbidRuleModal" title="SBID rule" aria-label="SBID rule"><i class="fas fa-percent"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="amazonAdsPrRuleBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsPrRuleModal" title="Pause Rule" aria-label="Pause Rule"><i class="fas fa-pause"></i></button>
                             <span class="vr align-self-center d-none d-md-inline-block mx-1"></span>
                             <button type="button" class="btn btn-sm btn-warning text-dark" id="amazonAdsPushSbidBtn" title="Push SBID in chunks of 5 using the values shown on this page (SP/SB only).">
                                 <i class="fa fa-cloud-upload-alt"></i> SBID
@@ -1450,6 +1434,8 @@
                             <button type="button" class="btn btn-sm btn-warning text-dark" id="amazonAdsPushBgtBtn" title="Manual BGT Push: push SBGT (daily budget) for the checked rows, or all eligible rows on this page (SP/SB only).">
                                 <i class="fa fa-cloud-upload-alt"></i> Manual BGT Push
                             </button>
+                            <input type="search" id="amz-filter-search" class="form-control form-control-sm" placeholder="Search Campaign..." autocomplete="off" aria-label="Search by campaign name" maxlength="100" style="flex:1 1 160px; min-width:140px; max-width:240px;">
+                            <span id="amz-raw-source-label" class="badge bg-dark text-nowrap flex-shrink-0"></span>
                         </div>
                     </div>
 
@@ -1558,9 +1544,9 @@
                                 </select>
                             </div>
                             <div class="amz-raw-filter-actions d-flex align-items-end flex-wrap gap-2">
-                                <button type="button" class="btn btn-sm btn-primary" id="amazonAdsFilterApply">Apply</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="amazonAdsFilterClear">Clear</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="amazonAdsU7PieOpenBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsU7PieModal" title="Row counts by U7% band (U7 filter ignored). Click a slice for last 30 days.">U7% mix</button>
+                                <button type="button" class="btn btn-sm btn-primary" id="amazonAdsFilterApply" title="Apply" aria-label="Apply"><i class="fa fa-check"></i></button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="amazonAdsFilterClear" title="Clear" aria-label="Clear"><i class="fa fa-times"></i></button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="amazonAdsU7PieOpenBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsU7PieModal" title="U7% mix" aria-label="U7% mix"><i class="fas fa-chart-pie"></i></button>
                             </div>
                         </div>
                     </div>
@@ -1571,10 +1557,6 @@
                     </div>
 
                     <div id="amz-ads-raw-wrap">
-                        <div class="amz-ads-search-bar p-2 bg-light border rounded-top d-flex align-items-center gap-2">
-                            <input type="search" id="amz-filter-search" class="form-control" placeholder="Search Campaign..." autocomplete="off" aria-label="Search by campaign name" maxlength="100">
-                            <span id="amz-raw-source-label" class="badge bg-dark text-nowrap flex-shrink-0"></span>
-                        </div>
                         <div id="amz-ads-raw-table"></div>
                     </div>
                 </div>

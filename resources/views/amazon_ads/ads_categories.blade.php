@@ -23,11 +23,11 @@
             <div class="card">
                 <div class="card-body p-2">
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <button type="button" class="btn btn-sm btn-primary" id="adsCategoryAddBtn">
-                            <i class="fa fa-plus me-1"></i> Ads Category
+                        <button type="button" class="btn btn-sm btn-primary" id="adsCategoryAddBtn" title="Ads Category" aria-label="Ads Category">
+                            <i class="fa fa-plus"></i>
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="adsCategoryBulkBtn">
-                            <i class="fa fa-plus me-1"></i> Bulk ads category
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="adsCategoryBulkBtn" title="Bulk ads category" aria-label="Bulk ads category">
+                            <i class="fa fa-file-import"></i>
                         </button>
                     </div>
                     <div id="adsCategoriesTable"></div>
