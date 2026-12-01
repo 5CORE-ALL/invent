@@ -1653,9 +1653,45 @@
         }
 
         .issues-toolbar--oneline .issues-toolbar-actions-secondary {
-            flex: 1 1 0;
-            min-width: 0;
+            flex: 0 0 auto;
+            min-width: max-content;
             justify-content: flex-start;
+        }
+
+        .issues-toolbar--oneline .carrier-claims-summary-wrap.carrier-claims-summary--fill {
+            display: flex !important;
+            flex: 0 0 auto !important;
+            flex-wrap: nowrap !important;
+            min-width: max-content;
+            width: auto;
+            align-items: center;
+            gap: 0.35rem !important;
+        }
+
+        .issues-toolbar--oneline .carrier-claims-summary-wrap.carrier-claims-summary--fill .carrier-claims-summary-badge {
+            flex: 0 0 auto !important;
+            min-width: max-content;
+            max-width: none;
+            padding: 0.2rem 0.55rem;
+            white-space: nowrap !important;
+            line-height: 1.2;
+            text-align: center;
+        }
+
+        .issues-toolbar--oneline .carrier-claims-summary-badge .d-block {
+            display: inline !important;
+        }
+
+        .issues-toolbar--oneline .carrier-claims-summary-badge .fw-semibold.small {
+            font-size: 0.72rem;
+        }
+
+        .issues-toolbar--oneline .carrier-claims-summary-badge .fw-semibold.small::after {
+            content: ' ';
+        }
+
+        .issues-toolbar--oneline .carrier-claims-summary-line {
+            font-size: 0.78rem;
         }
 
         .issues-toolbar--oneline .issues-toolbar-actions .form-select,
@@ -1682,25 +1718,6 @@
             font-size: 0.75rem;
             padding: 0.25rem 0.45rem;
             white-space: nowrap;
-        }
-
-        .issues-toolbar--oneline .carrier-claims-summary-wrap.carrier-claims-summary--fill {
-            flex: 1 1 0;
-            gap: 0.35rem !important;
-        }
-
-        .issues-toolbar--oneline .carrier-claims-summary-badge {
-            padding: 0.2rem 0.4rem;
-            white-space: nowrap;
-            line-height: 1.2;
-        }
-
-        .issues-toolbar--oneline .carrier-claims-summary-badge .fw-semibold.small {
-            font-size: 0.72rem;
-        }
-
-        .issues-toolbar--oneline .carrier-claims-summary-line {
-            font-size: 0.78rem;
         }
 
         .issues-toolbar--oneline #hold_issue_total_count {
