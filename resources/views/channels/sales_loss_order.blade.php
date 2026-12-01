@@ -531,8 +531,8 @@
         .lossx-strip {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 12px;
-            margin-bottom: 14px;
+            gap: 8px;
+            margin-bottom: 8px;
         }
         .lossx-card {
             --g1: #7c3aed; --g2: #ec4899;
@@ -540,8 +540,8 @@
             overflow: hidden;
             text-align: left;
             border: 0;
-            border-radius: 20px;
-            padding: 14px 16px 12px;
+            border-radius: 14px;
+            padding: 8px 12px 8px;
             color: #fff;
             cursor: pointer;
             background: linear-gradient(135deg, var(--g1), var(--g2));
@@ -568,13 +568,13 @@
             padding: 3px 10px; border-radius: 999px;
             background: rgba(255,255,255,.22); backdrop-filter: blur(6px);
         }
-        .lossx-big { font-size: 2.1rem; font-weight: 800; line-height: 1.05; margin: 8px 0 2px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+        .lossx-big { font-size: 1.5rem; font-weight: 800; line-height: 1.05; margin: 4px 0 1px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
         .lossx-big small { font-size: .8rem; font-weight: 700; opacity: .85; margin-left: 4px; letter-spacing: 0; }
         .lossx-sub { font-size: .76rem; opacity: .92; }
-        .lossx-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.25); margin: 10px 0 8px; overflow: hidden; }
+        .lossx-bar { height: 4px; border-radius: 99px; background: rgba(255,255,255,.25); margin: 5px 0 5px; overflow: hidden; }
         .lossx-bar > i { display: block; height: 100%; width: 0; border-radius: 99px; background: #fff; transition: width .7s cubic-bezier(.2,.8,.2,1); }
         .lossx-chip { display: inline-block; font-size: .74rem; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: rgba(0,0,0,.22); }
-        .lossx-mini { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .lossx-mini { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
         .lossx-mini .lossx-chip b { font-weight: 800; margin-left: 3px; font-variant-numeric: tabular-nums; }
         .lossx-card.is-loading .lossx-big, .lossx-card.is-loading .lossx-sub, .lossx-card.is-loading .lossx-chip {
             color: transparent; background: linear-gradient(90deg, rgba(255,255,255,.12), rgba(255,255,255,.32), rgba(255,255,255,.12));
@@ -762,7 +762,7 @@
                     </div>
                     <div id="slo-toolbar" class="mb-2">
                         <div id="slo-toolbar-row1" role="group" aria-label="Summary metrics">
-                            <span class="badge slo-summary-badge" style="background:#f8d7da; color:#842029; border:1px solid #f5c2c7;" title="All marketplace orders">
+                            <span class="badge slo-summary-badge" style="background:#f8d7da; color:#842029; border:1px solid #f5c2c7;" title="All marketplace orders, every status. Defaults to the last 30 days.">
                                 Orders: <span id="slo-order-count">0</span>
                             </span>
                             <span class="badge bg-primary slo-summary-badge" style="color: white;" title="Channels with at least one order">
@@ -838,8 +838,7 @@
                             <div id="slo-date-filter-hint">Dates shown as 1 Apr · time EDT only</div>
                         </div>
                     </div>
-                    <p class="small text-muted mb-2">All marketplace orders — every status. Defaults to the last 30 days.</p>
-                    <div id="sales-loss-order-table" style="height: calc(100vh - 320px);"></div>
+                    <div id="sales-loss-order-table" style="height: calc(100vh - 290px);"></div>
                 </div>
             </div>
         </div>
