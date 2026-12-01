@@ -47,13 +47,37 @@
         letter-spacing: .04em;
     }
     .excel-stat-value {
-        font-size: 18px;
+        font-size: 15px;
         font-weight: 650;
-        margin-top: 4px;
+        margin-top: 2px;
     }
+    .excel-toolbar {
+        display: flex;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        gap: 10px 12px;
+    }
+    .excel-toolbar-stat {
+        padding: 4px 12px;
+        background: #f8fafc;
+        border: 1px solid #e6e8eb;
+        border-radius: 8px;
+        min-width: 90px;
+    }
+    .excel-toolbar-file { max-width: 240px; min-width: 150px; }
+    .excel-toolbar-file .excel-stat-value { max-width: 216px; }
+    .excel-toolbar-sheet { width: 180px; }
+    .excel-toolbar-search { flex: 1 1 200px; min-width: 160px; }
+    .excel-toolbar-rows { width: 80px; }
+    .excel-toolbar-actions {
+        display: flex;
+        gap: 8px;
+        margin-left: auto;
+    }
+    .excel-toolbar-actions .btn { white-space: nowrap; }
     .excel-scroll {
         overflow: auto;
-        max-height: calc(100vh - 390px);
+        max-height: calc(100vh - 320px);
         min-height: 320px;
         border: 1px solid #dadce0;
         border-radius: 8px;
@@ -142,14 +166,6 @@
             <h3>{{ ($account ?? 'ebay1') === 'ebay1' ? 'eBay LQS' : $accountLabel.' Listing Quality Report' }}</h3>
             <p>Upload a workbook, switch worksheets, then search, sort, page, and export.</p>
         </div>
-        <div class="d-flex gap-2">
-            <button type="button" class="btn btn-light" id="excel-upload-another" hidden>
-                <i class="ri-upload-2-line me-1"></i> Upload another file
-            </button>
-            <button type="button" class="btn btn-success" id="excel-export" disabled>
-                <i class="ri-file-excel-2-line me-1"></i> Export Excel
-            </button>
-        </div>
     </div>
 
     <div id="excel-alert" class="alert alert-danger alert-dismissible fade show" role="alert" hidden>
@@ -173,31 +189,45 @@
     </div>
 
     <div id="excel-workspace" hidden>
-        <div class="row g-2 mb-3">
-            <x-excel.stat label="Uploaded file" id="excel-filename" />
-            <x-excel.stat label="Worksheets" id="excel-sheet-count" />
-            <x-excel.stat label="Records in worksheet" id="excel-record-count" />
-        </div>
-
         <div class="card border-0 shadow-sm">
             <div class="card-body">
-                <div class="row g-2 align-items-end mb-3">
-                    <div class="col-lg-5">
-                        <label for="excel-worksheet" class="form-label mb-1">Worksheet</label>
-                        <select id="excel-worksheet" class="form-select"></select>
+                <div class="excel-toolbar mb-3">
+                    <div class="excel-toolbar-stat excel-toolbar-file">
+                        <div class="text-muted text-uppercase excel-stat-label">Uploaded file</div>
+                        <div id="excel-filename" class="excel-stat-value text-truncate">—</div>
                     </div>
-                    <div class="col-lg-5">
-                        <label for="excel-search" class="form-label mb-1">Search</label>
-                        <input id="excel-search" type="search" class="form-control" placeholder="Search this worksheet" autocomplete="off">
+                    <div class="excel-toolbar-stat">
+                        <div class="text-muted text-uppercase excel-stat-label">Worksheets</div>
+                        <div id="excel-sheet-count" class="excel-stat-value">—</div>
                     </div>
-                    <div class="col-lg-2">
-                        <label for="excel-per-page" class="form-label mb-1">Rows</label>
-                        <select id="excel-per-page" class="form-select">
+                    <div class="excel-toolbar-stat">
+                        <div class="text-muted text-uppercase excel-stat-label">Records</div>
+                        <div id="excel-record-count" class="excel-stat-value">—</div>
+                    </div>
+                    <div class="excel-toolbar-field excel-toolbar-sheet">
+                        <label for="excel-worksheet" class="form-label mb-1 small">Worksheet</label>
+                        <select id="excel-worksheet" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="excel-toolbar-field excel-toolbar-search">
+                        <label for="excel-search" class="form-label mb-1 small">Search</label>
+                        <input id="excel-search" type="search" class="form-control form-control-sm" placeholder="Search this worksheet" autocomplete="off">
+                    </div>
+                    <div class="excel-toolbar-field excel-toolbar-rows">
+                        <label for="excel-per-page" class="form-label mb-1 small">Rows</label>
+                        <select id="excel-per-page" class="form-select form-select-sm">
                             <option value="10">10</option>
                             <option value="25" selected>25</option>
                             <option value="50">50</option>
                             <option value="100">100</option>
                         </select>
+                    </div>
+                    <div class="excel-toolbar-actions">
+                        <button type="button" class="btn btn-light btn-sm" id="excel-upload-another" hidden>
+                            <i class="ri-upload-2-line me-1"></i> Upload another file
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm" id="excel-export" disabled>
+                            <i class="ri-file-excel-2-line me-1"></i> Export Excel
+                        </button>
                     </div>
                 </div>
 
