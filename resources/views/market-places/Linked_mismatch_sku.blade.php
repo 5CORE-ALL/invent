@@ -58,11 +58,12 @@
         .mm-api-dot-red { background: #dc3545; }
         #stat-linked-mismatch.badge,
         .badge-mm-stat {
-            font-size: 1.35rem !important;
-            line-height: 1.35;
-            padding: 0.75rem 1.25rem !important;
+            font-size: 0.78rem !important;
+            line-height: 1.2;
+            padding: 0.28rem 0.55rem !important;
             border-radius: 0.35rem !important;
             font-weight: 700;
+            white-space: nowrap;
         }
     </style>
 @endsection
@@ -75,18 +76,14 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <span class="badge bg-danger badge-mm-stat" id="stat-linked-mismatch" title="Linked mismatch SKU from Marketplace Manager listings (Shopify qty must not be less than marketplace qty)">
+            <div class="card-body py-2">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="badge bg-danger badge-mm-stat flex-shrink-0" id="stat-linked-mismatch" title="Linked mismatch SKU from Marketplace Manager listings (Shopify qty must not be less than marketplace qty)">
                         Linked mismatch SKU: <span id="total-linked-mismatch">{{ number_format(\App\Support\Marketplace\MappingChannelCounts::cachedLinkedMismatchTotalOrZero()) }}</span>
                     </span>
+                    <input type="text" id="linked-mismatch-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;" placeholder="Search by Channel...">
                 </div>
-            </div>
-            <div class="card-body" style="padding: 0;">
-                <div class="p-2 bg-light border-bottom">
-                    <input type="text" id="linked-mismatch-search" class="form-control form-control-sm" placeholder="Search by Channel...">
-                </div>
-                <div id="linked-mismatch-table" style="height: calc(100vh - 280px);"></div>
+                <div id="linked-mismatch-table" style="height: calc(100vh - 240px);"></div>
             </div>
         </div>
     </div>
