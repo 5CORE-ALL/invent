@@ -120,8 +120,6 @@
         align-items: center;
         gap: .35rem;
     }
-    .so-row + .so-row { margin-top: .35rem; }
-    .so-pills { overflow-x: auto; }
     .so-row .btn,
     .so-row .badge,
     .so-row .form-control,
@@ -153,7 +151,7 @@
     <div class="row">
         <div class="card shadow-sm">
             <div class="card-body py-2">
-                <div class="so-row so-pills">
+                <div class="so-row">
                     <span class="badge bg-primary" title="SKUs">SKUs: <span id="total-skus">-</span></span>
                     <span class="badge text-white" style="background:#11998e;" title="Total">Total: <span id="total-quantity">-</span></span>
                     <span class="badge text-white" style="background:#00897B;" title="PP">PP: <span id="pp-sales-total">-</span></span>
@@ -165,15 +163,12 @@
                     <span class="badge text-white" style="background:#FF6B35;" title="Reverb">R: <span id="reverb-sales-total">-</span></span>
                     <span class="badge text-white" style="background:#333;" title="Shein">Sen: <span id="shein-sales-total">-</span></span>
                     <span class="badge text-white" style="background:#7B2FBE;" title="Wayfair">WF: <span id="wayfair-sales-total">-</span></span>
-                </div>
-                <div class="so-row">
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button" id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Columns" aria-label="Columns">
                             <i class="fa fa-table-columns"></i>
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu" style="max-height: 400px; overflow-y: auto;"></ul>
                     </div>
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show all columns">Show All</button>
                     <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export Excel" aria-label="Export Excel">
                         <i class="fa fa-download"></i>
                     </button>
@@ -185,12 +180,11 @@
                         <option value="">All Sources</option>
                     </select>
                     <input type="number" id="min-quantity" class="form-control form-control-sm" placeholder="Min qty" title="Minimum quantity">
-                    <button id="clear-filters-btn" class="btn btn-sm btn-outline-danger" title="Clear all filters">Clear</button>
                 </div>
             </div>
             
             <div class="card-body" style="padding: 0;">
-                <div id="inventory-table-wrapper" style="height: calc(100vh - 170px); display: flex; flex-direction: column;">
+                <div id="inventory-table-wrapper" style="height: calc(100vh - 140px); display: flex; flex-direction: column;">
                     <div id="inventory-history-table" style="flex: 1; overflow: auto;"></div>
                 </div>
             </div>
@@ -700,12 +694,6 @@ $(document).ready(function() {
         });
     }
 
-    // Show all columns
-    $('#show-all-columns-btn').on('click', function() {
-        table.getColumns().forEach(col => col.show());
-        updateColumnVisibility();
-    });
-
     // Export to Excel
     $('#export-btn').on('click', function() {
         table.download("xlsx", "sku_sales_by_source_30days.xlsx", {sheetName: "SKU Sales"});
@@ -774,12 +762,6 @@ $(document).ready(function() {
             table.clearFilter();
         }
     }
-
-    $('#clear-filters-btn').on('click', function() {
-        $('#sku-search, #source-filter, #min-quantity').val('');
-        table.clearFilter();
-        showToast('All filters cleared', 'success');
-    });
 
     // Toast notification
     function showToast(message, type = 'success') {
