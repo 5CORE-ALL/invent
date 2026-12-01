@@ -356,8 +356,8 @@
             <div class="card shadow-sm">
                 <div class="card-body py-2">
                     <div class="d-flex flex-nowrap align-items-center gap-2 mb-2" style="overflow-x:auto;">
-                        <button type="button" class="btn btn-primary btn-sm flex-shrink-0" id="qc-add">
-                            <i class="bi bi-plus-lg me-1"></i> Add QC &amp; Packing Issue
+                        <button type="button" class="btn btn-primary btn-sm flex-shrink-0" id="qc-add" title="Add QC &amp; Packing Issue">
+                            <i class="bi bi-plus-lg me-1"></i> Qc &amp;Pkg Isu
                         </button>
                         <button type="button" class="btn btn-outline-secondary btn-sm flex-shrink-0" id="qc-history">
                             <i class="bi bi-clock-history me-1"></i> History
