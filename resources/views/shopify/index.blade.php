@@ -53,6 +53,31 @@
             gap: 10px;
             flex-wrap: wrap;
         }
+        .shp-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
+        }
+        .shp-row + .shp-row { margin-top: .35rem; }
+        .shp-row .btn,
+        .shp-row .badge,
+        .shp-row .form-control,
+        .shp-row .dropdown,
+        .shp-row .input-group {
+            flex: 0 0 auto;
+        }
+        .shp-row .badge {
+            font-size: 12px;
+            font-weight: 700;
+            padding: .3rem .5rem;
+        }
+        .shp-row #date-from,
+        .shp-row #date-to { width: 110px; }
+        .shp-row #search-source,
+        .shp-row #search-order { width: 110px; }
+        .shp-row #search-sku { width: 120px; }
+        .shp-row #search-tag { width: 110px; }
     </style>
 @endsection
 
@@ -70,118 +95,47 @@
 
     <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:9999;"></div>
 
-    {{-- Stats Row --}}
-    <div class="row g-3 mb-3">
-        <div class="col-12">
-            <div class="d-flex flex-wrap gap-3" id="stat-cards">
-                <div class="stat-card bg-primary text-white">
-                    <div class="stat-label">Total Orders</div>
-                    <div class="stat-value" id="stat-total-orders">—</div>
-                    <div class="stat-sub">all sources</div>
-                </div>
-                <div class="stat-card bg-success text-white">
-                    <div class="stat-label">Gross Sales</div>
-                    <div class="stat-value" id="stat-total-revenue">—</div>
-                    <div class="stat-sub">all sources</div>
-                </div>
-                <div class="stat-card bg-danger text-white">
-                    <div class="stat-label">Total Discounts</div>
-                    <div class="stat-value" id="stat-total-discount">—</div>
-                    <div class="stat-sub">all sources</div>
-                </div>
-                <div class="stat-card bg-dark text-white">
-                    <div class="stat-label">Net Sales</div>
-                    <div class="stat-value" id="stat-net-sales">—</div>
-                    <div class="stat-sub">gross − discounts</div>
-                </div>
-                <div class="stat-card bg-info text-white">
-                    <div class="stat-label">Total Qty</div>
-                    <div class="stat-value" id="stat-total-qty">—</div>
-                    <div class="stat-sub">all sources</div>
-                </div>
-                {{-- NPFT and NROI use the same shape /ebay/daily-sales does:
-                       GPFT% = totalPft / totalNetSales × 100
-                       TACOS% = totalAdSpend / totalNetSales × 100
-                       NPFT% = GPFT% − TACOS%
-                       NROI% = (totalPft − totalAdSpend) / totalCogs × 100
-                     totalPft is computed per row as (net_sales × 0.95) − (lp × qty),
-                     where 0.95 is the Shopify gross-margin assumption (see
-                     ShopifyRawDataController::SHOPIFY_GROSS_MARGIN). Ad spend is the
-                     Google Ads cost (Shopping + Search) for the same date range. --}}
-                <div class="stat-card text-white" style="background-color:#fd7e14;">
-                    <div class="stat-label">N PFT %</div>
-                    <div class="stat-value" id="stat-npft">—</div>
-                    <div class="stat-sub" title="GPFT − TACOS, with 0.95 gross margin">net of Google Ads</div>
-                </div>
-                <div class="stat-card text-white" style="background-color:#e83e8c;">
-                    <div class="stat-label">N ROI %</div>
-                    <div class="stat-value" id="stat-nroi">—</div>
-                    <div class="stat-sub" title="(Σ profit − Σ ad spend) / Σ COGS × 100">net of Google Ads</div>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4 class="mb-3">Shopify Orders</h4>
-
-                {{-- Filter bar --}}
-                <div class="d-flex align-items-center filter-bar mb-3">
-                    {{-- Date range --}}
-                    <div class="d-flex gap-2 align-items-center flex-wrap">
-                        <label class="fw-semibold text-muted mb-0" style="font-size:0.82rem;">Date:</label>
-                        <input type="text" id="date-from" class="form-control form-control-sm" placeholder="From" style="width:130px;">
-                        <span class="text-muted">–</span>
-                        <input type="text" id="date-to" class="form-control form-control-sm" placeholder="To" style="width:130px;">
-                        <button class="btn btn-sm btn-primary" id="apply-date-btn">
-                            <i class="fa fa-filter me-1"></i>Apply
-                        </button>
-                        <button class="btn btn-sm btn-outline-secondary" id="reset-date-btn">Reset</button>
-                    </div>
-
-                    <div class="vr mx-2"></div>
-
-                    {{-- Column visibility --}}
+            <div class="card-body py-2">
+                <div class="shp-row" id="stat-cards">
+                    <span class="badge bg-primary shp-badge" title="all sources">Orders: <span id="stat-total-orders">—</span></span>
+                    <span class="badge bg-success shp-badge" title="all sources">Gross: <span id="stat-total-revenue">—</span></span>
+                    <span class="badge bg-danger shp-badge" title="all sources">Discount: <span id="stat-total-discount">—</span></span>
+                    <span class="badge bg-dark shp-badge" title="gross − discounts">Net: <span id="stat-net-sales">—</span></span>
+                    <span class="badge bg-info shp-badge" title="all sources">Qty: <span id="stat-total-qty">—</span></span>
+                    <span class="badge shp-badge text-white" style="background-color:#fd7e14;" title="GPFT − TACOS, with 0.95 gross margin">N PFT: <span id="stat-npft">—</span></span>
+                    <span class="badge shp-badge text-white" style="background-color:#e83e8c;" title="(profit − ad spend) / COGS × 100">N ROI: <span id="stat-nroi">—</span></span>
+                </div>
+                <div class="shp-row">
+                    <input type="text" id="date-from" class="form-control form-control-sm" placeholder="From" title="From">
+                    <input type="text" id="date-to" class="form-control form-control-sm" placeholder="To" title="To">
+                    <button class="btn btn-sm btn-primary" id="apply-date-btn" title="Apply date filter">Apply</button>
+                    <button class="btn btn-sm btn-outline-secondary" id="reset-date-btn">Reset</button>
                     <div class="dropdown d-inline-block">
-                        <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
-                            id="colVisBtn" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fa fa-eye me-1"></i>Columns
+                        <button class="btn btn-sm btn-secondary dropdown-toggle" type="button" id="colVisBtn" data-bs-toggle="dropdown" aria-expanded="false" title="Columns" aria-label="Columns">
+                            <i class="fa fa-table-columns"></i>
                         </button>
                         <ul class="dropdown-menu" id="col-dropdown" style="max-height:400px;overflow-y:auto;min-width:200px;"></ul>
                     </div>
-                    <button class="btn btn-sm btn-outline-secondary ms-1" id="show-all-cols-btn">Show All</button>
-
-                    <div class="vr mx-2"></div>
-
-                    {{-- Export --}}
-                    <button class="btn btn-sm btn-success" id="export-btn">
-                        <i class="fa fa-file-excel me-1"></i>Export CSV
+                    <button class="btn btn-sm btn-success" id="export-btn" title="Export CSV" aria-label="Export CSV">
+                        <i class="fa fa-file-excel"></i>
+                    </button>
+                    <input type="text" id="search-source" class="form-control form-control-sm" placeholder="Source" title="Search Source">
+                    <input type="text" id="search-sku" class="form-control form-control-sm" placeholder="SKU" title="Search SKU">
+                    <input type="text" id="search-order" class="form-control form-control-sm" placeholder="Order #" title="Search Order #">
+                    <div class="input-group input-group-sm" style="width:150px;">
+                        <input type="text" id="search-tag" class="form-control form-control-sm" placeholder="Tag" title="Search Tag">
+                        <button class="btn btn-outline-secondary btn-sm" id="clear-tag-btn" title="Clear tag search" aria-label="Clear tag search"><i class="fa fa-times"></i></button>
+                    </div>
+                    <button class="btn btn-sm btn-warning active" id="hide-unknown-btn" title="Hide Unknown" aria-label="Hide Unknown">
+                        <i class="fa fa-eye-slash"></i>
                     </button>
                 </div>
-
             </div>
 
-            <div class="card-body p-0">
-                <div style="height:calc(100vh - 280px); display:flex; flex-direction:column;">
-                    <div class="p-2 bg-light border-bottom">
-                        <div class="d-flex gap-2 align-items-center flex-nowrap">
-                            <input type="text" id="search-source" class="form-control form-control-sm" placeholder="Search Source..." style="min-width:120px;max-width:160px;">
-                            <input type="text" id="search-sku" class="form-control form-control-sm" placeholder="Search SKU..." style="min-width:120px;max-width:160px;">
-                            <input type="text" id="search-order" class="form-control form-control-sm" placeholder="Search Order #..." style="min-width:110px;max-width:140px;">
-                            <div class="input-group input-group-sm" style="min-width:160px;max-width:200px;">
-                                <span class="input-group-text bg-white"><i class="fa fa-tag text-muted" style="font-size:11px;"></i></span>
-                                <input type="text" id="search-tag" class="form-control form-control-sm" placeholder="Search Tag...">
-                                <button class="btn btn-outline-secondary btn-sm" id="clear-tag-btn" title="Clear"><i class="fa fa-times"></i></button>
-                            </div>
-                            <button class="btn btn-sm btn-warning active" id="hide-unknown-btn" title="Toggle Unknown rows">
-                                <i class="fa fa-eye-slash me-1"></i>Hide Unknown
-                            </button>
-                        </div>
-                    </div>
-                    <div id="shopify-table" style="flex:1;"></div>
-                </div>
+            <div style="height:calc(100vh - 170px); display:flex; flex-direction:column;">
+                <div id="shopify-table" style="flex:1;"></div>
             </div>
         </div>
     </div>
@@ -452,16 +406,14 @@
 
         const total = allData.length;
         const sub   = filterActive ? `${orders} of ${total} filtered` : 'all sources';
-        // Only update the sub for orders/revenue cards, not the "gross − discounts" sub
-        $('#stat-total-orders').closest('.stat-card').find('.stat-sub').text(sub);
-        $('#stat-total-revenue').closest('.stat-card').find('.stat-sub').text(sub);
-        $('#stat-total-discount').closest('.stat-card').find('.stat-sub').text(sub);
-        $('#stat-net-sales').closest('.stat-card').find('.stat-sub').text('gross − discounts');
-        $('#stat-total-qty').closest('.stat-card').find('.stat-sub').text(sub);
-        // NPFT / NROI sub text shows the ad-spend basis so the user can sanity-check.
+        $('#stat-total-orders').closest('.shp-badge').attr('title', sub);
+        $('#stat-total-revenue').closest('.shp-badge').attr('title', sub);
+        $('#stat-total-discount').closest('.shp-badge').attr('title', sub);
+        $('#stat-net-sales').closest('.shp-badge').attr('title', 'gross − discounts');
+        $('#stat-total-qty').closest('.shp-badge').attr('title', sub);
         const adSpendLabel = pageAdSpend > 0 ? `Ads $${Math.round(pageAdSpend).toLocaleString()}` : 'no ads in range';
-        $('#stat-npft').closest('.stat-card').find('.stat-sub').text(adSpendLabel);
-        $('#stat-nroi').closest('.stat-card').find('.stat-sub').text(adSpendLabel);
+        $('#stat-npft').closest('.shp-badge').attr('title', 'GPFT − TACOS, with 0.95 gross margin. ' + adSpendLabel);
+        $('#stat-nroi').closest('.shp-badge').attr('title', '(profit − ad spend) / COGS. ' + adSpendLabel);
     }
 
     // ── Load data ──────────────────────────────────────────────────────────
@@ -587,10 +539,11 @@
         $('#hide-unknown-btn').on('click', function () {
             hideUnknown = !hideUnknown;
             $(this).toggleClass('active', hideUnknown);
-            $(this).find('i').toggleClass('fa-eye-slash', hideUnknown).toggleClass('fa-eye', !hideUnknown);
             $(this).html(hideUnknown
-                ? '<i class="fa fa-eye-slash me-1"></i>Hide Unknown'
-                : '<i class="fa fa-eye me-1"></i>Show Unknown');
+                ? '<i class="fa fa-eye-slash"></i>'
+                : '<i class="fa fa-eye"></i>')
+                .attr('title', hideUnknown ? 'Hide Unknown' : 'Show Unknown')
+                .attr('aria-label', hideUnknown ? 'Hide Unknown' : 'Show Unknown');
             applySearchFilters();
         });
 
@@ -612,13 +565,6 @@
             if (!col) return;
             e.target.checked ? col.show() : col.hide();
             saveColumnVisibility();
-        });
-
-        $('#show-all-cols-btn').on('click', function () {
-            if (!table) return;
-            table.getColumns().forEach(c => c.show());
-            saveColumnVisibility();
-            buildColDropdown();
         });
 
         $('#export-btn').on('click', function () {
