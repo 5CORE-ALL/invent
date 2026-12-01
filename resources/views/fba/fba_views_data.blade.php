@@ -5,26 +5,45 @@
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
     <style>
-        /* Summary badges — stretch each badge to fill the row equally, larger size */
+        /* Summary badges sit on the second toolbar row as compact pills. */
+        .fba-row {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: .4rem;
+        }
+        .fba-row + .fba-row { margin-top: .35rem; }
+        .fba-row > .form-select,
+        .fba-row > .dropdown,
+        .fba-row > .btn,
+        .fba-row > .btn-group,
+        .fba-row > .input-group,
+        .fba-row > #target-roi-controls,
+        .fba-row > #target-gpft-controls {
+            flex: 0 0 auto;
+        }
+        #summary-stats {
+            display: flex;
+            flex: 1 1 auto;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: .35rem;
+            min-width: 0;
+            overflow-x: auto;
+        }
         #summary-stats > .d-flex {
-            align-items: stretch;
+            display: flex;
+            flex-wrap: nowrap !important;
+            align-items: center;
+            gap: .35rem;
         }
         #summary-stats > .d-flex > .badge {
-            flex: 1 1 0;
-            min-width: 0;
-            font-size: 0.95rem;
-            padding: 0.55rem 0.75rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
+            flex: 0 0 auto;
+            min-width: max-content;
+            font-size: 12px;
+            font-weight: 700;
+            padding: .28rem .5rem;
             white-space: nowrap;
-        }
-        @media (max-width: 1200px) {
-            #summary-stats > .d-flex > .badge {
-                font-size: 0.85rem;
-                padding: 0.45rem 0.5rem;
-            }
         }
 
         /* Hide sorting icons in Tabulator */
@@ -141,10 +160,9 @@
     <div class="toast-container"></div>
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4>FBA Analytics</h4>
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <div class="input-group input-group-sm" style="min-width: 200px; flex: 1 1 240px; max-width: 420px;">
+            <div class="card-body py-2">
+                <div class="fba-row">
+                    <div class="input-group input-group-sm" style="width: 200px;">
                         <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
                         <input type="search" id="fba-global-search" class="form-control" placeholder="Search SKU, FBA SKU, parent, ASIN, barcode…" autocomplete="off">
                         <button type="button" class="btn btn-outline-secondary" id="fba-global-search-clear" title="Clear search">&times;</button>
@@ -235,7 +253,8 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
-
+                </div>
+                <div class="fba-row">
                     {{-- Target ROI% — back-solves S.Price so the resulting SGROI% matches.
                          Formula: sprice = (LP × (1 + Target ROI%/100) + FBA_Ship) / margin --}}
                     <div class="d-inline-flex align-items-center gap-1 ms-2 p-1 border rounded bg-light"
@@ -269,31 +288,31 @@
                     <button id="clear-sprice-btn" class="btn btn-sm btn-danger" style="display: none;">
                         <i class="fas fa-eraser"></i> Clear S.Price
                     </button>
-                </div>
 
                 <!-- Summary Stats -->
-                <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
+                <div id="summary-stats">
                     <div class="d-flex flex-wrap gap-2">
                         <!-- Top Metrics -->
-                        <span class="badge bg-primary fs-6 p-2 fba-badge-chart" id="total-sales-amt-badge" data-metric="sales"    style="color:black;font-weight:bold;cursor:pointer;" title="View trend">Sales: $0.00</span>
-                        <span class="badge bg-success fs-6 p-2 fba-badge-chart" id="total-pft-amt-badge"  data-metric="pft"      style="color:black;font-weight:bold;cursor:pointer;display:none;" title="View trend">PFT: $0.00</span>
-                        <span class="badge bg-info    fs-6 p-2 fba-badge-chart" id="avg-gpft-badge"       data-metric="gpft"     style="color:black;font-weight:bold;cursor:pointer;" title="View trend">GPFT: 0%</span>
-                        <span class="badge fs-6 p-2"                              id="avg-groi-badge"      style="color:white;font-weight:bold;background-color:#a00211;" title="Portfolio Gross ROI — same formula as the row's GROI% column. Green when > 60%, red otherwise.">GROI: 0%</span>
-                        <span class="badge fs-6 p-2 fba-badge-chart"           id="avg-cvr-badge"        data-metric="cvr"      style="color:#a00211;background:#ffffff;border:1px solid rgba(0,0,0,.12);font-weight:bold;cursor:pointer;" title="CVR — 0 is red, 0–5 mustard, 5–15 dark green, > 15 black on magenta">CVR: 0%</span>
-                        <span class="badge bg-info    fs-6 p-2 fba-badge-chart" id="total-views-badge"    data-metric="views"    style="color:black;font-weight:bold;cursor:pointer;" title="View trend">Views: 0</span>
+                        <span class="badge bg-primary fba-badge-chart" id="total-sales-amt-badge" data-metric="sales" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">Sales: $0.00</span>
+                        <span class="badge bg-success fba-badge-chart" id="total-pft-amt-badge" data-metric="pft" style="color:black;font-weight:bold;cursor:pointer;display:none;" title="View trend">PFT: $0.00</span>
+                        <span class="badge bg-info fba-badge-chart" id="avg-gpft-badge" data-metric="gpft" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">GPFT: 0%</span>
+                        <span class="badge"                              id="avg-groi-badge"      style="color:white;font-weight:bold;background-color:#a00211;" title="Portfolio Gross ROI — same formula as the row's GROI% column. Green when > 60%, red otherwise.">GROI: 0%</span>
+                        <span class="badge fba-badge-chart"           id="avg-cvr-badge"        data-metric="cvr"      style="color:#a00211;background:#ffffff;border:1px solid rgba(0,0,0,.12);font-weight:bold;cursor:pointer;" title="CVR — 0 is red, 0–5 mustard, 5–15 dark green, > 15 black on magenta">CVR: 0%</span>
+                        <span class="badge bg-info fba-badge-chart" id="total-views-badge" data-metric="views" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">Views: 0</span>
 
                         <!-- FBA Metrics -->
-                        <span class="badge bg-primary fs-6 p-2 fba-badge-chart" id="total-fba-inv-badge"       data-metric="inv"       style="color:black;font-weight:bold;cursor:pointer;" title="View trend">INV: 0</span>
-                        <span class="badge bg-success fs-6 p-2 fba-badge-chart" id="total-fba-l30-badge"       data-metric="l30"       style="color:black;font-weight:bold;cursor:pointer;" title="View trend">L30: 0</span>
-                        <span class="badge fs-6 p-2 fba-badge-chart"           id="avg-dil-percent-badge"     data-metric="dil"       style="color:#ffffff;font-weight:bold;cursor:pointer;background-color:#a00211;" title="View trend — DIL is red < 25%, green 25–50%, pink > 50%">DIL: 0%</span>
-                        <span class="badge bg-danger  fs-6 p-2 fba-badge-chart" id="zero-sold-sku-count-badge" data-metric="zero_sold" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">0 Sold: 0</span>
+                        <span class="badge bg-primary fba-badge-chart" id="total-fba-inv-badge" data-metric="inv" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">INV: 0</span>
+                        <span class="badge bg-success fba-badge-chart" id="total-fba-l30-badge" data-metric="l30" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">L30: 0</span>
+                        <span class="badge fba-badge-chart"           id="avg-dil-percent-badge"     data-metric="dil"       style="color:#ffffff;font-weight:bold;cursor:pointer;background-color:#a00211;" title="View trend — DIL is red < 25%, green 25–50%, pink > 50%">DIL: 0%</span>
+                        <span class="badge bg-danger fba-badge-chart" id="zero-sold-sku-count-badge" data-metric="zero_sold" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">0 Sold: 0</span>
 
                         <!-- Financial Metrics -->
-                        <span class="badge fs-6 p-2" id="amazon-channel-ads-badge" style="background:#fff;border:1px solid rgba(0,0,0,.12);color:#212529;font-weight:bold;" title="Amz channel Ads% — pulled directly from channel_master_calculated_data, same source as the all-marketplace-master page.">
+                        <span class="badge" id="amazon-channel-ads-badge" style="background:#fff;border:1px solid rgba(0,0,0,.12);color:#212529;font-weight:bold;" title="Amz channel Ads% — pulled directly from channel_master_calculated_data, same source as the all-marketplace-master page.">
                             Ads: <span id="amazon-channel-ads-value">—</span>
                             <i class="fas fa-circle ms-1" id="amazon-channel-ads-dot" style="font-size:8px;color:#adb5bd;vertical-align:middle;"></i>
                         </span>
                     </div>
+                </div>
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
@@ -316,7 +335,7 @@
                         <span id="selected-skus-count" class="text-muted ms-2"></span>
                     </div>
                 </div>
-                <div id="fba-table-wrapper" style="height: 600px; display: flex; flex-direction: column;">
+                <div id="fba-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
 
                     <!--Table body (scrollable section) -->
                     <div id="fba-table" style="flex: 1;"></div>
