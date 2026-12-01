@@ -9,21 +9,35 @@
             font-size: 11.5px;
             font-weight: 600;
         }
-        .stat-card {
-            border-radius: 10px;
-            padding: 12px 16px;
-            min-width: 140px;
+        #sra-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
         }
-        .stat-card .stat-label {
-            font-size: 0.72rem;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            opacity: 0.85;
-        }
-        .stat-card .stat-value {
-            font-size: 1.2rem;
+        #sra-toolbar .sra-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: .3rem;
+            flex: 0 0 auto;
+            color: #fff;
+            font-size: 12px;
             font-weight: 700;
+            padding: .25rem .45rem;
+            border-radius: 6px;
+            white-space: nowrap;
         }
+        #sra-toolbar .btn,
+        #sra-toolbar .form-select,
+        #sra-toolbar .form-control { flex: 0 0 auto; }
+        #sra-toolbar #search-input {
+            flex: 1 1 160px;
+            width: auto;
+            min-width: 140px;
+            max-width: 240px;
+        }
+        #sra-toolbar #shopify-sync-note { white-space: nowrap; }
         .json-modal-pre {
             background: #1e1e1e;
             color: #d4d4d4;
@@ -40,13 +54,6 @@
             font-size: 0.75rem;
             text-transform: capitalize;
         }
-        .filter-bar {
-            background: #f8f9fa;
-            border-radius: 8px;
-            padding: 10px 14px;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
     </style>
 @endsection
 
@@ -61,122 +68,58 @@
         'sub_title' => 'Saved raw ad records from Meta API sync',
     ])
 
-    <div class="row g-3 mb-3">
-        <div class="col-12">
-            <h5 class="fw-bold text-success mb-2"><i class="fa fa-dollar-sign me-2"></i>Shopify Sales & Orders (exact attribution)</h5>
-            <div class="d-flex flex-wrap gap-3" id="sales-stats-row">
-                <div class="stat-card bg-success text-white">
-                    <div class="stat-label">Sales L7</div>
-                    <div class="stat-value" id="stat-sales-l7">—</div>
-                </div>
-                <div class="stat-card bg-success text-white">
-                    <div class="stat-label">Sales L30</div>
-                    <div class="stat-value" id="stat-sales-l30">—</div>
-                </div>
-                <div class="stat-card bg-primary text-white">
-                    <div class="stat-label">Orders L7</div>
-                    <div class="stat-value" id="stat-orders-l7">—</div>
-                </div>
-                <div class="stat-card bg-primary text-white">
-                    <div class="stat-label">Orders L30</div>
-                    <div class="stat-value" id="stat-orders-l30">—</div>
-                </div>
-                <div class="stat-card bg-info text-white">
-                    <div class="stat-label">Sessions L30</div>
-                    <div class="stat-value" id="stat-sessions-l30">—</div>
-                </div>
-                <div class="stat-card bg-dark text-white">
-                    <div class="stat-label">Campaigns With Sales L30</div>
-                    <div class="stat-value" id="stat-campaigns-with-sales">—</div>
-                </div>
-            </div>
-            <small class="text-muted" id="shopify-sync-note">Sales/orders from Shopify API by campaign ID (not Meta Pixel).</small>
+    <div id="sra-toolbar">
+        <span class="sra-badge" style="background:#16a34a;" title="Shopify sales, last 7 days. Sales/orders from Shopify API by campaign ID, not Meta Pixel.">Sales L7 <span id="stat-sales-l7">—</span></span>
+        <span class="sra-badge" style="background:#16a34a;" title="Shopify sales, last 30 days">Sales L30 <span id="stat-sales-l30">—</span></span>
+        <span class="sra-badge" style="background:#4c7ed8;" title="Shopify orders, last 7 days">Orders L7 <span id="stat-orders-l7">—</span></span>
+        <span class="sra-badge" style="background:#4c7ed8;" title="Shopify orders, last 30 days">Orders L30 <span id="stat-orders-l30">—</span></span>
+        <span class="sra-badge" style="background:#0891b2;" title="Sessions, last 30 days">Sessions <span id="stat-sessions-l30">—</span></span>
+        <span class="sra-badge" style="background:#111827;" title="Campaigns with sales in the last 30 days">Camp <span id="stat-campaigns-with-sales">—</span></span>
+        <span class="sra-badge" style="background:#4c7ed8;" title="Ads matching the current filters">Ads <span id="stat-filtered-total">{{ number_format($latestCount) }}</span></span>
+        <span class="sra-badge" style="background:#16a34a;" title="Earliest sync date in the current range">From <span id="stat-range-from">{{ $monthFrom ?? '—' }}</span></span>
+        <span class="sra-badge" style="background:#0891b2;" title="Latest sync date in the current range">To <span id="stat-range-to">{{ $monthTo ?? '—' }}</span></span>
+        <span class="sra-badge" style="background:#6b7280;" title="All saved raw ads">Saved {{ number_format($totalRecords) }}</span>
+        <span class="text-muted small" id="shopify-sync-note" title="Sales/orders from Shopify API by campaign ID (not Meta Pixel)."></span>
+        <a href="{{ route('meta.ads.raw') }}" class="btn btn-sm btn-outline-secondary" title="Live API Fetch">
+            <i class="fa fa-cloud"></i>
+        </a>
+        <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export CSV">
+            <i class="fa fa-file-excel"></i>
+        </button>
+        <select id="sync-date-filter" class="form-select form-select-sm" style="width: 160px;" title="Sync date">
+            <option value="month" selected>Last 30 days</option>
+            <option value="latest">Latest ({{ $latestSyncDate ?? 'none' }})</option>
+            <option value="range">Custom Range</option>
+            @foreach ($syncDates as $date)
+                <option value="{{ $date }}">{{ $date }}</option>
+            @endforeach
+        </select>
+        <div id="date-range-wrap" class="d-none d-flex align-items-center gap-1">
+            <input type="date" id="date-from" class="form-control form-control-sm" style="width: 138px;" title="From"
+                   value="{{ $monthFrom ?? '' }}"
+                   min="{{ $monthFrom }}"
+                   max="{{ $monthTo }}">
+            <input type="date" id="date-to" class="form-control form-control-sm" style="width: 138px;" title="To"
+                   value="{{ $monthTo ?? '' }}"
+                   min="{{ $monthFrom }}"
+                   max="{{ $monthTo }}">
         </div>
-    </div>
-
-    <div class="row g-3 mb-3">
-        <div class="col-12">
-            <div class="d-flex flex-wrap gap-3">
-                <div class="stat-card bg-primary text-white">
-                    <div class="stat-label">Filtered Ads</div>
-                    <div class="stat-value" id="stat-filtered-total">{{ number_format($latestCount) }}</div>
-                </div>
-                <div class="stat-card bg-success text-white">
-                    <div class="stat-label">Range From</div>
-                    <div class="stat-value" id="stat-range-from">{{ $monthFrom ?? '—' }}</div>
-                </div>
-                <div class="stat-card bg-info text-white">
-                    <div class="stat-label">Range To</div>
-                    <div class="stat-value" id="stat-range-to">{{ $monthTo ?? '—' }}</div>
-                </div>
-                <div class="stat-card bg-secondary text-white">
-                    <div class="stat-label">All Saved</div>
-                    <div class="stat-value">{{ number_format($totalRecords) }}</div>
-                </div>
-            </div>
-        </div>
+        <select id="status-filter" class="form-select form-select-sm" style="width: 110px;" title="Status">
+            <option value="active" selected>Active</option>
+            <option value="paused">Paused</option>
+            <option value="archived">Archived</option>
+            <option value="all">All</option>
+        </select>
+        <input type="text" id="search-input" class="form-control form-control-sm" placeholder="Search ad, ID, campaign">
+        <button type="button" class="btn btn-sm btn-primary" id="reload-btn" title="Reload">
+            <i class="fa fa-sync"></i>
+        </button>
     </div>
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                    <h4 class="mb-0">All Raw Meta Ads</h4>
-                    <div class="d-flex gap-2">
-                        <a href="{{ route('meta.ads.raw') }}" class="btn btn-sm btn-outline-secondary">
-                            <i class="fa fa-cloud me-1"></i> Live API Fetch
-                        </a>
-                        <button type="button" class="btn btn-sm btn-success" id="export-btn">
-                            <i class="fa fa-file-excel me-1"></i> Export CSV
-                        </button>
-                    </div>
-                </div>
-
-                <div class="d-flex align-items-center filter-bar mb-3">
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <label class="fw-semibold text-muted mb-0" style="font-size:0.82rem;">Sync Date:</label>
-                        <select id="sync-date-filter" class="form-select form-select-sm" style="width: 200px;">
-                            <option value="month" selected>Last 30 days</option>
-                            <option value="latest">Latest ({{ $latestSyncDate ?? 'none' }})</option>
-                            <option value="range">Custom Range</option>
-                            @foreach ($syncDates as $date)
-                                <option value="{{ $date }}">{{ $date }}</option>
-                            @endforeach
-                        </select>
-                        <div id="date-range-wrap" class="d-none d-flex align-items-center gap-2">
-                            <label class="fw-semibold text-muted mb-0" style="font-size:0.82rem;">From</label>
-                            <input type="date" id="date-from" class="form-control form-control-sm" style="width: 150px;"
-                                   value="{{ $monthFrom ?? '' }}"
-                                   min="{{ $monthFrom }}"
-                                   max="{{ $monthTo }}">
-                            <label class="fw-semibold text-muted mb-0" style="font-size:0.82rem;">To</label>
-                            <input type="date" id="date-to" class="form-control form-control-sm" style="width: 150px;"
-                                   value="{{ $monthTo ?? '' }}"
-                                   min="{{ $monthFrom }}"
-                                   max="{{ $monthTo }}">
-                        </div>
-                    </div>
-                    <div class="vr mx-1"></div>
-                    <div class="d-flex align-items-center gap-2">
-                        <label class="fw-semibold text-muted mb-0" style="font-size:0.82rem;">Status:</label>
-                        <select id="status-filter" class="form-select form-select-sm" style="width: 130px;">
-                            <option value="active" selected>Active</option>
-                            <option value="paused">Paused</option>
-                            <option value="archived">Archived</option>
-                            <option value="all">All</option>
-                        </select>
-                    </div>
-                    <div class="vr mx-1"></div>
-                    <input type="text" id="search-input" class="form-control form-control-sm"
-                        placeholder="Search ad name, ID, campaign..." style="max-width: 280px;">
-                    <button type="button" class="btn btn-sm btn-primary" id="reload-btn">
-                        <i class="fa fa-sync me-1"></i> Reload
-                    </button>
-                </div>
-            </div>
-
-            <div class="card-body pt-0" style="padding-bottom: 0;">
-                <div id="meta-raw-table-wrapper" style="height: calc(100vh - 320px);">
+            <div class="card-body" style="padding: 0;">
+                <div id="meta-raw-table-wrapper" style="height: calc(100vh - 160px);">
                     <div id="meta-raw-table" style="height: 100%;"></div>
                 </div>
             </div>
