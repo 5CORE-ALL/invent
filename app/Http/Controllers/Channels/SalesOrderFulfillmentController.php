@@ -9069,19 +9069,27 @@ class SalesOrderFulfillmentController extends Controller
     protected function siteProfitContextBySlug(): array
     {
         $pctByName = [];
+        // Net take-home (percentage - ad_updates) per name; Newegg's analytics use this instead of the raw percentage.
+        $netPctByName = [];
         try {
             if (Schema::hasTable('marketplace_percentages')) {
-                foreach (MarketplacePercentage::query()->get(['marketplace', 'percentage']) as $row) {
+                $hasAdUpdates = Schema::hasColumn('marketplace_percentages', 'ad_updates');
+                $cols = $hasAdUpdates ? ['marketplace', 'percentage', 'ad_updates'] : ['marketplace', 'percentage'];
+                foreach (MarketplacePercentage::query()->get($cols) as $row) {
                     $key = strtolower(trim((string) ($row->marketplace ?? '')));
                     if ($key === '' || isset($pctByName[$key])) {
                         continue;
                     }
                     $pct = (float) $row->percentage;
                     $pctByName[$key] = $pct > 1 ? $pct / 100 : $pct;
+                    $adUp = $hasAdUpdates && is_numeric($row->ad_updates ?? null) ? (float) $row->ad_updates : 0.0;
+                    $net = $pct - $adUp;
+                    $netPctByName[$key] = $net > 0 ? ($net > 1 ? $net / 100 : $net) : 0.80;
                 }
             }
         } catch (\Throwable) {
             $pctByName = [];
+            $netPctByName = [];
         }
 
         $adsByName = [];
@@ -9116,7 +9124,36 @@ class SalesOrderFulfillmentController extends Controller
             if ($slug === '') {
                 continue;
             }
+            // Row names exactly as each marketplace's own analytics page reads them from the Marketplace % page,
+            // tried first. (BestBuy is "BestbuyUSA" there, which none of the channel-master spellings matched, so
+            // BestBuy fell back to 80%; Temu 3 falls back to the Temu row; Newegg is "Neweggb2c".)
+            $analyticsNames = match ($slug) {
+                'amazon' => ['Amazon'],
+                'aliexpress' => ['Aliexpress', 'AliExpress'],
+                'alibaba' => ['Alibaba'],
+                'reverb' => ['Reverb'],
+                'newegg' => ['Neweggb2c', 'Newegg', 'Newwgg'],
+                'shein' => ['Shein'],
+                'topdawg' => ['TopDawg'],
+                'temu' => ['Temu'],
+                'temu2' => ['Temu 2', 'TemuTwo', 'Temu2'],
+                'temu3' => ['Temu 3', 'TemuThree', 'Temu3', 'Temu'],
+                'ebay1' => ['Ebay'],
+                'ebay2' => ['EbayTwo', 'Ebay2'],
+                'ebay3' => ['EbayThree', 'Ebay3'],
+                'faire' => ['Faire'],
+                'tiktok', 'tiktok2' => ['TiktokShop'],
+                'pls' => ['PLS', 'Pls'],
+                'purchasingpower' => ['Purchase', 'PurchasingPower'],
+                'wayfair' => ['Wayfair'],
+                'bestbuy' => ['BestbuyUSA', 'BestBuyUSA', 'BestBuy', 'Bestbuy'],
+                'macy' => ['Macys', 'Macy'],
+                'doba' => ['Doba'],
+                'b5cb2b' => ['Business5Core', 'Business 5Core', 'Walmart'],
+                default => [],
+            };
             $candidates = array_merge(
+                $analyticsNames,
                 [$slug],
                 $channel['mp_channel_keys'] ?? [],
                 match ($slug) {
@@ -9126,6 +9163,7 @@ class SalesOrderFulfillmentController extends Controller
                     'tiktok', 'tiktok2' => ['TiktokShop', 'TikTok Shop'],
                     'purchasingpower' => ['Purchase'],
                     'newegg' => ['Neweggb2c', 'Newegg', 'Newwgg'],
+                    'bestbuy' => ['BestbuyUSA'],
                     default => [],
                 }
             );
@@ -9133,12 +9171,23 @@ class SalesOrderFulfillmentController extends Controller
             foreach ($candidates as $name) {
                 $key = strtolower(trim((string) $name));
                 if ($key !== '' && isset($pctByName[$key])) {
-                    $margin = (float) $pctByName[$key];
+                    $margin = $slug === 'newegg' && isset($netPctByName[$key])
+                        ? (float) $netPctByName[$key]
+                        : (float) $pctByName[$key];
                     break;
                 }
             }
             $ads = 0.0;
-            foreach ($candidates as $name) {
+            // Ads% keeps the original channel-master lookup order (own channel first); the Temu fallback is margin-only.
+            $adsCandidates = array_merge(
+                array_values(array_diff($candidates, $analyticsNames)),
+                match ($slug) {
+                    'temu3' => array_slice($analyticsNames, 0, 3),
+                    'b5cb2b' => array_slice($analyticsNames, 0, 2),
+                    default => $analyticsNames,
+                }
+            );
+            foreach ($adsCandidates as $name) {
                 $key = strtolower(trim((string) $name));
                 if ($key !== '' && isset($adsByName[$key])) {
                     $ads = (float) $adsByName[$key];

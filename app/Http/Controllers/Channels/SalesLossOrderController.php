@@ -1031,7 +1031,9 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
         foreach (self::EXTRA_CHANNELS as $slug => $meta) {
             $margin = 0.80;
             $ads = 0.0;
-            foreach (array_merge([$slug, $meta['label']], $meta['names']) as $name) {
+            // Business5Core's own page reads the "Walmart" row of the Marketplace % page (no row of its own).
+            $fallbackNames = $slug === 'business5core' ? ['walmart'] : [];
+            foreach (array_merge([$slug, $meta['label']], $meta['names'], $fallbackNames) as $name) {
                 $key = strtolower(trim($name));
                 if ($margin === 0.80 && isset($pctByName[$key]) && $pctByName[$key] > 0) {
                     $margin = $pctByName[$key];
