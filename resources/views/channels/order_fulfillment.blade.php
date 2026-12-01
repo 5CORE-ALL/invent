@@ -35,15 +35,17 @@
             border-radius: 8px;
             padding: 6px 8px;
             display: flex;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
+            overflow-x: auto;
             align-items: center;
             gap: 6px;
             position: relative;
             z-index: 30;
         }
         #of-toolbar .of-summary-badge {
-            font-size: 0.86rem !important;
-            padding: 0.24rem 0.54rem !important;
+            font-size: 0.74rem !important;
+            padding: 0.2rem 0.45rem !important;
+            flex-shrink: 0;
             line-height: 1.15;
             font-weight: 600 !important;
             white-space: nowrap;
@@ -63,8 +65,10 @@
             font-weight: 600;
         }
         #orderFulfillmentNav .of-nav-count:empty { display: none; }
+        #of-toolbar .btn-sm { white-space: nowrap; flex-shrink: 0; padding-top: 0.15rem; padding-bottom: 0.15rem; font-size: 0.78rem; }
         #of-toolbar .form-control-sm,
         #of-toolbar .form-select-sm {
+            flex-shrink: 0;
             min-height: 28px;
             height: 28px;
             font-size: 0.78rem;
@@ -289,11 +293,11 @@
                             <span class="badge of-summary-badge" style="background:#f8d7da; color:#b02a37;" title="Rows with a tracking number and no carrier scan, over 36 hours after the order time"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> Alerts: <span id="of-alert-count">0</span></span>
                             <button type="button" class="badge of-summary-badge" id="of-days-badge" style="background:#dc3545; color:#fff; border:0; cursor:pointer;" title="Alert rows grouped by how many days old the order is">Days</button>
                         @endif
-                        <input type="date" id="of-date-from" class="form-control form-control-sm" style="width:140px;" value="{{ $ofDateFrom ?? '' }}" min="{{ $ofDateEarliest ?? '2026-09-15' }}" title="From date">
-                        <input type="date" id="of-date-to" class="form-control form-control-sm" style="width:140px;" value="{{ $ofDateTo ?? '' }}" min="{{ $ofDateEarliest ?? '2026-09-15' }}" title="To date">
+                        <input type="date" id="of-date-from" class="form-control form-control-sm" style="width:122px;" value="{{ $ofDateFrom ?? '' }}" min="{{ $ofDateEarliest ?? '2026-09-15' }}" title="From date">
+                        <input type="date" id="of-date-to" class="form-control form-control-sm" style="width:122px;" value="{{ $ofDateTo ?? '' }}" min="{{ $ofDateEarliest ?? '2026-09-15' }}" title="To date">
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="of-apply-dates">Apply</button>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="of-clear-dates">Last 30 days</button>
-                        <input type="text" id="of-channel-filter" class="form-control form-control-sm" style="width:150px;" list="of-channel-datalist" placeholder="Channel…" autocomplete="off">
+                        <input type="text" id="of-channel-filter" class="form-control form-control-sm" style="width:120px;" list="of-channel-datalist" placeholder="Channel…" autocomplete="off">
                         <datalist id="of-channel-datalist">
                             @foreach(($ofChannels ?? []) as $chOpt)
                                 @if(($chOpt['slug'] ?? '') !== '')
@@ -301,7 +305,7 @@
                                 @endif
                             @endforeach
                         </datalist>
-                        <select id="of-status-filter" class="form-select form-select-sm" style="width:110px;" title="Status">
+                        <select id="of-status-filter" class="form-select form-select-sm" style="width:105px;" title="Status">
                             <option value="">Status</option>
                         </select>
                         @if(!empty($ofScanPendingOnly))
@@ -310,15 +314,18 @@
                                 <option value="all">All</option>
                             </select>
                         @endif
-                        <select id="of-paid-filter" class="form-select form-select-sm" style="width:130px;" title="Paid or unpaid">
+                        <select id="of-paid-filter" class="form-select form-select-sm" style="width:118px;" title="Paid or unpaid">
                             <option value="">Paid / Unpaid</option>
                             <option value="Paid">Paid</option>
                             <option value="Unpaid">Unpaid</option>
                         </select>
-                        <input type="text" id="of-search" class="form-control form-control-sm" style="min-width:180px; flex:1;" placeholder="Search…" autocomplete="off" title="Type any words from the row: channel, order id, SKU, status, date, carrier, or tracking">
+                        <input type="text" id="of-search" class="form-control form-control-sm" style="min-width:80px; flex:1 1 80px;" placeholder="Search…" autocomplete="off" title="Type any words from the row: channel, order id, SKU, status, date, carrier, or tracking">
+                        @php ob_start(); @endphp
+                        @if(!empty($ofCreateOrders))Orders entered by hand for marketplaces without an API. They also appear on the Orders page under the marketplace name. A new order shows <strong>Order Created</strong>; use <i class="fas fa-check-circle" aria-hidden="true"></i> Fulfill once the label is bought — the tracking number is fetched from Veeqo / 4Seller at that moment and the status becomes Fulfilled.@elseif(!empty($ofDeliveredOnly))Orders from 15 Sep 2026 whose marketplace status or carrier tracking status is Delivered. The date filter defaults to the last 30 days.@elseif(!empty($ofTransitOnly))Orders from 15 Sep 2026 that are shipped or in transit and not yet delivered. The date filter defaults to the last 30 days.@elseif(!empty($ofScanPendingOnly))Orders from 15 Sep 2026 that have a tracking number and no carrier scan yet. The date filter defaults to the last 30 days.@elseif(!empty($ofUnpaidOnly))Unpaid orders from 15 Sep 2026. The date filter defaults to the last 30 days.@elseif(!empty($ofPendingOnly))Orders from 15 Sep 2026 that are still waiting to ship. Search matches channel, order id, SKU, status, carrier, and tracking. Use Status to show one marketplace status. The date filter defaults to the last 30 days.@else Orders from 15 Sep 2026. The date filter defaults to the last 30 days. Search matches channel, order id, SKU, status, carrier, and tracking. Carrier and tracking status come from the tracking number (USPS, GOFO, FedEx, UPS).@endif
+                        @php $ofHelp = trim(preg_replace('/\s+/', ' ', strip_tags(ob_get_clean()))); @endphp
+                        <i class="fas fa-circle-info text-muted flex-shrink-0" style="cursor: help;" title="{{ $ofHelp }}"></i>
                     </div>
-                    <p class="small text-muted mb-2">@if(!empty($ofCreateOrders))Orders entered by hand for marketplaces without an API. They also appear on the Orders page under the marketplace name. A new order shows <strong>Order Created</strong>; use <i class="fas fa-check-circle" aria-hidden="true"></i> Fulfill once the label is bought — the tracking number is fetched from Veeqo / 4Seller at that moment and the status becomes Fulfilled.@elseif(!empty($ofDeliveredOnly))Orders from 15 Sep 2026 whose marketplace status or carrier tracking status is Delivered. The date filter defaults to the last 30 days.@elseif(!empty($ofTransitOnly))Orders from 15 Sep 2026 that are shipped or in transit and not yet delivered. The date filter defaults to the last 30 days.@elseif(!empty($ofScanPendingOnly))Orders from 15 Sep 2026 that have a tracking number and no carrier scan yet. The date filter defaults to the last 30 days.@elseif(!empty($ofUnpaidOnly))Unpaid orders from 15 Sep 2026. The date filter defaults to the last 30 days.@elseif(!empty($ofPendingOnly))Orders from 15 Sep 2026 that are still waiting to ship. Search matches channel, order id, SKU, status, carrier, and tracking. Use Status to show one marketplace status. The date filter defaults to the last 30 days.@else Orders from 15 Sep 2026. The date filter defaults to the last 30 days. Search matches channel, order id, SKU, status, carrier, and tracking. Carrier and tracking status come from the tracking number (USPS, GOFO, FedEx, UPS).@endif</p>
-                    <div id="order-fulfillment-table" style="height: calc(100vh - 280px);"></div>
+                    <div id="order-fulfillment-table" style="height: calc(100vh - 240px);"></div>
                 </div>
             </div>
         </div>
