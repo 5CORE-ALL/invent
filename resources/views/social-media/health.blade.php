@@ -6,7 +6,7 @@
         @include('social-media._nav')
     </div>
     <div class="row g-2 mb-2">
-        @forelse ($accounts as $account)
+        @foreach ($accounts as $account)
             <div class="col-md-6 col-xl-3">
                 <div class="card mb-0"><div class="card-body py-2 small">
                     <h6 class="mb-1">{{ ucfirst($account->platform) }} — {{ $account->account_name }}</h6>
@@ -19,9 +19,7 @@
                     @endif
                 </div></div>
             </div>
-        @empty
-            <div class="col-12"><div class="card mb-0"><div class="card-body py-2 text-muted small">No accounts to monitor.</div></div></div>
-        @endforelse
+        @endforeach
     </div>
     <div class="card"><div class="card-body table-responsive">
         <table class="table table-sm">
