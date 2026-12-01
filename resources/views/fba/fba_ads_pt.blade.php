@@ -129,6 +129,26 @@
         .parent-row-bg{
             background-color: #c3efff !important;
         }
+        .fba-ads-toolbar {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: .4rem;
+            overflow-x: auto;
+            margin-bottom: .5rem;
+        }
+        .fba-ads-toolbar .form-select,
+        .fba-ads-toolbar .form-control,
+        .fba-ads-toolbar .btn,
+        .fba-ads-toolbar .badge {
+            flex: 0 0 auto;
+        }
+        .fba-ads-toolbar .badge {
+            font-size: 12px;
+            font-weight: 700;
+            padding: .35rem .55rem;
+            white-space: nowrap;
+        }
     </style>
 @endsection
 
@@ -140,73 +160,33 @@
     <div class="row">
         <div class="col-12">
             <div class="card shadow-sm">
-                <div class="card-body py-3">
-                    <div class="mb-4">
-                                                <h4 class="fw-bold text-primary mb-3 d-flex align-items-center">
-                            <i class="fa-solid fa-chart-line me-2"></i>
-                            FBA Ads   PT
-                        </h4>
-
-                        <!-- Filters & Export Row -->
-                        <div class="row g-2 align-items-center mb-3">
-                            <!-- Filter Section -->
-                            <div class="col-md-9">
-                                <div class="d-flex flex-wrap gap-2">
-                                    <div>
-                                        <label class="form-label small text-muted mb-1">INV Filter</label>
-                                        <select id="inv-filter" class="form-select form-select-sm">
-                                            <option value="">All</option>
-                                            <option value="red">Red (&lt; 50)</option>
-                                            <option value="green">Green (≥ 50)</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label class="form-label small text-muted mb-1">ACOS Filter</label>
-                                        <select id="acos-filter" class="form-select form-select-sm">
-                                            <option value="">All</option>
-                                            <option value="pink">Pink (&lt; 7%)</option>
-                                            <option value="green">Green (7-14%)</option>
-                                            <option value="red">Red (&gt; 14%)</option>
-                                            <option value="black">Black (100%)</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label class="form-label small text-muted mb-1">CVR Filter</label>
-                                        <select id="cvr-filter" class="form-select form-select-sm">
-                                            <option value="">All</option>
-                                            <option value="red">Red (&lt; 5%)</option>
-                                            <option value="green">Green (5-10%)</option>
-                                            <option value="pink">Pink (&gt; 10%)</option>
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-6 d-flex justify-content-end gap-2">
-                                <a href="javascript:void(0)" id="export-btn" class="btn btn-sm btn-success d-flex align-items-center justify-content-center">
-                                    <i class="fas fa-file-export me-1"></i> Export Excel/CSV
-                                </a>
-                                <button class="btn btn-success btn-md d-flex align-items-center">
-                                    <span>Total Campaigns: <span id="total-campaigns" class="fw-bold ms-1 fs-5">0</span></span>
-                                </button>
-                                <button class="btn btn-primary btn-md d-flex align-items-center">
-                                    <i class="fa fa-percent me-1"></i>
-                                    <span>Of Total: <span id="percentage-campaigns" class="fw-bold ms-1 fs-5">0%</span></span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Search and Controls Row -->
-                        <div class="row g-3 align-items-center">
-                            <!-- Left: Search -->
-                            <div class="col-md-6">
-                                <div class="d-flex gap-2">
-                                    <input type="text" id="global-search" class="form-control form-control-md" placeholder="Search SKU...">
-                                </div>
-                            </div>
-                            
-                        </div>
+                <div class="card-body py-2">
+                    <div class="fba-ads-toolbar">
+                        <select id="inv-filter" class="form-select form-select-sm" title="INV Filter" style="width: 148px;">
+                            <option value="">INV: All</option>
+                            <option value="red">INV: Red (&lt; 50)</option>
+                            <option value="green">INV: Green (≥ 50)</option>
+                        </select>
+                        <select id="acos-filter" class="form-select form-select-sm" title="ACOS Filter" style="width: 168px;">
+                            <option value="">ACOS: All</option>
+                            <option value="pink">ACOS: Pink (&lt; 7%)</option>
+                            <option value="green">ACOS: Green (7-14%)</option>
+                            <option value="red">ACOS: Red (&gt; 14%)</option>
+                            <option value="black">ACOS: Black (100%)</option>
+                        </select>
+                        <select id="cvr-filter" class="form-select form-select-sm" title="CVR Filter" style="width: 160px;">
+                            <option value="">CVR: All</option>
+                            <option value="red">CVR: Red (&lt; 5%)</option>
+                            <option value="green">CVR: Green (5-10%)</option>
+                            <option value="pink">CVR: Pink (&gt; 10%)</option>
+                        </select>
+                        <input type="text" id="global-search" class="form-control form-control-sm" placeholder="Search SKU" title="Search SKU" style="width: 150px;">
+                        <a href="javascript:void(0)" id="export-btn" class="btn btn-sm btn-success" title="Export Excel/CSV">
+                            <i class="fas fa-file-export me-1"></i> Export
+                        </a>
+                        <span class="badge bg-success text-white">Total: <span id="total-campaigns">0</span></span>
+                        <span class="badge bg-primary">Of Total: <span id="percentage-campaigns">0%</span></span>
                     </div>
-
 
                     <!-- Table Section -->
                     <div id="budget-under-table"></div>
@@ -256,7 +236,7 @@
                 paginationCounter: "rows",
                 movableColumns: true,
                 resizableColumns: true,
-                height: "700px",             
+                height: "calc(100vh - 170px)",             
                 virtualDom: true,
                 rowFormatter: function(row) {
                     const data = row.getData();
