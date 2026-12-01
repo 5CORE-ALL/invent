@@ -5,13 +5,9 @@
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
     <style>
-        .tt-badge {
-            font-size: 1.05rem !important;
-            padding: 0.5rem 0.9rem !important;
-            border-radius: 0.35rem !important;
-            font-weight: 700;
-            color: #000 !important;
-        }
+        .tt-summary-row { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
+        .tt-summary-row .badge { flex: 0 0 auto; font-weight: bold; color: #fff; }
+        .tt-summary-row .badge.bg-warning { color: #000; }
     </style>
 @endsection
 
@@ -24,19 +20,21 @@
     <div class="row">
         <div class="card shadow-sm">
             <div class="card-body py-3">
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <div class="btn-group me-2" role="group" id="tt-range">
+                <div class="d-flex align-items-center gap-2 tt-summary-row">
+                    <div class="btn-group me-1" role="group" id="tt-range">
                         <button type="button" class="btn btn-sm btn-primary" data-range="L30">L30</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" data-range="L7">L7</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" data-range="L1">L1</button>
                     </div>
-                    <span class="badge tt-badge" style="background:#cfe2ff" id="tt-b-campaigns">Campaigns 0</span>
-                    <span class="badge tt-badge" style="background:#a5d6e8" id="tt-b-cost">Cost $0.00</span>
-                    <span class="badge tt-badge" style="background:#d1e7dd" id="tt-b-growth">Growth investment $0.00</span>
-                    <span class="badge tt-badge" style="background:#d7e3fc" id="tt-b-orders">SKU orders 0</span>
-                    <span class="badge tt-badge" style="background:#9ec5fe" id="tt-b-rev">Gross revenue $0.00</span>
-                    <span class="badge tt-badge" style="background:#ffe69c" id="tt-b-roi">ROI -</span>
-                    <span class="text-muted small ms-2" id="tt-period"></span>
+                    <span class="badge bg-primary fs-6 p-2" id="tt-b-campaigns">CAMPAIGNS: 0</span>
+                    <span class="badge bg-info fs-6 p-2" id="tt-b-cost">COST: $0.00</span>
+                    <span class="badge bg-success fs-6 p-2" id="tt-b-growth">GROWTH INVESTMENT: $0.00</span>
+                    <span class="badge bg-secondary fs-6 p-2" id="tt-b-orders">SKU ORDERS: 0</span>
+                    <span class="badge bg-dark fs-6 p-2" id="tt-b-rev">GROSS REVENUE: $0.00</span>
+                    <span class="badge bg-warning fs-6 p-2" id="tt-b-roi">ROI: -</span>
+                    <span class="text-muted ms-1" id="tt-period-icon" data-bs-toggle="tooltip" title="" style="cursor:help;">
+                        <i class="fas fa-circle-info"></i>
+                    </span>
                     <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="tt-csv">
                         <i class="fas fa-download me-1"></i>CSV
                     </button>
@@ -92,15 +90,18 @@
             ajaxResponse: function(_u, _p, resp) {
                 const s = Object.assign({}, (resp && resp.sums) || {});
                 s.growth_investment = ((resp && resp.data) || []).reduce(function(a, r) { return a + Number(r.growth_investment || 0); }, 0);
-                $('#tt-b-campaigns').text('Campaigns ' + Number(s.campaigns || 0).toLocaleString('en-US'));
-                $('#tt-b-cost').text('Cost ' + money(s.cost));
-                $('#tt-b-growth').text('Growth investment ' + money(s.growth_investment));
-                $('#tt-b-orders').text('SKU orders ' + Number(s.sku_orders || 0).toLocaleString('en-US'));
-                $('#tt-b-rev').text('Gross revenue ' + money(s.gross_revenue));
-                $('#tt-b-roi').text('ROI ' + (s.roi == null ? '-' : Number(s.roi).toFixed(2)));
+                $('#tt-b-campaigns').text('CAMPAIGNS: ' + Number(s.campaigns || 0).toLocaleString('en-US'));
+                $('#tt-b-cost').text('COST: ' + money(s.cost));
+                $('#tt-b-growth').text('GROWTH INVESTMENT: ' + money(s.growth_investment));
+                $('#tt-b-orders').text('SKU ORDERS: ' + Number(s.sku_orders || 0).toLocaleString('en-US'));
+                $('#tt-b-rev').text('GROSS REVENUE: ' + money(s.gross_revenue));
+                $('#tt-b-roi').text('ROI: ' + (s.roi == null ? '-' : Number(s.roi).toFixed(2)));
                 const p = (resp && resp.period_start) ? (resp.period_start + ' → ' + resp.period_end) : '';
                 const f = (resp && resp.fetched_at) ? ('  ·  fetched ' + resp.fetched_at + ' UTC') : '';
-                $('#tt-period').text(p ? ('Period ' + p + f) : 'No data yet for ' + range);
+                const tip = p ? ('Period ' + p + f) : 'No data yet for ' + range;
+                const icon = document.getElementById('tt-period-icon');
+                icon.setAttribute('title', tip);
+                icon.setAttribute('data-bs-original-title', tip);
                 return (resp && resp.data) ? resp.data : [];
             },
             layout: 'fitDataStretch',
