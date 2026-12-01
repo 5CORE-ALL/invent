@@ -92,8 +92,10 @@
             background: #f1f5f9;
             border: 1px solid #e2e8f0;
             border-radius: 8px;
-            padding: 12px 14px;
+            padding: 6px 8px;
         }
+        .vvm-sbadge { font-weight: 700; font-size: 0.74rem; padding: 0.3rem 0.55rem; }
+        #vvm-filter-bar .form-control-sm, #vvm-filter-bar .form-select-sm { height: 28px; min-height: 28px; font-size: 0.78rem; }
         #vvm-filter-bar .vvm-filter-label {
             display: block;
             font-size: 0.75rem;
@@ -116,44 +118,32 @@
     <div class="row">
         <div class="col-12">
             <div class="card shadow-sm">
-                <div class="card-body py-3">
-                    <div class="d-flex align-items-center flex-wrap gap-2">
-                        <span class="badge bg-success fs-6 p-2" id="vvm-req-badge" style="font-weight:bold;" title="Channels marked REQ">
-                            REQ: <span id="vvm-req-count">0</span>
-                        </span>
-                        <span class="badge bg-danger fs-6 p-2" id="vvm-nreq-badge" style="font-weight:bold;" title="Channels marked N-REQ">
-                            N-REQ: <span id="vvm-nreq-count">0</span>
-                        </span>
-                        <span class="badge bg-primary fs-6 p-2" id="vvm-channels-badge" style="font-weight:bold;" title="Channels in current filter">
-                            CHANNELS: <span id="vvm-channel-count">0</span>
-                        </span>
-                        <span class="badge bg-danger fs-6 p-2" id="vvm-mismatch-badge" style="font-weight:bold;" title="Mismatch sum for channels in current filter">
-                            MISMATCH: <span id="vvm-mismatch-total">{{ number_format(\App\Http\Controllers\MarketPlace\VariationsVerifyMasterController::totalMismatchCountForSidebar()) }}</span>
-                        </span>
-                    </div>
-                </div>
-                <div class="card-body pt-0">
+                <div class="card-body py-2">
                     <div id="vvm-filter-bar" class="mb-2">
-                        <div class="d-flex flex-wrap align-items-end gap-3">
-                            <div>
-                                <label class="vvm-filter-label" for="vvm-nr-filter">REQ / N-REQ</label>
-                                <select id="vvm-nr-filter" class="form-select form-select-sm" style="min-width:140px;">
-                                    <option value="all">All</option>
-                                    <option value="REQ" selected>REQ</option>
-                                    <option value="N-REQ">N-REQ</option>
-                                </select>
-                            </div>
-                            <div class="flex-grow-1" style="min-width:200px;">
-                                <label class="vvm-filter-label" for="vvm-search">Search</label>
-                                <input type="text" id="vvm-search" class="form-control form-control-sm" placeholder="Search by Channel...">
-                            </div>
-                            <div class="d-flex align-items-end gap-2">
-                                <button type="button" class="btn btn-sm btn-primary" id="vvm-filter-apply">Apply</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="vvm-filter-clear">Clear</button>
-                            </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge bg-success vvm-sbadge" id="vvm-req-badge" title="Channels marked REQ">
+                                REQ: <span id="vvm-req-count">0</span>
+                            </span>
+                            <span class="badge bg-danger vvm-sbadge" id="vvm-nreq-badge" title="Channels marked N-REQ">
+                                N-REQ: <span id="vvm-nreq-count">0</span>
+                            </span>
+                            <span class="badge bg-primary vvm-sbadge" id="vvm-channels-badge" title="Channels in current filter">
+                                CHANNELS: <span id="vvm-channel-count">0</span>
+                            </span>
+                            <span class="badge bg-danger vvm-sbadge" id="vvm-mismatch-badge" title="Mismatch sum for channels in current filter">
+                                MISMATCH: <span id="vvm-mismatch-total">{{ number_format(\App\Http\Controllers\MarketPlace\VariationsVerifyMasterController::totalMismatchCountForSidebar()) }}</span>
+                            </span>
+                            <select id="vvm-nr-filter" class="form-select form-select-sm" style="width:110px;" title="REQ / N-REQ">
+                                <option value="all">All</option>
+                                <option value="REQ" selected>REQ</option>
+                                <option value="N-REQ">N-REQ</option>
+                            </select>
+                            <input type="text" id="vvm-search" class="form-control form-control-sm flex-grow-1" style="min-width:160px; width:auto; flex:1 1 160px;" placeholder="Search by Channel..." title="Search">
+                            <button type="button" class="btn btn-sm btn-primary" id="vvm-filter-apply">Apply</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="vvm-filter-clear">Clear</button>
                         </div>
                     </div>
-                    <div id="variations-verify-masters-table" style="height: calc(100vh - 320px);"></div>
+                    <div id="variations-verify-masters-table" style="height: calc(100vh - 250px);"></div>
                 </div>
             </div>
         </div>
