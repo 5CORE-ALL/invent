@@ -147,11 +147,10 @@
         .lmp-missing-filter.is-active { outline: 3px solid #ffc107; outline-offset: 2px; }
         #lmp-overall-toolbar .lmp-row {
             display: flex;
-            flex-wrap: nowrap;
+            flex-wrap: wrap;
             align-items: center;
             gap: .35rem;
         }
-        #lmp-overall-toolbar .lmp-row + .lmp-row { margin-top: .35rem; }
         #lmp-overall-toolbar .btn,
         #lmp-overall-toolbar .badge,
         #lmp-overall-toolbar .form-control,
@@ -219,8 +218,6 @@
                             title="SKU rows where LMP Google is above 120% of Std Price. Click to filter. Click again to clear.">
                             H Ggl <span id="lmp-badge-high-lmp_google">0</span>
                         </span>
-                        </div>
-                        <div class="lmp-row">
                         <span class="badge lmp-std-filter" data-band="low" data-field="lmp_amz" role="button" tabindex="0"
                             style="background-color:#dc3545;color:#fff;"
                             title="SKU rows where LMP amz is below 80% of Std Price. Click to filter. Click again to clear.">
