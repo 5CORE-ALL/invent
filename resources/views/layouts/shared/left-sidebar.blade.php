@@ -4189,9 +4189,18 @@
             }
         };
 
+        // Don't auto-hide while the user is typing in the sidebar quick search.
+        var searchInput = document.getElementById('searchMenuItem');
+        var isSearching = function() {
+            return !!searchInput && document.activeElement === searchInput;
+        };
+
         var scheduleHide = function() {
             cancelHide();
             hideTimer = setTimeout(function() {
+                if (isSearching()) {
+                    return;
+                }
                 if (isDesktop()) {
                     closeDesktopSidebar();
                 }
@@ -4256,6 +4265,17 @@
                 openDesktopSidebar();
             }
         }, true);
+
+        if (searchInput) {
+            searchInput.addEventListener('focus', cancelHide);
+            // When the user leaves the search box and the mouse is outside, hide as usual.
+            searchInput.addEventListener('blur', function() {
+                if (!isDesktop()) return;
+                if (!sidebar.matches(':hover')) {
+                    scheduleHide();
+                }
+            });
+        }
 
         document.addEventListener('keydown', function(event) {
             if (event.key === 'Escape' && body.classList.contains('desktop-menu-open')) {
