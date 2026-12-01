@@ -279,6 +279,7 @@ final class ShopifyLiveVerifiedCatalogService
         $linkedMismatch = [];
         $zero = [];
         $seen = [];
+        $tem2Held = strtolower((string) $marketplace) === 'temu2' ? Temu2LowNroiAutoPush::lowSkuSet() : [];
 
         foreach ($linkedSkus as $sku) {
             $n = ShopifySku::normalizeSkuForShopifyLookup((string) $sku);
@@ -292,6 +293,14 @@ final class ShopifyLiveVerifiedCatalogService
                 $shopifyQty = (int) ($shopifyInv[$n] ?? 0);
             }
             $mpQty = MarketplaceListingStockResolver::qtyFromMap($marketplaceStockMap, $canonical, (string) $sku);
+
+            // Temu 2 Auto Push keeps NROI% < 30 SKUs at 0 on purpose: not a qty mismatch (nor "Missing Mapping").
+            if ($tem2Held !== [] && $mpQty !== null && $shopifyQty > 0
+                && (isset($tem2Held[strtoupper(trim((string) $sku))]) || isset($tem2Held[strtoupper($canonical)]) || isset($tem2Held[strtoupper($n)]))) {
+                $matched[] = $canonical;
+
+                continue;
+            }
 
             if (MarketplaceLiveInventoryRules::marketplaceQtyExceedsShopify($shopifyQty, $mpQty, $marketplace)) {
                 $mismatch[] = $canonical;

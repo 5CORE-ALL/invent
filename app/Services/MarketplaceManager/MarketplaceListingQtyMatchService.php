@@ -135,8 +135,12 @@ final class MarketplaceListingQtyMatchService
         if ($mp === []) {
             $mp = $this->localStockMap($mmChannel, $skus);
         }
+        $heldSet = $mmChannel === 'temu2' ? Temu2LowNroiAutoPush::lowSkuSet() : [];
         $out = [];
         foreach ($skus as $sku) {
+            if ($heldSet !== [] && (isset($heldSet[strtoupper($sku)]) || isset($heldSet[strtoupper(ShopifySku::normalizeSkuForShopifyLookup($sku))]))) {
+                continue;
+            }
             $shopifyQty = MarketplaceListingStockResolver::qtyFromMap($shopify, $sku);
             if ($shopifyQty === null) {
                 continue;
@@ -428,7 +432,7 @@ final class MarketplaceListingQtyMatchService
         try {
             $cached = Cache::get($cacheKey);
             if (is_array($cached) && isset($cached['mismatch'])) {
-                return $cached;
+                return $this->withoutAutoPushHeld($mmChannel, $cached);
             }
         } catch (\Throwable $e) {
             // ignore
@@ -451,7 +455,61 @@ final class MarketplaceListingQtyMatchService
             // ignore
         }
 
-        return $result;
+        return $this->withoutAutoPushHeld($mmChannel, $result);
+    }
+
+    /**
+     * Temu 2 only: SKUs the Listing Temu 2 "Auto Push" keeps at 0 (NROI% < 30) are at 0 on purpose, so they are not a
+     * qty mismatch (and not "Missing Mapping" on /map-issues). They move to matched; every other SKU is untouched.
+     * No-op for other channels or while the Auto Push switch is off.
+     *
+     * @param  array<string, mixed>  $classified
+     * @return array<string, mixed>
+     */
+    protected function withoutAutoPushHeld(string $mmChannel, array $classified): array
+    {
+        if ($mmChannel !== 'temu2') {
+            return $classified;
+        }
+        $held = Temu2LowNroiAutoPush::lowSkuSet();
+        if ($held === []) {
+            return $classified;
+        }
+        $isHeld = static function ($sku) use ($held): bool {
+            $raw = strtoupper(trim((string) $sku));
+            if ($raw !== '' && isset($held[$raw])) {
+                return true;
+            }
+            $norm = strtoupper(ShopifySku::normalizeSkuForShopifyLookup((string) $sku));
+
+            return $norm !== '' && isset($held[$norm]);
+        };
+        $moved = [];
+        foreach (['mismatch', 'linked_mismatch'] as $key) {
+            if (empty($classified[$key]) || ! is_array($classified[$key])) {
+                continue;
+            }
+            $keep = [];
+            foreach ($classified[$key] as $sku) {
+                if ($isHeld($sku)) {
+                    $moved[(string) $sku] = true;
+                } else {
+                    $keep[] = $sku;
+                }
+            }
+            $classified[$key] = $keep;
+        }
+        if ($moved !== []) {
+            $matched = is_array($classified['matched'] ?? null) ? $classified['matched'] : [];
+            $classified['matched'] = array_values(array_unique(array_merge($matched, array_keys($moved))));
+            if (isset($classified['counts']) && is_array($classified['counts'])) {
+                $classified['counts']['matched'] = count($classified['matched']);
+                $classified['counts']['mismatch'] = count($classified['mismatch'] ?? []);
+                $classified['counts']['linked_mismatch'] = count($classified['linked_mismatch'] ?? []);
+            }
+        }
+
+        return $classified;
     }
 
     /**

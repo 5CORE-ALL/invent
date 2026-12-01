@@ -104,6 +104,12 @@ class Temu2InventorySyncService
             }
         }
 
+        // Listing Temu 2 "Auto Push" (when ON): the exact SKU set that page shows as NROI% < 30 stays at 0 here too.
+        // This sync judged NROI from the synced base price only, so SKUs the page flags (sheet price / Std Prc) were
+        // being pushed back to full Shopify stock every 15 min / 4 h.
+        $autoOn = Temu2LowNroiAutoPush::isEnabled();
+        $autoLow = $autoOn ? Temu2LowNroiAutoPush::lowSkuSet() : [];
+
         foreach ($metrics as $metric) {
             $sku = (string) $metric->sku;
             $goodsId = (string) $metric->goods_id;
@@ -131,7 +137,9 @@ class Temu2InventorySyncService
 
             $pm = $productsBySku[strtoupper($sku)] ?? null;
             $livePrice = (float) ($metric->base_price ?? 0);
-            if ($pm && $livePrice > 0) {
+            // With Auto Push ON the Listing Temu 2 page's own NROI% < 30 set (below) is the only zeroing rule, so no
+            // other SKU is touched by this older, differently-priced check.
+            if (! $autoOn && $pm && $livePrice > 0) {
                 try {
                     if (Temu2Nroi::isLow(Temu2Nroi::forProduct($pm, $livePrice))) {
                         if ($qty > 0) {
@@ -142,6 +150,13 @@ class Temu2InventorySyncService
                 } catch (\Throwable $e) {
                     Log::warning('Temu2InventorySync: NROI check failed, using normal qty', ['sku' => $sku, 'error' => $e->getMessage()]);
                 }
+            }
+
+            if ($autoLow !== [] && (isset($autoLow[strtoupper(trim($sku))]) || isset($autoLow[strtoupper(ShopifySku::normalizeSkuForShopifyLookup($sku))]))) {
+                if ($qty > 0) {
+                    $zeroedLowNroi++;
+                }
+                $qty = 0;
             }
 
             $apiItems[] = [

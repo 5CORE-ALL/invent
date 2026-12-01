@@ -79,6 +79,14 @@ final class MarketplaceMismatchInventoryPass
             $this->pageMismatchSkus($channel)
         )));
 
+        // Temu 2 Auto Push keeps NROI% < 30 SKUs at 0 on purpose: that is not a mismatch to fix.
+        if ($channel === 'temu2') {
+            $held = \App\Services\MarketplaceManager\Temu2LowNroiAutoPush::lowSkuSet();
+            if ($held !== []) {
+                $mismatch = array_values(array_filter($mismatch, static fn ($sku) => ! isset($held[strtoupper(trim((string) $sku))])));
+            }
+        }
+
         if ($mismatch === []) {
             return array_merge($empty, ['message' => 'Mismatch pass: no qty-mismatch SKUs remaining.']);
         }

@@ -209,6 +209,36 @@ final class Temu2LowNroiAutoPush
     }
 
     /**
+     * Every SKU Auto Push keeps at 0, as a lookup set (UPPERCASE raw SKU and its Shopify-normalized form => true).
+     * Cached for 5 minutes. The Shopify inventory syncs (4-hourly full sync, 15-minute mismatch pass) read this, so they
+     * never push Shopify stock back onto a SKU this switch has zeroed. Empty while the switch is off.
+     *
+     * @return array<string, true>
+     */
+    public static function lowSkuSet(): array
+    {
+        if (! self::isEnabled()) {
+            return [];
+        }
+        try {
+            return \Illuminate\Support\Facades\Cache::remember('temu2_low_nroi_sku_set', 300, static function () {
+                $set = [];
+                foreach (self::lowSkus() as $sku) {
+                    $set[strtoupper(trim($sku))] = true;
+                    $norm = \App\Models\ShopifySku::normalizeSkuForShopifyLookup($sku);
+                    if ($norm !== '') {
+                        $set[strtoupper($norm)] = true;
+                    }
+                }
+
+                return $set;
+            });
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
      * Set the low-NROI SKUs to 0 on Temu 2. SKUs already at 0 there are left alone, so a scheduled run only sends changes.
      *
      * @return array<string, mixed>
