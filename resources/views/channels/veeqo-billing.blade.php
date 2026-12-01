@@ -44,7 +44,6 @@
                 <div class="card-body">
                     <div class="vb-toprow">
                         <div class="vb-badges" id="vbBadges"></div>
-                        <div class="vb-sync" id="vbSyncInfo"></div>
                     </div>
 
                     <div class="vb-toolbar">
@@ -289,7 +288,7 @@
                 let info = Number(s.rows || 0).toLocaleString() + ' shipments stored';
                 if (s.last_incremental_at) info += ' · last sync ' + String(s.last_incremental_at).replace('T', ' ').slice(0, 16);
                 if (s.running) info += ' · 1-year backfill in progress (next Veeqo page ' + s.page + ')';
-                document.getElementById('vbSyncInfo').textContent = info;
+                document.getElementById('vbSync').title = info;
 
                 const ids = json.charge_ids || [];
                 if (rebuildIfChargesChange && ids.join(',') !== chargeIds.join(',')) {
