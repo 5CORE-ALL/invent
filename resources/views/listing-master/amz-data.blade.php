@@ -21,25 +21,25 @@
         .amz-page-header {
             background: var(--amz-nav);
             color: #fff;
-            padding: 1rem 1.5rem;
-            margin-bottom: 1.25rem;
+            padding: .4rem .75rem;
+            margin-bottom: .5rem;
             display: flex;
             align-items: center;
-            justify-content: space-between;
             flex-wrap: wrap;
-            gap: 1rem;
+            gap: .35rem;
             border-radius: 2px;
         }
-        .amz-page-header h1 { margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
-        .amz-page-header .sub { opacity: 0.9; font-size: 0.75rem; margin-top: 0.15rem; }
+        .amz-page-header .badge {
+            font-size: 12px;
+            font-weight: 700;
+        }
         .btn-import-amazon {
             background: var(--amz-orange);
             color: #232f3e !important;
             border: 1px solid #e47911;
-            padding: 0.4rem 1rem;
+            padding: 0.25rem 0.5rem;
             border-radius: 2px;
             font-weight: 600;
-            min-width: 150px;
             font-size: 0.8125rem;
         }
         .btn-import-amazon:hover { background: #f0c14b; border-color: #e47911; color: #232f3e !important; }
@@ -84,7 +84,7 @@
         .tabulator.amz-tabulator .tabulator-row .tabulator-cell { padding: 10px 12px; }
         .tabulator.amz-tabulator .tabulator-cell { border-right: 1px solid var(--amz-border-light); font-size: 0.8125rem; color: var(--amz-text); }
         .tabulator.amz-tabulator .tabulator-footer { border-top: 1px solid var(--amz-border); background: #f3f3f3; }
-        #amz-listings-table { min-height: 420px; }
+        #amz-listings-table { min-height: calc(100vh - 180px); }
 
         /* Amazon toolbar above table */
         .amz-toolbar {
@@ -610,45 +610,24 @@
     <div class="amz-toast" id="amz-toast"></div>
 
     <div class="amz-page-header">
-        <div>
-            <h1>Amz Listings</h1>
-            <div class="sub">Raw listing data from SP-API (GET_MERCHANT_LISTINGS_ALL_DATA)</div>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-outline-light border border-secondary" id="btn-analyze-data" title="Analyze Amz data quality (item_name, raw_data)">
-                <i class="ri-bar-chart-line me-1"></i> Analyze Amz Data
-            </button>
-            <button type="button" class="btn btn-outline-light border border-secondary" id="btn-extract-titles" title="Copy Item Name from Amz listings into Title Master (product_master.title150)">
-                <i class="ri-file-copy-line me-1"></i> Extract Titles to Title Master
-            </button>
-            <button type="button" class="btn btn-import-amazon" id="btn-import-amazon">
-                <i class="ri-download-cloud-line me-1"></i> Import from Amz
-            </button>
-        </div>
-    </div>
-
-    <div class="amz-stats-row">
-        <div class="amz-stat-card">
-            <div class="value" id="stat-total">0</div>
-            <div class="label">Total Listings</div>
-        </div>
-        <div class="amz-stat-card">
-            <div class="value" id="stat-active">0</div>
-            <div class="label">Active (Qty &gt; 0)</div>
-        </div>
-        <div class="amz-stat-card">
-            <div class="value" id="stat-last-import">—</div>
-            <div class="label">Last Import</div>
-        </div>
+        <span class="badge bg-light text-dark" title="Total listings">Listings: <span id="stat-total">0</span></span>
+        <span class="badge bg-light text-dark" title="Active, quantity greater than 0">Active: <span id="stat-active">0</span></span>
+        <span class="badge bg-light text-dark" title="Last import">Import: <span id="stat-last-import">—</span></span>
+        <button type="button" class="btn btn-sm btn-outline-light border border-secondary" id="btn-analyze-data" title="Analyze Amz data quality (item_name, raw_data)" aria-label="Analyze Amz Data">
+            <i class="ri-bar-chart-line"></i>
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-light border border-secondary" id="btn-extract-titles" title="Copy Item Name from Amz listings into Title Master (product_master.title150)" aria-label="Extract Titles to Title Master">
+            <i class="ri-file-copy-line"></i>
+        </button>
+        <button type="button" class="btn btn-sm btn-import-amazon" id="btn-import-amazon" title="Import from Amz. Raw listing data from SP-API (GET_MERCHANT_LISTINGS_ALL_DATA)." aria-label="Import from Amz">
+            <i class="ri-download-cloud-line"></i>
+        </button>
     </div>
 
     <div class="row">
         <div class="col-12">
             <div class="card amz-table-card">
                 <div class="card-body">
-                    <div class="amz-table-section-title">
-                        <span>Manage Inventory</span>
-                    </div>
                     <div class="amz-toolbar">
                         <div class="amz-toolbar-info">
                             <span class="text-muted" style="font-size:0.75rem;color:var(--amz-text-secondary);">
@@ -1589,7 +1568,7 @@
                     })
                     .finally(function() {
                         btn.disabled = false;
-                        btn.innerHTML = '<i class="ri-download-cloud-line me-1"></i> Import from Amz';
+                        btn.innerHTML = '<i class="ri-download-cloud-line"></i>';
                     });
             });
 
@@ -1629,7 +1608,7 @@
                     })
                     .finally(function() {
                         btn.disabled = false;
-                        btn.innerHTML = '<i class="ri-file-copy-line me-1"></i> Extract Titles to Title Master';
+                        btn.innerHTML = '<i class="ri-file-copy-line"></i>';
                     });
             });
 
@@ -1653,7 +1632,7 @@
                     })
                     .finally(function() {
                         btn.disabled = false;
-                        btn.innerHTML = '<i class="ri-bar-chart-line me-1"></i> Analyze Amz Data';
+                        btn.innerHTML = '<i class="ri-bar-chart-line"></i>';
                     });
             });
 
