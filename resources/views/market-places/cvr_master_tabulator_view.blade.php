@@ -153,6 +153,23 @@
             width: 130px;
             max-width: 130px;
         }
+        .cvr-toolbar #dilFilterDropdown {
+            padding: .15rem .4rem;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+        .cvr-toolbar #dilFilterDropdown .status-circle {
+            width: 8px;
+            height: 8px;
+            margin-right: 4px;
+        }
+        .cvr-toolbar #sku-parent-filter {
+            width: 76px;
+            min-width: 76px;
+            padding-left: .35rem;
+            padding-right: 1.15rem;
+            font-size: 12px;
+        }
     </style>
 @endsection
 
@@ -285,7 +302,7 @@
 
                     <!-- DIL Filter (Walmart-style dropdown) -->
                     <div class="dropdown manual-dropdown-container">
-                        <button class="btn btn-light dropdown-toggle" type="button" id="dilFilterDropdown">
+                        <button class="btn btn-sm btn-light dropdown-toggle" type="button" id="dilFilterDropdown" title="DIL%">
                             <span class="status-circle default"></span> DIL%
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="dilFilterDropdown">
@@ -301,10 +318,10 @@
                     </div>
 
                     <!-- SKU/Parent Filter -->
-                    <select id="sku-parent-filter" class="form-select form-select-sm" style="width: auto;">
+                    <select id="sku-parent-filter" class="form-select form-select-sm" title="SKU or parent rows">
                         <option value="both">Both</option>
-                        <option value="sku" selected>SKU Only</option>
-                        <option value="parent">Parent Only</option>
+                        <option value="sku" selected>SKU</option>
+                        <option value="parent">Parent</option>
                     </select>
 
                     <!-- Play → shows Pause, enables Next/Prev; Pause → back to normal, disables Next/Prev -->
