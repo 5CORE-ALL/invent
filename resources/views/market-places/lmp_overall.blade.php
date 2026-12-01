@@ -145,6 +145,24 @@
         .lmp-missing-filter { cursor: pointer; }
         .lmp-std-filter.is-active,
         .lmp-missing-filter.is-active { outline: 3px solid #ffc107; outline-offset: 2px; }
+        #lmp-overall-toolbar .lmp-row {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: .35rem;
+        }
+        #lmp-overall-toolbar .lmp-row + .lmp-row { margin-top: .35rem; }
+        #lmp-overall-toolbar .btn,
+        #lmp-overall-toolbar .badge,
+        #lmp-overall-toolbar .form-control,
+        #lmp-overall-toolbar .form-select,
+        #lmp-overall-toolbar .btn-group { flex: 0 0 auto; }
+        #lmp-overall-toolbar .badge {
+            font-size: 12px;
+            font-weight: 700;
+            padding: .25rem .4rem;
+            white-space: nowrap;
+        }
     </style>
 @endsection
 
@@ -158,8 +176,8 @@
         <div class="col-12">
             <div class="card">
                 <div class="card-body">
-                    <div class="d-flex flex-column gap-2 mb-2" id="lmp-overall-toolbar">
-                        <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="d-flex flex-column mb-2" id="lmp-overall-toolbar">
+                        <div class="lmp-row">
                         <div class="btn-group" role="group" aria-label="Parent navigation" id="lmp-overall-play">
                             <button type="button" id="lmp-play-backward" class="btn btn-sm btn-light" title="Previous parent" disabled>
                                 <i class="fas fa-step-backward"></i>
@@ -174,8 +192,8 @@
                                 <i class="fas fa-step-forward"></i>
                             </button>
                         </div>
-                        <span id="lmp-overall-total" class="badge fs-6 p-2 bg-secondary">Total: —</span>
-                        <span id="lmp-overall-selected" class="badge fs-6 p-2 bg-primary">Selected: 0</span>
+                        <span id="lmp-overall-total" class="badge bg-secondary">Total: —</span>
+                        <span id="lmp-overall-selected" class="badge bg-primary">Selected: 0</span>
                         <input type="search" id="lmp-overall-search-parent" class="form-control form-control-sm"
                             placeholder="Search parent" autocomplete="off" style="width: 150px;">
                         <input type="search" id="lmp-overall-search-sku" class="form-control form-control-sm"
@@ -192,67 +210,67 @@
                             <option value="parent">Parent</option>
                             <option value="both" selected>Both</option>
                         </select>
-                        </div>
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="badge fs-6 p-2 lmp-std-filter" data-band="high" data-field="lmp_amz" role="button" tabindex="0"
-                            style="background-color:#6f42c1;color:#fff;font-weight:700;"
+                        <span class="badge lmp-std-filter" data-band="high" data-field="lmp_amz" role="button" tabindex="0"
+                            style="background-color:#6f42c1;color:#fff;"
                             title="SKU rows where LMP amz is above 120% of Std Price. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP amz <span id="lmp-badge-high-lmp_amz">0</span>
+                            H amz <span id="lmp-badge-high-lmp_amz">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 lmp-std-filter" data-band="high" data-field="lmp_ebay" role="button" tabindex="0"
-                            style="background-color:#6f42c1;color:#fff;font-weight:700;"
+                        <span class="badge lmp-std-filter" data-band="high" data-field="lmp_ebay" role="button" tabindex="0"
+                            style="background-color:#6f42c1;color:#fff;"
                             title="SKU rows where LMP ebay is above 120% of Std Price. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP ebay <span id="lmp-badge-high-lmp_ebay">0</span>
+                            H ebay <span id="lmp-badge-high-lmp_ebay">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 lmp-std-filter" data-band="high" data-field="lmp_temu" role="button" tabindex="0"
-                            style="background-color:#6f42c1;color:#fff;font-weight:700;"
+                        <span class="badge lmp-std-filter" data-band="high" data-field="lmp_temu" role="button" tabindex="0"
+                            style="background-color:#6f42c1;color:#fff;"
                             title="SKU rows where LMP temu is above 120% of Std Price. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP temu <span id="lmp-badge-high-lmp_temu">0</span>
+                            H temu <span id="lmp-badge-high-lmp_temu">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 lmp-std-filter" data-band="high" data-field="lmp_google" role="button" tabindex="0"
-                            style="background-color:#6f42c1;color:#fff;font-weight:700;"
+                        <span class="badge lmp-std-filter" data-band="high" data-field="lmp_google" role="button" tabindex="0"
+                            style="background-color:#6f42c1;color:#fff;"
                             title="SKU rows where LMP Google is above 120% of Std Price. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP Google <span id="lmp-badge-high-lmp_google">0</span>
+                            H Ggl <span id="lmp-badge-high-lmp_google">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 lmp-std-filter" data-band="low" data-field="lmp_amz" role="button" tabindex="0"
-                            style="background-color:#dc3545;color:#fff;font-weight:700;"
+                        </div>
+                        <div class="lmp-row">
+                        <span class="badge lmp-std-filter" data-band="low" data-field="lmp_amz" role="button" tabindex="0"
+                            style="background-color:#dc3545;color:#fff;"
                             title="SKU rows where LMP amz is below 80% of Std Price. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP amz <span id="lmp-badge-low-lmp_amz">0</span>
+                            L amz <span id="lmp-badge-low-lmp_amz">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 lmp-std-filter" data-band="low" data-field="lmp_ebay" role="button" tabindex="0"
-                            style="background-color:#dc3545;color:#fff;font-weight:700;"
+                        <span class="badge lmp-std-filter" data-band="low" data-field="lmp_ebay" role="button" tabindex="0"
+                            style="background-color:#dc3545;color:#fff;"
                             title="SKU rows where LMP ebay is below 80% of Std Price. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP ebay <span id="lmp-badge-low-lmp_ebay">0</span>
+                            L ebay <span id="lmp-badge-low-lmp_ebay">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 lmp-std-filter" data-band="low" data-field="lmp_temu" role="button" tabindex="0"
-                            style="background-color:#dc3545;color:#fff;font-weight:700;"
+                        <span class="badge lmp-std-filter" data-band="low" data-field="lmp_temu" role="button" tabindex="0"
+                            style="background-color:#dc3545;color:#fff;"
                             title="SKU rows where LMP temu is below 80% of Std Price. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP temu <span id="lmp-badge-low-lmp_temu">0</span>
+                            L temu <span id="lmp-badge-low-lmp_temu">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 lmp-std-filter" data-band="low" data-field="lmp_google" role="button" tabindex="0"
-                            style="background-color:#dc3545;color:#fff;font-weight:700;"
+                        <span class="badge lmp-std-filter" data-band="low" data-field="lmp_google" role="button" tabindex="0"
+                            style="background-color:#dc3545;color:#fff;"
                             title="SKU rows where LMP Google is below 80% of Std Price. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP Google <span id="lmp-badge-low-lmp_google">0</span>
+                            L Ggl <span id="lmp-badge-low-lmp_google">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 lmp-missing-filter" data-field="lmp_amz" role="button" tabindex="0"
-                            style="background-color:#dc3545;color:#fff;font-weight:700;"
+                        <span class="badge lmp-missing-filter" data-field="lmp_amz" role="button" tabindex="0"
+                            style="background-color:#dc3545;color:#fff;"
                             title="INV &gt; 0 SKU rows with no LMP amz. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP M. amz <span id="lmp-missing-lmp_amz">0</span>
+                            M amz <span id="lmp-missing-lmp_amz">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 lmp-missing-filter" data-field="lmp_ebay" role="button" tabindex="0"
-                            style="background-color:#dc3545;color:#fff;font-weight:700;"
+                        <span class="badge lmp-missing-filter" data-field="lmp_ebay" role="button" tabindex="0"
+                            style="background-color:#dc3545;color:#fff;"
                             title="INV &gt; 0 SKU rows with no LMP ebay. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP M. ebay <span id="lmp-missing-lmp_ebay">0</span>
+                            M ebay <span id="lmp-missing-lmp_ebay">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 lmp-missing-filter" data-field="lmp_temu" role="button" tabindex="0"
-                            style="background-color:#dc3545;color:#fff;font-weight:700;"
+                        <span class="badge lmp-missing-filter" data-field="lmp_temu" role="button" tabindex="0"
+                            style="background-color:#dc3545;color:#fff;"
                             title="INV &gt; 0 SKU rows with no LMP temu. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP M. temu <span id="lmp-missing-lmp_temu">0</span>
+                            M temu <span id="lmp-missing-lmp_temu">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 lmp-missing-filter" data-field="lmp_google" role="button" tabindex="0"
-                            style="background-color:#dc3545;color:#fff;font-weight:700;"
+                        <span class="badge lmp-missing-filter" data-field="lmp_google" role="button" tabindex="0"
+                            style="background-color:#dc3545;color:#fff;"
                             title="INV &gt; 0 SKU rows with no LMP Google. Click to filter. Click again to clear.">
-                            <i class="ri-alert-fill"></i> LMP M. Google <span id="lmp-missing-lmp_google">0</span>
+                            M Ggl <span id="lmp-missing-lmp_google">0</span>
                         </span>
                         </div>
                     </div>
@@ -1673,7 +1691,7 @@
 
             const table = new Tabulator('#lmp-overall-table', {
                 index: 'sku',
-                height: '70vh',
+                height: 'calc(100vh - 160px)',
                 layout: 'fitData',
                 columnDefaults: { resizable: true },
                 placeholder: 'Loading…',
