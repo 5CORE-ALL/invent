@@ -1051,6 +1051,7 @@
                 const CHUNK = E1_AMAZON ? 2 : 6; // each live SKU is one or more marketplace calls, so keep every request short
                 let saved = 0, onEbay = 0, failed = 0, fatal = '';
                 const problems = [];
+                const needs = []; // Amazon: SKUs refused only because the new product type requires fields they do not have yet
                 for (let i = 0; i < skus.length; i += CHUNK) {
                     const part = skus.slice(i, i + CHUNK);
                     hint.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Changing ' + (!E1_CAT_LIVE ? 'in the app' : 'on {{ $ebayCfg['label'] }} and in the app') + '… ' + Math.min(i + CHUNK, skus.length) + ' / ' + skus.length;
@@ -1063,6 +1064,7 @@
                         const json = await res.json().catch(function () { return {}; });
                         (json.results || []).forEach(function (r) {
                             if (r.ebay === 'pushed') onEbay++;
+                            if (r.ebay === 'failed' && E1_AMAZON && Array.isArray(r.missing) && r.missing.length) { needs.push({ sku: r.sku, message: r.message, missing: r.missing }); return; }
                             if (r.ebay === 'failed') { failed++; problems.push(r.sku + ': ' + r.message); }
                         });
                         if (json.skus) saved += json.skus;
@@ -1080,8 +1082,101 @@
                 const title = saved + ' SKU' + (saved === 1 ? '' : 's') + ' moved to ' + catChoice.path + (!E1_CAT_LIVE ? ' (in the app)' : ' (' + onEbay + ' on {{ $ebayCfg['label'] }})')
                     + (failed ? ', ' + failed + ' failed' : '');
                 if (failed) jobShow(title, skus.length, saved, failed, false, problems);
-                else rowToast(title + '.', true);
+                else if (!needs.length || saved) rowToast(title + '.', true);
                 await loadData(); // the tabs follow the new categories (an emptied tab goes away)
+                // Amazon refused some SKUs only because the new product type requires fields they do not have: ask for them.
+                if (needs.length) openReqModal(needs, { id: catChoice.id, path: catChoice.path });
+            }
+
+            // ---- Amz Data: the fields the new product type requires. Only those are asked for, then the change is sent again. ----
+            function openReqModal(needs, choice) {
+                let box = document.getElementById('e1dReqModal');
+                if (box) box.remove();
+                box = document.createElement('div');
+                box.className = 'e1d-modal';
+                box.id = 'e1dReqModal';
+                const sameKeys = {};
+                let html = '<div class="e1d-modal-box" role="dialog" aria-modal="true" style="max-width:760px;max-height:88vh;overflow:auto">'
+                    + '<h5 class="mb-2"><i class="fas fa-clipboard-list text-danger"></i> Required fields for ' + esc(choice.id) + '</h5>'
+                    + '<p class="small text-muted mb-2">Amazon needs these fields before it accepts ' + esc(choice.id) + '. Fill them in; the SKU is then moved on Amazon and in the app. '
+                    + 'A value typed for one SKU is copied to the other SKUs that have the same field still empty (not the part number or product ID).</p>'
+                    + '<div id="e1dReqBody">';
+                needs.forEach(function (n, ni) {
+                    html += '<div class="border rounded p-2 mb-2"><div class="fw-bold small mb-1">' + esc(n.sku) + '</div>'
+                        + (n.message ? '<div class="small text-danger mb-1" style="max-height:60px;overflow:auto">' + esc(n.message) + '</div>' : '');
+                    n.missing.forEach(function (f, fi) {
+                        const id = 'e1dReq_' + ni + '_' + fi;
+                        const personal = f.key === 'part_number' || f.key === 'externally_assigned_product_identifier';
+                        let control;
+                        if (f.options && f.options.length) {
+                            control = '<select class="form-select form-select-sm" id="' + id + '" data-sku="' + esc(n.sku) + '" data-key="' + esc(f.key) + '" data-personal="' + (personal ? '1' : '0') + '">'
+                                + '<option value="">Choose…</option>' + f.options.map(function (o) { return '<option value="' + esc(o) + '"' + (String(f.default || '') === String(o) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+                        } else {
+                            control = '<input type="text" class="form-control form-control-sm" id="' + id + '" data-sku="' + esc(n.sku) + '" data-key="' + esc(f.key) + '" data-personal="' + (personal ? '1' : '0') + '" value="' + esc(f.default || '') + '" autocomplete="off">';
+                        }
+                        html += '<div class="mb-1"><label class="form-label small mb-0" for="' + id + '">' + esc(f.title) + ' <span class="text-muted">(' + esc(f.key) + ')</span></label>' + control
+                            + (f.hint ? '<div class="small text-muted">' + esc(f.hint) + '</div>' : '') + '</div>';
+                    });
+                    html += '</div>';
+                });
+                html += '</div><div class="small my-2" id="e1dReqMsg"></div>'
+                    + '<div class="d-flex justify-content-end gap-2"><button type="button" class="btn btn-sm btn-light" id="e1dReqCancel">Cancel</button>'
+                    + '<button type="button" class="btn btn-sm btn-dark" id="e1dReqGo">Save and update on Amazon</button></div></div>';
+                box.innerHTML = html;
+                document.body.appendChild(box);
+                box.hidden = false;
+
+                box.querySelectorAll('[data-key]').forEach(function (el) {
+                    el.addEventListener('change', function () {
+                        if (el.dataset.personal === '1' || !el.value) return;
+                        box.querySelectorAll('[data-key="' + el.dataset.key + '"]').forEach(function (other) {
+                            if (other !== el && other.dataset.personal !== '1' && !other.value) other.value = el.value;
+                        });
+                    });
+                });
+                document.getElementById('e1dReqCancel').addEventListener('click', function () { box.remove(); });
+                document.getElementById('e1dReqGo').addEventListener('click', async function () {
+                    const go = document.getElementById('e1dReqGo');
+                    const msg = document.getElementById('e1dReqMsg');
+                    const bySku = {};
+                    let empty = 0;
+                    box.querySelectorAll('[data-key]').forEach(function (el) {
+                        const v = String(el.value || '').trim();
+                        if (!v) { empty++; el.classList.add('is-invalid'); return; }
+                        el.classList.remove('is-invalid');
+                        (bySku[el.dataset.sku] = bySku[el.dataset.sku] || {})[el.dataset.key] = v;
+                    });
+                    if (empty) { msg.innerHTML = '<span class="text-danger">Fill in every field (' + empty + ' empty).</span>'; return; }
+                    go.disabled = true;
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    const again = [];
+                    const problems = [];
+                    let done = 0;
+                    const list = Object.keys(bySku);
+                    for (let i = 0; i < list.length; i++) {
+                        const sku = list[i];
+                        msg.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Amazon is checking and updating ' + esc(sku) + '… ' + (i + 1) + ' / ' + list.length;
+                        try {
+                            const res = await fetch('{{ $ebayCfg['base'] }}/change-category', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                                body: JSON.stringify({ skus: [sku], category_id: choice.id, category_path: choice.path, fields: bySku[sku] }),
+                            });
+                            const json = await res.json().catch(function () { return {}; });
+                            const r = (json.results || [])[0];
+                            if (r && r.ebay === 'pushed') done++;
+                            else if (r && Array.isArray(r.missing) && r.missing.length) again.push({ sku: sku, message: r.message, missing: r.missing });
+                            else problems.push(sku + ': ' + ((r && r.message) || json.message || 'Amazon did not accept it.'));
+                        } catch (e) {
+                            problems.push(sku + ': ' + (e.message || 'failed'));
+                        }
+                    }
+                    box.remove();
+                    if (problems.length) jobShow(done + ' SKU' + (done === 1 ? '' : 's') + ' moved to ' + choice.path + ', ' + problems.length + ' failed', list.length, done, problems.length, false, problems);
+                    else if (done) rowToast(done + ' SKU' + (done === 1 ? '' : 's') + ' moved to ' + choice.path + ' on Amazon and in the app.', true);
+                    await loadData();
+                    if (again.length) openReqModal(again, choice); // Amazon asks for more fields, or refused a value
+                });
             }
 
             // ---- Amz Data: change the product type of ONE live Amazon listing (Amazon checks first, then you confirm). ----

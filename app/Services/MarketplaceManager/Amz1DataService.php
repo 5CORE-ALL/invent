@@ -618,11 +618,11 @@ class Amz1DataService
      *
      * @return array{ok: bool, applied: bool, old_type: string, new_type: string, message: string, issues: list<array{severity: string, message: string}>}
      */
-    public function changeProductType(string $sellerSku, string $newType, bool $apply): array
+    public function changeProductType(string $sellerSku, string $newType, bool $apply, array $fields = []): array
     {
         $this->lastError = '';
         $newType = strtoupper(trim($newType));
-        $result = ['ok' => false, 'applied' => false, 'old_type' => '', 'new_type' => $newType, 'message' => '', 'issues' => []];
+        $result = ['ok' => false, 'applied' => false, 'old_type' => '', 'new_type' => $newType, 'message' => '', 'issues' => [], 'missing' => []];
 
         if (preg_match(self::TYPE_PATTERN, $newType) !== 1) {
             $result['message'] = '"'.$newType.'" is not an Amazon product type.';
@@ -667,9 +667,39 @@ class Amz1DataService
             }
         }
 
+        // Values typed for the fields the new product type requires (key => text), added to what is sent.
+        $columnsByKey = [];
+        foreach ($this->columnsFor($newType) as $column) {
+            $columnsByKey[(string) $column['key']] = $column;
+        }
+        $given = [];
+        foreach ($fields as $key => $text) {
+            $key = trim((string) $key);
+            $text = is_scalar($text) ? trim((string) $text) : '';
+            if ($key === '' || $text === '' || preg_match('/^[a-z][a-z0-9_]*$/', $key) !== 1) {
+                continue;
+            }
+            $given[$key] = $text;
+            if ($key === 'externally_assigned_product_identifier') {
+                $attributes[$key] = [['type' => 'upc', 'value' => $text, 'marketplace_id' => $this->marketplaceId()]];
+            } elseif (isset($columnsByKey[$key])) {
+                $why = '';
+                $entries = $this->entriesFor($columnsByKey[$key], $text, $why);
+                if ($entries === null) {
+                    $result['message'] = (string) ($columnsByKey[$key]['title'] ?? $key).': '.$why.' Nothing was changed.';
+                    $result['missing'] = $this->missingFieldInfo([$key], $columnsByKey, $given);
+
+                    return $result;
+                }
+                $attributes[$key] = $entries;
+            } else {
+                $attributes[$key] = [['value' => $text, 'marketplace_id' => $this->marketplaceId()]];
+            }
+        }
+
         // 1. Amazon checks it; nothing is changed. An attribute Amazon names as "does not belong to this product type" is
         // dropped and the check repeated, so one leftover field never blocks the move.
-        $check = ['ok' => false, 'message' => '', 'issues' => [], 'bad' => []];
+        $check = ['ok' => false, 'message' => '', 'issues' => [], 'bad' => [], 'missing' => []];
         for ($attempt = 0; $attempt < 5; $attempt++) {
             $body = ['productType' => $newType, 'requirements' => 'LISTING_PRODUCT_ONLY', 'attributes' => (object) $attributes];
             $check = $this->putListing($sellerSku, $body, true);
@@ -690,6 +720,8 @@ class Amz1DataService
             $errors = array_values(array_filter($check['issues'], static fn ($i) => ($i['severity'] ?? '') === 'ERROR'));
             $why = implode(' ', array_slice(array_map(static fn ($i) => (string) $i['message'], $errors !== [] ? $errors : $check['issues']), 0, 3));
             $result['message'] = 'Amazon would not accept '.$newType.' for this listing'.($why !== '' ? ': '.$why : '.').' Nothing was changed.';
+            // The fields the new product type requires and the listing does not have: the page asks for them.
+            $result['missing'] = $this->missingFieldInfo($check['missing'], $columnsByKey, $given);
 
             return $result;
         }
@@ -706,6 +738,7 @@ class Amz1DataService
         $result['issues'] = $real['issues'];
         if (! $real['ok']) {
             $result['message'] = 'Amazon refused the change: '.($real['message'] !== '' ? $real['message'] : 'no reason given').'.';
+            $result['missing'] = $this->missingFieldInfo($real['missing'], $columnsByKey, $given);
 
             return $result;
         }
@@ -718,7 +751,7 @@ class Amz1DataService
 
     /**
      * @param  array<string, mixed>  $body
-     * @return array{ok: bool, message: string, issues: list<array{severity: string, message: string}>, bad: list<string>}
+     * @return array{ok: bool, message: string, issues: list<array{severity: string, message: string}>, bad: list<string>, missing: list<string>}
      */
     private function putListing(string $sellerSku, array $body, bool $previewOnly): array
     {
@@ -729,13 +762,14 @@ class Amz1DataService
         }
         $response = $this->call('PUT', $path, $query, $body, 60);
         if ($response === null) {
-            return ['ok' => false, 'message' => $this->lastError !== '' ? $this->lastError : 'Amazon did not answer.', 'issues' => [], 'bad' => []];
+            return ['ok' => false, 'message' => $this->lastError !== '' ? $this->lastError : 'Amazon did not answer.', 'issues' => [], 'bad' => [], 'missing' => []];
         }
         $json = $response->json();
         $json = is_array($json) ? $json : [];
 
         $issues = [];
         $bad = [];
+        $missing = [];
         $hasError = false;
         foreach ((array) ($json['issues'] ?? []) as $issue) {
             if (! is_array($issue)) {
@@ -747,6 +781,12 @@ class Amz1DataService
                 continue;
             }
             $names = array_filter((array) ($issue['attributeNames'] ?? []), 'is_string');
+            // "'X' is required but missing": the page asks for X.
+            if (preg_match('/required but missing|is required|missing required/i', $message) === 1) {
+                foreach ($names as $name) {
+                    $missing[] = $name;
+                }
+            }
             // "Attribute X does not belong / is no longer applicable to the product type": X can simply be left out.
             if (preg_match('/does not belong|no longer applicable|not applicable to the product type|not supported for (this|the) product type/i', $message) === 1) {
                 foreach ($names as $name) {
@@ -761,14 +801,55 @@ class Amz1DataService
         $status = strtoupper((string) ($json['status'] ?? ''));
         $okStatus = in_array($status, ['VALID', 'ACCEPTED'], true);
         if ($response->successful() && $okStatus && ! $hasError) {
-            return ['ok' => true, 'message' => '', 'issues' => $issues, 'bad' => []];
+            return ['ok' => true, 'message' => '', 'issues' => $issues, 'bad' => [], 'missing' => []];
         }
         $message = $issues === [] ? trim((string) ($json['errors'][0]['message'] ?? '')) : '';
         if ($message === '' && $issues === []) {
             $message = 'HTTP '.$response->status().($status !== '' ? ' '.$status : '');
         }
 
-        return ['ok' => false, 'message' => $message, 'issues' => $issues, 'bad' => array_values(array_unique($bad))];
+        return ['ok' => false, 'message' => $message, 'issues' => $issues, 'bad' => array_values(array_unique($bad)), 'missing' => array_values(array_unique($missing))];
+    }
+
+    /**
+     * What the page shows for each required field Amazon says is missing: its name, a hint for the kind of value, and the
+     * options when Amazon accepts a fixed list. A field already typed in is not asked for again unless Amazon refused it.
+     *
+     * @param  list<string>  $keys
+     * @param  array<string, array<string, mixed>>  $columnsByKey
+     * @param  array<string, string>  $given
+     * @return list<array{key: string, title: string, type: string, options: list<string>, hint: string}>
+     */
+    private function missingFieldInfo(array $keys, array $columnsByKey, array $given): array
+    {
+        $out = [];
+        foreach (array_values(array_unique($keys)) as $key) {
+            $key = (string) $key;
+            if ($key === '') {
+                continue;
+            }
+            $column = $columnsByKey[$key] ?? null;
+            $title = $column !== null ? (string) ($column['title'] ?? '') : '';
+            $type = $column !== null ? (string) ($column['type'] ?? 'string') : 'string';
+            $options = [];
+            $hint = '';
+            if ($column !== null && is_array($column['enum'] ?? null)) {
+                $options = array_slice(array_values(array_filter($column['enum'], 'is_string')), 0, 400);
+            }
+            if ($type === 'boolean') {
+                $options = ['true', 'false'];
+            }
+            if ($key === 'externally_assigned_product_identifier') {
+                $title = 'Product ID (UPC)';
+                $hint = 'The UPC barcode of the product (12 digits).';
+            }
+            if ($title === '') {
+                $title = ucwords(str_replace('_', ' ', $key));
+            }
+            $out[] = ['key' => $key, 'title' => $title, 'type' => $type, 'options' => $options, 'hint' => $hint];
+        }
+
+        return $out;
     }
 
     /**

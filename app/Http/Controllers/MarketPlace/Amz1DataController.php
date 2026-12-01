@@ -8,6 +8,7 @@ use App\Services\AmazonSpApiService;
 use App\Services\MarketplaceManager\Amz1DataService;
 use App\Support\Marketplace\AmazonListingCounts;
 use App\Support\Marketplace\ListingCountsEngine;
+use App\Support\Marketplace\ProductUpc;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -1465,7 +1466,16 @@ class Amz1DataController extends Ebay1DataController
             'skus.*' => 'required|string|max:191',
             'category_id' => 'required|string|max:120',
             'category_path' => 'nullable|string|max:500',
+            // Values for the fields the new product type requires (attribute key => text), typed in the dialog.
+            'fields' => 'nullable|array|max:30',
+            'fields.*' => 'nullable|string|max:500',
         ]);
+        $fields = [];
+        foreach ((array) ($data['fields'] ?? []) as $fieldKey => $fieldText) {
+            if (is_string($fieldKey) && is_scalar($fieldText) && trim((string) $fieldText) !== '') {
+                $fields[$fieldKey] = trim((string) $fieldText);
+            }
+        }
         $type = strtoupper(trim((string) $data['category_id']));
         if (preg_match(Amz1DataService::TYPE_PATTERN, $type) !== 1) {
             return response()->json(['success' => false, 'message' => '"'.$data['category_id'].'" is not an Amazon product type.'], 422);
@@ -1508,9 +1518,9 @@ class Amz1DataController extends Ebay1DataController
             }
 
             try {
-                $res = $service->changeProductType($this->sellerSkuFor($sku), $type, true);
+                $res = $service->changeProductType($this->sellerSkuFor($sku), $type, true, $fields);
             } catch (\Throwable $e) {
-                $res = ['ok' => false, 'applied' => false, 'old_type' => '', 'new_type' => $type, 'message' => $e->getMessage(), 'issues' => []];
+                $res = ['ok' => false, 'applied' => false, 'old_type' => '', 'new_type' => $type, 'message' => $e->getMessage(), 'issues' => [], 'missing' => []];
             }
             // Amazon already holds this product type: nothing to send, the app just has to follow.
             $already = ! $res['applied'] && $res['old_type'] !== '' && strcasecmp($res['old_type'], $type) === 0;
@@ -1518,7 +1528,18 @@ class Amz1DataController extends Ebay1DataController
                 $results[] = ['sku' => $sku, 'ebay' => 'pushed', 'message' => $already ? 'Amazon already has '.$type.'.' : 'Changed on Amazon.'];
                 $toSave[] = $sku;
             } else {
-                $results[] = ['sku' => $sku, 'ebay' => 'failed', 'message' => trim((string) ($res['message'] ?? '')) ?: 'Amazon did not accept the change.'];
+                $missing = [];
+                foreach ((array) ($res['missing'] ?? []) as $field) {
+                    // Known values go in the box already: Part Number is the SKU, the product ID is the UPC held in CP Master.
+                    $default = '';
+                    if (($field['key'] ?? '') === 'part_number') {
+                        $default = $sku;
+                    } elseif (($field['key'] ?? '') === 'externally_assigned_product_identifier') {
+                        $default = (string) (ProductUpc::forSkus([$sku])[$sku]['upc'] ?? '');
+                    }
+                    $missing[] = $field + ['default' => $default];
+                }
+                $results[] = ['sku' => $sku, 'ebay' => 'failed', 'message' => trim((string) ($res['message'] ?? '')) ?: 'Amazon did not accept the change.', 'missing' => $missing];
             }
             Log::warning('AmzData: change category', [
                 'user_id' => $userId, 'sku' => $sku, 'to' => $type,
