@@ -2,7 +2,8 @@
     'pageTitle' => 'Dispatch Issues',
     'addIssueButtonText' => 'Dispatch Issues',
     'hideIntroBanner' => true,
-    'recordsTitle' => 'Dispatch Issues',
+    'recordsTitle' => '',
+    'toolbarOneLine' => true,
     'modalTitle' => 'Dispatch Issues',
     'skuDetailsUrl' => route('customer.care.dispatch.issues.sku.details'),
     // Tracking ID / Link come from All Issues (looked up by order number).

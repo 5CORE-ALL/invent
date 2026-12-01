@@ -1623,86 +1623,92 @@
             padding: 0.42rem 0.65rem;
         }
 
-        /* toolbarOneLine: every toolbar control (buttons, badges, filters, search, claim totals, count) on a single row on desktop. */
-        @media (min-width: 992px) {
-            .issues-toolbar--oneline .row,
-            .issues-toolbar--oneline .issues-toolbar-actions,
-            .issues-toolbar--oneline .issues-toolbar-actions-primary,
-            .issues-toolbar--oneline .issues-toolbar-actions-secondary,
-            .issues-toolbar--oneline .issues-toolbar-dates {
-                flex-wrap: nowrap !important;
-            }
+        /* toolbarOneLine: every toolbar control on one scrolling row. */
+        .issues-toolbar--oneline {
+            overflow-x: auto;
+            padding-top: 0.4rem !important;
+            padding-bottom: 0.4rem !important;
+        }
+        .issues-toolbar--oneline .row,
+        .issues-toolbar--oneline .issues-toolbar-actions,
+        .issues-toolbar--oneline .issues-toolbar-actions-primary,
+        .issues-toolbar--oneline .issues-toolbar-actions-secondary,
+        .issues-toolbar--oneline .issues-toolbar-dates {
+            flex-wrap: nowrap !important;
+        }
 
-            .issues-toolbar--oneline .issues-toolbar-actions {
-                flex-direction: row !important;
-                align-items: center !important;
-                gap: 0.4rem !important;
-            }
+        .issues-toolbar--oneline .issues-toolbar-actions {
+            flex-direction: row !important;
+            align-items: center !important;
+            gap: 0.4rem !important;
+        }
 
-            .issues-toolbar--oneline .issues-toolbar-actions-primary,
-            .issues-toolbar--oneline .issues-toolbar-actions-secondary {
-                gap: 0.35rem !important;
-            }
+        .issues-toolbar--oneline .issues-toolbar-actions-primary,
+        .issues-toolbar--oneline .issues-toolbar-actions-secondary {
+            gap: 0.35rem !important;
+        }
 
-            .issues-toolbar--oneline .issues-toolbar-actions-primary {
-                flex: 0 0 auto;
-            }
+        .issues-toolbar--oneline .issues-toolbar-actions-primary {
+            flex: 0 0 auto;
+        }
 
-            .issues-toolbar--oneline .issues-toolbar-actions-secondary {
-                flex: 1 1 0;
-                min-width: 0;
-                justify-content: flex-start;
-            }
+        .issues-toolbar--oneline .issues-toolbar-actions-secondary {
+            flex: 1 1 0;
+            min-width: 0;
+            justify-content: flex-start;
+        }
 
-            .issues-toolbar--oneline .issues-toolbar-actions .form-select,
-            .issues-toolbar--oneline .issues-toolbar-actions #carrier-filter-select,
-            .issues-toolbar--oneline .issues-toolbar-actions #claimable-filter-select,
-            .issues-toolbar--oneline .issues-toolbar-actions #claim-filed-filter-select,
-            .issues-toolbar--oneline .issues-toolbar-actions #claim-received-filter-select {
-                min-width: 0;
-                width: auto;
-                max-width: 130px;
-                font-size: 0.75rem;
-                padding-left: 0.4rem;
-                padding-right: 1.5rem;
-            }
+        .issues-toolbar--oneline .issues-toolbar-actions .form-select,
+        .issues-toolbar--oneline .issues-toolbar-actions #carrier-filter-select,
+        .issues-toolbar--oneline .issues-toolbar-actions #claimable-filter-select,
+        .issues-toolbar--oneline .issues-toolbar-actions #claim-filed-filter-select,
+        .issues-toolbar--oneline .issues-toolbar-actions #claim-received-filter-select {
+            min-width: 0;
+            width: auto;
+            max-width: 130px;
+            font-size: 0.75rem;
+            padding-left: 0.4rem;
+            padding-right: 1.5rem;
+        }
 
-            .issues-toolbar--oneline .issues-toolbar-search {
-                flex: 0 1 150px;
-                min-width: 110px;
-                max-width: 170px;
-            }
+        .issues-toolbar--oneline .issues-toolbar-search {
+            flex: 0 1 150px;
+            min-width: 110px;
+            max-width: 170px;
+        }
 
-            .issues-toolbar--oneline .l30-badge,
-            .issues-toolbar--oneline .l30-issues-badge {
-                font-size: 0.75rem;
-                padding: 0.25rem 0.45rem;
-                white-space: nowrap;
-            }
+        .issues-toolbar--oneline .l30-badge,
+        .issues-toolbar--oneline .l30-issues-badge {
+            font-size: 0.75rem;
+            padding: 0.25rem 0.45rem;
+            white-space: nowrap;
+        }
 
-            .issues-toolbar--oneline .carrier-claims-summary-wrap.carrier-claims-summary--fill {
-                flex: 1 1 0;
-                gap: 0.35rem !important;
-            }
+        .issues-toolbar--oneline .carrier-claims-summary-wrap.carrier-claims-summary--fill {
+            flex: 1 1 0;
+            gap: 0.35rem !important;
+        }
 
-            .issues-toolbar--oneline .carrier-claims-summary-badge {
-                padding: 0.2rem 0.4rem;
-                white-space: nowrap;
-                line-height: 1.2;
-            }
+        .issues-toolbar--oneline .carrier-claims-summary-badge {
+            padding: 0.2rem 0.4rem;
+            white-space: nowrap;
+            line-height: 1.2;
+        }
 
-            .issues-toolbar--oneline .carrier-claims-summary-badge .fw-semibold.small {
-                font-size: 0.72rem;
-            }
+        .issues-toolbar--oneline .carrier-claims-summary-badge .fw-semibold.small {
+            font-size: 0.72rem;
+        }
 
-            .issues-toolbar--oneline .carrier-claims-summary-line {
-                font-size: 0.78rem;
-            }
+        .issues-toolbar--oneline .carrier-claims-summary-line {
+            font-size: 0.78rem;
+        }
 
-            .issues-toolbar--oneline #hold_issue_total_count {
-                font-size: 0.85rem !important;
-                padding: 0.3rem 0.5rem !important;
-            }
+        .issues-toolbar--oneline #hold_issue_total_count {
+            font-size: 0.85rem !important;
+            padding: 0.3rem 0.5rem !important;
+        }
+        .orders-hold-scroll--oneline {
+            max-height: calc(100vh - 170px);
         }
 
         /* Remove black backdrop completely */
@@ -2231,7 +2237,7 @@
                     <div id="dept-filter-bar" style="display:none;"></div>
                 @endif
                 <div class="card-body p-0">
-                    <div class="table-responsive orders-hold-scroll">
+                    <div class="table-responsive orders-hold-scroll @if ($toolbarOneLine ?? false) orders-hold-scroll--oneline @endif">
                         <table class="table table-striped table-hover table-sm mb-0 orders-hold-table{{ ($autofitTableColumns ?? false) ? ' orders-hold-table--autofit' : '' }}{{ ($skuColumnHalfWidth ?? false) ? ' orders-hold-table--sku-half' : '' }}{{ ($issueColumnNarrow ?? false) ? ' orders-hold-table--issue-narrow' : '' }}">
                             <thead class="table-light">
                                 <tr>
