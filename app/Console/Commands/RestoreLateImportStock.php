@@ -221,7 +221,12 @@ class RestoreLateImportStock extends Command
         $this->line(sprintf('%s: %d imported order(s) to check against Shopify...', $channel, $orders->count()));
 
         $out = [];
+        $done = 0;
         foreach ($orders as $o) {
+            if ($done > 0 && $done % 20 === 0) {
+                $this->line(sprintf('%s: %d / %d checked, %d late line(s) so far...', $channel, $done, $orders->count(), count($out)));
+            }
+            $done++;
             $order = $this->shopifyOrder($domain, $token, (string) $o->shopify_order_id);
             usleep(550000);
             if ($order === null || ! empty($order['cancelled_at'])) {
