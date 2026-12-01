@@ -107,20 +107,28 @@
         border-radius: 4px;
     }
     
-    .search-filters {
-        background: white;
-        padding: 20px;
+    .lm-bar {
+        background: #fff;
+        padding: .4rem .6rem;
         border-radius: 8px;
-        margin-bottom: 20px;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        margin-bottom: .5rem;
+        box-shadow: 0 1px 3px rgba(0,0,0,.08);
     }
-    
-    .bulk-actions {
-        background: #f8f9fa;
-        padding: 15px;
-        border-radius: 8px;
-        margin-bottom: 20px;
+    .lm-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .35rem;
+        margin: 0;
     }
+    .lm-row .form-control,
+    .lm-row .form-select,
+    .lm-row .btn { flex: 0 0 auto; }
+    .lm-row input[name="search"] { width: 220px; }
+    .lm-row select[name="status"] { width: 130px; }
+    #bulkChannel { width: 120px; }
+    #bulkSyncType { width: 140px; }
+    .listing-mirror-table-wrap { max-height: calc(100vh - 160px); overflow: auto; }
     
     .alert {
         padding: 12px 20px;
@@ -147,53 +155,29 @@
 
 <div class="row">
     <div class="col-12">
-        <!-- Search and Filters -->
-        <div class="search-filters">
-            <form method="GET" action="{{ route('listing-mirror.index') }}" class="row g-3">
-                <div class="col-md-4">
-                    <input type="text" name="search" class="form-control" placeholder="Search by SKU, ASIN, or Title" value="{{ $search }}">
-                </div>
-                <div class="col-md-3">
-                    <select name="status" class="form-select">
-                        <option value="">All Statuses</option>
-                        <option value="Active" {{ $status == 'Active' ? 'selected' : '' }}>Active</option>
-                        <option value="Inactive" {{ $status == 'Inactive' ? 'selected' : '' }}>Inactive</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <button type="submit" class="btn btn-primary w-100">Search</button>
-                </div>
-                <div class="col-md-3">
-                    <a href="{{ route('listing-mirror.index') }}" class="btn btn-secondary w-100">Clear</a>
-                </div>
+        <div class="lm-bar">
+            <form method="GET" action="{{ route('listing-mirror.index') }}" class="lm-row">
+                <input type="text" name="search" class="form-control form-control-sm" placeholder="SKU, ASIN, or title" title="Search by SKU, ASIN, or title" value="{{ $search }}">
+                <select name="status" class="form-select form-select-sm" title="Status">
+                    <option value="">All Statuses</option>
+                    <option value="Active" {{ $status == 'Active' ? 'selected' : '' }}>Active</option>
+                    <option value="Inactive" {{ $status == 'Inactive' ? 'selected' : '' }}>Inactive</option>
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm">Search</button>
+                <a href="{{ route('listing-mirror.index') }}" class="btn btn-secondary btn-sm">Clear</a>
+                <select id="bulkChannel" class="form-select form-select-sm" title="Channel">
+                    <option value="shopify">Shopify</option>
+                    <option value="ebay">eBay</option>
+                </select>
+                <select id="bulkSyncType" class="form-select form-select-sm" title="What to sync">
+                    <option value="inventory">Inventory</option>
+                    <option value="price">Price</option>
+                    <option value="both">Both</option>
+                </select>
+                <button type="button" class="btn btn-primary btn-sm" onclick="bulkSync()" title="Sync Selected" aria-label="Sync Selected">
+                    <i class="fas fa-sync"></i>
+                </button>
             </form>
-        </div>
-
-        <!-- Bulk Actions -->
-        <div class="bulk-actions">
-            <div class="row align-items-center">
-                <div class="col-md-3">
-                    <strong>Bulk Actions:</strong>
-                </div>
-                <div class="col-md-3">
-                    <select id="bulkChannel" class="form-select form-select-sm">
-                        <option value="shopify">Shopify</option>
-                        <option value="ebay">eBay</option>
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <select id="bulkSyncType" class="form-select form-select-sm">
-                        <option value="inventory">Inventory Only</option>
-                        <option value="price">Price Only</option>
-                        <option value="both">Both Inventory & Price</option>
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <button type="button" class="btn btn-primary btn-sm w-100" onclick="bulkSync()">
-                        <i class="fas fa-sync"></i> Sync Selected
-                    </button>
-                </div>
-            </div>
         </div>
 
         <!-- Alert Messages -->
@@ -202,7 +186,7 @@
         <!-- Listings Table -->
         <div class="card">
             <div class="card-body">
-                <div class="table-responsive">
+                <div class="table-responsive listing-mirror-table-wrap">
                     <table class="listing-mirror-table">
                         <thead>
                             <tr>
