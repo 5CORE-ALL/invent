@@ -45,11 +45,14 @@
         .lm-header .lm-page-tab { padding: .22rem .6rem; white-space: nowrap; }
         .lm-header .lm-filters {
             display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem;
-            padding: 0; border: 0; background: transparent; flex: 1 1 auto; min-width: 0;
+            padding: 0; border: 0; background: transparent; flex: 1 1 auto;
         }
         .lm-header .lm-filters .form-control,
-        .lm-header .lm-filters .form-select { width: auto; flex: 1 1 100px; min-width: 100px; height: 28px; min-height: 28px; }
-        .lm-header .lm-filters #lm-product-type { flex: 0 0 128px; min-width: 110px; }
+        .lm-header .lm-filters .form-select { width: auto; flex: 1 1 140px; min-width: 130px; height: 28px; min-height: 28px; }
+        .lm-header .lm-filters #lm-product-type { flex: 0 0 140px; min-width: 130px; }
+        .lm-header .lm-filters .btn-lc,
+        .lm-header .lm-filters .dropdown { flex-shrink: 0; }
+        .lm-header .lm-stats { flex-wrap: nowrap; flex-shrink: 0; }
         .lm-header .lm-selected { font-size: .72rem; white-space: nowrap; flex-shrink: 0; }
         .btn-lc { border-radius: 9px; font-weight: 650; font-size: .8rem; padding: .36rem .75rem; border: 1px solid transparent; }
         .btn-lc-primary { background: var(--lc-blue); border-color: var(--lc-blue-dark); color: #fff !important; }
