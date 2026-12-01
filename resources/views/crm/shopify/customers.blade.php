@@ -19,13 +19,12 @@
         .b2b-dup-btn.has-value { color:#1d4ed8; border-color:#93c5fd; background:#eff6ff; font-weight:600; }
         .b2b-dup-banner { display:flex; align-items:center; justify-content:space-between; gap:.75rem; background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; border-radius:8px; padding:.4rem .7rem; margin-bottom:.75rem; font-size:.8rem; }
         .b2b-action-sep { width:1px; height:18px; background:#e2e8f0; flex-shrink:0; margin:0 .15rem; }
-        .b2b-stat-strip { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:.5rem 1rem; margin-bottom:.75rem; display:flex; flex-wrap:wrap; gap:0; }
-        .b2b-stat-item { flex:1 1 auto; min-width:120px; padding:.35rem .75rem; border-right:1px solid #e2e8f0; }
-        .b2b-stat-item:last-child { border-right:none; }
-        .b2b-stat-label { font-size:.65rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#94a3b8; margin-bottom:.1rem; }
-        .b2b-stat-value { font-size:1.05rem; font-weight:800; color:#0f172a; line-height:1.1; }
-        .b2b-stat-sub { font-size:.68rem; color:#64748b; }
-        .b2b-filter-bar { background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:.4rem .75rem; margin-bottom:.75rem; display:flex; align-items:center; gap:.4rem; flex-wrap:nowrap; }
+        .b2b-stat-strip { display:flex; flex-wrap:nowrap; align-items:center; gap:.35rem; margin:0; padding:0; background:transparent; border:0; }
+        .b2b-stat-item { display:inline-flex; align-items:baseline; gap:.3rem; flex:0 0 auto; min-width:0; padding:.15rem .55rem; border:1px solid #e2e8f0; border-radius:999px; background:#f8fafc; white-space:nowrap; }
+        .b2b-stat-label { font-size:.62rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#64748b; margin:0; }
+        .b2b-stat-value { font-size:.8rem; font-weight:800; color:#0f172a; line-height:1.1; }
+        .b2b-stat-sub { font-size:.65rem; color:#64748b; }
+        .b2b-filter-bar { background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:.4rem .75rem; margin-bottom:.75rem; display:flex; align-items:center; gap:.4rem; flex-wrap:nowrap; overflow-x:auto; }
         .b2b-filter-bar .form-control-sm, .b2b-filter-bar .form-select-sm { height:30px; font-size:.8rem; padding:.2rem .5rem; border-color:#e2e8f0; border-radius:6px; background-color:#f8fafc; }
         .b2b-filter-bar .form-select-sm { padding-right:1.6rem; }
         .b2b-filter-bar .b2b-filter-sep { width:1px; height:18px; background:#e2e8f0; flex-shrink:0; }
@@ -99,43 +98,41 @@
         .b2b-tag-drawer-footer { padding:.85rem 1.15rem 1.1rem; border-top:1px solid #e2e8f0; display:flex; gap:.5rem; }
         .b2b-tag-drawer-footer .btn { flex:1; }
         @media (max-width: 767px) { .b2b-tag-drawer { width:85%; max-width:none; } }
-        @media(max-width:767px){ .b2b-stat-item{ border-right:none; border-bottom:1px solid #e2e8f0; } .b2b-stat-item:last-child{border-bottom:none;} .b2b-filter-bar{ flex-wrap:wrap; } }
+        @media(max-width:767px){ .b2b-filter-bar{ flex-wrap:wrap; } }
     </style>
 
-    {{-- Stat strip — updates with every filter change --}}
-    <div class="b2b-stat-strip" id="crm-shopify-summary">
-        <div class="b2b-stat-item">
-            <div class="b2b-stat-label">Filtered</div>
-            <div class="b2b-stat-value" data-summary-key="all">—</div>
-            <div class="b2b-stat-sub">
-                <span data-summary-key="wholesale">—</span> wholesale ·
-                <span data-summary-key="dropshipper">—</span> dropship
+    {{-- Single-line filter bar --}}
+    <div class="b2b-filter-bar mb-2" id="crm-shopify-filter-bar">
+        <div class="b2b-stat-strip" id="crm-shopify-summary">
+            <div class="b2b-stat-item" title="Wholesale and dropship counts in the current filter">
+                <div class="b2b-stat-label">Filtered</div>
+                <div class="b2b-stat-value" data-summary-key="all">—</div>
+                <div class="b2b-stat-sub">
+                    <span data-summary-key="wholesale">—</span> wholesale ·
+                    <span data-summary-key="dropshipper">—</span> dropship
+                </div>
+            </div>
+            <div class="b2b-stat-item" title="Customers who have ordered">
+                <div class="b2b-stat-label">Orders</div>
+                <div class="b2b-stat-value" data-fstat="total_orders">—</div>
+                <div class="b2b-stat-sub"><span data-fstat="customers_with_orders">—</span> customers</div>
+            </div>
+            <div class="b2b-stat-item" title="Linked Shopify orders">
+                <div class="b2b-stat-label">Revenue</div>
+                <div class="b2b-stat-value" data-fstat="total_order_value">—</div>
+            </div>
+            <div class="b2b-stat-item" title="Per order">
+                <div class="b2b-stat-label">Avg</div>
+                <div class="b2b-stat-value" data-fstat="avg_order_value">—</div>
+            </div>
+            <div class="b2b-stat-item" title="Missing email count">
+                <div class="b2b-stat-label">CRM</div>
+                <div class="b2b-stat-value" data-fstat="linked_to_crm">—</div>
+                <div class="b2b-stat-sub"><span data-fstat="missing_email">—</span> no email</div>
             </div>
         </div>
-        <div class="b2b-stat-item">
-            <div class="b2b-stat-label">Total Orders</div>
-            <div class="b2b-stat-value" data-fstat="total_orders">—</div>
-            <div class="b2b-stat-sub"><span data-fstat="customers_with_orders">—</span> customers ordered</div>
-        </div>
-        <div class="b2b-stat-item">
-            <div class="b2b-stat-label">Order Revenue</div>
-            <div class="b2b-stat-value" data-fstat="total_order_value">—</div>
-            <div class="b2b-stat-sub">Linked Shopify orders</div>
-        </div>
-        <div class="b2b-stat-item">
-            <div class="b2b-stat-label">Avg Order Value</div>
-            <div class="b2b-stat-value" data-fstat="avg_order_value">—</div>
-            <div class="b2b-stat-sub">Per order</div>
-        </div>
-        <div class="b2b-stat-item">
-            <div class="b2b-stat-label">Linked to CRM</div>
-            <div class="b2b-stat-value" data-fstat="linked_to_crm">—</div>
-            <div class="b2b-stat-sub"><span data-fstat="missing_email">—</span> missing email</div>
-        </div>
-    </div>
 
-    {{-- Single-line filter bar --}}
-    <div class="b2b-filter-bar mb-3" id="crm-shopify-filter-bar">
+        <div class="b2b-filter-sep"></div>
 
         <div data-filter-control="search">
             <input type="search" id="crm-shopify-search" class="form-control form-control-sm"
