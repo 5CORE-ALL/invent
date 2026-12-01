@@ -239,10 +239,9 @@
 
         #faire-listing-toolbar .faire-listing-toolbar-row {
             display: flex;
-            flex-wrap: nowrap;
+            flex-wrap: wrap;
             align-items: center;
-            justify-content: space-between;
-            gap: 6px;
+            gap: .35rem;
             width: 100%;
             min-width: 0;
             box-sizing: border-box;
@@ -343,19 +342,16 @@
             display: inline-flex;
             align-items: center;
             color: #fff;
-            font-size: 15px;
+            font-size: 12px;
             font-weight: 700;
-            padding: 8px 14px;
-            border-radius: 8px;
+            padding: .25rem .4rem;
+            border-radius: 6px;
             white-space: nowrap;
-            line-height: 1.25;
-            letter-spacing: 0.2px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+            line-height: 1.2;
         }
 
         .listing-stat-badge > span {
             margin-left: 4px;
-            font-size: 16px;
             font-weight: 800;
         }
 
@@ -558,7 +554,7 @@
                                 class="btn btn-sm btn-primary listing-page-tools-btn"
                                 id="bulk-publish-btn"
                                 title="Publish selected SKUs as parent variations">
-                                <i class="fas fa-cloud-upload-alt"></i> Publish selected
+                                <i class="fas fa-cloud-upload-alt"></i>
                             </button>
                             <div class="toolbar-actions">
                                 <button type="button"

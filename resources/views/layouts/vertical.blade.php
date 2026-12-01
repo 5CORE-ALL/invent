@@ -18,6 +18,24 @@
     ])
     @yield('css')
     @include('layouts.shared/head-css', ['mode' => $mode ?? '', 'demo' => $demo ?? ''])
+    <style>
+        /* Compact summary pills on every marketplace page that uses #summary-stats. */
+        #summary-stats {
+            padding: 0 !important;
+            background: transparent !important;
+            margin-top: .35rem !important;
+        }
+        #summary-stats > h6 { display: none; }
+        #summary-stats .badge {
+            font-size: 12px !important;
+            padding: .25rem .4rem !important;
+            white-space: nowrap;
+        }
+        #summary-stats .d-flex {
+            flex-wrap: wrap !important;
+            gap: .35rem !important;
+        }
+    </style>
     
     <!-- PWA Meta Tags (single Invent PWA — reused by /chat) -->
     <link rel="manifest" href="{{ $manifestUrl ?? '/manifest.json' }}">

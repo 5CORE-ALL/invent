@@ -7,11 +7,24 @@
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
     <style>
         .amz-ads-missing .tabulator .tabulator-header .tabulator-col {
-            font-size: 0.8rem;
+            font-size: 11px;
+        }
+        .amz-ads-missing .tabulator .tabulator-header .tabulator-col .tabulator-col-content {
+            padding: 4px 3px;
+        }
+        .amz-ads-missing .tabulator .tabulator-header .tabulator-col .tabulator-col-title {
+            white-space: nowrap;
+            font-size: 11px;
+            font-weight: 600;
         }
         .amz-ads-missing .tabulator-row .tabulator-cell {
-            font-size: 0.82rem;
+            font-size: 12px;
+            padding: 3px 4px;
         }
+        .amz-ads-missing .card { margin-bottom: 0; }
+        .amz-ads-missing .card-body { padding: .35rem .5rem !important; }
+        .page-title-box { padding-top: .25rem; padding-bottom: .15rem; margin-bottom: 0; }
+        .page-title-box .page-title { font-size: 1rem; }
         .amz-ads-missing .parent-row {
             background-color: #fffef2;
         }
@@ -30,16 +43,20 @@
         .amz-ads-missing .amz-missing-badge {
             display: inline-flex;
             align-items: center;
-            gap: 0.35rem;
+            flex: 0 0 auto;
+            gap: 0.25rem;
             border-radius: 6px;
-            padding: 0.3rem 0.6rem;
-            font-size: 0.8rem;
-            font-weight: 600;
+            padding: .25rem .4rem;
+            font-size: 12px;
+            font-weight: 700;
             line-height: 1.2;
             white-space: nowrap;
             color: #fff;
             cursor: pointer;
         }
+        #amz-missing-toolbar { gap: .35rem; }
+        #amz-missing-toolbar .form-select,
+        #amz-missing-toolbar .form-control { height: 31px; font-size: 12px; }
         .amz-ads-missing .amz-missing-badge--parent {
             background-color: #1971c2;
         }
@@ -238,7 +255,7 @@
         <div class="col-12">
             <div class="card">
                 <div class="card-body p-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <div class="d-flex flex-wrap align-items-center mb-2" id="amz-missing-toolbar">
                         <div class="amz-missing-badge amz-missing-badge--parent" id="amzParentWrap" title="Parent: total number of parent rows.">
                             <span class="amz-missing-badge-label">Parent</span>
                             <span class="amz-missing-badge-value tabular-nums" id="amzParentValue">0</span>
@@ -297,12 +314,12 @@
                             <span class="amz-missing-badge-label">Active HL</span>
                             <span class="amz-missing-badge-value tabular-nums" id="amzLiveHlValue">0</span>
                         </div>
-                        <span class="small text-muted ms-2" id="amzKwCountStatus"></span>
-                        <button type="button" class="btn btn-outline-danger btn-sm ms-auto" id="amzHlImportBtn" title="Import all current HL (Sponsored Brands) campaigns into the parent links, and remove HL links to campaigns archived for more than 30 days.">
-                            <i class="fa fa-download me-1"></i> Import HL
+                        <span class="small text-muted" id="amzKwCountStatus"></span>
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="amzHlImportBtn" title="Import HL" aria-label="Import HL">
+                            <i class="fa fa-download"></i>
                         </button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="amzKwCountReloadBtn" title="Load keyword / target counts from Amazon for rows that don't have one yet">
-                            <i class="fa fa-sync me-1"></i> Counts
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="amzKwCountReloadBtn" title="Counts" aria-label="Counts">
+                            <i class="fa fa-sync"></i>
                         </button>
                         <div class="dropdown">
                             <button type="button" class="btn btn-outline-primary btn-sm" id="amzColumnsBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Columns" title="Columns: show / hide table columns. Your choice is saved in this browser.">
@@ -317,56 +334,38 @@
                                 <div class="text-muted small mt-2">Saved automatically for this browser.</div>
                             </div>
                         </div>
-                        <button type="button" class="btn btn-success btn-sm" id="amzMissingExportBtn" title="Export the current (filtered) view to CSV">
-                            <i class="fa fa-download me-1"></i> Export
+                        <button type="button" class="btn btn-success btn-sm" id="amzMissingExportBtn" title="Export" aria-label="Export">
+                            <i class="fa fa-download"></i>
                         </button>
-                    </div>
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="amzTopFilters">
-                        <label class="d-flex align-items-center gap-1 mb-0 small fw-semibold">Period
-                            <select class="form-select form-select-sm" id="amzMetricPeriod" style="width: 130px;" title="Period for the Spend / Sold / ACOS% / CVR% columns (KW, PT, HL). Lifetime = every stored daily report.">
-                                <option value="l30">30 days</option>
-                                <option value="d90">90 days</option>
-                                <option value="lt">Lifetime</option>
-                            </select>
-                        </label>
-                        <input type="search" class="form-control form-control-sm" id="amzFilterParent" placeholder="Search Parent..." autocomplete="off" style="width: 220px;">
-                        <label class="d-flex align-items-center gap-1 mb-0 small text-muted">Inv
-                            <select class="form-select form-select-sm" id="amzFilterInventory" style="width: 90px;">
-                                <option value="">All</option>
-                                <option value="in">&gt; 0</option>
-                                <option value="zero">0</option>
-                            </select>
-                        </label>
-                        <label class="d-flex align-items-center gap-1 mb-0 small text-muted">Campaign KW
-                            <select class="form-select form-select-sm amz-top-link-filter" id="amzFilterKw" data-type="kw" style="width: 110px;">
-                                <option value="">All</option><option value="missing">Missing</option><option value="linked">Linked</option>
-                            </select>
-                        </label>
-                        <label class="d-flex align-items-center gap-1 mb-0 small text-muted">Campaign PT
-                            <select class="form-select form-select-sm amz-top-link-filter" id="amzFilterPt" data-type="pt" style="width: 110px;">
-                                <option value="">All</option><option value="missing">Missing</option><option value="linked">Linked</option>
-                            </select>
-                        </label>
-                        <label class="d-flex align-items-center gap-1 mb-0 small text-muted">Campaign HL
-                            <select class="form-select form-select-sm amz-top-link-filter" id="amzFilterHl" data-type="hl" style="width: 110px;">
-                                <option value="">All</option><option value="missing">Missing</option><option value="linked">Linked</option>
-                            </select>
-                        </label>
-                        <label class="d-flex align-items-center gap-1 mb-0 small text-muted">KW ACOS%
-                            <select class="form-select form-select-sm" id="amzFilterAcosKw" style="width: 130px;">
-                                <option value="">All</option><option value="low">Lowest (green)</option><option value="mid">Middle (yellow)</option><option value="high">Highest (red)</option><option value="none">No ACOS</option>
-                            </select>
-                        </label>
-                        <label class="d-flex align-items-center gap-1 mb-0 small text-muted">PT ACOS%
-                            <select class="form-select form-select-sm" id="amzFilterAcosPt" style="width: 130px;">
-                                <option value="">All</option><option value="low">Lowest (green)</option><option value="mid">Middle (yellow)</option><option value="high">Highest (red)</option><option value="none">No ACOS</option>
-                            </select>
-                        </label>
-                        <label class="d-flex align-items-center gap-1 mb-0 small text-muted">HL ACOS%
-                            <select class="form-select form-select-sm" id="amzFilterAcosHl" style="width: 130px;">
-                                <option value="">All</option><option value="low">Lowest (green)</option><option value="mid">Middle (yellow)</option><option value="high">Highest (red)</option><option value="none">No ACOS</option>
-                            </select>
-                        </label>
+                        <select class="form-select form-select-sm" id="amzMetricPeriod" style="width: auto;" title="Period for Spend, Sold, ACOS%, and CVR%">
+                            <option value="l30">30 days</option>
+                            <option value="d90">90 days</option>
+                            <option value="lt">Lifetime</option>
+                        </select>
+                        <input type="search" class="form-control form-control-sm" id="amzFilterParent" placeholder="Search Parent..." autocomplete="off" style="flex:1 1 150px; min-width:130px; max-width:200px;">
+                        <select class="form-select form-select-sm" id="amzFilterInventory" style="width: auto;" title="Inv">
+                            <option value="">Inv</option>
+                            <option value="in">Inv &gt; 0</option>
+                            <option value="zero">Inv 0</option>
+                        </select>
+                        <select class="form-select form-select-sm amz-top-link-filter" id="amzFilterKw" data-type="kw" style="width: auto;" title="Campaign KW">
+                            <option value="">KW</option><option value="missing">KW missing</option><option value="linked">KW linked</option>
+                        </select>
+                        <select class="form-select form-select-sm amz-top-link-filter" id="amzFilterPt" data-type="pt" style="width: auto;" title="Campaign PT">
+                            <option value="">PT</option><option value="missing">PT missing</option><option value="linked">PT linked</option>
+                        </select>
+                        <select class="form-select form-select-sm amz-top-link-filter" id="amzFilterHl" data-type="hl" style="width: auto;" title="Campaign HL">
+                            <option value="">HL</option><option value="missing">HL missing</option><option value="linked">HL linked</option>
+                        </select>
+                        <select class="form-select form-select-sm" id="amzFilterAcosKw" style="width: auto;" title="KW ACOS%">
+                            <option value="">KW ACOS</option><option value="low">KW lowest</option><option value="mid">KW middle</option><option value="high">KW highest</option><option value="none">KW no ACOS</option>
+                        </select>
+                        <select class="form-select form-select-sm" id="amzFilterAcosPt" style="width: auto;" title="PT ACOS%">
+                            <option value="">PT ACOS</option><option value="low">PT lowest</option><option value="mid">PT middle</option><option value="high">PT highest</option><option value="none">PT no ACOS</option>
+                        </select>
+                        <select class="form-select form-select-sm" id="amzFilterAcosHl" style="width: auto;" title="HL ACOS%">
+                            <option value="">HL ACOS</option><option value="low">HL lowest</option><option value="mid">HL middle</option><option value="high">HL highest</option><option value="none">HL no ACOS</option>
+                        </select>
                     </div>
                     <div id="amzAdsMissingTable"></div>
                 </div>
@@ -2376,7 +2375,7 @@
                     },
                     index: 'sku',
                     layout: 'fitColumns',
-                    height: 'calc(100vh - 260px)',
+                    height: 'calc(100vh - 160px)',
                     pagination: true,
                     paginationSize: 100,
                     paginationSizeSelector: [25, 50, 100, 200, 500],
@@ -2431,7 +2430,7 @@
                             accessorDownload: linkNamesAccessor
                         },
                         {
-                            title: 'Parent Vs Ads SKU KW', field: '_pva_kw', width: 150,
+                            title: 'PVA KW', field: '_pva_kw', width: 90,
                             headerTooltip: 'The Amazon Ads variation check: every child SKU of this parent that needs ads is in the parent\'s KW campaign (2/2 = all present). Hover a value for the SKU lists.',
                             hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                             formatter: function (cell) { return amzPvaCell(cell.getData().parent, 'kw'); }
@@ -2460,7 +2459,7 @@
                             accessorDownload: linkNamesAccessor
                         },
                         {
-                            title: 'Parent Vs Ads SKU PT', field: '_pva_pt', width: 150,
+                            title: 'PVA PT', field: '_pva_pt', width: 90,
                             headerTooltip: 'The Amazon Ads variation check: every child SKU of this parent that needs ads is in the parent\'s PT campaign (2/2 = all present). Hover a value for the SKU lists.',
                             hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                             formatter: function (cell) { return amzPvaCell(cell.getData().parent, 'pt'); }
@@ -2490,7 +2489,7 @@
                             accessorDownload: linkNamesAccessor
                         },
                         {
-                            title: 'Parent Vs Ads SKU HL', field: '_pva_hl', width: 150,
+                            title: 'PVA HL', field: '_pva_hl', width: 90,
                             headerTooltip: 'Every in-stock child SKU of this parent has its ASIN on the parent\'s HL campaign creative (2/2 = all present). Refreshed from Amazon automatically. Hover a value for the SKU lists.',
                             hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                             formatter: function (cell) { return amzHlPvaCell(cell.getData().parent); }

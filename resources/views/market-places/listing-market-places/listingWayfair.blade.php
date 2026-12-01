@@ -250,40 +250,36 @@
         }
 
         #wayfair-listing-toolbar .listing-stat-badges {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            align-items: stretch;
-            gap: 6px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
             width: 100%;
             margin: 0;
             padding: 0;
         }
 
         #wayfair-listing-toolbar .listing-stat-badge {
-            flex: none;
+            flex: 0 0 auto;
             justify-content: center;
             margin: 0 !important;
-            min-width: 0;
-            width: 100%;
-            height: 45px;
-            padding: 0 10px;
-            border-radius: 8px;
-            font-size: 16px;
-            box-sizing: border-box;
-            overflow: visible;
+            width: auto;
+            height: auto;
+            padding: .25rem .4rem;
+            border-radius: 6px;
+            font-size: 12px;
         }
 
         #wayfair-listing-toolbar .listing-stat-badge > span {
-            font-size: 18px;
+            font-size: 12px;
             flex-shrink: 0;
         }
 
         #wayfair-listing-toolbar .listing-toolbar-controls {
             display: flex;
-            flex-wrap: nowrap;
+            flex-wrap: wrap;
             align-items: center;
-            justify-content: space-between;
-            gap: 8px;
+            gap: .35rem;
             width: 100%;
             min-width: 0;
         }
@@ -628,18 +624,20 @@
                                         class="btn btn-sm btn-primary listing-page-tools-btn"
                                         id="bulk-publish-btn"
                                         title="Publish selected SKUs as parent variations">
-                                        <i class="fas fa-cloud-upload-alt"></i> Publish selected
+                                        <i class="fas fa-cloud-upload-alt"></i>
                                     </button>
                                     <button type="button"
                                         class="btn btn-sm btn-success verify-listings-btn"
                                         id="verify-listings-btn"
-                                        title="Check Missing L SKUs against the Wayfair API and update listed ones">
-                                        <i class="fas fa-check-double"></i> Verify
+                                        title="Check Missing L SKUs against the Wayfair API and update listed ones"
+                                        aria-label="Verify">
+                                        <i class="fas fa-check-double"></i>
                                     </button>
                                     <a href="{{ route('wayfair.variation.verify') }}"
                                         class="btn btn-sm btn-outline-primary verify-listings-btn"
-                                        title="Wayfair Variation Verify (Parent vs Listed SKU)">
-                                        <i class="fas fa-table"></i> Variation Verify
+                                        title="Wayfair Variation Verify (Parent vs Listed SKU)"
+                                        aria-label="Variation Verify">
+                                        <i class="fas fa-table"></i>
                                     </a>
                                     <button type="button"
                                         class="btn btn-sm btn-primary listing-io-btn"
