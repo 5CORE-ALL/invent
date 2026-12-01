@@ -363,20 +363,20 @@
                             <i class="bi bi-clock-history me-1"></i> History
                         </button>
                         <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-sku" title="Create SKU Report">
-                            <i class="bi bi-bar-chart-line me-1"></i> + SKU Report
+                            + SKU Report
                         </button>
                         <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-parent" title="Create Parent Report">
-                            <i class="bi bi-diagram-3 me-1"></i> + Parent Report
+                            + Parent Report
                         </button>
                         <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-supplier" title="Create Supplier Report">
-                            <i class="bi bi-truck me-1"></i> + Supplier Report
+                            + Supplier Report
                         </button>
                         <button type="button" class="btn btn-success btn-sm flex-shrink-0" id="qc-export" title="Export CSV" aria-label="Export CSV">
                             <i class="bi bi-file-earmark-spreadsheet"></i>
                         </button>
                         <div class="dropdown flex-shrink-0">
-                            <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside">
-                                <i class="fa-solid fa-table-columns"></i> Columns
+                            <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Columns" aria-label="Columns">
+                                <i class="fa-solid fa-table-columns"></i>
                             </button>
                             <div class="dropdown-menu p-2" id="qc-columns-menu" style="max-height:60vh;overflow-y:auto;min-width:220px;"></div>
                         </div>
