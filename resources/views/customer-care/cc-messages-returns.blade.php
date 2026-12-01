@@ -315,58 +315,55 @@
             font-style: italic;
         }
 
-        /* ---- Average-TAT badges shown above the table ---- */
+        /* ---- Average-TAT pills on the page title row ---- */
+        .ccmr-header { overflow-x: auto; gap: 10px; }
         .ccmr-tat-badges {
             display: flex;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-bottom: 14px;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 8px;
+            margin: 0 0 0 auto;
         }
         .ccmr-tat-badge {
             display: inline-flex;
             align-items: center;
-            gap: 12px;
-            padding: 10px 16px;
-            border-radius: 12px;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
             border: 1px solid transparent;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-            min-width: 220px;
+            min-width: 0;
             background: #fff;
+            white-space: nowrap;
         }
         .ccmr-tat-badge__icon {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 36px;
-            height: 36px;
-            border-radius: 10px;
-            font-size: 18px;
+            width: 18px;
+            height: 18px;
+            border-radius: 999px;
+            font-size: 11px;
             flex-shrink: 0;
         }
         .ccmr-tat-badge__body {
             display: inline-flex;
-            flex-direction: column;
+            flex-direction: row;
+            align-items: baseline;
+            gap: 6px;
             line-height: 1.2;
         }
         .ccmr-tat-badge__label {
             font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            font-weight: 700;
-            color: #6c757d;
+            font-weight: 600;
+            color: #64748b;
         }
         .ccmr-tat-badge__value {
-            font-size: 22px;
-            font-weight: 800;
+            font-size: 13px;
+            font-weight: 700;
             color: #212529;
             line-height: 1.1;
-            margin-top: 2px;
         }
-        .ccmr-tat-badge__meta {
-            font-size: 11px;
-            color: #6c757d;
-            margin-top: 2px;
-        }
+        .ccmr-tat-badge__meta { display: none; }
         /* Messages variant: indigo accent (matches TAT pill colour). */
         .ccmr-tat-badge--messages {
             background: linear-gradient(135deg, #eef2ff 0%, #ffffff 60%);
@@ -419,44 +416,38 @@
 @section('content')
     <div class="row">
         <div class="col-12">
-            <div class="page-title-box d-flex align-items-center justify-content-between">
-                <h4 class="page-title mb-0">
+            <div class="page-title-box d-flex align-items-center flex-nowrap ccmr-header">
+                <h4 class="page-title mb-0 text-nowrap flex-shrink-0">
                     <i class="ri-message-3-line me-2 text-primary"></i>CC Message
                 </h4>
-                <div class="page-title-right">
-                    <ol class="breadcrumb m-0">
+                <div class="ccmr-tat-badges">
+                    <div class="ccmr-tat-badge ccmr-tat-badge--messages" id="ccmrAvgTatMessages" title="no data">
+                        <span class="ccmr-tat-badge__icon">
+                            <i class="fa-regular fa-message"></i>
+                        </span>
+                        <span class="ccmr-tat-badge__body">
+                            <span class="ccmr-tat-badge__label">Avg TAT</span>
+                            <span class="ccmr-tat-badge__value" data-role="value">—</span>
+                            <span class="ccmr-tat-badge__meta" data-role="meta">no data</span>
+                        </span>
+                    </div>
+                    <div class="ccmr-tat-badge ccmr-tat-badge--pending" id="ccmrMessagesPendingTotal"
+                        title="Total pending marketplace messages.">
+                        <span class="ccmr-tat-badge__icon">
+                            <i class="fa-regular fa-envelope"></i>
+                        </span>
+                        <span class="ccmr-tat-badge__body">
+                            <span class="ccmr-tat-badge__label">Pending</span>
+                            <span class="ccmr-tat-badge__value" data-role="value">0</span>
+                            <span class="ccmr-tat-badge__meta" data-role="meta">across all channels</span>
+                        </span>
+                    </div>
+                </div>
+                <div class="page-title-right flex-shrink-0">
+                    <ol class="breadcrumb m-0 text-nowrap">
                         <li class="breadcrumb-item"><a href="javascript:void(0);">Customer Care</a></li>
                         <li class="breadcrumb-item active">CC Message</li>
                     </ol>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- ===== TAT averages — quick-glance KPIs above the table ===== --}}
-    <div class="row">
-        <div class="col-12">
-            <div class="ccmr-tat-badges">
-                <div class="ccmr-tat-badge ccmr-tat-badge--messages" id="ccmrAvgTatMessages">
-                    <span class="ccmr-tat-badge__icon">
-                        <i class="fa-regular fa-message"></i>
-                    </span>
-                    <span class="ccmr-tat-badge__body">
-                        <span class="ccmr-tat-badge__label">Avg TAT (Messages)</span>
-                        <span class="ccmr-tat-badge__value" data-role="value">—</span>
-                        <span class="ccmr-tat-badge__meta" data-role="meta">no data</span>
-                    </span>
-                </div>
-                <div class="ccmr-tat-badge ccmr-tat-badge--pending" id="ccmrMessagesPendingTotal"
-                    title="Total pending marketplace messages.">
-                    <span class="ccmr-tat-badge__icon">
-                        <i class="fa-regular fa-envelope"></i>
-                    </span>
-                    <span class="ccmr-tat-badge__body">
-                        <span class="ccmr-tat-badge__label">Messages Pending</span>
-                        <span class="ccmr-tat-badge__value" data-role="value">0</span>
-                        <span class="ccmr-tat-badge__meta" data-role="meta">across all channels</span>
-                    </span>
                 </div>
             </div>
         </div>
@@ -1549,9 +1540,11 @@
                 const valueEl = el.querySelector('[data-role="value"]');
                 const metaEl  = el.querySelector('[data-role="meta"]');
                 if (valueEl) valueEl.textContent = (avg === null) ? '—' : fmtMinutesAsTat(avg);
-                if (metaEl)  metaEl.textContent  = (count === 0)
+                const metaText = (count === 0)
                     ? 'no data'
                     : ('across ' + count + ' channel' + (count === 1 ? '' : 's'));
+                if (metaEl) metaEl.textContent = metaText;
+                el.title = 'Avg TAT (Messages): ' + metaText;
             }
 
             // Total of the Messages Pending column (only channels whose last pull succeeded).
