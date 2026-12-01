@@ -1,7 +1,7 @@
 {!! view('customer-care.qc_and_packing', [
     'pageTitle' => 'Listing Issue',
     'addIssueButtonText' => 'Add Listing Issue',
-    'introText' => 'Use Add Listing Issue to record SKU issues. SKU lookup auto-fills Parent and available QTY.',
+    'hideIntroBanner' => true,
     'recordsTitle' => 'Listing Issue Records',
     'modalTitle' => 'Listing Issue',
     'skuDetailsUrl' => route('customer.care.listing.issue.sku.details'),
