@@ -5,8 +5,14 @@
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
     <style>
-        .tt-summary-row { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
-        .tt-summary-row .badge { flex: 0 0 auto; font-weight: bold; color: #fff; }
+        .tt-summary-row { flex-wrap: nowrap; white-space: nowrap; gap: .35rem !important; }
+        .tt-summary-row .badge {
+            flex: 0 1 auto; min-width: 0; font-weight: bold; color: #fff;
+            font-size: clamp(.6rem, .85vw, .95rem) !important;
+            padding: .4rem .5rem !important;
+        }
+        .tt-summary-row .btn { flex: 0 0 auto; padding: .2rem .5rem; }
+        .tt-summary-row input.form-control { flex: 1 1 90px !important; min-width: 70px; max-width: 170px; width: auto !important; }
         .tt-summary-row .badge.bg-warning { color: #000; }
     </style>
 @endsection
@@ -21,11 +27,11 @@
         <div class="card shadow-sm">
             <div class="card-body py-3">
                 <div class="d-flex align-items-center gap-2 tt-summary-row">
-                    <div class="btn-group me-1" role="group" id="tt-range">
-                        <button type="button" class="btn btn-sm btn-primary" data-range="L30">L30</button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" data-range="L7">L7</button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" data-range="L1">L1</button>
-                    </div>
+                    <select id="tt-range" class="form-select form-select-sm" style="width:80px;flex:0 0 auto;" aria-label="Range">
+                        <option value="L30" selected>L30</option>
+                        <option value="L7">L7</option>
+                        <option value="L1">L1</option>
+                    </select>
                     <span class="badge bg-primary fs-6 p-2" id="tt-b-campaigns">CAMPAIGNS: 0</span>
                     <span class="badge bg-info fs-6 p-2" id="tt-b-cost">COST: $0.00</span>
                     <span class="badge bg-success fs-6 p-2" id="tt-b-growth">GROWTH INVESTMENT: $0.00</span>
@@ -36,14 +42,11 @@
                         <i class="fas fa-circle-info"></i>
                     </span>
                     <input type="text" id="tt-f-name" class="form-control form-control-sm ms-auto"
-                           style="width:170px;flex:0 0 auto;" placeholder="Campaign name…" autocomplete="off">
+                           placeholder="Campaign name…" autocomplete="off">
                     <input type="text" id="tt-f-id" class="form-control form-control-sm"
-                           style="width:150px;flex:0 0 auto;" placeholder="Campaign ID…" autocomplete="off">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="tt-f-clear" title="Clear filters">
-                        <i class="fas fa-xmark"></i>
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="tt-csv">
-                        <i class="fas fa-download me-1"></i>CSV
+                           placeholder="Campaign ID…" autocomplete="off">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="tt-csv" title="Export CSV">
+                        <i class="fas fa-file-export"></i>
                     </button>
                 </div>
             </div>
@@ -117,10 +120,8 @@
             ],
         });
 
-        $('#tt-range button').on('click', function() {
-            range = $(this).data('range');
-            $('#tt-range button').removeClass('btn-primary').addClass('btn-outline-primary');
-            $(this).removeClass('btn-outline-primary').addClass('btn-primary');
+        $('#tt-range').on('change', function() {
+            range = $(this).val();
             table.setData(DATA_URL, { range: range });
         });
 
@@ -135,11 +136,6 @@
             });
         }
         $('#tt-f-name, #tt-f-id').on('input', applyFilters);
-        $('#tt-f-clear').on('click', function() {
-            $('#tt-f-name, #tt-f-id').val('');
-            table.clearFilter(true);
-        });
-
         $('#tt-csv').on('click', function() { table.download('csv', 'tiktok_dashboard_' + range + '.csv'); });
     });
 </script>
