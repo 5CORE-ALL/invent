@@ -19,7 +19,7 @@
 @section('content')
 <div class="row">
     <div class="col-12">
-        <div class="mm-topbar d-flex align-items-center mb-2 flex-nowrap gap-2" style="overflow-x:auto;">
+        <div class="mm-topbar d-flex align-items-center mt-3 mb-3 py-2 flex-nowrap gap-2" style="overflow-x:auto;">
             <h4 class="mb-0 flex-shrink-0" title="Only marketplaces with an API. Sync listings, inventory, and orders.">Marketplace Manager</h4>
             <span class="badge bg-primary flex-shrink-0" style="color: white; font-weight: bold;" title="Marketplace Manager API channels">
                 Channels: {{ number_format(count($channels ?? [])) }}
