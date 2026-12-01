@@ -41,6 +41,8 @@
         .co-badge.is-yes { background: #dcfce7; color: #166534; }
         .co-badge.is-no { background: #fee2e2; color: #991b1b; }
         .co-badge.is-pending { background: #f1f5f9; color: #64748b; }
+        .co-filters .form-select,
+        .co-filters .form-control { flex: 0 0 auto; max-width: 100%; }
         .co-reason {
             font-size: 12px;
             color: #334155;
@@ -70,27 +72,27 @@
         <div class="col-12">
             <div class="card">
                 <div class="card-body">
-                    <p class="text-muted mb-3">
-                        Once-a-day answers from the after-midnight IST task check and DAR reminders.
-                    </p>
-                    <div class="d-flex justify-content-between align-items-center gap-2 mb-3 flex-wrap">
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
-                            <select id="coUserFilter" class="form-select form-select-sm" style="min-width: 200px;">
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2 flex-wrap">
+                        <div class="d-flex flex-wrap gap-2 align-items-center co-filters">
+                            <select id="coUserFilter" class="form-select form-select-sm" style="width: 200px;">
                                 <option value="">All users</option>
                                 @foreach($users as $u)
                                     <option value="{{ $u->id }}" @selected((int) ($filterUserId ?? 0) === (int) $u->id)>{{ $u->name }}</option>
                                 @endforeach
                             </select>
-                            <select id="coCompletedFilter" class="form-select form-select-sm" style="min-width: 160px;">
+                            <select id="coCompletedFilter" class="form-select form-select-sm" style="width: 160px;">
                                 <option value="">All answers</option>
                                 <option value="yes">Completed — Yes</option>
                                 <option value="no">Completed — No</option>
                                 <option value="pending">Not answered</option>
                             </select>
-                            <input type="date" id="coFromFilter" class="form-control form-control-sm" style="min-width: 150px;" title="From date">
-                            <input type="date" id="coToFilter" class="form-control form-control-sm" style="min-width: 150px;" title="To date">
+                            <input type="date" id="coFromFilter" class="form-control form-control-sm" style="width: 150px;" title="From date">
+                            <input type="date" id="coToFilter" class="form-control form-control-sm" style="width: 150px;" title="To date">
                         </div>
-                        <span class="badge bg-light text-dark border" id="coCountBadge">0 records</span>
+                        <span class="d-inline-flex align-items-center gap-1">
+                            <i class="ri-information-line text-muted" title="Once-a-day answers from the after-midnight IST task check and DAR reminders."></i>
+                            <span class="badge bg-light text-dark border" id="coCountBadge">0 records</span>
+                        </span>
                     </div>
                     <div id="closeoutTable"></div>
                 </div>
