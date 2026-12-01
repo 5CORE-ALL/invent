@@ -220,21 +220,33 @@ final class Temu2LowNroiAutoPush
         if (! self::isEnabled()) {
             return [];
         }
+        $cache = \Illuminate\Support\Facades\Cache::store();
         try {
-            return \Illuminate\Support\Facades\Cache::remember('temu2_low_nroi_sku_set', 300, static function () {
-                $set = [];
-                foreach (self::lowSkus() as $sku) {
-                    $set[strtoupper(trim($sku))] = true;
-                    $norm = \App\Models\ShopifySku::normalizeSkuForShopifyLookup($sku);
-                    if ($norm !== '') {
-                        $set[strtoupper($norm)] = true;
-                    }
-                }
-
+            $set = $cache->get('temu2_low_nroi_sku_set');
+            if (is_array($set) && $set !== []) {
                 return $set;
-            });
-        } catch (\Throwable) {
-            return [];
+            }
+            $set = [];
+            foreach (self::lowSkus() as $sku) {
+                $set[strtoupper(trim($sku))] = true;
+                $norm = \App\Models\ShopifySku::normalizeSkuForShopifyLookup($sku);
+                if ($norm !== '') {
+                    $set[strtoupper($norm)] = true;
+                }
+            }
+            if ($set !== []) {
+                // Never cache an empty result (a DB hiccup would let a sync push full stock for 5 minutes), and keep a
+                // long-lived copy to fall back on if the next computation fails.
+                $cache->put('temu2_low_nroi_sku_set', $set, 300);
+                $cache->forever('temu2_low_nroi_sku_set_last_good', $set);
+            }
+
+            return $set;
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Temu2 low-NROI set failed, using last known set', ['error' => $e->getMessage()]);
+            $last = $cache->get('temu2_low_nroi_sku_set_last_good');
+
+            return is_array($last) ? $last : [];
         }
     }
 

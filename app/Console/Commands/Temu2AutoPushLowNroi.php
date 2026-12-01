@@ -95,6 +95,13 @@ class Temu2AutoPushLowNroi extends Command
     private function listLowSkus(): int
     {
         $rows = [];
+        $qtyBySku = [];
+        try {
+            foreach (\App\Models\Temu2Metric::query()->get(['sku', 'quantity']) as $m) {
+                $qtyBySku[strtoupper(trim((string) $m->sku))] = $m->quantity;
+            }
+        } catch (\Throwable) {
+        }
         foreach (Temu2LowNroiAutoPush::rowsWithNroi() as $row) {
             $sku = trim((string) $row->sku);
             if ($sku === '' || stripos($sku, 'PARENT') !== false || ($row->nr_req ?? '') === 'NR') {
@@ -108,14 +115,26 @@ class Temu2AutoPushLowNroi extends Command
                 round((float) $row->nroi_percent, 1),
                 $row->nroi_price !== null ? (float) $row->nroi_price : '',
                 (string) ($row->nroi_price_source ?? ''),
-                ! empty($row->temu2_zeroed) ? 'at 0 on Temu 2' : 'not at 0 (unlinked or pending)',
+                ! empty($row->temu2_zeroed)
+                    ? 'at 0 on Temu 2'
+                    : (($row->listed ?? '') === 'Listed'
+                        ? 'LISTED, qty on Temu 2 = '.($qtyBySku[strtoupper($sku)] ?? '?').' (Auto Push should set 0)'
+                        : 'not on Temu 2 (Missing L): nothing to zero until published'),
             ];
         }
         usort($rows, static fn ($a, $b) => strcmp($a[0], $b[0]));
 
         $this->table(['SKU', 'NROI %', 'Price', 'Price source', 'Status'], $rows);
         $atZero = count(array_filter($rows, static fn ($r) => $r[4] === 'at 0 on Temu 2'));
-        $this->info(sprintf('%d SKU(s) below NROI 30: %d at 0 on Temu 2, %d not at 0.', count($rows), $atZero, count($rows) - $atZero));
+        $notOn = count(array_filter($rows, static fn ($r) => str_starts_with($r[4], 'not on Temu 2')));
+        $listedNot0 = count($rows) - $atZero - $notOn;
+        $this->info(sprintf(
+            '%d SKU(s) below NROI 30: %d at 0 on Temu 2, %d listed but NOT at 0 (these are the ones Auto Push must fix), %d not on Temu 2 yet (Missing L).',
+            count($rows),
+            $atZero,
+            $listedNot0,
+            $notOn
+        ));
 
         $path = storage_path('app/temu2_low_nroi_skus_'.now()->format('Ymd_His').'.csv');
         $fh = @fopen($path, 'w');
