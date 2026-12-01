@@ -660,9 +660,29 @@ class VeeqoChargebackController extends Controller
         $file = $request->file('file');
         $platform = (string) $request->input('platform', 'veeqo');
         @set_time_limit(600);
+        $startedAt = now()->subSeconds(2)->format('Y-m-d H:i:s');
         $result = $platform === 'veeqo'
             ? $import->import($file->getRealPath(), $file->getClientOriginalName())
             : $platformImport->import($platform, $file->getRealPath());
+
+        // Tell the page which source and dates the file filled, so it can show exactly those rows.
+        if ($result['ok']) {
+            $source = $platform === 'veeqo' ? 'veeqo_csv' : (string) (PlatformChargebackCsvImport::PLATFORMS[$platform]['source'] ?? '');
+            $result['source'] = $source;
+            try {
+                $fresh = VeeqoChargeback::query()->where('source', $source)->where('updated_at', '>=', $startedAt);
+                $first = (clone $fresh)->min('posted_at');
+                $last = (clone $fresh)->max('posted_at');
+                if ($first === null) {
+                    $first = VeeqoChargeback::query()->where('source', $source)->min('posted_at');
+                    $last = VeeqoChargeback::query()->where('source', $source)->max('posted_at');
+                }
+                $result['first'] = $first ? substr((string) $first, 0, 10) : null;
+                $result['last'] = $last ? substr((string) $last, 0, 10) : null;
+            } catch (\Throwable) {
+                $result['first'] = $result['last'] = null;
+            }
+        }
 
         if ($result['ok'] && $this->runInBackground('veeqo:chargeback-osize', 'veeqo-chargeback-osize.log')) {
             $result['message'] = trim(($result['message'] ?? '').' Shipping Master O-Size Charge is updating in the background.');

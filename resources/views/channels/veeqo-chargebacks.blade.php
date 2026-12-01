@@ -1006,14 +1006,23 @@
                     out.textContent = json.message || (res.ok ? 'Import finished.' : 'Import failed (' + res.status + ').');
                     if (res.ok) {
                         input.value = '';
-                        if (platform === 'ups' || platform === 'shippo') {
-                            // Show the imported sheet straight away.
-                            const source = document.getElementById('vcSource');
-                            source.value = platform + '_csv';
-                            source.dispatchEvent(new Event('change'));
-                        } else {
-                            refresh();
-                        }
+                        // Show exactly what was just imported: the file's own source, its dates, every type, and no
+                        // leftover Debit / Reason / Status / Search filter that would hide it.
+                        const source = document.getElementById('vcSource');
+                        const src = json.source || (platform === 'veeqo' ? 'veeqo_csv' : platform + '_csv');
+                        const fromEl = document.getElementById('vcFrom');
+                        const toEl = document.getElementById('vcTo');
+                        if (json.first && (!fromEl.value || json.first < fromEl.value)) fromEl.value = json.first;
+                        if (json.last && (!toEl.value || json.last > toEl.value)) toEl.value = json.last;
+                        ['vcReason', 'vcStatus'].forEach(function (id) { document.getElementById(id).value = ''; });
+                        document.getElementById('vcSearch').value = '';
+                        // The UPS sheet manages the Debit / Credit filter itself when it opens.
+                        if (src !== 'ups_csv') document.getElementById('vcDirection').value = '';
+                        selectedTypes = [];
+                        typesDirty = false;
+                        renderTypeMenu();
+                        source.value = src;
+                        source.dispatchEvent(new Event('change'));
                     }
                 } catch (err) {
                     out.className = 'small mt-2 fw-semibold text-danger';
