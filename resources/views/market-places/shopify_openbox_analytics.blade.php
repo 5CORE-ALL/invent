@@ -16,6 +16,23 @@
         .sob-amber { color: #b45309; font-weight: 600; }
         .sob-green { color: #198754; font-weight: 600; }
         #sob-status { font-size: 12px; }
+        #sob-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+        #sob-toolbar .badge {
+            font-size: 12px !important;
+            padding: .25rem .4rem !important;
+            font-weight: 700;
+            white-space: nowrap;
+            flex: 0 0 auto;
+        }
+        #sob-toolbar .form-select,
+        #sob-toolbar .form-control { height: 31px; font-size: 12px; }
+        #sob-toolbar .badge {
+            font-size: 12px !important;
+            padding: .25rem .4rem !important;
+            font-weight: 700;
+            white-space: nowrap;
+            flex: 0 0 auto;
+        }
     </style>
 @endsection
 
@@ -31,54 +48,42 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4>Shopify Open Box Analytics</h4>
-                <p class="text-muted mb-2" style="font-size: 12px;">
-                    Shopify SKUs containing <b>OPEN BOX</b>. Cost (LP / Ship) is taken from the base product (SKU without
-                    "OPEN BOX"). GPFT % = (Price &times; {{ $takeHome }} &minus; LP &minus; Ship) &divide; Price;
-                    ROI % = same profit &divide; LP; Dil % = OV L30 &divide; INV.
-                </p>
-
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <select id="stock-filter" class="form-select form-select-sm" style="width: auto;">
+            <div class="card-body py-2">
+                <div id="sob-toolbar">
+                    <select id="stock-filter" class="form-select form-select-sm" style="width: auto;" title="Stock">
                         <option value="all">All Stock</option>
                         <option value="zero">0 Stock</option>
                         <option value="more" selected>Stock &gt; 0</option>
                     </select>
-                    <select id="l30-filter" class="form-select form-select-sm" style="width: auto;">
+                    <select id="l30-filter" class="form-select form-select-sm" style="width: auto;" title="OV L30">
                         <option value="all" selected>All OV L30</option>
                         <option value="zero">0 OV L30</option>
                         <option value="more">OV L30 &gt; 0</option>
                     </select>
-                    <select id="base-filter" class="form-select form-select-sm" style="width: auto;">
+                    <select id="base-filter" class="form-select form-select-sm" style="width: auto;" title="Base SKU">
                         <option value="all" selected>All Base SKU</option>
                         <option value="missing">Base SKU not found</option>
                         <option value="found">Base SKU found</option>
                     </select>
-                    <input type="text" id="sku-search" class="form-control form-control-sm" style="width: 220px;"
+                    <input type="text" id="sku-search" class="form-control form-control-sm" style="flex:1 1 150px; min-width:130px; max-width:220px;"
                         placeholder="Search Open Box SKU...">
-                    <button id="reload-btn" class="btn btn-sm btn-primary"><i class="fas fa-sync"></i> Reload</button>
-                    <button id="export-btn" class="btn btn-sm btn-success"><i class="fas fa-file-csv"></i> Export CSV</button>
+                    <button id="reload-btn" class="btn btn-sm btn-primary" title="Reload" aria-label="Reload"><i class="fas fa-sync"></i></button>
+                    <button id="export-btn" class="btn btn-sm btn-success" title="Export CSV" aria-label="Export CSV"><i class="fas fa-file-csv"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" title="Cost (LP / Ship) comes from the base product (SKU without OPEN BOX). GPFT% = (Price × {{ $takeHome }} − LP − Ship) ÷ Price. ROI% = same profit ÷ LP. Dil% = OV L30 ÷ INV." aria-label="How these numbers are calculated"><i class="fas fa-info-circle"></i></button>
                     <span id="sob-status" class="text-muted"></span>
-                </div>
-
-                <div class="mt-2 p-3 bg-light rounded">
-                    <h6 class="mb-3">Summary (rows in view)</h6>
-                    <div class="d-flex flex-wrap gap-2">
-                        <span class="badge bg-dark fs-6 p-2" id="b-skus">SKUs: 0</span>
-                        <span class="badge bg-primary fs-6 p-2" id="b-stock" style="color:#000">S Stock: 0</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="b-stock-cost">Stock @ Cost: $0</span>
-                        <span class="badge bg-info fs-6 p-2" id="b-stock-value" style="color:#000">Stock @ Price: $0</span>
-                        <span class="badge bg-danger fs-6 p-2" id="b-zero-sold">0 Sold: 0</span>
-                        <span class="badge fs-6 p-2" id="b-more-sold" style="background:#b6e0fe;color:#0f172a">&gt; 0 Sold: 0</span>
-                        <span class="badge bg-primary fs-6 p-2" id="b-sold-units" style="color:#000">OV L30: 0</span>
-                        <span class="badge bg-primary fs-6 p-2" id="b-sales" style="color:#000">Sales L30: $0</span>
-                        <span class="badge bg-success fs-6 p-2" id="b-profit">Profit L30: $0</span>
-                        <span class="badge bg-info fs-6 p-2" id="b-gpft" style="color:#000">GPFT: 0%</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="b-groi">GROI: 0%</span>
-                        <span class="badge bg-warning fs-6 p-2" id="b-dil" style="color:#000">Dil: 0%</span>
-                        <span class="badge bg-warning fs-6 p-2" id="b-nobase" style="color:#000">No Base SKU: 0</span>
-                    </div>
+                    <span class="badge bg-dark" id="b-skus">SKUs: 0</span>
+                    <span class="badge bg-primary" id="b-stock" style="color:#000">S Stock: 0</span>
+                    <span class="badge bg-secondary" id="b-stock-cost">Stock @ Cost: $0</span>
+                    <span class="badge bg-info" id="b-stock-value" style="color:#000">Stock @ Price: $0</span>
+                    <span class="badge bg-danger" id="b-zero-sold">0 Sold: 0</span>
+                    <span class="badge" id="b-more-sold" style="background:#b6e0fe;color:#0f172a">&gt; 0 Sold: 0</span>
+                    <span class="badge bg-primary" id="b-sold-units" style="color:#000">OV L30: 0</span>
+                    <span class="badge bg-primary" id="b-sales" style="color:#000">Sales L30: $0</span>
+                    <span class="badge bg-success" id="b-profit">Profit L30: $0</span>
+                    <span class="badge bg-info" id="b-gpft" style="color:#000">GPFT: 0%</span>
+                    <span class="badge bg-secondary" id="b-groi">GROI: 0%</span>
+                    <span class="badge bg-warning" id="b-dil" style="color:#000">Dil: 0%</span>
+                    <span class="badge bg-warning" id="b-nobase" style="color:#000">No Base SKU: 0</span>
                 </div>
             </div>
 
@@ -108,7 +113,7 @@
 
             const table = new Tabulator('#sob-table', {
                 layout: 'fitData',
-                height: '70vh',
+                height: 'calc(100vh - 160px)',
                 pagination: true,
                 paginationSize: 100,
                 paginationSizeSelector: [25, 50, 100, 200, 500],
