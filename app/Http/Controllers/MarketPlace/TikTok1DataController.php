@@ -855,6 +855,30 @@ class TikTok1DataController extends Ebay1DataController
 
     // ---- Change category: TikTok's own category tree; the category is changed in the app ----
 
+    /** Starts `php artisan tiktok:categories` detached from this request. False when the server does not allow it. */
+    private function startCategoryDownloadProcess(string $shop): bool
+    {
+        try {
+            if (PHP_OS_FAMILY === 'Windows' || ! function_exists('exec')) {
+                return false;
+            }
+            if (in_array('exec', array_map('trim', explode(',', (string) ini_get('disable_functions'))), true)) {
+                return false;
+            }
+            $php = (new \Symfony\Component\Process\PhpExecutableFinder())->find(false);
+            if (! is_string($php) || $php === '') {
+                return false;
+            }
+            $cmd = 'cd '.escapeshellarg(base_path()).' && nohup '.escapeshellarg($php).' artisan tiktok:categories --shop='
+                .escapeshellarg($shop === 'tiktok2' ? 'tiktok2' : 'tiktok1').' > /dev/null 2>&1 &';
+            exec($cmd);
+
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     /**
      * GET /tiktok1-item-data/ebay-categories?q=&refresh=1   (the route name is shared with the eBay pages)
      */
@@ -881,13 +905,19 @@ class TikTok1DataController extends Ebay1DataController
                 $crawlNote = 'The last download of the TikTok categories failed: '.($job['message'] ?? 'unknown error');
             } else {
                 $api = $this->tiktokApi();
-                if (! $api->isConfigured()) {
+                if (TikTokCategoryTree::unreadable($shop)) {
+                    $crawlNote = 'The saved TikTok category list cannot be read by the website (file permission). On the server run: php artisan tiktok:categories';
+                } elseif (! $api->isConfigured()) {
                     $crawlNote = 'TikTok credentials are not configured.';
                 } elseif (app()->runningInConsole()) {
                     // The command line has no time limit: download now.
                     $r = TikTokCategoryTree::download($api, $shop);
                     $crawlNote = $r['error'];
                     $state = TikTokCategoryTree::read($shop);
+                } elseif ($this->startCategoryDownloadProcess($shop)) {
+                    // A separate command-line process downloads the list, so this answer is sent at once.
+                    Cache::put($statusKey, ['state' => 'running', 'at' => time(), 'message' => ''], now()->addMinutes(20));
+                    $crawlNote = 'The TikTok categories are being downloaded from TikTok in the background (1 to 3 minutes). Search again shortly.';
                 } else {
                     Cache::put($statusKey, ['state' => 'running', 'at' => time(), 'message' => ''], now()->addMinutes(20));
                     app()->terminating(function () use ($shop, $statusKey, $api) {

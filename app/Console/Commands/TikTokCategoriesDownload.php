@@ -6,6 +6,7 @@ use App\Services\MarketplaceManager\TikTokCategoryTree;
 use App\Services\TikTok2ShopService;
 use App\Services\TikTokShopService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Downloads the TikTok category list (the Change Category list of the TikTok 1 / TikTok 2 Data pages) and keeps it in a file.
@@ -41,6 +42,10 @@ class TikTokCategoriesDownload extends Command
             $this->info($shop.': downloading the category list from TikTok (can take a few minutes)...');
             $started = microtime(true);
             $r = TikTokCategoryTree::download($api, $key);
+            // The page reads this to tell the user whether the background download worked.
+            Cache::put('tiktok_categories_job_'.$key, $r['count'] > 0 && $r['error'] === ''
+                ? ['state' => 'done', 'at' => time(), 'message' => '']
+                : ['state' => 'failed', 'at' => time(), 'message' => $r['error'] !== '' ? $r['error'] : 'TikTok returned no categories.'], now()->addMinutes(20));
             if ($r['error'] !== '') {
                 $this->error($shop.': '.$r['error']);
                 $failed = true;

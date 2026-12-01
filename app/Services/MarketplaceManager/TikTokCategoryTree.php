@@ -47,6 +47,37 @@ class TikTokCategoryTree
         return self::$memo[$shop] = $out;
     }
 
+    /**
+     * Laravel creates the folder private (0700). The list downloaded from the command line (as root) was then invisible to the
+     * website user, so the page waited for a list that was already there. Make the folder and file readable and writable
+     * for both.
+     */
+    public static function openAccess(string $shop): void
+    {
+        try {
+            $file = Storage::disk('local')->path(self::file($shop));
+            @chmod(dirname($file), 0777);
+            @chmod($file, 0666);
+        } catch (\Throwable $e) {
+            // best effort
+        }
+    }
+
+    /** True when the list file exists on disk but this process may not read it (wrong owner / mode). */
+    public static function unreadable(string $shop): bool
+    {
+        try {
+            $file = Storage::disk('local')->path(self::file($shop));
+            if (! file_exists($file)) {
+                return is_dir(dirname($file)) && ! is_readable(dirname($file));
+            }
+
+            return ! is_readable($file);
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     public static function forget(string $shop): void
     {
         unset(self::$memo[$shop]);
@@ -87,6 +118,7 @@ class TikTokCategoryTree
         } catch (\Throwable $e) {
             return ['count' => count($nodes), 'error' => 'The category list could not be saved: '.$e->getMessage()];
         }
+        self::openAccess($shop);
         self::forget($shop);
 
         return ['count' => count($nodes), 'error' => ''];
