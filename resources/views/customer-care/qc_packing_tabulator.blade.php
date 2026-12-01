@@ -362,14 +362,14 @@
                         <button type="button" class="btn btn-outline-secondary btn-sm flex-shrink-0" id="qc-history">
                             <i class="bi bi-clock-history me-1"></i> History
                         </button>
-                        <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-sku">
-                            <i class="bi bi-bar-chart-line me-1"></i> Create SKU Report
+                        <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-sku" title="Create SKU Report">
+                            <i class="bi bi-bar-chart-line me-1"></i> + SKU Report
                         </button>
-                        <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-parent">
-                            <i class="bi bi-diagram-3 me-1"></i> Create Parent Report
+                        <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-parent" title="Create Parent Report">
+                            <i class="bi bi-diagram-3 me-1"></i> + Parent Report
                         </button>
-                        <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-supplier">
-                            <i class="bi bi-truck me-1"></i> Create Supplier Report
+                        <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-supplier" title="Create Supplier Report">
+                            <i class="bi bi-truck me-1"></i> + Supplier Report
                         </button>
                         <button type="button" class="btn btn-success btn-sm flex-shrink-0" id="qc-export" title="Export CSV" aria-label="Export CSV">
                             <i class="bi bi-file-earmark-spreadsheet"></i>
