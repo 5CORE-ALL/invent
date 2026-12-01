@@ -184,6 +184,28 @@
         .vam-count-badge[data-filter], #vamClearFilters { cursor: pointer; user-select: none; transition: opacity .15s, box-shadow .15s; }
         .vam-count-badge[data-filter]:hover, #vamClearFilters:hover { opacity: .85; }
         .vam-count-badge.is-active { box-shadow: 0 0 0 3px rgba(17, 24, 39, .35); }
+        #vam-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
+        }
+        #vam-toolbar .vam-count-badge {
+            min-width: 0;
+            height: 26px;
+            padding: 0 8px;
+            gap: 4px;
+            flex: 0 0 auto;
+        }
+        #vam-toolbar .btn,
+        #vam-toolbar select { flex: 0 0 auto; }
+        #vam-toolbar #vamSearch {
+            flex: 1 1 160px;
+            width: auto;
+            min-width: 140px;
+            max-width: 220px;
+        }
+        #vam-toolbar #vamUserFilter { width: 130px; min-width: 0; }
 
         /* Icon-only button — a fixed 32×32 square showing only the icon.
            Bootstrap's default padding is overridden so the button stays
@@ -558,21 +580,19 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                {{-- Control Bar — mirrors usage-images-master layout --}}
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                    <button type="button" class="btn btn-sm btn-primary" id="vamAddRowBtn">
-                        <i class="fa fa-plus"></i> Add Row
+            <div class="card-body py-2">
+                <div id="vam-toolbar">
+                    <button type="button" class="btn btn-sm btn-primary vam-icon-btn" id="vamAddRowBtn" title="Add Row">
+                        <i class="fa fa-plus"></i>
                     </button>
-                    <button type="button" class="btn btn-sm btn-danger" id="vamBulkDeleteBtn" disabled title="Delete the checked rows">
-                        <i class="fa fa-trash"></i> Delete
+                    <button type="button" class="btn btn-sm btn-danger vam-icon-btn" id="vamBulkDeleteBtn" disabled title="Delete the checked rows">
+                        <i class="fa fa-trash"></i>
                     </button>
-
-                    <button type="button" class="btn btn-sm btn-success" id="vamImportBtn" title="Upload a CSV of video ads (same headers as the sample template)">
-                        <i class="fa fa-upload"></i> Import CSV
+                    <button type="button" class="btn btn-sm btn-success vam-icon-btn" id="vamImportBtn" title="Upload a CSV of video ads (same headers as the sample template)">
+                        <i class="fa fa-upload"></i>
                     </button>
-                    <button type="button" class="btn btn-sm btn-info text-white" id="vamExportBtn" title="Download the rows currently shown as a CSV (includes who marked Check / AD / Redo / Redone)">
-                        <i class="fa fa-file-export"></i> Export CSV
+                    <button type="button" class="btn btn-sm btn-info text-white vam-icon-btn" id="vamExportBtn" title="Download the rows currently shown as a CSV (includes who marked Check / AD / Redo / Redone)">
+                        <i class="fa fa-file-export"></i>
                     </button>
                     <a href="{{ route('video.ads.master.sample.csv') }}" class="btn btn-sm btn-outline-secondary vam-icon-btn" id="vamSampleBtn" title="Download a CSV template with 3 example rows">
                         <i class="fa fa-download"></i>
@@ -610,7 +630,8 @@
                     <span class="vam-count-badge vam-count-badge--hook" data-filter="hook" title="Click to filter: rows with a Hook">
                         Hook: <span data-count="hook">0</span>
                     </span>
-                    <select id="vamUserFilter" class="form-select form-select-sm" style="width: auto; min-width: 190px;" title="Filter rows by assigned creator (user)">
+                    <input type="text" id="vamSearch" class="form-control form-control-sm" placeholder="Search">
+                    <select id="vamUserFilter" class="form-select form-select-sm" title="Filter rows by assigned creator (user)">
                         <option value="">Creator</option>
                     </select>
                     <span class="vam-count-badge vam-count-badge--checked" data-filter="checked" title="Click to filter: checked rows">
@@ -620,7 +641,7 @@
                         Unchecked: <span data-count="unchecked">0</span>
                     </span>
                     <span class="vam-count-badge vam-count-badge--checkednoad" data-filter="checkednoad" title="Click to filter: rows that are checked but not marked AD">
-                        Checked, No AD: <span data-count="checkednoad">0</span>
+                        No AD: <span data-count="checkednoad">0</span>
                     </span>
                     <span class="vam-count-badge vam-count-badge--ad" data-filter="ad" title="Click to filter: rows marked AD">
                         AD: <span data-count="ad">0</span>
@@ -635,12 +656,7 @@
             </div>
 
             <div class="card-body" style="padding: 0;">
-                <div id="vam-table-wrapper" style="height: calc(100vh - 240px); display: flex; flex-direction: column;">
-                    {{-- Sticky search bar --}}
-                    <div class="p-2 bg-light border-bottom">
-                        <input type="text" id="vamSearch" class="form-control form-control-sm" placeholder="Search across all columns…">
-                    </div>
-
+                <div id="vam-table-wrapper" style="height: calc(100vh - 160px); display: flex; flex-direction: column;">
                     <div id="video-ads-master-table" style="flex: 1;"></div>
                 </div>
             </div>
