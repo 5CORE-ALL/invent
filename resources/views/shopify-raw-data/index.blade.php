@@ -59,6 +59,8 @@
             align-items: center;
             gap: .35rem;
         }
+        .srd-row + .srd-row { margin-top: .35rem; }
+        .srd-stats { overflow-x: auto; }
         .srd-row .btn,
         .srd-row .badge,
         .srd-row .form-control,
@@ -134,7 +136,7 @@
     <div class="row">
         <div class="card shadow-sm">
             <div class="card-body py-2">
-                <div class="srd-row" id="stat-cards">
+                <div class="srd-row">
                     <span class="badge bg-dark source-badge active" data-source="all">All</span>
                     <span class="badge source-badge" data-source="checkout-via-buy-now-button" style="background-color:#6f42c1;">Buy Now</span>
                     <span class="badge source-badge" data-source="wsaio-app" style="background-color:#fd7e14;">WSAIO</span>
@@ -156,6 +158,8 @@
                     <span class="badge bg-success" title="Total revenue, all sources">Revenue: <span id="stat-total-revenue">—</span></span>
                     <span class="badge bg-info text-dark" title="Total quantity, all sources">Qty: <span id="stat-total-qty">—</span></span>
                     <span id="per-source-stats" class="d-flex align-items-center gap-1"></span>
+                </div>
+                <div class="srd-row srd-stats" id="stat-cards">
                     <span class="d-flex align-items-center gap-1" id="table-stats">
                         <span class="badge bg-primary" id="tbl-orders">Orders: 0</span>
                         <span class="badge bg-success" id="tbl-qty">Qty: 0</span>
@@ -182,7 +186,7 @@
             </div>
 
             <div class="card-body p-0">
-                <div style="height:calc(100vh - 140px); display:flex; flex-direction:column;">
+                <div style="height:calc(100vh - 170px); display:flex; flex-direction:column;">
                     <div id="shopify-raw-table" style="flex:1;"></div>
                 </div>
             </div>
