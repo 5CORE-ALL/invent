@@ -1728,6 +1728,76 @@
             max-height: calc(100vh - 170px);
         }
 
+        /* toolbarTwoRows: buttons and loss badges on row 1, filters and claim totals on row 2. */
+        .issues-toolbar--tworows {
+            overflow-x: auto;
+            padding-top: 0.4rem !important;
+            padding-bottom: 0.4rem !important;
+        }
+        .issues-toolbar--tworows .issues-toolbar-actions {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            gap: 6px !important;
+        }
+        .issues-toolbar--tworows .issues-toolbar-actions-primary {
+            display: contents;
+        }
+        .issues-toolbar--tworows .issues-toolbar-actions-primary > * {
+            flex: 0 0 auto;
+        }
+        .issues-toolbar--tworows .issues-toolbar-actions-primary > .issues-toolbar-break {
+            flex: 0 0 100%;
+            width: 100%;
+            height: 0;
+            overflow: hidden;
+        }
+        .issues-toolbar--tworows .issues-toolbar-actions .form-select,
+        .issues-toolbar--tworows .issues-toolbar-search {
+            height: 31px;
+            font-size: 12px;
+        }
+        .issues-toolbar--tworows .issues-toolbar-actions .form-select {
+            width: auto;
+            max-width: 150px;
+        }
+        .issues-toolbar--tworows .issues-toolbar-search {
+            flex: 1 1 140px;
+            min-width: 120px;
+            max-width: 200px;
+        }
+        .issues-toolbar--tworows .issues-toolbar-actions-secondary {
+            flex: 0 0 auto;
+            min-width: max-content;
+        }
+        .issues-toolbar--tworows .carrier-claims-summary-wrap.carrier-claims-summary--fill {
+            display: flex !important;
+            flex: 0 0 auto !important;
+            flex-wrap: nowrap !important;
+            min-width: max-content;
+            width: auto;
+            align-items: center;
+            gap: 0.35rem !important;
+        }
+        .issues-toolbar--tworows .carrier-claims-summary-wrap.carrier-claims-summary--fill .carrier-claims-summary-badge {
+            flex: 0 0 auto !important;
+            min-width: max-content;
+            max-width: none;
+            padding: 0.2rem 0.55rem;
+            white-space: nowrap !important;
+            line-height: 1.2;
+        }
+        .issues-toolbar--tworows .carrier-claims-summary-badge .d-block {
+            display: inline !important;
+        }
+        .issues-toolbar--tworows .carrier-claims-summary-badge .fw-semibold.small::after {
+            content: ' ';
+        }
+        .orders-hold-scroll--tworows {
+            max-height: calc(100vh - 200px);
+        }
+
         /* Remove black backdrop completely */
         .modal-backdrop {
             display: none !important;
@@ -2034,7 +2104,7 @@
             @endif
 
             <div class="card mt-3">
-                <div class="card-header issues-toolbar-header @if ($toolbarOneLine ?? false) issues-toolbar--oneline @endif py-2 py-md-3 border-bottom">
+                <div class="card-header issues-toolbar-header @if ($toolbarTwoRows ?? false) issues-toolbar--tworows @elseif ($toolbarOneLine ?? false) issues-toolbar--oneline @endif py-2 border-bottom">
                     <div class="row g-2 g-md-3 align-items-center">
                         @if (($recordsTitle ?? null) !== '')
                             <div class="col-12 col-xl-auto">
@@ -2103,6 +2173,9 @@
                                                 </select>
                                             @endif
                                         @endif
+                                    @endif
+                                    @if ($toolbarTwoRows ?? false)
+                                        <span class="issues-toolbar-break"></span>
                                     @endif
                                     @if ($showCarrierColumn ?? false)
                                         <select id="carrier-filter-select" class="form-select form-select-sm"
@@ -2254,7 +2327,7 @@
                     <div id="dept-filter-bar" style="display:none;"></div>
                 @endif
                 <div class="card-body p-0">
-                    <div class="table-responsive orders-hold-scroll @if ($toolbarOneLine ?? false) orders-hold-scroll--oneline @endif">
+                    <div class="table-responsive orders-hold-scroll @if ($toolbarOneLine ?? false) orders-hold-scroll--oneline @endif @if ($toolbarTwoRows ?? false) orders-hold-scroll--tworows @endif">
                         <table class="table table-striped table-hover table-sm mb-0 orders-hold-table{{ ($autofitTableColumns ?? false) ? ' orders-hold-table--autofit' : '' }}{{ ($skuColumnHalfWidth ?? false) ? ' orders-hold-table--sku-half' : '' }}{{ ($issueColumnNarrow ?? false) ? ' orders-hold-table--issue-narrow' : '' }}">
                             <thead class="table-light">
                                 <tr>

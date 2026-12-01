@@ -103,8 +103,8 @@
     'hideHistoryButton' => true,
     // Row count badge sits at the far left of the toolbar.
     'rowCountLeft' => true,
-    // Whole toolbar on one row (desktop).
-    'toolbarOneLine' => true,
+    // Buttons and loss badges on row 1. Filters, search, and claim totals on row 2.
+    'toolbarTwoRows' => true,
     // No yellow "G" (grouped entry) pill on this board.
     'hideGroupBadge' => true,
     // No "#" (issue id) column on this board.
