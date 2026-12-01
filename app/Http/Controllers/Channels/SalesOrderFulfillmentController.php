@@ -8995,6 +8995,21 @@ class SalesOrderFulfillmentController extends Controller
         $ctxBySlug = $this->siteProfitContextBySlug();
         $priceBySlugNorm = $this->listingPriceBySlugAndNorm($rows);
 
+        // Doba "pickup with a prepaid label" orders are priced at Doba's self-pick price (no ship), exactly like
+        // /doba-tabulator-withoutship. Everything else uses the with-ship price above.
+        $dobaSelfPick = [];
+        $dobaSkus = [];
+        foreach ($rows as $r) {
+            if (($r['mm_slug'] ?? '') === 'doba' && ($r['ship_rule'] ?? null) === 'prepaid') {
+                foreach ($this->rowLookupSkus($r) as $s) {
+                    $dobaSkus[$s] = true;
+                }
+            }
+        }
+        if ($dobaSkus !== []) {
+            $dobaSelfPick = $this->priceMapFromTable('doba_metrics', 'sku', 'self_pick_price', array_keys($dobaSkus));
+        }
+
         foreach ($rows as &$row) {
             $slug = (string) ($row['mm_slug'] ?? '');
             $ctx = $ctxBySlug[$slug] ?? [
@@ -9008,6 +9023,10 @@ class SalesOrderFulfillmentController extends Controller
             $listing = 0.0;
             foreach ($this->rowLookupSkus($row) as $lookupSku) {
                 $norm = ShopifySku::normalizeSkuForShopifyLookup($lookupSku);
+                if ($slug === 'doba' && ($row['ship_rule'] ?? null) === 'prepaid' && $norm !== '' && isset($dobaSelfPick[$norm])) {
+                    $listing = (float) $dobaSelfPick[$norm];
+                    break;
+                }
                 if ($norm !== '' && isset($priceBySlugNorm[$slug][$norm])) {
                     $listing = (float) $priceBySlugNorm[$slug][$norm];
                     break;
@@ -9020,7 +9039,12 @@ class SalesOrderFulfillmentController extends Controller
                 $row['amount'] = $amount;
             }
             $orderUnit = $amount > 0 ? round($amount / $qty, 2) : 0.0;
-            $price = $listing > 0 ? $listing : $orderUnit;
+            // Doba: the buyer's order amount already carries the shipping income, and the full product ship is
+            // subtracted as cost, so profit must be taken on what was really paid. The listing price (item part
+            // only, e.g. $1.98 of a $6.06 order) gave -281% NROI instead of ~96%.
+            $price = in_array($slug, ['doba', 'wayfair'], true)
+                ? ($orderUnit > 0 ? $orderUnit : $listing)
+                : ($listing > 0 ? $listing : $orderUnit);
 
             $lp = is_numeric($row['lp'] ?? null) ? (float) $row['lp'] : 0.0;
             if (in_array($slug, self::SITE_PROFIT_PREPAID_AWARE_SLUGS, true) && ($row['ship_rule'] ?? null) === 'prepaid') {
@@ -9296,8 +9320,12 @@ class SalesOrderFulfillmentController extends Controller
             'reverb' => [['reverb_products', 'sku', 'price']],
             'shein' => [['shein_pricing_prices', 'sku', 'special_offer_price'], ['shein_pricing_prices', 'sku', 'price']],
             'faire' => [['faire_metric', 'sku', 'price']],
-            'doba' => [['doba_daily_data', 'sku', 'anticipated_income']],
-            'wayfair' => [['wayfair_daily_data', 'sku', 'unit_price']],
+            // Same Doba price the Doba analytics page uses (doba_metrics.anticipated_income). The per-order column in
+            // doba_daily_data is often empty, which dropped the row back to the order's own amount and gave -281% NROI
+            // where /doba-tabulator shows 63%.
+            'doba' => [['doba_metrics', 'sku', 'anticipated_income'], ['doba_daily_data', 'sku', 'anticipated_income']],
+            // Same price as /wayfair-pricing (the uploaded Wayfair price), then the order's own unit price.
+            'wayfair' => [['wayfair_pricing_prices', 'sku', 'price'], ['wayfair_daily_data', 'sku', 'unit_price']],
             'aliexpress' => [['aliexpress_pricing_prices', 'sku', 'price']],
             'alibaba' => [['alibaba_pricing_prices', 'sku', 'price'], ['alibaba_metrics', 'sku', 'price']],
             'topdawg' => [['topdawg_products', 'sku', 'price']],
