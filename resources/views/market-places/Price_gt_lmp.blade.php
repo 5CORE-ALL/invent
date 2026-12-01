@@ -66,20 +66,16 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <span class="badge badge-pgl-stat" id="stat-price-gt-lmp"
+            <div class="card-body py-2">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="badge badge-pgl-stat flex-shrink-0" id="stat-price-gt-lmp"
                         title="Live sum of SKUs where Price &gt; LMP and INV &gt; 0. Recalculated from the database each time this page loads."
-                        style="background-color:#28a745;color:#fff;">
+                        style="background-color:#28a745;color:#fff;font-size:.8rem;padding:.3rem .6rem;">
                         LMP Issues <span id="total-price-gt-lmp">{{ number_format(\App\Support\Marketplace\PriceGtLmpChannelCounts::cachedTotalOrZero()) }}</span>
                     </span>
+                    <input type="text" id="price-gt-lmp-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;" placeholder="Search by Channel...">
                 </div>
-            </div>
-            <div class="card-body" style="padding: 0;">
-                <div class="p-2 bg-light border-bottom">
-                    <input type="text" id="price-gt-lmp-search" class="form-control form-control-sm" placeholder="Search by Channel...">
-                </div>
-                <div id="price-gt-lmp-table" style="height: calc(100vh - 280px);"></div>
+                <div id="price-gt-lmp-table" style="height: calc(100vh - 240px);"></div>
             </div>
         </div>
     </div>
