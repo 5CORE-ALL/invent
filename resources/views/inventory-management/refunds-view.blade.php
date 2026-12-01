@@ -31,7 +31,7 @@
         .table-responsive {
             position: relative;
             border: 1px solid #dee2e6;
-            max-height: 600px;
+            max-height: calc(100vh - 250px);
             /* or whatever height you prefer */
             overflow-y: auto;
         }
@@ -115,10 +115,35 @@
             width: 100%;
             min-width: 90px;
         }
+        .refunds-toolbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+        .refunds-row {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 6px;
+            overflow-x: auto;
+        }
+        .refunds-row .form-control-sm,
+        .refunds-row .form-select-sm { width: auto; }
+        .refund-stat {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 4px;
+            flex: 0 0 auto;
+            padding: 2px 8px;
+            border: 1px solid #e2e8f0;
+            border-radius: 999px;
+            background: #fff;
+            white-space: nowrap;
+            font-size: 12px;
+            color: #64748b;
+        }
+        .refund-stat strong { color: #0f172a; font-size: 13px; }
         .refund-30d-badge {
             cursor: pointer;
-            font-size: 0.95rem;
-            padding: 0.45em 0.75em;
+            font-size: 0.75rem;
+            padding: 0.28em 0.55em;
+            flex: 0 0 auto;
         }
         .refund-30d-badge:hover {
             filter: brightness(1.05);
@@ -246,96 +271,49 @@
             <div class="card">
                 <div class="card-body">
 
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                        <span class="badge bg-info text-dark refund-30d-badge" id="refund30dBadge" title="Click for daily chart (last 30 days, non-archived)">
-                            <i class="fas fa-chart-line me-1"></i>
-                            <span id="refund30dBadgeText">30-day refunds: …</span>
-                        </span>
-                        <span class="small text-muted">Non-archived records · ET dates</span>
-                    </div>
-
-                    <!-- Filters -->
-                    <div class="row mb-3 p-3 bg-light rounded">
-                        <div class="col-auto">
-                            <label class="form-label small mb-0">Reason</label>
-                            <div class="d-flex align-items-center gap-1">
-                                <select id="filterReason" class="form-select form-select-sm" style="min-width: 140px;">
-                                    <option value="">All</option>
-                                    @foreach($reasons ?? [] as $r)
-                                        <option value="{{ $r }}">{{ $r }}</option>
-                                    @endforeach
-                                </select>
-                                <button type="button" class="btn btn-outline-secondary btn-sm" id="manageReasonsBtn" title="Add or manage reasons">
-                                    <i class="fas fa-plus"></i>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="col-auto">
-                            <label class="form-label small mb-0">Person</label>
-                            <select id="filterPerson" class="form-select form-select-sm" style="min-width: 120px;">
-                                <option value="">All</option>
+                    <div class="refunds-toolbar">
+                        <div class="refunds-row p-2 bg-light rounded">
+                            <span class="badge bg-info text-dark refund-30d-badge" id="refund30dBadge" title="Non-archived records · ET dates. Click for the daily chart (last 30 days).">
+                                <i class="fas fa-chart-line me-1"></i>
+                                <span id="refund30dBadgeText">30-day refunds: …</span>
+                            </span>
+                            <select id="filterReason" class="form-select form-select-sm" title="Reason" style="width:130px;">
+                                <option value="">Reason: All</option>
+                                @foreach($reasons ?? [] as $r)
+                                    <option value="{{ $r }}">{{ $r }}</option>
+                                @endforeach
                             </select>
+                            <button type="button" class="btn btn-outline-secondary btn-sm flex-shrink-0" id="manageReasonsBtn" title="Add or manage reasons">
+                                <i class="fas fa-plus"></i>
+                            </button>
+                            <select id="filterPerson" class="form-select form-select-sm" title="Person" style="width:110px;">
+                                <option value="">Person: All</option>
+                            </select>
+                            <input type="date" id="filterStartDate" class="form-control form-control-sm" title="Start date" style="width:132px;">
+                            <input type="date" id="filterEndDate" class="form-control form-control-sm" title="End date" style="width:132px;">
+                            <input type="text" id="filterOrderId" class="form-control form-control-sm" placeholder="Order ID" title="Order ID" style="width:110px;">
+                            <input type="text" id="filterChannel" class="form-control form-control-sm" placeholder="Channel" title="Channel" style="width:110px;">
+                            <button type="button" class="btn btn-sm btn-primary flex-shrink-0" id="applyFilter"><i class="fas fa-filter me-1"></i>Apply</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="clearFilter">Clear</button>
+                            <span class="refund-stat ms-auto" title="Total Refund Amt (filtered)">Refund <strong id="totalValueFiltered">$0</strong></span>
+                            <span class="refund-stat" title="Total Recovered Cost (filtered)">Recovered <strong id="totalRecoveredFiltered">$0</strong></span>
+                            <span class="refund-stat" title="Selected Refund Amt">Selected <strong id="selectedRowsValue">$0</strong></span>
                         </div>
-                        <div class="col-auto">
-                            <label class="form-label small mb-0">Start Date</label>
-                            <input type="date" id="filterStartDate" class="form-control form-control-sm">
-                        </div>
-                        <div class="col-auto">
-                            <label class="form-label small mb-0">End Date</label>
-                            <input type="date" id="filterEndDate" class="form-control form-control-sm">
-                        </div>
-                        <div class="col-auto">
-                            <label class="form-label small mb-0">Order ID</label>
-                            <input type="text" id="filterOrderId" class="form-control form-control-sm" placeholder="Contains..." style="min-width:100px;">
-                        </div>
-                        <div class="col-auto">
-                            <label class="form-label small mb-0">Channel</label>
-                            <input type="text" id="filterChannel" class="form-control form-control-sm" placeholder="Search..." style="min-width:100px;">
-                        </div>
-                        <div class="col-auto d-flex align-items-end">
-                            <button type="button" class="btn btn-sm btn-primary me-1" id="applyFilter"><i class="fas fa-filter me-1"></i>Apply</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="clearFilter">Clear</button>
-                        </div>
-                        <div class="col-auto ms-3 d-flex align-items-end">
-                            <div class="mb-0">
-                                <span class="small text-muted">Total Refund Amt (filtered):</span>
-                                <strong id="totalValueFiltered" class="ms-1">$0</strong>
-                            </div>
-                        </div>
-                        <div class="col-auto d-flex align-items-end">
-                            <div class="mb-0">
-                                <span class="small text-muted">Total Recovered Cost (filtered):</span>
-                                <strong id="totalRecoveredFiltered" class="ms-1">$0</strong>
-                            </div>
-                        </div>
-                        <div class="col-auto d-flex align-items-end">
-                            <div class="mb-0">
-                                <span class="small text-muted">Selected Refund Amt:</span>
-                                <strong id="selectedRowsValue" class="ms-1">$0</strong>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Search Box and Add Button-->
-                    <div class="row mb-3">
-                        <div class="col-md-6 d-flex align-items-center flex-wrap gap-2">
-                            <button type="button" class="btn btn-primary" id="openRefundModal" data-bs-toggle="modal" data-bs-target="#refundsModal">
+                        <div class="refunds-row">
+                            <button type="button" class="btn btn-sm btn-primary flex-shrink-0" id="openRefundModal" data-bs-toggle="modal" data-bs-target="#refundsModal">
                                 <i class="fas fa-plus me-1"></i> Create Outgoing Refunds Records
                             </button>
-                            <button type="button" class="btn btn-outline-secondary" id="archiveSelectedBtn" title="Archive selected rows">
+                            <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="archiveSelectedBtn" title="Archive selected rows">
                                 <i class="fas fa-archive me-1"></i> Archive selected
                             </button>
-                            <button type="button" class="btn btn-success" id="exportRefundsCsvBtn" title="Export visible rows to CSV">
+                            <button type="button" class="btn btn-sm btn-success flex-shrink-0" id="exportRefundsCsvBtn" title="Export visible rows to CSV">
                                 <i class="fas fa-file-csv me-1"></i> Export CSV
                             </button>
-                            <button type="button" class="btn btn-outline-info" id="importRefundsCsvBtn" title="Import records from CSV">
+                            <button type="button" class="btn btn-sm btn-outline-info flex-shrink-0" id="importRefundsCsvBtn" title="Import records from CSV">
                                 <i class="fas fa-file-upload me-1"></i> Import CSV
                             </button>
                             <div class="dataTables_length"></div>
-                        </div>
-
-                        <div class="col-md-3 offset-md-3">
-                            <div class="input-group">
+                            <div class="input-group input-group-sm ms-auto" style="flex:1 1 180px;min-width:180px;max-width:320px;">
                                 <span class="input-group-text"><i class="fas fa-search"></i></span>
                                 <input type="text" id="customSearch" class="form-control" placeholder="Search refunds">
                                 <button class="btn btn-outline-secondary" type="button" id="clearSearch">Clear</button>
