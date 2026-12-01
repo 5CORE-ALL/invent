@@ -106,9 +106,18 @@
 
         #lqs-master-avg-badge {
             font-weight: 700;
-            font-size: 0.95rem;
-            padding: 0.4rem 0.7rem;
+            font-size: 12px;
+            padding: .25rem .45rem;
+            flex: 0 0 auto;
         }
+        #lqs-master-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
+        }
+        #lqs-master-toolbar .form-control,
+        #lqs-master-toolbar .btn { flex: 0 0 auto; }
         .lqs-master-cell {
             display: inline-flex;
             align-items: center;
@@ -170,15 +179,13 @@
     <div class="row">
         <div class="col-12">
             <div class="card shadow-sm">
-                <div class="card-body py-3">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <div class="card-body py-2">
+                    <div id="lqs-master-toolbar">
                         <input type="text" id="lqs-master-channel-search" class="form-control form-control-sm"
-                            placeholder="Search Channel..." style="width: 180px;">
-                        <button type="button" id="refresh-lqs-master-table" class="btn btn-sm btn-outline-primary">
-                            <i class="fa fa-refresh"></i> Refresh
+                            placeholder="Search Channel" style="width: 160px;">
+                        <button type="button" id="refresh-lqs-master-table" class="btn btn-sm btn-outline-primary" title="Refresh">
+                            <i class="fa fa-refresh"></i>
                         </button>
-                    </div>
-                    <div class="mb-3">
                         <span class="badge" id="lqs-master-avg-badge" title="Average of filled LQS scores">Avg Score: –</span>
                     </div>
                     <div id="lqs-master-table"></div>
