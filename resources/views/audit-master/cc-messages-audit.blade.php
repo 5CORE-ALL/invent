@@ -554,9 +554,10 @@
         .kpi-panel-header {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            flex-wrap: wrap;
+            justify-content: flex-start;
+            gap: 8px;
+            flex-wrap: nowrap;
+            overflow-x: auto;
             margin-bottom: 10px;
         }
         .kpi-panel-header h5 {
@@ -566,41 +567,44 @@
             display: flex;
             align-items: center;
             gap: 6px;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
 
         .kpi-summary-row {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 10px;
-            margin-bottom: 12px;
-        }
-        @media (max-width: 768px) {
-            .kpi-summary-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 6px;
+            margin: 0;
         }
 
         .kpi-tile {
-            border-radius: 8px;
-            padding: 10px 12px;
+            border-radius: 999px;
+            padding: 3px 10px;
             color: #fff;
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            gap: 10px;
-            min-height: 64px;
-            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06);
+            gap: 6px;
+            min-height: 0;
+            white-space: nowrap;
+            flex-shrink: 0;
+            box-shadow: none;
         }
+        .kpi-tile > div { display: inline-flex; align-items: baseline; gap: 5px; }
         .kpi-tile .kpi-icon {
-            font-size: 22px;
-            opacity: 0.9;
+            font-size: 14px;
+            opacity: 0.95;
             flex-shrink: 0;
         }
         .kpi-tile .kpi-label {
-            font-size: 11px;
+            font-size: 10px;
             text-transform: uppercase;
-            letter-spacing: 0.4px;
-            opacity: 0.85;
+            letter-spacing: 0.3px;
+            opacity: 0.9;
         }
         .kpi-tile .kpi-value {
-            font-size: 22px;
+            font-size: 13px;
             font-weight: 700;
             line-height: 1.1;
         }
@@ -1160,7 +1164,37 @@
                             Agent-wise KPI
                             <small class="text-muted fw-normal" id="kpiWindowLabel">last 90 days</small>
                         </h5>
-                        <div class="d-flex align-items-center gap-2">
+                        <div class="kpi-summary-row">
+                            <div class="kpi-tile t-agents">
+                                <i class="ri-user-star-line kpi-icon"></i>
+                                <div>
+                                    <div class="kpi-label">Active Agents</div>
+                                    <div class="kpi-value" id="kpiTotalAgents">—</div>
+                                </div>
+                            </div>
+                            <div class="kpi-tile t-audits">
+                                <i class="ri-checkbox-multiple-line kpi-icon"></i>
+                                <div>
+                                    <div class="kpi-label">Total Audits</div>
+                                    <div class="kpi-value" id="kpiTotalAudits">—</div>
+                                </div>
+                            </div>
+                            <div class="kpi-tile t-avg">
+                                <i class="ri-bar-chart-2-line kpi-icon"></i>
+                                <div>
+                                    <div class="kpi-label">Avg Score</div>
+                                    <div class="kpi-value" id="kpiAvgScore">—</div>
+                                </div>
+                            </div>
+                            <div class="kpi-tile t-critical">
+                                <i class="ri-error-warning-line kpi-icon"></i>
+                                <div>
+                                    <div class="kpi-label">Critical Failures</div>
+                                    <div class="kpi-value" id="kpiCriticalFailures">—</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
                             {{-- SOP (Standard Operating Procedure) button.
                                  Click  = open modal in view-only mode (everyone).
                                  Double-click = open in edit mode for SOP admins only
@@ -1186,38 +1220,6 @@
                             <button type="button" id="kpiRefreshBtn" class="btn btn-sm btn-outline-primary">
                                 <i class="ri-refresh-line"></i>
                             </button>
-                        </div>
-                    </div>
-
-                    {{-- Roll-up tiles --}}
-                    <div class="kpi-summary-row">
-                        <div class="kpi-tile t-agents">
-                            <i class="ri-user-star-line kpi-icon"></i>
-                            <div>
-                                <div class="kpi-label">Active Agents</div>
-                                <div class="kpi-value" id="kpiTotalAgents">—</div>
-                            </div>
-                        </div>
-                        <div class="kpi-tile t-audits">
-                            <i class="ri-checkbox-multiple-line kpi-icon"></i>
-                            <div>
-                                <div class="kpi-label">Total Audits</div>
-                                <div class="kpi-value" id="kpiTotalAudits">—</div>
-                            </div>
-                        </div>
-                        <div class="kpi-tile t-avg">
-                            <i class="ri-bar-chart-2-line kpi-icon"></i>
-                            <div>
-                                <div class="kpi-label">Avg Score</div>
-                                <div class="kpi-value" id="kpiAvgScore">—</div>
-                            </div>
-                        </div>
-                        <div class="kpi-tile t-critical">
-                            <i class="ri-error-warning-line kpi-icon"></i>
-                            <div>
-                                <div class="kpi-label">Critical Failures</div>
-                                <div class="kpi-value" id="kpiCriticalFailures">—</div>
-                            </div>
                         </div>
                     </div>
 
