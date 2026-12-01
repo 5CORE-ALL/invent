@@ -3581,11 +3581,12 @@ class Kernel extends ConsoleKernel
             ->appendOutputTo($log);
 
         // Listing Temu 2 "Auto Push" switch: keep SKUs with NROI% below 30 at 0 inventory (does nothing while the switch is off).
+        // Runs every hour: re-checks NROI% and sets inventory to 0 on Temu 2 for every SKU that is now below 30%.
         $schedule->command('temu2:auto-push-low-nroi')
-            ->everyThirtyMinutes()
+            ->hourly()
             ->timezone('Asia/Kolkata')
             ->name('temu2-auto-push-low-nroi')
-            ->withoutOverlapping(25)
+            ->withoutOverlapping(55)
             ->runInBackground()
             ->appendOutputTo($log);
         // Auto tracking from Shopify fulfillments (settings: push_tracking_to_temu2).

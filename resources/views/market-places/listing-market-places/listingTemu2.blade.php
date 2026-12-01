@@ -696,7 +696,7 @@
                                 <span class="listing-stat-badge listing-stat-badge--rows">Rows:<span id="rows-total">0</span></span>
                             </div>
 
-                            <div class="form-check form-switch d-flex align-items-center gap-2 mb-0 px-2 py-1 border rounded bg-white" id="nroi-auto-push-wrap" title="Auto Push: while ON, every SKU whose NROI% (at its Temu 2 price) is below 30% is set to 0 inventory on Temu 2, now and every 30 minutes.">
+                            <div class="form-check form-switch d-flex align-items-center gap-2 mb-0 px-2 py-1 border rounded bg-white" id="nroi-auto-push-wrap" title="Auto Push: while ON, every SKU whose NROI% (at its Temu 2 price) is below 30% is set to 0 inventory on Temu 2, now and every hour.">
                                 <input class="form-check-input ms-0" type="checkbox" role="switch" id="nroi-auto-push-switch" {{ ($autoPushLowNroi ?? false) ? 'checked' : '' }}>
                                 <label class="form-check-label fw-semibold mb-0" for="nroi-auto-push-switch" style="white-space:nowrap;">Auto Push <span id="nroi-auto-push-state" class="{{ ($autoPushLowNroi ?? false) ? 'text-success' : 'text-muted' }}">{{ ($autoPushLowNroi ?? false) ? 'ON' : 'OFF' }}</span></label>
                             </div>
@@ -1408,10 +1408,18 @@
             function toggleNroiLowFilter() {
                 nroiLowFilterActive = !nroiLowFilterActive;
                 $('#nroi-low-badge').toggleClass('is-active', nroiLowFilterActive);
+                // Show every SKU below 30%, listed (published) and Missing L alike: drop the Missing L / listed / INV / REQ filters.
+                missingLFilterActive = '';
+                $('#missing-l-badge, #missing-l-inv-badge').removeClass('is-active');
+                $('#row-data-type').val('all');
+                $('#nr-req-filter').val('all');
+                $('#link-filter').val('all');
+                $('#inv-filter').val('all');
+                $('#listed-filter').val('all');
                 applyListingFilters();
             }
             $(document).on('click', '#nroi-low-badge', toggleNroiLowFilter);
-            // Auto Push switch: ON = keep every SKU below NROI 30% at 0 inventory on Temu 2 (now + every 30 min); OFF = stop.
+            // Auto Push switch: ON = keep every SKU below NROI 30% at 0 inventory on Temu 2 (now + every hour); OFF = stop.
             (function () {
                 const $sw = $('#nroi-auto-push-switch');
                 function showState(on) {
@@ -1447,7 +1455,7 @@
                     }
                     post({ preview: 1 }).done(function (res) {
                         const n = parseInt(res && res.linked, 10) || 0;
-                        const msg = 'Turn Auto Push ON?\n\n' + n + ' listed SKU(s) with NROI% below 30 will be set to 0 inventory on Temu 2 now, and kept at 0 automatically (checked every 30 minutes).';
+                        const msg = 'Turn Auto Push ON?\n\n' + n + ' listed SKU(s) with NROI% below 30 will be set to 0 inventory on Temu 2 now, and kept at 0 automatically (checked every hour).';
                         if (!window.confirm(msg)) {
                             showState(false);
                             done();
