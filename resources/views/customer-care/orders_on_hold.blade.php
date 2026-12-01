@@ -245,16 +245,26 @@
             color: #2563eb;
         }
 
+        .orders-hold-rows { display: flex; flex-direction: column; gap: 8px; }
+        .orders-hold-row {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 6px;
+            overflow-x: auto;
+        }
         .orders-hold-toolbar > * {
             flex: 0 0 auto;
             margin: 0;
         }
 
-        .orders-hold-toolbar .badge {
-            height: 31px;
-            min-width: 118px;
-            padding: 0 16px;
+        .orders-hold-rows .badge {
+            height: auto;
+            min-width: 0;
+            padding: 3px 10px;
+            font-size: 12px;
             font-weight: 700;
+            border-radius: 999px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -727,78 +737,77 @@
 
     <div class="row">
         <div class="col-12">
-            <div class="d-flex justify-content-start align-items-center gap-2 mb-3">
-                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#ordersOnHoldIssueModal">
-                    <i class="bi bi-plus-lg me-1"></i> Add Hold Issue
-                </button>
-                <button type="button" class="btn btn-outline-secondary" id="btnShowHistory">
-                    <i class="bi bi-clock-history me-1"></i> History
-                </button>
-                <button type="button" class="btn btn-success" id="btnExportCsv">
-                    <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV
-                </button>
-                <button type="button" class="btn btn-outline-info" id="btnImportCsv">
-                    <i class="bi bi-upload me-1"></i> Import CSV
-                </button>
-            </div>
             <div class="card">
-                <div class="card-body">
-                    <p class="text-muted mb-0">Use <strong>Add Hold Issue</strong> to record SKU hold issues. SKU lookup auto-fills Parent and available QTY.</p>
-                </div>
-            </div>
-
-            <div class="card mt-3">
-                <div class="card-header d-flex align-items-center justify-content-between gap-2 flex-wrap">
-                    <h5 class="mb-0">{{ $recordsTitle ?? 'Orders On Hold (CC Action) Records' }}</h5>
-                    <div class="d-flex align-items-center justify-content-end gap-2 ms-auto flex-wrap orders-hold-toolbar">
-                        <div class="input-group input-group-sm" style="width: 160px;">
-                            <span class="input-group-text" id="orders-hold-sku-search-icon">
-                                <i class="bi bi-search"></i>
+                <div class="card-body py-2">
+                    <div class="orders-hold-rows">
+                        <div class="orders-hold-row">
+                            <button type="button" class="btn btn-sm btn-primary flex-shrink-0" data-bs-toggle="modal" data-bs-target="#ordersOnHoldIssueModal">
+                                <i class="bi bi-plus-lg me-1"></i> Add Hold Issue
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="btnShowHistory">
+                                <i class="bi bi-clock-history me-1"></i> History
+                            </button>
+                            <button type="button" class="btn btn-sm btn-success flex-shrink-0" id="btnExportCsv">
+                                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-info flex-shrink-0" id="btnImportCsv">
+                                <i class="bi bi-upload me-1"></i> Import CSV
+                            </button>
+                            <button type="button" class="btn btn-link btn-sm text-muted p-0 flex-shrink-0" title="Use Add Hold Issue to record SKU hold issues. SKU lookup auto-fills Parent and available QTY.">
+                                <i class="bi bi-info-circle"></i>
+                            </button>
+                            <span class="badge bg-primary text-nowrap ms-auto" title="Rows shown in the table">
+                                Rows: <span id="hold_issue_total_count">0</span>
                             </span>
-                            <input type="search" id="orders-hold-sku-search" class="form-control"
-                                placeholder="SKU"
-                                aria-label="Search by SKU" aria-describedby="orders-hold-sku-search-icon"
-                                autocomplete="off">
-                        </div>
-                        <div class="input-group input-group-sm" style="width: 160px;">
-                            <span class="input-group-text" id="orders-hold-parent-search-icon">
-                                <i class="bi bi-search"></i>
+                            <span class="badge l30-badge text-nowrap d-inline-flex align-items-center gap-2" id="l30Badge"
+                                role="button" tabindex="0" title="Cases in the last 30 days. Click to show only those rows.">
+                                <span>L30: <span id="l30_count">0</span></span>
+                                <button type="button" class="l30-hist-dot" id="l30HistDot"
+                                    title="L30 graph and history" aria-label="Show L30 graph and history"></button>
                             </span>
-                            <input type="search" id="orders-hold-parent-search" class="form-control"
-                                placeholder="Parent"
-                                aria-label="Search by parent" aria-describedby="orders-hold-parent-search-icon"
-                                autocomplete="off">
+                            <span class="badge rc-pending-badge text-nowrap" id="rcPendingBadge"
+                                role="button" tabindex="0" title="Cases with no Root Cause Fixed. Click to show only those rows.">
+                                RC Pending: <span id="rc_pending_count">0</span>
+                            </span>
                         </div>
-                        <select id="orders-hold-date-range" class="form-select form-select-sm" style="width: 150px;"
-                            title="Filter by Order Date (Created date when the order date is unknown)">
-                            <option value="">All dates</option>
-                            <option value="l30" selected>L30</option>
-                            <option value="custom">Custom range</option>
-                        </select>
-                        <div id="orders-hold-date-custom" class="d-none align-items-center gap-1">
-                            <input type="date" id="orders-hold-date-from" class="form-control form-control-sm" style="width: 140px;" aria-label="From date">
-                            <span class="text-muted small">to</span>
-                            <input type="date" id="orders-hold-date-to" class="form-control form-control-sm" style="width: 140px;" aria-label="To date">
+                        <div class="orders-hold-row orders-hold-toolbar">
+                            <span class="small fw-semibold text-nowrap">{{ $recordsTitle ?? 'Orders On Hold (CC Action) Records' }}</span>
+                            <div class="input-group input-group-sm" style="width: 140px;">
+                                <span class="input-group-text" id="orders-hold-sku-search-icon">
+                                    <i class="bi bi-search"></i>
+                                </span>
+                                <input type="search" id="orders-hold-sku-search" class="form-control"
+                                    placeholder="SKU"
+                                    aria-label="Search by SKU" aria-describedby="orders-hold-sku-search-icon"
+                                    autocomplete="off">
+                            </div>
+                            <div class="input-group input-group-sm" style="width: 140px;">
+                                <span class="input-group-text" id="orders-hold-parent-search-icon">
+                                    <i class="bi bi-search"></i>
+                                </span>
+                                <input type="search" id="orders-hold-parent-search" class="form-control"
+                                    placeholder="Parent"
+                                    aria-label="Search by parent" aria-describedby="orders-hold-parent-search-icon"
+                                    autocomplete="off">
+                            </div>
+                            <select id="orders-hold-date-range" class="form-select form-select-sm" style="width: 130px;"
+                                title="Filter by Order Date (Created date when the order date is unknown)">
+                                <option value="">All dates</option>
+                                <option value="l30" selected>L30</option>
+                                <option value="custom">Custom range</option>
+                            </select>
+                            <div id="orders-hold-date-custom" class="d-none align-items-center gap-1">
+                                <input type="date" id="orders-hold-date-from" class="form-control form-control-sm" style="width: 132px;" aria-label="From date">
+                                <span class="text-muted small">to</span>
+                                <input type="date" id="orders-hold-date-to" class="form-control form-control-sm" style="width: 132px;" aria-label="To date">
+                            </div>
+                            <select id="dept-filter-select" class="form-select form-select-sm" style="width: 160px;" title="Department">
+                                <option value="">All Departments</option>
+                            </select>
                         </div>
-                        <select id="dept-filter-select" class="form-select form-select-sm" style="width: 200px;">
-                            <option value="">All Departments</option>
-                        </select>
-                        <span class="badge bg-primary fs-6 text-nowrap" title="Rows shown in the table">
-                            Rows: <span id="hold_issue_total_count">0</span>
-                        </span>
-                        <span class="badge l30-badge fs-6 text-nowrap d-inline-flex align-items-center gap-2" id="l30Badge"
-                            role="button" tabindex="0" title="Cases in the last 30 days. Click to show only those rows.">
-                            <span>L30: <span id="l30_count">0</span></span>
-                            <button type="button" class="l30-hist-dot" id="l30HistDot"
-                                title="L30 graph and history" aria-label="Show L30 graph and history"></button>
-                        </span>
-                        <span class="badge rc-pending-badge fs-6 text-nowrap" id="rcPendingBadge"
-                            role="button" tabindex="0" title="Cases with no Root Cause Fixed. Click to show only those rows.">
-                            RC Pending: <span id="rc_pending_count">0</span>
-                        </span>
                     </div>
                 </div>
-                <div class="card-body p-0">
+                <div class="card-body p-0 border-top">
                     <div class="table-responsive">
                         <table class="table table-striped table-hover table-sm mb-0 orders-hold-table" id="ordersHoldTable">
                             <thead class="table-light">
