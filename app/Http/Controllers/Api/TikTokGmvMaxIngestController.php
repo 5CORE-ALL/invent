@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\TikTokGmvAdsSyncService;
+use App\Services\TikTok2GmvMaxCampaignStore;
 use App\Services\TikTokGmvMaxCampaignStore;
 use App\Services\TikTokGmvMaxPushService;
 use App\Services\TikTokGmvMaxReportService;
@@ -61,6 +62,22 @@ class TikTokGmvMaxIngestController extends Controller
      */
     public function campaigns(Request $request): JsonResponse
     {
+        return $this->storeCampaigns($request, TikTokGmvMaxCampaignStore::class);
+    }
+
+    /**
+     * Same as campaigns(), for the TikTok 2 store / ad account.
+     */
+    public function campaignsTwo(Request $request): JsonResponse
+    {
+        return $this->storeCampaigns($request, TikTok2GmvMaxCampaignStore::class);
+    }
+
+    /**
+     * @param  class-string<TikTokGmvMaxCampaignStore>  $store
+     */
+    private function storeCampaigns(Request $request, string $store): JsonResponse
+    {
         $expected = trim((string) config('services.tiktok_ads.gmv_ingest_key'));
         $given = (string) $request->header('X-Ingest-Key', '');
         if ($expected === '' || $given === '' || ! hash_equals($expected, $given)) {
@@ -68,13 +85,13 @@ class TikTokGmvMaxIngestController extends Controller
         }
 
         $data = $request->validate([
-            'range' => ['required', 'in:'.implode(',', TikTokGmvMaxCampaignStore::RANGES)],
+            'range' => ['required', 'in:'.implode(',', $store::RANGES)],
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d'],
             'campaigns' => ['present', 'array', 'max:5000'],
         ]);
 
-        $saved = TikTokGmvMaxCampaignStore::replaceRange(
+        $saved = $store::replaceRange(
             $data['range'],
             $data['start_date'] ?? null,
             $data['end_date'] ?? null,

@@ -18,26 +18,26 @@ class TikTokGmvMaxCampaignStore
 
     public static function ensureTable(): void
     {
-        if (Schema::hasTable(self::TABLE)) {
-            if (! Schema::hasColumn(self::TABLE, 'item_group_ids')) {
-                Schema::table(self::TABLE, function ($t) {
+        if (Schema::hasTable(static::TABLE)) {
+            if (! Schema::hasColumn(static::TABLE, 'item_group_ids')) {
+                Schema::table(static::TABLE, function ($t) {
                     $t->mediumText('item_group_ids')->nullable();
                 });
             }
-            if (! Schema::hasColumn(self::TABLE, 'growth_investment')) {
-                Schema::table(self::TABLE, function ($t) {
+            if (! Schema::hasColumn(static::TABLE, 'growth_investment')) {
+                Schema::table(static::TABLE, function ($t) {
                     $t->decimal('growth_investment', 14, 2)->nullable();
                 });
             }
-            if (! Schema::hasColumn(self::TABLE, 'active_upgrades')) {
-                Schema::table(self::TABLE, function ($t) {
+            if (! Schema::hasColumn(static::TABLE, 'active_upgrades')) {
+                Schema::table(static::TABLE, function ($t) {
                     $t->unsignedInteger('active_upgrades')->nullable();
                 });
             }
 
             return;
         }
-        Schema::create(self::TABLE, function ($t) {
+        Schema::create(static::TABLE, function ($t) {
             $t->id();
             $t->string('campaign_id', 40);
             $t->string('report_range', 8);
@@ -70,7 +70,7 @@ class TikTokGmvMaxCampaignStore
      */
     public static function replaceRange(string $range, ?string $start, ?string $end, array $campaigns): int
     {
-        self::ensureTable();
+        static::ensureTable();
         $now = now();
         $rows = [];
         foreach ($campaigns as $c) {
@@ -99,7 +99,7 @@ class TikTokGmvMaxCampaignStore
                 'gross_revenue' => $revenue,
                 'roi' => $roi,
                 'currency' => 'USD',
-                'item_group_ids' => self::encodeIds($c['item_group_ids'] ?? null),
+                'item_group_ids' => static::encodeIds($c['item_group_ids'] ?? null),
                 'period_start' => $start,
                 'period_end' => $end,
                 'fetched_at' => $now,
@@ -109,9 +109,9 @@ class TikTokGmvMaxCampaignStore
         }
 
         DB::transaction(function () use ($range, $rows) {
-            DB::table(self::TABLE)->where('report_range', $range)->delete();
+            DB::table(static::TABLE)->where('report_range', $range)->delete();
             foreach (array_chunk(array_values($rows), 200) as $chunk) {
-                DB::table(self::TABLE)->insert($chunk);
+                DB::table(static::TABLE)->insert($chunk);
             }
         });
 
@@ -121,7 +121,7 @@ class TikTokGmvMaxCampaignStore
     /**
      * @param  mixed  $ids
      */
-    private static function encodeIds($ids): ?string
+    protected static function encodeIds($ids): ?string
     {
         if (! is_array($ids)) {
             return null;
@@ -142,11 +142,11 @@ class TikTokGmvMaxCampaignStore
      */
     public static function rows(string $range): array
     {
-        if (! Schema::hasTable(self::TABLE)) {
+        if (! Schema::hasTable(static::TABLE)) {
             return [];
         }
 
-        return DB::table(self::TABLE)
+        return DB::table(static::TABLE)
             ->where('report_range', $range)
             ->orderByDesc('cost')
             ->get()

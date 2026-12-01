@@ -95,6 +95,9 @@ Route::post('/tiktok-gmv-max/ingest', [App\Http\Controllers\Api\TikTokGmvMaxInge
     ->middleware('throttle:30,1');
 Route::post('/tiktok-gmv-max/campaigns', [App\Http\Controllers\Api\TikTokGmvMaxIngestController::class, 'campaigns'])
     ->middleware('throttle:30,1');
+// TikTok 2 campaign totals (separate store / ad account), same GitHub Actions approach.
+Route::post('/tiktok2-gmv-max/campaigns', [App\Http\Controllers\Api\TikTokGmvMaxIngestController::class, 'campaignsTwo'])
+    ->middleware('throttle:30,1');
 // Budget changes queued in the app, applied to TikTok by the same GitHub Actions relay.
 Route::post('/tiktok-gmv-max/push/pending', [App\Http\Controllers\Api\TikTokGmvMaxIngestController::class, 'pushPending'])
     ->middleware('throttle:60,1');

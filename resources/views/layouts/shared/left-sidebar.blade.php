@@ -2591,6 +2591,8 @@
                         </li>
                         <li><a href="{{ route('tiktok2.listing.variation.verify') }}">TikTok 2 Listing Variation Verify</a>
                         </li>
+                        <li><a href="{{ route('tiktok2.dashboard') }}">TikTok 2 Dashboard</a>
+                        </li>
                         <li><a href="{{ route('tiktok2.pricing') }}">TikTok 2 Shop - Analytics</a>
                         </li>
                         <li>

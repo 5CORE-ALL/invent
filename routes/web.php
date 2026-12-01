@@ -8158,6 +8158,11 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/tiktok-dashboard', 'index')->name('tiktok.dashboard');
     });
 
+    Route::controller(\App\Http\Controllers\Campaigns\Tiktok2DashboardController::class)->group(function () {
+        Route::get('/tiktok2-dashboard', 'index')->name('tiktok2.dashboard');
+        Route::get('/tiktok2-dashboard/data', 'data')->name('tiktok2.dashboard.data');
+    });
+
     Route::controller(TiktokVideoQualityController::class)->group(function () {
         Route::get('/tiktok-video-quality', 'index')->name('tiktok.video.quality');
         Route::get('/tiktok-video-quality/data', 'getData')->name('tiktok.video.quality.data');
