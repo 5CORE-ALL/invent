@@ -371,8 +371,8 @@
                         <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-supplier">
                             <i class="bi bi-truck me-1"></i> Create Supplier Report
                         </button>
-                        <button type="button" class="btn btn-success btn-sm flex-shrink-0" id="qc-export">
-                            <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV
+                        <button type="button" class="btn btn-success btn-sm flex-shrink-0" id="qc-export" title="Export CSV" aria-label="Export CSV">
+                            <i class="bi bi-file-earmark-spreadsheet"></i>
                         </button>
                         <div class="dropdown flex-shrink-0">
                             <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside">
