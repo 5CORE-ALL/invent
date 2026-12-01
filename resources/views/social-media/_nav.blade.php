@@ -1,4 +1,4 @@
-<div class="d-flex flex-wrap gap-2 mb-3">
+<div class="d-flex flex-wrap gap-2 mb-2">
     <a class="btn btn-sm {{ request()->routeIs('social-media.dashboard') ? 'btn-primary' : 'btn-light' }}" href="{{ route('social-media.dashboard') }}">Dashboard</a>
     <a class="btn btn-sm {{ request()->routeIs('social-media.accounts') ? 'btn-primary' : 'btn-light' }}" href="{{ route('social-media.accounts') }}">Accounts</a>
     <a class="btn btn-sm {{ request()->routeIs('social-media.content*') ? 'btn-primary' : 'btn-light' }}" href="{{ route('social-media.content') }}">Content</a>
