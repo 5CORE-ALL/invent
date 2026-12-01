@@ -6,10 +6,13 @@
     <style>
         .vb-card { border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 2px 12px rgba(44,110,213,.06); }
         .vb-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
+        .vb-toolbar label > input[type=search] { flex:1; min-width:0; }
         .vb-toolbar label { display:flex; flex-direction:row; align-items:center; gap:.3rem; margin:0; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
         .vb-toolbar input, .vb-toolbar select { height:28px; font-size:.78rem; padding-top:.1rem; padding-bottom:.1rem; }
         .vb-toolbar .btn-sm { white-space:nowrap; padding-top:.15rem; padding-bottom:.15rem; font-size:.78rem; }
         .vb-toprow { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
+        .vb-actions { display:flex; align-items:center; gap:.4rem; margin-left:auto; }
+        .vb-actions .btn-sm { white-space:nowrap; padding-top:.15rem; padding-bottom:.15rem; font-size:.78rem; }
         .vb-badges { display:flex; flex-wrap:wrap; gap:.4rem; }
         .vb-badge { display:inline-flex; align-items:baseline; gap:.4rem; border-radius:999px; padding:.15rem .65rem; background:#f8fafc; border:1px solid #e2e8f0; }
         .vb-badge .vb-k { font-size:.64rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
@@ -44,6 +47,16 @@
                 <div class="card-body">
                     <div class="vb-toprow">
                         <div class="vb-badges" id="vbBadges"></div>
+                        <div class="vb-actions">
+                            <div class="dropdown">
+                                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Columns">
+                                    <i class="fas fa-columns"></i>
+                                </button>
+                                <div class="dropdown-menu" id="vb-col-dropdown"></div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary" id="vbExport"><i class="fas fa-download"></i> Export page</button>
+                            <button type="button" class="btn btn-sm btn-success" id="vbSync"><i class="fas fa-sync"></i> Sync now</button>
+                        </div>
                     </div>
 
                     <div class="vb-toolbar">
@@ -53,23 +66,15 @@
                         <label>Channel <select id="vbChannel" class="form-select form-select-sm" style="width:100px;"><option value="">All</option></select></label>
                         <label>Tracking status <select id="vbStatus" class="form-select form-select-sm" style="width:105px;"><option value="">All</option></select></label>
                         <label>Label
-                            <select id="vbLabel" class="form-select form-select-sm" style="width:130px;">
+                            <select id="vbLabel" class="form-select form-select-sm" style="width:150px;">
                                 <option value="">All shipments</option>
                                 <option value="with" selected>Bought in Veeqo</option>
                                 <option value="without">No Veeqo label</option>
                             </select>
                         </label>
-                        <label style="min-width:180px;flex:1;">Search
+                        <label style="min-width:160px;flex:1;">Search
                             <input type="search" id="vbSearch" class="form-control form-control-sm" placeholder="Order, tracking, SKU, channel, service…">
                         </label>
-                        <div class="dropdown">
-                            <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Columns">
-                                <i class="fas fa-columns"></i>
-                            </button>
-                            <div class="dropdown-menu" id="vb-col-dropdown"></div>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-primary" id="vbExport"><i class="fas fa-download"></i> Export page</button>
-                        <button type="button" class="btn btn-sm btn-success" id="vbSync"><i class="fas fa-sync"></i> Sync now</button>
                     </div>
 
                     <div id="veeqo-billing-table"></div>
