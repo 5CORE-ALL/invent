@@ -5,7 +5,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <style>
-        .ge-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+        .ge-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
         .ge-toolbar .ge-search { max-width: 300px; }
         .ge-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #f1f5f9; color: #334155; font-size: 12.5px; font-weight: 600; }
         .ge-chip b { color: #0f172a; font-size: 14px; }
@@ -73,7 +73,7 @@
     <div class="row">
         <div class="col-12">
             <div class="card shadow-sm">
-                <div class="card-body">
+                <div class="card-body py-2">
                     <div class="ge-toolbar">
                         <button type="button" class="btn btn-primary btn-sm" id="ge-add"><i class="fas fa-plus me-1"></i> Add exception</button>
                         <button type="button" class="btn btn-success btn-sm" id="ge-import-open"><i class="fab fa-google-drive me-1"></i> Upload Google Sheet</button>
@@ -81,6 +81,7 @@
                         <input type="search" id="ge-search" class="form-control form-control-sm ge-search" placeholder="Search tracking, order, SKU, notes…">
                         <span class="ge-chip">Rows <b id="ge-count">0</b></span>
                         <span class="ge-chip loss">Total loss <b id="ge-total">$0.00</b></span>
+                        <i class="fas fa-circle-info text-muted" style="cursor: help;" title="Click a cell to edit it. Type the tracking number and the order ID, SKU, qty, SKU image and loss are filled in automatically. Loss = SKU selling price on our site × qty; type your own amount to override it, or clear the cell to go back to the automatic value."></i>
                         <span class="ge-legend">
                             <span><i class="man"></i>You enter</span>
                             <span><i class="aut"></i>Auto-fetched from tracking</span>
@@ -88,10 +89,6 @@
                     </div>
 
                     <div id="gofo-exceptions-table"></div>
-                    <div class="text-muted small mt-2">
-                        Click a cell to edit it. Type the tracking number and the order ID, SKU, qty, SKU image and loss are filled in automatically.
-                        Loss = SKU selling price on our site × qty; type your own amount to override it, or clear the cell to go back to the automatic value.
-                    </div>
                 </div>
             </div>
         </div>
@@ -447,7 +444,7 @@
         ajaxResponse: function (url, params, response) { return (response && response.data) || []; },
         index: 'id',
         layout: 'fitDataStretch',
-        height: '70vh',
+        height: '76vh',
         placeholder: 'No GOFO exceptions yet — click “Add exception”.',
         movableColumns: false,
         columns: columns,
