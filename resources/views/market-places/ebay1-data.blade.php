@@ -24,6 +24,9 @@
             height: 32px; border-radius: 8px; border: 1px solid #cbd5e1; padding: 0 .6rem; font-size: .84rem;
         }
         .e1d-toolbar input { min-width: 240px; }
+        @if (!empty($isAmazon))
+        .e1d-toolbar input { min-width: 140px; flex: 1 1 140px; max-width: 220px; }
+        @endif
         .e1d-toolbar input.e1d-find { min-width: 130px; width: 150px; }
         .e1d-toolbar .btn { padding: .3rem .65rem; font-size: .8rem; }
         .e1d-badges { display: flex; flex-wrap: wrap; gap: .4rem; margin-left: auto; }

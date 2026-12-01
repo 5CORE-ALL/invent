@@ -86,23 +86,23 @@
             display: flex;
             flex-wrap: wrap;
             align-items: center;
-            gap: 0.5rem;
+            gap: .35rem;
+            margin-bottom: .35rem;
         }
         #amz-zvd-cards .amz-zvd-card {
             display: inline-flex;
             align-items: center;
             cursor: pointer;
-            font-size: 1rem;
+            font-size: 12px;
             font-weight: 700;
-            padding: 0.55rem 0.85rem;
-            border-radius: 0;
+            padding: .25rem .4rem;
+            border-radius: 6px;
             white-space: nowrap;
             border: none;
-            line-height: 1.25;
+            line-height: 1.2;
             user-select: none;
-            transition: box-shadow .15s, transform .1s;
         }
-        #amz-zvd-cards .amz-zvd-card:hover { transform: translateY(-1px); }
+        #amz-zvd-cards .amz-zvd-card:hover { filter: brightness(1.05); }
         #amz-zvd-cards .amz-zvd-card:focus-visible {
             outline: 2px solid #0d6efd;
             outline-offset: 2px;
@@ -110,7 +110,12 @@
         #amz-zvd-cards .amz-zvd-card.active {
             box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0d6efd;
         }
-        .amz-zvd-badge-green { background: #16a34a; color: #fff; }
+        #amz-zvd-filters.row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0; }
+        #amz-zvd-filters > [class*="col-"] { width: auto; max-width: none; flex: 0 0 auto; padding: 0; display: flex; align-items: center; gap: .25rem; }
+        #amz-zvd-filters .form-label { display: inline; font-size: 11px; margin: 0; white-space: nowrap; }
+        #amz-zvd-filters .form-control,
+        #amz-zvd-filters .form-select { width: 120px; height: 31px; font-size: 12px; }
+        #amz-zvd-filters .form-check-label { font-size: 12px; white-space: nowrap; }
         .amz-zvd-badge-red { background: #dc2626; color: #fff; }
         .amz-zvd-badge-orange { background: #fd7e14; color: #fff; }
         .amz-zvd-badge-gray { background: #6c757d; color: #fff; }
@@ -127,7 +132,7 @@
         'sub_title'  => 'Amz FBM',
     ])
 
-    <div id="amz-zvd-cards" class="mb-3 p-3 bg-light rounded" role="group" aria-label="Diagnostic summary">
+    <div id="amz-zvd-cards" role="group" aria-label="Diagnostic summary">
         @foreach ([
             ['key' => 'total', 'label' => 'Count', 'title' => 'All SKUs — click to clear badge filter', 'class' => 'bg-primary', 'style' => 'color:#fff;'],
             ['key' => 'blocked', 'label' => 'Blocked', 'title' => 'Blocked listings', 'class' => 'bg-danger', 'style' => 'color:#fff;'],
@@ -149,9 +154,7 @@
         @endforeach
     </div>
 
-    <div class="card mb-3">
-        <div class="card-body py-3">
-            <form id="amz-zvd-filters" class="row g-2 align-items-end">
+    <form id="amz-zvd-filters" class="row mb-2">
                 <div class="col-6 col-md-3 col-xl-2">
                     <label class="form-label small mb-1">Marketplace</label>
                     <select name="marketplace" class="form-select form-select-sm">
@@ -239,28 +242,26 @@
                 <div class="col-12 col-xl-4 d-flex flex-wrap gap-2 align-items-center">
                     <div class="form-check mb-0">
                         <input class="form-check-input" type="checkbox" id="amz-zvd-zero-only">
-                        <label class="form-check-label small" for="amz-zvd-zero-only">
-                            Show Only Products With 0 L30 Views
+                        <label class="form-check-label small" for="amz-zvd-zero-only" title="Show only products with 0 L30 views">
+                            0 views
                         </label>
                     </div>
                 </div>
                 <div class="col-12 d-flex flex-wrap gap-2">
-                    <button type="submit" class="btn btn-sm btn-primary" id="amz-zvd-search-btn">
-                        <i class="fa fa-search me-1"></i> Search
+                    <button type="submit" class="btn btn-sm btn-primary" id="amz-zvd-search-btn" title="Search" aria-label="Search">
+                        <i class="fa fa-search"></i>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="amz-zvd-reset-btn">Reset</button>
-                    <button type="button" class="btn btn-sm btn-warning text-dark" id="amz-zvd-run-btn">
-                        <i class="fas fa-play me-1"></i> Run Diagnostic
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="amz-zvd-reset-btn" title="Reset" aria-label="Reset"><i class="fa fa-undo"></i></button>
+                    <button type="button" class="btn btn-sm btn-warning text-dark" id="amz-zvd-run-btn" title="Run Diagnostic" aria-label="Run Diagnostic">
+                        <i class="fas fa-play"></i>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-success" id="amz-zvd-export-btn">
-                        <i class="fa fa-download me-1"></i> Export
+                    <button type="button" class="btn btn-sm btn-outline-success" id="amz-zvd-export-btn" title="Export" aria-label="Export">
+                        <i class="fa fa-download"></i>
                     </button>
-                    <span class="badge bg-secondary" id="amz-zvd-run-badge">Idle</span>
-                    <span class="text-muted small" id="amz-zvd-status-line">Uses synced Amazon data · no live API on page load</span>
+                    <span class="badge bg-secondary" id="amz-zvd-run-badge" style="font-size:12px;">Idle</span>
+                    <span class="text-muted small" id="amz-zvd-status-line"></span>
                 </div>
             </form>
-        </div>
-    </div>
 
     <div class="card" id="amz-zvd-table-card">
         <div class="card-body">

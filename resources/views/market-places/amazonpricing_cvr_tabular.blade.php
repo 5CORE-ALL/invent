@@ -6,6 +6,12 @@
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
     <style>
+        #summary-stats { margin-top: .35rem !important; padding: 0 !important; background: transparent !important; }
+        #summary-stats h6 { display: none; }
+        #summary-stats .badge {
+            font-size: 12px !important;
+            padding: .25rem .4rem !important;
+        }
         .tabulator-col .tabulator-col-sorter {
             display: none !important;
         }
@@ -61,8 +67,8 @@
             <div class="card-body py-3">
                 
                 <div class="d-flex align-items-center flex-wrap gap-2">
-                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="width: 150px; display: inline-block;">
-                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="width: 150px; display: inline-block;">
+                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="flex:1 1 140px; min-width:120px; max-width:180px;">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="flex:1 1 140px; min-width:120px; max-width:180px;">
 
                     <!-- Play / Pause parent navigation -->
                     <div class="btn-group align-items-center ms-1" role="group" aria-label="Parent navigation">
@@ -176,15 +182,15 @@
                     <!-- Column Visibility Dropdown -->
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button"
-                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-columns"></i> Col
+                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Columns" aria-label="Columns">
+                            <i class="fas fa-columns"></i>
                         </button>
                         <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown">
                             <!-- Populated dynamically -->
                         </ul>
                     </div>
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary">
-                        <i class="fas fa-eye"></i> Show All
+                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show All" aria-label="Show All">
+                        <i class="fas fa-eye"></i>
                     </button>
 
                     {{-- <span class="me-3 px-3 py-1" style="background-color: #e3f2fd; border-radius: 5px;">
@@ -194,20 +200,20 @@
                         <strong>ROI%:</strong> <span id="roi-calc">0.00%</span>
                     </span> --}}
 
-                    <button id="import-btn" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#importModal">
-                        <i class="fas fa-upload"></i> Import Ratings
+                    <button id="import-btn" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#importModal" title="Import Ratings" aria-label="Import Ratings">
+                        <i class="fas fa-upload"></i>
                     </button>
 
-                    <a href="{{ url('/amazon-ratings-sample') }}" class="btn btn-sm btn-info">
-                        <i class="fas fa-download"></i> Template
+                    <a href="{{ url('/amazon-ratings-sample') }}" class="btn btn-sm btn-info" title="Template" aria-label="Template">
+                        <i class="fas fa-download"></i>
                     </a>
 
-                    <a href="{{ url('/amazon-export-pricing-cvr') }}" class="btn btn-sm btn-success">
-                        <i class="fas fa-file-csv"></i> Export
+                    <a href="{{ url('/amazon-export-pricing-cvr') }}" class="btn btn-sm btn-success" title="Export" aria-label="Export">
+                        <i class="fas fa-file-csv"></i>
                     </a>
 
-                    <a href="{{ url('/amazon-export-sprice-upload') }}" class="btn btn-sm btn-info">
-                        <i class="fas fa-download"></i> SPRICE N Upload
+                    <a href="{{ url('/amazon-export-sprice-upload') }}" class="btn btn-sm btn-info" title="SPRICE N Upload" aria-label="SPRICE N Upload">
+                        <i class="fas fa-download"></i>
                     </a>
                     
                     <button id="decrease-btn" class="btn btn-sm btn-warning">
@@ -218,8 +224,8 @@
                         <i class="fas fa-percent"></i> Increase
                     </button>
 
-                    <button id="clear-sprice-btn" class="btn btn-sm btn-danger" style="display: none;">
-                        <i class="fas fa-eraser"></i> Clear SPRICE
+                    <button id="clear-sprice-btn" class="btn btn-sm btn-danger" style="display: none;" title="Clear SPRICE" aria-label="Clear SPRICE">
+                        <i class="fas fa-eraser"></i>
                     </button>
 
                     <button id="seo-btn" class="btn btn-sm" style="background-color: #8B0000; color: white; font-weight: bold;">
@@ -231,7 +237,7 @@
                 </div>
 
                 <!-- Summary Stats -->
-                <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
+                <div id="summary-stats" class="mt-2">
                     <h6 class="mb-3">Summary (INV > 0)</h6>
                     <div class="d-flex flex-wrap gap-2">
                         <!-- Sold Filter Badges (Clickable) -->

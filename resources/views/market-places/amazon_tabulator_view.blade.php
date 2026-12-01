@@ -147,86 +147,43 @@
         #summary-stats .summary-trend-dot.flat,
         #summary-stats .summary-trend-dot.none { background: #9ca3af; }
 
-        /* Grouped summary blocks — same look as the Today / Yesterday / L30 blocks on All Marketplace Master */
         #summary-stats.amz-sum-grid {
             max-width: 100%;
             min-width: 0;
-            overflow: visible;
-            display: grid;
-            grid-template-columns: repeat(10, minmax(0, 1fr));
-            gap: 0.5rem;
-            align-items: start;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
             background: transparent !important;
             padding: 0 !important;
         }
-        #summary-stats .amz-sum-block {
-            min-width: 0;
-            border-radius: 12px;
-            padding: 0.55rem 0.6rem 0.65rem;
-            border: 1px solid #facc15;
-            background: #fef9c3;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-        }
-        #summary-stats .amz-sum-block-title {
-            font-size: 0.68rem;
-            font-weight: 800;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-            line-height: 1;
-            margin: 0 0 0.35rem;
-            color: #854d0e;
-        }
-        #summary-stats .amz-sum-block--yesterday { grid-column: 1 / 3; grid-row: 1; }
-        #summary-stats .amz-sum-block--l30 { grid-column: 3 / 7; grid-row: 1; }
-        #summary-stats .amz-sum-block--projected { grid-column: 7 / 11; grid-row: 1; }
-        #summary-stats .amz-sum-block--listing { grid-column: 1 / 3; grid-row: 2; }
-        #summary-stats .amz-sum-block--sold { grid-column: 1 / 3; grid-row: 2; }
-        #summary-stats .amz-sum-block--alerts { grid-column: 3 / 11; grid-row: 2; }
+        #summary-stats .amz-sum-block,
+        #summary-stats .amz-sum-row { display: contents; }
+        #summary-stats .amz-sum-block-title { display: none; }
+        #summary-stats .amz-sum-block--yesterday,
+        #summary-stats .amz-sum-block--l30,
+        #summary-stats .amz-sum-block--projected,
+        #summary-stats .amz-sum-block--listing,
+        #summary-stats .amz-sum-block--sold,
+        #summary-stats .amz-sum-block--alerts { }
         #summary-stats .amz-sum-row {
-            display: grid;
-            align-items: stretch;
-            gap: 0.4rem;
-            width: 100%;
-            max-width: 100%;
-            overflow: visible;
+            display: contents;
         }
-        #summary-stats .amz-sum-row--yesterday,
-        #summary-stats .amz-sum-row--listing,
-        #summary-stats .amz-sum-row--sold { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        #summary-stats .amz-sum-row--l30 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-        #summary-stats .amz-sum-row--projected { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); }
-        #summary-stats .amz-sum-row--alerts { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
         #summary-stats .amz-sum-row > .badge {
-            width: 100%;
+            flex: 0 0 auto;
+            width: auto;
             min-width: 0;
-            max-width: none;
-            min-height: 42px;
-            height: 100%;
-            font-size: 0.85rem !important;
+            min-height: 0;
+            height: auto;
+            font-size: 12px !important;
             line-height: 1.2;
-            padding: 0.4rem 0.45rem !important;
-            border-radius: 0.375rem;
-            font-weight: bold;
-            box-sizing: border-box;
+            padding: .25rem .4rem !important;
+            border-radius: 6px;
+            font-weight: 700;
             display: inline-flex !important;
             align-items: center;
-            justify-content: center;
-            text-align: center;
-            /* Wrap instead of spilling out of the box when a label is wider than its cell */
-            white-space: normal;
-            overflow: hidden;
-            overflow-wrap: anywhere;
-            text-wrap: balance;
+            white-space: nowrap;
             text-decoration: none;
-        }
-        /* Narrow 2-column blocks (Yesterday / Listing / Sold): slightly smaller type + tighter padding
-           so labels like "Y TACOS%: 25.1%" fit on one line inside the box. */
-        #summary-stats .amz-sum-row--yesterday > .badge,
-        #summary-stats .amz-sum-row--listing > .badge,
-        #summary-stats .amz-sum-row--sold > .badge {
-            font-size: clamp(0.66rem, 0.55vw + 0.2rem, 0.8rem) !important;
-            padding: 0.4rem 0.3rem !important;
-            letter-spacing: -0.01em;
         }
         #summary-stats .amz-sum-row--yesterday > .badge .summary-trend-dot,
         #summary-stats .amz-sum-row--listing > .badge .summary-trend-dot,

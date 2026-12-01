@@ -80,23 +80,18 @@
                             </button>
                             <ul class="dropdown-menu column-dropdown-multicol" id="amz-bb-column-dropdown-menu"
                                 aria-labelledby="amzBbColumnVisibilityDropdown">
-                                {{-- Populated dynamically --}}
                             </ul>
                         </div>
-
-                        <span class="text-muted small" id="amz-bb-status-line">
-                            Pull runs in background · 40 SKUs/lot · skips INV &lt; 1
-                        </span>
+                        <input type="search" id="amz-bb-search" class="form-control form-control-sm"
+                            placeholder="Search Parent / SKU / ASIN..." autocomplete="off"
+                            style="flex:1 1 160px; min-width:140px; max-width:240px;">
+                        <label class="small text-muted mb-0 d-flex align-items-center gap-1">
+                            <input type="checkbox" id="amz-bb-inv-gt0" class="form-check-input m-0"> INV &gt; 0
+                        </label>
+                        <span class="text-muted small" id="amz-bb-status-line"></span>
                     </div>
 
                     <div id="amz-bb-wrap">
-                        <div class="p-2 bg-light border rounded-top d-flex align-items-center gap-2">
-                            <input type="search" id="amz-bb-search" class="form-control form-control-sm"
-                                placeholder="Search Parent / SKU / ASIN..." autocomplete="off" style="max-width: 320px;">
-                            <label class="small text-muted mb-0 d-flex align-items-center gap-1">
-                                <input type="checkbox" id="amz-bb-inv-gt0" class="form-check-input m-0"> INV &gt; 0
-                            </label>
-                        </div>
                         <div id="amz-buybox-table"></div>
                     </div>
                 </div>

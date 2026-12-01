@@ -395,8 +395,8 @@
                         </label>
                         <div class="btn-group" id="amz-cvr-export-group">
                             <button type="button" class="btn btn-sm btn-success dropdown-toggle"
-                                data-bs-toggle="dropdown" aria-expanded="false" title="Export CSV">
-                                <i class="fa fa-download"></i> Export
+                                data-bs-toggle="dropdown" aria-expanded="false" title="Export CSV" aria-label="Export">
+                                <i class="fa fa-download"></i>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end">
                                 <li>

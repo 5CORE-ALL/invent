@@ -59,33 +59,30 @@
                         <button type="button" id="amz-rv-refresh-btn" class="btn btn-sm btn-outline-primary" title="Reload table">
                             <i class="fa fa-refresh"></i>
                         </button>
-                        <span class="text-muted small" id="amz-rv-status-line">
-                            Ratings from amazon:collect-reviews
-                        </span>
+                        <input type="search" id="amz-rv-search" class="form-control form-control-sm"
+                            placeholder="Search Parent / SKU..." autocomplete="off"
+                            style="flex:1 1 160px; min-width:140px; max-width:240px;">
+                        <label class="small text-muted mb-0 d-flex align-items-center gap-1">
+                            <input type="checkbox" id="amz-rv-inv-gt0" class="form-check-input m-0"> INV &gt; 0
+                        </label>
+                        <select id="amz-rv-rating-filter" class="form-select form-select-sm"
+                            style="width: auto;" title="Filter by Reviews color (Amz avg rating)">
+                            <option value="all">Reviews</option>
+                            <option value="red">Red &lt;3</option>
+                            <option value="yellow">Yellow 3-3.5</option>
+                            <option value="blue">Blue 3.51-3.99</option>
+                            <option value="green">Green 4-4.5</option>
+                            <option value="pink">Pink &gt;4.5</option>
+                            <option value="blank">No rating</option>
+                        </select>
+                        <label class="small text-muted mb-0 d-flex align-items-center gap-1"
+                            title="Show only Stop Ads (rating below 3)">
+                            <input type="checkbox" id="amz-rv-stop-ads-filter" class="form-check-input m-0"> Stop Ads
+                        </label>
+                        <span class="text-muted small" id="amz-rv-status-line"></span>
                     </div>
 
                     <div id="amz-rv-wrap">
-                        <div class="p-2 bg-light border rounded-top d-flex align-items-center gap-2 flex-wrap">
-                            <input type="search" id="amz-rv-search" class="form-control form-control-sm"
-                                placeholder="Search Parent / SKU..." autocomplete="off" style="max-width: 320px;">
-                            <label class="small text-muted mb-0 d-flex align-items-center gap-1">
-                                <input type="checkbox" id="amz-rv-inv-gt0" class="form-check-input m-0"> INV &gt; 0
-                            </label>
-                            <select id="amz-rv-rating-filter" class="form-select form-select-sm"
-                                style="width: auto;" title="Filter by Reviews color (Amz avg rating)">
-                                <option value="all">Reviews</option>
-                                <option value="red">Red &lt;3</option>
-                                <option value="yellow">Yellow 3-3.5</option>
-                                <option value="blue">Blue 3.51-3.99</option>
-                                <option value="green">Green 4-4.5</option>
-                                <option value="pink">Pink &gt;4.5</option>
-                                <option value="blank">No rating</option>
-                            </select>
-                            <label class="small text-muted mb-0 d-flex align-items-center gap-1"
-                                title="Show only Stop Ads (rating below 3)">
-                                <input type="checkbox" id="amz-rv-stop-ads-filter" class="form-check-input m-0"> Stop Ads
-                            </label>
-                        </div>
                         <div id="amz-reviews-table"></div>
                     </div>
                 </div>

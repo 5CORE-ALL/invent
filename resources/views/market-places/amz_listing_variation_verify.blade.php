@@ -138,41 +138,25 @@
                         <button type="button" id="amz-lvv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Pull Amz listings (inventory report)">
                             <i class="fas fa-cloud-download-alt me-1"></i> Pull Listings
                         </button>
-                        <button type="button" id="amz-lvv-export-btn" class="btn btn-sm btn-success" title="Export filtered rows to Excel">
-                            <i class="fas fa-file-excel me-1"></i> Export Excel
+                        <button type="button" id="amz-lvv-export-btn" class="btn btn-sm btn-success" title="Export filtered rows to Excel" aria-label="Export Excel">
+                            <i class="fas fa-file-excel"></i>
                         </button>
+                        <select id="amz-lvv-listed-filter" class="form-select form-select-sm" style="width:auto;" title="Listed">
+                            <option value="all">All</option>
+                            <option value="mismatch" selected>Mismatch Only</option>
+                            <option value="mismatch_inv">Mismatch INV&gt;0</option>
+                            <option value="match">Match Only</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-primary" id="amz-lvv-filter-apply" title="Apply" aria-label="Apply"><i class="fa fa-check"></i></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="amz-lvv-filter-clear" title="Clear" aria-label="Clear"><i class="fa fa-times"></i></button>
+                        <span class="amz-lvv-sku-chip amz-lvv-sku-chip--missing" title="In CP Master, not on parent listing">Missing</span>
+                        <span class="amz-lvv-sku-chip amz-lvv-sku-chip--extra" title="On parent listing, not in CP Master">Excess</span>
+                        <input type="search" id="amz-lvv-search" class="form-control form-control-sm" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100" style="flex:1 1 140px; min-width:120px; max-width:200px;">
+                        <span id="amz-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
                         <span class="text-muted small" id="amz-lvv-status-line"></span>
                     </div>
 
-                    <div id="amz-lvv-filter-bar" class="mb-2">
-                        <div class="d-flex flex-wrap align-items-end gap-3">
-                            <div>
-                                <label class="amz-lvv-filter-label" for="amz-lvv-listed-filter">Listed</label>
-                                <select id="amz-lvv-listed-filter" class="form-select form-select-sm amz-lvv-filter-select">
-                                    <option value="all">All</option>
-                                    <option value="mismatch" selected>Mismatch Only</option>
-                                    <option value="mismatch_inv">Mismatch INV&gt;0</option>
-                                    <option value="match">Match Only</option>
-                                </select>
-                            </div>
-                            <div class="d-flex align-items-end gap-2">
-                                <button type="button" class="btn btn-sm btn-primary" id="amz-lvv-filter-apply">Apply</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="amz-lvv-filter-clear">Clear</button>
-                            </div>
-                            <div class="ms-auto d-flex flex-wrap align-items-center gap-2 small">
-                                <span class="amz-lvv-sku-chip amz-lvv-sku-chip--missing">Missing</span>
-                                <span class="text-muted">in CP Master, not on parent listing</span>
-                                <span class="amz-lvv-sku-chip amz-lvv-sku-chip--extra">Excess</span>
-                                <span class="text-muted">on parent listing, not in CP Master</span>
-                            </div>
-                        </div>
-                    </div>
-
                     <div id="amz-lvv-wrap">
-                        <div class="p-2 bg-light border rounded-top d-flex align-items-center gap-2">
-                            <input type="search" id="amz-lvv-search" class="form-control" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100">
-                            <span id="amz-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
-                        </div>
                         <div id="amz-listing-variation-verify-table"></div>
                     </div>
                 </div>

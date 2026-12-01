@@ -106,23 +106,22 @@
                             <span class="amz-tt-prompt-badge-dot" aria-hidden="true"></span>
                             AI Prompt
                         </button>
-                        <span class="text-muted small" id="amz-tt-status-line">Loading…</span>
+                        <input type="search" id="amz-tt-search" class="form-control form-control-sm"
+                            placeholder="Search Parent / SKU / Title..." autocomplete="off"
+                            style="flex:1 1 160px; min-width:140px; max-width:240px;">
+                        <select id="amz-tt-row-type" class="form-select form-select-sm" style="width: auto;"
+                            title="Filter by row type">
+                            <option value="all" selected>All</option>
+                            <option value="sku">SKU</option>
+                            <option value="parent">Parent</option>
+                        </select>
+                        <label class="small text-muted mb-0 d-flex align-items-center gap-1">
+                            <input type="checkbox" id="amz-tt-inv-gt0" class="form-check-input m-0"> INV &gt; 0
+                        </label>
+                        <span class="text-muted small" id="amz-tt-status-line"></span>
                     </div>
 
                     <div id="amz-tt-wrap">
-                        <div class="p-2 bg-light border rounded-top d-flex align-items-center gap-2 flex-wrap">
-                            <input type="search" id="amz-tt-search" class="form-control form-control-sm"
-                                placeholder="Search Parent / SKU / Title..." autocomplete="off" style="max-width: 320px;">
-                            <select id="amz-tt-row-type" class="form-select form-select-sm" style="width: auto;"
-                                title="Filter by row type">
-                                <option value="all" selected>All</option>
-                                <option value="sku">SKU</option>
-                                <option value="parent">Parent</option>
-                            </select>
-                            <label class="small text-muted mb-0 d-flex align-items-center gap-1">
-                                <input type="checkbox" id="amz-tt-inv-gt0" class="form-check-input m-0"> INV &gt; 0
-                            </label>
-                        </div>
                         <div id="amz-titles-table"></div>
                     </div>
                 </div>
