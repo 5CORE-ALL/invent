@@ -574,6 +574,8 @@
             // E1_TEMU is true for every channel that shows the marketplace's own categories and fields (Temu, Amazon).
             const E1_TEMU = @json($isTemu);
             const E1_AMAZON = @json($isAmazon);
+            // A category / product type change is also sent to the live listing (eBay, Amazon); Temu and TikTok Shop: app only.
+            const E1_CAT_LIVE = !E1_TEMU || E1_AMAZON;
             const E1_CAT_WORD = E1_AMAZON ? 'product type' : 'category';
             const E1_ITEM_WORD = E1_AMAZON ? 'listing' : 'product';
             const E1_SITE = @json($siteName);
@@ -1026,8 +1028,8 @@
                 catChoice = null;
                 catBusy = false;
                 document.getElementById('e1dCatIntro').textContent = scope.selected
-                    ? 'The ' + catRows.length + ' ticked row' + (catRows.length === 1 ? '' : 's') + '. Un-tick any SKU to leave it as it is. ' + (E1_TEMU ? 'The ' + E1_CAT_WORD + ' is changed in the app only; the live ' + E1_SITE + ' ' + E1_ITEM_WORD + ' keeps its ' + E1_CAT_WORD + '.' : 'The category is changed on the live {{ $ebayCfg['label'] }} listing too.')
-                    : 'No row is ticked, so every SKU of the open tab (' + catRows.length + ') is listed. Un-tick any SKU to leave it as it is. ' + (E1_TEMU ? 'The ' + E1_CAT_WORD + ' is changed in the app only; the live ' + E1_SITE + ' ' + E1_ITEM_WORD + ' keeps its ' + E1_CAT_WORD + '.' : 'The category is changed on the live {{ $ebayCfg['label'] }} listing too.');
+                    ? 'The ' + catRows.length + ' ticked row' + (catRows.length === 1 ? '' : 's') + '. Un-tick any SKU to leave it as it is. ' + (!E1_CAT_LIVE ? 'The ' + E1_CAT_WORD + ' is changed in the app only; the live ' + E1_SITE + ' ' + E1_ITEM_WORD + ' keeps its ' + E1_CAT_WORD + '.' : 'The ' + E1_CAT_WORD + ' is changed on the live {{ $ebayCfg['label'] }} listing too.')
+                    : 'No row is ticked, so every SKU of the open tab (' + catRows.length + ') is listed. Un-tick any SKU to leave it as it is. ' + (!E1_CAT_LIVE ? 'The ' + E1_CAT_WORD + ' is changed in the app only; the live ' + E1_SITE + ' ' + E1_ITEM_WORD + ' keeps its ' + E1_CAT_WORD + '.' : 'The ' + E1_CAT_WORD + ' is changed on the live {{ $ebayCfg['label'] }} listing too.');
                 document.getElementById('e1dCatSearch').value = '';
                 document.getElementById('e1dCatHint').innerHTML = '';
                 renderCatSkus();
@@ -1040,18 +1042,18 @@
                 if (catBusy || !catChoice || !catPicked.size) return;
                 const hint = document.getElementById('e1dCatHint');
                 const skus = Array.from(catPicked);
-                if (!window.confirm('Move ' + skus.length + ' SKU' + (skus.length === 1 ? '' : 's') + ' to "' + catChoice.path + '"?\n\n' + (E1_TEMU
+                if (!window.confirm('Move ' + skus.length + ' SKU' + (skus.length === 1 ? '' : 's') + ' to "' + catChoice.path + '"?\n\n' + (!E1_CAT_LIVE
                     ? 'This changes the ' + E1_CAT_WORD + ' in the app only (the tab and its columns). The live ' + E1_SITE + ' ' + E1_ITEM_WORD + ' keeps its ' + E1_CAT_WORD + ', and a later Pull restores the ' + E1_CAT_WORD + ' ' + E1_SITE + ' has.'
-                    : 'SKUs with a live {{ $ebayCfg['label'] }} listing are changed on {{ $ebayCfg['label'] }} too. A SKU eBay rejects stays unchanged.'))) return;
+                    : 'SKUs with a live {{ $ebayCfg['label'] }} listing are changed on {{ $ebayCfg['label'] }} too (' + E1_SITE + ' checks each change first). A SKU ' + E1_SITE + ' rejects stays unchanged, in the app as well.'))) return;
                 catBusy = true;
                 syncCatState();
                 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-                const CHUNK = 6; // each live SKU is one eBay call, so keep every request short
+                const CHUNK = E1_AMAZON ? 2 : 6; // each live SKU is one or more marketplace calls, so keep every request short
                 let saved = 0, onEbay = 0, failed = 0, fatal = '';
                 const problems = [];
                 for (let i = 0; i < skus.length; i += CHUNK) {
                     const part = skus.slice(i, i + CHUNK);
-                    hint.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Changing ' + (E1_TEMU ? 'in the app' : 'on {{ $ebayCfg['label'] }} and in the app') + '… ' + Math.min(i + CHUNK, skus.length) + ' / ' + skus.length;
+                    hint.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Changing ' + (!E1_CAT_LIVE ? 'in the app' : 'on {{ $ebayCfg['label'] }} and in the app') + '… ' + Math.min(i + CHUNK, skus.length) + ' / ' + skus.length;
                     try {
                         const res = await fetch('{{ $ebayCfg['base'] }}/change-category', {
                             method: 'POST',
@@ -1075,7 +1077,7 @@
                 document.getElementById('e1dCatModal').hidden = true;
                 catBusy = false;
                 syncCatState();
-                const title = saved + ' SKU' + (saved === 1 ? '' : 's') + ' moved to ' + catChoice.path + (E1_TEMU ? ' (in the app)' : ' (' + onEbay + ' on {{ $ebayCfg['label'] }})')
+                const title = saved + ' SKU' + (saved === 1 ? '' : 's') + ' moved to ' + catChoice.path + (!E1_CAT_LIVE ? ' (in the app)' : ' (' + onEbay + ' on {{ $ebayCfg['label'] }})')
                     + (failed ? ', ' + failed + ' failed' : '');
                 if (failed) jobShow(title, skus.length, saved, failed, false, problems);
                 else rowToast(title + '.', true);
