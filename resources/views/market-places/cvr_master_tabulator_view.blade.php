@@ -126,6 +126,34 @@
             background-color: #fffef2 !important;
             font-weight: bold !important;
         }
+
+        .cvr-toolbar,
+        .cvr-stats-row {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: .4rem;
+        }
+        .cvr-stats-row { overflow-x: auto; }
+        .cvr-toolbar .btn,
+        .cvr-toolbar .form-select,
+        .cvr-toolbar .dropdown,
+        .cvr-toolbar .btn-group,
+        .cvr-stats-row .badge,
+        .cvr-stats-row .form-control {
+            flex: 0 0 auto;
+        }
+        .cvr-stats-row .badge {
+            font-size: 12px;
+            font-weight: 700;
+            padding: .35rem .55rem;
+            white-space: nowrap;
+        }
+        .cvr-stats-row #parent-search,
+        .cvr-stats-row #sku-search {
+            width: 150px;
+            max-width: 150px;
+        }
     </style>
 @endsection
 
@@ -238,9 +266,8 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4>CVR Master Data</h4>
-                <div class="d-flex align-items-center flex-wrap gap-2">
+            <div class="card-body py-2">
+                <div class="cvr-toolbar">
                     <select id="inventory-filter" class="form-select form-select-sm"
                         style="width: 130px;">
                         <option value="all">All Inventory</option>
@@ -308,26 +335,18 @@
                     </button>
                 </div>
 
-                <!-- Summary Stats -->
-                <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
-                    <h6 class="mb-3">Summary Statistics</h6>
-                    <div class="d-flex flex-wrap gap-2">
-                        <span class="badge bg-primary fs-6 p-2" id="total-items-badge" style="color: white; font-weight: bold;">Total Items: 0</span>
-                        <span class="badge bg-success fs-6 p-2" id="total-inv-badge" style="color: white; font-weight: bold;">Total INV: 0</span>
-                        <span class="badge bg-info fs-6 p-2" id="total-l30-badge" style="color: black; font-weight: bold;">Total OV L30: 0</span>
-                        <span class="badge bg-warning fs-6 p-2" id="avg-dil-badge" style="color: black; font-weight: bold;">AVG DIL%: 0%</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="avg-lqs-badge" style="color: white; font-weight: bold;">AVG LQS: -</span>
-                    </div>
+                <div id="summary-stats" class="cvr-stats-row mt-2">
+                    <span class="badge bg-primary" id="total-items-badge" style="color: white;">Total Items: 0</span>
+                    <span class="badge bg-success" id="total-inv-badge" style="color: white;">Total INV: 0</span>
+                    <span class="badge bg-info" id="total-l30-badge" style="color: black;">Total OV L30: 0</span>
+                    <span class="badge bg-warning" id="avg-dil-badge" style="color: black;">AVG DIL%: 0%</span>
+                    <span class="badge bg-secondary" id="avg-lqs-badge" style="color: white;">AVG LQS: -</span>
+                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." title="Search Parent">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." title="Search SKU">
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div id="cvr-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
-                    <!-- SKU & Parent Search -->
-                    <div class="p-2 bg-light border-bottom d-flex flex-wrap gap-2 align-items-center">
-                        <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="max-width: 220px;">
-                        <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="max-width: 220px;">
-                    </div>
-                    <!-- Table body -->
+                <div id="cvr-table-wrapper" style="height: calc(100vh - 155px); display: flex; flex-direction: column;">
                     <div id="cvr-table" style="flex: 1;"></div>
                 </div>
             </div>
