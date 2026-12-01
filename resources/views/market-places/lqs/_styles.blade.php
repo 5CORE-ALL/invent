@@ -87,19 +87,29 @@
         .amz-sc.green  { background:#28a745; }
         .amz-sc.pink   { background:#e83e8c; }
 
-        /* Summary badges */
-        #amz-summary-stats .amz-badge-row {
-            display: flex; flex-wrap: nowrap; align-items: stretch;
-            gap: clamp(0.2rem, 0.5vw, 0.45rem); width: 100%;
-            overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+        #amz-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
         }
-        #amz-summary-stats .amz-badge-row > .badge {
-            flex: 1 1 0; min-width: 0;
-            font-size: clamp(0.62rem, 0.35rem + 0.85vw, 1.05rem);
-            padding: clamp(0.28rem, 0.4vw, 0.5rem) clamp(0.2rem, 0.5vw, 0.5rem);
-            font-weight: bold; box-sizing: border-box;
-            display: inline-flex; align-items: center; justify-content: center;
-            text-align: center; white-space: nowrap;
+        #amz-toolbar .form-select,
+        #amz-toolbar .btn,
+        #amz-toolbar .amz-lqs-dropdown { flex: 0 0 auto; }
+        #amz-toolbar #amz-sku-search {
+            flex: 1 1 150px;
+            width: auto;
+            min-width: 130px;
+            max-width: 200px;
+        }
+        #amz-toolbar .badge,
+        #amz-toolbar #lqs-last-updated-badge {
+            flex: 0 0 auto;
+            font-size: 12px !important;
+            font-weight: 700;
+            padding: .25rem .4rem !important;
+            white-space: nowrap;
         }
 
         /* Amazon orange accent */

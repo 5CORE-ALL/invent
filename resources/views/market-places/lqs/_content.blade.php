@@ -9,24 +9,24 @@
                 <div class="card-body">
 
                     {{-- ── Filter bar ── --}}
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <div id="amz-toolbar">
 
                         {{-- Row type filter --}}
-                        <select id="amz-row-type-filter" class="form-select form-select-sm" style="width:120px;">
+                        <select id="amz-row-type-filter" class="form-select form-select-sm" style="width:110px;" title="Row type">
                             <option value="all" selected>All Rows</option>
                             <option value="parents">Parents</option>
                             <option value="skus">SKUs</option>
                         </select>
 
                         {{-- Inventory filter --}}
-                        <select id="amz-inv-filter" class="form-select form-select-sm" style="width:140px;">
+                        <select id="amz-inv-filter" class="form-select form-select-sm" style="width:130px;" title="Inventory">
                             <option value="all" @if(empty($lqsPage['has_yoast_seo'])) selected @endif>All Inventory</option>
                             <option value="zero">0 Inventory</option>
                             <option value="more" @if(!empty($lqsPage['has_yoast_seo'])) selected @endif>More than 0</option>
                         </select>
 
                         {{-- LQS filter --}}
-                        <select id="amz-score-filter" class="form-select form-select-sm" style="width:140px;">
+                        <select id="amz-score-filter" class="form-select form-select-sm" style="width:130px;" title="LQS">
                             <option value="all" selected>All LQS</option>
                             @if(!empty($lqsPage['lqs_percent']))
                                 <option value="80-100">High (80-100%)</option>
@@ -63,22 +63,22 @@
 
                         {{-- SKU search --}}
                         <input type="text" id="amz-sku-search" class="form-control form-control-sm"
-                            style="max-width:220px;" placeholder="Search SKU / {{ $lqsPage['listing_label'] ?? 'Listing ID' }}...">
+                            placeholder="Search SKU / {{ $lqsPage['listing_label'] ?? 'Listing ID' }}">
 
-                        <button type="button" id="amz-refresh-btn" class="btn btn-sm btn-outline-primary">
-                            <i class="fa fa-refresh"></i> Refresh
+                        <button type="button" id="amz-refresh-btn" class="btn btn-sm btn-outline-primary" title="Refresh">
+                            <i class="fa fa-refresh"></i>
                         </button>
-                        <button type="button" id="amz-export-btn" class="btn btn-sm btn-success">
-                            <i class="fas fa-file-csv"></i> Export CSV
+                        <button type="button" id="amz-export-btn" class="btn btn-sm btn-success" title="Export CSV">
+                            <i class="fas fa-file-csv"></i>
                         </button>
-                        <a href="{{ $lqsPage['routes']['sample'] }}" class="btn btn-sm btn-outline-secondary">
-                            <i class="fas fa-file-excel"></i> Sample Sheet
+                        <a href="{{ $lqsPage['routes']['sample'] }}" class="btn btn-sm btn-outline-secondary" title="Sample Sheet">
+                            <i class="fas fa-file-excel"></i>
                         </a>
-                        <a href="{{ $lqsPage['routes']['download'] }}" class="btn btn-sm btn-outline-success">
-                            <i class="fas fa-download"></i> Download Sheet
+                        <a href="{{ $lqsPage['routes']['download'] }}" class="btn btn-sm btn-outline-success" title="Download Sheet">
+                            <i class="fas fa-download"></i>
                         </a>
-                        <button type="button" id="amz-upload-btn" class="btn btn-sm btn-primary">
-                            <i class="fas fa-upload"></i> Upload Sheet
+                        <button type="button" id="amz-upload-btn" class="btn btn-sm btn-primary" title="Upload Sheet">
+                            <i class="fas fa-upload"></i>
                         </button>
                         @if(!empty($lqsPage['has_api_sync']))
                             <button type="button" id="lqs-api-sync-btn" class="btn btn-sm btn-success"
@@ -102,8 +102,8 @@
                                 <option value="bad">Readability Needs improvement</option>
                                 <option value="na">Readability Not analyzed</option>
                             </select>
-                            <button type="button" id="lqs-yoast-sync-btn" class="btn btn-sm btn-outline-dark">
-                                <i class="fas fa-magnifying-glass me-1"></i> Sync Yoast scores
+                            <button type="button" id="lqs-yoast-sync-btn" class="btn btn-sm btn-outline-dark" title="Sync Yoast scores">
+                                <i class="fas fa-magnifying-glass"></i>
                             </button>
                         @endif
                         @if(!empty($lqsPage['has_api_metrics']))
@@ -111,6 +111,28 @@
                         @else
                             <span class="badge bg-secondary align-self-center">Sheet metrics</span>
                         @endif
+
+                        <span class="badge bg-info amz-badge-chart" id="amz-total-sess-badge"
+                              data-metric="total_sessions" style="color:#111;cursor:pointer;" title="Click for trend">Sessions L30: 0</span>
+                        <span class="badge bg-warning amz-badge-chart" id="amz-avg-dil-badge"
+                              data-metric="avg_dil" style="color:#111;cursor:pointer;"
+                              title="Dilution % · Click for trend">DIL: 0%</span>
+                        <span class="badge bg-success amz-badge-chart" id="amz-avg-lqs-badge"
+                              data-metric="avg_lqs" style="cursor:pointer;" title="Click for trend">LQS: –</span>
+                        <span class="badge bg-secondary amz-badge-chart" id="amz-avg-rating-badge"
+                              data-metric="avg_rating" style="cursor:pointer;" title="Click for trend">Rating: –</span>
+                        <span class="badge amz-badge-chart" id="amz-lqs-below9-badge"
+                              data-metric="lqs_below_9_count"
+                              style="cursor:pointer;background:#dc3545;color:#fff;"
+                              title="SKUs with LQS score below 9 · Click for trend">&lt; 9: –</span>
+                        <span class="badge" id="amz-cvr-badge"
+                              style="background:#146eb4;color:#fff;cursor:pointer;" title="CVR = Total Sold ÷ Total Sessions × 100 · Click for trend">CVR: –</span>
+                        @include('partials.lqs-last-updated-badge', ['lqsLastUpdated' => $lqsLastUpdated ?? null])
+                        <span class="badge" id="amz-sheet-upload-badge"
+                              style="background:#198754;color:#fff;cursor:pointer;user-select:none;"
+                              title="Upload LQS sheet for this marketplace">
+                            <i class="fas fa-upload"></i>
+                        </span>
                     </div>
 
                     @if(!empty($lqsPage['has_yoast_seo']))
@@ -160,33 +182,6 @@
                             </div>
                         </div>
                         <div class="lqs-pulse-canvas"><canvas id="lqsPulseChart"></canvas></div>
-                    </div>
-
-                    {{-- ── Summary badges ── --}}
-                    <div id="amz-summary-stats" class="mt-2 p-3 bg-light rounded mb-3">
-                        <div class="d-flex flex-wrap gap-2 amz-badge-row" role="group" aria-label="Summary metrics">
-                            <span class="badge bg-info fs-6 p-2 amz-badge-chart" id="amz-total-sess-badge"
-                                  data-metric="total_sessions" style="font-weight:700;color:#111;cursor:pointer;" title="Click for trend">Sessions L30: 0</span>
-                            <span class="badge bg-warning fs-6 p-2 amz-badge-chart" id="amz-avg-dil-badge"
-                                  data-metric="avg_dil" style="font-weight:700;color:#111;cursor:pointer;"
-                                  title="Dilution % · Click for trend">DIL: 0%</span>
-                            <span class="badge bg-success fs-6 p-2 amz-badge-chart" id="amz-avg-lqs-badge"
-                                  data-metric="avg_lqs" style="font-weight:700;cursor:pointer;" title="Click for trend">LQS: –</span>
-                            <span class="badge bg-secondary fs-6 p-2 amz-badge-chart" id="amz-avg-rating-badge"
-                                  data-metric="avg_rating" style="font-weight:700;cursor:pointer;" title="Click for trend">Rating: –</span>
-                            <span class="badge fs-6 p-2 amz-badge-chart" id="amz-lqs-below9-badge"
-                                  data-metric="lqs_below_9_count"
-                                  style="font-weight:700;cursor:pointer;background:#dc3545;color:#fff;"
-                                  title="SKUs with LQS score below 9 · Click for trend">&lt; 9: –</span>
-                            <span class="badge fs-6 p-2" id="amz-cvr-badge"
-                                  style="font-weight:700;background:#146eb4;color:#fff;cursor:pointer;" title="CVR = Total Sold ÷ Total Sessions × 100 · Click for trend">CVR: –</span>
-                            @include('partials.lqs-last-updated-badge', ['lqsLastUpdated' => $lqsLastUpdated ?? null])
-                            <span class="badge fs-6 p-2" id="amz-sheet-upload-badge"
-                                  style="font-weight:700;background:#198754;color:#fff;cursor:pointer;user-select:none;"
-                                  title="Upload LQS sheet for this marketplace">
-                                <i class="fas fa-upload me-1"></i>Upload LQS
-                            </span>
-                        </div>
                     </div>
 
                     <div id="amz-lqs-table"></div>

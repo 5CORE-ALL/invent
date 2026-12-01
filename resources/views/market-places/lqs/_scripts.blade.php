@@ -840,7 +840,7 @@
             $('#lqs-yoast-sync-btn').on('click', function() {
                 const $btn = $(this);
                 if ($btn.prop('disabled') || !lqsYoastSyncUrl) return;
-                $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Syncing…');
+                $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
                 $.ajax({
                     url: lqsYoastSyncUrl,
                     method: 'POST',
@@ -858,7 +858,7 @@
                     const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Yoast sync failed';
                     amzNotify(msg, 'error');
                 }).always(function() {
-                    $btn.prop('disabled', false).html('<i class="fas fa-magnifying-glass me-1"></i> Sync Yoast scores');
+                    $btn.prop('disabled', false).html('<i class="fas fa-magnifying-glass"></i>');
                 });
             });
 

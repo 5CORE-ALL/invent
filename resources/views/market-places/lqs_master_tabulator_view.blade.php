@@ -98,28 +98,28 @@
         .lqs-sc.green  { background:#28a745; }
         .lqs-sc.pink   { background:#e83e8c; }
 
-        /* Summary badges — horizontal scroll on narrow viewports (identical to aliexpress) */
-        #summary-stats .lqs-summary-badge-row {
+        #lqs-data-toolbar {
             display: flex;
-            flex-wrap: nowrap;
-            align-items: stretch;
-            gap: clamp(0.2rem, 0.5vw, 0.45rem);
-            width: 100%;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            scrollbar-width: thin;
-        }
-        #summary-stats .lqs-summary-badge-row > .badge {
-            flex: 1 1 0;
-            min-width: 0;
-            font-size: clamp(0.62rem, 0.35rem + 0.85vw, 1.05rem);
-            padding: clamp(0.28rem, 0.4vw, 0.5rem) clamp(0.2rem, 0.5vw, 0.5rem);
-            font-weight: bold;
-            box-sizing: border-box;
-            display: inline-flex;
+            flex-wrap: wrap;
             align-items: center;
-            justify-content: center;
-            text-align: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
+        }
+        #lqs-data-toolbar .form-select,
+        #lqs-data-toolbar .btn,
+        #lqs-data-toolbar .lqs-manual-dropdown { flex: 0 0 auto; }
+        #lqs-data-toolbar #lqs-sku-search {
+            flex: 1 1 150px;
+            width: auto;
+            min-width: 130px;
+            max-width: 200px;
+        }
+        #lqs-data-toolbar .badge,
+        #lqs-data-toolbar #lqs-last-updated-badge {
+            flex: 0 0 auto;
+            font-size: 12px !important;
+            font-weight: 700;
+            padding: .25rem .4rem !important;
             white-space: nowrap;
         }
 
@@ -155,17 +155,17 @@
                 <div class="card-body">
 
                     {{-- ── Filter bar (identical structure to aliexpress) ── --}}
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <div id="lqs-data-toolbar">
 
                         {{-- Row type filter (All Rows / Parents / SKUs) – same as aliexpress --}}
-                        <select id="lqs-row-type-filter" class="form-select form-select-sm" style="width:120px;">
+                        <select id="lqs-row-type-filter" class="form-select form-select-sm" style="width:110px;" title="Row type">
                             <option value="all" selected>All Rows</option>
                             <option value="parents">Parents</option>
                             <option value="skus">SKUs</option>
                         </select>
 
                         {{-- Inventory filter --}}
-                        <select id="lqs-inv-filter" class="form-select form-select-sm" style="width:140px;">
+                        <select id="lqs-inv-filter" class="form-select form-select-sm" style="width:130px;" title="Inventory">
                             <option value="all">All Inventory</option>
                             <option value="zero">0 Inventory</option>
                             <option value="more" selected>More than 0</option>
@@ -200,25 +200,19 @@
 
                         {{-- SKU search --}}
                         <input type="text" id="lqs-sku-search" class="form-control form-control-sm"
-                            style="max-width:220px;" placeholder="Search SKU...">
+                            placeholder="Search SKU">
 
-                        <button type="button" id="refresh-lqs-table" class="btn btn-sm btn-outline-primary">
-                            <i class="fa fa-refresh"></i> Refresh
+                        <button type="button" id="refresh-lqs-table" class="btn btn-sm btn-outline-primary" title="Refresh">
+                            <i class="fa fa-refresh"></i>
                         </button>
-                        <button type="button" id="export-lqs-btn" class="btn btn-sm btn-success">
-                            <i class="fas fa-file-csv"></i> Export CSV
+                        <button type="button" id="export-lqs-btn" class="btn btn-sm btn-success" title="Export CSV">
+                            <i class="fas fa-file-csv"></i>
                         </button>
-                    </div>
-
-                    {{-- ── Summary badges ── --}}
-                    <div id="summary-stats" class="mt-2 p-3 bg-light rounded mb-3">
-                        <div class="d-flex flex-wrap gap-2 lqs-summary-badge-row" role="group" aria-label="Summary metrics">
-                            <span class="badge bg-primary fs-6 p-2 lqs-badge-chart" id="lqs-total-inv-badge" data-metric="total_inv" style="font-weight:700;cursor:pointer;" title="Click for trend">Total INV: 0</span>
-                            <span class="badge bg-warning fs-6 p-2 lqs-badge-chart" id="lqs-total-ov-badge" data-metric="total_ov" style="font-weight:700;color:#111;cursor:pointer;" title="Click for trend">Total OV L30: 0</span>
-                            <span class="badge bg-info fs-6 p-2 lqs-badge-chart" id="lqs-avg-dil-badge" data-metric="avg_dil" style="font-weight:700;color:#111;cursor:pointer;" title="Click for trend">Avg DIL: 0%</span>
-                            <span class="badge bg-success fs-6 p-2 lqs-badge-chart" id="lqs-avg-lqs-badge" data-metric="avg_lqs" style="font-weight:700;cursor:pointer;" title="Click for trend">Avg LQS: –</span>
-                            @include('partials.lqs-last-updated-badge', ['lqsLastUpdated' => $lqsLastUpdated ?? null])
-                        </div>
+                        <span class="badge bg-primary lqs-badge-chart" id="lqs-total-inv-badge" data-metric="total_inv" style="cursor:pointer;" title="Click for trend">Total INV: 0</span>
+                        <span class="badge bg-warning lqs-badge-chart" id="lqs-total-ov-badge" data-metric="total_ov" style="color:#111;cursor:pointer;" title="Click for trend">Total OV L30: 0</span>
+                        <span class="badge bg-info lqs-badge-chart" id="lqs-avg-dil-badge" data-metric="avg_dil" style="color:#111;cursor:pointer;" title="Click for trend">Avg DIL: 0%</span>
+                        <span class="badge bg-success lqs-badge-chart" id="lqs-avg-lqs-badge" data-metric="avg_lqs" style="cursor:pointer;" title="Click for trend">Avg LQS: –</span>
+                        @include('partials.lqs-last-updated-badge', ['lqsLastUpdated' => $lqsLastUpdated ?? null])
                     </div>
 
                     <div id="lqs-data-table"></div>
