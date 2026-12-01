@@ -903,8 +903,8 @@
         .task-summary-analytics {
             background: transparent;
             border: none;
-            padding: 0 0 0.85rem;
-            margin-bottom: 0.35rem;
+            padding: 0 0 0.5rem;
+            margin-bottom: 0;
         }
         .task-summary-analytics-badges {
             display: flex;
@@ -1433,6 +1433,14 @@
                                     .task-summary-table.ts-hide-{{ $tsGroupKey }} > tbody > tr.task-summary-row > td:nth-child({{ $tsColIdx }}) { display: none; }
                                 @endforeach
                             @endforeach
+                            .ts-controls-row {
+                                display: flex;
+                                flex-wrap: wrap;
+                                align-items: center;
+                                gap: 0.5rem 1rem;
+                                margin-bottom: 0.75rem;
+                            }
+                            .ts-controls-row .task-summary-search-wrap { min-width: 200px; }
                             .ts-colgroups-bar {
                                 display: flex;
                                 flex-wrap: wrap;
@@ -1471,7 +1479,9 @@
                             }
                             .ts-colgroup-chip input { margin: 0; cursor: pointer; }
                         </style>
-                        <div class="ts-colgroups-bar mb-2" id="ts-colgroups-bar" role="group" aria-label="Show or hide column groups">
+                        {{-- Row 2: column-group chips + toggles + playback + search, all on one line (wraps only on narrow screens) --}}
+                        <div class="ts-controls-row">
+                        <div class="ts-colgroups-bar" id="ts-colgroups-bar" role="group" aria-label="Show or hide column groups">
                             <span class="ts-colgroups-bar__title">Show columns</span>
                             @foreach ($tsColGroups as $tsGroupKey => $tsGroup)
                                 <label class="ts-colgroup-chip is-on" for="ts-colgroup-{{ $tsGroupKey }}">
@@ -1522,7 +1532,7 @@
                             })();
                         </script>
                         {{-- Single-row top controls: Group toggle · Search (flex grow) · Avatar size --}}
-                        <div class="task-summary-topbar d-flex flex-wrap align-items-center mb-3 gap-2">
+                        <div class="task-summary-topbar d-flex flex-wrap align-items-center gap-2 flex-grow-1">
                             <div class="d-flex flex-wrap align-items-center gap-2 task-summary-topbar-left">
                                 <button type="button"
                                         id="ts-unhide-minimized"
@@ -1605,6 +1615,7 @@
                                 </button>
                             </div>
                         </div>
+                        </div>{{-- /.ts-controls-row --}}
                     @endif
                     <div id="tsMemberRestoreBar" class="ts-member-restore-bar" aria-live="polite">
                         <span class="ts-member-restore-bar__label">Hidden members</span>
