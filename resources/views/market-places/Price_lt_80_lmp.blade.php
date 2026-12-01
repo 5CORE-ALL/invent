@@ -66,20 +66,16 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <span class="badge badge-plt-stat" id="stat-price-lt80-lmp"
+            <div class="card-body py-2">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="badge badge-plt-stat flex-shrink-0" id="stat-price-lt80-lmp"
                         title="Sum of purple-triangle (Price &lt; 80% of LMP) counts from each analytics page. Green = 0."
-                        style="background-color:#28a745;color:#fff;">
+                        style="background-color:#28a745;color:#fff;font-size:.8rem;padding:.3rem .6rem;">
                         price &lt; 80% of LMP <span id="total-price-lt80-lmp">{{ number_format(\App\Support\Marketplace\PriceLt80LmpChannelCounts::cachedTotalOrZero()) }}</span>
                     </span>
+                    <input type="text" id="price-lt80-lmp-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;" placeholder="Search by Channel...">
                 </div>
-            </div>
-            <div class="card-body" style="padding: 0;">
-                <div class="p-2 bg-light border-bottom">
-                    <input type="text" id="price-lt80-lmp-search" class="form-control form-control-sm" placeholder="Search by Channel...">
-                </div>
-                <div id="price-lt80-lmp-table" style="height: calc(100vh - 280px);"></div>
+                <div id="price-lt80-lmp-table" style="height: calc(100vh - 240px);"></div>
             </div>
         </div>
     </div>
