@@ -90,6 +90,8 @@ class PlatformChargebackCsvImport
         $batch = [];
         $rows = 0;
         $saved = 0;
+        $skipped = 0;
+        $undated = 0;
         while (($line = fgetcsv($fh)) !== false) {
             if ($line === [null]) {
                 continue;
@@ -104,7 +106,12 @@ class PlatformChargebackCsvImport
                 default => $this->shopifyRow($cfg, $r),
             };
             if ($row === null) {
+                $skipped++;
+
                 continue;
+            }
+            if (($row['posted_at'] ?? null) === null) {
+                $undated++;
             }
             $key = sha1($cfg['source'].'|'.$row['_key']);
             $seen[$key] = ($seen[$key] ?? 0) + 1;
@@ -136,7 +143,10 @@ class PlatformChargebackCsvImport
         }
         Cache::forget('veeqo_chargeback_component_types');
 
-        return ['ok' => true, 'message' => 'Read '.number_format($rows).' rows; imported '.number_format($saved).' '.$cfg['name'].' shipping charges.', 'rows' => $rows, 'saved' => $saved];
+        $note = ($skipped > 0 ? ' '.number_format($skipped).' row(s) were not shipping charges and were skipped.' : '')
+            .($undated > 0 ? ' '.number_format($undated).' row(s) have no readable date, so date filters hide them.' : '');
+
+        return ['ok' => true, 'message' => 'Read '.number_format($rows).' rows; imported '.number_format($saved).' '.$cfg['name'].' shipping charges.'.$note, 'rows' => $rows, 'saved' => $saved];
     }
 
     /**
@@ -475,6 +485,27 @@ class PlatformChargebackCsvImport
                 }
             } catch (\Throwable $e) {
             }
+        }
+
+        // The exact formats missed (a time after the date, a 2-digit month or day, "Nov 14, 2026 ..."): a row without a
+        // date is saved with no posted_at and then never shows under a date filter, so read the date part leniently.
+        $datePart = trim((string) preg_replace('/[T\s]+\d{1,2}:\d{2}(:\d{2})?(\.\d+)?\s*(am|pm)?\s*(Z|[+-]\d{2}:?\d{2}|[A-Z]{2,4})?$/i', '', $value));
+        try {
+            if (preg_match('/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/', $datePart, $m)) {
+                $d = Carbon::create((int) $m[1], (int) $m[2], (int) $m[3], 12, 0, 0, config('app.timezone'));
+            } elseif (preg_match('/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2}|\d{4})$/', $datePart, $m)) {
+                // Month first (US exports); a first number above 12 can only be the day.
+                $a = (int) $m[1];
+                $b = (int) $m[2];
+                $y = (int) $m[3] < 100 ? 2000 + (int) $m[3] : (int) $m[3];
+                $d = $a > 12 ? Carbon::create($y, $b, $a, 12, 0, 0, config('app.timezone')) : Carbon::create($y, $a, $b, 12, 0, 0, config('app.timezone'));
+            } else {
+                $d = Carbon::parse($datePart, config('app.timezone'))->setTime(12, 0);
+            }
+            if ($d && (int) $d->format('Y') >= 2000 && (int) $d->format('Y') <= 2100) {
+                return $d->format('Y-m-d H:i:s');
+            }
+        } catch (\Throwable $e) {
         }
 
         return null;

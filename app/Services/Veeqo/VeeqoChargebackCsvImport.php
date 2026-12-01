@@ -38,6 +38,7 @@ class VeeqoChargebackCsvImport
         $appTz = config('app.timezone');
         $now = now()->format('Y-m-d H:i:s');
         $rows = 0;
+        $skipped = 0;
         $batch = [];
         $saved = 0;
 
@@ -50,6 +51,8 @@ class VeeqoChargebackCsvImport
             $type = trim((string) $r['Type']);
             $txId = trim((string) $r['Transaction ID']);
             if (stripos($type, 'Chargeback') !== 0 || $txId === '' || ! is_numeric($r['Value'])) {
+                $skipped++;
+
                 continue;
             }
 
@@ -87,7 +90,7 @@ class VeeqoChargebackCsvImport
 
         return [
             'ok' => true,
-            'message' => 'Read '.number_format($rows).' CSV rows; imported '.number_format($saved).' Veeqo chargebacks (times read as '.$tz.').',
+            'message' => 'Read '.number_format($rows).' CSV rows; imported '.number_format($saved).' Veeqo chargebacks (times read as '.$tz.').'.($skipped > 0 ? ' '.number_format($skipped).' row(s) were not chargebacks and were skipped.' : ''),
             'rows' => $rows,
             'chargebacks' => $saved,
             'saved' => $saved,
