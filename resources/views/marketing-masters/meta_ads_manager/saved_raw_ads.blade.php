@@ -37,7 +37,6 @@
             min-width: 140px;
             max-width: 240px;
         }
-        #sra-toolbar #shopify-sync-note { white-space: nowrap; }
         .json-modal-pre {
             background: #1e1e1e;
             color: #d4d4d4;
@@ -79,7 +78,6 @@
         <span class="sra-badge" style="background:#16a34a;" title="Earliest sync date in the current range">From <span id="stat-range-from">{{ $monthFrom ?? '—' }}</span></span>
         <span class="sra-badge" style="background:#0891b2;" title="Latest sync date in the current range">To <span id="stat-range-to">{{ $monthTo ?? '—' }}</span></span>
         <span class="sra-badge" style="background:#6b7280;" title="All saved raw ads">Saved {{ number_format($totalRecords) }}</span>
-        <span class="text-muted small" id="shopify-sync-note" title="Sales/orders from Shopify API by campaign ID (not Meta Pixel)."></span>
         <a href="{{ route('meta.ads.raw') }}" class="btn btn-sm btn-outline-secondary" title="Live API Fetch">
             <i class="fa fa-cloud"></i>
         </a>
@@ -236,9 +234,6 @@
                     $('#stat-filtered-total').text(Number(s.filtered_total || 0).toLocaleString());
                     $('#stat-range-from').text(s.sync_date_min || '—');
                     $('#stat-range-to').text(s.sync_date_max || '—');
-                    if (s.shopify_synced_at) {
-                        $('#shopify-sync-note').text('Shopify data last synced: ' + s.shopify_synced_at);
-                    }
                 });
         }
 
