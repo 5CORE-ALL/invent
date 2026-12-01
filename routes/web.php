@@ -734,6 +734,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/order-fulfillment/tracking-status', [OrderFulfillmentController::class, 'refreshTrackingStatus'])->name('order.fulfillment.tracking.status');
     Route::post('/order-fulfillment/marketplace-status/fetch', [OrderFulfillmentController::class, 'fetchMarketplaceStatus'])->name('order.fulfillment.marketplace-status.fetch');
     Route::get('/order-fulfillment/marketplace-status/state', [OrderFulfillmentController::class, 'marketplaceStatusState'])->name('order.fulfillment.marketplace-status.state');
+    Route::post('/order-fulfillment/wayfair-status', [OrderFulfillmentController::class, 'setWayfairStatus'])->name('order.fulfillment.wayfair.status');
     Route::get('/active-channel-npft-nroi', [ChannelMasterController::class, 'getActiveChannelNpftNroi'])->name('active.channel.npft.nroi');
 
     // Listing Master > Amz Data (Amazon Listings raw from SP-API)

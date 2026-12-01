@@ -4475,7 +4475,9 @@
                 apply('carrierClaimsReceivedCount', 'carrierClaimsReceivedAmount', received);
                 const incEl = document.getElementById('carrierIncentiveAmount');
                 if (incEl) {
-                    incEl.textContent = Math.round((Number(received?.amount) || 0) * INCENTIVE_RATE).toLocaleString('en-IN');
+                    // Incentive stays on the AMT $ total of received claims; the Recd box shows Amt Rec.
+                    const incBase = received?.incentive_base ?? received?.amount;
+                    incEl.textContent = Math.round((Number(incBase) || 0) * INCENTIVE_RATE).toLocaleString('en-IN');
                 }
             }
 
@@ -4495,6 +4497,7 @@
                 let pendingA = 0;
                 let receivedC = 0;
                 let receivedA = 0;
+                let receivedIncBase = 0;
                 let notFiledC = 0;
                 (rows || []).forEach((r) => {
                     const amt = parseAmpUsdAmount(r.amp_usd);
@@ -4512,7 +4515,9 @@
                     }
                     if (r.claim_received) {
                         receivedC += 1;
-                        receivedA += amt;
+                        // Recd box = amount actually received (Amt Rec column); Incentive keeps using AMT $.
+                        receivedA += parseAmpUsdAmount(r.amt_rec);
+                        receivedIncBase += amt;
                     }
                 });
                 return {
@@ -4520,7 +4525,7 @@
                     notFiled: { count: notFiledC, amount: notFiledC * NOT_FILED_VALUE_PER_CLAIM },
                     filed: { count: filedC, amount: filedA },
                     pending: { count: pendingC, amount: pendingA },
-                    received: { count: receivedC, amount: receivedA },
+                    received: { count: receivedC, amount: receivedA, incentive_base: receivedIncBase },
                 };
             }
 
@@ -4601,7 +4606,7 @@
                     applyClaimsSummaryNumbers(
                         { count: f.count, amount: f.amount },
                         { count: p.count, amount: p.amount },
-                        { count: r.count, amount: r.amount }
+                        { count: r.count, amount: r.amount, incentive_base: r.incentive_base }
                     );
                 } catch (e) {
                     /* silent */ }

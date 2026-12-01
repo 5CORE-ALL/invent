@@ -407,6 +407,38 @@
     </div>
     @endif
 
+    @if(\App\Support\SuperAdminAccess::isRoleAdmin(auth()->user()))
+    <div class="modal fade" id="of-wf-status-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Set Wayfair status</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted">Order ID</div>
+                    <div id="of-wf-order" class="fw-semibold mb-3"></div>
+                    <label for="of-wf-status" class="form-label">Status</label>
+                    <select id="of-wf-status" class="form-select">
+                        <option value="cancelled">Cancelled (moves to Cancelled Orders)</option>
+                        <option value="shipped">Shipped</option>
+                        <option value="delivered">Delivered</option>
+                        <option value="closed">Closed</option>
+                        <option value="accepted">Accepted (back to Pending)</option>
+                        <option value="open">Open (back to Pending)</option>
+                    </select>
+                    <div class="form-text">Manager only. Wayfair's automatic sync will not change a status set here.</div>
+                    <div class="text-danger small mt-2" id="of-wf-error" style="display:none;"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="of-wf-save">Save status</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    @endif
+
     <div class="modal fade" id="of-tracking-modal" tabindex="-1" aria-labelledby="of-tracking-modal-label" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
@@ -703,6 +735,8 @@
     const createOrdersPage = @json((bool) ($ofCreateOrders ?? false));
     // Pending and Scan Pending: the Edit column (tracking, fulfill, edit, delete) is for managers only.
     const canEditRows = @json(! (! empty($ofPendingOnly) || ! empty($ofScanPendingOnly)) || \App\Support\SuperAdminAccess::isRoleAdmin(auth()->user()));
+    const isManager = @json(\App\Support\SuperAdminAccess::isRoleAdmin(auth()->user()));
+    const wayfairStatusUrl = @json(route('order.fulfillment.wayfair.status'));
     const pageKey = createOrdersPage ? 'create_orders'
         : (deliveredOnly ? 'delivered'
         : (transitOnly ? 'transit'
@@ -1197,7 +1231,7 @@
                 title: 'Edit',
                 field: 'id',
                 visible: canEditRows,
-                width: createOrdersPage ? 175 : 125,
+                width: createOrdersPage ? 175 : (isManager ? 150 : 125),
                 hozAlign: 'center',
                 headerHozAlign: 'center',
                 headerSort: false,
@@ -1220,6 +1254,9 @@
                         wrap.appendChild(btn);
                     };
                     add('fa-pen', 'Add tracking number', '', openTrackingModal);
+                    if (isManager && String(row.mm_slug || '').toLowerCase() === 'wayfair' && !row.manual) {
+                        add('fa-flag', 'Set status (manager)', 'text-warning', openWayfairStatusModal);
+                    }
                     if (row.manual) {
                         add('fa-eye', 'View complete order', '', openOrderViewModal);
                         const fulfilled = String(row.status || '').toLowerCase() === 'fulfilled';
@@ -1524,6 +1561,51 @@
             }
         });
     }
+
+    // Manager-only: set a Wayfair PO status by hand (Wayfair's API does not always report a cancel).
+    let wayfairStatusOrder = '';
+    function openWayfairStatusModal(row) {
+        wayfairStatusOrder = String(row.order_id || '');
+        document.getElementById('of-wf-order').textContent = wayfairStatusOrder || '—';
+        document.getElementById('of-wf-status').value = 'cancelled';
+        const err = document.getElementById('of-wf-error');
+        err.style.display = 'none';
+        err.textContent = '';
+        const el = document.getElementById('of-wf-status-modal');
+        if (el && window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+    document.getElementById('of-wf-save')?.addEventListener('click', function () {
+        const btn = this;
+        const err = document.getElementById('of-wf-error');
+        btn.disabled = true;
+        fetch(wayfairStatusUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+                order_id: wayfairStatusOrder,
+                status: document.getElementById('of-wf-status').value,
+            }),
+        }).then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, data: data }; });
+        }).then(function (r) {
+            if (!r.ok) {
+                err.textContent = (r.data && r.data.message) || 'Could not update the status.';
+                err.style.display = '';
+                return;
+            }
+            const el = document.getElementById('of-wf-status-modal');
+            if (el && window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(el).hide();
+            table.setData();
+        }).catch(function () {
+            err.textContent = 'Network error. Try again.';
+            err.style.display = '';
+        }).finally(function () { btn.disabled = false; });
+    });
 
     function openTrackingModal(row) {
         document.getElementById('of-track-id').value = row.id || '';

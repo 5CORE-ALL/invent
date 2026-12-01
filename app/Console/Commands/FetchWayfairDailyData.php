@@ -287,6 +287,11 @@ class FetchWayfairDailyData extends Command
      */
     protected function resolveStatus(array $order, ?string $existingStatus): string
     {
+        // A manager set this status by hand: Wayfair's own list must not put the old one back.
+        $manualPayload = json_decode((string) ($order['raw_payload'] ?? ''), true);
+        if (is_array($manualPayload) && trim((string) ($manualPayload['manual_status'] ?? '')) !== '' && trim((string) $existingStatus) !== '') {
+            return strtolower(trim((string) $existingStatus));
+        }
         if (strtolower(trim((string) ($order['status'] ?? ''))) === 'cancelled') {
             return 'cancelled';
         }
@@ -325,7 +330,7 @@ class FetchWayfairDailyData extends Command
             $payload = [];
         }
         $kept = false;
-        foreach (['tracking_number', 'tracking_company', 'label_tracking_number', 'label_tracking_company', 'asn_sent_at', 'asn_handle', 'asn_status', 'asn_tracking', 'asn_error', 'asn_error_at'] as $key) {
+        foreach (['tracking_number', 'tracking_company', 'label_tracking_number', 'label_tracking_company', 'asn_sent_at', 'asn_handle', 'asn_status', 'asn_tracking', 'asn_error', 'asn_error_at', 'manual_status', 'manual_status_by', 'manual_status_at'] as $key) {
             $old = trim((string) ($existingPayload[$key] ?? ''));
             if ($old !== '' && trim((string) ($payload[$key] ?? '')) === '') {
                 $payload[$key] = $existingPayload[$key];

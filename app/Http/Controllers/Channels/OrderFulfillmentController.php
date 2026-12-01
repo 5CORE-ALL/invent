@@ -3328,6 +3328,54 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
     }
 
     /** "Fetch tracking status from marketplace" button. */
+    /**
+     * Managers only: set the status of a Wayfair PO by hand (e.g. cancelled on Wayfair but the API still lists it).
+     * The choice is locked on the PO so the next Wayfair fetch does not put the old status back.
+     */
+    public function setWayfairStatus(Request $request): JsonResponse
+    {
+        if (! \App\Support\SuperAdminAccess::isRoleAdmin($request->user())) {
+            return response()->json(['message' => 'Only managers can change an order status.'], 403);
+        }
+        $validated = $request->validate([
+            'order_id' => 'required|string|max:128',
+            'status' => 'required|string|in:open,accepted,cancelled,shipped,delivered,closed',
+        ]);
+        if (! Schema::hasTable('wayfair_daily_data')) {
+            return response()->json(['message' => 'Wayfair orders table is missing.'], 503);
+        }
+
+        $po = trim($validated['order_id']);
+        $status = $validated['status'];
+        $reopen = in_array($status, ['open', 'accepted'], true);
+        $user = trim((string) ($request->user()?->name ?? 'manager'));
+
+        $rows = DB::table('wayfair_daily_data')->where('po_number', $po)->get(['id', 'raw_payload']);
+        if ($rows->isEmpty()) {
+            return response()->json(['message' => 'Wayfair order not found.'], 404);
+        }
+        foreach ($rows as $row) {
+            $payload = json_decode((string) $row->raw_payload, true);
+            $payload = is_array($payload) ? $payload : [];
+            if ($reopen) {
+                unset($payload['manual_status'], $payload['manual_status_by'], $payload['manual_status_at']);
+            } else {
+                $payload['manual_status'] = '1';
+                $payload['manual_status_by'] = $user;
+                $payload['manual_status_at'] = now()->toDateTimeString();
+            }
+            DB::table('wayfair_daily_data')->where('id', $row->id)->update([
+                'status' => $status,
+                'raw_payload' => json_encode($payload),
+                'updated_at' => now(),
+            ]);
+        }
+
+        \Illuminate\Support\Facades\Log::info('Wayfair status set manually', ['po' => $po, 'status' => $status, 'by' => $user]);
+
+        return response()->json(['message' => 'Status updated.', 'status' => $status]);
+    }
+
     public function fetchMarketplaceStatus(): JsonResponse
     {
         if (config('queue.default') === 'sync') {

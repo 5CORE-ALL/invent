@@ -735,7 +735,8 @@ class DispatchIssuesController extends IssueBoardControllerBase
                 $q->whereNull('is_archived')->orWhere('is_archived', false);
             });
         CustomerCareDepartments::applyWhereDepartmentMatches($query, 'department', $department);
-        $rows = $query->get(['claim_filed', 'claim_received', 'amp_usd']);
+        $hasAmtRec = Schema::hasColumn($this->issuesTable(), 'amt_rec');
+        $rows = $query->get(array_merge(['claim_filed', 'claim_received', 'amp_usd'], $hasAmtRec ? ['amt_rec'] : []));
 
         $filedC = 0;
         $filedA = 0.0;
@@ -743,6 +744,7 @@ class DispatchIssuesController extends IssueBoardControllerBase
         $pendingA = 0.0;
         $receivedC = 0;
         $receivedA = 0.0;
+        $receivedIncBase = 0.0;
         foreach ($rows as $r) {
             $amt = self::parseAmpUsdAmount($r->amp_usd ?? null);
             $filed = (bool) ($r->claim_filed ?? false);
@@ -757,14 +759,16 @@ class DispatchIssuesController extends IssueBoardControllerBase
             }
             if ($rec) {
                 $receivedC++;
-                $receivedA += $amt;
+                // The Recd box shows the amount actually received (Amt Rec); Incentive still uses the AMT $ column.
+                $receivedA += self::parseAmpUsdAmount($r->amt_rec ?? null);
+                $receivedIncBase += $amt;
             }
         }
 
         return response()->json([
             'filed' => ['count' => $filedC, 'amount' => round($filedA, 2)],
             'pending' => ['count' => $pendingC, 'amount' => round($pendingA, 2)],
-            'received' => ['count' => $receivedC, 'amount' => round($receivedA, 2)],
+            'received' => ['count' => $receivedC, 'amount' => round($receivedA, 2), 'incentive_base' => round($receivedIncBase, 2)],
         ]);
     }
 
@@ -1401,7 +1405,8 @@ class DispatchIssuesController extends IssueBoardControllerBase
             return $rows;
         }
 
-        $key = static fn ($v): string => mb_strtolower(trim((string) $v));
+        // "#346627" (Shopify / Veeqo) and "346627" are the same order: compare without the leading #.
+        $key = static fn ($v): string => ltrim(mb_strtolower(trim((string) $v)), '#');
         $orders = [];
         foreach ($rows as $row) {
             if (trim((string) ($row['tracking_number'] ?? '')) !== '') {
@@ -1409,15 +1414,22 @@ class DispatchIssuesController extends IssueBoardControllerBase
             }
             $k = $key($row['order_number'] ?? '');
             if ($k !== '') {
-                $orders[$k] = trim((string) $row['order_number']);
+                $orders[$k] = $k;
             }
         }
         if ($orders === []) {
             return $rows;
         }
+        $lookup = [];
+        foreach ($orders as $k) {
+            $lookup[] = $k;
+            $lookup[] = '#'.$k;
+        }
+        // Original-case spellings too (MySQL compares case-insensitively, so the lower-case ones match them).
+        $veeqo = $this->veeqoTrackingByOrder($lookup, $key);
 
         $map = [];
-        foreach (array_chunk(array_values($orders), 500) as $chunk) {
+        foreach (array_chunk($lookup, 500) as $chunk) {
             $found = DB::table('order_fulfillment_trackings')
                 ->whereIn('order_id', $chunk)
                 ->whereNotNull('tracking_number')
@@ -1440,10 +1452,11 @@ class DispatchIssuesController extends IssueBoardControllerBase
                 continue;
             }
             $ok = $key($row['order_number'] ?? '');
-            if ($ok === '' || ! isset($map[$ok])) {
+            if ($ok === '' || (! isset($map[$ok]) && ! isset($veeqo[$ok]))) {
                 continue;
             }
-            $tn = $map[$ok]['sku'][$key($row['sku'] ?? '')] ?? $map[$ok]['any'] ?? null;
+            // Order Fulfillment page number first; then the label bought in Veeqo (UPS / FedEx labels live there).
+            $tn = $map[$ok]['sku'][$key($row['sku'] ?? '')] ?? $map[$ok]['any'] ?? $this->pickVeeqoTracking($veeqo[$ok] ?? [], (string) ($row['issue_carrier'] ?? ''));
             if ($tn === null || $tn === '') {
                 continue;
             }
@@ -1460,6 +1473,81 @@ class DispatchIssuesController extends IssueBoardControllerBase
 
         return $rows;
     }
+
+    /**
+     * Veeqo labels (UPS / FedEx are bought there) per order: order key => list of [tracking, carrier text, created at].
+     * Cancelled labels are skipped; oldest label first so the original shipment wins over a replacement.
+     *
+     * @param  list<string>  $orderSpellings  every spelling to look up ("123" and "#123")
+     * @return array<string, list<array{0: string, 1: string, 2: string}>>
+     */
+    private function veeqoTrackingByOrder(array $orderSpellings, callable $key): array
+    {
+        if ($orderSpellings === [] || ! Schema::hasTable('veeqo_billing_shipments')) {
+            return [];
+        }
+        $out = [];
+        foreach (array_chunk($orderSpellings, 500) as $chunk) {
+            $found = DB::table('veeqo_billing_shipments')
+                ->whereIn('order_number', $chunk)
+                ->whereNotNull('tracking_number')
+                ->where('tracking_number', '!=', '')
+                ->where(function ($q) {
+                    $q->whereNull('tracking_cancelled')->orWhere('tracking_cancelled', false);
+                })
+                ->orderBy('shipment_created_at')
+                ->orderBy('id')
+                ->get(['order_number', 'tracking_number', 'carrier_name', 'carrier_slug', 'service_carrier_name', 'shipment_created_at']);
+            foreach ($found as $rec) {
+                $ok = $key($rec->order_number);
+                $carrier = trim(((string) $rec->carrier_name).' '.((string) $rec->carrier_slug).' '.((string) $rec->service_carrier_name));
+                $out[$ok][] = [trim((string) $rec->tracking_number), $carrier, (string) ($rec->shipment_created_at ?? '')];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Pick the Veeqo tracking number for an issue: the label of the carrier named on the issue (UPS / FedEx / USPS)
+     * when there is one, otherwise the oldest label.
+     *
+     * @param  list<array{0: string, 1: string, 2: string}>  $labels
+     */
+    private function pickVeeqoTracking(array $labels, string $issueCarrier): ?string
+    {
+        if ($labels === []) {
+            return null;
+        }
+        $want = mb_strtolower(trim($issueCarrier));
+        if ($want !== '') {
+            $aliases = [
+                'fedex' => ['fedex', 'fed ex', 'fdx'],
+                'ups' => ['ups'],
+                'usps' => ['usps', 'postal'],
+            ];
+            $needles = [$want];
+            foreach ($aliases as $names) {
+                foreach ($names as $n) {
+                    if (str_contains($want, $n)) {
+                        $needles = $names;
+                        break 2;
+                    }
+                }
+            }
+            foreach ($labels as [$tn, $carrier]) {
+                $c = mb_strtolower($carrier);
+                foreach ($needles as $n) {
+                    if (str_contains($c, $n)) {
+                        return $tn;
+                    }
+                }
+            }
+        }
+
+        return $labels[0][0];
+    }
+
     /**
      * Adds `label_date` (raw) and `label_date_display` to each row: when the shipping label was created.
      * Source: Veeqo billing shipments (`shipment_created_at`), matched by tracking number first, then by order number;
@@ -1475,7 +1563,7 @@ class DispatchIssuesController extends IssueBoardControllerBase
         }
 
         $normTn = static fn ($v): string => strtoupper(preg_replace('/\s+/', '', trim((string) $v)) ?? '');
-        $normOrder = static fn ($v): string => mb_strtolower(trim((string) $v));
+        $normOrder = static fn ($v): string => ltrim(mb_strtolower(trim((string) $v)), '#');
 
         $tracks = [];
         $orders = [];
@@ -1486,7 +1574,7 @@ class DispatchIssuesController extends IssueBoardControllerBase
             }
             $on = $normOrder($row['order_number'] ?? '');
             if ($on !== '') {
-                $orders[$on] = trim((string) $row['order_number']);
+                $orders[$on] = $on;
             }
         }
 
@@ -1517,7 +1605,12 @@ class DispatchIssuesController extends IssueBoardControllerBase
                 $collect($found);
             }
         }
-        foreach (array_chunk(array_values($orders), 500) as $chunk) {
+        $orderSpellings = [];
+        foreach ($orders as $on) {
+            $orderSpellings[] = $on;
+            $orderSpellings[] = '#'.$on;
+        }
+        foreach (array_chunk($orderSpellings, 500) as $chunk) {
             foreach ($base()->whereIn('order_number', $chunk)->get() as $found) {
                 $collect($found);
             }
