@@ -33,9 +33,28 @@
         /* ========== TABLE STRUCTURE ========== */
         .table-container {
             overflow-x: auto;
-            overflow-y: visible;
+            overflow-y: auto;
             position: relative;
-            max-height: 600px;
+            max-height: calc(100vh - 190px);
+        }
+        .inv-toolbar {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: .4rem;
+            margin-bottom: .5rem;
+        }
+        .inv-toolbar .form-control,
+        .inv-toolbar select {
+            width: 140px;
+            flex: 0 0 auto;
+        }
+        .inv-toolbar #zeroInvLabel {
+            flex: 0 0 auto;
+            font-size: 12px !important;
+            padding: 3px 8px !important;
+            white-space: nowrap;
+            margin: 0;
         }
 
         .custom-resizable-table {
@@ -1067,22 +1086,30 @@
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-body">
-                    <h4 class="header-title">INV MAIN</h4>
-
-                    <!-- <div id="zeroInvWrapper" style="margin-bottom: 10px;">
-                        <span id="zeroInvLabel" style="
-                            background-color: #d0e7ff;
-                            color: #004080;
-                            padding: 6px 12px;
-                            border-radius: 4px;
-                            font-weight: 600;
-                            font-size: 14px;
-                            display: inline-block;
-                        ">
-                            Loading INV count...
-                        </span>
-                    </div> -->
+                <div class="card-body py-2">
+                    <div class="inv-toolbar">
+                        <select id="row-data-type" class="form-control form-control-sm" title="Data Type">
+                            <option value="all">All</option>
+                            <option value="sku">SKU (Child)</option>
+                            <option value="parent">Parent</option>
+                        </select>
+                        <div id="zeroInvLabel" style="background-color: #d0e7ff; color: #004080; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 6px; display:inline-block;"></div>
+                        <div class="dropdown-search-container">
+                            <input type="text" class="form-control form-control-sm parent-search"
+                                placeholder="Parent" title="Search parent" id="parentSearch" autocomplete="off">
+                            <div class="dropdown-search-results" id="parentSearchResults"></div>
+                        </div>
+                        <div class="dropdown-search-container">
+                            <input type="text" class="form-control form-control-sm sku-search"
+                                placeholder="SKU" title="Search SKU" id="skuSearch" autocomplete="off">
+                            <div class="dropdown-search-results" id="skuSearchResults"></div>
+                        </div>
+                        <select id="inv-qty-filter" class="form-control form-control-sm" title="Filter by INV quantity">
+                            <option value="all" selected>INV All</option>
+                            <option value="zero">INV = 0</option>
+                            <option value="positive">INV &gt; 0</option>
+                        </select>
+                    </div>
 
                     <!-- play backward forwad  -->
                     <!-- <div class="btn-group time-navigation-group" role="group" aria-label="Parent navigation">
@@ -1197,80 +1224,6 @@
                             data-toggle="modal" data-target="#activityLogModal" title="Activity Log">
                         <i class="fas fa-list-alt"></i>
                     </button> -->
-
-                    <!-- Controls row -->
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <!-- Left side controls -->
-                        <div class="form-inline">
-                            <div class="form-group mr-2">
-                                <label for="row-data-type" class="mr-2">Data Type:</label>
-                                <select id="row-data-type" class="form-control form-control-sm">
-                                    <option value="all">All</option>
-                                    <option value="sku">SKU (Child)</option>
-                                    <option value="parent">Parent</option>
-                                </select>
-                            </div>
-                        </div>
-                        <!-- <div class="form-inline">
-                            <div class="form-group mr-2">
-                                <label for="row-data-type" class="mr-2">Data Type:</label>
-                                <select id="row-data-type" class="form-control form-control-sm">
-                                    <option value="all">All</option>
-                                    <option value="sku">SKU (Child)</option>
-                                    <option value="parent">Parent</option>
-                                </select>
-                            </div>
-                        </div> -->
-                        <!-- <div>
-                            <div class="form-group mr-2 custom-dropdown">
-                                <button id="hideColumnsBtn" class="btn btn-sm btn-outline-secondary">
-                                    Hide Columns
-                                </button>
-                                <div class="custom-dropdown-menu" id="columnToggleMenu">
-                                </div>
-                            </div>
-                            <div class="form-group">
-                                <button id="showAllColumns" class="btn btn-sm btn-outline-secondary">
-                                    Show All
-                                </button>
-                            </div>
-                        </div> -->
-
-                        <div id="zeroInvLabel" style="background-color: #d0e7ff; color: #004080; font-size: 14px; font-weight: 600;         padding:5px 10px; border-radius: 6px; display:inline-block;">
-                        <!-- Will be filled by JS -->
-                        </div>
-
-                        <!-- <div id="invValue" style="background-color: #d0e7ff; color: #004080; font-size: 14px; font-weight: 600;         padding:5px 10px; border-radius: 6px; display:inline-block;">
-                        </div> -->
-
-                    <!-- Table-top filters (Parent / SKU moved out of column headers) -->
-                        <div class="form-inline inv-table-top-filters d-flex flex-wrap align-items-center gap-2">
-                            <div class="form-group mb-0">
-                                <label for="parentSearch" class="mr-1 mb-0 small text-muted">Parent</label>
-                                <div class="dropdown-search-container d-inline-block">
-                                    <input type="text" class="form-control form-control-sm parent-search"
-                                        placeholder="Search parent..." id="parentSearch" autocomplete="off">
-                                    <div class="dropdown-search-results" id="parentSearchResults"></div>
-                                </div>
-                            </div>
-                            <div class="form-group mb-0">
-                                <label for="skuSearch" class="mr-1 mb-0 small text-muted">SKU</label>
-                                <div class="dropdown-search-container d-inline-block">
-                                    <input type="text" class="form-control form-control-sm sku-search"
-                                        placeholder="Search SKU..." id="skuSearch" autocomplete="off">
-                                    <div class="dropdown-search-results" id="skuSearchResults"></div>
-                                </div>
-                            </div>
-                            <div class="form-group mb-0">
-                                <label for="inv-qty-filter" class="mr-1 mb-0 small text-muted">INV</label>
-                                <select id="inv-qty-filter" class="form-control form-control-sm" title="Filter by INV quantity">
-                                    <option value="all" selected>INV All</option>
-                                    <option value="zero">INV = 0</option>
-                                    <option value="positive">INV &gt; 0</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
 
                     <div class="table-container">
                         <table class="custom-resizable-table" id="ebay-table">
