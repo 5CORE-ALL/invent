@@ -2567,6 +2567,8 @@
                         </li>
                         <li><a href="{{ route('tiktok.gmv.max.campaigns') }}">GMV Max Campaigns</a>
                         </li>
+                        <li><a href="{{ route('tiktok.dashboard') }}">TikTok Dashboard</a>
+                        </li>
                         <li><a href="{{ route('tiktok.video.quality') }}">TikTok Video Quality</a>
                         </li>
                         <li><a href="{{ url('/tiktok/connect') }}" target="_blank" rel="noopener">TikTok 1 Connect (OAuth)</a>

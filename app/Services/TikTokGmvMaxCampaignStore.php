@@ -24,6 +24,16 @@ class TikTokGmvMaxCampaignStore
                     $t->mediumText('item_group_ids')->nullable();
                 });
             }
+            if (! Schema::hasColumn(self::TABLE, 'growth_investment')) {
+                Schema::table(self::TABLE, function ($t) {
+                    $t->decimal('growth_investment', 14, 2)->nullable();
+                });
+            }
+            if (! Schema::hasColumn(self::TABLE, 'active_upgrades')) {
+                Schema::table(self::TABLE, function ($t) {
+                    $t->unsignedInteger('active_upgrades')->nullable();
+                });
+            }
 
             return;
         }
@@ -36,6 +46,8 @@ class TikTokGmvMaxCampaignStore
             $t->string('status', 40)->nullable();
             $t->decimal('budget', 14, 2)->nullable();
             $t->decimal('cost', 14, 2)->default(0);
+            $t->decimal('growth_investment', 14, 2)->nullable();
+            $t->unsignedInteger('active_upgrades')->nullable();
             $t->unsignedInteger('sku_orders')->default(0);
             $t->decimal('cost_per_order', 14, 2)->nullable();
             $t->decimal('gross_revenue', 14, 2)->default(0);
@@ -80,6 +92,8 @@ class TikTokGmvMaxCampaignStore
                 'status' => isset($c['status']) ? mb_substr((string) $c['status'], 0, 40) : null,
                 'budget' => isset($c['budget']) && $c['budget'] !== '' && $c['budget'] !== null ? round((float) $c['budget'], 2) : null,
                 'cost' => $cost,
+                'growth_investment' => isset($c['growth_investment']) && $c['growth_investment'] !== '' ? round((float) $c['growth_investment'], 2) : null,
+                'active_upgrades' => isset($c['active_upgrades']) && $c['active_upgrades'] !== '' ? (int) $c['active_upgrades'] : null,
                 'sku_orders' => $orders,
                 'cost_per_order' => $orders > 0 ? round($cost / $orders, 2) : null,
                 'gross_revenue' => $revenue,
