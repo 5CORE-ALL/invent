@@ -8,34 +8,23 @@
 
     @include('crm.shopify._nav', ['active' => 'orders'])
 
-    <div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
-        <a href="{{ route('crm.dashboard') }}" class="btn btn-outline-secondary btn-sm">Dashboard</a>
-        <button type="button" id="crm-shopify-orders-sync-btn" class="btn btn-primary btn-sm">
-            <span class="sync-label">Sync Orders</span>
-            <span class="sync-spinner spinner-border spinner-border-sm d-none ms-1" role="status" aria-hidden="true"></span>
-        </button>
-        <span id="crm-shopify-orders-sync-status" class="small text-muted" aria-live="polite"></span>
-    </div>
-
-    <div class="card mb-3">
+    <div class="card mb-2">
         <div class="card-body py-2">
-            <div class="row g-2 align-items-end">
-                <div class="col-md-4">
-                    <label class="form-label small mb-0" for="crm-shopify-orders-search">Search</label>
-                    <input type="search" id="crm-shopify-orders-search" class="form-control form-control-sm"
-                           placeholder="Order ID, email, customer name" autocomplete="off">
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small mb-0" for="crm-shopify-orders-per-page">Per page</label>
-                    <select id="crm-shopify-orders-per-page" class="form-select form-select-sm">
-                        @foreach ([10, 25, 50, 100] as $n)
-                            <option value="{{ $n }}" @selected($n === 25)>{{ $n }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <button type="button" id="crm-shopify-orders-apply-filters" class="btn btn-sm btn-outline-primary w-100">Apply</button>
-                </div>
+            <div class="d-flex flex-nowrap align-items-center gap-2" style="overflow-x:auto;">
+                <a href="{{ route('crm.dashboard') }}" class="btn btn-outline-secondary btn-sm flex-shrink-0">Dashboard</a>
+                <button type="button" id="crm-shopify-orders-sync-btn" class="btn btn-primary btn-sm flex-shrink-0">
+                    <span class="sync-label">Sync Orders</span>
+                    <span class="sync-spinner spinner-border spinner-border-sm d-none ms-1" role="status" aria-hidden="true"></span>
+                </button>
+                <span id="crm-shopify-orders-sync-status" class="small text-muted text-nowrap" aria-live="polite"></span>
+                <input type="search" id="crm-shopify-orders-search" class="form-control form-control-sm" style="flex:1 1 180px;min-width:160px;"
+                       placeholder="Search order ID, email, name" title="Search" autocomplete="off">
+                <select id="crm-shopify-orders-per-page" class="form-select form-select-sm flex-shrink-0" style="width:78px;" title="Per page">
+                    @foreach ([10, 25, 50, 100] as $n)
+                        <option value="{{ $n }}" @selected($n === 25)>{{ $n }}</option>
+                    @endforeach
+                </select>
+                <button type="button" id="crm-shopify-orders-apply-filters" class="btn btn-sm btn-outline-primary flex-shrink-0">Apply</button>
             </div>
         </div>
     </div>
