@@ -157,6 +157,12 @@
         #lmp-overall-toolbar .form-control,
         #lmp-overall-toolbar .form-select,
         #lmp-overall-toolbar .btn-group { flex: 0 0 auto; }
+        #lmp-overall-toolbar .lmp-grow {
+            flex: 1 1 160px;
+            width: auto;
+            min-width: 140px;
+        }
+        #lmp-overall-toolbar .lmp-row-push { margin-left: auto; }
         #lmp-overall-toolbar .badge {
             font-size: 12px;
             font-weight: 700;
@@ -194,23 +200,7 @@
                         </div>
                         <span id="lmp-overall-total" class="badge bg-secondary">Total: —</span>
                         <span id="lmp-overall-selected" class="badge bg-primary">Selected: 0</span>
-                        <input type="search" id="lmp-overall-search-parent" class="form-control form-control-sm"
-                            placeholder="Search parent" autocomplete="off" style="width: 150px;">
-                        <input type="search" id="lmp-overall-search-sku" class="form-control form-control-sm"
-                            placeholder="Search SKU" autocomplete="off" style="width: 140px;">
-                        <select id="lmp-overall-inv-filter" class="form-select form-select-sm" aria-label="INV"
-                            style="width: 110px;">
-                            <option value="lt1">inv &lt; 1</option>
-                            <option value="gt0">Inv &gt; 0</option>
-                            <option value="all" selected>Inv = All</option>
-                        </select>
-                        <select id="lmp-overall-row-filter" class="form-select form-select-sm" aria-label="Row type"
-                            style="width: 100px;">
-                            <option value="sku">SKU</option>
-                            <option value="parent">Parent</option>
-                            <option value="both" selected>Both</option>
-                        </select>
-                        <span class="badge lmp-std-filter" data-band="high" data-field="lmp_amz" role="button" tabindex="0"
+                        <span class="badge lmp-std-filter lmp-row-push" data-band="high" data-field="lmp_amz" role="button" tabindex="0"
                             style="background-color:#6f42c1;color:#fff;"
                             title="SKU rows where LMP amz is above 120% of Std Price. Click to filter. Click again to clear.">
                             H amz <span id="lmp-badge-high-lmp_amz">0</span>
@@ -272,6 +262,22 @@
                             title="INV &gt; 0 SKU rows with no LMP Google. Click to filter. Click again to clear.">
                             M Ggl <span id="lmp-missing-lmp_google">0</span>
                         </span>
+                        <input type="search" id="lmp-overall-search-parent" class="form-control form-control-sm lmp-grow"
+                            placeholder="Search parent" autocomplete="off">
+                        <input type="search" id="lmp-overall-search-sku" class="form-control form-control-sm lmp-grow"
+                            placeholder="Search SKU" autocomplete="off">
+                        <select id="lmp-overall-inv-filter" class="form-select form-select-sm" aria-label="INV"
+                            style="width: 110px;">
+                            <option value="lt1">inv &lt; 1</option>
+                            <option value="gt0">Inv &gt; 0</option>
+                            <option value="all" selected>Inv = All</option>
+                        </select>
+                        <select id="lmp-overall-row-filter" class="form-select form-select-sm" aria-label="Row type"
+                            style="width: 100px;">
+                            <option value="sku">SKU</option>
+                            <option value="parent">Parent</option>
+                            <option value="both" selected>Both</option>
+                        </select>
                         </div>
                     </div>
                     <div id="lmp-overall-wrap">
