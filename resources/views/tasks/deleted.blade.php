@@ -218,6 +218,53 @@
             color: #fff;
         }
 
+        /* Compact stat pills (replaces the big stat cards on this page) */
+        .deleted-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem;
+            margin-bottom: 0.5rem;
+        }
+        .deleted-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            padding: 0.2rem 0.7rem;
+            border-radius: 999px;
+            color: #fff;
+            font-size: 0.8rem;
+            line-height: 1.2;
+            white-space: nowrap;
+            background: #6c757d;
+        }
+        .deleted-badge > i { font-size: 0.95rem; line-height: 1; }
+        .deleted-badge__label { font-weight: 500; opacity: 0.95; }
+        .deleted-badge__value { font-weight: 700; font-variant-numeric: tabular-nums; }
+        .deleted-badge__sub { font-size: 0.68rem; opacity: 0.85; margin-left: 0.15rem; }
+        .deleted-badge__eye {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 0;
+            padding: 0 0.2rem;
+            margin-left: 0.1rem;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.9);
+            line-height: 1;
+            cursor: pointer;
+        }
+        .deleted-badge__eye i { font-size: 0.95rem; color: #0f766e; }
+        .deleted-badge--missed .deleted-badge__eye i { color: #dc3545; }
+        .deleted-badge--red { background: #e5484d; }
+        .deleted-badge--orange { background: #f59e0b; }
+        .deleted-badge--purple { background: #7c5cd6; }
+        .deleted-badge--pink { background: #e8589c; }
+        .deleted-badge--teal { background: #20b99a; }
+        .deleted-badge--missed { background: #dc3545; }
+        .deleted-badge--blue { background: #3b82f6; }
+        .deleted-badge--green { background: #198754; }
+        .deleted-badge--l30 { background: #6f42c1; }
+
         /* One row of badges: equal flex share, compact, scroll on narrow screens */
         .deleted-page-stats {
             display: flex;
@@ -405,130 +452,17 @@
             </div>
         </div>
 
-        <!-- Statistics Cards (single row, autofit) -->
-        <div class="deleted-page-stats">
-            <div class="stat-card-wrap">
-                <div class="stat-card stat-card-red">
-                    <div class="stat-icon">
-                        <i class="mdi mdi-delete-forever"></i>
-                    </div>
-                    <div class="stat-content">
-                        <div class="stat-label">TOTAL DELETED</div>
-                        <div class="stat-value" id="badge-stat-total">{{ $stats['total'] }}</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card-wrap">
-                <div class="stat-card stat-card-orange">
-                    <div class="stat-icon">
-                        <i class="mdi mdi-calendar-month"></i>
-                    </div>
-                    <div class="stat-content">
-                        <div class="stat-label">THIS MONTH</div>
-                        <div class="stat-value" id="badge-stat-month">{{ $stats['this_month'] }}</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card-wrap">
-                <div class="stat-card stat-card-purple">
-                    <div class="stat-icon">
-                        <i class="mdi mdi-calendar-week"></i>
-                    </div>
-                    <div class="stat-content">
-                        <div class="stat-label">THIS WEEK</div>
-                        <div class="stat-value" id="badge-stat-week">{{ $stats['this_week'] }}</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card-wrap">
-                <div class="stat-card stat-card-pink">
-                    <div class="stat-icon">
-                        <i class="mdi mdi-calendar-today"></i>
-                    </div>
-                    <div class="stat-content">
-                        <div class="stat-label">TODAY</div>
-                        <div class="stat-value" id="badge-stat-today">{{ $stats['today'] }}</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card-wrap">
-                <div class="stat-card stat-card-teal">
-                    <div class="stat-icon">
-                        <i class="mdi mdi-clock-outline"></i>
-                    </div>
-                    <div class="stat-content d-flex align-items-center justify-content-between">
-                        <div>
-                            <div class="stat-label">TAT</div>
-                            <div class="stat-value" id="badge-stat-tat">{{ $stats['tat_avg_30'] !== null ? (int) round((float) $stats['tat_avg_30']) : '-' }}</div>
-                            <div class="stat-label mt-1" style="font-size: 10px; opacity: 0.9;">Avg last 30 days (days)</div>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-light border-0 p-2 rounded" id="tat-chart-eye-btn" title="View TAT trend">
-                            <i class="mdi mdi-eye" style="font-size: 1.5rem; color: #20c997;"></i>
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card-wrap">
-                <div class="stat-card stat-card-red-missed">
-                    <div class="stat-icon">
-                        <i class="mdi mdi-alert-circle"></i>
-                    </div>
-                    <div class="stat-content d-flex align-items-center justify-content-between">
-                        <div>
-                            <div class="stat-label">MISSED</div>
-                            <div class="stat-value" id="badge-stat-missed">{{ $stats['missed_count_30'] ?? 0 }}</div>
-                            <div class="stat-label mt-1" style="font-size: 10px; opacity: 0.9;">Last 30 days</div>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-light border-0 p-2 rounded" id="missed-chart-eye-btn" title="View Missed trend">
-                            <i class="mdi mdi-eye" style="font-size: 1.5rem; color: #dc3545;"></i>
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card-wrap">
-                <div class="stat-card stat-card-etc">
-                    <div class="stat-icon">
-                        <i class="mdi mdi-timer-sand"></i>
-                    </div>
-                    <div class="stat-content">
-                        <div class="stat-label">TOTAL ETC</div>
-                        <div class="stat-value" id="badge-stat-etc">{{ number_format((int) round((float) (($stats['etc_total_minutes'] ?? 0) / 60))) }}</div>
-                        <div class="stat-label mt-1" style="font-size: 10px; opacity: 0.9;">Hours (sum) · updates with filters</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card-wrap">
-                <div class="stat-card stat-card-atc">
-                    <div class="stat-icon">
-                        <i class="mdi mdi-check-circle-outline"></i>
-                    </div>
-                    <div class="stat-content">
-                        <div class="stat-label">TOTAL ATC</div>
-                        <div class="stat-value" id="badge-stat-atc">{{ number_format((int) round((float) (($stats['atc_total_minutes'] ?? 0) / 60))) }}</div>
-                        <div class="stat-label mt-1" style="font-size: 10px; opacity: 0.9;">Hours (sum) · updates with filters</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card-wrap">
-                <div class="stat-card stat-card-l30">
-                    <div class="stat-icon">
-                        <i class="mdi mdi-briefcase-clock-outline"></i>
-                    </div>
-                    <div class="stat-content">
-                        <div class="stat-label">L30 ACTIVE WORKING HRS</div>
-                        <div class="stat-value" id="badge-stat-l30-hrs">{{ isset($stats['l30_active_hours']) && $stats['l30_active_hours'] !== null ? number_format((float) $stats['l30_active_hours'], 1) : '-' }}</div>
-                        <div class="stat-label mt-1" id="badge-stat-l30-sub" style="font-size: 10px; opacity: 0.9;" title="Active working hours over the last 30 days, same as Att L30 on the Task Summary">{{ $stats['l30_active_who'] ?? '' }}@if(($stats['l30_active_people'] ?? 1) > 1) · {{ $stats['l30_active_people'] }} people @endif · last 30 days</div>
-                    </div>
-                </div>
-            </div>
+        <!-- Statistics badges (compact pills, one wrapping row) -->
+        <div class="deleted-badges">
+            <span class="deleted-badge deleted-badge--red"><i class="mdi mdi-delete-forever"></i><span class="deleted-badge__label">Total deleted</span><span class="deleted-badge__value" id="badge-stat-total">{{ $stats['total'] }}</span></span>
+            <span class="deleted-badge deleted-badge--orange"><i class="mdi mdi-calendar-month"></i><span class="deleted-badge__label">This month</span><span class="deleted-badge__value" id="badge-stat-month">{{ $stats['this_month'] }}</span></span>
+            <span class="deleted-badge deleted-badge--purple"><i class="mdi mdi-calendar-week"></i><span class="deleted-badge__label">This week</span><span class="deleted-badge__value" id="badge-stat-week">{{ $stats['this_week'] }}</span></span>
+            <span class="deleted-badge deleted-badge--pink"><i class="mdi mdi-calendar-today"></i><span class="deleted-badge__label">Today</span><span class="deleted-badge__value" id="badge-stat-today">{{ $stats['today'] }}</span></span>
+            <span class="deleted-badge deleted-badge--teal" title="Average turnaround, last 30 days (days)"><i class="mdi mdi-clock-outline"></i><span class="deleted-badge__label">TAT (30d)</span><span class="deleted-badge__value" id="badge-stat-tat">{{ $stats['tat_avg_30'] !== null ? (int) round((float) $stats['tat_avg_30']) : '-' }}</span><button type="button" class="deleted-badge__eye" id="tat-chart-eye-btn" title="View TAT trend"><i class="mdi mdi-eye"></i></button></span>
+            <span class="deleted-badge deleted-badge--missed" title="Missed tasks, last 30 days"><i class="mdi mdi-alert-circle"></i><span class="deleted-badge__label">Missed (30d)</span><span class="deleted-badge__value" id="badge-stat-missed">{{ $stats['missed_count_30'] ?? 0 }}</span><button type="button" class="deleted-badge__eye" id="missed-chart-eye-btn" title="View Missed trend"><i class="mdi mdi-eye"></i></button></span>
+            <span class="deleted-badge deleted-badge--blue" title="Total ETC hours (sum), updates with filters"><i class="mdi mdi-timer-sand"></i><span class="deleted-badge__label">ETC hrs</span><span class="deleted-badge__value" id="badge-stat-etc">{{ number_format((int) round((float) (($stats['etc_total_minutes'] ?? 0) / 60))) }}</span></span>
+            <span class="deleted-badge deleted-badge--green" title="Total ATC hours (sum), updates with filters"><i class="mdi mdi-check-circle-outline"></i><span class="deleted-badge__label">ATC hrs</span><span class="deleted-badge__value" id="badge-stat-atc">{{ number_format((int) round((float) (($stats['atc_total_minutes'] ?? 0) / 60))) }}</span></span>
+            <span class="deleted-badge deleted-badge--l30" title="Active working hours over the last 30 days, same as Att L30 on the Task Summary"><i class="mdi mdi-briefcase-clock-outline"></i><span class="deleted-badge__label">L30 active hrs</span><span class="deleted-badge__value" id="badge-stat-l30-hrs">{{ isset($stats['l30_active_hours']) && $stats['l30_active_hours'] !== null ? number_format((float) $stats['l30_active_hours'], 1) : '-' }}</span><span class="deleted-badge__sub" id="badge-stat-l30-sub">{{ $stats['l30_active_who'] ?? '' }}@if(($stats['l30_active_people'] ?? 1) > 1) · {{ $stats['l30_active_people'] }} people @endif · last 30 days</span></span>
         </div>
 
         <!-- TAT Line Graph Modal -->
