@@ -11,7 +11,7 @@
         .vc-actions { display:flex; flex-wrap:nowrap; align-items:center; gap:.3rem; margin-left:auto; }
         .vc-bt, .vc-toolbar .vc-lbl { display:none; }
         .vc-actions .btn-sm { white-space:nowrap; padding-top:.15rem; padding-bottom:.15rem; font-size:.78rem; }
-        .vc-type-btn { width:150px; height:28px; padding-top:.1rem; padding-bottom:.1rem; font-size:.78rem; text-transform:none; letter-spacing:0; font-weight:400; color:#212529; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .vc-type-btn { width:125px; height:28px; padding-top:.1rem; padding-bottom:.1rem; font-size:.78rem; text-transform:none; letter-spacing:0; font-weight:400; color:#212529; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .vc-toolbar .vc-type-menu { width:330px; padding:0; border:1px solid #e2e8f0; border-radius:12px; box-shadow:0 12px 32px rgba(15,23,42,.16); overflow:hidden; text-transform:none; letter-spacing:0; font-weight:400; color:#1e293b; }
         .vc-type-menu .vc-type-head { display:flex; justify-content:space-between; align-items:center; padding:.6rem .8rem .45rem; }
         .vc-type-menu .vc-type-title { font-size:.8rem; font-weight:700; color:#0f172a; }
@@ -35,8 +35,8 @@
         .vc-toolbar label { display:flex; flex-direction:row; align-items:center; gap:.3rem; margin:0; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
         .vc-toolbar input, .vc-toolbar select { height:28px; font-size:.78rem; padding-top:.1rem; padding-bottom:.1rem; }
         .vc-toolbar label > input[type=search] { flex:1; min-width:0; }
-        .vc-badges { display:flex; flex-wrap:wrap; gap:.3rem; }
-        .vc-badge { display:inline-flex; align-items:baseline; gap:.4rem; border-radius:999px; padding:.1rem .5rem; background:#f8fafc; border:1px solid #e2e8f0; }
+        .vc-badges { display:flex; flex-wrap:wrap; gap:.25rem; }
+        .vc-badge { display:inline-flex; align-items:baseline; gap:.3rem; border-radius:999px; padding:.08rem .42rem; background:#f8fafc; border:1px solid #e2e8f0; }
         .vc-badge .vc-k { font-size:.6rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
         .vc-badge .vc-v { font-size:.8rem; font-weight:700; color:#0f172a; }
         .vc-badge.vc-debit .vc-v { color:#b91c1c; }
@@ -173,10 +173,10 @@
                     </div>
 
                     <div class="vc-toolbar">
-                        <label>From <input type="date" id="vcFrom" class="form-control form-control-sm" style="width:125px;"></label>
-                        <label>To <input type="date" id="vcTo" class="form-control form-control-sm" style="width:125px;"></label>
+                        <label>From <input type="date" id="vcFrom" class="form-control form-control-sm" style="width:118px;"></label>
+                        <label>To <input type="date" id="vcTo" class="form-control form-control-sm" style="width:118px;"></label>
                         <label title="Source"><span class="vc-lbl">Source</span>
-                            <select id="vcSource" class="form-select form-select-sm" style="width:125px;">
+                            <select id="vcSource" class="form-select form-select-sm" style="width:105px;">
                                 <option value="">All sources</option>
                                 <option value="veeqo_csv">Veeqo card (CSV)</option>
                                 <option value="tiktok_api">TikTok 1 (API)</option>
@@ -195,16 +195,16 @@
                                 <div class="dropdown-menu vc-type-menu" id="vcTypeMenu"></div>
                             </div>
                         </div>
-                        <label title="Reason"><span class="vc-lbl">Reason</span> <select id="vcReason" class="form-select form-select-sm" style="width:110px;"><option value="">All reasons</option></select></label>
+                        <label title="Reason"><span class="vc-lbl">Reason</span> <select id="vcReason" class="form-select form-select-sm" style="width:100px;"><option value="">All reasons</option></select></label>
                         <label title="Debit / Credit"><span class="vc-lbl">Debit / Credit</span>
-                            <select id="vcDirection" class="form-select form-select-sm" style="width:110px;">
+                            <select id="vcDirection" class="form-select form-select-sm" style="width:90px;">
                                 <option value="">Debit &amp; credit</option>
                                 <option value="debit" selected>Debit</option>
                                 <option value="credit">Credit</option>
                             </select>
                         </label>
-                        <label title="Status"><span class="vc-lbl">Status</span> <select id="vcStatus" class="form-select form-select-sm" style="width:105px;"><option value="">All statuses</option></select></label>
-                        <label style="min-width:160px;flex:1;"><span class="vc-lbl">Search</span>
+                        <label title="Status"><span class="vc-lbl">Status</span> <select id="vcStatus" class="form-select form-select-sm" style="width:100px;"><option value="">All statuses</option></select></label>
+                        <label style="min-width:120px;flex:1 1 120px;"><span class="vc-lbl">Search</span>
                             <input type="search" id="vcSearch" class="form-control form-control-sm" placeholder="Order, SKU, reason, service, settlement, transaction…">
                         </label>
                         <div class="vc-actions">
@@ -712,7 +712,7 @@
                     badge('Debits', money(t.debit_total || 0), 'vc-debit') +
                     badge('Credits', money(t.credit_total || 0), 'vc-credit') +
                     badge('Net', money(t.net_total || 0), Number(t.net_total) < 0 ? 'vc-debit' : 'vc-credit') +
-                    badge('Veeqo card net', money(t.veeqo_net || 0), Number(t.veeqo_net) < 0 ? 'vc-debit' : 'vc-credit') +
+                    badge('Veeqo net', money(t.veeqo_net || 0), Number(t.veeqo_net) < 0 ? 'vc-debit' : 'vc-credit') +
                     badge('TikTok net', money(t.tiktok_net || 0), Number(t.tiktok_net) < 0 ? 'vc-debit' : 'vc-credit') +
                     badge('Shopify net', money(t.shopify_net || 0), Number(t.shopify_net) < 0 ? 'vc-debit' : 'vc-credit') +
                     badge('Temu net', money(t.temu_net || 0), Number(t.temu_net) < 0 ? 'vc-debit' : 'vc-credit') +
