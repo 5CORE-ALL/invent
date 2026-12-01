@@ -2331,6 +2331,7 @@ class SalesOrderFulfillmentController extends Controller
                         : null,
                     'quantity' => (int) ($n['quantity'] ?? 1),
                     'amount' => $this->resolveNormalizedAmount($slug, $order, $n['amount'] ?? null),
+                    'unit_price_paid' => $n['unit_price_paid'] ?? null,
                     'groi_pct' => null,
                     'gpft_pct' => null,
                     'nroi_pct' => null,
@@ -7763,11 +7764,23 @@ class SalesOrderFulfillmentController extends Controller
                 $local = $order->localTracking();
                 $tn = trim((string) ($local['tracking'] ?? ''));
                 $carrier = trim((string) ($local['carrier'] ?? ''));
+                // What one unit really sold for (ItemPrice, no sales tax): only for a single-line order, so a
+                // multi-SKU order is never priced with another SKU's money. The order total includes tax.
+                $unitPaid = null;
+                if ($items->count() === 1) {
+                    $line = $items->first();
+                    $lineQty = max(1, (int) ($line->quantity ?? 1));
+                    $linePrice = is_numeric($line->price ?? null) ? (float) $line->price : 0.0;
+                    if ($linePrice > 0) {
+                        $unitPaid = round($linePrice / $lineQty, 2);
+                    }
+                }
 
                 return [
                     'status' => (string) ($order->status ?? ''),
                     'order_date' => $order->order_date ?? null,
                     'updated_at' => $order->updated_at ?? null,
+                    'unit_price_paid' => $unitPaid,
                     'sku' => $sku,
                     'display_title' => (string) ($titles->first() ?? ''),
                     'quantity' => $qty > 0 ? $qty : 1,
@@ -9045,6 +9058,11 @@ class SalesOrderFulfillmentController extends Controller
             $price = in_array($slug, ['doba', 'wayfair'], true)
                 ? ($orderUnit > 0 ? $orderUnit : $listing)
                 : ($listing > 0 ? $listing : $orderUnit);
+            // Amazon: the order's profit is taken on what one unit really sold for (ItemPrice, no sales tax), not on the
+            // datasheet price, which can lag behind a price change (e.g. sold at $15.99, datasheet still lower).
+            if ($slug === 'amazon' && is_numeric($row['unit_price_paid'] ?? null) && (float) $row['unit_price_paid'] > 0) {
+                $price = (float) $row['unit_price_paid'];
+            }
 
             $lp = is_numeric($row['lp'] ?? null) ? (float) $row['lp'] : 0.0;
             if (in_array($slug, self::SITE_PROFIT_PREPAID_AWARE_SLUGS, true) && ($row['ship_rule'] ?? null) === 'prepaid') {

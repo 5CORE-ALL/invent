@@ -2124,7 +2124,7 @@
         return seed > 0 ? seed : 0;
     }
 
-    /** GPFT / GROI / NPFT / NROI of Amazon at this price — same formulas as the /price-increase SPRICE $ column. */
+    /** GPFT / GROI / NPFT / NROI of Amazon at this price — /price-increase SPRICE $ formulas, with the Amazon margin of the Marketplace % page. */
     function spriceMetrics(price, pi) {
         price = Number(price) || 0;
         const lp = Number(pi && pi.lp) || 0;
@@ -2132,7 +2132,8 @@
         const ads = Number(pi && pi.ads) || 0;
         const margin = Number(pi && pi.margin) > 0 ? Number(pi.margin) : 0.8;
         if (!(price > 0) || !(lp > 0)) return null;
-        const gross = price * 0.80 - ship - lp;
+        // Same Amazon margin (Marketplace % page) the order rows use, so a price here and an order at that price agree.
+        const gross = price * margin - ship - lp;
         const gpft = gross / price * 100;
         return { gpft: gpft, groi: gross / lp * 100, npft: gpft - ads, nroi: (price * margin - ship - lp - price * (ads / 100)) / lp * 100 };
     }
@@ -2140,7 +2141,9 @@
     function chipsHtml(price, pi) {
         const m = spriceMetrics(price, pi);
         const defs = [['GPFT', m && m.gpft, 'gpft'], ['GROI', m && m.groi, 'groi'], ['NPFT', m && m.npft, 'npft'], ['NROI', m && m.nroi, 'nroi']];
-        const title = m ? 'Amazon percentages at this price' : 'Enter a price (needs LP) to see GPFT / GROI / NPFT / NROI';
+        const title = m
+            ? 'Amazon at $' + Number(price).toFixed(2) + ': margin ' + (((Number(pi && pi.margin) > 0 ? Number(pi.margin) : 0.8)) * 100).toFixed(1).replace(/\.0$/, '') + '% (Marketplace % page) · LP $' + (Number(pi && pi.lp) || 0).toFixed(2) + ' · ship $' + (Number(pi && pi.ship) || 0).toFixed(2) + ' · ads ' + (Number(pi && pi.ads) || 0).toFixed(1).replace(/\.0$/, '') + '%. GPFT = (price × margin − LP − ship) ÷ price; NPFT = GPFT − ads.'
+            : 'Enter a price (needs LP) to see GPFT / GROI / NPFT / NROI';
         return defs.map(function (v) {
             let val = '<span class="lossx-dim">-</span>';
             if (m) {

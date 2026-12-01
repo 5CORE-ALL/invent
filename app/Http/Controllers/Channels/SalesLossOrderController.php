@@ -44,7 +44,7 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
     private const ACTION_KEEP_DAYS = 30;
 
     /** Cache of the /price-increase table rows (LMP, SPRICE $, INV, L30, Dil%) — filled whenever that table is built. */
-    private const PI_ROWS_CACHE_KEY = 'slo_price_increase_rows_v1';
+    private const PI_ROWS_CACHE_KEY = 'slo_price_increase_rows_v2';
 
     /** Per SKU and day: orders / units / amount-weighted NROI% and NPFT% (for the sibling rows of the loss modal). */
     private const SKU_DAYS_CACHE_KEY = 'slo_sku_days_v1';
@@ -226,10 +226,10 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
 
             $payload = request()->boolean('refresh')
                 ? null
-                : \Illuminate\Support\Facades\Cache::get('slo_loss_summary_v4');
+                : \Illuminate\Support\Facades\Cache::get('slo_loss_summary_v5');
             if (! is_array($payload)) {
                 $payload = $this->buildLossSummary();
-                \Illuminate\Support\Facades\Cache::put('slo_loss_summary_v4', $payload, 180);
+                \Illuminate\Support\Facades\Cache::put('slo_loss_summary_v5', $payload, 180);
             }
 
             return response()->json(['success' => true] + $payload);
@@ -572,6 +572,18 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
         $lmpFields = ['amazon', 'ebay', 'google', 'bestbuy', 'macy', 'reverb', 'temu', 'aliexpress', 'tiktok'];
         $num = static fn ($v): ?float => (is_numeric($v) && (float) $v > 0) ? round((float) $v, 2) : null;
 
+        // The Amazon margin of the Marketplace % page: the one the order rows (and Amazon Analytics) use. The price-increase
+        // rows carry a fixed 0.80, which made a price here show higher profit than the orders sold at that price.
+        $amazonMargin = 0.80;
+        try {
+            $pct = (float) \App\Models\MarketplacePercentage::query()->whereRaw('LOWER(TRIM(marketplace)) = ?', ['amazon'])->value('percentage');
+            if ($pct > 0) {
+                $amazonMargin = $pct > 1 ? $pct / 100 : $pct;
+            }
+        } catch (\Throwable) {
+            // keep 0.80
+        }
+
         $map = [];
         foreach ($rows as $row) {
             $row = (array) $row;
@@ -606,7 +618,7 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
                 'lp' => $num($row['amazon_lp'] ?? $row['lp'] ?? null),
                 'ship' => is_numeric($row['amazon_ship'] ?? null) ? round((float) $row['amazon_ship'], 2) : 0.0,
                 'ads' => is_numeric($ads) ? round((float) $ads, 2) : (is_numeric($row['amazon_ad'] ?? null) ? round((float) $row['amazon_ad'], 2) : 0.0),
-                'margin' => is_numeric($row['amazon_margin'] ?? null) && (float) $row['amazon_margin'] > 0 ? (float) $row['amazon_margin'] : 0.8,
+                'margin' => $amazonMargin,
             ];
         }
 
