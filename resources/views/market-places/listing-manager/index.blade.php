@@ -701,7 +701,7 @@
 
     <div class="lm-header">
         <div>
-            <h1 id="lm-page-title">Listing Manager</h1>
+            <h1 id="lm-page-title" class="d-none">Listing Manager</h1>
         </div>
         <div class="lm-page-tabs">
             <button type="button" class="lm-page-tab active" data-panel="products">All Products</button>
@@ -2049,6 +2049,7 @@
         } else {
             $('#lm-page-title').text('Listing Manager');
         }
+        $('#lm-page-title').toggleClass('d-none', $('#lm-page-title').text().trim() === 'Listing Manager');
     }
 
     function editorProfileForChannel(name) {
