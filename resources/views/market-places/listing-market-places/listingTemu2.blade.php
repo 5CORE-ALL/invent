@@ -692,7 +692,7 @@
                                 <span class="listing-stat-badge listing-stat-badge--listed">Listed:<span id="listed-total">0</span></span>
                                 <span class="listing-stat-badge listing-stat-badge--pending" id="missing-l-badge" role="button" tabindex="0" title="Click to show Missing L SKUs (REQ + not listed), including the ones with 0 inventory. Click again to clear.">Missing L = 0:<span id="pending-total">0</span></span>
                                 <span class="listing-stat-badge listing-stat-badge--pending" id="missing-l-inv-badge" role="button" tabindex="0" title="Click to show Missing L SKUs (REQ + not listed) that have inventory (INV above 0). Click again to clear.">Missing L > 0:<span id="pending-inv-total">0</span></span>
-                                <span class="listing-stat-badge listing-stat-badge--nroi" id="nroi-low-badge" role="button" tabindex="0" title="SKUs with NROI% below 30% at their Temu 2 price (Std Prc when not on Temu 2 yet). These are kept at 0 inventory. Click to show them, click again to clear.">NROI% &lt; 30:<span id="nroi-low-total">0</span></span>
+                                <span class="listing-stat-badge listing-stat-badge--nroi" id="nroi-low-badge" role="button" tabindex="0" title="SKUs with NROI% below 30% at their Temu 2 price (Std Prc when not on Temu 2 yet). SKUs already set to 0 inventory on Temu 2 are not counted; this shows only the ones still to be updated (including Missing L). Click to show them, click again to clear.">NROI% &lt; 30:<span id="nroi-low-total">0</span></span>
                                 <span class="listing-stat-badge listing-stat-badge--rows">Rows:<span id="rows-total">0</span></span>
                             </div>
 
@@ -960,7 +960,7 @@
                 };
 
                 rows.forEach(item => {
-                    if (isNroiLow(item)) metrics.nroiLowTotal++;
+                    if (isNroiLowPending(item)) metrics.nroiLowTotal++;
                     // Missing L counts do not follow the INV dropdown: "with 0 Inv" counts every missing SKU, "without 0 Inv" only those with INV above 0.
                     if (!(item.is_parent || isParentSku(item.sku))) {
                         const parkedRow = item.listed === 'Created' || item.listed === 'Incomplete' || !!item.page_created;
@@ -1022,6 +1022,10 @@
             const v = parseFloat(item.nroi_percent);
             return isFinite(v) && v < NROI_LOW_BELOW;
         }
+        // Badge + filter: below 30% and NOT yet at 0 on Temu 2 (SKUs already pushed to 0 drop out; Missing L SKUs stay).
+        function isNroiLowPending(item) {
+            return isNroiLow(item) && !item.temu2_zeroed;
+        }
 
         function applyListingFilters() {
             if (!temu2ListingTable) return;
@@ -1035,7 +1039,7 @@
             temu2ListingTable.setFilter(function (data) {
                 if (dataType === 'parent' && !data.is_parent) return false;
                 if (dataType === 'sku' && data.is_parent) return false;
-                if (nroiLowFilterActive && !isNroiLow(data)) return false;
+                if (nroiLowFilterActive && !isNroiLowPending(data)) return false;
 
                 if (invFilter === 'inv-only') {
                     if (!data.is_parent && !(parseFloat(data.INV) > 0)) return false;

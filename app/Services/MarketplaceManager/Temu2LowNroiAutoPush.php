@@ -103,7 +103,10 @@ final class Temu2LowNroiAutoPush
     {
         $rows = AutomatedListingPage::rows('temu2');
         $live = self::marketplacePrices();
+        $zeroed = self::zeroedOnTemu2();
         foreach ($rows as $row) {
+            // Already at 0 on Temu 2 (pushed by Auto Push or set by hand): the NROI% < 30 badge leaves it out.
+            $row->temu2_zeroed = isset($zeroed[strtoupper(trim((string) $row->sku))]);
             $key = TemuShopifySalesService::normalizeTemuSku((string) $row->sku);
             $price = $live[$key] ?? null;
             $source = 'temu2';
@@ -121,6 +124,42 @@ final class Temu2LowNroiAutoPush
         }
 
         return $rows;
+    }
+
+    /**
+     * SKUs that have a linked Temu 2 listing whose synced quantity is 0 (same match rules as Temu2InventorySyncService::zeroSkus,
+     * so "already at 0" here means exactly "nothing left to push" there).
+     *
+     * @return array<string, true> UPPERCASE raw SKU => true
+     */
+    public static function zeroedOnTemu2(): array
+    {
+        $out = [];
+        $seen = [];
+        try {
+            foreach (Temu2Metric::query()
+                ->whereNotNull('goods_id')
+                ->where('sku', '!=', '')
+                ->whereColumn('sku', '!=', 'goods_id')
+                ->get(['sku', 'goods_id', 'quantity']) as $metric) {
+                $raw = trim((string) $metric->sku);
+                $key = strtoupper($raw);
+                if ($raw === '' || isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                if (! MarketplaceLiveInventoryRules::isLinked((string) $metric->goods_id, $raw)) {
+                    continue;
+                }
+                if ($metric->quantity !== null && $metric->quantity !== '' && is_numeric($metric->quantity) && (int) $metric->quantity === 0) {
+                    $out[$key] = true;
+                }
+            }
+        } catch (\Throwable) {
+            return [];
+        }
+
+        return $out;
     }
 
     /**
