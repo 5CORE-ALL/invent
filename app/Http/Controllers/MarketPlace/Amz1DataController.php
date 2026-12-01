@@ -459,13 +459,7 @@ class Amz1DataController extends Ebay1DataController
             return;
         }
         try {
-            $seller = $this->sellerSkuFor($sku);
-            if (Schema::hasTable('amazon_listings_raw') && Schema::hasColumn('amazon_listings_raw', 'item_name')) {
-                DB::table('amazon_listings_raw')->where('seller_sku', $seller)->update(['item_name' => $title]);
-            }
-            if (Schema::hasTable($this->metricsTable()) && Schema::hasColumn($this->metricsTable(), 'amazon_title')) {
-                DB::table($this->metricsTable())->where('sku', $sku)->update(['amazon_title' => $title]);
-            }
+            Amz1DataService::storeTitle($this->sellerSkuFor($sku), $sku, $title);
         } catch (\Throwable $e) {
             Log::info('AmzData: could not keep the Amazon title', ['sku' => $sku, 'error' => $e->getMessage()]);
         }
@@ -1397,6 +1391,61 @@ class Amz1DataController extends Ebay1DataController
             'note' => $note,
         ]);
     }
+    /**
+     * POST /amz-data/fetch-titles   { skus: [..up to 100] }
+     * Reads the title Amazon shows for the live listing (ASIN) of each SKU, 20 ASINs per Amazon call, and keeps it for the
+     * "Amazon title" column. Read only: nothing is changed on Amazon.
+     */
+    public function fetchTitles(Request $request)
+    {
+        $data = $request->validate([
+            'skus' => 'required|array|min:1|max:100',
+            'skus.*' => 'required|string|max:191',
+        ]);
+        @set_time_limit(300);
+        $api = app(AmazonSpApiService::class);
+        if (! $api->isConfigured()) {
+            return response()->json(['success' => false, 'message' => 'Amazon SP-API is not connected.'], 500);
+        }
+
+        $byAsin = [];
+        $noListing = [];
+        foreach (array_values(array_unique(array_map('trim', $data['skus']))) as $sku) {
+            $asin = $this->liveItemId($sku);
+            if ($asin === '') {
+                $noListing[] = $sku;
+
+                continue;
+            }
+            $byAsin[$asin][] = $sku;
+        }
+
+        $service = new Amz1DataService($api);
+        $titles = $byAsin === [] ? [] : $service->catalogTitles(array_keys($byAsin));
+        $fetched = 0;
+        $notFound = [];
+        foreach ($byAsin as $asin => $skus) {
+            $title = $titles[$asin] ?? '';
+            foreach ($skus as $sku) {
+                if ($title === '') {
+                    $notFound[] = $sku;
+
+                    continue;
+                }
+                $this->rememberAmazonTitle($sku, $title);
+                $fetched++;
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'fetched' => $fetched,
+            'no_listing' => $noListing,
+            'not_found' => $notFound,
+            'message' => $service->lastError,
+        ]);
+    }
+
     /**
      * POST /amz-data/change-product-type   { sku, product_type, apply }
      * Changes the product type of ONE live Amazon listing. Without apply, Amazon only checks the change (nothing is

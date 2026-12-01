@@ -355,6 +355,9 @@
                                 <button type="button" class="btn btn-sm btn-outline-dark" id="e1dFetchCats" title="Fetch categories: read the Amazon product type (and the values) of every listed SKU that has no product type yet, straight from Amazon. Categories on this page come from Amazon only.">
                                     <i class="fas fa-sitemap"></i> Fetch categories
                                 </button>
+                                <button type="button" class="btn btn-sm btn-outline-dark" id="e1dFetchTitles" title="Fetch titles: read the title Amazon shows for every listed SKU, straight from Amazon (read only, nothing is changed on Amazon).">
+                                    <i class="fas fa-heading"></i> Fetch titles
+                                </button>
                             @endif
                             @if ($isTikTok)
                                 <span class="btn-group btn-group-sm" role="group" aria-label="Open TikTok 1 or 2">
@@ -1972,6 +1975,50 @@
                 pullRunning = false;
                 if (btn) btn.disabled = false;
                 jobShow('Pulled from eBay 1: ' + ok + ' of ' + todo.length + (skipped ? ' (' + skipped + ' not listed)' : ''), todo.length, ok, bad, false, problems);
+                await loadData();
+            }
+
+            // ---- Amz Data: fetch the Amazon title of every listed SKU straight from Amazon (read only). ----
+            let titlesRunning = false;
+            async function runFetchTitles() {
+                if (titlesRunning) return;
+                const todo = rows.filter(function (row) {
+                    return E1_ID_RE.test(String(row.item_id || '').trim()) && !isParentRow(row);
+                });
+                if (!todo.length) {
+                    rowToast('Nothing to fetch: no SKU with a live Amazon listing (ASIN).', false);
+                    return;
+                }
+                if (!window.confirm('Fetch the Amazon title of all ' + todo.length + ' listed SKUs from Amazon?\n\nIt only reads the titles Amazon shows (20 listings per request); nothing is changed on Amazon.')) return;
+                const btn = document.getElementById('e1dFetchTitles');
+                const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                titlesRunning = true;
+                if (btn) btn.disabled = true;
+                let ok = 0, missing = 0, bad = 0;
+                const problems = [];
+                const size = 60;
+                for (let i = 0; i < todo.length; i += size) {
+                    const part = todo.slice(i, i + size).map(function (row) { return row.sku; });
+                    jobShow('Fetching Amazon titles… ' + Math.min(i + size, todo.length) + ' / ' + todo.length, todo.length, ok, bad, true, problems);
+                    try {
+                        const res = await fetch(E1_BASE + '/fetch-titles', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                            body: JSON.stringify({ skus: part }),
+                        });
+                        const json = await res.json().catch(function () { return {}; });
+                        if (!res.ok || json.success === false) throw new Error(json.message || ('HTTP ' + res.status));
+                        ok += json.fetched || 0;
+                        (json.not_found || []).forEach(function (s) { missing++; problems.push(s + ': Amazon returned no title' + (json.message ? ' (' + json.message + ')' : '')); });
+                    } catch (e) {
+                        bad += part.length;
+                        problems.push('Stopped: ' + (e.message || 'failed'));
+                        break;
+                    }
+                }
+                titlesRunning = false;
+                if (btn) btn.disabled = false;
+                jobShow('Amazon titles fetched: ' + ok + ' of ' + todo.length + (missing ? ', ' + missing + ' without a title on Amazon' : ''), todo.length, ok, bad + missing, false, problems);
                 await loadData();
             }
 
@@ -4505,6 +4552,8 @@
                 if (pullBtn) pullBtn.addEventListener('click', function () { runPull(false); });
                 const fetchCatsBtn = document.getElementById('e1dFetchCats');
                 if (fetchCatsBtn) fetchCatsBtn.addEventListener('click', function () { runPull(true); });
+                const fetchTitlesBtn = document.getElementById('e1dFetchTitles');
+                if (fetchTitlesBtn) fetchTitlesBtn.addEventListener('click', runFetchTitles);
                 const ebayPullBtn = document.getElementById('e1dPullEbay');
                 if (ebayPullBtn) ebayPullBtn.addEventListener('click', runEbayPull);
                 const allFieldsBtn = document.getElementById('e1dAllFields');

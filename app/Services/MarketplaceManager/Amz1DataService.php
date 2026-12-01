@@ -978,6 +978,79 @@ class Amz1DataService
     }
 
     /**
+     * The title Amazon shows for each ASIN, read with the Catalog Items search (20 ASINs per call). Read only.
+     *
+     * @param  list<string>  $asins
+     * @return array<string, string> ASIN => title (an ASIN Amazon returned no title for is left out)
+     */
+    public function catalogTitles(array $asins): array
+    {
+        $asins = array_values(array_unique(array_filter(array_map(
+            static fn ($a) => strtoupper(trim((string) $a)),
+            $asins
+        ), static fn ($a) => preg_match('/^[A-Z0-9]{10}$/', $a) === 1)));
+        $out = [];
+        foreach (array_chunk($asins, 20) as $i => $chunk) {
+            if ($i > 0) {
+                usleep(600000); // searchCatalogItems allows about 2 requests a second
+            }
+            $response = $this->call('GET', '/catalog/2022-04-01/items', [
+                'marketplaceIds' => $this->marketplaceId(),
+                'identifiersType' => 'ASIN',
+                'identifiers' => implode(',', $chunk),
+                'includedData' => 'summaries',
+                'pageSize' => 20,
+            ], null, 40);
+            if ($response === null) {
+                continue;
+            }
+            if (! $response->successful()) {
+                $message = trim((string) ($response->json('errors.0.message') ?? ''));
+                $this->lastError = $message !== '' ? $message : 'Amazon refused the catalog request (HTTP '.$response->status().').';
+
+                continue;
+            }
+            foreach ((array) ($response->json('items') ?? []) as $item) {
+                if (! is_array($item) || empty($item['asin'])) {
+                    continue;
+                }
+                $title = '';
+                foreach ((array) ($item['summaries'] ?? []) as $summary) {
+                    if (is_array($summary) && trim((string) ($summary['itemName'] ?? '')) !== '') {
+                        if ($title === '' || (string) ($summary['marketplaceId'] ?? '') === $this->marketplaceId()) {
+                            $title = trim((string) $summary['itemName']);
+                        }
+                    }
+                }
+                if ($title !== '') {
+                    $out[strtoupper((string) $item['asin'])] = $title;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Keeps the local copies of Amazon's title (listings report name, datasheet title) in step with what Amazon returned.
+     * The listings report refreshes the same copies later with Amazon's own data.
+     */
+    public static function storeTitle(string $sellerSku, string $sku, string $title): void
+    {
+        $title = trim($title);
+        if ($title === '') {
+            return;
+        }
+        if ($sellerSku !== '' && Schema::hasTable('amazon_listings_raw') && Schema::hasColumn('amazon_listings_raw', 'item_name')) {
+            DB::table('amazon_listings_raw')->where('seller_sku', $sellerSku)->update(['item_name' => $title]);
+        }
+        $sheet = (new \App\Models\AmazonDatasheet())->getTable();
+        if (Schema::hasTable($sheet) && Schema::hasColumn($sheet, 'amazon_title')) {
+            DB::table($sheet)->where('sku', $sku)->update(['amazon_title' => $title]);
+        }
+    }
+
+    /**
      * "Musical Instruments › Microphones & Accessories › Microphones" from the classification chain of a catalog item.
      * The generic "Products" root Amazon puts in the chain is not shown on the product page, so it is left out.
      *
