@@ -59,31 +59,34 @@
             align-items: center;
             gap: .35rem;
         }
-        .srd-row + .srd-row { margin-top: .35rem; }
         .srd-row .btn,
         .srd-row .badge,
         .srd-row .form-control,
         .srd-row .dropdown,
-        .srd-row .input-group {
+        .srd-row .input-group,
+        .srd-row #per-source-stats,
+        .srd-row #table-stats,
+        .srd-row #tag-suggestions {
             flex: 0 0 auto;
         }
-        .srd-stats { overflow-x: auto; }
-        .srd-stats .badge,
-        #stat-cards .badge,
-        #table-stats .badge,
-        #per-source-stats .badge {
+        .srd-row #per-source-stats,
+        .srd-row #table-stats,
+        .srd-row #tag-suggestions {
+            flex-wrap: nowrap;
+        }
+        .srd-row .badge {
             font-size: 12px;
             font-weight: 700;
             padding: .3rem .5rem;
             white-space: nowrap;
         }
         .srd-row #search-source,
-        .srd-row #search-order { width: 120px; }
+        .srd-row #search-order { width: 100px; }
         .srd-row #search-sku,
-        .srd-row #search-customer { width: 140px; }
-        .srd-row #search-tag { width: 130px; }
+        .srd-row #search-customer { width: 120px; }
+        .srd-row #search-tag { width: 110px; }
         .srd-row #date-from,
-        .srd-row #date-to { width: 118px; }
+        .srd-row #date-to { width: 110px; }
         .ord-eye {
             cursor: pointer;
             color: #0d6efd;
@@ -131,7 +134,7 @@
     <div class="row">
         <div class="card shadow-sm">
             <div class="card-body py-2">
-                <div class="srd-row">
+                <div class="srd-row" id="stat-cards">
                     <span class="badge bg-dark source-badge active" data-source="all">All</span>
                     <span class="badge source-badge" data-source="checkout-via-buy-now-button" style="background-color:#6f42c1;">Buy Now</span>
                     <span class="badge source-badge" data-source="wsaio-app" style="background-color:#fd7e14;">WSAIO</span>
@@ -146,12 +149,9 @@
                         </button>
                         <ul class="dropdown-menu" id="col-dropdown" style="max-height:400px;overflow-y:auto;min-width:200px;"></ul>
                     </div>
-                    <button class="btn btn-sm btn-outline-secondary" id="show-all-cols-btn" title="Show all columns">Show All</button>
                     <button class="btn btn-sm btn-success" id="export-btn" title="Export CSV" aria-label="Export CSV">
                         <i class="fa fa-file-excel"></i>
                     </button>
-                </div>
-                <div class="srd-row srd-stats" id="stat-cards">
                     <span class="badge bg-primary" title="Total orders, all sources">Orders: <span id="stat-total-orders">—</span></span>
                     <span class="badge bg-success" title="Total revenue, all sources">Revenue: <span id="stat-total-revenue">—</span></span>
                     <span class="badge bg-info text-dark" title="Total quantity, all sources">Qty: <span id="stat-total-qty">—</span></span>
@@ -167,7 +167,7 @@
                     <input type="text" id="search-sku" class="form-control form-control-sm" placeholder="SKU" title="Search SKU">
                     <input type="text" id="search-order" class="form-control form-control-sm" placeholder="Order #" title="Search Order #">
                     <input type="text" id="search-customer" class="form-control form-control-sm" placeholder="Customer" title="Search Customer">
-                    <div class="input-group input-group-sm" style="width:170px;">
+                    <div class="input-group input-group-sm" style="width:150px;">
                         <input type="text" id="search-tag" class="form-control form-control-sm" placeholder="Tag" title="Search Tag">
                         <button class="btn btn-outline-secondary btn-sm" id="clear-tag-btn" title="Clear tag search" aria-label="Clear tag search">
                             <i class="fa fa-times"></i>
@@ -182,7 +182,7 @@
             </div>
 
             <div class="card-body p-0">
-                <div style="height:calc(100vh - 190px); display:flex; flex-direction:column;">
+                <div style="height:calc(100vh - 140px); display:flex; flex-direction:column;">
                     <div id="shopify-raw-table" style="flex:1;"></div>
                 </div>
             </div>
@@ -627,14 +627,6 @@
             if (!col) return;
             e.target.checked ? col.show() : col.hide();
             saveColumnVisibility();
-        });
-
-        // Show all columns
-        $('#show-all-cols-btn').on('click', function () {
-            if (!table) return;
-            table.getColumns().forEach(c => c.show());
-            saveColumnVisibility();
-            buildColDropdown();
         });
 
         // Export
