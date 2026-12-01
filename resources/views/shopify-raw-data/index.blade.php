@@ -53,6 +53,37 @@
             gap: 10px;
             flex-wrap: wrap;
         }
+        .srd-row {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: .35rem;
+        }
+        .srd-row + .srd-row { margin-top: .35rem; }
+        .srd-row .btn,
+        .srd-row .badge,
+        .srd-row .form-control,
+        .srd-row .dropdown,
+        .srd-row .input-group {
+            flex: 0 0 auto;
+        }
+        .srd-stats { overflow-x: auto; }
+        .srd-stats .badge,
+        #stat-cards .badge,
+        #table-stats .badge,
+        #per-source-stats .badge {
+            font-size: 12px;
+            font-weight: 700;
+            padding: .3rem .5rem;
+            white-space: nowrap;
+        }
+        .srd-row #search-source,
+        .srd-row #search-order { width: 120px; }
+        .srd-row #search-sku,
+        .srd-row #search-customer { width: 140px; }
+        .srd-row #search-tag { width: 130px; }
+        .srd-row #date-from,
+        .srd-row #date-to { width: 118px; }
         .ord-eye {
             cursor: pointer;
             color: #0d6efd;
@@ -97,138 +128,61 @@
 
     <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:9999;"></div>
 
-    {{-- Stats Row --}}
-    <div class="row g-3 mb-3" id="stats-row">
-        <div class="col-12">
-            <div class="d-flex flex-wrap gap-3" id="stat-cards">
-                <div class="stat-card bg-primary text-white">
-                    <div class="stat-label">Total Orders</div>
-                    <div class="stat-value" id="stat-total-orders">—</div>
-                    <div class="stat-sub">all sources</div>
-                </div>
-                <div class="stat-card bg-success text-white">
-                    <div class="stat-label">Total Revenue</div>
-                    <div class="stat-value" id="stat-total-revenue">—</div>
-                    <div class="stat-sub">all sources</div>
-                </div>
-                <div class="stat-card bg-info text-white">
-                    <div class="stat-label">Total Qty</div>
-                    <div class="stat-value" id="stat-total-qty">—</div>
-                    <div class="stat-sub">all sources</div>
-                </div>
-                {{-- per-source stat cards injected by JS --}}
-                <div id="per-source-stats" class="d-flex flex-wrap gap-3"></div>
-            </div>
-        </div>
-    </div>
-
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4 class="mb-3">All Orders
-                    <small class="text-muted fs-6 ms-2">— checkout-via-buy-now-button · wsaio-app · shopify_draft_order</small>
-                </h4>
-
-                {{-- Filter bar --}}
-                <div class="d-flex align-items-center filter-bar mb-3">
-                    {{-- Source tabs --}}
-                    <div class="d-flex gap-2 align-items-center flex-wrap me-3">
-                        <span class="fw-semibold text-muted me-1" style="font-size:0.82rem;">Source / Tag:</span>
-                        <span class="badge bg-dark source-badge active" data-source="all">All</span>
-                        <span class="badge source-badge" data-source="checkout-via-buy-now-button"
-                              style="background-color:#6f42c1;">Buy Now Button</span>
-                        <span class="badge source-badge" data-source="wsaio-app"
-                              style="background-color:#fd7e14;">WSAIO App</span>
-                        <span class="badge source-badge" data-source="shopify_draft_order"
-                              style="background-color:#0dcaf0; color:#000;">Draft Order</span>
-                    </div>
-
-                    <div class="vr mx-2"></div>
-
-                    {{-- Date range --}}
-                    <div class="d-flex gap-2 align-items-center flex-wrap">
-                        <label class="fw-semibold text-muted mb-0" style="font-size:0.82rem;">Date:</label>
-                        <input type="text" id="date-from" class="form-control form-control-sm" placeholder="From" style="width:130px;">
-                        <span class="text-muted">–</span>
-                        <input type="text" id="date-to" class="form-control form-control-sm" placeholder="To" style="width:130px;">
-                        <button class="btn btn-sm btn-primary" id="apply-date-btn">
-                            <i class="fa fa-filter me-1"></i>Apply
-                        </button>
-                        <button class="btn btn-sm btn-outline-secondary" id="reset-date-btn">Reset</button>
-                    </div>
-
-                    <div class="vr mx-2"></div>
-
-                    {{-- Column visibility --}}
+            <div class="card-body py-2">
+                <div class="srd-row">
+                    <span class="badge bg-dark source-badge active" data-source="all">All</span>
+                    <span class="badge source-badge" data-source="checkout-via-buy-now-button" style="background-color:#6f42c1;">Buy Now</span>
+                    <span class="badge source-badge" data-source="wsaio-app" style="background-color:#fd7e14;">WSAIO</span>
+                    <span class="badge source-badge" data-source="shopify_draft_order" style="background-color:#0dcaf0; color:#000;">Draft</span>
+                    <input type="text" id="date-from" class="form-control form-control-sm" placeholder="From" title="From">
+                    <input type="text" id="date-to" class="form-control form-control-sm" placeholder="To" title="To">
+                    <button class="btn btn-sm btn-primary" id="apply-date-btn" title="Apply date filter">Apply</button>
+                    <button class="btn btn-sm btn-outline-secondary" id="reset-date-btn">Reset</button>
                     <div class="dropdown d-inline-block">
-                        <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
-                            id="colVisBtn" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fa fa-eye me-1"></i>Columns
+                        <button class="btn btn-sm btn-secondary dropdown-toggle" type="button" id="colVisBtn" data-bs-toggle="dropdown" aria-expanded="false" title="Columns" aria-label="Columns">
+                            <i class="fa fa-table-columns"></i>
                         </button>
                         <ul class="dropdown-menu" id="col-dropdown" style="max-height:400px;overflow-y:auto;min-width:200px;"></ul>
                     </div>
-                    <button class="btn btn-sm btn-outline-secondary ms-1" id="show-all-cols-btn">Show All</button>
-
-                    <div class="vr mx-2"></div>
-
-                    {{-- Export --}}
-                    <button class="btn btn-sm btn-success" id="export-btn">
-                        <i class="fa fa-file-excel me-1"></i>Export CSV
+                    <button class="btn btn-sm btn-outline-secondary" id="show-all-cols-btn" title="Show all columns">Show All</button>
+                    <button class="btn btn-sm btn-success" id="export-btn" title="Export CSV" aria-label="Export CSV">
+                        <i class="fa fa-file-excel"></i>
                     </button>
                 </div>
-
-                {{-- Table inline stats --}}
-                <div class="d-flex flex-wrap gap-2 mb-2" id="table-stats">
-                    <span class="badge bg-primary fs-6 p-2" id="tbl-orders">Orders: 0</span>
-                    <span class="badge bg-success fs-6 p-2" id="tbl-qty">Qty: 0</span>
-                    <span class="badge bg-secondary fs-6 p-2" id="tbl-revenue">Gross: $0.00</span>
-                    <span class="badge bg-danger fs-6 p-2" id="tbl-discount">Discount: $0.00</span>
-                    <span class="badge bg-dark fs-6 p-2" id="tbl-net">Net Sales: $0.00</span>
+                <div class="srd-row srd-stats" id="stat-cards">
+                    <span class="badge bg-primary" title="Total orders, all sources">Orders: <span id="stat-total-orders">—</span></span>
+                    <span class="badge bg-success" title="Total revenue, all sources">Revenue: <span id="stat-total-revenue">—</span></span>
+                    <span class="badge bg-info text-dark" title="Total quantity, all sources">Qty: <span id="stat-total-qty">—</span></span>
+                    <span id="per-source-stats" class="d-flex align-items-center gap-1"></span>
+                    <span class="d-flex align-items-center gap-1" id="table-stats">
+                        <span class="badge bg-primary" id="tbl-orders">Orders: 0</span>
+                        <span class="badge bg-success" id="tbl-qty">Qty: 0</span>
+                        <span class="badge bg-secondary" id="tbl-revenue">Gross: $0.00</span>
+                        <span class="badge bg-danger" id="tbl-discount">Discount: $0.00</span>
+                        <span class="badge bg-dark" id="tbl-net">Net Sales: $0.00</span>
+                    </span>
+                    <input type="text" id="search-source" class="form-control form-control-sm" placeholder="Source" title="Search Source">
+                    <input type="text" id="search-sku" class="form-control form-control-sm" placeholder="SKU" title="Search SKU">
+                    <input type="text" id="search-order" class="form-control form-control-sm" placeholder="Order #" title="Search Order #">
+                    <input type="text" id="search-customer" class="form-control form-control-sm" placeholder="Customer" title="Search Customer">
+                    <div class="input-group input-group-sm" style="width:170px;">
+                        <input type="text" id="search-tag" class="form-control form-control-sm" placeholder="Tag" title="Search Tag">
+                        <button class="btn btn-outline-secondary btn-sm" id="clear-tag-btn" title="Clear tag search" aria-label="Clear tag search">
+                            <i class="fa fa-times"></i>
+                        </button>
+                    </div>
+                    <span id="tag-suggestions" class="d-flex align-items-center gap-1">
+                        <span class="badge border tag-pill" data-tag="wsaio-app" style="background:#fd7e14;color:#fff;cursor:pointer;">wsaio-app</span>
+                        <span class="badge border tag-pill" data-tag="checkout-via-buy-now-button" style="background:#6f42c1;color:#fff;cursor:pointer;">buy-now</span>
+                        <span class="badge border tag-pill" data-tag="shopify_draft_order" style="background:#0dcaf0;color:#000;cursor:pointer;">draft</span>
+                    </span>
                 </div>
             </div>
 
             <div class="card-body p-0">
-                <div style="height:calc(100vh - 280px); display:flex; flex-direction:column;">
-                    <div class="p-2 bg-light border-bottom">
-                        <div class="row g-2 align-items-center">
-                            <div class="col-md-2">
-                                <input type="text" id="search-source" class="form-control form-control-sm"
-                                    placeholder="Search Source...">
-                            </div>
-                            <div class="col-md-3">
-                                <input type="text" id="search-sku" class="form-control form-control-sm"
-                                    placeholder="Search SKU...">
-                            </div>
-                            <div class="col-md-2">
-                                <input type="text" id="search-order" class="form-control form-control-sm"
-                                    placeholder="Search Order #...">
-                            </div>
-                            <div class="col-md-2">
-                                <input type="text" id="search-customer" class="form-control form-control-sm"
-                                    placeholder="Search Customer...">
-                            </div>
-                            <div class="col-md-3">
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-white">
-                                        <i class="fa fa-tag text-muted" style="font-size:11px;"></i>
-                                    </span>
-                                    <input type="text" id="search-tag" class="form-control form-control-sm"
-                                        placeholder="Search Tag... (e.g. wsaio-app)">
-                                    <button class="btn btn-outline-secondary btn-sm" id="clear-tag-btn" title="Clear tag search">
-                                        <i class="fa fa-times"></i>
-                                    </button>
-                                </div>
-                                <div id="tag-suggestions" class="mt-1 d-flex flex-wrap gap-1">
-                                    <span class="badge border tag-pill" data-tag="wsaio-app"
-                                          style="background:#fd7e14;color:#fff;cursor:pointer;font-size:0.72rem;">wsaio-app</span>
-                                    <span class="badge border tag-pill" data-tag="checkout-via-buy-now-button"
-                                          style="background:#6f42c1;color:#fff;cursor:pointer;font-size:0.72rem;">buy-now-button</span>
-                                    <span class="badge border tag-pill" data-tag="shopify_draft_order"
-                                          style="background:#0dcaf0;color:#000;cursor:pointer;font-size:0.72rem;">draft-order</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                <div style="height:calc(100vh - 190px); display:flex; flex-direction:column;">
                     <div id="shopify-raw-table" style="flex:1;"></div>
                 </div>
             </div>
@@ -525,12 +479,7 @@
                 };
                 Object.entries(res.by_source || {}).forEach(([src, d]) => {
                     const [bg, fg] = colors[src] || ['#6c757d','#fff'];
-                    wrap.append(`
-                        <div class="stat-card text-white" style="background:${bg};color:${fg}!important;">
-                            <div class="stat-label" style="color:${fg};">${SOURCE_LABELS[src]||src}</div>
-                            <div class="stat-value" style="color:${fg};">${Number(d.count).toLocaleString()} orders</div>
-                            <div class="stat-sub" style="color:${fg};">${fmtMoney(d.revenue)}</div>
-                        </div>`);
+                    wrap.append(`<span class="badge text-nowrap" style="background:${bg};color:${fg};" title="${SOURCE_LABELS[src]||src}">${SOURCE_LABELS[src]||src}: ${Number(d.count).toLocaleString()} · ${fmtMoney(d.revenue)}</span>`);
                 });
             });
     }
