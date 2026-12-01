@@ -12,43 +12,19 @@
     .mm-mp-name:hover { text-decoration: underline; }
     .mm-mp-name.is-inactive { color: #6c757d; font-weight: 600; }
     .mm-mp-missing { color: #adb5bd; }
+    .mm-topbar .btn { padding: 0.15rem 0.55rem; font-size: 0.78rem; white-space: nowrap; }
 </style>
 @endsection
 
 @section('content')
 <div class="row">
     <div class="col-12">
-        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-            <div>
-                <h4 class="mb-1">Marketplace Manager</h4>
-                <p class="text-muted mb-0">Only marketplaces with an API. Sync listings, inventory, and orders.</p>
-            </div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="badge bg-primary fs-6 p-2" style="color: white; font-weight: bold;" title="Marketplace Manager API channels">
-                    Channels: {{ number_format(count($channels ?? [])) }}
-                </span>
-                @include('marketplace._fetch-tracking-now', [
-                    'fetchTrackingUrl' => route('marketplace.manager.fetch.tracking.now'),
-                    'fetchTrackingStatusUrl' => route('marketplace.manager.fetch.tracking.status'),
-                ])
-                <form method="post" action="{{ route('marketplace.manager.refresh.shopify') }}" class="d-inline">
-                    @csrf
-                    <button type="submit" class="btn btn-success">
-                        <i class="ri-store-2-line me-1"></i> Refresh Shopify
-                    </button>
-                </form>
-            </div>
-        </div>
-
-        @if(session('success'))
-            <div class="alert alert-success py-2">{{ session('success') }}</div>
-        @endif
-        @if(session('error'))
-            <div class="alert alert-danger py-2">{{ session('error') }}</div>
-        @endif
-
-        <div class="alert alert-light border mb-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div>
+        <div class="mm-topbar d-flex align-items-center mb-2 flex-nowrap gap-2" style="overflow-x:auto;">
+            <h4 class="mb-0 flex-shrink-0" title="Only marketplaces with an API. Sync listings, inventory, and orders.">Marketplace Manager</h4>
+            <span class="badge bg-primary flex-shrink-0" style="color: white; font-weight: bold;" title="Marketplace Manager API channels">
+                Channels: {{ number_format(count($channels ?? [])) }}
+            </span>
+            <div class="small text-nowrap flex-grow-1" style="min-width:0; overflow:hidden; text-overflow:ellipsis;" title="All marketplace listings read this once (no per-page Shopify API).">
                 <strong>Shared Shopify live store</strong>
                 — All SKUs: <strong>{{ number_format((int) ($shopifySkuCount ?? 0)) }}</strong>
                 <span class="text-muted">(active {{ number_format((int) ($shopifyActiveSkuCount ?? 0)) }})</span>
@@ -60,12 +36,30 @@
                 @if(!empty($shopifyRefreshStatus['status']))
                     · refresh: {{ $shopifyRefreshStatus['status'] }}
                 @endif
-                <span class="text-muted">· All marketplace listings read this once (no per-page Shopify API).</span>
             </div>
-            <a href="{{ route('marketplace.manager.shopify.active') }}" class="btn btn-sm btn-outline-dark">
-                View Shopify SKUs
-            </a>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                @include('marketplace._fetch-tracking-now', [
+                    'fetchTrackingUrl' => route('marketplace.manager.fetch.tracking.now'),
+                    'fetchTrackingStatusUrl' => route('marketplace.manager.fetch.tracking.status'),
+                ])
+                <form method="post" action="{{ route('marketplace.manager.refresh.shopify') }}" class="d-inline">
+                    @csrf
+                    <button type="submit" class="btn btn-sm btn-success">
+                        <i class="ri-store-2-line me-1"></i> Refresh Shopify
+                    </button>
+                </form>
+                <a href="{{ route('marketplace.manager.shopify.active') }}" class="btn btn-sm btn-outline-dark">
+                    View Shopify SKUs
+                </a>
+            </div>
         </div>
+
+        @if(session('success'))
+            <div class="alert alert-success py-2">{{ session('success') }}</div>
+        @endif
+        @if(session('error'))
+            <div class="alert alert-danger py-2">{{ session('error') }}</div>
+        @endif
 
         <div class="card">
             <div class="card-body p-0">
