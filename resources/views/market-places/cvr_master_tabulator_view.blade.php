@@ -267,12 +267,21 @@
         <div class="card shadow-sm">
             <div class="card-body py-2">
                 <div class="cvr-toolbar">
-                    <select id="inventory-filter" class="form-select form-select-sm"
-                        style="width: 130px;">
+                    <select id="inventory-filter" class="d-none" aria-hidden="true" tabindex="-1">
                         <option value="all">All Inventory</option>
                         <option value="zero">0 Inventory</option>
                         <option value="more" selected>More than 0</option>
                     </select>
+                    <div class="dropdown manual-dropdown-container">
+                        <button type="button" class="btn btn-sm btn-light" id="inventory-filter-btn" title="More than 0" aria-label="More than 0">
+                            <i class="fas fa-boxes-stacked"></i>
+                        </button>
+                        <ul class="dropdown-menu" aria-labelledby="inventory-filter-btn">
+                            <li><a class="dropdown-item inventory-filter-item" href="#" data-value="all">All Inventory</a></li>
+                            <li><a class="dropdown-item inventory-filter-item" href="#" data-value="zero">0 Inventory</a></li>
+                            <li><a class="dropdown-item inventory-filter-item active" href="#" data-value="more">More than 0</a></li>
+                        </ul>
+                    </div>
 
                     <!-- DIL Filter (Walmart-style dropdown) -->
                     <div class="dropdown manual-dropdown-container">
@@ -1327,6 +1336,19 @@
             const container = $(this).closest('.manual-dropdown-container');
             $('.manual-dropdown-container').not(container).removeClass('show');
             container.toggleClass('show');
+        });
+
+        $(document).on('click', '.inventory-filter-item', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const $item = $(this);
+            const value = $item.data('value');
+            const label = $item.text().trim();
+            $('#inventory-filter').val(value).trigger('change');
+            $('#inventory-filter-btn').attr('title', label).attr('aria-label', label);
+            $item.closest('.dropdown-menu').find('.inventory-filter-item').removeClass('active');
+            $item.addClass('active');
+            $item.closest('.manual-dropdown-container').removeClass('show');
         });
 
         $(document).on('click', '.column-filter', function(e) {
