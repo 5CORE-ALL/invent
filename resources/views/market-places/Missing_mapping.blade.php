@@ -80,19 +80,15 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <span class="badge bg-danger badge-mm-stat" id="stat-missing-mapping" title="Sum of Missing Mapping Titas (Active SKU Mismatch from listings)" style="background-color:#a71d2a !important;">
+            <div class="card-body py-2">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="badge bg-danger badge-mm-stat flex-shrink-0" id="stat-missing-mapping" title="Sum of Missing Mapping Titas (Active SKU Mismatch from listings)" style="background-color:#a71d2a !important;font-size:.8rem;padding:.3rem .6rem;">
                         Missing Mapping: <span id="total-missing-mapping">{{ number_format(\App\Support\Marketplace\MappingChannelCounts::cachedTotalOrZero()) }}</span>
                     </span>
-                    <span class="badge bg-warning text-dark badge-mm-stat d-none" id="stat-webhook-stale"></span>
+                    <span class="badge bg-warning text-dark badge-mm-stat flex-shrink-0 d-none" id="stat-webhook-stale" style="font-size:.8rem;padding:.3rem .6rem;"></span>
+                    <input type="text" id="missing-mapping-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;" placeholder="Search by Channel...">
                 </div>
-            </div>
-            <div class="card-body" style="padding: 0;">
-                <div class="p-2 bg-light border-bottom">
-                    <input type="text" id="missing-mapping-search" class="form-control form-control-sm" placeholder="Search by Channel...">
-                </div>
-                <div id="missing-mapping-table" style="height: calc(100vh - 280px);"></div>
+                <div id="missing-mapping-table" style="height: calc(100vh - 240px);"></div>
             </div>
         </div>
     </div>
