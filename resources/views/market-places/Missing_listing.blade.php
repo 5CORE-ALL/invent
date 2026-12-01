@@ -207,22 +207,22 @@
             background: linear-gradient(180deg, #ffffff 0%, #faf8ff 100%);
             box-shadow: 0 18px 50px -20px rgba(124, 58, 237, .35), 0 2px 10px rgba(30, 27, 75, .05);
         }
-        .ml-genz .ml-hero { padding: 18px 20px 6px; }
+        .ml-genz .ml-hero { padding: 10px 14px; }
+        .ml-genz #ml-refresh-all-btn { flex-shrink: 0; border-radius: 999px; padding: 3px 12px; font-size: .78rem; white-space: nowrap; }
         .ml-stat {
-            position: relative; display: inline-flex; align-items: center; gap: 14px;
-            padding: 14px 20px 14px 22px; border-radius: 20px; color: #fff; cursor: default;
-            box-shadow: 0 14px 30px -14px var(--ml-glow, rgba(124, 58, 237, .6));
-            transition: transform .18s ease, box-shadow .18s ease;
+            position: relative; display: inline-flex; align-items: center; gap: 8px;
+            padding: 3px 10px 3px 12px; border-radius: 999px; color: #fff; cursor: default; flex-shrink: 0;
+            box-shadow: 0 8px 16px -10px var(--ml-glow, rgba(124, 58, 237, .6));
             background: var(--ml-bg);
         }
-        .ml-stat:hover { transform: translateY(-3px) rotate(-.4deg); }
+        .ml-stat:hover { filter: brightness(1.06); }
         .ml-stat--a { --ml-bg: linear-gradient(135deg, #ff3d81 0%, #ff8a3d 100%); --ml-glow: rgba(255, 61, 129, .65); }
         .ml-stat--b { --ml-bg: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%); --ml-glow: rgba(124, 58, 237, .65); }
-        .ml-stat-text { display: flex; flex-direction: column; line-height: 1.05; }
-        .ml-stat-label { font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; opacity: .9; }
-        .ml-stat-num { font-size: 2.1rem; font-weight: 800; letter-spacing: -.02em; }
+        .ml-stat-text { display: inline-flex; align-items: baseline; gap: 6px; line-height: 1.1; white-space: nowrap; }
+        .ml-stat-label { font-size: .66rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; opacity: .95; }
+        .ml-stat-num { font-size: .95rem; font-weight: 800; letter-spacing: -.01em; }
         .ml-dot {
-            width: 14px; height: 14px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
+            width: 11px; height: 11px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
             background: #fff; box-shadow: 0 0 0 0 rgba(255, 255, 255, .7); animation: ml-pulse 1.8s infinite;
         }
         .ml-dot:hover { transform: scale(1.35); }
@@ -242,9 +242,9 @@
         }
         .ml-genz #ml-refresh-all-btn:hover { transform: translateY(-2px); box-shadow: 0 14px 26px -10px rgba(255, 61, 129, .8); }
         .ml-genz #ml-refresh-all-details { color: var(--ml-violet); font-weight: 700; text-decoration: none; }
-        .ml-genz .ml-search-wrap { padding: 12px 20px 14px; background: transparent !important; border: 0 !important; }
+        .ml-genz .ml-search-wrap { display: flex; align-items: center; gap: 8px; padding: 0; background: transparent !important; border: 0 !important; flex: 1 1 160px; min-width: 140px; }
         .ml-genz #missing-listing-search {
-            border-radius: 999px; border: 2px solid #ede9fe; padding: 9px 18px; font-size: .9rem; background: #fff;
+            border-radius: 999px; border: 2px solid #ede9fe; padding: 3px 14px; height: 30px; font-size: .82rem; background: #fff;
             box-shadow: 0 6px 18px -12px rgba(124, 58, 237, .6); transition: border-color .15s ease, box-shadow .15s ease;
         }
         .ml-genz #missing-listing-search:focus { border-color: var(--ml-violet); box-shadow: 0 0 0 4px rgba(124, 58, 237, .15); outline: 0; }
@@ -294,7 +294,7 @@
     <div class="row ml-genz">
         <div class="card shadow-sm">
             <div class="card-body ml-hero">
-                <div class="d-flex align-items-center flex-wrap gap-3">
+                <div class="d-flex align-items-center flex-nowrap gap-2" style="overflow-x:auto;">
                     <div class="ml-stat ml-stat--a ml-mode-badge" id="stat-missing-listing" data-metric="missing_l" title="Missing L = 0: every REQ SKU not listed, including the ones with 0 inventory. Same count as the Missing L = 0 badge on each listing page.">
                         <span class="ml-stat-text">
                             <span class="ml-stat-label">Missing L = 0</span>
@@ -314,17 +314,17 @@
                             <i class="fas fa-sync-alt me-1"></i>Refresh all Missing L now
                         </button>
                         <button type="button" class="btn btn-sm btn-link p-0" id="ml-refresh-all-details" data-bs-toggle="modal" data-bs-target="#mlRefreshAllModal">Details</button>
-                        <span class="small text-muted" id="ml-refresh-all-status"></span>
-                        <span class="small text-primary" id="ml-live-sync"></span>
+                        <span class="small text-muted text-nowrap" id="ml-refresh-all-status"></span>
+                        <span class="small text-primary text-nowrap" id="ml-live-sync"></span>
                     @endunless
+                    <div class="ml-search-wrap">
+                        <input type="text" id="missing-listing-search" class="form-control form-control-sm" placeholder="Search by Channel...">
+                        <input type="file" id="ml-sheet-csv-input" accept=".csv,text/csv,text/plain" hidden>
+                    </div>
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div class="ml-search-wrap">
-                    <input type="text" id="missing-listing-search" class="form-control form-control-sm" placeholder="Search by Channel...">
-                    <input type="file" id="ml-sheet-csv-input" accept=".csv,text/csv,text/plain" hidden>
-                </div>
-                <div id="missing-listing-table" style="height: calc(100vh - 300px);"></div>
+                <div id="missing-listing-table" style="height: calc(100vh - 240px);"></div>
             </div>
         </div>
     </div>
