@@ -159,6 +159,27 @@
             }
         }
         @include('market-places.partials.std_pricing_sprc_dil', ['stdSprcDilPart' => 'css'])
+        #std-pricing-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
+        }
+        #std-pricing-toolbar .badge {
+            font-size: 12px;
+            font-weight: 700;
+            padding: .25rem .4rem;
+            flex: 0 0 auto;
+            white-space: nowrap;
+        }
+        #std-pricing-toolbar .form-control,
+        #std-pricing-toolbar .btn,
+        #std-pricing-toolbar .dropdown {
+            flex: 0 0 auto;
+        }
+        #std-pricing-toolbar .form-control { width: 150px; }
+        #std-pricing-status { white-space: nowrap; }
     </style>
 @endsection
 
@@ -172,37 +193,33 @@
         <div class="col-12">
             <div class="card">
                 <div class="card-body">
-                    <div class="d-flex flex-wrap gap-2 mb-2" id="std-pricing-current-badges">
-                        <span class="badge fs-6 p-2" id="std-badge-current-sales" style="background:#198754;color:#fff;font-weight:700;"
+                    <div id="std-pricing-toolbar">
+                        <span class="badge" id="std-badge-current-sales" style="background:#198754;color:#fff;"
                             title="Same as /all-marketplace-master Sales: sum of each channel’s L30 Sales.">Current Sales: —</span>
-                        <span class="badge fs-6 p-2" id="std-badge-current-groi" style="background:#6f42c1;color:#fff;font-weight:700;"
+                        <span class="badge" id="std-badge-current-groi" style="background:#6f42c1;color:#fff;"
                             title="Same as /all-marketplace-master G ROI: sum(Sales × GPFT%) / sum(COGS).">Current GROI%: —</span>
-                        <span class="badge fs-6 p-2" id="std-badge-current-gpft" style="background:#0dcaf0;color:#000;font-weight:700;"
+                        <span class="badge" id="std-badge-current-gpft" style="background:#0dcaf0;color:#000;"
                             title="Same as /all-marketplace-master GPFT: sum(Sales × G%) / sum(Sales).">Current GPFT%: —</span>
-                        <span class="badge fs-6 p-2" id="std-badge-current-gnroi" style="background:#6f42c1;color:#fff;font-weight:700;"
+                        <span class="badge" id="std-badge-current-gnroi" style="background:#6f42c1;color:#fff;"
                             title="Same as /all-marketplace-master NROI: (gross profit − ad spend) / COGS.">Current GNROI%: —</span>
-                        <span class="badge fs-6 p-2" id="std-badge-current-gnpft" style="background:#0dcaf0;color:#000;font-weight:700;"
+                        <span class="badge" id="std-badge-current-gnpft" style="background:#0dcaf0;color:#000;"
                             title="Same as /all-marketplace-master NPFT: GPFT% minus Ads% (ad spend / L30 Sales).">Current GNPFT%: —</span>
-                    </div>
-                    <div class="d-flex flex-wrap gap-2 mb-2" id="std-pricing-p-badges">
-                        <span class="badge fs-6 p-2" id="std-badge-p-sales" style="background:#198754;color:#fff;font-weight:700;"
+                        <span class="badge" id="std-badge-p-sales" style="background:#198754;color:#fff;"
                             title="Σ P sales. P sales = inv × Std Price">P Sales: —</span>
-                        <span class="badge fs-6 p-2" id="std-badge-p-groi" style="background:#6f42c1;color:#fff;font-weight:700;"
+                        <span class="badge" id="std-badge-p-groi" style="background:#6f42c1;color:#fff;"
                             title="P GROI% = Σ P PFT / Σ (inv × LP). 20% margin, ads not included.">P GROI%: —</span>
-                        <span class="badge fs-6 p-2" id="std-badge-p-gpft" style="background:#0dcaf0;color:#000;font-weight:700;"
+                        <span class="badge" id="std-badge-p-gpft" style="background:#0dcaf0;color:#000;"
                             title="P GPFT% = Σ P PFT / Σ P sales. 20% margin, ads not included.">P GPFT%: —</span>
-                        <span class="badge fs-6 p-2" id="std-badge-p-gnroi" style="background:#6f42c1;color:#fff;font-weight:700;"
+                        <span class="badge" id="std-badge-p-gnroi" style="background:#6f42c1;color:#fff;"
                             title="P GNROI% = Σ (P PFT − P sales × 10%) / Σ (inv × LP).">P GNROI%: —</span>
-                        <span class="badge fs-6 p-2" id="std-badge-p-gnpft" style="background:#0dcaf0;color:#000;font-weight:700;"
+                        <span class="badge" id="std-badge-p-gnpft" style="background:#0dcaf0;color:#000;"
                             title="P GNPFT% = Σ (P PFT − P sales × 10%) / Σ P sales.">P GNPFT%: —</span>
-                    </div>
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                         <span id="std-pricing-total" class="badge bg-secondary">Total: —</span>
                         <span id="std-pricing-selected" class="badge bg-primary">Selected: 0</span>
                         <input type="search" id="std-pricing-search-parent" class="form-control form-control-sm"
-                            placeholder="Search parent" autocomplete="off" style="max-width: 200px;">
+                            placeholder="Search parent" autocomplete="off">
                         <input type="search" id="std-pricing-search-sku" class="form-control form-control-sm"
-                            placeholder="Search SKU" autocomplete="off" style="max-width: 200px;">
+                            placeholder="Search SKU" autocomplete="off">
                         <button type="button" id="std-pricing-refresh" class="btn btn-sm btn-outline-primary" title="Reload">
                             <i class="ri-refresh-line"></i>
                         </button>
@@ -535,7 +552,7 @@
             let table = null;
             window.stdPricingTable = null;
             table = new Tabulator('#std-pricing-table', {
-                height: 'calc(100vh - 260px)',
+                height: 'calc(100vh - 180px)',
                 layout: 'fitData',
                 placeholder: 'No SKUs',
                 selectable: true,
