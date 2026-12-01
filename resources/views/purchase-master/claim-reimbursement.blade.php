@@ -57,13 +57,25 @@
     /* Claims Pending badge */
     .badge.claims-pending-badge {
         display: inline-flex; align-items: center;
-        padding: 8px 16px;
+        padding: 4px 10px;
         border-radius: 999px;
-        font-size: .82rem; font-weight: 700;
+        font-size: 12px; font-weight: 700;
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
-        box-shadow: 0 4px 12px rgba(217, 119, 6, .18);
+        box-shadow: none;
     }
+    .claim-toolbar {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: .5rem;
+        overflow-x: auto;
+        margin-bottom: .5rem;
+    }
+    .claim-supplier-wrap { flex: 0 0 180px; width: 180px; }
+    .claim-supplier-wrap .select2-container { width: 180px !important; }
+    .claim-toolbar .form-check { margin-bottom: 0; }
+    .claim-toolbar .form-check-label { font-size: 13px; white-space: nowrap; }
     .badge.cp-count-badge { background: linear-gradient(120deg, #fff7e0, #ffe9b8); border: 1px solid #f5c969; color: #92400e; }
     .badge.cp-count-badge i { color: #d97706; }
     .badge.cp-amount-badge { background: linear-gradient(120deg, #d97706, #b45309); border: 1px solid #b45309; color: #fff; }
@@ -562,44 +574,34 @@
 <div class="row">
     <div class="col-12">
         <div class="card shadow-sm">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <div class="d-flex align-items-center flex-wrap gap-3">
-                        <h4 class="mb-0">Claim & Reimbursement</h4>
-                        {{-- Two real .badge elements: Auto Task Events (ATE) reads them as "Claims Pending" and "Total Amt". --}}
-                        <span class="d-inline-flex align-items-center gap-2 flex-wrap">
-                            <span id="claimsPendingCountBadge" class="badge claims-pending-badge cp-count-badge" title="Active claims that are not archived / resolved">
-                                <i class="fas fa-hourglass-half me-1"></i>Claims Pending: <span id="claimsPendingCount">-</span>
-                            </span>
-                            <span id="claimsPendingAmountBadge" class="badge claims-pending-badge cp-amount-badge" title="Total amount of the pending claims">
-                                Total Amt: $<span id="claimsPendingAmount">-</span>
-                            </span>
-                        </span>
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                        @include('purchase-master.partials.page-info-toolbar', ['pageKey' => 'claim_reimbursement'])
-                        <button id="add-new-row" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#claimModal">
-                        <i class="fas fa-plus-circle me-1"></i>Add Claim / Reimbursement
-                    </button>
-                    </div>
-                </div>
-                <div class="row mb-3 align-items-end">
-                    <div class="col-md-4 col-lg-3">
-                        <label for="supplier-filter" class="form-label fw-semibold mb-1">Suppler</label>
-                        <select id="supplier-filter" class="form-select form-select-sm select-searchable">
+            <div class="card-body py-2">
+                {{-- Two real .badge elements: Auto Task Events (ATE) reads them as "Claims Pending" and "Total Amt". --}}
+                <div class="claim-toolbar">
+                    <span id="claimsPendingCountBadge" class="badge claims-pending-badge cp-count-badge" title="Active claims that are not archived / resolved">
+                        <i class="fas fa-hourglass-half me-1"></i>Claims Pending: <span id="claimsPendingCount">-</span>
+                    </span>
+                    <span id="claimsPendingAmountBadge" class="badge claims-pending-badge cp-amount-badge" title="Total amount of the pending claims">
+                        Total Amt: $<span id="claimsPendingAmount">-</span>
+                    </span>
+                    <div class="claim-supplier-wrap">
+                        <select id="supplier-filter" class="form-select form-select-sm select-searchable" title="Supplier" aria-label="Supplier">
                             <option value="">All Supplers</option>
                             @foreach($suppliers as $supplier)
                                 <option value="{{ $supplier->id }}">{{ $supplier->name }}</option>
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-md-4 col-lg-3">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="show-archived-filter">
-                            <label class="form-check-label fw-semibold" for="show-archived-filter">
-                                Show archived (all claims)
-                            </label>
-                        </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="show-archived-filter">
+                        <label class="form-check-label fw-semibold" for="show-archived-filter">
+                            Show archived (all claims)
+                        </label>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 ms-auto flex-shrink-0">
+                        @include('purchase-master.partials.page-info-toolbar', ['pageKey' => 'claim_reimbursement'])
+                        <button id="add-new-row" class="btn btn-sm btn-success text-nowrap" data-bs-toggle="modal" data-bs-target="#claimModal">
+                            <i class="fas fa-plus-circle me-1"></i>Add Claim / Reimbursement
+                        </button>
                     </div>
                 </div>
 
@@ -868,7 +870,7 @@
             ajaxURL: "/claim-reimbursement/view-data",
             ajaxConfig: "GET",
             layout: "fitColumns",
-            height: "500px",
+            height: "calc(100vh - 190px)",
             resizableColumns: true,
             pagination: "remote", 
             paginationSize: 10,
