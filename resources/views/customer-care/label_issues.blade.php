@@ -574,7 +574,8 @@
                     { title: 'MKT', field: 'marketplace_1', minWidth: 70, widthGrow: 1, formatter: function (c) { return dash(c.getValue()); } },
                     { title: 'Issue?', field: 'what_happened', width: 64, widthGrow: 0, formatter: fmtWhat, hozAlign: 'center' },
                     { title: 'Action', field: 'action_1', minWidth: 110, widthGrow: 2, formatter: fmtAction },
-                    { title: 'Track R', field: 'replacement_tracking', width: 72, widthGrow: 0, formatter: fmtTracking, hozAlign: 'center' },
+                    // Original Tracking ID (from All Issues by order number), not the replacement tracking.
+                    { title: 'Tracking', field: 'tracking_number', width: 72, widthGrow: 0, formatter: fmtTracking, hozAlign: 'center' },
                     { title: 'Root Cause Found', field: 'issue', width: 72, widthGrow: 0, formatter: fmtRoot, hozAlign: 'center', tooltip: tipRoot },
                     { title: 'Root Cause Fixed', field: 'c_action_1', width: 72, widthGrow: 0, formatter: fmtRootFixed, hozAlign: 'center', tooltip: tipRootFixed },
                     { title: 'CTN Pkg', field: 'ctn_instructions', width: 64, widthGrow: 0, formatter: fmtCtn, headerSort: false, hozAlign: 'center' },
@@ -1033,7 +1034,7 @@
                     }
                     table.setFilter(function (row) {
                         const depts = Array.isArray(row.departments) ? row.departments.join(' ') : '';
-                        const hay = [row.id, row.sku, row.parent, row.order_number, row.order_qty, row.replacement_tracking,
+                        const hay = [row.id, row.sku, row.parent, row.order_number, row.order_qty, row.tracking_number, row.replacement_tracking,
                             row.what_happened, row.action_1, row.action_1_remark, row.issue, row.issue_remark,
                             row.c_action_1, row.c_action_1_remark, row.marketplace_1, row.department, depts,
                             row.total_loss, row.created_by, row.close_note].map(function (v) { return String(v ?? '').toLowerCase(); }).join(' | ');
@@ -1121,9 +1122,9 @@
                 });
 
                 document.getElementById('li-export').addEventListener('click', function () {
-                    const headers = ['#', 'SKU', 'Order ID', 'Loss $', 'Order QTY', 'MKT', 'Issue?', 'Action', 'Action Remark', 'Track R', 'Root Cause Found', 'Root Cause Remark', 'Root Cause Fixed', 'Root Cause Fixed Remark', 'Dept', 'Created By', 'Created At'];
+                    const headers = ['#', 'SKU', 'Order ID', 'Loss $', 'Order QTY', 'MKT', 'Issue?', 'Action', 'Action Remark', 'Tracking', 'Root Cause Found', 'Root Cause Remark', 'Root Cause Fixed', 'Root Cause Fixed Remark', 'Dept', 'Created By', 'Created At'];
                     const rows = table.getData().map(function (r) {
-                        return [r.id, r.sku, r.order_number || '', r.total_loss ?? '', r.order_qty, r.marketplace_1, r.what_happened, r.action_1, r.action_1_remark, r.replacement_tracking, r.issue, r.issue_remark, r.c_action_1, r.c_action_1_remark, deptLabel(r), r.created_by, r.created_at];
+                        return [r.id, r.sku, r.order_number || '', r.total_loss ?? '', r.order_qty, r.marketplace_1, r.what_happened, r.action_1, r.action_1_remark, r.tracking_number, r.issue, r.issue_remark, r.c_action_1, r.c_action_1_remark, deptLabel(r), r.created_by, r.created_at];
                     });
                     const lines = [headers.map(csvEscape).join(',')].concat(rows.map(function (r) { return r.map(csvEscape).join(','); }));
                     downloadCsv(lines.join('\r\n'), 'label_issues_active_' + new Date().toISOString().slice(0, 10) + '.csv');
