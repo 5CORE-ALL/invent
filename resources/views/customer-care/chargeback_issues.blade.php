@@ -1101,46 +1101,38 @@
     <div class="toast-container"></div>
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4>CC Chargeback</h4>
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                    <button type="button" class="btn btn-sm btn-primary" id="cb-add">
+            <div class="card-body py-2">
+                <div class="d-flex flex-nowrap align-items-center gap-2" style="overflow-x:auto;">
+                    <button type="button" class="btn btn-sm btn-primary flex-shrink-0" id="cb-add">
                         <i class="fa-solid fa-plus"></i> Add Issue
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="cb-refresh">
-                        <i class="fa-solid fa-rotate"></i> Refresh
+                    <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="cb-refresh" title="Refresh" aria-label="Refresh">
+                        <i class="fa-solid fa-rotate"></i>
                     </button>
-                    <div class="dropdown">
+                    <div class="dropdown flex-shrink-0">
                         <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" id="cb-columns-btn"
-                            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-                            <i class="fa-solid fa-table-columns"></i> Columns
+                            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Columns" aria-label="Columns">
+                            <i class="fa-solid fa-table-columns"></i>
                         </button>
                         <div class="dropdown-menu p-2" id="cb-columns-menu" style="max-height: 60vh; overflow-y: auto; min-width: 220px;">
                         </div>
                     </div>
-                    <span class="text-muted small">Same records and columns as All Issues, filtered to the
-                        <strong>Chargeback</strong> department. Use the pencil to edit a row.</span>
-                </div>
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <span class="badge fs-6 p-2" style="color: black; font-weight: bold; background-color: #c7d2fe;"
-                        title="Total active chargeback issues">Total Issues: <span id="cb-stat-total">…</span></span>
-                    <span class="badge fs-6 p-2" style="color: black; font-weight: bold; background-color: #fed7aa;"
-                        title="Issues created in the last 30 days">L30 Issues: <span id="cb-stat-l30-issues">…</span></span>
-                    <span class="badge fs-6 p-2" style="color: black; font-weight: bold; background-color: #fecaca;"
-                        title="Total loss in the last 30 days">L30 Loss: <span id="cb-stat-l30-loss">…</span></span>
-                    <span class="badge fs-6 p-2" style="color: black; font-weight: bold; background-color: #f5d0fe;"
-                        title="Total loss across all chargeback issues">Total Loss: <span id="cb-stat-loss">…</span></span>
-                    <span class="badge fs-6 p-2" style="color: black; font-weight: bold; background-color: #a7f3d0;"
-                        title="Total refund amount across all chargeback issues">Total Refund: <span
-                            id="cb-stat-refund">…</span></span>
+                    <span class="badge flex-shrink-0" style="color:#1e1b4b;font-weight:700;background:#c7d2fe;font-size:12px;"
+                        title="Total active chargeback issues">Total <span id="cb-stat-total">…</span></span>
+                    <span class="badge flex-shrink-0" style="color:#7c2d12;font-weight:700;background:#fed7aa;font-size:12px;"
+                        title="Issues created in the last 30 days">L30 <span id="cb-stat-l30-issues">…</span></span>
+                    <span class="badge flex-shrink-0" style="color:#7f1d1d;font-weight:700;background:#fecaca;font-size:12px;"
+                        title="Total loss in the last 30 days">L30 Loss <span id="cb-stat-l30-loss">…</span></span>
+                    <span class="badge flex-shrink-0" style="color:#581c87;font-weight:700;background:#f5d0fe;font-size:12px;"
+                        title="Total loss across all chargeback issues">Loss <span id="cb-stat-loss">…</span></span>
+                    <span class="badge flex-shrink-0" style="color:#064e3b;font-weight:700;background:#a7f3d0;font-size:12px;"
+                        title="Total refund amount across all chargeback issues">Refund <span id="cb-stat-refund">…</span></span>
+                    <input type="text" id="cb-search" class="form-control form-control-sm flex-shrink-0" style="width:160px;"
+                        placeholder="Search" title="Search all columns. Same records as All Issues, filtered to the Chargeback department.">
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div id="chargeback-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
-                    <div class="p-2 bg-light border-bottom">
-                        <input type="text" id="cb-search" class="form-control form-control-sm"
-                            placeholder="Search all columns (case-insensitive)...">
-                    </div>
+                <div id="chargeback-table-wrapper" style="height: calc(100vh - 150px); display: flex; flex-direction: column;">
                     <div id="chargeback-tabulator" style="flex: 1;"></div>
                 </div>
             </div>
