@@ -68,9 +68,11 @@ class CarrierClaimIncentive
 
         $count = 0;
         $amount = 0.0;
-        foreach ($query->get(['amp_usd']) as $row) {
+        $amtCol = Schema::hasColumn(self::TABLE, 'amt_rec') ? 'amt_rec' : 'amp_usd';
+        foreach ($query->get([$amtCol]) as $row) {
             $count++;
-            $amount += self::parseAmount($row->amp_usd ?? null);
+            // Same figure as the Claims Recd box: the amount actually received (Amt Rec).
+            $amount += self::parseAmount($row->{$amtCol} ?? null);
         }
 
         return ['count' => $count, 'amount' => round($amount, 2)];

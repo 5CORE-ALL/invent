@@ -4475,8 +4475,8 @@
                 apply('carrierClaimsReceivedCount', 'carrierClaimsReceivedAmount', received);
                 const incEl = document.getElementById('carrierIncentiveAmount');
                 if (incEl) {
-                    // Incentive stays on the AMT $ total of received claims; the Recd box shows Amt Rec.
-                    const incBase = received?.incentive_base ?? received?.amount;
+                    // Incentive = the Claims Recd amount (Amt Rec), so the two boxes always match.
+                    const incBase = received?.amount;
                     incEl.textContent = Math.round((Number(incBase) || 0) * INCENTIVE_RATE).toLocaleString('en-IN');
                 }
             }
