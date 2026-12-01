@@ -64,11 +64,12 @@
         .il-api-dot-red { background: #dc3545; }
         #stat-cp-inactive-listings.badge,
         .badge-il-stat {
-            font-size: 1.35rem !important;
-            line-height: 1.35;
-            padding: 0.75rem 1.25rem !important;
+            font-size: 0.78rem !important;
+            line-height: 1.2;
+            padding: 0.28rem 0.55rem !important;
             border-radius: 0.35rem !important;
             font-weight: 700;
+            white-space: nowrap;
         }
         /* TM button: same badge as the Task Summary page */
         .task-summary-tm-badge {
@@ -157,26 +158,22 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex align-items-center flex-wrap gap-2">
+            <div class="card-body py-2">
+                <div class="d-flex align-items-center flex-nowrap gap-2 mb-2">
                     @php $ilInitialTotal = \App\Support\Marketplace\MappingChannelCounts::cachedCpInactiveTotalOrZero(); @endphp
-                    <span class="badge text-white badge-il-stat {{ $ilInitialTotal > 0 ? 'bg-danger' : 'bg-success' }}" id="stat-cp-inactive-listings" title="In-stock CP Master SKUs that exist on the marketplace with inactive status. Missing Listing and 0 Inv SKUs are excluded.">
+                    <span class="badge text-white badge-il-stat flex-shrink-0 {{ $ilInitialTotal > 0 ? 'bg-danger' : 'bg-success' }}" id="stat-cp-inactive-listings" title="In-stock CP Master SKUs that exist on the marketplace with inactive status. Missing Listing and 0 Inv SKUs are excluded.">
                         Inactive Child SKUs: <span id="total-cp-inactive-listings">{{ number_format($ilInitialTotal) }}</span>
                         <button type="button" class="il-hist-dot" data-channel="all" data-name="All Channels" title="Inactive Child SKUs history" aria-label="Inactive Child SKUs history"></button>
                     </span>
-                    <button type="button" id="il-sync-btn" class="btn btn-sm btn-primary" title="Pull current marketplace listing statuses and rebuild this page">
+                    <button type="button" id="il-sync-btn" class="btn btn-sm btn-primary flex-shrink-0" title="Pull current marketplace listing statuses and rebuild this page">
                         <i class="fas fa-sync-alt me-1"></i> Sync
                     </button>
-                    <span class="text-muted small" id="il-sync-meta"></span>
-                    @include('partials.page-doc-links', ['pageKey' => 'inactive-listings'])
-                    <span class="text-muted small">Inactive Listing = in-stock CP Master SKUs that are present on the marketplace with inactive status. Missing / never-listed SKUs stay on Missing Listing. Zero-inventory SKUs are excluded.</span>
+                    <span class="text-muted small text-nowrap flex-shrink-0" id="il-sync-meta"></span>
+                    <span class="flex-shrink-0">@include('partials.page-doc-links', ['pageKey' => 'inactive-listings'])</span>
+                    <i class="fas fa-circle-info text-muted flex-shrink-0" style="cursor: help;" title="Inactive Listing = in-stock CP Master SKUs that are present on the marketplace with inactive status. Missing / never-listed SKUs stay on Missing Listing. Zero-inventory SKUs are excluded."></i>
+                    <input type="text" id="inactive-listings-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;" placeholder="Search by Channel...">
                 </div>
-            </div>
-            <div class="card-body" style="padding: 0;">
-                <div class="p-2 bg-light border-bottom">
-                    <input type="text" id="inactive-listings-search" class="form-control form-control-sm" placeholder="Search by Channel...">
-                </div>
-                <div id="inactive-listings-table" style="height: calc(100vh - 280px);"></div>
+                <div id="inactive-listings-table" style="height: calc(100vh - 240px);"></div>
             </div>
         </div>
     </div>
