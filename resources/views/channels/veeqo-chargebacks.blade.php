@@ -8,7 +8,8 @@
         .vc-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
         .vc-toolbar .vc-field { display:flex; flex-direction:row; align-items:center; gap:.3rem; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
         .vc-toprow { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
-        .vc-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-left:auto; }
+        .vc-actions { display:flex; flex-wrap:nowrap; align-items:center; gap:.3rem; margin-left:auto; }
+        .vc-bt, .vc-toolbar .vc-lbl { display:none; }
         .vc-actions .btn-sm { white-space:nowrap; padding-top:.15rem; padding-bottom:.15rem; font-size:.78rem; }
         .vc-type-btn { width:150px; height:28px; padding-top:.1rem; padding-bottom:.1rem; font-size:.78rem; text-transform:none; letter-spacing:0; font-weight:400; color:#212529; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .vc-toolbar .vc-type-menu { width:330px; padding:0; border:1px solid #e2e8f0; border-radius:12px; box-shadow:0 12px 32px rgba(15,23,42,.16); overflow:hidden; text-transform:none; letter-spacing:0; font-weight:400; color:#1e293b; }
@@ -34,10 +35,10 @@
         .vc-toolbar label { display:flex; flex-direction:row; align-items:center; gap:.3rem; margin:0; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
         .vc-toolbar input, .vc-toolbar select { height:28px; font-size:.78rem; padding-top:.1rem; padding-bottom:.1rem; }
         .vc-toolbar label > input[type=search] { flex:1; min-width:0; }
-        .vc-badges { display:flex; flex-wrap:wrap; gap:.4rem; }
-        .vc-badge { display:inline-flex; align-items:baseline; gap:.4rem; border-radius:999px; padding:.15rem .65rem; background:#f8fafc; border:1px solid #e2e8f0; }
-        .vc-badge .vc-k { font-size:.64rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
-        .vc-badge .vc-v { font-size:.86rem; font-weight:700; color:#0f172a; }
+        .vc-badges { display:flex; flex-wrap:wrap; gap:.3rem; }
+        .vc-badge { display:inline-flex; align-items:baseline; gap:.4rem; border-radius:999px; padding:.1rem .5rem; background:#f8fafc; border:1px solid #e2e8f0; }
+        .vc-badge .vc-k { font-size:.6rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
+        .vc-badge .vc-v { font-size:.8rem; font-weight:700; color:#0f172a; }
         .vc-badge.vc-debit .vc-v { color:#b91c1c; }
         .vc-badge.vc-credit .vc-v { color:#15803d; }
         .vc-sync { font-size:.78rem; color:#64748b; }
@@ -169,27 +170,14 @@
                 <div class="card-body">
                     <div class="vc-toprow">
                         <div class="vc-badges" id="vcBadges"></div>
-                        <div class="vc-actions">
-                            <div class="dropdown">
-                                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Columns">
-                                    <i class="fas fa-columns"></i>
-                                </button>
-                                <div class="dropdown-menu" id="vc-col-dropdown"></div>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-sku-report" id="vcSkuReport" title="Chargebacks per SKU for the last 12 months"><i class="fas fa-chart-bar"></i> Report SKU wise</button>
-                            <button type="button" class="btn btn-sm btn-sku-report" id="vcParentReport" title="Chargebacks per parent for the last 12 months"><i class="fas fa-layer-group"></i> Report Parent wise</button>
-                            <button type="button" class="btn btn-sm btn-primary" id="vcExport"><i class="fas fa-download"></i> Export page</button>
-                            <button type="button" class="btn btn-sm btn-dark" id="vcSyncTikTok" title="Pull the last 30 days of TikTok 1 and TikTok 2 shipping charges from the TikTok Finance API (also runs daily)"><i class="fab fa-tiktok"></i> Sync TikTok</button>
-                            <button type="button" class="btn btn-sm btn-warning" id="vcImport" title="Upload a Veeqo, Shopify or Temu shipping charges CSV"><i class="fas fa-file-upload"></i> Import CSV</button>
-                        </div>
                     </div>
 
                     <div class="vc-toolbar">
                         <label>From <input type="date" id="vcFrom" class="form-control form-control-sm" style="width:125px;"></label>
                         <label>To <input type="date" id="vcTo" class="form-control form-control-sm" style="width:125px;"></label>
-                        <label>Source
+                        <label title="Source"><span class="vc-lbl">Source</span>
                             <select id="vcSource" class="form-select form-select-sm" style="width:125px;">
-                                <option value="">All</option>
+                                <option value="">All sources</option>
                                 <option value="veeqo_csv">Veeqo card (CSV)</option>
                                 <option value="tiktok_api">TikTok 1 (API)</option>
                                 <option value="tiktok2_api">TikTok 2 (API)</option>
@@ -201,24 +189,37 @@
                                 <option value="shippo_csv">Shippo (CSV)</option>
                             </select>
                         </label>
-                        <div class="vc-field">Type
+                        <div class="vc-field" title="Type"><span class="vc-lbl">Type</span>
                             <div class="dropdown">
                                 <button type="button" id="vcTypeBtn" class="form-select form-select-sm text-start vc-type-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">All chargebacks</button>
                                 <div class="dropdown-menu vc-type-menu" id="vcTypeMenu"></div>
                             </div>
                         </div>
-                        <label>Reason <select id="vcReason" class="form-select form-select-sm" style="width:110px;"><option value="">All reasons</option></select></label>
-                        <label>Debit / Credit
-                            <select id="vcDirection" class="form-select form-select-sm" style="width:85px;">
-                                <option value="">All</option>
+                        <label title="Reason"><span class="vc-lbl">Reason</span> <select id="vcReason" class="form-select form-select-sm" style="width:110px;"><option value="">All reasons</option></select></label>
+                        <label title="Debit / Credit"><span class="vc-lbl">Debit / Credit</span>
+                            <select id="vcDirection" class="form-select form-select-sm" style="width:110px;">
+                                <option value="">Debit &amp; credit</option>
                                 <option value="debit" selected>Debit</option>
                                 <option value="credit">Credit</option>
                             </select>
                         </label>
-                        <label>Status <select id="vcStatus" class="form-select form-select-sm" style="width:90px;"><option value="">All</option></select></label>
-                        <label style="min-width:160px;flex:1;">Search
+                        <label title="Status"><span class="vc-lbl">Status</span> <select id="vcStatus" class="form-select form-select-sm" style="width:105px;"><option value="">All statuses</option></select></label>
+                        <label style="min-width:160px;flex:1;"><span class="vc-lbl">Search</span>
                             <input type="search" id="vcSearch" class="form-control form-control-sm" placeholder="Order, SKU, reason, service, settlement, transaction…">
                         </label>
+                        <div class="vc-actions">
+                            <div class="dropdown">
+                                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Columns">
+                                    <i class="fas fa-columns"></i>
+                                </button>
+                                <div class="dropdown-menu" id="vc-col-dropdown"></div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-sku-report" id="vcSkuReport" title="Chargebacks per SKU for the last 12 months"><i class="fas fa-chart-bar"></i><span class="vc-bt"> Report SKU wise</span></button>
+                            <button type="button" class="btn btn-sm btn-sku-report" id="vcParentReport" title="Chargebacks per parent for the last 12 months"><i class="fas fa-layer-group"></i><span class="vc-bt"> Report Parent wise</span></button>
+                            <button type="button" class="btn btn-sm btn-primary" id="vcExport" title="Export page"><i class="fas fa-download"></i><span class="vc-bt"> Export page</span></button>
+                            <button type="button" class="btn btn-sm btn-dark" id="vcSyncTikTok" title="Pull the last 30 days of TikTok 1 and TikTok 2 shipping charges from the TikTok Finance API (also runs daily)"><i class="fab fa-tiktok"></i><span class="vc-bt"> Sync TikTok</span></button>
+                            <button type="button" class="btn btn-sm btn-warning" id="vcImport" title="Upload a Veeqo, Shopify or Temu shipping charges CSV"><i class="fas fa-file-upload"></i><span class="vc-bt"> Import CSV</span></button>
+                        </div>
                     </div>
                     <div class="alert alert-danger py-1 px-2 small mb-2" id="vcLoadErr" hidden></div>
 
@@ -662,7 +663,7 @@
                     ['ADJUSTMENT', 'Adjustment'],
                     ['Others', 'Others'],
                 ],
-                vcStatus: [['', 'All']],
+                vcStatus: [['', 'All statuses']],
             };
 
             function setOptions(id, values) {
