@@ -114,6 +114,29 @@
     .custom-toast.error {
         border-left: 4px solid #dc3545;
     }
+    .so-row {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: .35rem;
+    }
+    .so-row + .so-row { margin-top: .35rem; }
+    .so-pills { overflow-x: auto; }
+    .so-row .btn,
+    .so-row .badge,
+    .so-row .form-control,
+    .so-row .dropdown {
+        flex: 0 0 auto;
+    }
+    .so-row .badge {
+        font-size: 12px;
+        font-weight: 700;
+        padding: .3rem .5rem;
+        white-space: nowrap;
+    }
+    .so-row #sku-search { width: 150px; }
+    .so-row #source-filter { width: 140px; }
+    .so-row #min-quantity { width: 90px; }
 </style>
 @endsection
 
@@ -129,154 +152,45 @@
     
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4 class="mb-3">
-                    <i class="fas fa-chart-bar me-2"></i>SKU Sales by Source (Last 30 Days)
-                </h4>
-                
-                <!-- Stats Cards - Row 1 -->
-                <div class="row mb-2">
-                    <div class="col">
-                        <div class="card stats-card">
-                            <div class="card-body py-2">
-                                <div class="stats-number" style="font-size: 1.3rem;" id="total-skus">-</div>
-                                <div class="stats-label" style="font-size: 0.7rem;">SKUs</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col">
-                        <div class="card stats-card" style="border-left-color: #28a745;">
-                            <div class="card-body py-2">
-                                <div class="stats-number" style="font-size: 1.3rem; background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="total-quantity">-</div>
-                                <div class="stats-label" style="font-size: 0.7rem;">Total</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col">
-                        <div class="card stats-card" style="border-left-color: #00897B;">
-                            <div class="card-body py-2">
-                                <div class="stats-number" style="font-size: 1.3rem; background: linear-gradient(135deg, #00897B 0%, #00695C 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="pp-sales-total">-</div>
-                                <div class="stats-label" style="font-size: 0.7rem;">PP</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col">
-                        <div class="card stats-card" style="border-left-color: #FF9800;">
-                            <div class="card-body py-2">
-                                <div class="stats-number" style="font-size: 1.3rem; background: linear-gradient(135deg, #FF9800 0%, #FF5722 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="amazon-sales-total">-</div>
-                                <div class="stats-label" style="font-size: 0.7rem;">Amz</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col">
-                        <div class="card stats-card" style="border-left-color: #0046BE;">
-                            <div class="card-body py-2">
-                                <div class="stats-number" style="font-size: 1.3rem; background: linear-gradient(135deg, #0046BE 0%, #003087 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="bestbuy-sales-total">-</div>
-                                <div class="stats-label" style="font-size: 0.7rem;">BB</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col">
-                        <div class="card stats-card" style="border-left-color: #E91E63;">
-                            <div class="card-body py-2">
-                                <div class="stats-number" style="font-size: 1.3rem; background: linear-gradient(135deg, #E91E63 0%, #C2185B 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="macys-sales-total">-</div>
-                                <div class="stats-label" style="font-size: 0.7rem;">Macy</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col">
-                        <div class="card stats-card" style="border-left-color: #9C27B0;">
-                            <div class="card-body py-2">
-                                <div class="stats-number" style="font-size: 1.3rem; background: linear-gradient(135deg, #9C27B0 0%, #7B1FA2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="doba-sales-total">-</div>
-                                <div class="stats-label" style="font-size: 0.7rem;">Doba</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col">
-                        <div class="card stats-card" style="border-left-color: #4A90E2;">
-                            <div class="card-body py-2">
-                                <div class="stats-number" style="font-size: 1.3rem; background: linear-gradient(135deg, #4A90E2 0%, #357ABD 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="faire-sales-total">-</div>
-                                <div class="stats-label" style="font-size: 0.7rem;">Faire</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col">
-                        <div class="card stats-card" style="border-left-color: #FF6B35;">
-                            <div class="card-body py-2">
-                                <div class="stats-number" style="font-size: 1.3rem; background: linear-gradient(135deg, #FF6B35 0%, #F7931E 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="reverb-sales-total">-</div>
-                                <div class="stats-label" style="font-size: 0.7rem;">R</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col">
-                        <div class="card stats-card" style="border-left-color: #000000;">
-                            <div class="card-body py-2">
-                                <div class="stats-number" style="font-size: 1.3rem; background: linear-gradient(135deg, #000000 0%, #333333 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="shein-sales-total">-</div>
-                                <div class="stats-label" style="font-size: 0.7rem;">Sen</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col">
-                        <div class="card stats-card" style="border-left-color: #7B2FBE;">
-                            <div class="card-body py-2">
-                                <div class="stats-number" style="font-size: 1.3rem; background: linear-gradient(135deg, #7B2FBE 0%, #5E1D9E 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="wayfair-sales-total">-</div>
-                                <div class="stats-label" style="font-size: 0.7rem;">WF</div>
-                            </div>
-                        </div>
-                    </div>
+            <div class="card-body py-2">
+                <div class="so-row so-pills">
+                    <span class="badge bg-primary" title="SKUs">SKUs: <span id="total-skus">-</span></span>
+                    <span class="badge text-white" style="background:#11998e;" title="Total">Total: <span id="total-quantity">-</span></span>
+                    <span class="badge text-white" style="background:#00897B;" title="PP">PP: <span id="pp-sales-total">-</span></span>
+                    <span class="badge text-white" style="background:#FF9800;" title="Amazon">Amz: <span id="amazon-sales-total">-</span></span>
+                    <span class="badge text-white" style="background:#0046BE;" title="Best Buy">BB: <span id="bestbuy-sales-total">-</span></span>
+                    <span class="badge text-white" style="background:#E91E63;" title="Macy's">Macy: <span id="macys-sales-total">-</span></span>
+                    <span class="badge text-white" style="background:#9C27B0;" title="Doba">Doba: <span id="doba-sales-total">-</span></span>
+                    <span class="badge text-white" style="background:#4A90E2;" title="Faire">Faire: <span id="faire-sales-total">-</span></span>
+                    <span class="badge text-white" style="background:#FF6B35;" title="Reverb">R: <span id="reverb-sales-total">-</span></span>
+                    <span class="badge text-white" style="background:#333;" title="Shein">Sen: <span id="shein-sales-total">-</span></span>
+                    <span class="badge text-white" style="background:#7B2FBE;" title="Wayfair">WF: <span id="wayfair-sales-total">-</span></span>
                 </div>
-                
-                <!-- Control Bar -->
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                    <!-- Column Visibility -->
+                <div class="so-row">
                     <div class="dropdown d-inline-block">
-                        <button class="btn btn-sm btn-secondary dropdown-toggle" type="button" id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fa fa-eye"></i> Columns
+                        <button class="btn btn-sm btn-secondary dropdown-toggle" type="button" id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Columns" aria-label="Columns">
+                            <i class="fa fa-table-columns"></i>
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu" style="max-height: 400px; overflow-y: auto;"></ul>
                     </div>
-                    
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary">
-                        <i class="fa fa-eye"></i> Show All
+                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show all columns">Show All</button>
+                    <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export Excel" aria-label="Export Excel">
+                        <i class="fa fa-download"></i>
                     </button>
-
-                    <!-- Export Button -->
-                    <button type="button" class="btn btn-sm btn-success" id="export-btn">
-                        <i class="fa fa-download"></i> Export Excel
+                    <button type="button" class="btn btn-sm btn-info" id="refresh-btn" title="Refresh" aria-label="Refresh">
+                        <i class="fas fa-sync-alt"></i>
                     </button>
-
-                    <!-- Refresh Button -->
-                    <button type="button" class="btn btn-sm btn-info" id="refresh-btn">
-                        <i class="fas fa-sync-alt me-2"></i>Refresh
-                    </button>
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" title="Search SKU">
+                    <select id="source-filter" class="form-control form-control-sm" title="Source">
+                        <option value="">All Sources</option>
+                    </select>
+                    <input type="number" id="min-quantity" class="form-control form-control-sm" placeholder="Min qty" title="Minimum quantity">
+                    <button id="clear-filters-btn" class="btn btn-sm btn-outline-danger" title="Clear all filters">Clear</button>
                 </div>
             </div>
             
             <div class="card-body" style="padding: 0;">
-                <div id="inventory-table-wrapper" style="height: calc(100vh - 350px); display: flex; flex-direction: column;">
-                    <!-- Search Bar -->
-                    <div class="p-2 bg-light border-bottom">
-                        <div class="row g-2">
-                            <div class="col-md-4">
-                                <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU...">
-                            </div>
-                            <div class="col-md-3">
-                                <select id="source-filter" class="form-control form-control-sm">
-                                    <option value="">All Sources</option>
-                                </select>
-                            </div>
-                            <div class="col-md-2">
-                                <input type="number" id="min-quantity" class="form-control form-control-sm" placeholder="Min Qty...">
-                            </div>
-                            <div class="col-md-3">
-                                <button id="clear-filters-btn" class="btn btn-sm btn-outline-danger" title="Clear all filters">
-                                    <i class="fas fa-times"></i> Clear Filters
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Tabulator Table -->
+                <div id="inventory-table-wrapper" style="height: calc(100vh - 170px); display: flex; flex-direction: column;">
                     <div id="inventory-history-table" style="flex: 1; overflow: auto;"></div>
                 </div>
             </div>
@@ -698,7 +612,7 @@ $(document).ready(function() {
                 console.log('Initializing Tabulator with', columns.length, 'columns');
                 table = new Tabulator("#inventory-history-table", {
                     layout: "fitDataFill",
-                    height: "600px",
+                    height: "100%",
                     placeholder: "No SKU sales data found in the last 30 days.",
                     pagination: true,
                     paginationSize: 50,
