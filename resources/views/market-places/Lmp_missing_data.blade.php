@@ -83,20 +83,16 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <span class="badge badge-lmp-stat" id="stat-lmp-missing"
+            <div class="card-body py-2">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="badge badge-lmp-stat flex-shrink-0" id="stat-lmp-missing"
                         title="Sum of LMP M. from each analytics page. Red NR channels are left out. Green = 0 missing."
-                        style="background-color:#28a745;color:#fff;">
+                        style="background-color:#28a745;color:#fff;font-size:.8rem;padding:.3rem .6rem;">
                         LMP M. <span id="total-lmp-missing">{{ number_format(\App\Support\Marketplace\LmpMissingChannelCounts::cachedTotalOrZero()) }}</span>
                     </span>
+                    <input type="text" id="lmp-missing-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;" placeholder="Search by Channel...">
                 </div>
-            </div>
-            <div class="card-body" style="padding: 0;">
-                <div class="p-2 bg-light border-bottom">
-                    <input type="text" id="lmp-missing-search" class="form-control form-control-sm" placeholder="Search by Channel...">
-                </div>
-                <div id="lmp-missing-table" style="height: calc(100vh - 280px);"></div>
+                <div id="lmp-missing-table" style="height: calc(100vh - 240px);"></div>
             </div>
         </div>
     </div>
