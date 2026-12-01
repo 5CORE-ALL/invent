@@ -343,6 +343,9 @@
                             <button type="button" class="btn btn-sm btn-outline-danger" id="e1dPtBtn" title="Change product type on Amazon: moves ONE ticked listing to another Amazon product type on the live listing. Amazon checks it first; nothing changes until you confirm." aria-label="Change product type on Amazon">
                                 <i class="fas fa-exchange-alt"></i>
                             </button>
+                            <button type="button" class="btn btn-sm btn-success" id="e1dNewTabBtn" title="New tab: search Amazon's product types, create the tab of the one you pick, and fetch every product Amazon holds in it" aria-label="New product type tab">
+                                <i class="fas fa-folder-plus"></i>
+                            </button>
                         @endif
                         @if ($isTemu)
                             <button type="button" class="btn btn-sm btn-outline-dark" id="e1dPull" title="Pull from {{ $siteName }}: read the {{ $isAmazon ? 'product type' : 'category' }} and the item specifics of the ticked rows (or of the open tab) from the live {{ $isAmazon ? 'Amazon listings' : $ebayCfg['label'].' products' }}, exactly as {{ $siteName }} holds them">
@@ -535,6 +538,26 @@
             </div>
         </div>
     </div>
+
+    <div class="e1d-modal" id="e1dNtModal" hidden>
+        <div class="e1d-modal-box" role="dialog" aria-modal="true" aria-labelledby="e1dNtTitle">
+            <h5 id="e1dNtTitle" class="mb-2"><i class="fas fa-folder-plus text-success"></i> New product type tab</h5>
+            <p class="small text-muted mb-2">
+                Search Amazon's product types and pick one. The tab is created with the fields Amazon defines for it, then every
+                product Amazon holds in that product type (and that is in this app) is fetched into the tab. Nothing is changed on Amazon.
+            </p>
+            <label class="form-label small fw-bold" for="e1dNtSearch">Amazon product type</label>
+            <input type="text" id="e1dNtSearch" class="form-control form-control-sm mb-1" placeholder="Search, e.g. microphone, guitar, pet toy" autocomplete="off">
+            <div class="small text-muted mb-1" id="e1dNtCount"></div>
+            <div class="e1d-addlist mb-2" id="e1dNtList" role="listbox" style="max-height:260px"></div>
+            <div class="e1d-catpicked" id="e1dNtPicked">No product type picked yet.</div>
+            <div class="small my-2" id="e1dNtStatus"></div>
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-sm btn-light" id="e1dNtCancel">Close</button>
+                <button type="button" class="btn btn-sm btn-success" id="e1dNtGo" disabled>Create tab and fetch products</button>
+            </div>
+        </div>
+    </div>
     @endif
 
     <div class="e1d-modal" id="e1dMissModal" hidden>
@@ -712,6 +735,7 @@
             let tableReady = false;
             let rows = [];
             let activeTab = ALL;
+            let extraTabs = []; // Amazon: product types of the tabs created by hand
             let searchTimer = null;
 
             function esc(value) {
@@ -794,6 +818,14 @@
                     if (b === NO_CATEGORY) return -1;
                     return catLabel(a).localeCompare(catLabel(b));
                 });
+                // Amazon: the product type tabs created by hand stay, even while no SKU is in them.
+                const handTabs = new Set(E1_AMAZON ? extraTabs : []);
+                handTabs.forEach(function (key) { if (!counts.has(key)) { counts.set(key, 0); keys.push(key); } });
+                keys.sort(function (a, b) {
+                    if (a === NO_CATEGORY) return 1;
+                    if (b === NO_CATEGORY) return -1;
+                    return catLabel(a).localeCompare(catLabel(b));
+                });
                 if (activeTab !== ALL && !counts.has(activeTab)) activeTab = ALL;
                 const missingTotals = tabMissingTotals();
                 scheduleMissingSnapshot();
@@ -809,6 +841,17 @@
                     const miss = missingTotals.get(key) || 0;
                     tab.innerHTML = '<span class="e1d-tab-name">' + esc(label) + '</span><span class="e1d-tab-count">' + count + '</span>'
                         + (miss ? '<span class="e1d-tab-miss" title="' + miss.toLocaleString() + ' missing values, all columns of this tab added up (the red numbers on its column headers)">' + miss.toLocaleString() + '</span>' : '');
+                    if (handTabs.has(key) && count === 0) {
+                        const close = document.createElement('span');
+                        close.className = 'e1d-tab-count';
+                        close.textContent = '×';
+                        close.title = 'Remove this empty tab';
+                        close.addEventListener('click', function (ev) {
+                            ev.stopPropagation();
+                            removeHandTab(key);
+                        });
+                        tab.appendChild(close);
+                    }
                     tab.addEventListener('click', function () {
                         activeTab = key;
                         renderTabs();
@@ -1295,6 +1338,153 @@
                     list.innerHTML = '<div class="small text-muted p-2"><i class="fas fa-spinner fa-spin"></i> Fetching the ' + E1_SITE + ' categories again…</div>';
                     try { await fetch('{{ $ebayCfg['base'] }}/ebay-categories?refresh=1&q=__none__', { headers: { Accept: 'application/json' } }); } catch (e) {}
                     loadCatList();
+                });
+            }
+
+            // ---- Amazon: New tab. Search Amazon's product types, create the tab, fetch every product Amazon holds in it. ----
+            let ntChoice = null;
+            let ntBusy = false;
+            let ntSeq = 0;
+            let ntTimer = null;
+
+            function syncNtState() {
+                document.getElementById('e1dNtGo').disabled = ntBusy || !ntChoice;
+                document.getElementById('e1dNtSearch').disabled = ntBusy;
+                const picked = document.getElementById('e1dNtPicked');
+                picked.classList.toggle('on', !!ntChoice);
+                picked.innerHTML = ntChoice
+                    ? 'Tab to create: <b>' + esc(ntChoice.id) + '</b>' + (ntChoice.path && ntChoice.path !== ntChoice.id ? ' <small>' + esc(ntChoice.path) + '</small>' : '')
+                    : 'No product type picked yet.';
+            }
+
+            async function loadNtList() {
+                const list = document.getElementById('e1dNtList');
+                const count = document.getElementById('e1dNtCount');
+                const q = document.getElementById('e1dNtSearch').value.trim();
+                const seq = ++ntSeq;
+                list.innerHTML = '<div class="small text-muted p-2"><i class="fas fa-spinner fa-spin"></i> Searching Amazon product types…</div>';
+                try {
+                    const res = await fetch(E1_BASE + '/ebay-categories?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
+                    const json = await res.json();
+                    if (seq !== ntSeq) return;
+                    if (!res.ok || json.success === false) throw new Error(json.message || 'Could not search the Amazon product types');
+                    const results = Array.isArray(json.results) ? json.results.slice() : [];
+                    // A product type typed in full (capital letters and underscores) can be used even when the search does not list it.
+                    const typed = q.toUpperCase().replace(/\s+/g, '_');
+                    if (/^[A-Z][A-Z0-9_]{1,119}$/.test(typed) && !results.some(function (c) { return c.id === typed; })) {
+                        results.unshift({ id: typed, path: typed + ' (as typed)' });
+                    }
+                    count.textContent = (json.total != null ? Number(json.total).toLocaleString() + ' product types' + (q ? ' match' : '') : '') + (json.note ? ' · ' + json.note : '');
+                    list.innerHTML = '';
+                    if (!results.length) list.innerHTML = '<div class="small text-muted p-2">No Amazon product type matches.</div>';
+                    results.forEach(function (cat) {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        const has = extraTabs.indexOf(cat.id) !== -1 || rows.some(function (r) { return catKey(r) === cat.id; });
+                        btn.className = 'e1d-catrow' + (ntChoice && ntChoice.id === cat.id ? ' on' : '');
+                        btn.innerHTML = esc(cat.path) + '<small>' + esc(cat.id) + (has ? ' · tab exists, will be refreshed' : '') + '</small>';
+                        btn.addEventListener('click', function () {
+                            if (ntBusy) return;
+                            ntChoice = { id: cat.id, path: cat.path };
+                            list.querySelectorAll('.e1d-catrow').forEach(function (el) { el.classList.remove('on'); });
+                            btn.classList.add('on');
+                            syncNtState();
+                        });
+                        list.appendChild(btn);
+                    });
+                } catch (e) {
+                    if (seq !== ntSeq) return;
+                    count.textContent = '';
+                    list.innerHTML = '<div class="alert alert-danger small m-2">' + esc(e.message || 'Could not search the Amazon product types') + '</div>';
+                }
+            }
+
+            function openNtModal() {
+                ntChoice = null;
+                ntBusy = false;
+                document.getElementById('e1dNtSearch').value = '';
+                document.getElementById('e1dNtStatus').innerHTML = '';
+                syncNtState();
+                document.getElementById('e1dNtModal').hidden = false;
+                loadNtList();
+                setTimeout(function () { document.getElementById('e1dNtSearch').focus(); }, 50);
+            }
+
+            async function runNtCreate() {
+                if (ntBusy || !ntChoice) return;
+                const type = ntChoice.id;
+                const status = document.getElementById('e1dNtStatus');
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                ntBusy = true;
+                syncNtState();
+                let token = '', steps = 0, scanned = 0, inApp = 0, moved = 0, notInApp = 0, columns = 0, source = '';
+                try {
+                    status.innerHTML = '<span class="text-muted"><i class="fas fa-spinner fa-spin"></i> Loading the fields of ' + esc(type) + ' from Amazon…</span>';
+                    do {
+                        const res = await fetch(E1_BASE + '/create-tab', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                            body: JSON.stringify({ product_type: type, token: token }),
+                        });
+                        const json = await res.json().catch(function () { return {}; });
+                        if (!res.ok || json.success === false) throw new Error(json.message || ('HTTP ' + res.status));
+                        if (steps === 0) columns = json.columns || 0;
+                        source = json.source || source;
+                        scanned += json.scanned || 0;
+                        inApp += json.in_app || 0;
+                        moved += json.moved || 0;
+                        notInApp += json.not_in_app || 0;
+                        token = json.next || '';
+                        steps++;
+                        status.innerHTML = '<span class="text-muted"><i class="fas fa-spinner fa-spin"></i> Reading the Amazon listings… ' + scanned.toLocaleString() + ' read, <b>' + inApp.toLocaleString() + '</b> in ' + esc(type) + ' so far.</span>';
+                    } while (token !== '' && steps < 500);
+                } catch (e) {
+                    ntBusy = false;
+                    syncNtState();
+                    status.innerHTML = '<div class="alert alert-danger small mb-0">' + esc(e.message || 'Failed') + '</div>';
+                    await loadData();
+                    return;
+                }
+                ntBusy = false;
+                document.getElementById('e1dNtModal').hidden = true;
+                await loadData();
+                activeTab = type;
+                renderTabs();
+                syncSpecColumns();
+                applyFilters();
+                updateDelButton();
+                updatePushButton();
+                updateMissingBadges();
+                const fromReport = source.indexOf('listings report') === 0;
+                rowToast('Tab ' + type + ' created: ' + columns + ' fields, ' + inApp.toLocaleString() + ' product' + (inApp === 1 ? '' : 's') + ' fetched from Amazon (' + moved.toLocaleString() + ' new in this tab)'
+                    + (notInApp ? ', ' + notInApp.toLocaleString() + ' Amazon SKU' + (notInApp === 1 ? '' : 's') + ' not in this app' : '')
+                    + (fromReport ? '. ' + source : '') + '.', inApp > 0);
+                // The values of the fields come from the live listings: Pull asks before it reads them.
+                if (inApp > 0) setTimeout(function () { runPull(); }, 400);
+            }
+
+            async function removeHandTab(type) {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                try {
+                    await fetch(E1_BASE + '/remove-tab', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                        body: JSON.stringify({ product_type: type }),
+                    });
+                } catch (e) {}
+                extraTabs = extraTabs.filter(function (t) { return t !== type; });
+                renderTabs();
+            }
+
+            function bindNtModal() {
+                const btn = document.getElementById('e1dNewTabBtn');
+                if (!btn) return;
+                btn.addEventListener('click', openNtModal);
+                document.getElementById('e1dNtCancel').addEventListener('click', function () { if (!ntBusy) document.getElementById('e1dNtModal').hidden = true; });
+                document.getElementById('e1dNtGo').addEventListener('click', runNtCreate);
+                document.getElementById('e1dNtSearch').addEventListener('input', function () {
+                    clearTimeout(ntTimer);
+                    ntTimer = setTimeout(loadNtList, 300);
                 });
             }
 
@@ -4364,6 +4554,7 @@
                     }
                     rows = (json.data || []).filter(function (row) { return !isParentRow(row); });
                     columnSources = Array.isArray(json.sources) ? json.sources : [];
+                    extraTabs = Array.isArray(json.extra_tabs) ? json.extra_tabs : [];
                     autoPushOn = !!json.auto_push;
                     renderAutoButton();
                     cellStyles = json.cell_styles && !Array.isArray(json.cell_styles) ? json.cell_styles : {};
@@ -4548,6 +4739,7 @@
                 document.getElementById('e1dMissCancel').addEventListener('click', function () { document.getElementById('e1dMissModal').hidden = true; });
                 bindCatModal();
                 bindPtModal();
+                bindNtModal();
                 const pullBtn = document.getElementById('e1dPull');
                 if (pullBtn) pullBtn.addEventListener('click', function () { runPull(false); });
                 const fetchCatsBtn = document.getElementById('e1dFetchCats');

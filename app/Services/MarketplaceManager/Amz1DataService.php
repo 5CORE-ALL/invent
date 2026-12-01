@@ -29,6 +29,9 @@ class Amz1DataService
     /** Browse category (shopper breadcrumb) of each SKU, read from the Amazon catalog. */
     public const BROWSE_TABLE = 'amz1_browse_categories';
 
+    /** Product type tabs created by hand (searched on Amazon): they stay on the page even while no SKU is in them. */
+    public const TABS_TABLE = 'amz1_custom_tabs';
+
     /** Tables of the Amz Data page: a copy of each eBay 1 Data table (same columns and indexes), starting empty. */
     private const COPIED_TABLES = [
         'item_specifics', 'extra_columns', 'column_sources', 'column_groups',
@@ -92,6 +95,16 @@ class Amz1DataService
                     $table->unsignedBigInteger('removed_by')->nullable();
                     $table->timestamps();
                     $table->unique(['category_hash', 'name_key']);
+                });
+            }
+            if (! Schema::hasTable(self::TABS_TABLE)) {
+                Schema::create(self::TABS_TABLE, function (Blueprint $table) {
+                    $table->id();
+                    $table->string('product_type', 120)->unique();
+                    $table->unsignedBigInteger('created_by')->nullable();
+                    $table->unsignedInteger('skus_found')->default(0);
+                    $table->timestamp('fetched_at')->nullable();
+                    $table->timestamps();
                 });
             }
             if (! Schema::hasTable(self::BROWSE_TABLE)) {
@@ -386,6 +399,89 @@ class Amz1DataService
             'title' => trim((string) ($summary['itemName'] ?? '')),
             'attributes' => is_array($json['attributes'] ?? null) ? $json['attributes'] : [],
         ];
+    }
+
+    /**
+     * One step of reading the seller's live Amazon listings for the SKUs of a product type (Listings Items API,
+     * searchListingsItems: 20 listings per call). Amazon has no filter by product type, so the pages are read and only
+     * the listings of the type are kept. A step reads up to $maxPages pages and returns the token of the next page, so
+     * a long catalog is read in several short requests. Read only: nothing is changed on Amazon.
+     *
+     * @return array{ok: bool, next: string, scanned: int, items: list<array{sku: string, asin: string}>, message: string}
+     */
+    public function listingsOfProductType(string $productType, ?string $startToken = null, int $maxPages = 30): array
+    {
+        $this->lastError = '';
+        $type = strtoupper(trim($productType));
+        $out = ['ok' => false, 'next' => '', 'scanned' => 0, 'items' => [], 'message' => ''];
+        if (! $this->api->isConfigured()) {
+            $out['message'] = 'Amazon SP-API is not connected.';
+
+            return $out;
+        }
+
+        $path = '/listings/2021-08-01/items/'.rawurlencode($this->sellerId());
+        $token = $startToken !== null && $startToken !== '' ? $startToken : null;
+        $seen = [];
+        for ($page = 0; $page < $maxPages; $page++) {
+            $query = [
+                'marketplaceIds' => $this->marketplaceId(),
+                'includedData' => 'summaries',
+                'pageSize' => 20,
+            ];
+            if ($token !== null) {
+                $query['pageToken'] = $token;
+            }
+            $response = $this->call('GET', $path, $query, null, 60);
+            if ($response === null) {
+                $out['message'] = $this->lastError !== '' ? $this->lastError : 'Amazon did not answer.';
+
+                return $out;
+            }
+            $json = $response->json();
+            $json = is_array($json) ? $json : [];
+            if (! $response->successful()) {
+                $message = trim((string) ($json['errors'][0]['message'] ?? ''));
+                $out['message'] = $message !== '' ? $message : 'Amazon refused the listings search (HTTP '.$response->status().').';
+
+                return $out;
+            }
+
+            foreach ((array) ($json['items'] ?? []) as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $out['scanned']++;
+                $sku = trim((string) ($item['sku'] ?? ''));
+                if ($sku === '' || isset($seen[$sku])) {
+                    continue;
+                }
+                $summary = [];
+                foreach ((array) ($item['summaries'] ?? []) as $row) {
+                    if (is_array($row) && (($row['marketplaceId'] ?? $this->marketplaceId()) === $this->marketplaceId() || $summary === [])) {
+                        $summary = $row;
+                    }
+                }
+                if (strtoupper(trim((string) ($summary['productType'] ?? ''))) !== $type) {
+                    continue;
+                }
+                $seen[$sku] = true;
+                $out['items'][] = ['sku' => $sku, 'asin' => strtoupper(trim((string) ($summary['asin'] ?? '')))];
+            }
+
+            $token = trim((string) ($json['pagination']['nextToken'] ?? ''));
+            if ($token === '') {
+                $out['ok'] = true;
+
+                return $out;
+            }
+            usleep(200000);
+        }
+
+        $out['ok'] = true;
+        $out['next'] = (string) $token;
+
+        return $out;
     }
 
     /**

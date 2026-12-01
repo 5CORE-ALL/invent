@@ -5320,6 +5320,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         '/change-category' => 'changeCategory', '/missing-history' => 'saveMissingHistory', '/auto-push' => 'setAutoPush',
         '/nr-req' => 'saveNrReq', '/save-source' => 'saveSource', '/edit-column' => 'editColumn',
         '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific', '/change-product-type' => 'changeProductType', '/fetch-titles' => 'fetchTitles',
+        '/create-tab' => 'createTab', '/remove-tab' => 'removeTab',
     ] as $amzPath => $amzMethod) {
         Route::post('/amz-data'.$amzPath, [\App\Http\Controllers\MarketPlace\Amz1DataController::class, $amzMethod])->name('amz.item.data.post'.str_replace('/', '.', $amzPath));
     }

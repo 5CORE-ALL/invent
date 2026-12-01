@@ -431,7 +431,22 @@ class Amz1DataController extends Ebay1DataController
 
     protected function rowsExtra(): array
     {
-        return ['attr_pending' => array_keys($this->needTypes)];
+        return ['attr_pending' => array_keys($this->needTypes), 'extra_tabs' => $this->customTabs()];
+    }
+
+    /** @return list<string> product types of the tabs created by hand */
+    private function customTabs(): array
+    {
+        try {
+            if (! Schema::hasTable(Amz1DataService::TABS_TABLE)) {
+                return [];
+            }
+
+            return DB::table(Amz1DataService::TABS_TABLE)->orderBy('product_type')->pluck('product_type')
+                ->map(static fn ($t) => (string) $t)->values()->all();
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     // ---- Title from Title Master, matching columns from eBay 1 Data ----
@@ -1444,6 +1459,197 @@ class Amz1DataController extends Ebay1DataController
             'not_found' => $notFound,
             'message' => $service->lastError,
         ]);
+    }
+
+    /**
+     * POST /amz-data/create-tab   { product_type, token? }
+     * Creates the tab of an Amazon product type picked from Amazon's own list, loads the fields Amazon defines for it
+     * (the tab's columns), then reads the seller's live Amazon listings and puts every SKU Amazon holds under that
+     * product type (and that exists in this app) into the tab. The listings are read in steps: each answer carries the
+     * token of the next step, and the page keeps calling until it is empty. Read only on Amazon: no listing is changed.
+     */
+    public function createTab(Request $request)
+    {
+        $data = $request->validate(['product_type' => 'required|string|max:120', 'token' => 'nullable|string|max:4000']);
+        $type = strtoupper((string) preg_replace('/\s+/', '_', trim((string) $data['product_type'])));
+        if (preg_match(Amz1DataService::TYPE_PATTERN, $type) !== 1) {
+            return response()->json(['success' => false, 'message' => '"'.$data['product_type'].'" is not an Amazon product type.'], 422);
+        }
+        if (! Schema::hasTable($this->t('item_specifics')) || ! Schema::hasTable(Amz1DataService::TABS_TABLE)) {
+            return response()->json(['success' => false, 'message' => 'The Amz Data tables could not be created.'], 500);
+        }
+        $api = app(AmazonSpApiService::class);
+        if (! $api->isConfigured()) {
+            return response()->json(['success' => false, 'message' => 'Amazon SP-API is not connected.'], 500);
+        }
+        ignore_user_abort(true);
+        @set_time_limit(300);
+        @ini_set('memory_limit', '512M');
+        $service = new Amz1DataService($api);
+        $token = trim((string) ($data['token'] ?? ''));
+        $first = $token === '';
+        $now = now();
+
+        $columns = null;
+        $amazonSkus = [];
+        $scanned = 0;
+        $next = '';
+        $source = 'Amazon live listings';
+        if ($first) {
+            // The fields of the product type (this also proves Amazon knows the type).
+            $definition = $service->loadDefinition($type);
+            if (! $definition['ok']) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Amazon could not load the product type '.$type.': '.($definition['message'] ?: 'unknown error'),
+                ], 422);
+            }
+            $columns = count($definition['columns']);
+            DB::table(Amz1DataService::TABS_TABLE)->updateOrInsert(
+                ['product_type' => $type],
+                ['created_by' => $request->user()?->id, 'skus_found' => 0, 'fetched_at' => $now, 'updated_at' => $now, 'created_at' => $now]
+            );
+            $this->pulledMemo = null;
+            Cache::forget($this->cacheKey('column_options'));
+        }
+
+        $live = $service->listingsOfProductType($type, $first ? null : $token);
+        if ($live['ok']) {
+            foreach ($live['items'] as $item) {
+                $amazonSkus[$item['sku']] = $item['asin'];
+            }
+            $scanned = $live['scanned'];
+            $next = $live['next'];
+        } elseif ($first && Schema::hasTable('amazon_listings_raw') && Schema::hasColumn('amazon_listings_raw', 'product_type')) {
+            // Amazon's live search did not answer: the listings report copy still tells which SKUs sit in this type.
+            $source = 'listings report ('.($live['message'] !== '' ? $live['message'] : 'live search unavailable').')';
+            foreach (DB::table('amazon_listings_raw')->whereRaw('UPPER(TRIM(product_type)) = ?', [$type])->whereNotNull('seller_sku')->pluck('seller_sku') as $sellerSku) {
+                $sellerSku = trim((string) $sellerSku);
+                if ($sellerSku !== '') {
+                    $amazonSkus[$sellerSku] = '';
+                }
+            }
+        } else {
+            return response()->json([
+                'success' => false,
+                'message' => 'Amazon could not list the SKUs: '.($live['message'] !== '' ? $live['message'] : 'unknown error').' The tab '.$type.' is created; press Create tab again to retry.',
+                'product_type' => $type,
+            ], 502);
+        }
+
+        // Amazon seller SKU -> the SKU of this app.
+        $byKey = [];
+        foreach (ListingCountsEngine::productSkus() as $masterSku) {
+            $masterSku = trim((string) $masterSku);
+            if ($masterSku === '' || stripos($masterSku, 'PARENT') !== false || AmazonListingCounts::skuLooksLikeFba($masterSku)) {
+                continue;
+            }
+            foreach (AmazonListingCounts::skuLookupKeys($masterSku) as $lookup) {
+                $norm = AmazonDatasheet::normalizeSkuForLookup($lookup);
+                if ($norm !== '' && ! isset($byKey[$norm])) {
+                    $byKey[$norm] = $masterSku;
+                }
+            }
+        }
+        $mine = [];
+        $notInApp = 0;
+        foreach (array_keys($amazonSkus) as $sellerSku) {
+            $match = null;
+            foreach (AmazonListingCounts::skuLookupKeys((string) $sellerSku) as $lookup) {
+                $norm = AmazonDatasheet::normalizeSkuForLookup($lookup);
+                if ($norm !== '' && isset($byKey[$norm])) {
+                    $match = $byKey[$norm];
+                    break;
+                }
+            }
+            if ($match === null) {
+                $notInApp++;
+
+                continue;
+            }
+            $mine[$this->skuKey($match)] = true;
+        }
+
+        // Put them in the tab (the tab is the stored product type of the SKU, as Pull and Change Category store it).
+        $moved = 0;
+        $already = 0;
+        DB::transaction(function () use ($mine, $type, $now, &$moved, &$already) {
+            foreach (array_chunk(array_keys($mine), 500) as $chunk) {
+                $have = [];
+                foreach (DB::table($this->t('item_specifics'))->whereIn('sku', $chunk)->get(['sku', 'category_path']) as $stored) {
+                    $have[$this->skuKey((string) $stored->sku)] = strtoupper(trim((string) $stored->category_path));
+                }
+                $changing = [];
+                foreach ($chunk as $key) {
+                    if (($have[$key] ?? null) === $type) {
+                        $already++;
+                    } else {
+                        $changing[] = $key;
+                        $moved++;
+                    }
+                }
+                if ($changing === []) {
+                    continue;
+                }
+                DB::table($this->t('item_specifics'))->whereIn('sku', $changing)->update(['category_path' => $type, 'updated_at' => $now]);
+                $missing = array_values(array_filter($changing, static fn ($key) => ! isset($have[$key])));
+                foreach (array_chunk($missing, 200) as $part) {
+                    DB::table($this->t('item_specifics'))->insert(array_map(static fn ($key) => [
+                        'sku' => $key,
+                        'category_path' => $type,
+                        'specifics' => json_encode((object) []),
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ], $part));
+                }
+                // Edits waiting for Auto Push belonged to the old product type.
+                if (Schema::hasTable($this->t('pending_specifics'))) {
+                    $moving = array_values(array_filter($changing, static fn ($key) => ($have[$key] ?? '') !== ''));
+                    if ($moving !== []) {
+                        DB::table($this->t('pending_specifics'))->whereIn('sku', $moving)->delete();
+                    }
+                }
+            }
+        });
+        DB::table(Amz1DataService::TABS_TABLE)->where('product_type', $type)->update([
+            'skus_found' => DB::raw('skus_found + '.count($mine)),
+            'fetched_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $this->pulledMemo = null;
+
+        Log::info('AmzData: product type tab step', [
+            'user' => $request->user()?->email, 'product_type' => $type, 'first' => $first, 'source' => $source,
+            'scanned' => $scanned, 'in_app' => count($mine), 'moved' => $moved, 'more' => $next !== '',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'product_type' => $type,
+            'columns' => $columns,
+            'source' => $source,
+            'scanned' => $scanned,
+            'in_app' => count($mine),
+            'moved' => $moved,
+            'already' => $already,
+            'not_in_app' => $notInApp,
+            'next' => $next,
+        ]);
+    }
+
+    /**
+     * POST /amz-data/remove-tab   { product_type }
+     * Removes a tab created by hand. SKUs keep their product type: a tab with SKUs in it stays, only an empty one goes away.
+     */
+    public function removeTab(Request $request)
+    {
+        $data = $request->validate(['product_type' => 'required|string|max:120']);
+        $type = strtoupper(trim((string) $data['product_type']));
+        if (Schema::hasTable(Amz1DataService::TABS_TABLE)) {
+            DB::table(Amz1DataService::TABS_TABLE)->where('product_type', $type)->delete();
+        }
+
+        return response()->json(['success' => true]);
     }
 
     /**
