@@ -87,9 +87,9 @@ class ChannelPushSpriceDailyEnqueue
         $manualOnly = false;
         if (in_array($channel, ['ebay1', 'ebay2', 'ebay3', 'shopify_b2c'], true) && \App\Support\SpriceActiveRule::forChannel($channel) === 'none') {
             if (empty(\App\Support\EbayCvrPriceRule::config($channel)['enabled'])) {
-                // eBay 2: every rule is OFF, but a S PRC saved by hand on the page must still go live.
+                // eBay 2 / eBay 3: every rule is OFF, but a S PRC saved by hand on the page must still go live.
                 // Only those SKUs are queued (see EbayManualSprice); an old rule-saved S PRC stays put.
-                if ($channel === 'ebay2') {
+                if (in_array($channel, ['ebay2', 'ebay3'], true)) {
                     $manualOnly = true;
                 } else {
                     return [

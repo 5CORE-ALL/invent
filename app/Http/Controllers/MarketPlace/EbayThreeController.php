@@ -1136,6 +1136,7 @@ class EbayThreeController extends Controller
                 // Use saved SPRICE only if it exists in DB; otherwise show nothing (same as eBay 1 / 2)
                 $savedSprice = $spriceValues[$sku] ?? null;
                 $savedStatus = null;
+                $row['SPRICE_MANUAL_PENDING'] = false;
                 if (isset($ebayDataViews[$sku])) {
                     $raw = is_array($ebayDataViews[$sku]->value)
                         ? $ebayDataViews[$sku]->value
@@ -1143,6 +1144,7 @@ class EbayThreeController extends Controller
                     if (isset($raw['SPRICE_STATUS'])) {
                         $savedStatus = $raw['SPRICE_STATUS'];
                     }
+                    $row['SPRICE_MANUAL_PENDING'] = \App\Support\EbayManualSprice::isPending(is_array($raw) ? $raw : []);
                 }
 
                 if ($savedSprice !== null && $savedSprice > 0) {
@@ -2290,6 +2292,7 @@ class EbayThreeController extends Controller
         // Clear SPRICE: when 0, remove SPRICE/SPFT/SROI/SGROI/SGPFT and set flag so API returns null (not eBay Price)
         if ($spriceFloat <= 0) {
             unset($existing['SPRICE'], $existing['SPFT'], $existing['SROI'], $existing['SGROI'], $existing['SGPFT']);
+            unset($existing[\App\Support\EbayManualSprice::KEY_VALUE], $existing[\App\Support\EbayManualSprice::KEY_AT]);
             $existing['SPRICE_CLEARED'] = true;
             $ebayThreeDataView->value = $existing;
             $ebayThreeDataView->save();
@@ -2355,6 +2358,11 @@ class EbayThreeController extends Controller
             'SGROI' => $sgroi,
             'SGPFT' => $sgpft,
         ]);
+        // A S PRC saved by hand on the page (not a rule's batch save) is still pushed by the headless catch-up
+        // when Sprc Dil, Std prc vs dil and the CVR Price Rule are all OFF. Only the page's own save sends manual=1.
+        if ($this->ebay3BatchAdsPercent === null && $request->boolean('manual')) {
+            $merged = \App\Support\EbayManualSprice::stamp($merged, $spriceFloat);
+        }
         $ebayThreeDataView->value = $merged;
         $ebayThreeDataView->save();
         Log::info('Data saved successfully to EbayThreeDataView', ['sku' => $sku]);
