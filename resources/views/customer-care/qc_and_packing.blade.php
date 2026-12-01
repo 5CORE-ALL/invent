@@ -1728,30 +1728,26 @@
             max-height: calc(100vh - 170px);
         }
 
-        /* toolbarTwoRows: buttons and loss badges on row 1, filters and claim totals on row 2. */
+        /* toolbarTwoRows: buttons, loss badges, and filters on row 1. Search and claim totals on row 2. */
         .issues-toolbar--tworows {
-            overflow-x: auto;
             padding-top: 0.4rem !important;
             padding-bottom: 0.4rem !important;
         }
         .issues-toolbar--tworows .issues-toolbar-actions {
             display: flex !important;
-            flex-direction: row !important;
-            flex-wrap: wrap !important;
-            align-items: center !important;
+            flex-direction: column !important;
+            flex-wrap: nowrap !important;
+            align-items: stretch !important;
             gap: 6px !important;
         }
-        .issues-toolbar--tworows .issues-toolbar-actions-primary {
-            display: contents;
-        }
-        .issues-toolbar--tworows .issues-toolbar-actions-primary > * {
-            flex: 0 0 auto;
-        }
-        .issues-toolbar--tworows .issues-toolbar-actions-primary > .issues-toolbar-break {
-            flex: 0 0 100%;
-            width: 100%;
-            height: 0;
-            overflow: hidden;
+        .issues-toolbar--tworows .issues-toolbar-actions-primary,
+        .issues-toolbar--tworows .issues-toolbar-row2 {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            gap: 6px !important;
+            overflow-x: auto;
         }
         .issues-toolbar--tworows .issues-toolbar-actions .form-select,
         .issues-toolbar--tworows .issues-toolbar-search {
@@ -1760,16 +1756,18 @@
         }
         .issues-toolbar--tworows .issues-toolbar-actions .form-select {
             width: auto;
-            max-width: 150px;
+            max-width: 132px;
+            flex: 0 0 auto;
         }
         .issues-toolbar--tworows .issues-toolbar-search {
-            flex: 1 1 140px;
-            min-width: 120px;
-            max-width: 200px;
+            flex: 0 1 180px;
+            min-width: 140px;
+            max-width: 220px;
         }
         .issues-toolbar--tworows .issues-toolbar-actions-secondary {
-            flex: 0 0 auto;
+            flex: 0 0 auto !important;
             min-width: max-content;
+            justify-content: flex-start !important;
         }
         .issues-toolbar--tworows .carrier-claims-summary-wrap.carrier-claims-summary--fill {
             display: flex !important;
@@ -2174,9 +2172,6 @@
                                             @endif
                                         @endif
                                     @endif
-                                    @if ($toolbarTwoRows ?? false)
-                                        <span class="issues-toolbar-break"></span>
-                                    @endif
                                     @if ($showCarrierColumn ?? false)
                                         <select id="carrier-filter-select" class="form-select form-select-sm"
                                             aria-label="Filter by carrier" title="Filter by carrier">
@@ -2245,6 +2240,9 @@
                                         </div>
                                     @endif
                                 </div>
+                                @if ($toolbarTwoRows ?? false)
+                                    <div class="issues-toolbar-row2">
+                                @endif
                                 {{-- Search bar defaults to ON for every page that includes this
                                      template (c-care issues, label issues, listing issues, other
                                      issues, dispatch, dispatch issues, qc-and-packing direct, …).
@@ -2319,6 +2317,9 @@
                                             id="hold_issue_total_count">0</span>
                                     @endif
                                 </div>
+                                @if ($toolbarTwoRows ?? false)
+                                    </div>
+                                @endif
                             </div>
                         </div>
                     </div>
