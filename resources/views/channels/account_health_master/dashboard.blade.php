@@ -74,8 +74,9 @@
         }
 
         .ec-dash-pie-wrap {
-            max-width: 130px;
-            margin: 0 auto;
+            width: 96px;
+            flex: 0 0 96px;
+            margin: 0;
         }
 
         .ec-dash-pie-wrap canvas {
@@ -473,11 +474,11 @@
                         <span class="fw-semibold">Escalated Claims</span>
                         <a href="{{ route('escalated.claims.tabulator') }}" class="small text-decoration-none">Open page</a>
                     </div>
-                    <div class="card-body py-2">
+                    <div class="card-body py-2 d-flex align-items-center justify-content-center gap-3">
                         <div class="ec-dash-pie-wrap">
                             <canvas id="ec-dashboard-status-pie" height="120" title="Click a slice to open filtered list"></canvas>
                         </div>
-                        <div class="d-flex justify-content-center gap-3 flex-wrap small mt-2">
+                        <div class="d-flex flex-column gap-1 small">
                             <span><span class="ec-dash-legend-dot" style="background:#dc2626;"></span> Red <strong
                                     id="ec-dash-count-red">0</strong></span>
                             <span><span class="ec-dash-legend-dot" style="background:#eab308;"></span> Yellow <strong
@@ -602,13 +603,14 @@
 
                 const values = [counts.red || 0, counts.yellow || 0, counts.green || 0];
                 const tones = ['red', 'yellow', 'green'];
+                const hasData = values.some(function(v) { return v > 0; });
                 new Chart(canvas.getContext('2d'), {
                     type: 'pie',
                     data: {
                         labels: ['Red', 'Yellow', 'Green'],
                         datasets: [{
-                            data: values,
-                            backgroundColor: ['#dc2626', '#eab308', '#16a34a'],
+                            data: hasData ? values : [1, 0, 0],
+                            backgroundColor: hasData ? ['#dc2626', '#eab308', '#16a34a'] : ['#e5e7eb', '#e5e7eb', '#e5e7eb'],
                             borderWidth: 1,
                             borderColor: '#fff'
                         }]
@@ -621,6 +623,7 @@
                                 display: false
                             },
                             tooltip: {
+                                enabled: hasData,
                                 callbacks: {
                                     label: function(ctx) {
                                         const total = values.reduce(function(a, b) {
