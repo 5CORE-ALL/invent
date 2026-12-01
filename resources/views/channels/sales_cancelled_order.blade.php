@@ -59,17 +59,15 @@
             border-radius: 8px;
             padding: 6px 8px;
             display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-        #sco-toolbar-row1,
-        #sco-toolbar-row2 {
-            display: flex;
+            flex-direction: row;
             flex-wrap: nowrap;
             align-items: center;
             gap: 6px;
-            min-width: 0;
-            overflow-x: auto;
+        }
+        #sco-toolbar .btn-sm { white-space: nowrap; flex-shrink: 0; padding-top: 0.15rem; padding-bottom: 0.15rem; font-size: 0.78rem; }
+        #sco-toolbar-row1,
+        #sco-toolbar-row2 {
+            display: contents;
         }
         #sco-toolbar .sco-summary-badge {
             font-size: 0.72rem !important;
@@ -91,9 +89,12 @@
         }
         #sco-toolbar .sco-filter-field { flex-shrink: 0; }
         #sco-toolbar #sco-order-search {
-            min-width: 180px;
-            flex: 1 1 180px;
+            min-width: 90px;
+            width: 100%;
+            flex: 1 1 90px;
         }
+        #sco-toolbar .sco-filter-field.flex-grow-1 { flex-shrink: 1; min-width: 90px; }
+        @media (max-width: 1500px) { #sco-date-filter-hint { display: none; } }
         #sco-date-filter-hint {
             font-size: 0.7rem;
             white-space: nowrap;
@@ -311,17 +312,17 @@
                         <div id="sco-toolbar-row2">
                             <div class="sco-filter-field">
                                 <label class="visually-hidden" for="sco-date-from">From</label>
-                                <input type="date" id="sco-date-from" class="form-control form-control-sm" style="width:140px;" title="From date" value="{{ $scoDateFrom ?? '' }}">
+                                <input type="date" id="sco-date-from" class="form-control form-control-sm" style="width:122px;" title="From date" value="{{ $scoDateFrom ?? '' }}">
                             </div>
                             <div class="sco-filter-field">
                                 <label class="visually-hidden" for="sco-date-to">To</label>
-                                <input type="date" id="sco-date-to" class="form-control form-control-sm" style="width:140px;" title="To date" value="{{ $scoDateTo ?? '' }}">
+                                <input type="date" id="sco-date-to" class="form-control form-control-sm" style="width:122px;" title="To date" value="{{ $scoDateTo ?? '' }}">
                             </div>
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="sco-apply-dates" title="Apply date filter">Apply</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="sco-clear-dates" title="Reset to last 30 days">Last 30 days</button>
                             <div class="sco-filter-field">
                                 <label class="visually-hidden" for="sco-channel-filter">Marketplace</label>
-                                <div class="input-group input-group-sm" style="width:160px;">
+                                <div class="input-group input-group-sm" style="width:125px;">
                                     <span class="input-group-text" title="Filter by marketplace"><i class="fas fa-search"></i></span>
                                     <input type="text" id="sco-channel-filter" class="form-control"
                                            list="sco-channel-datalist"
@@ -339,22 +340,21 @@
                             </div>
                             <div class="sco-filter-field">
                                 <label class="visually-hidden" for="sco-status-filter">Status</label>
-                                <select id="sco-status-filter" class="form-select form-select-sm" style="width:150px;" title="Filter by status">
+                                <select id="sco-status-filter" class="form-select form-select-sm" style="width:120px;" title="Filter by status">
                                     <option value="">All statuses</option>
                                 </select>
                             </div>
                             <div class="sco-filter-field flex-grow-1">
                                 <label class="visually-hidden" for="sco-order-search">Search</label>
                                 <input type="text" id="sco-order-search" class="form-control form-control-sm"
-                                       placeholder="Search Marketplace, Order ID, SKU, Status…"
+                                       placeholder="Search order, SKU, status…"
                                        autocomplete="off"
                                        title="Filter by Marketplace, Order ID, SKU, Status">
                             </div>
-                            <div id="sco-date-filter-hint">Dates shown as 1 Apr · time EDT only</div>
+                            <div id="sco-date-filter-hint" title="Cancelled orders only, by marketplace. Defaults to the last 30 days.">Dates shown as 1 Apr · time EDT only</div>
                         </div>
                     </div>
-                    <p class="small text-muted mb-2">Cancelled orders only, by marketplace. Defaults to the last 30 days.</p>
-                    <div id="sales-cancelled-order-table" style="height: calc(100vh - 320px);"></div>
+                    <div id="sales-cancelled-order-table" style="height: calc(100vh - 270px);"></div>
                 </div>
             </div>
         </div>
