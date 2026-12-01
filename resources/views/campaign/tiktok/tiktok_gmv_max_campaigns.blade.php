@@ -1,4 +1,4 @@
-@extends('layouts.vertical', ['title' => 'TikTok GMV Max Campaigns', 'sidenav' => 'condensed'])
+@extends('layouts.vertical', ['title' => ($accountLabel ?? 'TikTok') . ' GMV Max Campaigns', 'sidenav' => 'condensed'])
 
 @section('css')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -17,7 +17,7 @@
 
 @section('content')
     @include('layouts.shared.page-title', [
-        'page_title' => 'TikTok GMV Max Campaigns',
+        'page_title' => ($accountLabel ?? 'TikTok') . ' GMV Max Campaigns',
         'sub_title'  => 'Campaign totals from the TikTok Marketing API — same columns as the Ads Manager export',
     ])
 
@@ -132,7 +132,8 @@
     }
 
     const PUSH_URL = "{{ route('tiktok.gmv.max.campaigns.push.budget') }}";
-    const PUSH_LOG_URL = "{{ route('tiktok.gmv.max.campaigns.push.log') }}";
+    const ACCOUNT = @json($account ?? 'tt1');
+    const PUSH_LOG_URL = "{{ route('tiktok.gmv.max.campaigns.push.log') }}?account=" + ACCOUNT;
     const CSRF = "{{ csrf_token() }}";
     let pushPollTimer = null;
 
@@ -231,7 +232,7 @@
         let range = 'L30';
         const table = window.gmvTable = new Tabulator('#gmvmax-table', {
             ajaxURL: "{{ route('tiktok.gmv.max.campaigns.data') }}",
-            ajaxParams: function() { return { range: range }; },
+            ajaxParams: function() { return { range: range, account: ACCOUNT }; },
             ajaxResponse: function(_u, _p, resp) {
                 const s = (resp && resp.sums) || {};
                 $('#b-campaigns').text('Campaigns ' + Number(s.campaigns || 0).toLocaleString('en-US'));
@@ -274,7 +275,7 @@
             range = $(this).data('range');
             $('#gmvmax-range button').removeClass('btn-primary').addClass('btn-outline-primary');
             $(this).removeClass('btn-outline-primary').addClass('btn-primary');
-            table.setData("{{ route('tiktok.gmv.max.campaigns.data') }}", { range: range });
+            table.setData("{{ route('tiktok.gmv.max.campaigns.data') }}", { range: range, account: ACCOUNT });
         });
 
         function applyFilters() {
@@ -316,7 +317,7 @@
         });
         $('#gmvmax-push-refresh').on('click', loadPushLog);
 
-        $('#gmvmax-csv').on('click', function() { table.download('csv', 'tiktok_gmv_max_campaigns_' + range + '.csv'); });
+        $('#gmvmax-csv').on('click', function() { table.download('csv', 'tiktok_gmv_max_campaigns_' + ACCOUNT + '_' + range + '.csv'); });
     });
 </script>
 @endsection
