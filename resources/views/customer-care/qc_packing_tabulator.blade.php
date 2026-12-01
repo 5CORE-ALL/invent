@@ -357,7 +357,6 @@
                 <div class="card-body py-2">
                     <div class="d-flex flex-column gap-2 mb-2">
                         <div class="d-flex flex-nowrap align-items-center gap-2" style="overflow-x:auto;">
-                            <h4 class="mb-0 text-nowrap flex-shrink-0" style="font-size:1rem;">QC / Packaging Records</h4>
                             <button type="button" class="btn btn-primary btn-sm flex-shrink-0" id="qc-add">
                                 <i class="bi bi-plus-lg me-1"></i> Add QC &amp; Packing Issue
                             </button>
