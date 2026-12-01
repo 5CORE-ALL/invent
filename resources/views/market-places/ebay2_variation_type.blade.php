@@ -214,6 +214,23 @@
             const IMPORT_BATCH = 10;
             const CHIPS_SHOWN = 8;
             const SKUS_SHOWN = 6;
+            // "+N more" chips open the hidden entries in place (per listing and column); "show less" folds them again.
+            const moreOpen = new Set();
+            const moreKey = (d, col) => String(d.item_id) + '|' + col;
+            const moreChip = (open, d, col, hidden, tip) => open
+                ? '<span class="e2vt-chip e2vt-chip--more e2vt-more-btn" data-col="' + esc(col) + '" title="Show less" style="cursor:pointer">show less</span>'
+                : '<span class="e2vt-chip e2vt-chip--more e2vt-more-btn" data-col="' + esc(col) + '" title="' + esc(tip) + '" style="cursor:pointer">+' + hidden + ' more</span>';
+            // cellClick handler shared by the columns that fold entries behind "+N more".
+            function toggleMore(e, cell) {
+                const btn = e.target.closest('.e2vt-more-btn');
+                if (!btn) return;
+                e.stopPropagation();
+                const key = moreKey(cell.getData(), btn.getAttribute('data-col'));
+                if (moreOpen.has(key)) moreOpen.delete(key); else moreOpen.add(key);
+                const row = cell.getRow();
+                row.reformat();
+                if (typeof row.normalizeHeight === 'function') row.normalizeHeight();
+            }
             let table = null;
             let busy = false;
             let stopRequested = false;
@@ -628,7 +645,7 @@
                         {
                             // Every child SKU of the parent: eBay listing SKUs plus Variation Master children.
                             // A dashed red chip is in Variation Master but not on the eBay listing.
-                            title: 'SKU', field: 'skus', width: 280, headerHozAlign: 'center', headerSort: false,
+                            title: 'SKU', field: 'skus', width: 280, headerHozAlign: 'center', headerSort: false, cellClick: toggleMore,
                             formatter: function (c) {
                                 const d = c.getData();
                                 const skus = Array.isArray(d.skus) ? d.skus : [];
@@ -642,9 +659,10 @@
                                         : '<span class="e2vt-chip">' + esc(s) + '</span>');
                                 // Same order as the Variation Name columns. SKUs hidden behind "+N more" are listed in its tooltip,
                                 // with a warning sign in front of the excess ones.
-                                const shown = skus.slice(0, SKUS_SHOWN).map(chip);
+                                const open = moreOpen.has(moreKey(d, 'skus'));
+                                const shown = skus.slice(0, open ? skus.length : SKUS_SHOWN).map(chip);
                                 if (skus.length > SKUS_SHOWN) {
-                                    shown.push('<span class="e2vt-chip e2vt-chip--more" title="' + esc(skus.slice(SKUS_SHOWN).map((s) => (excess.has(s) ? '⚠ ' : '') + s).join(', ')) + '">+' + (skus.length - SKUS_SHOWN) + ' more</span>');
+                                    shown.push(moreChip(open, d, 'skus', skus.length - SKUS_SHOWN, 'Click to show: ' + skus.slice(SKUS_SHOWN).map((s) => (excess.has(s) ? '⚠ ' : '') + s).join(', ')));
                                 }
                                 return '<div><span class="e2vt-aspect-label">' + skus.length + ' SKU' + (skus.length === 1 ? '' : 's')
                                     + (excess.size ? ' · <span style="color:#7e22ce"><i class="ri-alert-fill"></i> ' + excess.size + ' not in CP Masters</span>' : '')
@@ -751,7 +769,7 @@
                             title: 'Variation Values (sub-fields)',
                             columns: [
                                 {
-                                    title: 'Existing Values (eBay)', field: 'current_values', width: 340, headerHozAlign: 'center', headerSort: false,
+                                    title: 'Existing Values (eBay)', field: 'current_values', width: 340, headerHozAlign: 'center', headerSort: false, cellClick: toggleMore,
                                     formatter: function (c) {
                                         const d = c.getData();
                                         const values = valuesOf(d);
@@ -764,7 +782,8 @@
                                         const edits = editsOf(d);
                                         return aspects.map(function (aspect) {
                                             const list = values[aspect];
-                                            const chips = list.slice(0, CHIPS_SHOWN).map(function (v) {
+                                            const open = moreOpen.has(moreKey(d, 'current_values:' + aspect));
+                                            const chips = list.slice(0, open ? list.length : CHIPS_SHOWN).map(function (v) {
                                                 const e = edits.find((x) => x.aspect === aspect && x.old === v);
                                                 return e
                                                     ? '<span class="e2vt-chip e2vt-chip--edit" title="Will be renamed on push">' + esc(v) + ' &rarr; ' + esc(e.new) + '</span>'
@@ -773,7 +792,7 @@
                                             // A renamed value hidden behind "+N more" still has to be visible.
                                             const hiddenEdits = list.slice(CHIPS_SHOWN).filter((v) => edits.some((x) => x.aspect === aspect && x.old === v)).length;
                                             if (list.length > CHIPS_SHOWN) {
-                                                chips.push('<span class="e2vt-chip e2vt-chip--more" title="' + esc(list.slice(CHIPS_SHOWN).join(', ')) + '">+' + (list.length - CHIPS_SHOWN) + ' more' + (hiddenEdits ? ' (' + hiddenEdits + ' edited)' : '') + '</span>');
+                                                chips.push(moreChip(open, d, 'current_values:' + aspect, (list.length - CHIPS_SHOWN) + (hiddenEdits ? ' (' + hiddenEdits + ' edited)' : '') + '', 'Click to show: ' + list.slice(CHIPS_SHOWN).join(', ')));
                                             }
                                             return '<div class="e2vt-aspect-block"><span class="e2vt-aspect-label">' + esc(aspect) + ' (' + list.length + ')</span><span class="e2vt-chips" style="display:inline-flex">' + chips.join('') + '</span></div>';
                                         }).join('');
@@ -782,7 +801,7 @@
                                 {
                                     // Variation Master "Variation Name" per SKU (/variation-master). One entry per SKU of the
                                     // SKU column, same order; hover an entry for its SKU. A dash means no name saved for it.
-                                    title: 'Variation Name (SKU wise)', field: 'sku_names', width: 260, headerHozAlign: 'center', headerSort: false,
+                                    title: 'Variation Name (SKU wise)', field: 'sku_names', width: 260, headerHozAlign: 'center', headerSort: false, cellClick: toggleMore,
                                     formatter: function (c) {
                                         const d = c.getData();
                                         const skus = Array.isArray(d.skus) ? d.skus : [];
@@ -792,10 +811,11 @@
                                         const chip = (i) => names[i]
                                             ? '<span class="e2vt-chip e2vt-chip--name" title="' + esc(skus[i]) + '">' + esc(names[i]) + '</span>'
                                             : '<span class="e2vt-chip e2vt-chip--none" title="' + esc(skus[i]) + ': no Variation Name in Variation Master">—</span>';
-                                        const shown = skus.slice(0, SKUS_SHOWN).map((s, i) => chip(i));
+                                        const open = moreOpen.has(moreKey(d, 'sku_names'));
+                                        const shown = skus.slice(0, open ? skus.length : SKUS_SHOWN).map((s, i) => chip(i));
                                         if (skus.length > SKUS_SHOWN) {
                                             const rest = skus.slice(SKUS_SHOWN).map((s, i) => s + ': ' + (names[SKUS_SHOWN + i] || '—')).join('\n');
-                                            shown.push('<span class="e2vt-chip e2vt-chip--more" title="' + esc(rest).replace(/\n/g, '&#10;') + '">+' + (skus.length - SKUS_SHOWN) + ' more</span>');
+                                            shown.push(moreChip(open, d, 'sku_names', skus.length - SKUS_SHOWN, 'Click to show:\n' + rest).replace(/\n/g, '&#10;'));
                                         }
                                         return '<div><span class="e2vt-aspect-label">' + filled + ' / ' + skus.length + ' named</span>'
                                             + '<span class="e2vt-chips" style="display:flex;margin-top:2px">' + shown.join('') + '</span></div>';
@@ -804,7 +824,7 @@
                                 {
                                     // The variation value each child SKU has on the live {{ $vt['label'] }} listing, pulled with Pull / Import.
                                     // One entry per SKU of the SKU column, same order. A dashed dash means that SKU is not on the listing.
-                                    title: 'Variation Name (eBay, SKU wise)', field: 'ebay_names', width: 260, headerHozAlign: 'center', headerSort: false,
+                                    title: 'Variation Name (eBay, SKU wise)', field: 'ebay_names', width: 260, headerHozAlign: 'center', headerSort: false, cellClick: toggleMore,
                                     formatter: function (c) {
                                         const d = c.getData();
                                         const skus = Array.isArray(d.skus) ? d.skus : [];
@@ -818,10 +838,11 @@
                                             const differs = master[i] && norm(master[i]) !== norm(names[i]);
                                             return '<span class="e2vt-chip e2vt-chip--name' + (differs ? ' e2vt-chip--differs' : '') + '" title="' + esc(skus[i] + (differs ? ': Variation Master has "' + master[i] + '"' : '')) + '">' + esc(names[i]) + '</span>';
                                         };
-                                        const shown = skus.slice(0, SKUS_SHOWN).map((s, i) => chip(i));
+                                        const open = moreOpen.has(moreKey(d, 'ebay_names'));
+                                        const shown = skus.slice(0, open ? skus.length : SKUS_SHOWN).map((s, i) => chip(i));
                                         if (skus.length > SKUS_SHOWN) {
                                             const rest = skus.slice(SKUS_SHOWN).map((s, i) => s + ': ' + (names[SKUS_SHOWN + i] || '—')).join('\n');
-                                            shown.push('<span class="e2vt-chip e2vt-chip--more" title="' + esc(rest).replace(/\n/g, '&#10;') + '">+' + (skus.length - SKUS_SHOWN) + ' more</span>');
+                                            shown.push(moreChip(open, d, 'ebay_names', skus.length - SKUS_SHOWN, 'Click to show:\n' + rest).replace(/\n/g, '&#10;'));
                                         }
                                         return '<div><span class="e2vt-aspect-label">' + live + ' / ' + skus.length + ' on eBay</span>'
                                             + '<span class="e2vt-chips" style="display:flex;margin-top:2px">' + shown.join('') + '</span></div>';
