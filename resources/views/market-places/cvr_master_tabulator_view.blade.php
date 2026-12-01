@@ -127,32 +127,31 @@
             font-weight: bold !important;
         }
 
-        .cvr-toolbar,
-        .cvr-stats-row {
+        .cvr-toolbar {
             display: flex;
             flex-wrap: nowrap;
             align-items: center;
             gap: .4rem;
         }
-        .cvr-stats-row { overflow-x: auto; }
         .cvr-toolbar .btn,
         .cvr-toolbar .form-select,
         .cvr-toolbar .dropdown,
         .cvr-toolbar .btn-group,
-        .cvr-stats-row .badge,
-        .cvr-stats-row .form-control {
+        .cvr-toolbar .badge,
+        .cvr-toolbar .form-control,
+        .cvr-toolbar #summary-stats {
             flex: 0 0 auto;
         }
-        .cvr-stats-row .badge {
+        .cvr-toolbar .badge {
             font-size: 12px;
             font-weight: 700;
             padding: .35rem .55rem;
             white-space: nowrap;
         }
-        .cvr-stats-row #parent-search,
-        .cvr-stats-row #sku-search {
-            width: 150px;
-            max-width: 150px;
+        .cvr-toolbar #parent-search,
+        .cvr-toolbar #sku-search {
+            width: 130px;
+            max-width: 130px;
         }
     </style>
 @endsection
@@ -333,20 +332,19 @@
                     <button id="export-btn" class="btn btn-sm btn-info">
                         <i class="fas fa-file-excel"></i> Export CSV
                     </button>
-                </div>
-
-                <div id="summary-stats" class="cvr-stats-row mt-2">
-                    <span class="badge bg-primary" id="total-items-badge" style="color: white;">Total Items: 0</span>
-                    <span class="badge bg-success" id="total-inv-badge" style="color: white;">Total INV: 0</span>
-                    <span class="badge bg-info" id="total-l30-badge" style="color: black;">Total OV L30: 0</span>
-                    <span class="badge bg-warning" id="avg-dil-badge" style="color: black;">AVG DIL%: 0%</span>
-                    <span class="badge bg-secondary" id="avg-lqs-badge" style="color: white;">AVG LQS: -</span>
+                    <div id="summary-stats" class="d-flex align-items-center gap-1">
+                        <span class="badge bg-primary" id="total-items-badge" style="color: white;">Total Items: 0</span>
+                        <span class="badge bg-success" id="total-inv-badge" style="color: white;">Total INV: 0</span>
+                        <span class="badge bg-info" id="total-l30-badge" style="color: black;">Total OV L30: 0</span>
+                        <span class="badge bg-warning" id="avg-dil-badge" style="color: black;">AVG DIL%: 0%</span>
+                        <span class="badge bg-secondary" id="avg-lqs-badge" style="color: white;">AVG LQS: -</span>
+                    </div>
                     <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." title="Search Parent">
                     <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." title="Search SKU">
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div id="cvr-table-wrapper" style="height: calc(100vh - 155px); display: flex; flex-direction: column;">
+                <div id="cvr-table-wrapper" style="height: calc(100vh - 120px); display: flex; flex-direction: column;">
                     <div id="cvr-table" style="flex: 1;"></div>
                 </div>
             </div>
