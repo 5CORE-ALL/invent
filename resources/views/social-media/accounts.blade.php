@@ -80,62 +80,72 @@
     </div></div>
 
     @can('social_media.connect')
-    <div class="card"><div class="card-body">
-        <h5>Connect an account</h5>
-        <p class="text-muted">Paste a token from the platform’s official OAuth flow. The token is encrypted and is not shown again.</p>
-        <form method="post" action="{{ route('social-media.accounts.store') }}" class="row g-2">
+    <style>
+        .sm-connect { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.4rem 0.5rem; }
+        .sm-connect > div { flex: 1 1 140px; min-width: 0; }
+        .sm-connect > .sm-c-wide { flex: 2 1 220px; }
+        .sm-connect > .sm-c-auto { flex: 0 0 auto; }
+        .sm-connect .form-label { font-size: 0.72rem; font-weight: 600; margin-bottom: 0.1rem; color: #475569; white-space: nowrap; }
+    </style>
+    <div class="card"><div class="card-body py-2">
+        <div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
+            <h5 class="mb-0">Connect an account</h5>
+            <span class="text-muted small">Paste a token from the platform’s official OAuth flow. The token is encrypted and is not shown again.</span>
+        </div>
+        <form method="post" action="{{ route('social-media.accounts.store') }}" class="sm-connect">
             @csrf
-            <div class="col-md-3">
+            <div>
                 <label class="form-label">Platform</label>
-                <select name="platform" class="form-select" required>
+                <select name="platform" class="form-select form-select-sm" required>
                     @foreach ($platforms as $platform)
                         <option value="{{ $platform }}">{{ ucfirst($platform) }}</option>
                     @endforeach
                 </select>
             </div>
-            <div class="col-md-3">
+            <div>
                 <label class="form-label">Account / page ID</label>
-                <input name="external_account_id" class="form-control" required value="{{ old('external_account_id') }}">
+                <input name="external_account_id" class="form-control form-control-sm" required value="{{ old('external_account_id') }}">
             </div>
-            <div class="col-md-3">
+            <div>
                 <label class="form-label">Name</label>
-                <input name="account_name" class="form-control" required value="{{ old('account_name') }}">
+                <input name="account_name" class="form-control form-control-sm" required value="{{ old('account_name') }}">
             </div>
-            <div class="col-md-3">
+            <div>
                 <label class="form-label">Username</label>
-                <input name="username" class="form-control" value="{{ old('username') }}">
+                <input name="username" class="form-control form-control-sm" value="{{ old('username') }}">
             </div>
-            <div class="col-md-4">
+            <div class="sm-c-wide">
                 <label class="form-label">Profile URL</label>
-                <input name="profile_url" type="url" class="form-control" value="{{ old('profile_url') }}">
+                <input name="profile_url" type="url" class="form-control form-control-sm" value="{{ old('profile_url') }}">
             </div>
-            <div class="col-md-4">
+            <div style="flex-basis: 100%; height: 0; padding: 0; margin: 0;"></div>
+            <div>
                 <label class="form-label">Access token</label>
-                <input name="access_token" type="password" class="form-control" required autocomplete="off">
+                <input name="access_token" type="password" class="form-control form-control-sm" required autocomplete="off">
             </div>
-            <div class="col-md-4">
+            <div>
                 <label class="form-label">Refresh token</label>
-                <input name="refresh_token" type="password" class="form-control" autocomplete="off">
+                <input name="refresh_token" type="password" class="form-control form-control-sm" autocomplete="off">
             </div>
-            <div class="col-md-3">
+            <div>
                 <label class="form-label">Token expiry</label>
-                <input name="token_expires_at" type="datetime-local" class="form-control">
+                <input name="token_expires_at" type="datetime-local" class="form-control form-control-sm">
             </div>
-            <div class="col-md-3">
+            <div>
                 <label class="form-label">Executive</label>
-                <select name="user_id" class="form-select">
+                <select name="user_id" class="form-select form-select-sm">
                     <option value="">Unassigned</option>
                     @foreach ($users as $user)
                         <option value="{{ $user->id }}">{{ $user->name }}</option>
                     @endforeach
                 </select>
             </div>
-            <div class="col-md-2 d-flex align-items-end">
+            <div class="sm-c-auto pb-1">
                 <input type="hidden" name="sync_enabled" value="0">
-                <label class="form-check"><input class="form-check-input" type="checkbox" name="sync_enabled" value="1" checked> Sync</label>
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="sync_enabled" value="1" checked> Sync</label>
             </div>
-            <div class="col-md-2 d-flex align-items-end">
-                <button class="btn btn-primary" type="submit">Connect</button>
+            <div class="sm-c-auto">
+                <button class="btn btn-primary btn-sm" type="submit">Connect</button>
             </div>
         </form>
     </div></div>
