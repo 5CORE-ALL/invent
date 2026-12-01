@@ -36,15 +36,21 @@
             overflow: hidden;
         }
         .lm-header {
-            display: grid; grid-template-columns: minmax(180px, 1fr) auto auto;
-            gap: .75rem; margin: 0 0 .65rem; align-items: center;
-            padding: 2px 2px 0;
+            display: flex; flex-wrap: nowrap; align-items: center; gap: .4rem;
+            margin: 0 0 .45rem; padding: 2px 2px 0; overflow-x: auto;
         }
-        @media (max-width: 900px) {
-            .lm-header { grid-template-columns: 1fr; }
+        .lm-header h1 { margin: 0; font-size: 1rem; font-weight: 750; letter-spacing: -.02em; color: var(--lc-ink); line-height: 1.2; white-space: nowrap; flex-shrink: 0; }
+        .lm-actions { display: flex; gap: .35rem; align-items: center; flex-wrap: nowrap; flex-shrink: 0; }
+        .lm-header .btn-lc { padding: .18rem .5rem; font-size: .74rem; white-space: nowrap; }
+        .lm-header .lm-page-tab { padding: .22rem .6rem; white-space: nowrap; }
+        .lm-header .lm-filters {
+            display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem;
+            padding: 0; border: 0; background: transparent; flex: 1 1 auto; min-width: 0;
         }
-        .lm-header h1 { margin: 0; font-size: 1.2rem; font-weight: 750; letter-spacing: -.02em; color: var(--lc-ink); line-height: 1.2; }
-        .lm-actions { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+        .lm-header .lm-filters .form-control,
+        .lm-header .lm-filters .form-select { width: auto; flex: 1 1 100px; min-width: 100px; height: 28px; min-height: 28px; }
+        .lm-header .lm-filters #lm-product-type { flex: 0 0 128px; min-width: 110px; }
+        .lm-header .lm-selected { font-size: .72rem; white-space: nowrap; flex-shrink: 0; }
         .btn-lc { border-radius: 9px; font-weight: 650; font-size: .8rem; padding: .36rem .75rem; border: 1px solid transparent; }
         .btn-lc-primary { background: var(--lc-blue); border-color: var(--lc-blue-dark); color: #fff !important; }
         .btn-lc-primary:hover { background: var(--lc-blue-dark); color: #fff !important; }
@@ -706,6 +712,25 @@
             <button type="button" class="btn-lc btn-lc-primary" id="lm-import-amazon-btn"><i class="fas fa-cloud-download-alt me-1"></i>Import from Amz</button>
             <button type="button" class="btn-lc btn-lc-primary" id="lm-import-shopify-btn"><i class="fas fa-cloud-download-alt me-1"></i>Import from Shopify</button>
         </div>
+        <div class="lm-filters" id="lm-header-filters-products">
+            <input type="text" id="lm-q-name" class="form-control" placeholder="Search products">
+            <input type="text" id="lm-q-sku" class="form-control" placeholder="Search SKUs">
+            <select id="lm-product-type" class="form-select"><option value="all">Collection / Type</option></select>
+            <button type="button" class="btn-lc btn-lc-primary" id="lm-search-btn">Search</button>
+            <button type="button" class="btn-lc btn-lc-ghost" id="lm-clear-btn">Clear</button>
+            <div class="lm-stats">
+                <span class="lm-stat">All listings <strong id="lm-all-count">0</strong></span>
+                <span class="lm-stat">Shopify INV</span>
+            </div>
+            <div class="dropdown">
+                <button class="btn-lc btn-lc-primary dropdown-toggle" data-bs-toggle="dropdown">List on Channel</button>
+                <ul class="dropdown-menu">
+                    <li><button type="button" class="dropdown-item" id="lm-add-selected-drafts">Add selected to Channel Drafts</button></li>
+                    <li><button type="button" class="dropdown-item" id="lm-add-all-drafts">Add all visible to Channel Drafts</button></li>
+                </ul>
+            </div>
+            <div class="text-muted lm-selected"><span id="lm-selected-count">0</span> selected</div>
+        </div>
         <div class="lm-actions d-none" id="lm-header-actions-drafts">
             <button type="button" class="btn-lc btn-lc-primary" id="lm-quick-list-btn"><i class="fas fa-bolt me-1"></i><span id="lm-quick-list-label">Quick/Auto List</span></button>
             <button type="button" class="btn-lc btn-lc-ghost" id="lm-import-channel-btn" disabled title="Coming soon">Import</button>
@@ -723,27 +748,6 @@
     {{-- Amazon catalog --}}
     <div class="lm-panel active" id="lm-panel-products">
         <div class="lm-card">
-            <div class="lm-filters">
-                <input type="text" id="lm-q-name" class="form-control" placeholder="Search products">
-                <input type="text" id="lm-q-sku" class="form-control" placeholder="Search SKUs">
-                <select id="lm-product-type" class="form-select"><option value="all">Collection / Type</option></select>
-                <button type="button" class="btn-lc btn-lc-primary" id="lm-search-btn">Search</button>
-                <button type="button" class="btn-lc btn-lc-ghost" id="lm-clear-btn">Clear</button>
-                <div class="lm-stats">
-                    <span class="lm-stat">All listings <strong id="lm-all-count">0</strong></span>
-                    <span class="lm-stat">Shopify INV</span>
-                </div>
-                <div class="dropdown">
-                    <button class="btn-lc btn-lc-primary dropdown-toggle" data-bs-toggle="dropdown">List on Channel</button>
-                    <ul class="dropdown-menu">
-                        <li><button type="button" class="dropdown-item" id="lm-add-selected-drafts">Add selected to Channel Drafts</button></li>
-                        <li><button type="button" class="dropdown-item" id="lm-add-all-drafts">Add all visible to Channel Drafts</button></li>
-                    </ul>
-                </div>
-            </div>
-            <div class="lm-toolbar">
-                <div class="text-muted small"><span id="lm-selected-count">0</span> products selected</div>
-            </div>
             <div class="lm-stock-tabs" hidden>
                 <button type="button" class="lm-stock-tab" data-stock="all">All (<span id="lm-in-stock-count">0</span>)</button>
                 <button type="button" class="lm-stock-tab" data-stock="all">All (<span id="lm-out-stock-count">0</span>)</button>
@@ -2005,6 +2009,7 @@
         $('.lm-panel').removeClass('active');
         $(`#lm-panel-${name}`).addClass('active');
         $('#lm-header-actions-products').toggleClass('d-none', name !== 'products');
+        $('#lm-header-filters-products').toggleClass('d-none', name !== 'products');
         $('#lm-header-actions-drafts').toggleClass('d-none', name !== 'drafts');
         updatePageTitle();
         if (name === 'drafts') loadDrafts();
