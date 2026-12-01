@@ -1,7 +1,7 @@
 {!! view('customer-care.qc_and_packing', [
     'pageTitle' => 'Other Issues',
     'addIssueButtonText' => 'Add Other Issue',
-    'introText' => 'Use Add Other Issue to record SKU issues. SKU lookup auto-fills Parent and available QTY.',
+    'hideIntroBanner' => true,
     'recordsTitle' => 'Other Issues Records',
     'modalTitle' => 'Other Issue',
     'skuDetailsUrl' => route('customer.care.other.issues.sku.details'),
