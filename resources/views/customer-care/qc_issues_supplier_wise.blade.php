@@ -38,46 +38,35 @@
         <div class="col-12">
             <div class="card shadow-sm">
                 <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <div class="d-flex align-items-center gap-1">
-                            <label class="small text-muted mb-0" for="qcsw-period">Period</label>
-                            <select id="qcsw-period" class="form-select form-select-sm" style="width:auto;" title="Only issues reported in this period">
-                                @foreach(['lifetime' => 'Lifetime', '365' => 'L365', '180' => 'L180', '90' => 'L90', '30' => 'L30'] as $pv => $pl)
-                                    <option value="{{ $pv }}" {{ ($period ?? 'lifetime') === (string) $pv ? 'selected' : '' }}>{{ $pl }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <h4 class="mb-0 me-2">QC / PKG Supplier Wise{{ ($detailSupplier ?? null) ? ' — '.$detailSupplier : '' }}</h4>
-                        <span class="badge bg-light text-dark" id="qcsw-count" title="Suppliers">0</span>
-                        <span class="badge bg-danger qcsw-issue-total" id="qcsw-issue-total" title="Open issues (ignored issues not counted)">0 issues</span>
+                    <div class="d-flex flex-nowrap align-items-center gap-2 mb-2" style="overflow-x:auto;">
+                        <label class="small text-muted mb-0 flex-shrink-0" for="qcsw-period">Period</label>
+                        <select id="qcsw-period" class="form-select form-select-sm flex-shrink-0" style="width:110px;" title="Only issues reported in this period">
+                            @foreach(['lifetime' => 'Lifetime', '365' => 'L365', '180' => 'L180', '90' => 'L90', '30' => 'L30'] as $pv => $pl)
+                                <option value="{{ $pv }}" {{ ($period ?? 'lifetime') === (string) $pv ? 'selected' : '' }}>{{ $pl }}</option>
+                            @endforeach
+                        </select>
+                        <h4 class="mb-0 text-nowrap flex-shrink-0" style="font-size:1rem;">QC / PKG Supplier Wise{{ ($detailSupplier ?? null) ? ' — '.$detailSupplier : '' }}</h4>
+                        <span class="badge bg-light text-dark flex-shrink-0" id="qcsw-count" title="Suppliers">0</span>
+                        <span class="badge bg-danger flex-shrink-0" id="qcsw-issue-total" title="Open issues (ignored issues not counted)">0 issues</span>
                         @php
                             $sumQuery = ['period' => $period ?? 'lifetime'] + (($detailSupplier ?? null) ? ['supplier' => $detailSupplier] : []);
                         @endphp
-                            <a href="{{ route('customer.care.qc.issues.summary', ['mode' => 'sku'] + $sumQuery) }}" data-base="{{ route('customer.care.qc.issues.summary', ['mode' => 'sku']) }}" target="_blank" rel="noopener" class="btn btn-sm btn-warning qcsw-sum-link">
-                                <i class="bi bi-list-check"></i> Summary by SKU
-                            </a>
-                            <a href="{{ route('customer.care.qc.issues.summary', ['mode' => 'parent'] + $sumQuery) }}" data-base="{{ route('customer.care.qc.issues.summary', ['mode' => 'parent']) }}" target="_blank" rel="noopener" class="btn btn-sm btn-warning qcsw-sum-link">
-                                <i class="bi bi-diagram-3"></i> Summary by Parent
-                            </a>
+                        <a href="{{ route('customer.care.qc.issues.summary', ['mode' => 'sku'] + $sumQuery) }}" data-base="{{ route('customer.care.qc.issues.summary', ['mode' => 'sku']) }}" target="_blank" rel="noopener" class="btn btn-sm btn-warning qcsw-sum-link flex-shrink-0">
+                            <i class="bi bi-list-check"></i> Summary by SKU
+                        </a>
+                        <a href="{{ route('customer.care.qc.issues.summary', ['mode' => 'parent'] + $sumQuery) }}" data-base="{{ route('customer.care.qc.issues.summary', ['mode' => 'parent']) }}" target="_blank" rel="noopener" class="btn btn-sm btn-warning qcsw-sum-link flex-shrink-0">
+                            <i class="bi bi-diagram-3"></i> Summary by Parent
+                        </a>
                         @if($detailSupplier ?? null)
-                            <button type="button" class="btn btn-sm btn-outline-danger" id="qcsw-complaint-btn" title="Draft a polite email to this supplier asking for resolution">
+                            <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" id="qcsw-complaint-btn" title="Draft a polite email to this supplier asking for resolution">
                                 <i class="bi bi-envelope-exclamation"></i> Complaints / Resolution
                             </button>
                         @endif
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="qcsw-view-archived" title="View archived issues">
+                        <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="qcsw-view-archived" title="View archived issues">
                             <i class="bi bi-eye"></i> Archived
                         </button>
-                        <div class="ms-auto" style="min-width:240px;{{ ($detailSupplier ?? null) ? 'display:none;' : '' }}">
-                            <input type="search" id="qcsw-search" class="form-control form-control-sm" placeholder="Search supplier, SKU, issue…" autocomplete="off" maxlength="100">
-                        </div>
+                        <input type="search" id="qcsw-search" class="form-control form-control-sm ms-auto flex-shrink-0" style="width:200px;{{ ($detailSupplier ?? null) ? 'display:none;' : '' }}" placeholder="Search supplier, SKU, issue…" autocomplete="off" maxlength="100">
                     </div>
-                    <p class="text-muted small mb-2">
-                        @if($detailSupplier ?? null)
-                            Open QC and Packaging issues for this supplier, with details and per-issue actions.
-                        @else
-                            Open QC and Packaging issues grouped by the supplier of each SKU. Set <b>Supplier Active</b> to Yes or No per supplier. Use the eye icon to open a supplier's issues in a new tab.
-                        @endif
-                    </p>
                     <div id="qcsw-table"></div>
                 </div>
             </div>
