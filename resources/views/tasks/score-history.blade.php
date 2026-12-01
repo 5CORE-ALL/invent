@@ -6,10 +6,12 @@
         .score-history-filters {
             display: flex;
             flex-wrap: wrap;
-            gap: 0.75rem;
+            gap: 0.5rem 0.75rem;
             align-items: end;
-            margin-bottom: 1rem;
+            margin-bottom: 0.75rem;
         }
+        .score-history-filters .score-history-meta { margin: 0 0 0.35rem 0.5rem; font-size: 0.8rem; flex: 1 1 260px; }
+        .score-history-filters .form-select { min-width: 180px; }
         .score-history-filters label {
             display: block;
             font-size: 0.75rem;
@@ -81,12 +83,10 @@
             </div>
         </div>
 
-        <p class="score-history-meta">Every CL R&amp;R, CL MGR, and CL GEN score is saved for each user when that checklist changes.</p>
-
         <form method="get" action="{{ route('tasks.scoreHistory') }}" class="score-history-filters">
             <div>
                 <label for="score-history-user">User</label>
-                <select id="score-history-user" name="user_id" class="form-select">
+                <select id="score-history-user" name="user_id" class="form-select form-select-sm">
                     <option value="">All users</option>
                     @foreach ($users as $user)
                         <option value="{{ $user->id }}" @selected($selectedUserId === (int) $user->id)>
@@ -97,7 +97,7 @@
             </div>
             <div>
                 <label for="score-history-type">Score</label>
-                <select id="score-history-type" name="score_type" class="form-select">
+                <select id="score-history-type" name="score_type" class="form-select form-select-sm">
                     <option value="">All scores</option>
                     @foreach ($scoreTypeLabels as $type => $label)
                         <option value="{{ $type }}" @selected($scoreType === $type)>{{ $label }}</option>
@@ -105,8 +105,9 @@
                 </select>
             </div>
             <div>
-                <button type="submit" class="btn btn-primary">Show</button>
+                <button type="submit" class="btn btn-primary btn-sm">Show</button>
             </div>
+            <p class="score-history-meta">Every CL R&amp;R, CL MGR, and CL GEN score is saved for each user when that checklist changes.</p>
         </form>
 
         @if ($selectedUserId > 0)
