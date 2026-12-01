@@ -55,12 +55,11 @@
         }
         .srd-row {
             display: flex;
-            flex-wrap: nowrap;
+            flex-wrap: wrap;
             align-items: center;
             gap: .35rem;
         }
         .srd-row + .srd-row { margin-top: .35rem; }
-        .srd-stats { overflow-x: auto; }
         .srd-row .btn,
         .srd-row .badge,
         .srd-row .form-control,
@@ -77,16 +76,16 @@
             flex-wrap: nowrap;
         }
         .srd-row .badge {
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 700;
-            padding: .3rem .5rem;
+            padding: .25rem .4rem;
             white-space: nowrap;
         }
         .srd-row #search-source,
-        .srd-row #search-order { width: 100px; }
+        .srd-row #search-order { width: 88px; }
         .srd-row #search-sku,
-        .srd-row #search-customer { width: 120px; }
-        .srd-row #search-tag { width: 110px; }
+        .srd-row #search-customer { width: 100px; }
+        .srd-row #search-tag { width: 90px; }
         .srd-row #date-from,
         .srd-row #date-to { width: 110px; }
         .ord-eye {
@@ -159,7 +158,7 @@
                     <span class="badge bg-info text-dark" title="Total quantity, all sources">Qty: <span id="stat-total-qty">—</span></span>
                     <span id="per-source-stats" class="d-flex align-items-center gap-1"></span>
                 </div>
-                <div class="srd-row srd-stats" id="stat-cards">
+                <div class="srd-row" id="stat-cards">
                     <span class="d-flex align-items-center gap-1" id="table-stats">
                         <span class="badge bg-primary" id="tbl-orders">Orders: 0</span>
                         <span class="badge bg-success" id="tbl-qty">Qty: 0</span>
@@ -171,14 +170,14 @@
                     <input type="text" id="search-sku" class="form-control form-control-sm" placeholder="SKU" title="Search SKU">
                     <input type="text" id="search-order" class="form-control form-control-sm" placeholder="Order #" title="Search Order #">
                     <input type="text" id="search-customer" class="form-control form-control-sm" placeholder="Customer" title="Search Customer">
-                    <div class="input-group input-group-sm" style="width:150px;">
+                    <div class="input-group input-group-sm" style="width:130px;">
                         <input type="text" id="search-tag" class="form-control form-control-sm" placeholder="Tag" title="Search Tag">
                         <button class="btn btn-outline-secondary btn-sm" id="clear-tag-btn" title="Clear tag search" aria-label="Clear tag search">
                             <i class="fa fa-times"></i>
                         </button>
                     </div>
                     <span id="tag-suggestions" class="d-flex align-items-center gap-1">
-                        <span class="badge border tag-pill" data-tag="wsaio-app" style="background:#fd7e14;color:#fff;cursor:pointer;">wsaio-app</span>
+                            <span class="badge border tag-pill" data-tag="wsaio-app" style="background:#fd7e14;color:#fff;cursor:pointer;" title="wsaio-app">WSAIO</span>
                         <span class="badge border tag-pill" data-tag="checkout-via-buy-now-button" style="background:#6f42c1;color:#fff;cursor:pointer;">buy-now</span>
                         <span class="badge border tag-pill" data-tag="shopify_draft_order" style="background:#0dcaf0;color:#000;cursor:pointer;">draft</span>
                     </span>
@@ -481,9 +480,15 @@
                     'wsaio-app'                  : ['#fd7e14','#fff'],
                     'shopify_draft_order'         : ['#0dcaf0','#000'],
                 };
+                const shortLabels = {
+                    'checkout-via-buy-now-button': 'Buy Now',
+                    'wsaio-app': 'WSAIO',
+                    'shopify_draft_order': 'Draft',
+                };
                 Object.entries(res.by_source || {}).forEach(([src, d]) => {
                     const [bg, fg] = colors[src] || ['#6c757d','#fff'];
-                    wrap.append(`<span class="badge text-nowrap" style="background:${bg};color:${fg};" title="${SOURCE_LABELS[src]||src}">${SOURCE_LABELS[src]||src}: ${Number(d.count).toLocaleString()} · ${fmtMoney(d.revenue)}</span>`);
+                    const full = SOURCE_LABELS[src] || src;
+                    wrap.append(`<span class="badge text-nowrap" style="background:${bg};color:${fg};" title="${full}">${shortLabels[src] || full}: ${Number(d.count).toLocaleString()} · ${fmtMoney(d.revenue)}</span>`);
                 });
             });
     }
