@@ -4,34 +4,47 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <style>
-        .cfaq-stat-card {
-            border-radius: 0.5rem;
-            padding: 0.6rem 0.85rem;
-            color: #fff;
+        .cfaq-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+        .cfaq-row {
             display: flex;
+            flex-wrap: nowrap;
             align-items: center;
-            justify-content: space-between;
-            gap: 0.5rem;
+            gap: 6px;
+            overflow-x: auto;
         }
-
-        .cfaq-stat-card .label {
-            font-size: 0.7rem;
-            text-transform: uppercase;
-            opacity: 0.9;
-            letter-spacing: 0.04em;
+        .cfaq-stat-pill {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 6px;
+            flex: 0 0 auto;
+            padding: 3px 10px;
+            border: 1px solid #e2e8f0;
+            border-radius: 999px;
+            background: #f8fafc;
+            white-space: nowrap;
+            font-size: 12px;
+            color: #64748b;
         }
-
-        .cfaq-stat-card .value {
-            font-size: 1.25rem;
+        .cfaq-stat-pill .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            align-self: center;
+            flex: 0 0 auto;
+        }
+        .cfaq-stat-pill .value {
+            font-size: 13px;
             font-weight: 700;
+            color: #0f172a;
             line-height: 1;
         }
 
         .cfaq-toolbar {
             display: flex;
-            flex-wrap: wrap;
-            gap: 0.4rem;
+            flex-wrap: nowrap;
+            gap: 6px;
             align-items: center;
+            overflow-x: auto;
         }
 
         .cfaq-toolbar .form-control,
@@ -133,86 +146,61 @@
         </div>
     @endif
 
-    {{-- Stat tiles --}}
-    <div class="row g-2 mb-2">
-        <div class="col-6 col-md">
-            <div class="cfaq-stat-card" style="background:#5a67d8;">
-                <div><div class="label">Total</div><div class="value" id="cfaq-stat-total">{{ $stats['total'] }}</div></div>
-                <i class="fas fa-question-circle fs-3"></i>
-            </div>
-        </div>
-        <div class="col-6 col-md">
-            <div class="cfaq-stat-card" style="background:#3b82f6;">
-                <div><div class="label">Open</div><div class="value" id="cfaq-stat-open">{{ $stats['open'] }}</div></div>
-                <i class="fas fa-folder-open fs-3"></i>
-            </div>
-        </div>
-        <div class="col-6 col-md">
-            <div class="cfaq-stat-card" style="background:#dc3545;">
-                <div><div class="label">Escalated</div><div class="value" id="cfaq-stat-escalated">{{ $stats['escalated'] }}</div></div>
-                <i class="fas fa-bell fs-3"></i>
-            </div>
-        </div>
-        <div class="col-6 col-md">
-            <div class="cfaq-stat-card" style="background:#f59f00;">
-                <div><div class="label">Critical</div><div class="value" id="cfaq-stat-critical">{{ $stats['critical'] }}</div></div>
-                <i class="fas fa-triangle-exclamation fs-3"></i>
-            </div>
-        </div>
-        <div class="col-6 col-md">
-            <div class="cfaq-stat-card" style="background:#198754;">
-                <div><div class="label">Resolved</div><div class="value" id="cfaq-stat-resolved">{{ $stats['resolved'] }}</div></div>
-                <i class="fas fa-circle-check fs-3"></i>
-            </div>
-        </div>
-    </div>
-
     <div class="card shadow-sm">
-        <div class="card-body py-3">
-            <div class="cfaq-toolbar mb-2">
-                <input type="text" id="cfaq-search" class="form-control" style="max-width: 280px;" placeholder="Search FAQ / Answer / Action ...">
+        <div class="card-body py-2">
+            <div class="cfaq-rows">
+                <div class="cfaq-row">
+                    <span class="cfaq-stat-pill"><span class="dot" style="background:#5a67d8;"></span>Total <span class="value" id="cfaq-stat-total">{{ $stats['total'] }}</span></span>
+                    <span class="cfaq-stat-pill"><span class="dot" style="background:#3b82f6;"></span>Open <span class="value" id="cfaq-stat-open">{{ $stats['open'] }}</span></span>
+                    <span class="cfaq-stat-pill"><span class="dot" style="background:#dc3545;"></span>Escalated <span class="value" id="cfaq-stat-escalated">{{ $stats['escalated'] }}</span></span>
+                    <span class="cfaq-stat-pill"><span class="dot" style="background:#f59f00;"></span>Critical <span class="value" id="cfaq-stat-critical">{{ $stats['critical'] }}</span></span>
+                    <span class="cfaq-stat-pill"><span class="dot" style="background:#198754;"></span>Resolved <span class="value" id="cfaq-stat-resolved">{{ $stats['resolved'] }}</span></span>
+                </div>
+                <div class="cfaq-row cfaq-toolbar">
+                    <input type="text" id="cfaq-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;max-width:260px;" placeholder="Search FAQ / Answer / Action">
 
-                <select id="cfaq-status" class="form-select" style="width:auto;">
-                    <option value="">Any status</option>
-                    @foreach ($statusOptions as $val => $label)
-                        <option value="{{ $val }}">{{ $label }}</option>
-                    @endforeach
-                </select>
+                    <select id="cfaq-status" class="form-select form-select-sm flex-shrink-0" style="width:130px;" title="Status">
+                        <option value="">Any status</option>
+                        @foreach ($statusOptions as $val => $label)
+                            <option value="{{ $val }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
 
-                <select id="cfaq-severity" class="form-select" style="width:auto;">
-                    <option value="">Any severity</option>
-                    @foreach ($severityOptions as $val => $label)
-                        <option value="{{ $val }}">{{ $label }}</option>
-                    @endforeach
-                </select>
+                    <select id="cfaq-severity" class="form-select form-select-sm flex-shrink-0" style="width:130px;" title="Severity">
+                        <option value="">Any severity</option>
+                        @foreach ($severityOptions as $val => $label)
+                            <option value="{{ $val }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
 
-                <select id="cfaq-customer-type" class="form-select" style="width:auto;">
-                    <option value="">Any customer type</option>
-                    @foreach ($customerTypes as $type)
-                        <option value="{{ $type }}">{{ $type }}</option>
-                    @endforeach
-                </select>
+                    <select id="cfaq-customer-type" class="form-select form-select-sm flex-shrink-0" style="width:150px;" title="Customer type">
+                        <option value="">Any customer type</option>
+                        @foreach ($customerTypes as $type)
+                            <option value="{{ $type }}">{{ $type }}</option>
+                        @endforeach
+                    </select>
 
-                <select id="cfaq-escalation" class="form-select" style="width:auto;" title="Escalation level">
-                    <option value="">Any escalation</option>
-                    <option value="0">Not escalated</option>
-                    <option value="1">Level 1</option>
-                    <option value="2">Level 2</option>
-                    <option value="3">Level 3</option>
-                </select>
+                    <select id="cfaq-escalation" class="form-select form-select-sm flex-shrink-0" style="width:140px;" title="Escalation level">
+                        <option value="">Any escalation</option>
+                        <option value="0">Not escalated</option>
+                        <option value="1">Level 1</option>
+                        <option value="2">Level 2</option>
+                        <option value="3">Level 3</option>
+                    </select>
 
-                <button id="cfaq-clear-btn" type="button" class="btn btn-light btn-sm" title="Clear filters">
-                    <i class="fas fa-rotate-left"></i> Clear
-                </button>
-
-                <span class="ms-auto d-flex gap-2">
-                    <button id="cfaq-refresh-btn" type="button" class="btn btn-outline-secondary btn-sm" title="Reload">
-                        <i class="fas fa-arrows-rotate"></i>
+                    <button id="cfaq-clear-btn" type="button" class="btn btn-light btn-sm flex-shrink-0" title="Clear filters">
+                        <i class="fas fa-rotate-left"></i> Clear
                     </button>
-                    <button type="button" class="btn btn-success btn-sm" id="cfaq-add-btn">
-                        <i class="fas fa-plus"></i> Add FAQ / FFP
-                    </button>
-                </span>
+
+                    <span class="ms-auto d-flex gap-2 flex-shrink-0">
+                        <button id="cfaq-refresh-btn" type="button" class="btn btn-outline-secondary btn-sm" title="Reload">
+                            <i class="fas fa-arrows-rotate"></i>
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm" id="cfaq-add-btn">
+                            <i class="fas fa-plus"></i> Add FAQ / FFP
+                        </button>
+                    </span>
+                </div>
             </div>
 
             <div id="cfaqTable" style="min-height: 480px;"></div>
@@ -571,7 +559,7 @@
             const table = new Tabulator('#cfaqTable', {
                 ajaxURL: dataUrl,
                 layout: 'fitDataStretch',
-                height: 'calc(100vh - 360px)',
+                height: 'calc(100vh - 250px)',
                 pagination: 'local',
                 paginationSize: 25,
                 paginationSizeSelector: [25, 50, 100, 200, 500],
