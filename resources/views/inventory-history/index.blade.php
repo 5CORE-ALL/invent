@@ -120,7 +120,6 @@
         align-items: center;
         gap: .4rem;
     }
-    .ih-row + .ih-row { margin-top: .35rem; }
     .ih-row .btn,
     .ih-row .badge,
     .ih-row .form-control,
@@ -133,9 +132,9 @@
         padding: .35rem .55rem;
         white-space: nowrap;
     }
-    .ih-row #general-search { width: 180px; }
-    .ih-row #sku-search { width: 130px; }
-    .ih-row input[type="date"] { width: 132px; }
+    .ih-row #general-search { width: 140px; }
+    .ih-row #sku-search { width: 110px; }
+    .ih-row input[type="date"] { width: 124px; }
 </style>
 @endsection
 
@@ -162,18 +161,18 @@
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu" style="max-height: 400px; overflow-y: auto;"></ul>
                     </div>
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show all columns">Show All</button>
+                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show all columns" aria-label="Show all columns">
+                        <i class="fa fa-eye"></i>
+                    </button>
                     <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export Excel" aria-label="Export Excel">
                         <i class="fa fa-download"></i>
                     </button>
-                    <button type="button" class="btn btn-sm btn-run-snapshot text-nowrap" id="run-snapshot-btn" title="Run Snapshot Now">
-                        <i class="fas fa-camera me-1"></i>Snapshot
+                    <button type="button" class="btn btn-sm btn-run-snapshot" id="run-snapshot-btn" title="Run Snapshot Now" aria-label="Run Snapshot Now">
+                        <i class="fas fa-camera"></i>
                     </button>
                     <button type="button" class="btn btn-sm btn-info" id="refresh-btn" title="Refresh" aria-label="Refresh">
                         <i class="fas fa-sync-alt"></i>
                     </button>
-                </div>
-                <div class="ih-row">
                     <input type="text" id="general-search" class="form-control form-control-sm" placeholder="Search" title="Search all columns">
                     <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" title="Search SKU">
                     <input type="date" id="date-search" class="form-control form-control-sm" title="Filter by date">
@@ -184,7 +183,7 @@
             </div>
             
             <div class="card-body" style="padding: 0;">
-                <div id="inventory-table-wrapper" style="height: calc(100vh - 170px); display: flex; flex-direction: column;">
+                <div id="inventory-table-wrapper" style="height: calc(100vh - 140px); display: flex; flex-direction: column;">
                     <div id="inventory-history-table" style="flex: 1; overflow: auto;"></div>
                 </div>
             </div>
@@ -415,7 +414,7 @@ $(document).ready(function() {
 
         const btn = $(this);
         btn.prop('disabled', true);
-        btn.html('<i class="fas fa-spinner fa-spin me-2"></i>Running...');
+        btn.html('<i class="fas fa-spinner fa-spin"></i>');
 
         $.ajax({
             url: "{{ route('inventory-history.run-snapshot') }}",
@@ -434,7 +433,7 @@ $(document).ready(function() {
             },
             complete: function() {
                 btn.prop('disabled', false);
-                btn.html('<i class="fas fa-camera me-2"></i>Run Snapshot Now');
+                btn.html('<i class="fas fa-camera"></i>');
             }
         });
     });
