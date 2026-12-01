@@ -224,7 +224,7 @@
             flex-wrap: nowrap;
             gap: 0.4rem;
             width: 100%;
-            margin-bottom: 1rem;
+            margin-bottom: 0.5rem;
             align-items: stretch;
         }
         .deleted-page-stats .stat-card-wrap {
@@ -233,7 +233,7 @@
         }
         .deleted-page-stats .stat-card {
             margin-bottom: 0;
-            padding: 10px 8px;
+            padding: 6px 8px;
             min-height: 100%;
         }
         .deleted-page-stats .stat-icon {
@@ -369,6 +369,7 @@
             margin-top: 0.15rem;
         }
         .deleted-playback-label[hidden] { display: none !important; }
+        .deleted-filters-bar .deleted-filter-item--back { flex: 0 0 auto; min-width: auto; }
         .deleted-filters-bar .deleted-filter-item--search {
             flex: 1.35 1 8rem;
             min-width: 8rem;
@@ -398,10 +399,8 @@
                                 <button type="button" class="btn-close btn-close-white ms-2" style="font-size: 0.6rem;" onclick="clearUserFilter()" title="Clear filter"></button>
                             </span>
                         @endif
+                        <i class="mdi mdi-information-outline text-muted ms-1" style="font-size: 16px;" title="Archived tasks are permanently deleted after 90 days." data-bs-toggle="tooltip"></i>
                     </h4>
-                    <div class="text-muted" style="font-size: 12px; margin-top: -6px;">
-                        <i class="mdi mdi-information-outline me-1"></i>Archived tasks are permanently deleted after 90 days.
-                    </div>
                 </div>
             </div>
         </div>
@@ -575,18 +574,13 @@
             <div class="col-12">
                 <div class="card task-card">
                     <div class="card-body">
-                        <div class="row mb-3">
-                            <div class="col-sm-12 d-flex justify-content-between align-items-center">
-                                <div>
-                                    <a href="{{ route('tasks.index') }}" class="btn btn-primary">
-                                        <i class="mdi mdi-arrow-left me-2"></i> Back to Tasks
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-
                         <!-- Search/Filter Bar (single row: label inline with each control) -->
-                        <div class="deleted-filters-bar mb-3 p-3" style="background: #f8f9fa; border-radius: 8px;">
+                        <div class="deleted-filters-bar mb-2 p-2" style="background: #f8f9fa; border-radius: 8px;">
+                            <div class="deleted-filter-item deleted-filter-item--back">
+                                <a href="{{ route('tasks.index') }}" class="btn btn-primary btn-sm text-nowrap">
+                                    <i class="mdi mdi-arrow-left me-1"></i> Back to Tasks
+                                </a>
+                            </div>
                             <div class="deleted-filter-item deleted-filter-item--search">
                                 <label for="filter-search" class="form-label">Search</label>
                                 <input type="text" id="filter-search" class="form-control form-control-sm" placeholder="Search all">
