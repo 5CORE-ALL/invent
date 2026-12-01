@@ -93,15 +93,16 @@
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            padding: 6px 14px;
-            border-radius: 0.4rem;
+            padding: 3px 10px;
+            border-radius: 999px;
             user-select: none;
-            border: 1.5px solid;
+            border: 1px solid;
             background: #fff;
             white-space: nowrap;
-            font-size: 13px;
+            font-size: 12px;
             font-weight: 600;
             line-height: 1;
+            flex: 0 0 auto;
         }
         .l30-badge { border-color: #e05252; color: #c0392b; }
         .l30-issues-badge { border-color: #4a9e6b; color: #27693e; }
@@ -117,27 +118,20 @@
 
     <div class="row">
         <div class="col-12">
-            <div class="card">
-                <div class="card-body">
-                    <p class="text-muted mb-0">Use Add Issue to record Label or Shipping SKU issues. SKU lookup auto-fills Parent and available QTY.</p>
-                </div>
-            </div>
-
-            <div class="card mt-3 shadow-sm">
-                <div class="card-header py-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <h5 class="mb-0 me-2">Label/ Shipping Issues</h5>
-                        <button type="button" class="btn btn-primary btn-sm" id="li-add">
+            <div class="card shadow-sm">
+                <div class="card-body py-2">
+                    <div class="d-flex flex-nowrap align-items-center gap-2" style="overflow-x:auto;">
+                        <button type="button" class="btn btn-primary btn-sm flex-shrink-0" id="li-add">
                             <i class="bi bi-plus-lg me-1"></i> Add Issue
                         </button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="li-history">
+                        <button type="button" class="btn btn-outline-secondary btn-sm flex-shrink-0" id="li-history">
                             <i class="bi bi-clock-history me-1"></i> History
                         </button>
-                        <button type="button" class="btn btn-warning btn-sm" id="ibr-btn-month"><i class="bi bi-graph-up me-1"></i> Monthly Report &amp; Graph</button>
-                        <button type="button" class="btn btn-success btn-sm" id="li-export">
+                        <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="ibr-btn-month"><i class="bi bi-graph-up me-1"></i> Monthly Report &amp; Graph</button>
+                        <button type="button" class="btn btn-success btn-sm flex-shrink-0" id="li-export">
                             <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV
                         </button>
-                        <div class="dropdown">
+                        <div class="dropdown flex-shrink-0">
                             <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside">
                                 <i class="fa-solid fa-table-columns"></i> Columns
                             </button>
@@ -151,15 +145,12 @@
                             <i class="bi bi-exclamation-circle"></i>
                             L30 Issues: <span id="li-l30-issues">…</span>
                         </div>
-                        <div class="input-group input-group-sm ms-xl-auto" style="max-width:320px;">
-                            <span class="input-group-text"><i class="bi bi-search"></i></span>
-                            <input type="search" id="li-search" class="form-control" placeholder="Search SKU, order, tracking, carrier…" autocomplete="off">
-                        </div>
-                        <span class="badge bg-light text-dark" id="li-count">0</span>
+                        <input type="search" id="li-search" class="form-control form-control-sm flex-shrink-0" style="width:160px;" placeholder="Search" title="Search SKU, order, tracking, carrier" autocomplete="off">
+                        <span class="badge bg-light text-dark flex-shrink-0" id="li-count">0</span>
                     </div>
                 </div>
-                <div class="card-body p-0">
-                    <div id="label-table-wrapper" style="height: calc(100vh - 280px); display: flex; flex-direction: column;">
+                <div class="card-body p-0 border-top">
+                    <div id="label-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
                         <div id="label-tabulator" style="flex:1;"></div>
                     </div>
                 </div>
