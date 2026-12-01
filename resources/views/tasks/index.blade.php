@@ -2367,42 +2367,6 @@
         </div>     
         <!-- end page title -->
 
-        <div class="card mb-3 d-none d-md-block" id="task-upload-section">
-            <div class="card-body py-3">
-                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-                    <div>
-                        <h5 class="mb-1">Upload Tasks</h5>
-                        <div class="text-muted" style="font-size: 13px;">
-                            Download the Excel template and pick names from the Assignee dropdown. Do not type names. Email is not needed.
-                        </div>
-                    </div>
-                    <div class="btn-group" role="group">
-                        <button type="button" class="btn btn-success dropdown-toggle" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="CSV: upload, template, export">
-                            <i class="mdi mdi-file-delimited"></i>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end">
-                            <li>
-                                <a class="dropdown-item csv-upload-action" href="#">
-                                    <i class="mdi mdi-upload me-2"></i>Upload CSV
-                                </a>
-                            </li>
-                            <li>
-                                <a class="dropdown-item" href="{{ route('tasks.downloadTemplate') }}">
-                                    <i class="mdi mdi-download me-2"></i>Download Template
-                                </a>
-                            </li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li>
-                                <a class="dropdown-item csv-export-action" href="#">
-                                    <i class="mdi mdi-export me-2"></i>Export Selected<span class="export-count"></span>
-                                </a>
-                            </li>
-                        </ul>
-                    </div>
-                </div>
-            </div>
-        </div>
-
         <!-- Statistics Cards - one line on desktop, swipeable pill strip on mobile -->
         <div class="row mb-2 stats-row mobile-stats-strip d-flex align-items-stretch flex-nowrap" style="flex-wrap: nowrap !important;">
             <!-- Total Tasks -->
@@ -2624,7 +2588,7 @@
                         <div class="task-toolbar-wrap">
                             <div class="task-toolbar-actions d-none d-md-flex">
                                 <div class="btn-group" role="group">
-                                    <button type="button" class="btn btn-success dropdown-toggle" id="csv-actions-btn" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="CSV: upload, template, export">
+                                    <button type="button" class="btn btn-success dropdown-toggle" id="csv-actions-btn" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Upload Tasks: download the Excel template and pick names from the Assignee dropdown. Do not type names. Email is not needed.">
                                         <i class="mdi mdi-file-delimited"></i>
                                     </button>
                                     <ul class="dropdown-menu">
