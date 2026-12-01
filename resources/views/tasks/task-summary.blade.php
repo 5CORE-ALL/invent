@@ -1440,7 +1440,11 @@
                                 gap: 0.5rem 1rem;
                                 margin-bottom: 0.75rem;
                             }
-                            .ts-controls-row .task-summary-search-wrap { min-width: 200px; }
+                            /* Flatten the top bar so its controls flow into the same row as the column chips
+                               and fill the space after "Other" before wrapping. */
+                            .ts-controls-row .task-summary-topbar,
+                            .ts-controls-row .task-summary-topbar-left { display: contents !important; }
+                            .ts-controls-row .task-summary-search-wrap { min-width: 200px; flex: 1 1 200px; }
                             .ts-colgroups-bar {
                                 display: flex;
                                 flex-wrap: wrap;
@@ -1482,7 +1486,6 @@
                         {{-- Row 2: column-group chips + toggles + playback + search, all on one line (wraps only on narrow screens) --}}
                         <div class="ts-controls-row">
                         <div class="ts-colgroups-bar" id="ts-colgroups-bar" role="group" aria-label="Show or hide column groups">
-                            <span class="ts-colgroups-bar__title">Show columns</span>
                             @foreach ($tsColGroups as $tsGroupKey => $tsGroup)
                                 <label class="ts-colgroup-chip is-on" for="ts-colgroup-{{ $tsGroupKey }}">
                                     <input type="checkbox"
