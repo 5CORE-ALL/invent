@@ -346,6 +346,20 @@
             width: 100%;
         }
 
+        /* Frozen header: the table area scrolls up and down inside its own box, so the column titles stay in view. */
+        .orders-hold-scroll {
+            max-height: calc(100vh - 210px);
+            overflow-y: auto;
+        }
+        .orders-hold-scroll .orders-hold-table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 4;
+        }
+        .orders-hold-scroll .orders-hold-table thead .qc-frozen-right {
+            z-index: 5;
+        }
+
         .orders-hold-table th,
         .orders-hold-table td {
             padding: 0.45rem 0.4rem;
@@ -2217,7 +2231,7 @@
                     <div id="dept-filter-bar" style="display:none;"></div>
                 @endif
                 <div class="card-body p-0">
-                    <div class="table-responsive">
+                    <div class="table-responsive orders-hold-scroll">
                         <table class="table table-striped table-hover table-sm mb-0 orders-hold-table{{ ($autofitTableColumns ?? false) ? ' orders-hold-table--autofit' : '' }}{{ ($skuColumnHalfWidth ?? false) ? ' orders-hold-table--sku-half' : '' }}{{ ($issueColumnNarrow ?? false) ? ' orders-hold-table--issue-narrow' : '' }}">
                             <thead class="table-light">
                                 <tr>
