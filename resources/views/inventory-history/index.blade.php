@@ -114,6 +114,28 @@
     .custom-toast.error {
         border-left: 4px solid #dc3545;
     }
+    .ih-row {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: .4rem;
+    }
+    .ih-row + .ih-row { margin-top: .35rem; }
+    .ih-row .btn,
+    .ih-row .badge,
+    .ih-row .form-control,
+    .ih-row .dropdown {
+        flex: 0 0 auto;
+    }
+    .ih-row .badge {
+        font-size: 12px;
+        font-weight: 700;
+        padding: .35rem .55rem;
+        white-space: nowrap;
+    }
+    .ih-row #general-search { width: 180px; }
+    .ih-row #sku-search { width: 130px; }
+    .ih-row input[type="date"] { width: 132px; }
 </style>
 @endsection
 
@@ -129,99 +151,40 @@
     
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4 class="mb-3">
-                    <i class="fas fa-history me-2"></i>Inv History
-                </h4>
-                
-                <!-- Stats Cards -->
-                <div class="row mb-3" id="stats-container">
-                    <div class="col-md-4">
-                        <div class="card stats-card">
-                            <div class="card-body">
-                                <div class="stats-number" id="total-records">-</div>
-                                <div class="stats-label">Total Records</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card stats-card" style="border-left-color: #28a745;">
-                            <div class="card-body">
-                                <div class="stats-number" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="total-skus">-</div>
-                                <div class="stats-label">Unique SKUs</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card stats-card" style="border-left-color: #f5576c;">
-                            <div class="card-body">
-                                <div class="stats-number" style="background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;" id="latest-date">-</div>
-                                <div class="stats-label">Latest Snapshot</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- Control Bar -->
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                    <!-- Column Visibility -->
+            <div class="card-body py-2">
+                <div class="ih-row">
+                    <span class="badge bg-primary" title="Total records">Records: <span id="total-records">-</span></span>
+                    <span class="badge bg-success" title="Unique SKUs">SKUs: <span id="total-skus">-</span></span>
+                    <span class="badge bg-secondary" title="Latest snapshot">Latest: <span id="latest-date">-</span></span>
                     <div class="dropdown d-inline-block">
-                        <button class="btn btn-sm btn-secondary dropdown-toggle" type="button" id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fa fa-eye"></i> Columns
+                        <button class="btn btn-sm btn-secondary dropdown-toggle" type="button" id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Columns" aria-label="Columns">
+                            <i class="fa fa-table-columns"></i>
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu" style="max-height: 400px; overflow-y: auto;"></ul>
                     </div>
-                    
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary">
-                        <i class="fa fa-eye"></i> Show All
+                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show all columns">Show All</button>
+                    <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export Excel" aria-label="Export Excel">
+                        <i class="fa fa-download"></i>
                     </button>
-
-                    <!-- Export Button -->
-                    <button type="button" class="btn btn-sm btn-success" id="export-btn">
-                        <i class="fa fa-download"></i> Export Excel
+                    <button type="button" class="btn btn-sm btn-run-snapshot text-nowrap" id="run-snapshot-btn" title="Run Snapshot Now">
+                        <i class="fas fa-camera me-1"></i>Snapshot
                     </button>
-
-                    <!-- Run Snapshot Button -->
-                    <button type="button" class="btn btn-sm btn-run-snapshot" id="run-snapshot-btn">
-                        <i class="fas fa-camera me-2"></i>Run Snapshot Now
+                    <button type="button" class="btn btn-sm btn-info" id="refresh-btn" title="Refresh" aria-label="Refresh">
+                        <i class="fas fa-sync-alt"></i>
                     </button>
-
-                    <!-- Refresh Button -->
-                    <button type="button" class="btn btn-sm btn-info" id="refresh-btn">
-                        <i class="fas fa-sync-alt me-2"></i>Refresh
-                    </button>
+                </div>
+                <div class="ih-row">
+                    <input type="text" id="general-search" class="form-control form-control-sm" placeholder="Search" title="Search all columns">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" title="Search SKU">
+                    <input type="date" id="date-search" class="form-control form-control-sm" title="Filter by date">
+                    <input type="date" id="start-date-search" class="form-control form-control-sm" title="Start date">
+                    <input type="date" id="end-date-search" class="form-control form-control-sm" title="End date">
+                    <button id="clear-filters-btn" class="btn btn-sm btn-outline-danger" title="Clear all filters">Clear</button>
                 </div>
             </div>
             
             <div class="card-body" style="padding: 0;">
-                <div id="inventory-table-wrapper" style="height: calc(100vh - 350px); display: flex; flex-direction: column;">
-                    <!-- Search Bar -->
-                    <div class="p-2 bg-light border-bottom">
-                        <div class="row g-2">
-                            <div class="col-md-3">
-                                <input type="text" id="general-search" class="form-control form-control-sm" placeholder="Search all columns...">
-                            </div>
-                            <div class="col-md-2">
-                                <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU...">
-                            </div>
-                            <div class="col-md-2">
-                                <input type="date" id="date-search" class="form-control form-control-sm" placeholder="Filter by date...">
-                            </div>
-                            <div class="col-md-2">
-                                <input type="date" id="start-date-search" class="form-control form-control-sm" placeholder="Start date...">
-                            </div>
-                            <div class="col-md-2">
-                                <input type="date" id="end-date-search" class="form-control form-control-sm" placeholder="End date...">
-                            </div>
-                            <div class="col-md-1">
-                                <button id="clear-filters-btn" class="btn btn-sm btn-outline-danger w-100" title="Clear all filters">
-                                    <i class="fas fa-times"></i> Clear
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Tabulator Table -->
+                <div id="inventory-table-wrapper" style="height: calc(100vh - 170px); display: flex; flex-direction: column;">
                     <div id="inventory-history-table" style="flex: 1; overflow: auto;"></div>
                 </div>
             </div>
