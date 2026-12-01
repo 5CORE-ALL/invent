@@ -162,7 +162,6 @@
             width: auto;
             min-width: 140px;
         }
-        #lmp-overall-toolbar .lmp-row-push { margin-left: auto; }
         #lmp-overall-toolbar .badge {
             font-size: 12px;
             font-weight: 700;
@@ -200,7 +199,7 @@
                         </div>
                         <span id="lmp-overall-total" class="badge bg-secondary">Total: —</span>
                         <span id="lmp-overall-selected" class="badge bg-primary">Selected: 0</span>
-                        <span class="badge lmp-std-filter lmp-row-push" data-band="high" data-field="lmp_amz" role="button" tabindex="0"
+                        <span class="badge lmp-std-filter" data-band="high" data-field="lmp_amz" role="button" tabindex="0"
                             style="background-color:#6f42c1;color:#fff;"
                             title="SKU rows where LMP amz is above 120% of Std Price. Click to filter. Click again to clear.">
                             H amz <span id="lmp-badge-high-lmp_amz">0</span>
