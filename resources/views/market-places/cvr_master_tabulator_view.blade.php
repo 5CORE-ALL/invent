@@ -326,8 +326,8 @@
                             <!-- Columns will be populated by JavaScript -->
                         </ul>
                     </div>
-                    <button id="export-btn" class="btn btn-sm btn-info">
-                        <i class="fas fa-file-excel"></i> Export CSV
+                    <button id="export-btn" class="btn btn-sm btn-info" title="Export CSV" aria-label="Export CSV">
+                        <i class="fas fa-file-excel"></i>
                     </button>
                     <div id="summary-stats" class="d-flex align-items-center gap-1">
                         <span class="badge bg-primary" id="total-items-badge" style="color: white;">Total Items: 0</span>
