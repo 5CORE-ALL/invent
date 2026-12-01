@@ -41,6 +41,25 @@
         background: #f8fafc;
         display: block;
     }
+    .invc7-toolbar {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: .4rem;
+        margin-bottom: .5rem;
+    }
+    .invc7-toolbar .form-control,
+    .invc7-toolbar .btn,
+    .invc7-toolbar .badge,
+    .invc7-toolbar .input-group {
+        flex: 0 0 auto;
+    }
+    .invc7-toolbar .badge {
+        font-size: 12px;
+        font-weight: 700;
+        padding: .35rem .55rem;
+    }
+    .invc7-toolbar .input-group { width: 160px; }
 </style>
 @endsection
 
@@ -50,33 +69,20 @@
 <div class="row">
     <div class="col-12">
         <div class="card shadow-sm">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                    <div>
-                        <h4 class="mb-0">Inv Change L30</h4>
-                        <small class="text-muted">SKUs with zero Shopify INV and OVL30 &gt; 0. Same data as CP Master.<span id="invc7Baseline" class="d-none"></span></small>
+            <div class="card-body py-2">
+                <div class="invc7-toolbar">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="invc7Refresh" title="Refresh">
+                        <i class="fas fa-rotate"></i>
+                    </button>
+                    <span class="badge bg-primary" title="SKUs with zero Shopify INV and OVL30 &gt; 0. Same data as CP Master. Rows currently shown.">Rows: <span id="invc7Count">0</span></span>
+                    <span id="invc7Baseline" class="d-none"></span>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text"><i class="fas fa-search"></i></span>
+                        <input type="text" id="invc7ParentSearch" class="form-control" placeholder="Parent" title="Search Parent">
                     </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="invc7Refresh">
-                            <i class="fas fa-rotate me-1"></i>Refresh
-                        </button>
-                        <span class="badge bg-primary fs-6 px-3 py-2" title="Rows currently shown">Rows: <span id="invc7Count">0</span></span>
-                    </div>
-                </div>
-                <div class="row g-2 align-items-end mb-3">
-                    <div class="col-md-4 col-lg-3">
-                        <label for="invc7ParentSearch" class="form-label fw-semibold mb-1">Search Parent</label>
-                        <div class="input-group">
-                            <span class="input-group-text"><i class="fas fa-search"></i></span>
-                            <input type="text" id="invc7ParentSearch" class="form-control" placeholder="Type Parent…">
-                        </div>
-                    </div>
-                    <div class="col-md-4 col-lg-3">
-                        <label for="invc7SkuSearch" class="form-label fw-semibold mb-1">Search SKU</label>
-                        <div class="input-group">
-                            <span class="input-group-text"><i class="fas fa-search"></i></span>
-                            <input type="text" id="invc7SkuSearch" class="form-control" placeholder="Type SKU…">
-                        </div>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text"><i class="fas fa-search"></i></span>
+                        <input type="text" id="invc7SkuSearch" class="form-control" placeholder="SKU" title="Search SKU">
                     </div>
                 </div>
                 <div id="invc7-table"></div>
@@ -141,7 +147,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return allRows;
         },
         layout: 'fitColumns',
-        height: '72vh',
+        height: 'calc(100vh - 160px)',
         pagination: true,
         paginationSize: 50,
         paginationSizeSelector: [25, 50, 100, 200, true],
