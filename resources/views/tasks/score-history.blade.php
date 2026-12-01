@@ -107,7 +107,6 @@
             <div>
                 <button type="submit" class="btn btn-primary btn-sm">Show</button>
             </div>
-            <p class="score-history-meta">Every CL R&amp;R, CL MGR, and CL GEN score is saved for each user when that checklist changes.</p>
         </form>
 
         @if ($selectedUserId > 0)
