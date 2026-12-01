@@ -12,6 +12,7 @@ class Temu2AutoPushLowNroi extends Command
     protected $signature = 'temu2:auto-push-low-nroi
         {--force : Run even when the Auto Push switch on Listing Temu 2 is off}
         {--preview : Only count what would be set to 0}
+        {--list : Print every SKU below NROI 30 (with NROI%, price, and whether it is at 0 on Temu 2) and save it as a CSV; pushes nothing}
         {--if-stale= : Catch-up mode: only run when the last successful run is older than this many minutes (or never ran)}';
 
     protected $description = 'Listing Temu 2 Auto Push: set inventory to 0 on Temu 2 for SKUs whose NROI% (at the Temu 2 price) is below 30';
@@ -22,6 +23,10 @@ class Temu2AutoPushLowNroi extends Command
     public function handle(Temu2LowNroiAutoPush $auto): int
     {
         @set_time_limit(0);
+
+        if ($this->option('list')) {
+            return $this->listLowSkus();
+        }
 
         if (! $this->option('force') && ! Temu2LowNroiAutoPush::isEnabled()) {
             $this->line('Auto Push is OFF on Listing Temu 2. Nothing to do.');
@@ -84,6 +89,46 @@ class Temu2AutoPushLowNroi extends Command
         }
 
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
+    }
+
+    /** Every SKU Auto Push holds at 0 (NROI% < 30), as a table and a CSV. Read-only. */
+    private function listLowSkus(): int
+    {
+        $rows = [];
+        foreach (Temu2LowNroiAutoPush::rowsWithNroi() as $row) {
+            $sku = trim((string) $row->sku);
+            if ($sku === '' || stripos($sku, 'PARENT') !== false || ($row->nr_req ?? '') === 'NR') {
+                continue;
+            }
+            if (! \App\Support\Marketplace\Temu2Nroi::isLow($row->nroi_percent !== null ? (float) $row->nroi_percent : null)) {
+                continue;
+            }
+            $rows[] = [
+                $sku,
+                round((float) $row->nroi_percent, 1),
+                $row->nroi_price !== null ? (float) $row->nroi_price : '',
+                (string) ($row->nroi_price_source ?? ''),
+                ! empty($row->temu2_zeroed) ? 'at 0 on Temu 2' : 'not at 0 (unlinked or pending)',
+            ];
+        }
+        usort($rows, static fn ($a, $b) => strcmp($a[0], $b[0]));
+
+        $this->table(['SKU', 'NROI %', 'Price', 'Price source', 'Status'], $rows);
+        $atZero = count(array_filter($rows, static fn ($r) => $r[4] === 'at 0 on Temu 2'));
+        $this->info(sprintf('%d SKU(s) below NROI 30: %d at 0 on Temu 2, %d not at 0.', count($rows), $atZero, count($rows) - $atZero));
+
+        $path = storage_path('app/temu2_low_nroi_skus_'.now()->format('Ymd_His').'.csv');
+        $fh = @fopen($path, 'w');
+        if ($fh) {
+            fputcsv($fh, ['SKU', 'NROI %', 'Price', 'Price source', 'Status']);
+            foreach ($rows as $r) {
+                fputcsv($fh, $r);
+            }
+            fclose($fh);
+            $this->line('CSV saved: '.$path);
+        }
+
+        return self::SUCCESS;
     }
 
     /**
