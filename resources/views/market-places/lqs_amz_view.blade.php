@@ -112,19 +112,29 @@
         .amz-sc.green  { background:#28a745; }
         .amz-sc.pink   { background:#e83e8c; }
 
-        /* Summary badges */
-        #amz-summary-stats .amz-badge-row {
-            display: flex; flex-wrap: nowrap; align-items: stretch;
-            gap: clamp(0.2rem, 0.5vw, 0.45rem); width: 100%;
-            overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+        #amz-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
         }
-        #amz-summary-stats .amz-badge-row > .badge {
-            flex: 1 1 0; min-width: 0;
-            font-size: clamp(0.62rem, 0.35rem + 0.85vw, 1.05rem);
-            padding: clamp(0.28rem, 0.4vw, 0.5rem) clamp(0.2rem, 0.5vw, 0.5rem);
-            font-weight: bold; box-sizing: border-box;
-            display: inline-flex; align-items: center; justify-content: center;
-            text-align: center; white-space: nowrap;
+        #amz-toolbar .form-select,
+        #amz-toolbar .btn,
+        #amz-toolbar .amz-lqs-dropdown { flex: 0 0 auto; }
+        #amz-toolbar #amz-sku-search {
+            flex: 1 1 150px;
+            width: auto;
+            min-width: 130px;
+            max-width: 200px;
+        }
+        #amz-toolbar .badge,
+        #amz-toolbar #lqs-last-updated-badge {
+            flex: 0 0 auto;
+            font-size: 12px !important;
+            font-weight: 700;
+            padding: .25rem .4rem !important;
+            white-space: nowrap;
         }
 
         /* Amazon orange accent */
@@ -214,24 +224,24 @@
                 <div class="card-body">
 
                     {{-- ── Filter bar ── --}}
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <div id="amz-toolbar">
 
                         {{-- Row type filter --}}
-                        <select id="amz-row-type-filter" class="form-select form-select-sm" style="width:120px;">
+                        <select id="amz-row-type-filter" class="form-select form-select-sm" style="width:110px;" title="Row type">
                             <option value="all" selected>All Rows</option>
                             <option value="parents">Parents</option>
                             <option value="skus">SKUs</option>
                         </select>
 
                         {{-- Inventory filter --}}
-                        <select id="amz-inv-filter" class="form-select form-select-sm" style="width:140px;">
+                        <select id="amz-inv-filter" class="form-select form-select-sm" style="width:130px;" title="Inventory">
                             <option value="all" selected>All Inventory</option>
                             <option value="zero">0 Inventory</option>
                             <option value="more">More than 0</option>
                         </select>
 
                         {{-- LQS filter --}}
-                        <select id="amz-score-filter" class="form-select form-select-sm" style="width:140px;">
+                        <select id="amz-score-filter" class="form-select form-select-sm" style="width:130px;" title="LQS">
                             <option value="all" selected>All LQS</option>
                             <option value="8-10">High (8-10)</option>
                             <option value="6-7">Good (6-7)</option>
@@ -260,14 +270,36 @@
 
                         {{-- SKU search --}}
                         <input type="text" id="amz-sku-search" class="form-control form-control-sm"
-                            style="max-width:220px;" placeholder="Search SKU / ASIN...">
+                            placeholder="Search SKU / ASIN">
 
-                        <button type="button" id="amz-refresh-btn" class="btn btn-sm btn-outline-primary">
-                            <i class="fa fa-refresh"></i> Refresh
+                        <button type="button" id="amz-refresh-btn" class="btn btn-sm btn-outline-primary" title="Refresh">
+                            <i class="fa fa-refresh"></i>
                         </button>
-                        <button type="button" id="amz-export-btn" class="btn btn-sm btn-success">
-                            <i class="fas fa-file-csv"></i> Export CSV
+                        <button type="button" id="amz-export-btn" class="btn btn-sm btn-success" title="Export CSV">
+                            <i class="fas fa-file-csv"></i>
                         </button>
+
+                        <span class="badge bg-info amz-badge-chart" id="amz-total-sess-badge"
+                              data-metric="total_sessions" style="color:#111;cursor:pointer;" title="Click for trend">Sessions L30: 0</span>
+                        <span class="badge bg-warning amz-badge-chart" id="amz-avg-dil-badge"
+                              data-metric="avg_dil" style="color:#111;cursor:pointer;"
+                              title="Dilution % · Click for trend">DIL: 0%</span>
+                        <span class="badge bg-success amz-badge-chart" id="amz-avg-lqs-badge"
+                              data-metric="avg_lqs" style="cursor:pointer;" title="Jungle Scout LQS, same 0–10 number. Click for trend">LQS: –</span>
+                        <span class="badge bg-secondary amz-badge-chart" id="amz-avg-rating-badge"
+                              data-metric="avg_rating" style="cursor:pointer;" title="Click for trend">Rating: –</span>
+                        <span class="badge amz-badge-chart" id="amz-lqs-below9-badge"
+                              data-metric="lqs_below_9_count"
+                              style="cursor:pointer;background:#dc3545;color:#fff;"
+                              title="SKUs with LQS score below 9 · Click for trend">&lt; 9: –</span>
+                        <span class="badge" id="amz-cvr-badge"
+                              style="background:#146eb4;color:#fff;cursor:pointer;" title="CVR = Total Sold ÷ Total Sessions × 100 · Click for trend">CVR: –</span>
+                        @include('partials.lqs-last-updated-badge', ['lqsLastUpdated' => $lqsLastUpdated ?? null])
+                        <span class="badge" id="amz-js-refresh-badge"
+                              style="background:#198754;color:#fff;cursor:pointer;user-select:none;"
+                              title="Pull latest LQS data from Jungle Scout API">
+                            <i class="fas fa-sync-alt" id="amz-js-refresh-icon"></i>
+                        </span>
                     </div>
 
                     <div id="lqs-pulse" data-url="{{ route('lqs.amz.rating.pulse') }}">
@@ -288,33 +320,6 @@
                             </div>
                         </div>
                         <div class="lqs-pulse-canvas"><canvas id="lqsPulseChart"></canvas></div>
-                    </div>
-
-                    {{-- ── Summary badges ── --}}
-                    <div id="amz-summary-stats" class="mt-2 p-3 bg-light rounded mb-3">
-                        <div class="d-flex flex-wrap gap-2 amz-badge-row" role="group" aria-label="Summary metrics">
-                            <span class="badge bg-info fs-6 p-2 amz-badge-chart" id="amz-total-sess-badge"
-                                  data-metric="total_sessions" style="font-weight:700;color:#111;cursor:pointer;" title="Click for trend">Sessions L30: 0</span>
-                            <span class="badge bg-warning fs-6 p-2 amz-badge-chart" id="amz-avg-dil-badge"
-                                  data-metric="avg_dil" style="font-weight:700;color:#111;cursor:pointer;"
-                                  title="Dilution % · Click for trend">DIL: 0%</span>
-                            <span class="badge bg-success fs-6 p-2 amz-badge-chart" id="amz-avg-lqs-badge"
-                                  data-metric="avg_lqs" style="font-weight:700;cursor:pointer;" title="Jungle Scout LQS, same 0–10 number. Click for trend">LQS: –</span>
-                            <span class="badge bg-secondary fs-6 p-2 amz-badge-chart" id="amz-avg-rating-badge"
-                                  data-metric="avg_rating" style="font-weight:700;cursor:pointer;" title="Click for trend">Rating: –</span>
-                            <span class="badge fs-6 p-2 amz-badge-chart" id="amz-lqs-below9-badge"
-                                  data-metric="lqs_below_9_count"
-                                  style="font-weight:700;cursor:pointer;background:#dc3545;color:#fff;"
-                                  title="SKUs with LQS score below 9 · Click for trend">&lt; 9: –</span>
-                            <span class="badge fs-6 p-2" id="amz-cvr-badge"
-                                  style="font-weight:700;background:#146eb4;color:#fff;cursor:pointer;" title="CVR = Total Sold ÷ Total Sessions × 100 · Click for trend">CVR: –</span>
-                            @include('partials.lqs-last-updated-badge', ['lqsLastUpdated' => $lqsLastUpdated ?? null])
-                            <span class="badge fs-6 p-2" id="amz-js-refresh-badge"
-                                  style="font-weight:700;background:#198754;color:#fff;cursor:pointer;user-select:none;"
-                                  title="Pull latest LQS data from Jungle Scout API">
-                                <i class="fas fa-sync-alt me-1" id="amz-js-refresh-icon"></i>Refresh
-                            </span>
-                        </div>
                     </div>
 
                     <div id="amz-lqs-table"></div>
