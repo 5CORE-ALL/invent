@@ -32,10 +32,66 @@ final class Temu2LowNroiAutoPush
 
     public static function setEnabled(bool $on): void
     {
+        $row = ChannelTabulatorColumnSetting::query()->where('channel_name', self::SETTING_KEY)->first();
+        $vis = is_array($row?->visibility) ? $row->visibility : [];
+        $vis['enabled'] = $on;
+        $vis['changed_at'] = now()->toDateTimeString();
         ChannelTabulatorColumnSetting::query()->updateOrCreate(
             ['channel_name' => self::SETTING_KEY],
-            ['visibility' => ['enabled' => $on, 'changed_at' => now()->toDateTimeString()], 'column_order' => []]
+            ['visibility' => $vis, 'column_order' => []]
         );
+    }
+
+    /**
+     * Remember how the last real run went (kept next to the switch, so it survives cache clears). Used by the
+     * catch-up schedule to notice a missed hour.
+     *
+     * @param  array<string, mixed>  $result
+     */
+    public static function recordRun(bool $ok, array $result = [], ?string $error = null): void
+    {
+        try {
+            $row = ChannelTabulatorColumnSetting::query()->where('channel_name', self::SETTING_KEY)->first();
+            $vis = is_array($row?->visibility) ? $row->visibility : [];
+            $vis['last_run_at'] = now()->toDateTimeString();
+            $vis['last_run_ok'] = $ok;
+            if ($ok) {
+                $vis['last_ok_at'] = $vis['last_run_at'];
+            }
+            $vis['last_run'] = [
+                'below_30' => (int) ($result['below_30'] ?? 0),
+                'linked' => (int) ($result['linked'] ?? 0),
+                'updated' => (int) ($result['updated'] ?? 0),
+                'failed' => (int) ($result['failed'] ?? 0),
+                'message' => $error ?? (string) ($result['message'] ?? ''),
+            ];
+            ChannelTabulatorColumnSetting::query()->updateOrCreate(
+                ['channel_name' => self::SETTING_KEY],
+                ['visibility' => $vis, 'column_order' => $row?->column_order ?? []]
+            );
+        } catch (\Throwable) {
+            // bookkeeping must never break the push
+        }
+    }
+
+    /** Minutes since the last fully successful run, or null when it never ran. */
+    public static function minutesSinceLastOk(): ?int
+    {
+        try {
+            $row = ChannelTabulatorColumnSetting::query()->where('channel_name', self::SETTING_KEY)->first();
+        } catch (\Throwable) {
+            return null;
+        }
+        $vis = is_array($row?->visibility) ? $row->visibility : [];
+        $at = $vis['last_ok_at'] ?? null;
+        if (! is_string($at) || $at === '') {
+            return null;
+        }
+        try {
+            return (int) \Illuminate\Support\Carbon::parse($at)->diffInMinutes(now());
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

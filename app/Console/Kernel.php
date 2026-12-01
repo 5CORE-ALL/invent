@@ -3589,6 +3589,15 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping(55)
             ->runInBackground()
             ->appendOutputTo($log);
+        // Safety net: every 10 minutes, run only if the last successful run is over 65 min old (missed hour, scheduler
+        // restart, or some SKUs failed). Does nothing when the hourly run is healthy.
+        $schedule->command('temu2:auto-push-low-nroi --if-stale=65')
+            ->everyTenMinutes()
+            ->timezone('Asia/Kolkata')
+            ->name('temu2-auto-push-low-nroi-catchup')
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->appendOutputTo($log);
         // Auto tracking from Shopify fulfillments (settings: push_tracking_to_temu2).
         $schedule->job(new \App\Jobs\SyncTemu2TrackingJob(true, 40))
             ->everyFiveMinutes()
