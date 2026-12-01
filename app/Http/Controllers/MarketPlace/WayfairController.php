@@ -44,10 +44,10 @@ class WayfairController extends Controller
         //     return $marketplaceData ? $marketplaceData->percentage : 100; // Default to 100 if not set
         // });
 
-        $marketplaceData = ChannelMaster::where('channel', 'Wayfair')->first();
-
-        $percentage = $marketplaceData ? $marketplaceData->channel_percentage : 100;
-        $adUpdates = $marketplaceData ? $marketplaceData->ad_updates : 0;
+        // The % shown here is the Marketplace % page value (what every Wayfair profit calculation uses),
+        // not the separate Channel Master copy.
+        $mpRow = MarketplacePercentage::where('marketplace', 'Wayfair')->first();
+        $percentage = ($mpRow && $mpRow->percentage !== null) ? round((float) $mpRow->percentage, 2) : 100;
 
         return view('market-places.Wayfair', [
             'mode' => $mode,

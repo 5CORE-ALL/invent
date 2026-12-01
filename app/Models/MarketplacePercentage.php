@@ -64,6 +64,34 @@ class MarketplacePercentage extends Model
     }
 
     /**
+     * Take-home decimal (0-1) from the Marketplace % page for the first matching name, or null when no name has a
+     * usable (above 0) percentage. Lets callers keep their own fallback.
+     */
+    public static function takeHomeOrNull(string ...$marketplaces): ?float
+    {
+        foreach ($marketplaces as $name) {
+            $name = trim($name);
+            if ($name === '') {
+                continue;
+            }
+            try {
+                $row = static::query()->where('marketplace', $name)->first();
+            } catch (\Throwable) {
+                return null;
+            }
+            if ($row === null) {
+                continue;
+            }
+            $pct = (float) $row->percentage;
+            if ($pct > 0) {
+                return $pct > 1 ? $pct / 100 : $pct;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * marketplace_percentages.marketplace names for a channel-pef-promo key.
      *
      * @return list<string>

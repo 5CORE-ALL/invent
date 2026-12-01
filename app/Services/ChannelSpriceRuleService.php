@@ -250,6 +250,9 @@ class ChannelSpriceRuleService
 
         if (isset($row['margin']) && $row['margin'] !== '' && is_numeric($row['margin'])) {
             $margin = (float) $row['margin'];
+        } elseif (($tableMargin = \App\Models\MarketplacePercentage::takeHomeOrNull(...\App\Models\MarketplacePercentage::promoChannelNames($mpLower))) !== null) {
+            // The Marketplace % page value wins over the built-in defaults below.
+            $margin = $tableMargin;
         } else {
             $margin = match (true) {
                 $mpLower === 'doba' => 0.95,

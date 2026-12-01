@@ -1400,7 +1400,8 @@ class DobaController extends Controller
 
         $skus = $orders->pluck('sku')->filter()->unique()->values()->toArray();
         $productMasters = ProductMaster::whereIn('sku', $skus)->get()->keyBy('sku');
-        $margin = 0.95;
+        // Take-home % comes from the Marketplace % page (no hard-coded 95%).
+        $margin = MarketplacePercentage::takeHomeDecimalOrDefault(0.95, 'Doba');
 
         $totalOrders = 0;
         $totalQuantity = 0;

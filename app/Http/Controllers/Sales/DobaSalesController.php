@@ -116,6 +116,9 @@ class DobaSalesController extends Controller
 
         [$slabService, $shipSlabRates] = self::shipSlabLookup();
 
+        // Doba take-home % from the Marketplace % page (95% only when no row exists yet).
+        $dobaMargin = \App\Models\MarketplacePercentage::takeHomeDecimalOrDefault(0.95, 'Doba');
+
         // Process data to match Amazon structure
         $processedData = [];
         foreach ($data as $item) {
@@ -145,8 +148,8 @@ class DobaSalesController extends Controller
             // Every order uses the weight slab, including pickup with a prepaid label.
             $shipCost = EbaySalesController::cogsShipForSku($slabService, $shipSlabRates, (string) ($item->sku ?? ''), $values, $quantity, (string) ($pm?->parent ?? ''));
 
-            // GPFT$ = (Sales AMT × 95%) − COGS − COGS Ship. COGS Ship is subtracted once.
-            $pft = ($lineRevenue * 0.95) - $cogs - $shipCost;
+            // GPFT$ = (Sales AMT × Doba %) − COGS − COGS Ship. Doba % is the Marketplace % page value. COGS Ship is subtracted once.
+            $pft = ($lineRevenue * $dobaMargin) - $cogs - $shipCost;
             $pftEach = $quantity > 0 ? $pft / $quantity : 0;
             $unitPrice = $quantity > 0 ? $lineRevenue / $quantity : 0;
             $pftEachPct = $unitPrice > 0 ? ($pftEach / $unitPrice) * 100 : 0;
