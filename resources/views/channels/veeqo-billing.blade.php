@@ -5,15 +5,17 @@
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <style>
         .vb-card { border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 2px 12px rgba(44,110,213,.06); }
-        .vb-toolbar { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.5rem; margin-bottom:.75rem; }
-        .vb-toolbar label { display:flex; flex-direction:column; gap:.2rem; font-size:.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; }
-        .vb-toolbar input, .vb-toolbar select { height:32px; font-size:.82rem; }
-        .vb-badges { display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:.75rem; }
-        .vb-badge { border-radius:10px; padding:.45rem .8rem; background:#f8fafc; border:1px solid #e2e8f0; min-width:120px; }
-        .vb-badge .vb-k { font-size:.68rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
-        .vb-badge .vb-v { font-size:1.05rem; font-weight:700; color:#0f172a; }
+        .vb-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
+        .vb-toolbar label { display:flex; flex-direction:row; align-items:center; gap:.3rem; margin:0; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
+        .vb-toolbar input, .vb-toolbar select { height:28px; font-size:.78rem; padding-top:.1rem; padding-bottom:.1rem; }
+        .vb-toolbar .btn-sm { white-space:nowrap; padding-top:.15rem; padding-bottom:.15rem; font-size:.78rem; }
+        .vb-toprow { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
+        .vb-badges { display:flex; flex-wrap:wrap; gap:.4rem; }
+        .vb-badge { display:inline-flex; align-items:baseline; gap:.4rem; border-radius:999px; padding:.15rem .65rem; background:#f8fafc; border:1px solid #e2e8f0; }
+        .vb-badge .vb-k { font-size:.64rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
+        .vb-badge .vb-v { font-size:.86rem; font-weight:700; color:#0f172a; }
         .vb-badge.vb-money .vb-v { color:#15803d; }
-        .vb-sync { font-size:.78rem; color:#64748b; }
+        .vb-sync { font-size:.74rem; color:#64748b; margin-left:auto; white-space:nowrap; }
         #veeqo-billing-table { border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; background:#fff; }
         #veeqo-billing-table .tabulator-header { background:linear-gradient(135deg,#2c6ed5 0%,#1a56b7 100%) !important; }
         #veeqo-billing-table .tabulator-col { background:transparent !important; color:#fff !important; border-right:1px solid rgba(255,255,255,.15); }
@@ -40,22 +42,25 @@
         <div class="col-12">
             <div class="card vb-card">
                 <div class="card-body">
-                    <div class="vb-badges" id="vbBadges"></div>
+                    <div class="vb-toprow">
+                        <div class="vb-badges" id="vbBadges"></div>
+                        <div class="vb-sync" id="vbSyncInfo"></div>
+                    </div>
 
                     <div class="vb-toolbar">
-                        <label>From <input type="date" id="vbFrom" class="form-control form-control-sm"></label>
-                        <label>To <input type="date" id="vbTo" class="form-control form-control-sm"></label>
-                        <label>Carrier <select id="vbCarrier" class="form-select form-select-sm"><option value="">All</option></select></label>
-                        <label>Channel <select id="vbChannel" class="form-select form-select-sm"><option value="">All</option></select></label>
-                        <label>Tracking status <select id="vbStatus" class="form-select form-select-sm"><option value="">All</option></select></label>
+                        <label>From <input type="date" id="vbFrom" class="form-control form-control-sm" style="width:125px;"></label>
+                        <label>To <input type="date" id="vbTo" class="form-control form-control-sm" style="width:125px;"></label>
+                        <label>Carrier <select id="vbCarrier" class="form-select form-select-sm" style="width:90px;"><option value="">All</option></select></label>
+                        <label>Channel <select id="vbChannel" class="form-select form-select-sm" style="width:100px;"><option value="">All</option></select></label>
+                        <label>Tracking status <select id="vbStatus" class="form-select form-select-sm" style="width:105px;"><option value="">All</option></select></label>
                         <label>Label
-                            <select id="vbLabel" class="form-select form-select-sm">
+                            <select id="vbLabel" class="form-select form-select-sm" style="width:130px;">
                                 <option value="">All shipments</option>
                                 <option value="with" selected>Bought in Veeqo</option>
                                 <option value="without">No Veeqo label</option>
                             </select>
                         </label>
-                        <label style="min-width:220px;flex:1;">Search
+                        <label style="min-width:180px;flex:1;">Search
                             <input type="search" id="vbSearch" class="form-control form-control-sm" placeholder="Order, tracking, SKU, channel, service…">
                         </label>
                         <div class="dropdown">
@@ -67,7 +72,6 @@
                         <button type="button" class="btn btn-sm btn-primary" id="vbExport"><i class="fas fa-download"></i> Export page</button>
                         <button type="button" class="btn btn-sm btn-success" id="vbSync"><i class="fas fa-sync"></i> Sync now</button>
                     </div>
-                    <div class="vb-sync mb-2" id="vbSyncInfo"></div>
 
                     <div id="veeqo-billing-table"></div>
                 </div>
@@ -233,7 +237,7 @@
                 if (table) table.destroy();
                 table = new Tabulator('#veeqo-billing-table', {
                     layout: 'fitDataStretch',
-                    height: 'calc(100vh - 330px)',
+                    height: 'calc(100vh - 270px)',
                     placeholder: 'No Veeqo shipments for these filters yet.',
                     pagination: true,
                     paginationMode: 'remote',
