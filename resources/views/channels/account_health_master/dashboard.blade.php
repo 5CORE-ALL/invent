@@ -74,7 +74,7 @@
         }
 
         .ec-dash-pie-wrap {
-            max-width: 260px;
+            max-width: 130px;
             margin: 0 auto;
         }
 
@@ -284,34 +284,34 @@
         }
     </style>
     <div class="container-fluid">
-        <div class="col-md-12 mt-0 pt-0 mb-1 pb-1">
-            <div class="row justify-content-center align-items-center g-3">
+        <div class="col-md-12 mt-0 pt-0 mb-1 pb-0">
+            <div class="row justify-content-center align-items-center g-2">
                 <div class="col d-flex align-items-center gap-2 flex-wrap">
                     <div class="btn-group time-navigation-group" role="group" aria-label="Parent navigation">
-                        <button id="play-backward" class="btn btn-light rounded-circle" title="Previous parent">
+                        <button id="play-backward" class="btn btn-light btn-sm rounded-circle" title="Previous parent">
                             <i class="fas fa-step-backward"></i>
                         </button>
-                        <button id="play-pause" class="btn btn-light rounded-circle" title="Pause playback"
+                        <button id="play-pause" class="btn btn-light btn-sm rounded-circle" title="Pause playback"
                             style="display: none;">
                             <i class="fas fa-pause"></i>
                         </button>
-                        <button id="play-auto" class="btn btn-light rounded-circle" title="Start auto-play">
+                        <button id="play-auto" class="btn btn-light btn-sm rounded-circle" title="Start auto-play">
                             <i class="fas fa-play"></i>
                         </button>
-                        <button id="play-forward" class="btn btn-light rounded-circle" title="Next parent">
+                        <button id="play-forward" class="btn btn-light btn-sm rounded-circle" title="Next parent">
                             <i class="fas fa-step-forward"></i>
                         </button>
                     </div>
-                    <button id="addChannelBtn" class="btn btn-primary" data-bs-toggle="modal"
+                    <button id="addChannelBtn" class="btn btn-primary btn-sm" data-bs-toggle="modal"
                         data-bs-target="#addChannelModal"
                         style="background: linear-gradient(135deg, #4361ee, #3f37c9); border: none;">
                         <i class="fas fa-plus-circle me-2"></i> Add Channel
                     </button>
                     <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <a href="{{ route('account-health-master.export') }}" class="btn btn-success">
+                        <a href="{{ route('account-health-master.export') }}" class="btn btn-success btn-sm">
                             <i class="fas fa-file-export me-1"></i> Export Health Data
                         </a>
-                        <button type="button" class="btn btn-primary" data-bs-toggle="modal"
+                        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal"
                             data-bs-target="#accountHealthImportModal">
                             <i class="fas fa-file-import me-1"></i> Import Health Data
                         </button>
@@ -466,7 +466,7 @@
             <span class="ms-2">Loading table, please wait...</span>
         </div>
 
-        <div class="row mb-4 g-3">
+        <div class="row mb-2 g-2">
             <div class="col-12 col-lg-4 col-xl-3">
                 <div class="card shadow-sm">
                     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
@@ -475,7 +475,7 @@
                     </div>
                     <div class="card-body py-2">
                         <div class="ec-dash-pie-wrap">
-                            <canvas id="ec-dashboard-status-pie" height="200"></canvas>
+                            <canvas id="ec-dashboard-status-pie" height="120" title="Click a slice to open filtered list"></canvas>
                         </div>
                         <div class="d-flex justify-content-center gap-3 flex-wrap small mt-2">
                             <span><span class="ec-dash-legend-dot" style="background:#dc2626;"></span> Red <strong
@@ -485,7 +485,7 @@
                             <span><span class="ec-dash-legend-dot" style="background:#16a34a;"></span> Green <strong
                                     id="ec-dash-count-green">0</strong></span>
                         </div>
-                        <p class="small text-muted text-center mb-0 mt-1">Click a slice to open filtered list</p>
+                        
                     </div>
                 </div>
             </div>
