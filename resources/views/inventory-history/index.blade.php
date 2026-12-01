@@ -161,9 +161,6 @@
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu" style="max-height: 400px; overflow-y: auto;"></ul>
                     </div>
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show all columns" aria-label="Show all columns">
-                        <i class="fa fa-eye"></i>
-                    </button>
                     <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export Excel" aria-label="Export Excel">
                         <i class="fa fa-download"></i>
                     </button>
@@ -178,7 +175,6 @@
                     <input type="date" id="date-search" class="form-control form-control-sm" title="Filter by date">
                     <input type="date" id="start-date-search" class="form-control form-control-sm" title="Start date">
                     <input type="date" id="end-date-search" class="form-control form-control-sm" title="End date">
-                    <button id="clear-filters-btn" class="btn btn-sm btn-outline-danger" title="Clear all filters">Clear</button>
                 </div>
             </div>
             
@@ -394,12 +390,6 @@ $(document).ready(function() {
         });
     }
 
-    // Show all columns
-    $('#show-all-columns-btn').on('click', function() {
-        table.getColumns().forEach(col => col.show());
-        updateColumnVisibility();
-    });
-
     // Export to Excel
     $('#export-btn').on('click', function() {
         table.download("xlsx", "inventory_history.xlsx", {sheetName: "Inventory History"});
@@ -480,12 +470,6 @@ $(document).ready(function() {
         } else {
             table.clearFilter("snapshot_date");
         }
-    });
-
-    $('#clear-filters-btn').on('click', function() {
-        $('#general-search, #sku-search, #date-search, #start-date-search, #end-date-search').val('');
-        table.clearFilter();
-        showToast('All filters cleared', 'success');
     });
 
     // Toast notification
