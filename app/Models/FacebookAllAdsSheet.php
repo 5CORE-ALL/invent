@@ -17,6 +17,7 @@ class FacebookAllAdsSheet extends Model
         'ad_type',
         'ch',
         'b2b_b2c',
+        'creator',
         'uploaded_by',
     ];
 
@@ -139,6 +140,43 @@ class FacebookAllAdsSheet extends Model
         'FB',
         'Insta',
     ];
+
+    /** Creator dropdown values (who made the ad). */
+    public const CREATOR_OPTIONS = ['Mariya', 'Rahul'];
+
+    /**
+     * Creator dropdown options with each person's profile photo (from the
+     * user table, matched by first name). `avatar` is null when no photo.
+     *
+     * @return list<array{name: string, avatar: ?string}>
+     */
+    public static function creatorOptions(): array
+    {
+        $users = collect();
+        try {
+            $users = \App\Models\User::query()
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->whereNotNull('name')
+                ->where('name', '!=', '')
+                ->orderBy('id')
+                ->get(['id', 'name', 'avatar']);
+        } catch (\Throwable) {
+            // user table unavailable — fall back to names only
+        }
+
+        $out = [];
+        foreach (self::CREATOR_OPTIONS as $label) {
+            $match = $users->first(fn ($u) => strcasecmp(trim($u->name), $label) === 0)
+                ?: $users->first(fn ($u) => stripos(trim($u->name), $label) === 0);
+            $out[] = [
+                'name'   => $label,
+                'avatar' => $match && $match->avatar ? asset('storage/' . $match->avatar) : null,
+            ];
+        }
+
+        return $out;
+    }
 
     protected $casts = [
         'row_data' => 'array',

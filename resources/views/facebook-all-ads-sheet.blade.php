@@ -16,6 +16,7 @@
     $allowedAdTypes   = $allowedAdTypes   ?? ['GROUP VIDEO', 'GROUP CAROUSAL', 'PARENT VIDEO', 'PARENT CAROUSAL', 'MUSIC STORE', 'MUSIC SCHOOL', 'WHOLESALE', 'DROPSHIP'];
     $canManageAdTypes = $canManageAdTypes ?? false;
     $b2bB2cOptions    = $b2bB2cOptions    ?? \App\Models\FacebookB2bB2cOption::options();
+    $creatorOptions   = $creatorOptions   ?? \App\Models\FacebookAllAdsSheet::creatorOptions();
 @endphp
 
 @extends('layouts.vertical', ['title' => $pageTitle, 'sidenav' => 'condensed'])
@@ -25,6 +26,17 @@
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
     <style>
+        .faas-creator-avatar {
+            width: 28px; height: 28px; border-radius: 50%; object-fit: cover;
+            display: inline-block; vertical-align: middle; border: 1px solid #e5e7eb;
+        }
+        .faas-creator-initial {
+            width: 28px; height: 28px; border-radius: 50%;
+            display: inline-flex; align-items: center; justify-content: center;
+            background: #e0e7ff; color: #3730a3; font-size: 0.75rem; font-weight: 700;
+            vertical-align: middle;
+        }
+        .faas-creator-filter-item { display: flex; align-items: center; gap: 8px; }
         .faas-meta { font-size: 0.8rem; color: #6b7280; }
         .faas-meta strong { color: #374151; }
         .faas-batch-pill {
@@ -681,6 +693,29 @@
                         </ul>
                     </div>
 
+                    {{-- Creator multi-select (Mariya / Rahul). --}}
+                    <div class="dropdown faas-sbgt-dropdown" style="flex-shrink:0;">
+                        <button class="btn btn-sm btn-outline-primary dropdown-toggle"
+                                type="button"
+                                id="faasCreatorFilterBtn"
+                                data-bs-toggle="dropdown"
+                                data-bs-auto-close="outside"
+                                data-bs-strategy="fixed"
+                                aria-expanded="false"
+                                title="Filter rows by Creator">
+                            <span id="faasCreatorFilterLabel">Creator: all</span>
+                        </button>
+                        <ul class="dropdown-menu px-2 py-1"
+                            id="faasCreatorFilterMenu"
+                            aria-labelledby="faasCreatorFilterBtn"
+                            style="max-height:300px; overflow-y:auto; min-width:180px;">
+                            <li class="d-flex justify-content-between align-items-center px-2 pt-1 pb-2 border-bottom">
+                                <button type="button" class="btn btn-link btn-sm p-0" id="faasCreatorFilterAll">All</button>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-muted" id="faasCreatorFilterClear">None</button>
+                            </li>
+                        </ul>
+                    </div>
+
                     @if ($canManageAdTypes)
                     <button type="button"
                             class="btn btn-sm btn-outline-primary"
@@ -1299,6 +1334,49 @@
         }
         // CH (channel) dropdown — which platform the campaign runs on.
         const CH_OPTIONS = @json($chOptions ?? ['FB', 'Insta']);
+        // Creator dropdown — who made the ad. [{ name, avatar }]
+        const CREATOR_OPTIONS = @json($creatorOptions);
+        function creatorAvatarHtml(name) {
+            const opt = (CREATOR_OPTIONS || []).find(o => o.name === name);
+            if (opt && opt.avatar) {
+                return `<img class="faas-creator-avatar" src="${escapeHtml(opt.avatar)}" alt="${escapeHtml(name)}" title="${escapeHtml(name)}">`;
+            }
+            const initial = escapeHtml(String(name || '?').charAt(0).toUpperCase());
+            return `<span class="faas-creator-initial" title="${escapeHtml(name)}">${initial}</span>`;
+        }
+        // Photo only — no name text in the cell.
+        function formatCreatorCell(cell) {
+            const v = cell.getValue();
+            if (!v) return '<span class="text-muted small">—</span>';
+            return creatorAvatarHtml(v);
+        }
+        function onCreatorEdited(cell) {
+            const row    = cell.getRow();
+            const id     = row.getData()._id;
+            const value  = cell.getValue() || '';
+            const oldVal = cell.getOldValue() || '';
+            if (!id) return;
+
+            const fd = new FormData();
+            fd.append('creator', value);
+            fd.append('_token',  csrfToken);
+
+            fetch(`/facebook-all-ads-sheet/${id}/creator`, {
+                method:      'POST',
+                credentials: 'same-origin',
+                headers:     { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                body:        fd,
+            })
+            .then(async r => {
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok || !data.success) throw new Error(data.message || `HTTP ${r.status}`);
+                return data;
+            })
+            .catch(err => {
+                row.update({ creator: oldVal });
+                alert('Failed to save Creator: ' + err.message);
+            });
+        }
         const CH_COLORS = {
             'FB':    { bg: '#e0e7ff', fg: '#3730a3' },  // indigo  → Facebook
             'Insta': { bg: '#fce7f3', fg: '#9d174d' },  // pink    → Instagram
@@ -2381,6 +2459,30 @@
                             },
                             cellEdited:   onB2bEdited,
                             formatter:    formatB2bCell,
+                        },
+                        {
+                            // Creator = who made the ad (Mariya / Rahul).
+                            // Dropdown picks the name; the cell shows the photo only.
+                            title:        'Creator',
+                            field:        'creator',
+                            width:        80,
+                            hozAlign:     'center',
+                            headerHozAlign: 'center',
+                            headerFilter: false,
+                            editable:     faasRowEditable,
+                            editor:       'list',
+                            editorParams: {
+                                values: {
+                                    '': '— Select —',
+                                    ...Object.fromEntries((CREATOR_OPTIONS || []).map(o => [o.name, o.name])),
+                                },
+                                clearable:        true,
+                                autocomplete:     true,
+                                listOnEmpty:      true,
+                                placeholderEmpty: '— Select —',
+                            },
+                            cellEdited:   onCreatorEdited,
+                            formatter:    formatCreatorCell,
                         }
                     );
                     // Action column — red alert when ACOS > current avg ACOS
@@ -2987,7 +3089,7 @@
         // lands in "Other"; users can still drag a column to another group header
         // (remembered in this browser, like on the Amazon analytics page).
         const FAAS_COLVIS_GROUPS = {
-            basic: new Set(['ch', 'ad_type', 'b2b_b2c', 'Campaign name', 'CAMPAIGN ID', 'Link', 'Status',
+            basic: new Set(['ch', 'ad_type', 'b2b_b2c', 'creator', 'Campaign name', 'CAMPAIGN ID', 'Link', 'Status',
                             '_action', 'Audit Req', 'History']),
             advertisement: new Set(['Acos', 'Sbgt', 'IMPR', 'CLK', 'CTR', 'SPEND', 'SALES', 'SOLD', 'CVR',
                                     'CPS', 'Sessions', 'Shopify Sales', 'Shopify Sold']),
@@ -3221,6 +3323,7 @@
         let sbgtFilterSelected   = new Set();   // numbers (1..20)
         let typeFilterSelected   = new Set();   // ad-type strings
         let b2bFilterSelected    = new Set();   // B2B / B2C tags
+        let creatorFilterSelected = new Set();  // creator names (Mariya / Rahul)
         let statusFilterSelected = new Set();   // status strings (lowercased keys)
         // Distinct Status values seen in the current dataset — refilled
         // every time loadTable() returns. Used to drive the Status
@@ -3257,6 +3360,7 @@
             const sbgtSel   = sbgtFilterSelected;
             const typeSel   = typeFilterSelected;
             const b2bSel    = b2bFilterSelected;
+            const creatorSel = creatorFilterSelected;
             // Every known status ticked = no Status filter (so rows with a blank
             // Status still show under the default "all").
             const statusAllTicked = statusFilterSelected.size > 0
@@ -3279,7 +3383,7 @@
 
             // Fast path — no filters active → clear so Tabulator skips
             // the per-row predicate cost entirely.
-            if (sbgtSel.size === 0 && typeSel.size === 0 && b2bSel.size === 0 && statusSel.size === 0 && !term && !hasRange) {
+            if (sbgtSel.size === 0 && typeSel.size === 0 && b2bSel.size === 0 && creatorSel.size === 0 && statusSel.size === 0 && !term && !hasRange) {
                 tabulator.clearFilter(false);
                 return;
             }
@@ -3313,6 +3417,9 @@
                 }
                 if (b2bSel.size > 0) {
                     if (!b2bSel.has(row['b2b_b2c'])) return false;
+                }
+                if (creatorSel.size > 0) {
+                    if (!creatorSel.has(row['creator'])) return false;
                 }
                 // Status — normalised keys so "Not delivering",
                 // "not_delivering", "Not-Delivering" all match.
@@ -3519,6 +3626,57 @@
         document.getElementById('faasB2bFilterClear')?.addEventListener('click', function () {
             b2bFilterSelected = new Set();
             buildB2bFilter();
+            applyAllFilters();
+        });
+
+        // ── Creator filter (Mariya / Rahul) ──────────────────────────
+        function buildCreatorFilter() {
+            const menu = document.getElementById('faasCreatorFilterMenu');
+            if (!menu) return;
+            const headerLi = menu.firstElementChild;
+            menu.innerHTML = '';
+            if (headerLi) menu.appendChild(headerLi);
+
+            (CREATOR_OPTIONS || []).forEach(opt => {
+                const li    = document.createElement('li');
+                const label = document.createElement('label');
+                label.className = 'faas-creator-filter-item';
+                label.style.cssText = 'padding:4px 6px;cursor:pointer;user-select:none;'
+                                    + 'white-space:nowrap;font-size:12px;';
+                const cb = document.createElement('input');
+                cb.type    = 'checkbox';
+                cb.value   = opt.name;
+                cb.checked = creatorFilterSelected.has(opt.name);
+                cb.addEventListener('change', () => {
+                    if (cb.checked) creatorFilterSelected.add(opt.name);
+                    else            creatorFilterSelected.delete(opt.name);
+                    updateCreatorFilterLabel();
+                    applyAllFilters();
+                });
+                const photo = document.createElement('span');
+                photo.innerHTML = creatorAvatarHtml(opt.name);
+                const text = document.createElement('span');
+                text.textContent = opt.name;
+                label.append(cb, photo, text);
+                li.appendChild(label);
+                menu.appendChild(li);
+            });
+            updateCreatorFilterLabel();
+        }
+        function updateCreatorFilterLabel() {
+            const lbl = document.getElementById('faasCreatorFilterLabel');
+            if (!lbl) return;
+            const n = creatorFilterSelected.size;
+            lbl.textContent = n === 0 ? 'Creator: all' : 'Creator: ' + [...creatorFilterSelected].join(', ');
+        }
+        document.getElementById('faasCreatorFilterAll')?.addEventListener('click', function () {
+            creatorFilterSelected = new Set((CREATOR_OPTIONS || []).map(o => o.name));
+            buildCreatorFilter();
+            applyAllFilters();
+        });
+        document.getElementById('faasCreatorFilterClear')?.addEventListener('click', function () {
+            creatorFilterSelected = new Set();
+            buildCreatorFilter();
             applyAllFilters();
         });
 
@@ -5006,6 +5164,7 @@
         // they can be built immediately, before the first data fetch.
         buildTypeFilter();
         buildB2bFilter();
+        buildCreatorFilter();
 
         fetchColumnVisibility()
             .then(() => fetchSbgtRule())   // populates the Sbgt filter dropdown

@@ -300,7 +300,7 @@ class FacebookAllAdsSheetController extends Controller
             ], $this->tcosPayloadMatchingMaster()));
         }
 
-        $rows = $query->get(['id', 'row_index', 'row_data', 'ad_type', 'ch', 'b2b_b2c', 'source_filename', 'created_at']);
+        $rows = $query->get(['id', 'row_index', 'row_data', 'ad_type', 'ch', 'b2b_b2c', 'creator', 'source_filename', 'created_at']);
 
         // Build column list from the union of keys observed in this batch.
         // Skip any `__*` meta keys (e.g. `__upload_type`) — those are
@@ -342,6 +342,7 @@ class FacebookAllAdsSheetController extends Controller
                     'ad_type'      => $r->ad_type,
                     'ch'           => $r->ch,
                     'b2b_b2c'      => $b2b,
+                    'creator'      => $r->creator,
                 ],
                 $cleanedData
             );
@@ -574,7 +575,7 @@ class FacebookAllAdsSheetController extends Controller
         if ($typeList) {
             $rowsQ->whereIn('ad_type', $typeList);
         }
-        $rows = $rowsQ->get(['id', 'row_index', 'row_data', 'ad_type', 'ch', 'b2b_b2c', 'import_batch_id']);
+        $rows = $rowsQ->get(['id', 'row_index', 'row_data', 'ad_type', 'ch', 'b2b_b2c', 'creator', 'import_batch_id']);
 
         // Build a `lowercase Campaign name → Campaign ID` lookup from the
         // Campaign batch. Used as a fallback for Spend / Sales rows whose
@@ -640,6 +641,7 @@ class FacebookAllAdsSheetController extends Controller
                     'ad_type'      => $r->ad_type,
                     'ch'           => $r->ch,
                     'b2b_b2c'      => $resolvedB2b,
+                    'creator'      => $r->creator,
                 ];
             } elseif (($merged[$cid]['b2b_b2c'] ?? '') === '' && $resolvedB2b) {
                 $merged[$cid]['b2b_b2c'] = $resolvedB2b;
@@ -667,6 +669,7 @@ class FacebookAllAdsSheetController extends Controller
                 $merged[$cid]['_id']     = $r->id;
                 $merged[$cid]['ad_type'] = $r->ad_type;
                 $merged[$cid]['ch']      = $r->ch;
+                $merged[$cid]['creator'] = $r->creator;
                 // A saved tag on the campaign row wins. A blank campaign
                 // row must not wipe a tag already read from spend/sales
                 // or from the campaign name.
@@ -721,7 +724,7 @@ class FacebookAllAdsSheetController extends Controller
                         if (count($hits) !== 1) continue;
                         $target = $hits[0];
                         foreach ($row as $k => $v) {
-                            if (str_starts_with((string) $k, '_') || $k === 'ad_type' || $k === 'ch' || $k === 'b2b_b2c') continue;
+                            if (str_starts_with((string) $k, '_') || $k === 'ad_type' || $k === 'ch' || $k === 'b2b_b2c' || $k === 'creator') continue;
                             $existing = $merged[$target][$k] ?? null;
                             if (($existing === null || $existing === '') && $v !== null && $v !== '') {
                                 $merged[$target][$k] = $v;
@@ -836,6 +839,7 @@ class FacebookAllAdsSheetController extends Controller
                 'ad_type'      => $row['ad_type'],
                 'ch'           => $row['ch'] ?? null,
                 'b2b_b2c'      => $row['b2b_b2c'] ?? null,
+                'creator'      => $row['creator'] ?? null,
             ];
             // Pass 1 — sources
             foreach (self::MERGED_COLUMNS as $col) {
@@ -1123,6 +1127,7 @@ class FacebookAllAdsSheetController extends Controller
             'ad_type'      => null,
             'ch'           => null,
             'b2b_b2c'      => null,
+            'creator'      => null,
         ];
         foreach (self::MERGED_COLUMNS as $col) {
             $row[$col['title']] = null;
@@ -1345,6 +1350,39 @@ class FacebookAllAdsSheetController extends Controller
                 $map[$cid] = $r->ch;
             }
         }
+        return $map;
+    }
+
+    /**
+     * Campaign ID → Creator (Mariya / Rahul) so a new upload / API sync
+     * keeps the creator a campaign was tagged with.
+     *
+     * @return array<string, string>
+     */
+    private function buildCreatorCarryMap(): array
+    {
+        if (! Schema::hasColumn('facebook_all_ads_sheet', 'creator')) {
+            return [];
+        }
+
+        $rows = FacebookAllAdsSheet::query()
+            ->whereNotNull('creator')
+            ->where('creator', '!=', '')
+            ->orderByDesc('id')
+            ->get(['creator', 'row_data']);
+
+        $map = [];
+        foreach ($rows as $r) {
+            $cid = $this->findCampaignId(array_filter(
+                $r->row_data ?? [],
+                fn ($_, $k) => ! str_starts_with($k, '__'),
+                ARRAY_FILTER_USE_BOTH
+            ));
+            if ($cid !== null && $cid !== '' && ! isset($map[$cid])) {
+                $map[$cid] = $r->creator;
+            }
+        }
+
         return $map;
     }
 
@@ -3029,6 +3067,7 @@ class FacebookAllAdsSheetController extends Controller
         $prevAdTypeByCid = $this->buildAdTypeCarryMap();
         $prevChByCid     = $this->buildChCarryMap();
         $prevB2bByCid    = $this->buildB2bB2cCarryMap();
+        $prevCreatorByCid = $this->buildCreatorCarryMap();
 
         // Campaign ids that belong to OTHER ad accounts: their old sheet rows must
         // not be re-inserted by the "keep rows the API doesn't have" step below.
@@ -3049,7 +3088,7 @@ class FacebookAllAdsSheetController extends Controller
         $keepRows = [];
         $prevCampaignBatch = $this->latestBatchPerType()['campaign'] ?? null;
         if ($prevCampaignBatch) {
-            foreach (FacebookAllAdsSheet::where('import_batch_id', $prevCampaignBatch)->get(['row_data', 'ad_type', 'ch', 'b2b_b2c']) as $pr) {
+            foreach (FacebookAllAdsSheet::where('import_batch_id', $prevCampaignBatch)->get(['row_data', 'ad_type', 'ch', 'b2b_b2c', 'creator']) as $pr) {
                 $rd   = array_filter($pr->row_data ?? [], fn ($_, $k) => ! str_starts_with((string) $k, '__'), ARRAY_FILTER_USE_BOTH);
                 $pcid = $this->findCampaignId($rd);
                 $link = trim((string) ($rd['Link'] ?? $rd['link'] ?? $rd['URL'] ?? $rd['Url'] ?? $rd['url'] ?? ''));
@@ -3087,6 +3126,7 @@ class FacebookAllAdsSheetController extends Controller
                     'ad_type'         => $prevAdTypeByCid[$cid] ?? null,
                     'ch'              => $prevChByCid[$cid] ?? null,
                     'b2b_b2c'         => $prevB2bByCid[$cid] ?? null,
+                    'creator'         => $prevCreatorByCid[$cid] ?? null,
                     'uploaded_by'     => null,
                 ]);
                 $imported++;
@@ -3101,6 +3141,7 @@ class FacebookAllAdsSheetController extends Controller
                     'ad_type'         => $kr->ad_type,
                     'ch'              => $kr->ch,
                     'b2b_b2c'         => $kr->b2b_b2c,
+                    'creator'         => $kr->creator,
                     'uploaded_by'     => null,
                 ]);
                 $imported++;
@@ -3406,6 +3447,59 @@ class FacebookAllAdsSheetController extends Controller
             'ch'         => $newCh,
             'campaign_id'=> $cid,
             'propagated' => $propagated,
+        ]);
+    }
+
+    /**
+     * Persist the Creator (Mariya / Rahul) chosen from the dropdown. Campaign-level
+     * like CH: propagated to every row sharing the Campaign ID. Empty clears it.
+     */
+    public function updateCreator(Request $request, int $id)
+    {
+        $request->validate([
+            'creator' => ['nullable', 'string', 'in:' . implode(',', FacebookAllAdsSheet::CREATOR_OPTIONS)],
+        ]);
+
+        $row        = FacebookAllAdsSheet::findOrFail($id);
+        $newCreator = $request->input('creator') ?: null;
+
+        $cid = $this->findCampaignId(array_filter(
+            (array) ($row->row_data ?? []),
+            fn($_, $k) => ! str_starts_with($k, '__'),
+            ARRAY_FILTER_USE_BOTH
+        ));
+
+        $propagated = 1;
+        if ($cid !== null && $cid !== '') {
+            $like = '%"' . str_replace('%', '\\%', $cid) . '"%';
+
+            $propagated = FacebookAllAdsSheet::query()
+                ->where('row_data', 'like', $like)
+                ->get(['id', 'row_data'])
+                ->filter(function ($r) use ($cid) {
+                    $rowCid = $this->findCampaignId(array_filter(
+                        (array) ($r->row_data ?? []),
+                        fn($_, $k) => ! str_starts_with($k, '__'),
+                        ARRAY_FILTER_USE_BOTH
+                    ));
+                    return $rowCid === $cid;
+                })
+                ->each(function ($r) use ($newCreator) {
+                    $r->creator = $newCreator;
+                    $r->save();
+                })
+                ->count();
+        } else {
+            $row->creator = $newCreator;
+            $row->save();
+        }
+
+        return response()->json([
+            'success'     => true,
+            'id'          => $row->id,
+            'creator'     => $newCreator,
+            'campaign_id' => $cid,
+            'propagated'  => $propagated,
         ]);
     }
 
@@ -3762,6 +3856,7 @@ class FacebookAllAdsSheetController extends Controller
         $prevAdTypeByCid = $this->buildAdTypeCarryMap();
         $prevChByCid     = $this->buildChCarryMap();
         $prevB2bByCid    = $this->buildB2bB2cCarryMap();
+        $prevCreatorByCid = $this->buildCreatorCarryMap();
 
         DB::beginTransaction();
         try {
@@ -3789,6 +3884,7 @@ class FacebookAllAdsSheetController extends Controller
                 $carriedAdType = $rowCid !== null ? ($prevAdTypeByCid[$rowCid] ?? null) : null;
                 $carriedCh     = $rowCid !== null ? ($prevChByCid[$rowCid] ?? null) : null;
                 $carriedB2b    = $rowCid !== null ? ($prevB2bByCid[$rowCid] ?? null) : null;
+                $carriedCreator = $rowCid !== null ? ($prevCreatorByCid[$rowCid] ?? null) : null;
 
                 // Tuck the upload type inside the existing `row_data` JSON
                 // (under a double-underscore meta key) so we don't need a new
@@ -3803,6 +3899,7 @@ class FacebookAllAdsSheetController extends Controller
                     'ad_type'         => $carriedAdType,
                     'ch'              => $carriedCh,
                     'b2b_b2c'         => $carriedB2b,
+                    'creator'         => $carriedCreator,
                     'uploaded_by'     => $userId,
                 ]);
                 $imported++;
