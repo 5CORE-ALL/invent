@@ -1,8 +1,9 @@
 {!! view('customer-care.qc_and_packing', [
     'pageTitle' => 'C-care Issues',
     'addIssueButtonText' => 'Add C-care Issue',
-    'introText' => 'Use Add C-care Issue to record SKU issues. SKU lookup auto-fills Parent and available QTY.',
-    'recordsTitle' => 'C-care Issues Records',
+    'hideIntroBanner' => true,
+    'recordsTitle' => '',
+    'toolbarOneLine' => true,
     'modalTitle' => 'C-care Issue',
     'skuDetailsUrl' => route('customer.care.c.care.issues.sku.details'),
     'recordsListUrl' => route('customer.care.c.care.issues.list.index'),
