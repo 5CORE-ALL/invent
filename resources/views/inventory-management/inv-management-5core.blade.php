@@ -49,6 +49,27 @@
         background: #dbe8fb;
         box-shadow: 0 1px 0 #c5d4ea;
     }
+    .inv5c-toolbar {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: .4rem;
+        overflow-x: auto;
+        margin-bottom: .5rem;
+    }
+    .inv5c-toolbar .btn,
+    .inv5c-toolbar .badge,
+    .inv5c-toolbar .form-control,
+    .inv5c-toolbar #inv5cMeta {
+        flex: 0 0 auto;
+    }
+    .inv5c-toolbar .badge {
+        font-size: 12px;
+        font-weight: 700;
+        padding: .35rem .55rem;
+        white-space: nowrap;
+    }
+    .inv5c-toolbar .form-control { width: 140px; }
 </style>
 @endsection
 
@@ -58,41 +79,25 @@
 <div class="row">
     <div class="col-12">
         <div class="card shadow-sm">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
-                    <div class="inv5c-note">
-                        <h4 class="mb-1">INV Management 5Core</h4>
-                        <p class="text-muted mb-0 small">
-                            INV, L30, and DIL% come from Shopify. INV APP is this page’s own inventory.
-                            Seed opening once from Shopify, matched by SKU. After that, Shopify is not imported again.
-                            History lists Order created and Order fulfilled with the order number. Created by is the marketplace the order came from. Shopify is shown there only when the order was placed on Shopify.
-                            L30 APP is marketplace units sold over the last 30 days.
-                        </p>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="inv5cSeed">Seed opening</button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="inv5cSales">Record marketplace orders</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="inv5cRefresh">
-                            <i class="fas fa-rotate me-1"></i>Refresh
-                        </button>
-                        <span class="badge bg-primary fs-6 px-3 py-2">Rows: <span id="inv5cCount">0</span></span>
-                    </div>
+            <div class="card-body py-2">
+                <div class="inv5c-toolbar">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" title="INV, L30, and DIL% come from Shopify. INV APP is this page’s own inventory. Seed opening once from Shopify, matched by SKU. After that, Shopify is not imported again. History lists Order created and Order fulfilled with the order number. Created by is the marketplace the order came from. Shopify is shown there only when the order was placed on Shopify. L30 APP is marketplace units sold over the last 30 days." aria-label="About this page">
+                        <i class="fas fa-info-circle"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="inv5cSeed">Seed opening</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="inv5cSales" title="Record marketplace orders">Orders</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="inv5cRefresh" title="Refresh" aria-label="Refresh">
+                        <i class="fas fa-rotate"></i>
+                    </button>
+                    <span class="badge bg-primary">Rows: <span id="inv5cCount">0</span></span>
+                    <span class="d-flex align-items-center gap-2" id="inv5cMeta">
+                        <span class="badge bg-light text-dark border" title="Seeded SKUs">Seeded: <strong id="inv5cSeeded">0</strong></span>
+                        <span class="badge bg-light text-dark border" title="Waiting for opening">Waiting: <strong id="inv5cUnseeded">0</strong></span>
+                    </span>
+                    <input type="text" id="inv5cParentSearch" class="form-control form-control-sm" placeholder="Parent" title="Search Parent">
+                    <input type="text" id="inv5cSkuSearch" class="form-control form-control-sm" placeholder="SKU" title="Search SKU">
                 </div>
                 <div id="inv5cAlert" class="alert alert-info py-2 small d-none" role="status"></div>
-                <div class="d-flex flex-wrap gap-2 mb-3 small text-muted" id="inv5cMeta">
-                    <span>Seeded SKUs: <strong id="inv5cSeeded">0</strong></span>
-                    <span>Waiting for opening: <strong id="inv5cUnseeded">0</strong></span>
-                </div>
-                <div class="row g-2 align-items-end mb-3">
-                    <div class="col-md-4 col-lg-3">
-                        <label for="inv5cParentSearch" class="form-label fw-semibold mb-1">Search Parent</label>
-                        <input type="text" id="inv5cParentSearch" class="form-control" placeholder="Type Parent…">
-                    </div>
-                    <div class="col-md-4 col-lg-3">
-                        <label for="inv5cSkuSearch" class="form-label fw-semibold mb-1">Search SKU</label>
-                        <input type="text" id="inv5cSkuSearch" class="form-control" placeholder="Type SKU…">
-                    </div>
-                </div>
                 <div id="inv5c-table"></div>
             </div>
         </div>
@@ -312,7 +317,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return allRows;
         },
         layout: 'fitColumns',
-        height: '72vh',
+        height: 'calc(100vh - 160px)',
         pagination: true,
         paginationSize: 50,
         paginationSizeSelector: [25, 50, 100, 200],
