@@ -6,46 +6,25 @@
         'sub_title' => 'Follow-up overview',
     ])
 
-    <div class="row g-3 mb-4">
-        <div class="col-md-4">
-            <div class="card">
-                <div class="card-body">
-                    <h6 class="text-muted mb-1">Pending</h6>
-                    <p class="h4 mb-0">{{ $counts['pending'] }}</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card">
-                <div class="card-body">
-                    <h6 class="text-muted mb-1">Overdue</h6>
-                    <p class="h4 mb-0">{{ $counts['overdue'] }}</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card">
-                <div class="card-body">
-                    <h6 class="text-muted mb-1">Due today</h6>
-                    <p class="h4 mb-0">{{ $counts['today'] }}</p>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="card mb-4">
-        <div class="card-body">
-            <h5 class="card-title">Conversion (completed)</h5>
-            <p class="mb-1"><strong>Total completed:</strong> {{ $conversion['completed_total'] }}</p>
-            <p class="mb-1"><strong>Converted:</strong> {{ $conversion['converted'] }}</p>
-            <p class="mb-0"><strong>Conversion rate:</strong>
-                @if ($conversion['conversion_rate'] !== null)
-                    {{ $conversion['conversion_rate'] }}%
-                @else
-                    —
-                @endif
-            </p>
-        </div>
+    <style>
+        .crm-badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
+        .crm-badge { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.75rem; border-radius: 999px; color: #fff; font-size: 0.82rem; line-height: 1.2; white-space: nowrap; background: #6c757d; }
+        .crm-badge__label { font-weight: 500; opacity: 0.95; }
+        .crm-badge__value { font-weight: 700; font-variant-numeric: tabular-nums; }
+        .crm-badge--pending { background: #3b82f6; }
+        .crm-badge--overdue { background: #dc3545; }
+        .crm-badge--today { background: #f59e0b; }
+        .crm-badge--completed { background: #20b99a; }
+        .crm-badge--converted { background: #198754; }
+        .crm-badge--rate { background: #6f42c1; }
+    </style>
+    <div class="crm-badges">
+        <span class="crm-badge crm-badge--pending"><span class="crm-badge__label">Pending</span><span class="crm-badge__value">{{ $counts['pending'] }}</span></span>
+        <span class="crm-badge crm-badge--overdue"><span class="crm-badge__label">Overdue</span><span class="crm-badge__value">{{ $counts['overdue'] }}</span></span>
+        <span class="crm-badge crm-badge--today"><span class="crm-badge__label">Due today</span><span class="crm-badge__value">{{ $counts['today'] }}</span></span>
+        <span class="crm-badge crm-badge--completed" title="Conversion (completed follow-ups)"><span class="crm-badge__label">Total completed</span><span class="crm-badge__value">{{ $conversion['completed_total'] }}</span></span>
+        <span class="crm-badge crm-badge--converted" title="Conversion (completed follow-ups)"><span class="crm-badge__label">Converted</span><span class="crm-badge__value">{{ $conversion['converted'] }}</span></span>
+        <span class="crm-badge crm-badge--rate" title="Conversion (completed follow-ups)"><span class="crm-badge__label">Conversion rate</span><span class="crm-badge__value">@if ($conversion['conversion_rate'] !== null){{ $conversion['conversion_rate'] }}%@else—@endif</span></span>
     </div>
 
     <div class="row">
