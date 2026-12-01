@@ -1,13 +1,15 @@
 @extends('layouts.vertical', ['title' => 'Social Media Sync Health'])
 
 @section('content')
-    <h4 class="page-title">Sync / API health</h4>
-    @include('social-media._nav')
-    <div class="row">
+    <div class="d-flex flex-wrap align-items-center gap-3">
+        <h4 class="page-title mb-0">Sync / API health</h4>
+        @include('social-media._nav')
+    </div>
+    <div class="row g-2 mb-2">
         @forelse ($accounts as $account)
-            <div class="col-md-6 col-xl-4">
-                <div class="card"><div class="card-body">
-                    <h5 class="mb-1">{{ ucfirst($account->platform) }} — {{ $account->account_name }}</h5>
+            <div class="col-md-6 col-xl-3">
+                <div class="card mb-0"><div class="card-body py-2 small">
+                    <h6 class="mb-1">{{ ucfirst($account->platform) }} — {{ $account->account_name }}</h6>
                     <div>Connection: {{ $account->status }}</div>
                     <div>Token: {{ ucfirst($account->tokenStatus()) }}@if($account->token_expires_at) · expires {{ $account->token_expires_at->toDayDateTimeString() }}@endif</div>
                     <div>Last success: {{ $account->last_sync_status === 'success' ? optional($account->last_synced_at)->toDayDateTimeString() : '—' }}</div>
@@ -18,7 +20,7 @@
                 </div></div>
             </div>
         @empty
-            <div class="col-12"><div class="card"><div class="card-body text-muted">No accounts to monitor.</div></div></div>
+            <div class="col-12"><div class="card mb-0"><div class="card-body py-2 text-muted small">No accounts to monitor.</div></div></div>
         @endforelse
     </div>
     <div class="card"><div class="card-body table-responsive">
