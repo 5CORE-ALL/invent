@@ -355,40 +355,36 @@
         <div class="col-12">
             <div class="card shadow-sm">
                 <div class="card-body py-2">
-                    <div class="d-flex flex-column gap-2 mb-2">
-                        <div class="d-flex flex-nowrap align-items-center gap-2" style="overflow-x:auto;">
-                            <button type="button" class="btn btn-primary btn-sm flex-shrink-0" id="qc-add">
-                                <i class="bi bi-plus-lg me-1"></i> Add QC &amp; Packing Issue
+                    <div class="d-flex flex-nowrap align-items-center gap-2 mb-2" style="overflow-x:auto;">
+                        <button type="button" class="btn btn-primary btn-sm flex-shrink-0" id="qc-add">
+                            <i class="bi bi-plus-lg me-1"></i> Add QC &amp; Packing Issue
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm flex-shrink-0" id="qc-history">
+                            <i class="bi bi-clock-history me-1"></i> History
+                        </button>
+                        <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-sku">
+                            <i class="bi bi-bar-chart-line me-1"></i> Create SKU Report
+                        </button>
+                        <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-parent">
+                            <i class="bi bi-diagram-3 me-1"></i> Create Parent Report
+                        </button>
+                        <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-supplier">
+                            <i class="bi bi-truck me-1"></i> Create Supplier Report
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm flex-shrink-0" id="qc-export">
+                            <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV
+                        </button>
+                        <div class="dropdown flex-shrink-0">
+                            <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                                <i class="fa-solid fa-table-columns"></i> Columns
                             </button>
-                            <button type="button" class="btn btn-outline-secondary btn-sm flex-shrink-0" id="qc-history">
-                                <i class="bi bi-clock-history me-1"></i> History
-                            </button>
-                            <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-sku">
-                                <i class="bi bi-bar-chart-line me-1"></i> Create SKU Report
-                            </button>
-                            <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-parent">
-                                <i class="bi bi-diagram-3 me-1"></i> Create Parent Report
-                            </button>
-                            <button type="button" class="btn btn-warning btn-sm flex-shrink-0" id="qc-report-supplier">
-                                <i class="bi bi-truck me-1"></i> Create Supplier Report
-                            </button>
-                            <button type="button" class="btn btn-success btn-sm flex-shrink-0" id="qc-export">
-                                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV
-                            </button>
-                            <div class="dropdown flex-shrink-0">
-                                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside">
-                                    <i class="fa-solid fa-table-columns"></i> Columns
-                                </button>
-                                <div class="dropdown-menu p-2" id="qc-columns-menu" style="max-height:60vh;overflow-y:auto;min-width:220px;"></div>
-                            </div>
-                            <span class="badge bg-light text-dark flex-shrink-0" id="qc-count">0</span>
+                            <div class="dropdown-menu p-2" id="qc-columns-menu" style="max-height:60vh;overflow-y:auto;min-width:220px;"></div>
                         </div>
-                        <div class="d-flex flex-nowrap align-items-center gap-2" style="overflow-x:auto;">
-                            <input type="search" id="qc-search" class="form-control form-control-sm" style="flex:1 1 220px;min-width:180px;" placeholder="Search SKU, parent, supplier, tracking…" autocomplete="off" aria-label="Search records" maxlength="100">
-                            <input type="date" id="qc-date-from" class="form-control form-control-sm flex-shrink-0" style="width:140px;" title="From" aria-label="From date">
-                            <input type="date" id="qc-date-to" class="form-control form-control-sm flex-shrink-0" style="width:140px;" title="To" aria-label="To date">
-                            <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="qc-filter-clear">Clear</button>
-                        </div>
+                        <span class="badge bg-light text-dark flex-shrink-0" id="qc-count">0</span>
+                        <input type="search" id="qc-search" class="form-control form-control-sm flex-shrink-0" style="width:160px;" placeholder="Search" title="Search SKU, parent, supplier, tracking" autocomplete="off" aria-label="Search records" maxlength="100">
+                        <input type="date" id="qc-date-from" class="form-control form-control-sm flex-shrink-0" style="width:132px;" title="From" aria-label="From date">
+                        <input type="date" id="qc-date-to" class="form-control form-control-sm flex-shrink-0" style="width:132px;" title="To" aria-label="To date">
+                        <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="qc-filter-clear">Clear</button>
                     </div>
                     <div id="qc-pkg-wrap">
                         <div id="qc-pkg-table"></div>
@@ -746,7 +742,7 @@
             function gridOptions(columns, extra) {
                 return Object.assign({
                     columns: columns,
-                    height: 'calc(100vh - 210px)',
+                    height: 'calc(100vh - 180px)',
                     layout: 'fitDataFill',
                     layoutColumnsOnNewData: true,
                     pagination: true,
