@@ -909,19 +909,25 @@
         .task-summary-analytics-badges {
             display: flex;
             flex-wrap: wrap;
-            justify-content: center;
-            gap: 0.5rem;
+            justify-content: flex-start;
+            gap: 0.35rem;
         }
+        .task-summary-analytics-badges .ts-inc-add-multi-top {
+            font-size: 0.78rem;
+            padding: 0.25rem 0.7rem;
+            gap: 0.25rem;
+        }
+        .task-summary-analytics-badges .ts-inc-add-multi-top .incentive-dollar-icon { font-size: 0.9rem; }
         .task-summary-analytics-badge {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 0.45rem;
+            gap: 0.3rem;
             flex: 0 1 auto;
             min-width: 0;
             border: none;
             border-radius: 999px;
-            padding: 0.55rem 1.35rem;
+            padding: 0.2rem 0.7rem;
             background: #5ecfc4;
             color: #fff;
             box-shadow: none;
@@ -939,7 +945,7 @@
         }
         .task-summary-analytics-badge-label,
         .task-summary-analytics-badge-value {
-            font-size: 1rem;
+            font-size: 0.8rem;
             font-weight: 500;
             letter-spacing: 0.01em;
             text-transform: none;
@@ -1437,19 +1443,19 @@
                                 display: flex;
                                 flex-wrap: wrap;
                                 align-items: center;
-                                gap: 0.5rem 1rem;
-                                margin-bottom: 0.75rem;
+                                gap: 0.35rem 0.5rem;
+                                margin-bottom: 0.5rem;
                             }
                             /* Flatten the top bar so its controls flow into the same row as the column chips
                                and fill the space after "Other" before wrapping. */
                             .ts-controls-row .task-summary-topbar,
                             .ts-controls-row .task-summary-topbar-left { display: contents !important; }
-                            .ts-controls-row .task-summary-search-wrap { min-width: 200px; flex: 1 1 200px; }
+                            .ts-controls-row .task-summary-search-wrap { min-width: 140px; flex: 1 1 140px; }
                             .ts-colgroups-bar {
                                 display: flex;
                                 flex-wrap: wrap;
                                 align-items: center;
-                                gap: 0.5rem;
+                                gap: 0.35rem;
                             }
                             .ts-colgroups-bar__title {
                                 font-size: 0.72rem;
@@ -1464,11 +1470,11 @@
                                 align-items: center;
                                 gap: 0.4rem;
                                 margin: 0;
-                                padding: 0.25rem 0.7rem;
+                                padding: 0.12rem 0.55rem;
                                 border: 1px solid #e2e8f0;
                                 border-radius: 999px;
                                 background: #fff;
-                                font-size: 0.82rem;
+                                font-size: 0.76rem;
                                 font-weight: 600;
                                 color: #475569;
                                 cursor: pointer;
