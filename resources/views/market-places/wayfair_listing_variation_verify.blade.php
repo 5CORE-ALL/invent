@@ -66,22 +66,16 @@
             background-color: #ffe69c !important;
         }
 
-        #wayfair-lvv-filter-bar {
-            background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px;
-        }
-        #wayfair-lvv-filter-bar .wayfair-lvv-filter-label {
-            display: block; font-size: 0.75rem; font-weight: 600; color: #475569; margin-bottom: 4px; letter-spacing: 0.01em;
-        }
-        #wayfair-lvv-filter-bar .wayfair-lvv-filter-select {
-            min-width: 120px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff;
-            color: #64748b; font-size: 0.8125rem; padding-top: 0.35rem; padding-bottom: 0.35rem;
-        }
+        #wayfair-lvv-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+        #wayfair-lvv-toolbar .form-select,
+        #wayfair-lvv-toolbar .form-control { height: 31px; font-size: 12px; }
+        #wayfair-lvv-toolbar .badge { font-size: 12px; font-weight: 700; }
 
         .wayfair-stat-badge {
-            display: inline-flex; align-items: center; flex-shrink: 0; color: #fff; font-size: 15px; font-weight: 700;
-            padding: 9px 16px; border-radius: 8px; white-space: nowrap; line-height: 1.25; letter-spacing: 0.2px;
+            display: inline-flex; align-items: center; flex: 0 0 auto; color: #fff; font-size: 12px; font-weight: 700;
+            padding: .25rem .4rem; border-radius: 6px; white-space: nowrap; line-height: 1.25;
         }
-        .wayfair-stat-badge > span { margin-left: 4px; font-size: 16px; font-weight: 800; }
+        .wayfair-stat-badge > span { margin-left: 4px; font-size: 12px; font-weight: 800; }
         .wayfair-stat-badge--parents { background: #4c7ed8; }
         .wayfair-stat-badge--children { background: #8b5cf6; }
         .wayfair-stat-badge--listed { background: #16a34a; }
@@ -121,15 +115,13 @@
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <div class="d-flex align-items-center flex-wrap gap-2 py-1">
-                            <span class="wayfair-stat-badge wayfair-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="wayfair-lvv-badge-parents">0</span></span>
-                            <span class="wayfair-stat-badge wayfair-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="wayfair-lvv-badge-children">0</span></span>
-                            <span class="wayfair-stat-badge wayfair-stat-badge--listed" title="Wayfair listings (pricing + listing statuses)">LISTED:<span id="wayfair-lvv-badge-listed">0</span></span>
-                            <span class="wayfair-stat-badge wayfair-stat-badge--mismatch" id="wayfair-lvv-badge-mismatch-btn" role="button" tabindex="0" title="Filter: mismatch only">MISMATCH:<span id="wayfair-lvv-badge-mismatch">0</span></span>
-                            <span class="wayfair-stat-badge wayfair-stat-badge--mismatch-inv" id="wayfair-lvv-badge-mismatch-inv-btn" role="button" tabindex="0" title="Filter: mismatch parents with Shopify INV &gt; 0">MISMATCH INV&gt;0:<span id="wayfair-lvv-badge-mismatch-inv">0</span></span>
-                        </div>
+                <div class="card-body py-2">
+                    <div id="wayfair-lvv-toolbar" class="mb-2">
+                        <span class="wayfair-stat-badge wayfair-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="wayfair-lvv-badge-parents">0</span></span>
+                        <span class="wayfair-stat-badge wayfair-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="wayfair-lvv-badge-children">0</span></span>
+                        <span class="wayfair-stat-badge wayfair-stat-badge--listed" title="Wayfair listings (pricing + listing statuses)">LISTED:<span id="wayfair-lvv-badge-listed">0</span></span>
+                        <span class="wayfair-stat-badge wayfair-stat-badge--mismatch" id="wayfair-lvv-badge-mismatch-btn" role="button" tabindex="0" title="Filter: mismatch only">MISMATCH:<span id="wayfair-lvv-badge-mismatch">0</span></span>
+                        <span class="wayfair-stat-badge wayfair-stat-badge--mismatch-inv" id="wayfair-lvv-badge-mismatch-inv-btn" role="button" tabindex="0" title="Filter: mismatch parents with Shopify INV &gt; 0">MISMATCH INV&gt;0:<span id="wayfair-lvv-badge-mismatch-inv">0</span></span>
                         <span id="wayfair-lvv-total" class="badge bg-secondary">Total: —</span>
                         <span id="wayfair-lvv-page-info" class="badge bg-light text-dark border">Page: —</span>
                         <button type="button" id="wayfair-lvv-refresh-btn" class="btn btn-sm btn-outline-primary wayfair-raw-icon-btn" title="Refresh" aria-label="Refresh">
@@ -138,41 +130,25 @@
                         <button type="button" id="wayfair-lvv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Pull Wayfair listings (pricing + listing statuses)">
                             <i class="fas fa-cloud-download-alt me-1"></i> Pull Listings
                         </button>
-                        <button type="button" id="wayfair-lvv-export-btn" class="btn btn-sm btn-success" title="Export filtered rows to Excel">
-                            <i class="fas fa-file-excel me-1"></i> Export Excel
+                        <button type="button" id="wayfair-lvv-export-btn" class="btn btn-sm btn-success" title="Export filtered rows to Excel" aria-label="Export Excel">
+                            <i class="fas fa-file-excel"></i>
                         </button>
+                        <select id="wayfair-lvv-listed-filter" class="form-select form-select-sm" style="width:auto;" title="Listed">
+                            <option value="all">All</option>
+                            <option value="mismatch" selected>Mismatch Only</option>
+                            <option value="mismatch_inv">Mismatch INV&gt;0</option>
+                            <option value="match">Match Only</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-primary" id="wayfair-lvv-filter-apply" title="Apply" aria-label="Apply"><i class="fa fa-check"></i></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="wayfair-lvv-filter-clear" title="Clear" aria-label="Clear"><i class="fa fa-times"></i></button>
+                        <span class="wayfair-lvv-sku-chip wayfair-lvv-sku-chip--missing" title="In CP Master, not on parent listing">Missing</span>
+                        <span class="wayfair-lvv-sku-chip wayfair-lvv-sku-chip--extra" title="On parent listing, not in CP Master">Excess</span>
+                        <input type="search" id="wayfair-lvv-search" class="form-control form-control-sm" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100" style="flex:1 1 140px; min-width:120px; max-width:200px;">
+                        <span id="wayfair-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
                         <span class="text-muted small" id="wayfair-lvv-status-line"></span>
                     </div>
 
-                    <div id="wayfair-lvv-filter-bar" class="mb-2">
-                        <div class="d-flex flex-wrap align-items-end gap-3">
-                            <div>
-                                <label class="wayfair-lvv-filter-label" for="wayfair-lvv-listed-filter">Listed</label>
-                                <select id="wayfair-lvv-listed-filter" class="form-select form-select-sm wayfair-lvv-filter-select">
-                                    <option value="all">All</option>
-                                    <option value="mismatch" selected>Mismatch Only</option>
-                                    <option value="mismatch_inv">Mismatch INV&gt;0</option>
-                                    <option value="match">Match Only</option>
-                                </select>
-                            </div>
-                            <div class="d-flex align-items-end gap-2">
-                                <button type="button" class="btn btn-sm btn-primary" id="wayfair-lvv-filter-apply">Apply</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="wayfair-lvv-filter-clear">Clear</button>
-                            </div>
-                            <div class="ms-auto d-flex flex-wrap align-items-center gap-2 small">
-                                <span class="wayfair-lvv-sku-chip wayfair-lvv-sku-chip--missing">Missing</span>
-                                <span class="text-muted">in CP Master, not on parent listing</span>
-                                <span class="wayfair-lvv-sku-chip wayfair-lvv-sku-chip--extra">Excess</span>
-                                <span class="text-muted">on parent listing, not in CP Master</span>
-                            </div>
-                        </div>
-                    </div>
-
                     <div id="wayfair-lvv-wrap">
-                        <div class="p-2 bg-light border rounded-top d-flex align-items-center gap-2">
-                            <input type="search" id="wayfair-lvv-search" class="form-control" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100">
-                            <span id="wayfair-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
-                        </div>
                         <div id="wayfair-listing-variation-verify-table"></div>
                     </div>
                 </div>
@@ -380,7 +356,7 @@
                     if (response && response.meta) wayfairLvvUpdateMeta(response.meta);
                     return rows;
                 },
-                height: '650px',
+                height: 'calc(100vh - 170px)',
                 layout: 'fitColumns',
                 layoutColumnsOnNewData: true,
                 pagination: true,
