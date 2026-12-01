@@ -79,6 +79,7 @@
             border: none;
         }
 
+        #avg-pct-badge, #critical-count-badge, #incentive-badge { font-size: 0.85rem; padding: 0.4rem 0.7rem; }
         #avg-pct-badge {
             display: inline-flex;
             align-items: center;
@@ -154,24 +155,22 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4>Label Created & Uploaded On time.</h4>
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                    <span class="badge bg-primary fs-6 p-2" id="avg-pct-badge" style="color: #fff; font-weight: bold; cursor: pointer;" title="Click for On Time % history">
+            <div class="card-body py-2">
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 me-2">Label Created & Uploaded On time.</h5>
+                    <span class="badge bg-primary" id="avg-pct-badge" style="color: #fff; font-weight: bold; cursor: pointer;" title="Click for On Time % history">
                         <span class="summary-trend-dot none" id="avg-history-dot" role="button" tabindex="0" title="Click for rolling history" aria-label="Avg On Time % history"></span>
                         Avg: <span id="avg-pct-value">0.00%</span>
                     </span>
-                    <span class="badge bg-danger fs-6 p-2" id="critical-count-badge" style="color: #fff; font-weight: bold;" title="Channels below 99%">Critical count: <span id="critical-count-value">0</span></span>
-                    <span class="badge bg-warning text-dark fs-6 p-2" id="incentive-badge" style="font-weight: bold; cursor: pointer;" title="Incentive">
+                    <span class="badge bg-danger" id="critical-count-badge" style="color: #fff; font-weight: bold;" title="Channels below 99%">Critical count: <span id="critical-count-value">0</span></span>
+                    <span class="badge bg-warning text-dark" id="incentive-badge" style="font-weight: bold; cursor: pointer;" title="Incentive">
                         <i class="fas fa-shopping-bag"></i> <i class="fas fa-indian-rupee-sign"></i> Incentive<span id="incentive-summary"></span>
                     </span>
+                    <input type="text" id="global-search" class="form-control form-control-sm ms-auto" placeholder="Search..." style="max-width: 220px;">
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div id="kpi-shipping-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
-                    <div class="p-2 bg-light border-bottom d-flex flex-wrap gap-2 align-items-center">
-                        <input type="text" id="global-search" class="form-control form-control-sm" placeholder="Search..." style="max-width: 220px;">
-                    </div>
+                <div id="kpi-shipping-table-wrapper" style="height: calc(100vh - 160px); display: flex; flex-direction: column;">
                     <div id="kpi-shipping-table" style="flex: 1;"></div>
                 </div>
             </div>
