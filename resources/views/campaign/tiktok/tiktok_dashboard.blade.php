@@ -35,28 +35,20 @@
                     <span class="text-muted ms-1" id="tt-period-icon" data-bs-toggle="tooltip" title="" style="cursor:help;">
                         <i class="fas fa-circle-info"></i>
                     </span>
-                    <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="tt-csv">
+                    <input type="text" id="tt-f-name" class="form-control form-control-sm ms-auto"
+                           style="width:170px;flex:0 0 auto;" placeholder="Campaign name…" autocomplete="off">
+                    <input type="text" id="tt-f-id" class="form-control form-control-sm"
+                           style="width:150px;flex:0 0 auto;" placeholder="Campaign ID…" autocomplete="off">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="tt-f-clear" title="Clear filters">
+                        <i class="fas fa-xmark"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="tt-csv">
                         <i class="fas fa-download me-1"></i>CSV
                     </button>
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div class="p-2 bg-light border-bottom">
-                    <div class="row g-2 align-items-center">
-                        <div class="col-md-5">
-                            <input type="text" id="tt-f-name" class="form-control form-control-sm"
-                                   placeholder="Filter by campaign name…" autocomplete="off">
-                        </div>
-                        <div class="col-md-4">
-                            <input type="text" id="tt-f-id" class="form-control form-control-sm"
-                                   placeholder="Filter by campaign ID…" autocomplete="off">
-                        </div>
-                        <div class="col-md-3">
-                            <button type="button" class="btn btn-sm btn-outline-secondary w-100" id="tt-f-clear">Clear filters</button>
-                        </div>
-                    </div>
-                </div>
-                <div id="tt-table" style="height: calc(100vh - 300px);"></div>
+                <div id="tt-table" style="height: calc(100vh - 240px);"></div>
             </div>
         </div>
     </div>
