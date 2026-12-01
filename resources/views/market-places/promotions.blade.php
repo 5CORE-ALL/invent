@@ -51,8 +51,12 @@
             background: #f1f5f9;
             border: 1px solid #e2e8f0;
             border-radius: 8px;
-            padding: 12px 14px;
+            padding: 6px 8px;
         }
+        .promo-sbadge { font-weight: 700; font-size: 0.74rem; padding: 0.3rem 0.55rem; }
+        #promo-filter-bar .form-control-sm { height: 28px; min-height: 28px; font-size: 0.78rem; }
+        #promo-filter-bar .btn-sm { padding-top: 0.15rem; padding-bottom: 0.15rem; font-size: 0.78rem; white-space: nowrap; }
+        #promo-filter-bar .ace-btn { padding: 3px 12px; font-size: 0.74rem; }
         #promo-filter-bar .promo-filter-label {
             display: block;
             font-size: 0.75rem;
@@ -234,30 +238,21 @@
     <div class="row">
         <div class="col-12">
             <div class="card shadow-sm">
-                <div class="card-body py-3">
-                    <div class="d-flex align-items-center flex-wrap gap-2">
-                        <span class="badge bg-primary fs-6 p-2" style="font-weight:bold;" title="Channels in current filter">
-                            CHANNELS: <span id="promo-channel-count">0</span>
-                        </span>
-                    </div>
-                </div>
-                <div class="card-body pt-0">
+                <div class="card-body py-2">
                     <div id="promo-filter-bar" class="mb-2">
-                        <div class="d-flex flex-wrap align-items-end gap-3">
-                            <div class="flex-grow-1" style="min-width:200px;">
-                                <label class="promo-filter-label" for="promo-search">Search</label>
-                                <input type="text" id="promo-search" class="form-control form-control-sm" placeholder="Search by Channel...">
-                            </div>
-                            <div class="d-flex align-items-end gap-2">
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="promo-filter-clear">Clear</button>
-                                <button type="button" class="btn btn-sm btn-success" id="promo-add-column-btn">
-                                    <i class="fas fa-plus me-1"></i> Add Column
-                                </button>
-                                @include('partials.ace-buttons', ['acePage' => 'active_channels'])
-                            </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge bg-primary promo-sbadge" title="Channels in current filter">
+                                CHANNELS: <span id="promo-channel-count">0</span>
+                            </span>
+                            <input type="text" id="promo-search" class="form-control form-control-sm" style="min-width:160px; width:auto; flex:1 1 160px;" placeholder="Search by Channel..." title="Search">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="promo-filter-clear">Clear</button>
+                            <button type="button" class="btn btn-sm btn-success" id="promo-add-column-btn">
+                                <i class="fas fa-plus me-1"></i> Add Column
+                            </button>
+                            @include('partials.ace-buttons', ['acePage' => 'active_channels'])
                         </div>
                     </div>
-                    <div id="promotions-table" style="height: calc(100vh - 260px);"></div>
+                    <div id="promotions-table" style="height: calc(100vh - 235px);"></div>
                 </div>
             </div>
         </div>
