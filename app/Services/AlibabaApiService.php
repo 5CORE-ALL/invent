@@ -1381,7 +1381,7 @@ class AlibabaApiService extends AliExpressApiService
      * @param  array<string, mixed>  $businessParams
      * @return array<string, mixed>
      */
-    protected function callRestGateway(string $method, array $businessParams = []): array
+    public function callRestGateway(string $method, array $businessParams = []): array
     {
         if (app()->runningUnitTests()) {
             return parent::callRestGateway($method, $businessParams);
