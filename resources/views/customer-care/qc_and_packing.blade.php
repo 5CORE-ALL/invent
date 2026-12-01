@@ -3228,6 +3228,8 @@
             const singleEntryIssueBoard = @json((bool) ($singleEntryIssueBoard ?? false));
             // Boards where only Root Cause Found / Root Cause Fixed can be edited on existing rows.
             const rootCauseOnlyEdit = @json((bool) ($rootCauseOnlyEdit ?? false));
+            // Boards that limit editing of existing rows to some people hide the pencil for everyone else.
+            const canEditRows = @json((bool) ($canEditRows ?? true));
 
             const skuInput = document.getElementById('hold_issue_sku');
             const skuDatalist = document.getElementById('hold_issue_sku_datalist');
@@ -5415,8 +5417,10 @@
 
             function qcRowActionButtonsHtml(row) {
                 return '<div class="hold-close-actions">' +
-                    '<button type="button" class="btn btn-sm hold-action-btn hold-edit-btn" data-id="' + row.id +
-                    '" title="Edit"><i class="bi bi-pencil-fill"></i></button>' +
+                    (canEditRows
+                        ? '<button type="button" class="btn btn-sm hold-action-btn hold-edit-btn" data-id="' + row.id +
+                            '" title="Edit"><i class="bi bi-pencil-fill"></i></button>'
+                        : '') +
                     '<br>' +
                     (currentUserEmail === 'president@5core.com'
                         ? '<button type="button" class="btn btn-sm hold-action-btn hold-archive-btn" data-id="' +

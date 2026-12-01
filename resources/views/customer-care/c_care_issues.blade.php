@@ -19,6 +19,8 @@
     'showOrderIdField' => true,
     // Existing rows: only Root Cause Found / Root Cause Fixed are editable; Tracking ID and Link come from All Issues.
     'rootCauseOnlyEdit' => true,
+    // Editing an existing row (Root Cause Found / Fixed) is for managers and customercare1@5core.com only.
+    'canEditRows' => \App\Http\Controllers\CustomerCare\CCareIssuesController::userCanEdit(auth()->user()),
     'showAllIssuesLinkFields' => true,
     'orderIdFieldLabel' => 'Order ID',
     'showMonthlyReport' => true,
