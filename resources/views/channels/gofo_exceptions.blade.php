@@ -76,6 +76,8 @@
                 <div class="card-body">
                     <div class="ge-toolbar">
                         <button type="button" class="btn btn-primary btn-sm" id="ge-add"><i class="fas fa-plus me-1"></i> Add exception</button>
+                        <button type="button" class="btn btn-success btn-sm" id="ge-import-open"><i class="fab fa-google-drive me-1"></i> Upload Google Sheet</button>
+                        <a class="btn btn-outline-secondary btn-sm" id="ge-export" href="{{ route('gofo.exceptions.export') }}"><i class="fas fa-file-export me-1"></i> Export all columns</a>
                         <input type="search" id="ge-search" class="form-control form-control-sm ge-search" placeholder="Search tracking, order, SKU, notes…">
                         <span class="ge-chip">Rows <b id="ge-count">0</b></span>
                         <span class="ge-chip loss">Total loss <b id="ge-total">$0.00</b></span>
@@ -126,6 +128,43 @@
         </div>
     </div>
 
+    <div class="modal fade" id="geImportModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title mb-0"><i class="fab fa-google-drive me-2"></i>Upload Google Sheet</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label fw-semibold" for="ge-import-url">Google Sheet link</label>
+                    <input type="url" id="ge-import-url" class="form-control" placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=0">
+                    <div class="form-text">Share the sheet as <b>Anyone with the link → Viewer</b>. The tab shown in the link (gid) is the one imported.</div>
+
+                    <div class="text-center text-muted my-2 small">or</div>
+
+                    <label class="form-label fw-semibold" for="ge-import-file">Upload a file (CSV or Excel)</label>
+                    <input type="file" id="ge-import-file" class="form-control" accept=".csv,.xlsx,.xls,text/csv">
+                    <div class="form-text">In Google Sheets: File → Download → CSV or Excel.</div>
+
+                    <div class="form-check mt-3">
+                        <input class="form-check-input" type="checkbox" id="ge-import-lookup" checked>
+                        <label class="form-check-label" for="ge-import-lookup">Fetch order ID, SKU, image and loss from the tracking number when the sheet has no SKU</label>
+                    </div>
+
+                    <div class="small text-muted mt-3">
+                        The first row must be headers. Matched by name: <b>Tracking Number</b> (required), Mail Date, Order ID, SKU, Qty,
+                        Resp Dept, Mail Response, CC Action, Loss, Notes. Tracking numbers already on this page are skipped.
+                    </div>
+                    <div class="alert mt-3 mb-0 d-none" id="ge-import-result"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-success" id="ge-import-go"><i class="fas fa-cloud-arrow-up me-1"></i>Import</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="ge-lightbox" id="ge-lightbox"><img alt="" src=""></div>
     <div class="ge-toasts" id="ge-toasts"></div>
 @endsection
@@ -139,6 +178,7 @@
         data: @json(route('gofo.exceptions.data')),
         store: @json(route('gofo.exceptions.store')),
         base: @json(url('/gofo-exceptions')),
+        import: @json(route('gofo.exceptions.import')),
     };
 
     const MAIL_RESPONSES = ['Return', 'Discarded', 'Discarded by GOFO'];
@@ -497,6 +537,48 @@
         table.setFilter(function (data) {
             return fields.some(function (f) { return (data[f] || '').toString().toLowerCase().indexOf(q) !== -1; });
         });
+    });
+
+    /* ------------------------------------------------------------ upload Google Sheet */
+    const importModalEl = document.getElementById('geImportModal');
+    const importGo = document.getElementById('ge-import-go');
+    const importResult = document.getElementById('ge-import-result');
+
+    document.getElementById('ge-import-open').addEventListener('click', function () {
+        importResult.className = 'alert mt-3 mb-0 d-none';
+        bootstrap.Modal.getOrCreateInstance(importModalEl).show();
+    });
+
+    importGo.addEventListener('click', async function () {
+        const url = document.getElementById('ge-import-url').value.trim();
+        const file = document.getElementById('ge-import-file').files[0];
+        if (!url && !file) {
+            importResult.className = 'alert alert-warning mt-3 mb-0';
+            importResult.textContent = 'Paste a Google Sheet link or choose a file.';
+            return;
+        }
+        const fd = new FormData();
+        if (file) fd.append('file', file); else fd.append('sheet_url', url);
+        fd.append('lookup', document.getElementById('ge-import-lookup').checked ? '1' : '0');
+
+        const label = importGo.innerHTML;
+        importGo.disabled = true;
+        importGo.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Importing…';
+        importResult.className = 'alert alert-info mt-3 mb-0';
+        importResult.textContent = 'Reading the sheet and matching tracking numbers. This can take a minute…';
+        try {
+            const res = await post(URLS.import, fd);
+            importResult.className = 'alert alert-success mt-3 mb-0';
+            importResult.textContent = res.message || 'Imported.';
+            await table.setData(URLS.data);
+            toast(res.message || 'Imported.', 'ok');
+        } catch (e) {
+            importResult.className = 'alert alert-danger mt-3 mb-0';
+            importResult.textContent = e.message || 'Import failed.';
+        } finally {
+            importGo.disabled = false;
+            importGo.innerHTML = label;
+        }
     });
 
     /* ------------------------------------------------------------ proof & notes modal */

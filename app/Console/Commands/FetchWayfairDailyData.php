@@ -169,11 +169,12 @@ class FetchWayfairDailyData extends Command
                 now()->subDays(120)->toDateString(),
             );
             $this->info(sprintf(
-                'Wayfair status: checked %d open/accepted rows, delivered %d, shipped %d, closed %d%s.',
+                'Wayfair status: checked %d open/accepted rows, delivered %d, shipped %d, closed %d, cancelled %d%s.',
                 $stats['checked'],
                 $stats['delivered'],
                 $stats['shipped'],
                 $stats['closed'],
+                $stats['cancelled'],
                 $complete ? '' : ' (Wayfair list incomplete, "no longer listed" rule skipped)'
             ));
         } catch (\Throwable $e) {
@@ -228,6 +229,10 @@ class FetchWayfairDailyData extends Command
         $hasResponse = $po['wayfair_has_response'] ?? null;
         $status = $hasResponse === null ? null : ($hasResponse ? 'accepted' : 'open');
         unset($po['wayfair_has_response']);
+        // Wayfair flags a cancelled PO line itself: that line leaves Pending and shows on the Cancelled Orders page.
+        if (! empty($product['isCancelled'])) {
+            $status = 'cancelled';
+        }
 
         $quantity = (int) ($product['quantity'] ?? 1);
         $unitPrice = (float) ($product['price'] ?? 0);
@@ -282,6 +287,9 @@ class FetchWayfairDailyData extends Command
      */
     protected function resolveStatus(array $order, ?string $existingStatus): string
     {
+        if (strtolower(trim((string) ($order['status'] ?? ''))) === 'cancelled') {
+            return 'cancelled';
+        }
         $payload = json_decode((string) ($order['raw_payload'] ?? ''), true);
         if (is_array($payload) && trim((string) ($payload['asn_sent_at'] ?? '')) !== '') {
             return 'shipped';

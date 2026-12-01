@@ -147,6 +147,7 @@ class WayfairDailyOrderFetchService
                     partNumber
                     quantity
                     price
+                    isCancelled
                     event {
                         id
                         type
@@ -293,6 +294,7 @@ class WayfairDailyOrderFetchService
                     partNumber
                     quantity
                     price
+                    isCancelled
                     event {
                         id
                         type

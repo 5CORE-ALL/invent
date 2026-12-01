@@ -701,6 +701,8 @@
     const unpaidOnly = @json((bool) ($ofUnpaidOnly ?? false));
     const pendingOnly = @json((bool) ($ofPendingOnly ?? false));
     const createOrdersPage = @json((bool) ($ofCreateOrders ?? false));
+    // Pending and Scan Pending: the Edit column (tracking, fulfill, edit, delete) is for managers only.
+    const canEditRows = @json(! (! empty($ofPendingOnly) || ! empty($ofScanPendingOnly)) || \App\Support\SuperAdminAccess::isRoleAdmin(auth()->user()));
     const pageKey = createOrdersPage ? 'create_orders'
         : (deliveredOnly ? 'delivered'
         : (transitOnly ? 'transit'
@@ -1194,6 +1196,7 @@
             {
                 title: 'Edit',
                 field: 'id',
+                visible: canEditRows,
                 width: createOrdersPage ? 175 : 125,
                 hozAlign: 'center',
                 headerHozAlign: 'center',

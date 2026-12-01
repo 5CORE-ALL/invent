@@ -4611,15 +4611,14 @@
                 const received = !!row.claim_received;
                 const dotClass = received ? 'claim-received-dot claim-received-dot--on' :
                     'claim-received-dot claim-received-dot--off';
+                // Display only: the click-to-toggle on this dot is switched off for now.
                 return '<td class="text-center orders-hold-col-claim-received">' +
-                    '<button type="button" class="btn btn-link p-0 border-0 claim-received-toggle" ' +
-                    'data-issue-id="' + escAttr(String(row.id)) + '" data-claim-received="' + (received ? '1' : '0') +
-                    '" ' +
+                    '<span class="claim-received-status" ' +
                     'title="' + escAttr(received
-                        ? ('Claim Recd' + (row.claim_received_at_display ? (' · ' + row.claim_received_at_display) : '') + ' — click to mark as not received')
-                        : 'Not Recd — click when claim is received') + '">' +
+                        ? ('Claim Recd' + (row.claim_received_at_display ? (' · ' + row.claim_received_at_display) : ''))
+                        : 'Not Recd') + '">' +
                     '<span class="' + dotClass + '" aria-hidden="true"></span>' +
-                    '</button></td>';
+                    '</span></td>';
             }
 
             async function patchClaimReceivedToggle(btn) {
@@ -7130,13 +7129,6 @@
                 if (claimableBtn && tableBody.contains(claimableBtn) && showClaimableColumn) {
                     event.preventDefault();
                     patchClaimableToggle(claimableBtn);
-                    return;
-                }
-
-                const claimReceivedBtn = event.target.closest('.claim-received-toggle');
-                if (claimReceivedBtn && tableBody.contains(claimReceivedBtn) && showClaimReceivedColumn) {
-                    event.preventDefault();
-                    patchClaimReceivedToggle(claimReceivedBtn);
                     return;
                 }
 

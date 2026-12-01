@@ -689,6 +689,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/gofo-exceptions', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'gePage'])->name('gofo.exceptions');
     Route::get('/gofo-exceptions/data', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'geData'])->name('gofo.exceptions.data');
     Route::post('/gofo-exceptions', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'geStore'])->name('gofo.exceptions.store');
+    Route::get('/gofo-exceptions/export', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'geExport'])->name('gofo.exceptions.export');
+    Route::post('/gofo-exceptions/import', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'geImport'])->name('gofo.exceptions.import');
     Route::post('/gofo-exceptions/{id}/update', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'geUpdate'])->whereNumber('id')->name('gofo.exceptions.update');
     Route::post('/gofo-exceptions/{id}/files', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'geUpload'])->whereNumber('id')->name('gofo.exceptions.files.upload');
     Route::post('/gofo-exceptions/{id}/files/delete', [\App\Http\Controllers\Channels\GofoExceptionController::class, 'geDeleteFile'])->whereNumber('id')->name('gofo.exceptions.files.delete');

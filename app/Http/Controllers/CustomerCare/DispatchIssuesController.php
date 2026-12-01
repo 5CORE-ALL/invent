@@ -912,6 +912,10 @@ class DispatchIssuesController extends IssueBoardControllerBase
 
     public function updateClaimReceived(Request $request, int $id): JsonResponse
     {
+        // Switched off for now: the Claim Recd dot is display only.
+        if (! config('customer_care.claim_received_toggle', false)) {
+            return response()->json(['message' => 'Claim Recd toggle is turned off.'], 403);
+        }
         if (! Schema::hasColumn($this->issuesTable(), 'claim_received')) {
             return response()->json(['message' => 'Not available.'], 503);
         }

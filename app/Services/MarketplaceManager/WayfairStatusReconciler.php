@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Schema;
  * from the order fetch and stayed "open" / "accepted" forever (and on the Pending page). A PO is moved on when:
  *  - the carrier says delivered           -> delivered
  *  - the carrier says in transit          -> shipped
- *  - a complete Wayfair fetch no longer lists it -> shipped (tracking known) or closed (no tracking)
+ *  - a complete Wayfair fetch no longer lists it -> shipped (tracking known) or cancelled (no tracking: Wayfair dropped a PO that never shipped)
  *  - optionally, it is older than N days  -> closed
  * Orders Wayfair still lists with no carrier scan stay open / accepted.
  */
@@ -25,6 +25,8 @@ class WayfairStatusReconciler
 
     public const STATUS_CLOSED = 'closed';
 
+    public const STATUS_CANCELLED = 'cancelled';
+
     /** Tracking saved on the PO row: pushed tracking first, then the Wayfair label number found by fillMissingLabelTracking. */
     protected const TRACKING_SQL = "COALESCE(NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(raw_payload, '\$.tracking_number')), 'null'), ''), NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(raw_payload, '\$.label_tracking_number')), 'null'), ''))";
 
@@ -34,7 +36,7 @@ class WayfairStatusReconciler
      * @param  Carbon|null  $fetchStartedAt  rows saved after this moment are left for the next run
      * @param  int  $closeOlderThanDays  0 = off; otherwise old open / accepted POs with no carrier answer become closed
      * @param  string|null  $sinceDate  only look at POs dated on or after this Y-m-d (null = all)
-     * @return array{checked: int, delivered: int, shipped: int, closed: int, samples: array<string, list<string>>}
+     * @return array{checked: int, delivered: int, shipped: int, closed: int, cancelled: int, samples: array<string, list<string>>}
      */
     public function reconcile(
         ?array $listedPoNumbers = null,
@@ -44,7 +46,7 @@ class WayfairStatusReconciler
         bool $dryRun = false,
         ?string $sinceDate = null,
     ): array {
-        $stats = ['checked' => 0, 'delivered' => 0, 'shipped' => 0, 'closed' => 0, 'samples' => []];
+        $stats = ['checked' => 0, 'delivered' => 0, 'shipped' => 0, 'closed' => 0, 'cancelled' => 0, 'samples' => []];
         if (! Schema::hasTable('wayfair_daily_data')) {
             return $stats;
         }
@@ -71,6 +73,7 @@ class WayfairStatusReconciler
             ->when($sinceDate !== null, fn ($q) => $q->where('po_date', '>=', $sinceDate))
             ->select(['id', 'po_number', 'po_date', 'updated_at'])
             ->selectRaw(self::TRACKING_SQL.' AS payload_tracking')
+            ->selectRaw("NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(raw_payload, '$.asn_sent_at')), 'null'), '') AS asn_sent_at")
             ->orderBy('id')
             ->chunkById(500, function ($rows) use (&$stats, $listed, $judgeFrom, $fetchStartedAt, $oldBefore, $hasFulfillment, $hasCarrier, $dryRun) {
                 $tracking = $this->trackingByPo($rows, $hasFulfillment);
@@ -92,7 +95,9 @@ class WayfairStatusReconciler
                         && (string) $row->po_date >= $judgeFrom
                         && ($fetchStartedAt === null || ! $row->updated_at || Carbon::parse($row->updated_at)->lt($fetchStartedAt))
                     ) {
-                        $target = $tn !== '' ? self::STATUS_SHIPPED : self::STATUS_CLOSED;
+                        // A ship notice was sent to Wayfair = it shipped; no tracking and no notice = Wayfair dropped (cancelled) it.
+                        $shippedSignal = $tn !== '' || trim((string) ($row->asn_sent_at ?? '')) !== '';
+                        $target = $shippedSignal ? self::STATUS_SHIPPED : self::STATUS_CANCELLED;
                     } elseif ($oldBefore !== null && $row->po_date && (string) $row->po_date < $oldBefore) {
                         $target = self::STATUS_CLOSED;
                     }

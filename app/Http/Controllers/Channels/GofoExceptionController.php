@@ -10,9 +10,11 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * GOFO Exceptions: damaged / oversize / discarded parcels GOFO mailed us about.
@@ -49,6 +51,328 @@ class GofoExceptionController extends SalesOrderFulfillmentController
             ->values();
 
         return response()->json(['success' => true, 'data' => $rows]);
+    }
+
+    /**
+     * Every column of every row as a CSV (opens in Excel / Google Sheets): the ones on screen plus the order
+     * channel, product title, SKU image / price, lookup result and the proof image links.
+     */
+    public function geExport(): StreamedResponse
+    {
+        $headers = [
+            'ID', 'Mail Date', 'Tracking Number', 'Order ID', 'Channel', 'SKU', 'Qty', 'Product Title',
+            'SKU Image URL', 'SKU Price', 'Tracking Lookup', 'Resp Dept', 'Mail Response', 'CC Action',
+            'Loss $', 'Loss Entered By Hand', 'Notes', 'Proof Images', 'Proof Image Links',
+            'Created At', 'Updated At',
+        ];
+        $base = rtrim((string) config('app.url'), '/');
+        $name = 'gofo-exceptions-'.now($this->sofTimezone())->format('Y-m-d-His').'.csv';
+
+        return response()->streamDownload(function () use ($headers, $base) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, $headers);
+            GofoException::query()->orderByDesc('mail_date')->orderByDesc('id')->chunk(500, function ($rows) use ($out, $base) {
+                foreach ($rows as $r) {
+                    $links = [];
+                    foreach ((array) ($r->attachments ?? []) as $a) {
+                        if (! empty($a['path'])) {
+                            $links[] = $base.'/storage/'.ltrim((string) $a['path'], '/');
+                        }
+                    }
+                    $image = (string) ($r->sku_image ?? '');
+                    fputcsv($out, [
+                        $r->id,
+                        $r->mail_date?->format('Y-m-d'),
+                        $r->tracking_number,
+                        $r->order_id,
+                        $r->channel_label,
+                        $r->sku,
+                        $r->quantity,
+                        $r->product_title,
+                        $image !== '' && str_starts_with($image, '/') ? $base.$image : $image,
+                        $r->sku_price,
+                        $r->lookup_status,
+                        $r->resp_dept,
+                        $r->mail_response,
+                        $r->cc_action,
+                        $r->loss_amount,
+                        $r->loss_manual ? 'Yes' : 'No',
+                        $r->notes,
+                        count($links),
+                        implode(' | ', $links),
+                        $r->created_at?->format('Y-m-d H:i:s'),
+                        $r->updated_at?->format('Y-m-d H:i:s'),
+                    ]);
+                }
+            });
+            fclose($out);
+        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Add rows from a Google Sheet (public link or a downloaded CSV / XLSX). Columns are matched by header name:
+     * Mail Date, Tracking Number, Order ID, SKU, Qty, Resp Dept, Mail Response, CC Action, Loss, Notes.
+     * A tracking number that is already on the page is skipped.
+     */
+    public function geImport(Request $request): JsonResponse
+    {
+        $request->validate([
+            'sheet_url' => ['nullable', 'string', 'max:1000'],
+            'file' => ['nullable', 'file', 'max:20480', 'mimes:csv,txt,xlsx,xls'],
+        ]);
+
+        @set_time_limit(300);
+
+        try {
+            if ($request->hasFile('file')) {
+                $rows = $this->geReadUploadedFile($request->file('file'));
+            } elseif (trim((string) $request->input('sheet_url', '')) !== '') {
+                $rows = $this->geReadGoogleSheet(trim((string) $request->input('sheet_url')));
+            } else {
+                return $this->geFail('Paste a Google Sheet link or choose a file.');
+            }
+        } catch (\RuntimeException $e) {
+            return $this->geFail($e->getMessage());
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $this->geFail('Could not read that sheet: '.$e->getMessage());
+        }
+
+        $map = $this->geMapHeader($rows);
+        if ($map === null) {
+            return $this->geFail('The first row must be a header row with at least a "Tracking Number" column.');
+        }
+        [$headerIndex, $cols] = $map;
+
+        $lookup = $request->boolean('lookup', true);
+        $deadline = microtime(true) + 60;
+        $existing = GofoException::query()->whereNotNull('tracking_number')->pluck('tracking_number')
+            ->mapWithKeys(fn ($t) => [strtoupper((string) $t) => true])->all();
+        $userId = $request->user()?->id;
+        $today = now($this->sofTimezone())->toDateString();
+
+        $added = 0;
+        $dupes = 0;
+        $blank = 0;
+        $notFetched = 0;
+        $notFound = 0;
+        $dataRows = array_slice($rows, $headerIndex + 1);
+        if (count($dataRows) > 1000) {
+            return $this->geFail('Up to 1000 rows can be imported at once. This sheet has '.count($dataRows).'.');
+        }
+
+        foreach ($dataRows as $line) {
+            $get = static function (string $key) use ($cols, $line): string {
+                $i = $cols[$key] ?? null;
+
+                return $i === null ? '' : trim((string) ($line[$i] ?? ''));
+            };
+            $tracking = strtoupper((string) preg_replace('/\s+/', '', $get('tracking_number')));
+            if ($tracking === '') {
+                $blank++;
+
+                continue;
+            }
+            if (isset($existing[$tracking])) {
+                $dupes++;
+
+                continue;
+            }
+            $existing[$tracking] = true;
+
+            $row = new GofoException;
+            $row->tracking_number = mb_substr($tracking, 0, 128);
+            $row->mail_date = $this->geParseDate($get('mail_date')) ?? $today;
+            $row->resp_dept = $this->geClip($get('resp_dept'), 191);
+            $row->mail_response = $this->geClip($get('mail_response'), 191);
+            $row->cc_action = $this->geClip($get('cc_action'), 191);
+            $row->notes = $this->geClip($get('notes'), 5000);
+            $row->created_by = $userId;
+            $row->updated_by = $userId;
+
+            $sku = $get('sku');
+            $orderId = $get('order_id');
+            $qty = is_numeric($get('quantity')) && (int) $get('quantity') >= 1 ? (int) $get('quantity') : null;
+
+            if ($sku === '') {
+                if ($lookup && microtime(true) < $deadline) {
+                    $result = $this->geApplyTracking($row);
+                    if (is_array($result) && empty($result['found'])) {
+                        $notFound++;
+                    }
+                } else {
+                    $notFetched += $lookup ? 1 : 0;
+                }
+                if ($orderId !== '') {
+                    $row->order_id = $this->geClip($orderId, 128);
+                }
+                if ($qty !== null) {
+                    $row->quantity = $qty;
+                }
+            } else {
+                $row->sku = $this->geClip($sku, 191);
+                $row->order_id = $this->geClip($orderId, 128);
+                $row->quantity = $qty ?? 1;
+                $this->geApplySku($row);
+            }
+
+            $lossText = (string) preg_replace('/[^0-9.\-]/', '', $get('loss_amount'));
+            if ($lossText !== '' && is_numeric($lossText) && (float) $lossText >= 0) {
+                $row->loss_amount = round((float) $lossText, 2);
+                $row->loss_manual = true;
+            } else {
+                $this->geApplyLoss($row);
+            }
+
+            $row->save();
+            $added++;
+        }
+
+        $parts = ["Added {$added} row".($added === 1 ? '' : 's').'.'];
+        if ($dupes > 0) {
+            $parts[] = "{$dupes} skipped (tracking number already on the page).";
+        }
+        if ($blank > 0) {
+            $parts[] = "{$blank} blank row".($blank === 1 ? '' : 's').' ignored.';
+        }
+        if ($notFound > 0) {
+            $parts[] = "{$notFound} had no matching order for the tracking number.";
+        }
+        if ($notFetched > 0) {
+            $parts[] = "{$notFetched} not auto-filled (time limit): re-enter the tracking number on a row to fetch it.";
+        }
+
+        return response()->json([
+            'success' => true,
+            'added' => $added,
+            'skipped_duplicates' => $dupes,
+            'message' => implode(' ', $parts),
+        ]);
+    }
+
+    protected function geClip(string $value, int $max): ?string
+    {
+        $value = trim($value);
+
+        return $value === '' ? null : mb_substr($value, 0, $max);
+    }
+
+    protected function geParseDate(string $value): ?string
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+        try {
+            if (is_numeric($value) && (float) $value > 20000 && (float) $value < 80000) {
+                // Spreadsheet serial day number.
+                return Carbon::create(1899, 12, 30)->addDays((int) floor((float) $value))->toDateString();
+            }
+
+            return Carbon::parse($value)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @param  list<list<string>>  $rows
+     * @return array{0: int, 1: array<string, int>}|null header row index and column index per field
+     */
+    protected function geMapHeader(array $rows): ?array
+    {
+        $aliases = [
+            'mail_date' => ['maildate', 'date', 'maildated', 'mailreceived', 'datereceived', 'emaildate'],
+            'tracking_number' => ['trackingnumber', 'tracking', 'trackingno', 'trackingid', 'trackingnum', 'trk', 'trackingcode'],
+            'order_id' => ['orderid', 'order', 'orderno', 'ordernumber', 'ordernum'],
+            'sku' => ['sku', 'skucode', 'itemsku'],
+            'quantity' => ['qty', 'quantity'],
+            'resp_dept' => ['respdept', 'responsibledept', 'responsibledepartment', 'department', 'dept', 'responsibility'],
+            'mail_response' => ['mailresponse', 'response', 'gofoResponse'],
+            'cc_action' => ['ccaction', 'customercareaction', 'action'],
+            'loss_amount' => ['loss', 'lossamount', 'lossusd', 'amount'],
+            'notes' => ['notes', 'note', 'remarks', 'remark', 'comment', 'comments'],
+        ];
+
+        foreach (array_slice($rows, 0, 10, true) as $i => $line) {
+            $cols = [];
+            foreach ((array) $line as $idx => $cell) {
+                $key = strtolower((string) preg_replace('/[^a-z0-9]/i', '', (string) $cell));
+                if ($key === '') {
+                    continue;
+                }
+                foreach ($aliases as $field => $names) {
+                    if (! isset($cols[$field]) && in_array($key, array_map('strtolower', $names), true)) {
+                        $cols[$field] = (int) $idx;
+                    }
+                }
+            }
+            if (isset($cols['tracking_number'])) {
+                return [(int) $i, $cols];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<list<string>> */
+    protected function geReadUploadedFile(\Illuminate\Http\UploadedFile $file): array
+    {
+        $ext = strtolower((string) $file->getClientOriginalExtension());
+        if (in_array($ext, ['xlsx', 'xls'], true)) {
+            $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getRealPath())->getActiveSheet();
+
+            return array_map(
+                fn ($r) => array_map(fn ($c) => (string) ($c ?? ''), array_values((array) $r)),
+                $sheet->toArray(null, true, true, false)
+            );
+        }
+
+        return $this->geParseCsv((string) file_get_contents($file->getRealPath()));
+    }
+
+    /** @return list<list<string>> */
+    protected function geReadGoogleSheet(string $url): array
+    {
+        if (! preg_match('#docs\.google\.com/spreadsheets/d/([a-zA-Z0-9_-]+)#', $url, $m)) {
+            throw new \RuntimeException('That is not a Google Sheets link (docs.google.com/spreadsheets/d/…).');
+        }
+        $export = 'https://docs.google.com/spreadsheets/d/'.$m[1].'/export?format=csv';
+        if (preg_match('/[#&?]gid=(\d+)/', $url, $g)) {
+            $export .= '&gid='.$g[1];
+        }
+
+        $response = Http::timeout(40)->withHeaders(['User-Agent' => 'Mozilla/5.0 (GOFO-Exceptions-Import)'])->get($export);
+        $body = (string) $response->body();
+        $type = strtolower((string) $response->header('Content-Type'));
+        if (! $response->successful() || str_contains($type, 'text/html') || stripos(ltrim($body), '<!doctype html') === 0) {
+            throw new \RuntimeException('Google would not give the sheet. Open the sheet → Share → General access → "Anyone with the link" (Viewer), then try again.');
+        }
+
+        return $this->geParseCsv($body);
+    }
+
+    /** @return list<list<string>> */
+    protected function geParseCsv(string $body): array
+    {
+        if (str_starts_with($body, "\xEF\xBB\xBF")) {
+            $body = substr($body, 3);
+        }
+        $fh = fopen('php://temp', 'r+');
+        fwrite($fh, $body);
+        rewind($fh);
+        $rows = [];
+        while (($line = fgetcsv($fh)) !== false) {
+            if ($line === [null] || $line === []) {
+                continue;
+            }
+            $rows[] = array_map(fn ($c) => (string) ($c ?? ''), $line);
+        }
+        fclose($fh);
+
+        return $rows;
     }
 
     /** A blank row dated today; the user then types the tracking number into it. */

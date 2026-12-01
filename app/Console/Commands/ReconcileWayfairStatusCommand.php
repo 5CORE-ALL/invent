@@ -50,11 +50,12 @@ class ReconcileWayfairStatusCommand extends Command
         );
 
         $this->info(($dry ? '[dry run] ' : '').sprintf(
-            'Checked %d open/accepted rows: delivered %d, shipped %d, closed %d.',
+            'Checked %d open/accepted rows: delivered %d, shipped %d, closed %d, cancelled %d.',
             $stats['checked'],
             $stats['delivered'],
             $stats['shipped'],
-            $stats['closed']
+            $stats['closed'],
+            $stats['cancelled']
         ));
         foreach ($stats['samples'] as $status => $pos) {
             $this->line("  {$status}: ".implode(', ', $pos));
