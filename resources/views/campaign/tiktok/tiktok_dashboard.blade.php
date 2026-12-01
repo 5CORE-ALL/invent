@@ -69,7 +69,7 @@
         return (v === null || v === undefined || v === '') ? '' : money(v);
     }
     function numCol(title, field, width, fmt) {
-        return { title: title, field: field, width: width, hozAlign: 'right', sorter: 'number',
+        return { title: title, field: field, width: width, hozAlign: 'center', headerHozAlign: 'center', sorter: 'number',
                  headerSortStartingDir: 'desc', formatter: fmt };
     }
     function intCell(c) {
@@ -106,8 +106,8 @@
             initialSort: [{ column: 'cost', dir: 'desc' }],
             placeholder: 'No TikTok campaign data yet.',
             columns: [
-                { title: 'Campaign ID', field: 'campaign_id', width: 170, sorter: 'string' },
-                { title: 'Campaign name', field: 'campaign_name', minWidth: 240, sorter: 'string', tooltip: true },
+                { title: 'Campaign ID', field: 'campaign_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
+                { title: 'Campaign name', field: 'campaign_name', minWidth: 240, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
                 numCol('Current budget', 'budget', 140, moneyCell),
                 numCol('Cost', 'cost', 110, moneyCell),
                 numCol('Growth investment', 'growth_investment', 160, moneyCell),
@@ -116,7 +116,7 @@
                 numCol('Gross revenue', 'gross_revenue', 130, moneyCell),
                 numCol('ROI', 'roi', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2); }),
                 numCol('Active upgrades', 'active_upgrades', 140, intCell),
-                { title: 'Currency', field: 'currency', width: 100, hozAlign: 'center' },
+                { title: 'Currency', field: 'currency', width: 100, hozAlign: 'center', headerHozAlign: 'center' },
             ],
         });
 
