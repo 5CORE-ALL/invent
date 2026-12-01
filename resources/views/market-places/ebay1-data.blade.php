@@ -1038,6 +1038,15 @@
                     const res = await fetch('{{ $ebayCfg['base'] }}/ebay-categories?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
                     const json = await res.json();
                     if (seq !== catSeq) return;
+                    if (json.retry) {
+                        // The list is being downloaded in the background: ask again until it is there.
+                        count.textContent = '';
+                        list.innerHTML = '<div class="small text-muted p-2"><i class="fas fa-spinner fa-spin"></i> ' + esc(json.message || 'Downloading the categories…') + '</div>';
+                        setTimeout(function () {
+                            if (seq === catSeq && !document.getElementById('e1dCatModal').hidden) loadCatList();
+                        }, 10000);
+                        return;
+                    }
                     if (!res.ok || json.success === false) throw new Error(json.message || ('Could not load the ' + E1_SITE + ' categories'));
                     count.textContent = json.total.toLocaleString() + ' ' + E1_SITE + ' categories' + (q ? ' match' : '') + (json.note ? ' · ' + json.note : '') + (json.total > json.results.length ? ' (first ' + json.results.length + ' shown, type more to narrow)' : '')
                         + (json.fetched_at ? ' · list fetched ' + json.fetched_at : '');

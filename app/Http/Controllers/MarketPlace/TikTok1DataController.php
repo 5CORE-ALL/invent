@@ -10,6 +10,7 @@ use App\Services\MarketplaceManager\TikTokDataService;
 use App\Services\MarketplaceManager\TikTokCategoryTree;
 use App\Services\TikTokShopService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -865,17 +866,45 @@ class TikTok1DataController extends Ebay1DataController
         $state = TikTokCategoryTree::read($shop);
         $crawlNote = '';
         if ($state['nodes'] === [] || $request->boolean('refresh')) {
-            try {
+            // TikTok's whole category tree is a big answer that takes a minute or more, longer than a page request may last.
+            // So it is downloaded in the background (after this answer is sent) and kept in a file; this answer says so,
+            // and the next search reads the file.
+            $statusKey = 'tiktok_categories_job_'.$shop;
+            $job = Cache::get($statusKey);
+            $job = is_array($job) ? $job : [];
+            $age = time() - (int) ($job['at'] ?? 0);
+            $running = ($job['state'] ?? '') === 'running' && $age < 900;
+            $failed = ($job['state'] ?? '') === 'failed' && $age < 90;
+            if ($running) {
+                $crawlNote = 'The TikTok categories are being downloaded in the background (1 to 3 minutes). Search again shortly.';
+            } elseif ($failed && ! $request->boolean('refresh')) {
+                $crawlNote = 'The last download of the TikTok categories failed: '.($job['message'] ?? 'unknown error');
+            } else {
                 $api = $this->tiktokApi();
-                if ($api->isConfigured()) {
+                if (! $api->isConfigured()) {
+                    $crawlNote = 'TikTok credentials are not configured.';
+                } elseif (app()->runningInConsole()) {
+                    // The command line has no time limit: download now.
                     $r = TikTokCategoryTree::download($api, $shop);
                     $crawlNote = $r['error'];
                     $state = TikTokCategoryTree::read($shop);
                 } else {
-                    $crawlNote = 'TikTok credentials are not configured.';
+                    Cache::put($statusKey, ['state' => 'running', 'at' => time(), 'message' => ''], now()->addMinutes(20));
+                    app()->terminating(function () use ($shop, $statusKey, $api) {
+                        ignore_user_abort(true);
+                        @set_time_limit(600);
+                        @ini_set('memory_limit', '1024M');
+                        try {
+                            $r = TikTokCategoryTree::download($api, $shop);
+                            Cache::put($statusKey, $r['count'] > 0 && $r['error'] === ''
+                                ? ['state' => 'done', 'at' => time(), 'message' => '']
+                                : ['state' => 'failed', 'at' => time(), 'message' => $r['error'] !== '' ? $r['error'] : 'TikTok returned no categories.'], now()->addMinutes(20));
+                        } catch (\Throwable $e) {
+                            Cache::put($statusKey, ['state' => 'failed', 'at' => time(), 'message' => $e->getMessage()], now()->addMinutes(20));
+                        }
+                    });
+                    $crawlNote = 'The TikTok categories are being downloaded from TikTok in the background (1 to 3 minutes). Search again shortly.';
                 }
-            } catch (\Throwable $e) {
-                $crawlNote = $e->getMessage();
             }
         }
         $nodes = $state['nodes'];
@@ -885,7 +914,8 @@ class TikTok1DataController extends Ebay1DataController
                 'message' => $crawlNote !== '' ? $crawlNote : 'The TikTok categories could not be loaded.',
                 'results' => [],
                 'total' => 0,
-            ], 502);
+                'retry' => $crawlNote !== '' && str_contains($crawlNote, 'background'),
+            ], 202);
         }
 
         $tokens = array_values(array_filter(preg_split('/\s+/', mb_strtolower(trim((string) $request->query('q', '')))) ?: []));

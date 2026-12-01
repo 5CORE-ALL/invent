@@ -78,7 +78,9 @@ class TikTokCategoryTree
             $nodes[$id] = $parts !== [] ? implode(' > ', $parts) : (string) ($leaf['name'] ?? $id);
         }
         if ($nodes === []) {
-            return ['count' => 0, 'error' => 'TikTok returned no categories.'];
+            $why = trim($api->lastCategoryTreeError);
+
+            return ['count' => 0, 'error' => 'TikTok returned no categories'.($why !== '' ? ': '.$why : '.')];
         }
         try {
             Storage::disk('local')->put(self::file($shop), json_encode(['at' => now()->timestamp, 'nodes' => $nodes], JSON_UNESCAPED_UNICODE));

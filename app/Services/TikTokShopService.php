@@ -6601,19 +6601,40 @@ class TikTokShopService
      */
     public function allCategoryLeaves(): array
     {
+        $this->lastCategoryTreeError = '';
         if (! $this->accessToken) {
+            $this->lastCategoryTreeError = 'TikTok has no access token. Authorize the shop again.';
+
             return [];
         }
-        $this->ensureShopCipher(false);
+        $this->client->setAccessToken($this->accessToken);
+        // The category tree needs the shop cipher: look it up live when it is not stored yet.
+        $this->ensureShopCipher(true);
         foreach ($this->tiktokCategoryVersions() as $version) {
-            $leaves = $this->flattenTikTokCategoryLeaves($this->fetchMarketplaceCategoryTree($version));
-            if ($leaves !== []) {
-                return $leaves;
+            // The whole tree is a big answer (it routinely takes more than 45 s), so it gets a long timeout. The SDK call is
+            // not used here: its short timeout is what made this list fail.
+            try {
+                $data = $this->tiktokOpenApi('GET', '/product/202309/categories', [
+                    'locale' => 'en-US',
+                    'category_version' => $version,
+                ], null, 240);
+                $raw = $data['categories'] ?? $data['category_list'] ?? [];
+                $leaves = $this->flattenTikTokCategoryLeaves(is_array($raw) ? array_values($raw) : []);
+                if ($leaves !== []) {
+                    return $leaves;
+                }
+                $this->lastCategoryTreeError = 'TikTok returned an empty category list for '.$version.'.';
+            } catch (\Throwable $e) {
+                $this->lastCategoryTreeError = $e->getMessage();
+                Log::warning('TikTok category tree download failed', ['channel' => $this->configKey, 'version' => $version, 'error' => $e->getMessage()]);
             }
         }
 
         return [];
     }
+
+    /** Why the last allCategoryLeaves() call returned nothing. */
+    public string $lastCategoryTreeError = '';
 
     /**
      * TikTok Data pages: the attribute list TikTok defines for a category (raw rows: id, name, type, values ...).
