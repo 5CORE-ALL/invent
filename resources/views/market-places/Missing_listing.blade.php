@@ -314,8 +314,8 @@
                             <i class="fas fa-sync-alt me-1"></i>Refresh all Missing L now
                         </button>
                         <button type="button" class="btn btn-sm btn-link p-0" id="ml-refresh-all-details" data-bs-toggle="modal" data-bs-target="#mlRefreshAllModal">Details</button>
-                        <span class="small text-muted text-nowrap" id="ml-refresh-all-status"></span>
-                        <span class="small text-primary text-nowrap" id="ml-live-sync"></span>
+                        <span class="d-none" id="ml-refresh-all-status"></span>
+                        <span class="d-none" id="ml-live-sync"></span>
                     @endunless
                     <div class="ml-search-wrap">
                         <input type="text" id="missing-listing-search" class="form-control form-control-sm" placeholder="Search by Channel...">
