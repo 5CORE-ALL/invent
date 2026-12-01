@@ -1066,7 +1066,10 @@ class Amz1DataService
      */
     private function call(string $method, string $path, array $query, ?array $body, int $timeout): ?\Illuminate\Http\Client\Response
     {
-        for ($attempt = 1; $attempt <= 2; $attempt++) {
+        // Amazon throttles ("You exceeded your quota", HTTP 429) when other jobs use the same API at the same time. That is
+        // temporary, so a throttled call waits and tries again (2, 4, 6, 8, 10 seconds) instead of failing the change.
+        $maxAttempts = 6;
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
             try {
                 $token = $this->api->getAccessToken($attempt > 1);
                 if (empty($token)) {
@@ -1085,8 +1088,20 @@ class Amz1DataService
                     'PUT' => $request->put($url.'?'.http_build_query($query), $body ?? []),
                     default => $request->get($url, $query),
                 };
-                if (in_array($response->status(), [401, 403, 429, 500, 502, 503], true) && $attempt < 2) {
+                $status = $response->status();
+                if ($status === 429 && $attempt < $maxAttempts) {
+                    $wait = (int) $response->header('Retry-After');
+                    sleep($wait > 0 ? min($wait, 15) : $attempt * 2);
+
+                    continue;
+                }
+                if (in_array($status, [401, 403], true) && $attempt < 2) {
                     sleep(1);
+
+                    continue;
+                }
+                if (in_array($status, [500, 502, 503], true) && $attempt < 3) {
+                    sleep($attempt * 2);
 
                     continue;
                 }
