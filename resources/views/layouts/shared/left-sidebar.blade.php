@@ -2008,9 +2008,8 @@
                                         <a href="{{ route('purchasing.power.listing.variation.verify') }}">Purchasing Power Listing Variation Verify</a>
                                     </li>
                                     <li>
-                                        <a href="{{ route('channel.title.ads', ['channel' => 'purchasingpower', 'title' => 'Purchasing Power']) }}">Purchasing Power Ads</a>
+                                        <a href="{{ route('channel.ads.missing', ['channel' => 'purchasingpower']) }}">Missing Ads</a>
                                     </li>
-<li><a href="{{ route('channel.ads.missing', ['channel' => 'purchasingpower']) }}">Missing Ads</a></li>
                                 </ul>
                             </div>
                         </li>
