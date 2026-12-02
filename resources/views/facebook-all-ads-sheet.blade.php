@@ -141,11 +141,13 @@
         .faas-sbgt-dropdown .dropdown-menu.show {
             position: fixed !important;
             /* Popper's transform/inset are replaced by the top/left the page
-               script sets, so the menu sits right under its button. */
+               script sets, so the menu sits right under its button and does
+               not ride down the page when the sheet scrolls. */
             transform: none !important;
             inset: auto !important;
             margin: 0 !important;
             z-index: 1080 !important;
+            overscroll-behavior: contain;
         }
 
         .faas-stat-badge {
@@ -4342,24 +4344,50 @@
         // ancestor can't shift it) and keep it there on scroll / resize.
         (function () {
             let openDd = null;
+            let placeRaf = 0;
+            // Static display stops Popper from rewriting top on scroll (that
+            // rewrite used the document offset, so the menu slid downward).
+            document.querySelectorAll('.faas-sbgt-dropdown [data-bs-toggle="dropdown"]').forEach(function (btn) {
+                btn.setAttribute('data-bs-display', 'static');
+            });
+            function fixedOrigin() {
+                const probe = document.createElement('div');
+                probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;';
+                document.body.appendChild(probe);
+                const r = probe.getBoundingClientRect();
+                probe.remove();
+                return { top: r.top, left: r.left };
+            }
             function place() {
                 if (!openDd) return;
                 const btn  = openDd.querySelector('[data-bs-toggle="dropdown"]');
                 const menu = openDd.querySelector('.dropdown-menu.show');
                 if (!btn || !menu) return;
                 const b   = btn.getBoundingClientRect();
+                // The button scrolled off. Close the menu instead of leaving
+                // it floating over the rows.
+                if (b.bottom < 0 || b.top > window.innerHeight) {
+                    window.bootstrap?.Dropdown?.getInstance(btn)?.hide();
+                    return;
+                }
                 const gap = 2;
-                const wantTop = b.bottom + gap;
-                menu.style.setProperty('max-height', Math.max(120, Math.min(300, window.innerHeight - wantTop - 8)) + 'px', 'important');
+                const origin = fixedOrigin();
+                const wantTop = b.bottom + gap - origin.top;
+                const room = window.innerHeight - (b.bottom + gap) - 8;
+                menu.style.setProperty('max-height', Math.max(120, Math.min(360, room)) + 'px', 'important');
                 const mw = menu.offsetWidth;
-                let wantLeft = menu.classList.contains('dropdown-menu-end') ? b.right - mw : b.left;
-                wantLeft = Math.max(4, Math.min(wantLeft, window.innerWidth - mw - 4));
+                let wantLeft = (menu.classList.contains('dropdown-menu-end') ? b.right - mw : b.left) - origin.left;
+                const maxLeft = window.innerWidth - mw - 4 - origin.left;
+                wantLeft = Math.max(4 - origin.left, Math.min(wantLeft, maxLeft));
                 menu.style.setProperty('top', wantTop + 'px', 'important');
                 menu.style.setProperty('left', wantLeft + 'px', 'important');
-                // Correct for any ancestor that shifts position:fixed.
-                const m = menu.getBoundingClientRect();
-                menu.style.setProperty('top', (wantTop + (wantTop - m.top)) + 'px', 'important');
-                menu.style.setProperty('left', (wantLeft + (wantLeft - m.left)) + 'px', 'important');
+            }
+            function schedulePlace() {
+                if (placeRaf) return;
+                placeRaf = requestAnimationFrame(function () {
+                    placeRaf = 0;
+                    place();
+                });
             }
             document.addEventListener('shown.bs.dropdown', function (e) {
                 const dd = e.target && e.target.closest ? e.target.closest('.faas-sbgt-dropdown') : null;
@@ -4371,8 +4399,8 @@
             document.addEventListener('hidden.bs.dropdown', function (e) {
                 if (openDd && e.target && openDd.contains(e.target)) openDd = null;
             });
-            window.addEventListener('scroll', place, true);
-            window.addEventListener('resize', place);
+            window.addEventListener('scroll', schedulePlace, true);
+            window.addEventListener('resize', schedulePlace);
         })();
 
         // ── Status filter ────────────────────────────────────────────
