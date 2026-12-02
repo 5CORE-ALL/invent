@@ -1,21 +1,10 @@
 @extends('layouts.vertical', ['title' => 'eBay Campaign Ads — Raw Data', 'mode' => '', 'demo' => ''])
 
-@section('css')
-<style>
-    #eca-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
-    #eca-toolbar .btn { flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
-    #eca-toolbar .form-control, #eca-toolbar .form-select { height: 31px; font-size: 12px; }
-    #eca-toolbar #search-input { flex: 1 1 140px; min-width: 110px; width: auto; }
-    #eca-toolbar .form-select { flex: 0 0 auto; width: auto; }
-    #eca-toolbar #total-count { font-size: 12px; font-weight: 700; padding: .25rem .4rem; }
-    #eca-toolbar #last-updated { flex: 0 1 auto; font-size: 12px; }
-</style>
-@endsection
-
 @section('content')
 <div class="container-fluid px-2 py-2">
 
     <div id="eca-toolbar" title="Raw data from ebay_campaign_ads, synced daily.">
+        <div class="eca-row">
         @include('campaign.partials.ebay-campaign-ads-stat-badges', [
             'badgePrefix' => 'eca',
             'badgesUrl' => route('ebay.campaign.ads.badges'),
@@ -46,6 +35,8 @@
         <button class="btn btn-sm btn-outline-secondary" title="CSV" aria-label="CSV" onclick="table.download('csv','ebay_campaign_ads.csv')">
             <i class="fas fa-download"></i>
         </button>
+        </div>
+        <div class="eca-row">
         <input type="text" id="search-input" class="form-control form-control-sm" placeholder="Search SKU / listing / campaign…" title="Search">
         <select id="funding-filter" class="form-select form-select-sm" title="Funding">
             <option value="">Funding</option>
@@ -72,6 +63,7 @@
             <i class="fas fa-times"></i>
         </button>
         <span class="text-muted" id="last-updated"></span>
+        </div>
     </div>
 
     {{-- Tabulator --}}
@@ -167,6 +159,44 @@
 @section('css')
 <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.2.1/dist/css/tabulator_bootstrap5.min.css">
 <style>
+    #eca-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
+    #eca-toolbar .eca-row { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; min-width: 0; }
+    #eca-toolbar .btn { flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+    #eca-toolbar .form-control, #eca-toolbar .form-select { height: 31px; font-size: 12px; }
+    #eca-toolbar #search-input { flex: 1 1 160px; min-width: 120px; width: auto; }
+    #eca-toolbar .form-select { flex: 0 0 auto; width: auto; }
+    #eca-toolbar #total-count { font-size: 12px; font-weight: 700; padding: .25rem .4rem; }
+    #eca-toolbar #last-updated { flex: 0 0 auto; font-size: 12px; white-space: nowrap; }
+    /* Non-frozen titles were stacking down the left. Keep one horizontal header row. */
+    #ebay-campaign-ads-table.tabulator .tabulator-header {
+        position: relative !important;
+        overflow: hidden !important;
+        white-space: nowrap !important;
+    }
+    #ebay-campaign-ads-table .tabulator-header .tabulator-header-contents { overflow: hidden !important; }
+    #ebay-campaign-ads-table .tabulator-header .tabulator-headers {
+        display: inline-block !important;
+        white-space: nowrap !important;
+    }
+    #ebay-campaign-ads-table .tabulator-header .tabulator-col {
+        display: inline-flex !important;
+        flex-direction: column !important;
+        flex-wrap: nowrap !important;
+        vertical-align: bottom !important;
+        padding: 0 !important;
+    }
+    #ebay-campaign-ads-table .tabulator-col-content { padding: 6px 4px !important; }
+    #ebay-campaign-ads-table .tabulator-col-title,
+    #ebay-campaign-ads-table .tabulator-col.tabulator-col-vertical .tabulator-col-title {
+        writing-mode: horizontal-tb !important;
+        text-orientation: mixed !important;
+        transform: none !important;
+        white-space: nowrap !important;
+        height: auto !important;
+        max-height: none !important;
+        display: block !important;
+        padding-top: 0 !important;
+    }
     #ebay-campaign-ads-table .tabulator-row:hover { background: #f0f7ff !important; }
 @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'css', 'pmtAccount' => 'ebay1', 'pmtAdsPage' => true])
     .badge-cps  { background: #198754; color:#fff; padding:2px 7px; border-radius:4px; font-size:11px; }
@@ -242,7 +272,7 @@ function updateStatusCounts(counts) {
         all += n;
         $('#status-filter option[value="' + key + '"]').text(labels[key] + ' (' + n.toLocaleString() + ')');
     });
-    $('#status-filter option[value=""]').text('All Status (' + all.toLocaleString() + ')');
+    $('#status-filter option[value=""]').text('Status (' + all.toLocaleString() + ')');
 }
 
 function loadData() {
