@@ -66,11 +66,23 @@
             background-color: #ffe69c !important;
         }
 
-        .temu2-stat-badge {
-            display: inline-flex; align-items: center; flex-shrink: 0; color: #fff; font-size: 15px; font-weight: 700;
-            padding: 9px 16px; border-radius: 8px; white-space: nowrap; line-height: 1.25; letter-spacing: 0.2px;
+        #temu2-vv-toolbar { display: flex; flex-wrap: nowrap !important; align-items: center; gap: .35rem; }
+        #temu2-vv-toolbar .form-control { height: 31px; font-size: 12px; }
+        #temu2-vv-toolbar .badge { font-size: 12px; font-weight: 700; padding: .25rem .4rem; }
+        #temu2-vv-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center;
         }
-        .temu2-stat-badge > span { margin-left: 4px; font-size: 16px; font-weight: 800; }
+        #temu2-vv-toolbar .temu2-raw-icon-btn { width: 31px; padding: 0; justify-content: center; }
+        #temu2-vv-toolbar #temu2-vv-search { flex: 1 1 140px; min-width: 110px; width: auto; }
+        #temu2-vv-toolbar #temu2-vv-status-line {
+            flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px;
+        }
+        .temu2-stat-badge {
+            display: inline-flex; align-items: center; flex: 0 0 auto; color: #fff; font-size: 12px; font-weight: 700;
+            padding: .25rem .4rem; border-radius: 6px; white-space: nowrap; line-height: 1.25;
+        }
+        .temu2-stat-badge > span { margin-left: 4px; font-size: 12px; font-weight: 800; }
         .temu2-stat-badge--parents { background: #4c7ed8; }
         .temu2-stat-badge--children { background: #8b5cf6; }
         .temu2-stat-badge--listed { background: #16a34a; }
@@ -93,30 +105,26 @@
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <div class="d-flex align-items-center flex-wrap gap-2 py-1">
-                            <span class="temu2-stat-badge temu2-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="temu2-vv-badge-parents">0</span></span>
-                            <span class="temu2-stat-badge temu2-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="temu2-vv-badge-children">0</span></span>
-                            <span class="temu2-stat-badge temu2-stat-badge--listed" title="Temu 2 listings (temu2_metrics API)">LISTED:<span id="temu2-vv-badge-listed">0</span></span>
-                            <span class="temu2-stat-badge temu2-stat-badge--campaigns" title="Temu 2 L30 campaign report rows">CAMPAIGNS:<span id="temu2-vv-badge-campaigns">0</span></span>
-                        </div>
+                <div class="card-body py-2">
+                    <div id="temu2-vv-toolbar" class="mb-2">
+                        <span class="temu2-stat-badge temu2-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="temu2-vv-badge-parents">0</span></span>
+                        <span class="temu2-stat-badge temu2-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="temu2-vv-badge-children">0</span></span>
+                        <span class="temu2-stat-badge temu2-stat-badge--listed" title="Temu 2 listings (temu2_metrics API)">LISTED:<span id="temu2-vv-badge-listed">0</span></span>
+                        <span class="temu2-stat-badge temu2-stat-badge--campaigns" title="Temu 2 L30 campaign report rows">CAMPAIGNS:<span id="temu2-vv-badge-campaigns">0</span></span>
                         <span id="temu2-vv-total" class="badge bg-secondary">Total: —</span>
                         <span id="temu2-vv-page-info" class="badge bg-light text-dark border">Page: —</span>
                         <button type="button" id="temu2-vv-refresh-btn" class="btn btn-sm btn-outline-primary temu2-raw-icon-btn" title="Refresh from CP Master" aria-label="Refresh">
                             <i class="fa fa-refresh"></i>
                         </button>
-                        <button type="button" id="temu2-vv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Refresh Temu 2 listings from Open API">
-                            <i class="fas fa-cloud-download-alt me-1"></i> Pull Listings
+                        <button type="button" id="temu2-vv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Pull Listings" aria-label="Pull Listings">
+                            <i class="fas fa-cloud-download-alt"></i>
                         </button>
+                        <input type="search" id="temu2-vv-search" class="form-control form-control-sm" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100">
+                        <span id="temu2-vv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
                         <span class="text-muted small" id="temu2-vv-status-line"></span>
                     </div>
 
                     <div id="temu2-vv-wrap">
-                        <div class="p-2 bg-light border rounded-top d-flex align-items-center gap-2">
-                            <input type="search" id="temu2-vv-search" class="form-control" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100">
-                            <span id="temu2-vv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
-                        </div>
                         <div id="temu2-variation-verify-table"></div>
                     </div>
                 </div>
@@ -161,7 +169,7 @@
             if (meta.required_refreshed_at) parts.push('CP Master · ' + meta.required_refreshed_at);
             if (meta.last_pulled_at) parts.push('Listings · ' + meta.last_pulled_at);
             if (meta.ads_source) parts.push(meta.ads_source);
-            $('#temu2-vv-status-line').text(parts.join(' · '));
+            $('#temu2-vv-status-line').text(parts.join(' · ')).attr('title', parts.join(' · '));
             $('#temu2-vv-source-label').text(meta.has_listings_cache ? 'CP Master + Listings' : 'CP Master');
         }
 
@@ -234,7 +242,7 @@
                     if (response && response.meta) temu2VvUpdateMeta(response.meta);
                     return rows;
                 },
-                height: '650px',
+                height: 'calc(100vh - 170px)',
                 layout: 'fitColumns',
                 layoutColumnsOnNewData: true,
                 pagination: true,
@@ -319,8 +327,8 @@
                 }
 
                 $btn.prop('disabled', true)
-                    .html('<span class="spinner-border spinner-border-sm me-1"></span> Pulling…');
-                $('#temu2-vv-status-line').text('Syncing listings from Temu 2 Open API…');
+                    .html('<span class="spinner-border spinner-border-sm"></span>');
+                $('#temu2-vv-status-line').text('Syncing listings from Temu 2 Open API…').attr('title', 'Syncing listings from Temu 2 Open API…');
 
                 $.ajax({
                     url: '{{ route("temu2.variation.verify.pull") }}',
@@ -332,7 +340,7 @@
                     },
                     success: function (res) {
                         if (res.status === 200) {
-                            $('#temu2-vv-status-line').text(res.message || 'Pull completed.');
+                            $('#temu2-vv-status-line').text(res.message || 'Pull completed.').attr('title', res.message || 'Pull completed.');
                             temu2VvTable.setData('{{ route("temu2.variation.verify.data") }}');
                         } else {
                             alert(res.message || 'Pull failed.');
@@ -346,7 +354,7 @@
                     },
                     complete: function () {
                         $btn.prop('disabled', false)
-                            .html('<i class="fas fa-cloud-download-alt me-1"></i> Pull Listings');
+                            .html('<i class="fas fa-cloud-download-alt"></i>');
                     }
                 });
             });
