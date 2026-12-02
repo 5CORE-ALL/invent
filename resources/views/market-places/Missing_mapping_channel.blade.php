@@ -6,12 +6,34 @@
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
     <style>
         .tabulator-paginator label { margin-right: 5px; }
-        .badge-mmc-stat {
-            font-size: 1.2rem !important;
-            line-height: 1.35;
-            padding: 0.65rem 1.1rem !important;
-            border-radius: 0.35rem !important;
+        #mmc-toolbar {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
+        }
+        #mmc-toolbar .btn {
+            flex: 0 0 auto;
+            height: 31px;
+            padding: .2rem .45rem;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+        }
+        #mmc-toolbar #mmc-search {
+            flex: 1 1 160px;
+            min-width: 120px;
+            max-width: 240px;
+            height: 31px;
+            font-size: 12px;
+        }
+        #mmc-toolbar .badge {
+            flex: 0 0 auto;
+            font-size: 12px !important;
             font-weight: 700;
+            padding: .25rem .4rem !important;
+            white-space: nowrap;
         }
     </style>
 @endsection
@@ -24,34 +46,31 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <a href="{{ route('map.issues') }}" class="btn btn-sm btn-outline-secondary">
-                        <i class="fas fa-arrow-left me-1"></i> Missing Mapping
+            <div class="card-body py-2">
+                <div id="mmc-toolbar" title="{{ $channelName }} — same as Marketplace Manager Active + Inactive SKU Mismatch. Shopify live catalog; equal qty or gap ≤ max(3 units, 3% of Shopify).">
+                    <a href="{{ route('map.issues') }}" class="btn btn-sm btn-outline-secondary" title="Missing Mapping" aria-label="Missing Mapping">
+                        <i class="fas fa-arrow-left"></i>
                     </a>
-                    <span class="badge bg-danger badge-mmc-stat" style="background-color:#a71d2a !important;">
-                        Missing Mapping: <span id="mmc-total-count">0</span>
+                    <input type="text" id="mmc-search" class="form-control form-control-sm" placeholder="SKU" aria-label="Search by SKU">
+                    <span class="badge bg-danger" id="mmc-total-badge" style="background-color:#a71d2a !important;">
+                        Missing: <span id="mmc-total-count">0</span>
                     </span>
-                    <span class="text-muted small">{{ $channelName }} — same as Marketplace Manager Active + Inactive SKU Mismatch (Shopify live catalog; equal qty or gap ≤ max(3 units, 3% of Shopify)).</span>
                     @if (!empty($plsApi))
                         @if (!empty($plsApi['connected']))
-                            <span class="badge bg-success" title="{{ $plsApi['message'] ?? '' }}">API connected{{ !empty($plsApi['shop']) ? ' — '.$plsApi['shop'] : '' }}</span>
+                            <span class="badge bg-success" title="{{ $plsApi['message'] ?? '' }}">API{{ !empty($plsApi['shop']) ? ' '.$plsApi['shop'] : '' }}</span>
                         @else
                             <span class="badge bg-danger" title="{{ $plsApi['message'] ?? '' }}">API off</span>
                         @endif
                     @endif
                     @if (!empty($hasSkuDetail))
-                        <button type="button" id="mmc-export-btn" class="btn btn-sm btn-success ms-auto" title="Export CSV">
-                            <i class="fas fa-file-excel me-1"></i> Export
+                        <button type="button" id="mmc-export-btn" class="btn btn-sm btn-success" title="Export" aria-label="Export">
+                            <i class="fas fa-file-excel"></i>
                         </button>
                     @endif
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div class="p-2 bg-light border-bottom">
-                    <input type="text" id="mmc-search" class="form-control form-control-sm" placeholder="Search by SKU...">
-                </div>
-                <div id="mmc-table" style="height: calc(100vh - 300px);"></div>
+                <div id="mmc-table" style="height: calc(100vh - 160px);"></div>
             </div>
         </div>
     </div>
