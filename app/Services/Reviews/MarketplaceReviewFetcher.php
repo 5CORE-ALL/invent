@@ -26,7 +26,11 @@ use Illuminate\Support\Facades\Schema;
 class MarketplaceReviewFetcher
 {
     /** @var list<string> */
-    public const AUTO_FETCH = ['amazon', 'walmart', 'aliexpress', 'temu', 'temu2', 'temu3', 'ebay1', 'ebay2', 'ebay3', 'reverb'];
+    // Order matters: "All marketplaces" runs them in this order, the fast account-wide feeds first.
+    // AliExpress ("App does not have permission to access this api") and Temu ("type not exists") have no
+    // review endpoint available to our apps, so they are CSV / manual only. The fetchers below are kept
+    // for the day those permissions are granted: add 'aliexpress', 'temu', 'temu2', 'temu3' back here.
+    public const AUTO_FETCH = ['ebay1', 'ebay2', 'ebay3', 'reverb', 'walmart', 'amazon'];
 
     public static function canAutoFetch(string $marketplace): bool
     {

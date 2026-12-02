@@ -372,7 +372,10 @@
                 const targets = state.marketplace === 'all'
                     ? MARKETPLACES.filter((m) => m.auto).map((m) => m.slug)
                     : [state.marketplace];
-                const allowed = targets.filter((slug) => (MARKETPLACES.find((m) => m.slug === slug) || {}).auto);
+                // fast account-wide feeds first (eBay, Reverb), then the per-product SerpApi ones (Walmart, Amazon)
+                const order = ['ebay1', 'ebay2', 'ebay3', 'reverb', 'walmart', 'amazon'];
+                const rank = (s) => { const i = order.indexOf(s); return i < 0 ? 99 : i; };
+                const allowed = targets.filter((slug) => (MARKETPLACES.find((m) => m.slug === slug) || {}).auto).sort((a, b) => rank(a) - rank(b));
                 if (!allowed.length) {
                     alert('This marketplace has no automatic review source (its API has no review/feedback endpoint). Use ⬆ Import CSV or ＋ Add review.');
                     return;
@@ -391,6 +394,7 @@
                             progress('⚡ ' + slug + ': ' + r.processed + ' / ' + r.total_skus + (r.unit === 'pages' ? ' pages' : ' products') + ' · ' + newTotal + ' new reviews', pct);
                             offset = r.next_offset;
                         }
+                        await load(); // show what this marketplace brought in before starting the next one
                     }
                     progress('Done — ' + newTotal + ' new review' + (newTotal === 1 ? '' : 's') + (errs.length ? ' · ' + errs.length + ' problem(s) — details below' : ''), 100);
                     const log = $('rv-log');
