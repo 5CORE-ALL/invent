@@ -323,6 +323,35 @@
             text-align: center;
             white-space: nowrap;
         }
+        #ebay-filter-bar { align-items: center; }
+        #ebay-filter-bar .form-control,
+        #ebay-filter-bar .form-select,
+        #ebay-filter-bar .btn { height: 31px; font-size: 12px; }
+        #ebay-filter-bar .btn {
+            flex: 0 0 auto;
+            padding: .2rem .45rem;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: .25rem;
+        }
+        #ebay-filter-bar .dropdown { flex: 0 0 auto; }
+        #ebay-filter-bar #parent-search,
+        #ebay-filter-bar #sku-search {
+            flex: 1 1 140px;
+            min-width: 110px;
+            max-width: 220px;
+            width: auto !important;
+        }
+        #ebay-filter-bar #summary-stats,
+        #ebay-filter-bar #summary-stats .ebay2-summary-badge-row { display: contents !important; }
+        #ebay-filter-bar .badge {
+            flex: 0 0 auto;
+            font-size: 12px !important;
+            font-weight: 700;
+            padding: .25rem .4rem !important;
+            white-space: nowrap;
+        }
         /* Metric history modals — full width (theme uses --tz-modal-width / --tz-modal-margin) */
         #skuMetricsModal.modal,
         #badgeTrendChartModal.modal,
@@ -368,8 +397,8 @@
         <div class="card shadow-sm">
             <div class="card-body py-2 d-flex flex-column">
                 <div class="d-flex align-items-center flex-wrap gap-2" id="ebay-filter-bar">
-                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="width: 180px; display: inline-block;">
-                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="width: 180px; display: inline-block;">
+                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Parent" aria-label="Search parent">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" aria-label="Search SKU">
 
                     {{-- Row type filter (All Rows / Parents / SKUs) — same as Amazon / Shopify B2C --}}
                     <select id="parent-filter" class="form-select form-select-sm pricing-filter-item"
@@ -541,13 +570,10 @@
                             </li>
                         </ul>
                     </div>
-                    <a href="{{ route('temu3.tabulator') }}" class="btn btn-sm btn-outline-primary pricing-filter-item" title="Temu 3 Sales Data (same as Temu 2 Daily Data)">
-                        <i class="fa fa-table"></i> Sales Data
+                    <a href="{{ route('temu3.tabulator') }}" class="btn btn-sm btn-outline-primary pricing-filter-item" title="Temu 3 Sales Data" aria-label="Temu 3 Sales Data">
+                        <i class="fa fa-table"></i>
                     </a>
-                </div>
-                <small id="search-result-info" class="text-muted" style="display: none;"></small>
-
-                <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
+                <div id="summary-stats">
                     <div class="ebay2-summary-badge-row" role="group" aria-label="Summary metrics">
                         <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
                             style="color: white; font-weight: bold;"
@@ -590,6 +616,8 @@
                         @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'temu3-clearance-badge'])
                     </div>
                 </div>
+                </div>
+                <small id="search-result-info" class="text-muted" style="display: none;"></small>
             </div>
             <div class="card-body" style="padding: 0;">
                 <div id="discount-input-container" class="p-2 bg-light border-bottom" style="display: none;">
@@ -619,7 +647,7 @@
                         </button>
                     </div>
                 </div>
-                <div id="temu-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
+                <div id="temu-table-wrapper" style="height: calc(100vh - 160px); display: flex; flex-direction: column;">
                     <div id="temu-table" style="flex: 1;"></div>
                 </div>
             </div>
