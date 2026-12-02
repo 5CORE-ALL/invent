@@ -1492,8 +1492,13 @@
         let SHEET_TAGS = @json($sheetTags);
         const tagSaveSeq = {};
         let tagPopoverCid = '';
+        // Bumped on every local catalog change so a slower tags fetch
+        // cannot put an older list back over a tag just created here.
+        let tagCatalogGen = 0;
+        let tagRefreshSeq = 0;
 
         function setSheetTags(tags, selected) {
+            tagCatalogGen++;
             SHEET_TAGS = Array.isArray(tags) ? tags.slice() : [];
             if (typeof buildTagFilter === 'function') buildTagFilter();
             const el = document.getElementById('faasTagPopover');
@@ -4115,6 +4120,41 @@
             applyAllFilters();
         });
 
+        const TAG_FILTER_STORE_KEY = 'faasTagFilter:' + location.pathname;
+        function readTagFilterStore() {
+            try {
+                const raw = JSON.parse(localStorage.getItem(TAG_FILTER_STORE_KEY) || 'null');
+                if (!raw || typeof raw !== 'object') return;
+                if (raw.match === 'any' || raw.match === 'all') tagFilterMatch = raw.match;
+                if (Array.isArray(raw.tags)) {
+                    tagFilterSelected = new Set(raw.tags.filter(function (t) {
+                        return t === TAG_FILTER_NONE || (typeof t === 'string' && t.trim() !== '');
+                    }));
+                }
+            } catch (e) { /* private mode or a bad value — start unfiltered */ }
+        }
+        function writeTagFilterStore() {
+            try {
+                localStorage.setItem(TAG_FILTER_STORE_KEY, JSON.stringify({
+                    match: tagFilterMatch,
+                    tags: [...tagFilterSelected],
+                }));
+            } catch (e) { /* ignore quota / private mode */ }
+        }
+        function refreshSheetTagsFromServer() {
+            const seq = ++tagRefreshSeq;
+            const gen = tagCatalogGen;
+            return fetch('/facebook-all-ads-sheet/tags', {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' },
+            }).then(function (r) {
+                return r.ok ? r.json() : null;
+            }).then(function (data) {
+                if (seq !== tagRefreshSeq || gen !== tagCatalogGen) return;
+                if (!data || !Array.isArray(data.tags)) return;
+                setSheetTags(data.tags);
+            }).catch(function () {});
+        }
         function tagFilterLabelName(name) {
             return name === TAG_FILTER_NONE ? 'No tag' : name;
         }
@@ -4221,6 +4261,7 @@
                 });
             }
             paintTagFilterMode();
+            writeTagFilterStore();
         }
         document.getElementById('faasTagFilterAny')?.addEventListener('click', function (e) {
             e.preventDefault();
@@ -4255,9 +4296,11 @@
         });
         document.getElementById('faasTagFilterBtn')?.closest('.dropdown')?.addEventListener('shown.bs.dropdown', function () {
             const search = document.getElementById('faasTagFilterSearch');
-            if (!search) return;
-            search.focus();
-            search.select();
+            if (search) {
+                search.focus();
+                search.select();
+            }
+            refreshSheetTagsFromServer();
         });
 
         document.getElementById('faasTypeFilterClear')?.addEventListener('click', function () {
@@ -5748,7 +5791,9 @@
         buildTypeFilter();
         buildB2bFilter();
         buildCreatorFilter();
+        readTagFilterStore();
         buildTagFilter();
+        refreshSheetTagsFromServer();
 
         fetchColumnVisibility()
             .then(() => fetchSbgtRule())   // populates the Sbgt filter dropdown
