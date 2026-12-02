@@ -7,18 +7,19 @@ use App\Services\AlibabaSprcDilAutoPushService;
 use Illuminate\Console\Command;
 
 /**
- * Headless "Push on reload" for /alibaba-analytics (same as amazon:push-blue-prices).
+ * Headless push for /alibaba-analytics, same as ebay:push-blue-prices.
  *
- * Blue triangle = INV > 0, listed and Alibaba Price ≠ S PRC. Every run checks all such SKUs and pushes the S PRC
- * wherever Alibaba is still different. The live Alibaba price is pulled first, so a SKU where Alibaba is already right only has its Price column
- * repaired. A SKU that is still wrong after --cooldown (Alibaba reverted it) is pushed again.
- * Each SKU costs a live pull plus two Alibaba API calls (product lookup + price update), so --max-pushes keeps a run short.
+ * Blue triangle = INV > 0, listed and Alibaba Price ≠ S PRC. Every run re-saves S PRC where the rule changed,
+ * then pushes every blue SKU. The live Alibaba price is pulled first, so a SKU where Alibaba is already right
+ * only has its Price column repaired. A SKU that is still wrong after --cooldown (Alibaba reverted it) is pushed again.
+ * --max-pushes=0 (the default, and the schedule) pushes every blue SKU in one run, same as eBay. A positive number
+ * stops after that many and leaves the rest for the next run.
  */
 class AlibabaPushBluePricesCommand extends Command
 {
     protected $signature = 'alibaba:push-blue-prices
         {--dry-run : Compute only, do NOT push to Alibaba}
-        {--max-pushes=40 : Max Alibaba pushes per run (rest next run)}
+        {--max-pushes=0 : Max Alibaba pushes per run. 0 pushes every blue SKU, same as eBay}
         {--cooldown=60 : Minutes a SKU that was just pushed is left alone before it is re-pushed}
         {--sleep-ms=300 : Delay between Alibaba pushes (ms)}
         {--respect-switch : Skip the run when the page Push on reload switch is off}';

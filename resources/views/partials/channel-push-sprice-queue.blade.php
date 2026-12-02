@@ -1547,9 +1547,14 @@
                 return typeof global.spriceActiveRule === 'function' && global.spriceActiveRule() === 'dil';
             }
             function chPushSpriceSavedFromRow(d) {
-                // Alibaba pushes its S PRC (the rule already took Ship off it) through abPushPrice.
-                if (CH_PUSH_SPRICE_CHANNEL === 'alibaba' && typeof global.abPushPrice === 'function') {
-                    return chPushSpriceRound2(global.abPushPrice(d));
+                // Alibaba pushes the saved S PRC (Ship already taken off). Rules off does not zero it:
+                // a manual push still sends that price when it differs from the live Price.
+                if (CH_PUSH_SPRICE_CHANNEL === 'alibaba') {
+                    if (typeof global.abPushPrice === 'function') {
+                        const shown = chPushSpriceRound2(global.abPushPrice(d));
+                        if (shown > 0) return shown;
+                    }
+                    return chPushSpriceRound2(d && (d.SPRICE != null ? d.SPRICE : d.sprice));
                 }
                 // Shopify B2C: S PRC is owned by the server (Std prc vs dil + LMP / Amz cap, saved on the row).
                 // Queue and SNROI-check exactly the S PRC the cell shows, not a fresh client-side rule price.
@@ -1669,13 +1674,15 @@
                     // TopDawg (and other review-queue channels) accept a push with
                     // 200 "submitted for review" while live Price stays old. Do not
                     // re-queue the same S PRC or reload keeps sending 21/30 forever.
-                    if (chPushSpriceAlreadyPushedToSaved(d, saved)) {
+                    // A manual Push now still sends it: the person asked for every S PRC that differs from Price,
+                    // including when Sprc Dil and Std prc vs dil are both off.
+                    if (!opts.manual && chPushSpriceAlreadyPushedToSaved(d, saved)) {
                         // Blue badge still counts it: the marketplace has the push but its live Price is not read back yet.
                         waitingPushed.push(sku);
                         return;
                     }
                     // Already sent at this S PRC this page load (the job is still working through it).
-                    if (chPushSpriceWasSent(sku, saved)) {
+                    if (!opts.manual && chPushSpriceWasSent(sku, saved)) {
                         sentThisLoad++;
                         return;
                     }

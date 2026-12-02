@@ -9773,8 +9773,14 @@
          * Every other channel sends the S PRC rule price.
          */
         function chPromoPushSpriceAmount(d) {
-            if (CHANNEL_PROMO_CHANNEL === 'alibaba' && typeof window.abPushPrice === 'function') {
-                return Number(window.abPushPrice(d)) || 0;
+            if (CHANNEL_PROMO_CHANNEL === 'alibaba') {
+                // Saved S PRC, not the live rule. Both switches off still leaves a price to push when it differs from Price.
+                if (typeof window.abPushPrice === 'function') {
+                    const shown = Number(window.abPushPrice(d)) || 0;
+                    if (shown > 0) return shown;
+                }
+                const saved = parseFloat(d && (d.SPRICE != null ? d.SPRICE : d.sprice)) || 0;
+                return saved > 0 ? Math.round(saved * 100) / 100 : 0;
             }
             return chPromoRuleSpriceAmount(d);
         }

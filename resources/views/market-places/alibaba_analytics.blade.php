@@ -311,8 +311,9 @@
 @section('script')
     <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
     <script>
-        // S PRC (calc − Ship) is saved by the server (alibaba:sprc-dil-auto-push --skip-push). The page pushes S PRC to
-        // Alibaba: on the first page open of the day (once a day) or with the Push now button.
+        // S PRC (calc − Ship) is saved by the server (alibaba:sprc-dil-auto-push --skip-push). Listings are pushed
+        // the same way as eBay: every 10 minutes the server sends every SKU whose Alibaba Price differs from S PRC.
+        // Push now on this page does the same immediately. Push on reload, when that switch is on, queues them too.
         window.CH_STD_SERVER_OWNED = true;
         // A clearance SKU is priced only from the Clearance Target NROI% (Sprc Dil modal, last row), in both modes; the cell shows the price and a red C.
         window.CH_CLEARANCE_KEEPS_RULES = true;
@@ -1246,7 +1247,7 @@
         });
         abUpdateSelectionUi();
 
-        // Emergency push: every SKU whose S PRC differs from the live Price, now. Ignores the once-a-day limit.
+        // Push now: every SKU whose S PRC differs from the live Price, same list the 10-minute job sends.
         document.getElementById('ab-push-now-btn').addEventListener('click', function () {
             const btn = this;
             if (btn.disabled) return;
@@ -1265,7 +1266,8 @@
             if (typeof window.chPromoAllowManualPush === 'function') window.chPromoAllowManualPush(MAX_MS);
             window._chPushSpriceLeftoverPasses = 0;
             btn.disabled = true;
-            window.scanAndQueueChannelPushSprice(abTable, { catalog: true, once: false, silent: false });
+            // Rules may be off. Still push every saved S PRC that differs from the live Price.
+            window.scanAndQueueChannelPushSprice(abTable, { catalog: true, once: false, silent: false, manual: true });
             // The push window stays open while the progress bar is busy, then closes again.
             const timer = setInterval(function () {
                 const busy = $('#ch-promo-reload-push-progress').hasClass('is-busy');
@@ -1278,9 +1280,9 @@
         });
 
         /**
-         * Push on reload, same as /amazon-tabulator-view: once the rows and the Std prc vs dil rules are loaded, every
-         * blue-triangle SKU (INV > 0, Price ≠ S PRC) is queued for the background push. Nothing else started it
-         * on this page, so the switch showed On and no push ever began after a reload.
+         * Push on reload, same as eBay: once the rows and the rules are loaded, every blue-triangle SKU
+         * (INV > 0, Price ≠ S PRC) is queued. The switch gates this. The 10-minute server job pushes the
+         * same SKUs with the page closed, so a missed page open does not leave the listing on the old price.
          */
         window._abRulesSettled = false;
         window._abReloadPushQueued = false;
@@ -1289,17 +1291,7 @@
             if (typeof chPromoPageReloadPushAllowed === 'function' && !chPromoPageReloadPushAllowed()) return;
             if (typeof chPromoQueueReloadSpricePush !== 'function') return;
             window._abReloadPushQueued = true;
-            // Once a day: the server gives the day's slot to the first page open only. Later opens do not push.
-            $.ajax({
-                url: '/alibaba-analytics/claim-daily-push',
-                method: 'POST',
-                headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || '', 'Accept': 'application/json' },
-                timeout: 15000,
-            }).done(function (resp) {
-                if (resp && resp.allowed) chPromoQueueReloadSpricePush({ delay: 300 });
-            }).fail(function () {
-                // Could not reach the server: do not push (better to skip than to risk a second push today).
-            });
+            chPromoQueueReloadSpricePush({ delay: 300 });
         }
         window.abQueuePushOnReload = abQueuePushOnReload;
         $(document).off('chStd:settled.abReloadPush').on('chStd:settled.abReloadPush', function () {

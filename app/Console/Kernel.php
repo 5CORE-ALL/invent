@@ -1786,8 +1786,8 @@ class Kernel extends ConsoleKernel
             ->appendOutputTo($log);
 
         // Alibaba Std prc vs dil (Std − Age/Dil/B/0 Sold/CVR/Rev Disc, Std max, no LMP)
-        // → S PRC saved twice daily (--skip-push). Alibaba is NOT pushed from here: /alibaba-analytics pushes
-        // S PRC (calc − Ship) itself, on the first page open of the day or with its Push now button.
+        // → S PRC saved twice daily (--skip-push). The listing push is the 10-minute job below, same as
+        // ebay:push-blue-prices: the page does not have to be open.
         // Evening run is NOT wrapped in $ist() — the IST window ends at 20:00.
         $schedule->command('alibaba:sprc-dil-auto-push --skip-push')
             ->dailyAt('08:05')
@@ -1814,13 +1814,12 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
-        // Headless "Push on reload" for /alibaba-analytics (same as amazon:push-blue-prices): blue-triangle SKUs
-        // (INV > 0, Alibaba Price ≠ S PRC) are pushed with the page closed, so a rule or SNROI Cap change goes live within
-        // minutes. The S PRC saved by the job above is already calc − Ship (the same price the page pushes), so the formula
-        // is unchanged. Alibaba reviews price changes: a pushed price is held 6 h before the same price is sent again.
-        // Always on, like amazon:push-blue-prices: it does not depend on /alibaba-analytics being open or on the page
-        // switch. Every 10 min, 24/7 on purpose (no $ist()). --max-pushes 150 clears a backlog in a few runs.
-        $schedule->command('alibaba:push-blue-prices --max-pushes=150')
+        // Headless push for /alibaba-analytics, same as ebay:push-blue-prices: every 10 min, page closed,
+        // re-save S PRC where the rule changed, then push every blue SKU (INV > 0, Alibaba Price ≠ S PRC).
+        // No per-run cap (--max-pushes=0), same as eBay queuing every blue listing. Alibaba reviews a price
+        // change, so the same price is not sent again for 6 h; alibaba:pull-pushed-prices updates the Price column.
+        // Always on: it does not depend on the page being open or on the Push on reload switch. 24/7 (no $ist()).
+        $schedule->command('alibaba:push-blue-prices --max-pushes=0')
             ->cron('7-59/10 * * * *')
             ->name('alibaba-push-blue-prices')
             ->withoutOverlapping(self::HF_MUTEX_EVERY_TEN)
