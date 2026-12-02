@@ -430,6 +430,7 @@ Route::middleware(['auth'])->prefix('social-media')->name('social-media.')->grou
     Route::post('/studio/inbox/{comment}/reply', [\App\Http\Controllers\SocialStudioController::class, 'reply'])->name('studio.inbox.reply');
     Route::post('/studio/inbox/{comment}/{action}', [\App\Http\Controllers\SocialStudioController::class, 'commentAction'])
         ->whereIn('action', ['hide', 'delete', 'like', 'resolve'])->name('studio.inbox.action');
+    Route::post('/studio/connect-import/meta', [\App\Http\Controllers\SocialStudioConnectController::class, 'importMeta'])->name('studio.connect.import-meta');
     Route::get('/studio/connect/{provider}', [\App\Http\Controllers\SocialStudioConnectController::class, 'redirect'])->name('studio.connect');
     Route::get('/studio/connect/{provider}/callback', [\App\Http\Controllers\SocialStudioConnectController::class, 'callback'])->name('studio.connect.callback');
 });

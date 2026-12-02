@@ -848,6 +848,16 @@
                 '<div class="ss-caps">' + capChip(caps.publish, 'Post') + capChip((caps.media || []).indexOf('image') >= 0, 'Photos') + capChip((caps.media || []).indexOf('video') >= 0, 'Video') +
                 capChip(caps.comments, 'Inbox') + capChip(caps.reply, 'Reply') + capChip(caps.hide, 'Hide') + capChip(caps.delete, 'Delete') + '</div>' + btn + '</div>';
         }).join('');
+        let notice = '';
+        if (!S.can_manage) {
+            const v = S.viewer || {};
+            notice = '<div class="ss-note" style="margin-bottom:14px"><b>Connecting needs manager access.</b> You are signed in as <code>' + esc(v.email || '?') + '</code> (org level: <code>' + esc(v.org_level || 'none') + '</code>). ' +
+                'Ask an admin to set <code>SOCIAL_MEDIA_MANAGER_EMAILS=' + esc(v.email || 'you@5core.com') + '</code> in <code>.env</code> (or set your org level to Director).</div>';
+        } else if (S.has_meta_token) {
+            notice = '<div class="ss-note" style="margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:220px"><b>Already have a Meta token in .env</b> (used by Facebook Ads). Pull in every Facebook Page + linked Instagram it can see — no login needed.</span>' +
+                '<form method="POST" action="' + esc(S.urls.importMeta) + '" style="margin:0"><input type="hidden" name="_token" value="' + esc(S.csrf) + '"><button class="ss-btn ss-btn--primary" type="submit"><i class="fa-brands fa-facebook"></i> Import my Pages</button></form></div>';
+        }
+        $('#ssConnectNotice').innerHTML = notice;
         $('#ssPlats').innerHTML = cards +
             '<div class="ss-plat" style="--c:#7c4dff;border-style:dashed"><span class="ss-bubble ss-bubble--lg" style="--c:#b7a6ff"><i class="fa-solid fa-circle-plus"></i></span><h4>More networks</h4><p>Pinterest, Threads, Reddit, Google Business… each one is a small driver in app/SocialMedia/Studio/Drivers. Tell us which you want next.</p></div>';
         renderAccountList();

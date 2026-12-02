@@ -176,11 +176,48 @@ class SocialStudioConnectController extends Controller
             'fb_exchange_token' => $short['access_token'],
         ]), 'Facebook long-lived token');
 
+        return $this->metaPages((string) $long['access_token']);
+    }
+
+    /**
+     * Use the Meta token that is already in .env (META_ACCESS_TOKEN, used by the Ads pages) to pull in every
+     * Facebook Page + linked Instagram account it can see. No new login needed.
+     */
+    public function importMeta(Request $request)
+    {
+        $this->authorize('social_media.connect');
+        StudioSchema::ensure();
+        $token = (string) (config('services.meta.access_token') ?: config('services.facebook.access_token'));
+        if ($token === '') {
+            return $this->back('err', 'No META_ACCESS_TOKEN / FACEBOOK_ACCESS_TOKEN found in .env.');
+        }
+
+        try {
+            $accounts = $this->metaPages($token);
+        } catch (Throwable $e) {
+            return $this->back('err', 'Could not import from the existing Meta token: '.$e->getMessage().' (that token probably lacks pages_show_list / pages_manage_posts — use the Facebook "Connect" button instead).');
+        }
+        if ($accounts === []) {
+            return $this->back('err', 'The existing Meta token cannot see any Pages with a Page access token. Use the Facebook "Connect" button instead.');
+        }
+        $names = [];
+        foreach ($accounts as $row) {
+            $this->save($row, (int) $request->user()->id);
+            $names[] = $row['name'].' ('.ucfirst($row['platform']).')';
+        }
+
+        return $this->back('ok', 'Imported '.count($accounts).' account(s): '.implode(', ', array_slice($names, 0, 8)).(count($names) > 8 ? '…' : ''));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function metaPages(string $userToken): array
+    {
+        $v = config('social_media.graph_version', 'v21.0');
         $accounts = [];
         $url = "https://graph.facebook.com/$v/me/accounts";
         $query = [
             'fields' => 'id,name,username,link,access_token,instagram_business_account{id,username,name}',
-            'limit' => 100, 'access_token' => $long['access_token'],
+            'limit' => 100, 'access_token' => $userToken,
         ];
         for ($page = 0; $page < 5 && $url; $page++) {
             $res = $this->json(Http::acceptJson()->timeout(30)->get($url, $query), 'Facebook Pages list');

@@ -150,6 +150,7 @@
     <section class="ss-panel" data-panel="connect">
         <div class="ss-card">
             <h3 class="ss-h">Connect a network <span class="ss-sub">one click for the big ones, paste a key for the rest</span></h3>
+            <div id="ssConnectNotice"></div>
             <div class="ss-plats" id="ssPlats"></div>
         </div>
         <div class="ss-card">
