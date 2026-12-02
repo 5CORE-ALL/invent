@@ -1,12 +1,4 @@
-<div class="mb-2" id="wayfair-price-upload-panel" title="Wayfair price upload">
-    <div id="wf-upload-toolbar">
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="wf-upload-generate" title="Generate File" aria-label="Generate File"><i class="fas fa-file"></i></button>
-        <button type="button" class="btn btn-sm btn-primary" id="wf-upload-now" title="Upload Now" aria-label="Upload Now"><i class="fas fa-upload"></i></button>
-        <button type="button" class="btn btn-sm btn-warning" id="wf-upload-retry" title="Retry Failed" aria-label="Retry Failed"><i class="fas fa-rotate-right"></i></button>
-        <button type="button" class="btn btn-sm btn-outline-dark" id="wf-upload-history-btn" data-bs-toggle="modal" data-bs-target="#wfUploadHistoryModal" title="View History" aria-label="View History"><i class="fas fa-clock-rotate-left"></i></button>
-    </div>
-    <div id="wf-upload-alert" class="alert alert-warning py-1 px-2 small mb-0 mt-1" style="display:none;"></div>
-</div>
+<div id="wf-upload-alert" class="alert alert-warning py-1 px-2 small mb-1" style="display:none;"></div>
 
 <div class="modal fade" id="wfUploadHistoryModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl">

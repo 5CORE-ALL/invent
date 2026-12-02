@@ -62,7 +62,8 @@
                 column-count: 2;
             }
         }
-        #wf-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #wf-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
+        #wf-toolbar .wf-row { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; min-width: 0; }
         #wf-toolbar .form-select,
         #wf-toolbar .form-control { height: 31px; font-size: 12px; }
         #wf-toolbar .form-select { flex: 0 0 auto; width: auto; }
@@ -75,7 +76,7 @@
             padding: .25rem .4rem !important; white-space: nowrap;
         }
         #wf-toolbar #wf-pricing-parent-search,
-        #wf-toolbar #wf-pricing-sku-search { flex: 1 1 140px; min-width: 110px; max-width: 220px; width: auto; }
+        #wf-toolbar #wf-pricing-sku-search { flex: 0 0 120px; width: 120px; min-width: 0; max-width: none; }
         #wf-toolbar #wf-target-roi-controls,
         #wf-toolbar #wf-target-gpft-controls { flex: 0 0 auto; gap: .25rem; }
         #wf-toolbar #wf-target-roi-controls .form-label,
@@ -116,6 +117,7 @@
             <div class="card">
                 <div class="card-body py-2">
                     <div id="wf-toolbar">
+                        <div class="wf-row">
                         {{-- Summary badges before All Rows filter --}}
                         <span class="badge bg-dark fs-6 p-2" id="wf-rows-count-badge" style="color:white;font-weight:700;" title="Number of rows currently shown (after filters)">Row: 0</span>
                         <span class="badge bg-success fs-6 p-2 d-none" id="wf-total-profit-badge" style="font-weight:700;" aria-hidden="true">PFT: $0</span>
@@ -141,6 +143,8 @@
                             <option value="parents">Parents</option>
                             <option value="skus">SKUs</option>
                         </select>
+                        </div>
+                        <div class="wf-row">
                         <select id="wf-inv-filter" class="form-select form-select-sm" style="width:auto; display:inline-block;">
                             <option value="all">INV</option>
                             <option value="zero">Zero</option>
@@ -243,9 +247,13 @@
                             </button>
                         </div>
 
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="wf-upload-generate" title="Generate File" aria-label="Generate File"><i class="fas fa-file"></i></button>
+                        <button type="button" class="btn btn-sm btn-warning" id="wf-upload-retry" title="Retry Failed" aria-label="Retry Failed"><i class="fas fa-rotate-right"></i></button>
+                        <button type="button" class="btn btn-sm btn-outline-dark" id="wf-upload-history-btn" data-bs-toggle="modal" data-bs-target="#wfUploadHistoryModal" title="View History" aria-label="View History"><i class="fas fa-clock-rotate-left"></i></button>
                         <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#uploadWayfairPriceModal" title="Upload Wayfair base cost sheet" aria-label="Upload price">
                             <i class="fas fa-upload"></i>
                         </button>
+                        </div>
                     </div>
 
                     <div id="wf-discount-container" class="p-2 bg-light border rounded mb-2" style="display:none;">
@@ -1528,7 +1536,7 @@
                     setTimeout(() => applyFilters(), 100);
                     return response;
                 },
-                height: 'calc(100vh - 220px)',
+                height: 'calc(100vh - 190px)',
                 layout: 'fitDataStretch',
                 pagination: true,
                 paginationSize: 50,
