@@ -1567,7 +1567,7 @@
                                     <label class="form-check-label fw-semibold text-success" for="editSaveAlsoToSiblings">
                                         save also to Siblings
                                     </label>
-                                    <div class="small text-muted">When checked, changes also apply to all child SKUs under the same parent.</div>
+                                    <div class="small text-muted">Saves this SKU only. Other SKUs under the same parent are not changed.</div>
                                 </div>
                             </div>
                         </div>
@@ -5794,7 +5794,7 @@
 
                 const siblingsCb = document.getElementById('editSaveAlsoToSiblings');
                 if (siblingsCb) {
-                    siblingsCb.checked = getSaveAlsoToSiblingsPref();
+                    siblingsCb.checked = false;
                     siblingsCb.disabled = isParentSkuItem(product) || !!editPackageMode;
                 }
                 
@@ -5930,21 +5930,6 @@
                     let multiTargets = null;
                     if (bulkTargets && bulkTargets.length > 0) {
                         multiTargets = bulkTargets.filter(p => !isParentSkuItem(p));
-                    } else if (applyToSiblings && !editPackageMode) {
-                        const singleSku = document.getElementById('editSku').value;
-                        const singleId = document.getElementById('editProductId').value;
-                        let product = (tableData || []).find(d => singleId && String(d.id) === String(singleId))
-                            || (tableData || []).find(d => normalizeSkuKey(d.SKU) === normalizeSkuKey(singleSku));
-                        if (!product) {
-                            product = {
-                                id: singleId,
-                                SKU: singleSku,
-                                Parent: document.getElementById('editParent').value || ''
-                            };
-                        }
-                        const parentKeys = [product.Parent, document.getElementById('editParent').value].filter(Boolean);
-                        const siblings = getChildSkusForParents(parentKeys);
-                        multiTargets = siblings.length > 0 ? siblings : [product];
                     }
 
                     if (multiTargets && multiTargets.length > 0) {

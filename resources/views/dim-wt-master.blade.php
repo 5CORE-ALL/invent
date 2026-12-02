@@ -1407,7 +1407,7 @@
                                 </select>
                             </div>
                             <div class="col-7">
-                                <div class="form-check" title="When checked, changes also apply to all child SKUs under the same parent and they stay in Link SKU. Uncheck and save to delink.">
+                                <div class="form-check" title="Saves this SKU only. LS 100 and LS 100-6 stay separate.">
                                     <input class="form-check-input" type="checkbox" id="editSaveAlsoToSiblings"
                                            autocomplete="off"
                                            style="border-color:#198754; accent-color:#198754;">
@@ -4410,12 +4410,8 @@
                 const siblingsCb = document.getElementById('editSaveAlsoToSiblings');
                 if (siblingsCb) {
                     siblingsCb.disabled = isParentSkuString(skuStr) || isBulk || !!editPackageMode;
-                    const isLinked = resolveLinkedSkus(product).length > 0;
-                    const prefOn = readSavedSiblingsPrefRaw(product) === true;
-                    siblingsCb.checked = !isBulk && !isParentSkuString(skuStr) && (isLinked || prefOn);
-                    siblingsCb.title = isBulk
-                        ? 'Bulk edit already applies only to the selected SKUs.'
-                        : 'Tick to copy this save to all child SKUs under the same parent and keep Link SKU. Leave unchecked to delink.';
+                    siblingsCb.checked = false;
+                    siblingsCb.title = 'Weight, dimensions, and verified save on this SKU only.';
                 }
 
                 // Snapshot for both single and bulk so sibling-copy only pushes
@@ -4577,16 +4573,6 @@
                         targets = isParentSkuString(singleSku) ? [] : [product];
                     }
 
-                    if (applyToSiblings) {
-                        const parentKeys = targets.map(t => t.Parent).filter(Boolean);
-                        const formParent = document.getElementById('editParent').value;
-                        if (formParent) parentKeys.push(formParent);
-                        const siblings = getChildSkusForParents(parentKeys);
-                        if (siblings.length > 0) {
-                            targets = siblings;
-                        }
-                    }
-
                     if (!targets || targets.length === 0) {
                         throw new Error('No child SKUs to update');
                     }
@@ -4695,11 +4681,6 @@
                         }
                         const modal = bootstrap.Modal.getInstance(document.getElementById('editDimWtModal'));
                         modal.hide();
-                        await persistSiblingsCheckboxToFamily(
-                            collectSaveParentKeys(targets),
-                            applyToSiblings,
-                            targets.map(t => t.id)
-                        );
                         const targetSkus = targets.map(t => t.SKU).filter(Boolean);
                         if (applyToSiblings) markDimWtRowsChecked(targetSkus);
                         else markDimWtRowsUnchecked(targetSkus);
@@ -4750,11 +4731,6 @@
                         });
                         markDimWtRowsChecked(group);
                     }
-                    await persistSiblingsCheckboxToFamily(
-                        collectSaveParentKeys([product]),
-                        applyToSiblings,
-                        [product.id]
-                    );
 
                     const singleSku = product.SKU;
                     if (!isParentSkuString(singleSku)) {

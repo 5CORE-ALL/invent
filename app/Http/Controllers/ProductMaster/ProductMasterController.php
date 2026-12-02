@@ -1134,37 +1134,22 @@ class ProductMasterController extends Controller
             // Update verified_data in Values array
             $values['verified_data'] = $validated['verified_data'];
 
-            // Save updated Values
+            // Save updated Values. Verified is per SKU — LS 100 must not turn LS 100-6 green.
             $product->Values = $values;
             $product->save();
-
-            // Match siblings with same dim/wt, persist links, auto-apply verified
-            $linkResult = ['linked_skus' => [], 'updated_skus' => [], 'group_key' => null];
-            try {
-                $linkResult = app(\App\Services\DimWtSkuLinkService::class)
-                    ->onVerifiedChanged($product, (int) $validated['verified_data'], Auth::user()?->name);
-            } catch (\Throwable $linkErr) {
-                Log::warning('Dim/Wt SKU link on verified failed: '.$linkErr->getMessage());
-            }
 
             \App\Http\Controllers\PurchaseMaster\CategoryController::forgetNotVerifiedSidebarCountCache();
             app(\App\Services\DimWtVerifiedHistoryService::class)->record();
 
-            $linkedCount = count($linkResult['updated_skus'] ?? []);
-            $message = 'Verified status updated successfully';
-            if ($linkedCount > 0) {
-                $message .= " (auto-applied to {$linkedCount} linked sibling SKU(s) with matching dim/wt)";
-            }
-
             return response()->json([
                 'success' => true,
-                'message' => $message,
+                'message' => 'Verified status updated successfully',
                 'data' => [
                     'sku' => $product->sku,
                     'verified_data' => $validated['verified_data'],
-                    'linked_skus' => $linkResult['linked_skus'] ?? [],
-                    'updated_skus' => $linkResult['updated_skus'] ?? [],
-                    'group_key' => $linkResult['group_key'] ?? null,
+                    'linked_skus' => [],
+                    'updated_skus' => [],
+                    'group_key' => null,
                 ],
             ]);
 
@@ -1216,13 +1201,6 @@ class ProductMasterController extends Controller
                 $product->Values = $values;
                 $product->save();
                 $updated++;
-
-                try {
-                    app(\App\Services\DimWtSkuLinkService::class)
-                        ->onVerifiedChanged($product, $verifiedValue, Auth::user()?->name);
-                } catch (\Throwable $linkErr) {
-                    Log::warning('Dim/Wt SKU link on bulk verified failed: '.$linkErr->getMessage());
-                }
             }
 
             $message = "Verified status updated for {$updated} SKU(s).";

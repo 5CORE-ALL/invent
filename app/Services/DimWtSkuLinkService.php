@@ -174,54 +174,12 @@ class DimWtSkuLinkService
             }
         }
         // Uncheck + save (form includes dim fields) removes the Link SKU group.
-        // Checkbox-only family persist does not, so other sibling groups stay intact.
+        // A save never copies weight or dimensions onto another SKU.
         if (array_key_exists('save_also_to_siblings', $changedFields) && ! $optIn && $hasDimFields) {
             return $this->unlinkGroupForProduct($product);
         }
-        if (! $optIn) {
-            return $empty;
-        }
 
-        $matches = $this->findMatchingSiblingProducts($product);
-        $linkedProducts = $this->linkedProductsFor($product);
-        $group = collect([$product])->merge($matches)->merge($linkedProducts)->unique('id')->values();
-
-        $updated = [];
-        if ($hasDimFields && $linkedProducts->isNotEmpty()) {
-            $sourceValues = $this->valuesArray($product);
-            $syncPayload = [];
-            foreach (self::SYNC_KEYS as $key) {
-                if (array_key_exists($key, $changedFields)) {
-                    $syncPayload[$key] = $changedFields[$key];
-                } elseif (array_key_exists($key, $sourceValues) && in_array($key, self::MATCH_KEYS, true)) {
-                    $syncPayload[$key] = $sourceValues[$key];
-                }
-            }
-            if ($syncPayload !== []) {
-                foreach ($linkedProducts as $sib) {
-                    if ($this->mergeValuesAndSave($sib, $syncPayload)) {
-                        $updated[] = (string) $sib->sku;
-                    }
-                }
-            }
-        }
-
-        if ($group->count() >= 2) {
-            $this->saveGroup($group, $user);
-        }
-
-        $selfNorm = $this->normalizeSku((string) $product->sku);
-        $linked = $group
-            ->filter(fn (ProductMaster $p) => $this->normalizeSku((string) $p->sku) !== $selfNorm)
-            ->map(fn (ProductMaster $p) => (string) $p->sku)
-            ->values()
-            ->all();
-
-        return [
-            'linked_skus' => $linked,
-            'updated_skus' => $updated,
-            'delinked' => false,
-        ];
+        return $empty;
     }
 
     /**
