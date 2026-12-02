@@ -1542,11 +1542,18 @@ class GoogleShoppingCampaignsController extends Controller
         $summary = array_merge($summary, $this->rawGridL30TotalsAllStatuses($request, $collection, $invFilter, $invResolver));
         $summary = array_merge($summary, $this->rawGridUtilizationAllCampaigns($request, $collection, $invFilter, $invResolver));
         // BGT "Sum" card: SBGT distribution over ALL campaigns (every status), independent of filters / page.
-        $summary['sbgt_dist'] = $this->sbgtDistributionAllCampaigns($rawRule, $invResolver, $bgtResolver);
-        // Same campaigns bucketed by ACOS, so the Sum card can recompute live from the ACOS bands being edited.
-        $summary['sbgt_acos_dist'] = $this->sbgtAcosDistributionAllCampaigns($rawRule, $invResolver, $bgtResolver);
-        // Same campaigns with the non-ACOS SBGT parts + cap + pause flag, so the live Sum card matches the grid SBGT.
-        $summary['sbgt_parts_dist'] = $this->sbgtDistributionData($rawRule, $invResolver, $bgtResolver)['parts'];
+        // YouTube and SERP have no shopping BGT resolver; those pages still load the grid.
+        if ($bgtResolver instanceof \Closure) {
+            $summary['sbgt_dist'] = $this->sbgtDistributionAllCampaigns($rawRule, $invResolver, $bgtResolver);
+            // Same campaigns bucketed by ACOS, so the Sum card can recompute live from the ACOS bands being edited.
+            $summary['sbgt_acos_dist'] = $this->sbgtAcosDistributionAllCampaigns($rawRule, $invResolver, $bgtResolver);
+            // Same campaigns with the non-ACOS SBGT parts + cap + pause flag, so the live Sum card matches the grid SBGT.
+            $summary['sbgt_parts_dist'] = $this->sbgtDistributionData($rawRule, $invResolver, $bgtResolver)['parts'];
+        } else {
+            $summary['sbgt_dist'] = [];
+            $summary['sbgt_acos_dist'] = [];
+            $summary['sbgt_parts_dist'] = [];
+        }
         // "Ads Needed": SKUs with inventory whose ad is not running (all enabled campaigns).
         $adsNeeded = $this->channelKey() === 'shopping'
             ? $this->adsNeededAllCampaigns($invResolver)
