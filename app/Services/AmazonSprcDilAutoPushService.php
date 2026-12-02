@@ -1301,8 +1301,9 @@ class AmazonSprcDilAutoPushService
         $existing['SPRICE'] = round((float) $computed['sprice'], 2);
         $existing['SPRICE_STATUS'] = 'saved';
         $existing['SPRICE_STATUS_UPDATED_AT'] = now()->toDateTimeString();
-        $existing['SPRC_DIL_GROI'] = $computed['nroi'] ?? $computed['groi'];
-        $existing['SPRC_DIL_NROI'] = $computed['nroi'] ?? $computed['groi'];
+        $nroi = $computed['nroi'] ?? ($computed['groi'] ?? null);
+        $existing['SPRC_DIL_GROI'] = $nroi;
+        $existing['SPRC_DIL_NROI'] = $nroi;
         $existing['SPRC_DIL_OWNED'] = ! empty($computed['dil_groi']);
 
         $view->value = $existing;

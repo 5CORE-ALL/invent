@@ -118,6 +118,8 @@ class SpriceActiveRule
             'ship' => $ship,
             'sgpft' => $sgpft,
             'sroi' => $sroi,
+            'groi' => null,
+            'nroi' => null,
         ];
     }
 
