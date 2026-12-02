@@ -62,6 +62,34 @@
                 column-count: 2;
             }
         }
+        #wf-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #wf-toolbar .form-select,
+        #wf-toolbar .form-control { height: 31px; font-size: 12px; }
+        #wf-toolbar .form-select { flex: 0 0 auto; width: auto; }
+        #wf-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center; gap: .25rem;
+        }
+        #wf-toolbar .badge {
+            flex: 0 0 auto; font-size: 12px !important; font-weight: 700;
+            padding: .25rem .4rem !important; white-space: nowrap;
+        }
+        #wf-toolbar #wf-pricing-parent-search,
+        #wf-toolbar #wf-pricing-sku-search { flex: 1 1 140px; min-width: 110px; max-width: 220px; width: auto; }
+        #wf-toolbar #wf-target-roi-controls,
+        #wf-toolbar #wf-target-gpft-controls { flex: 0 0 auto; gap: .25rem; }
+        #wf-toolbar #wf-target-roi-controls .form-label,
+        #wf-toolbar #wf-target-gpft-controls .form-label { font-size: 12px; margin: 0; }
+        #wf-toolbar .btn-group { flex: 0 0 auto; }
+        #wf-upload-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+        #wf-upload-toolbar .badge {
+            flex: 0 0 auto; font-size: 12px !important; font-weight: 700;
+            padding: .25rem .4rem !important; white-space: nowrap;
+        }
+        #wf-upload-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center;
+        }
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'wayfair'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'wayfair'])
     </style>
@@ -86,8 +114,8 @@
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <div class="card-body py-2">
+                    <div id="wf-toolbar">
                         {{-- Summary badges before All Rows filter --}}
                         <span class="badge bg-dark fs-6 p-2" id="wf-rows-count-badge" style="color:white;font-weight:700;" title="Number of rows currently shown (after filters)">Row: 0</span>
                         <span class="badge bg-success fs-6 p-2 d-none" id="wf-total-profit-badge" style="font-weight:700;" aria-hidden="true">PFT: $0</span>
@@ -149,8 +177,8 @@
                             <option value="green">Green 25-50%</option>
                             <option value="pink">Pink 50%+</option>
                         </select>
-                        <input type="text" id="wf-pricing-parent-search" class="form-control form-control-sm" style="max-width:200px;" placeholder="Search parent..." title="Filter by Parent column">
-                        <input type="text" id="wf-pricing-sku-search" class="form-control form-control-sm" style="max-width:220px;" placeholder="Search SKU...">
+                        <input type="text" id="wf-pricing-parent-search" class="form-control form-control-sm" placeholder="Parent" title="Filter by Parent column" aria-label="Search parent">
+                        <input type="text" id="wf-pricing-sku-search" class="form-control form-control-sm" placeholder="SKU" aria-label="Search SKU">
                         <button type="button" id="wf-export-pricing" class="btn btn-sm btn-success" title="Export CSV" aria-label="Export CSV">
                             <i class="fas fa-file-csv"></i>
                         </button>
@@ -158,7 +186,7 @@
                             <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
                                 id="wfColumnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside"
                                 aria-expanded="false" title="Columns">
-                                <i class="fas fa-columns"></i>
+                                <i class="fas fa-table-columns"></i>
                             </button>
                             <ul class="dropdown-menu column-dropdown-multicol" aria-labelledby="wfColumnVisibilityDropdown" id="wf-column-dropdown-menu">
                             </ul>
@@ -171,12 +199,10 @@
 
                         {{-- Target ROI% bulk control — Amazon-style compact UI; Wayfair back-solve omits ship.
                              Formula: sprice = LP × (1 + ROI%/100) / margin   (margin = per-row `_margin`, default 0.95) --}}
-                        <div class="d-inline-flex align-items-center gap-1 ms-2 p-1 border rounded bg-light"
+                        <div class="d-inline-flex align-items-center"
                             id="wf-target-roi-controls"
                             title="Target ROI% — sets S PRC so the SROI column equals the target">
-                            <label for="wf-target-roi-input" class="form-label mb-0 small fw-bold text-nowrap">
-                                <span style="font-size:1em;" aria-hidden="true">🎯</span> ROI%:
-                            </label>
+                            <label for="wf-target-roi-input" class="form-label mb-0 fw-bold text-nowrap">ROI%</label>
                             <input type="number" id="wf-target-roi-input" class="form-control form-control-sm text-end"
                                 placeholder="30" step="0.1" style="width: 52px;"
                                 title="Target ROI% applied to all selected rows — matches the SROI column">
@@ -188,12 +214,10 @@
 
                         {{-- Target GPFT% bulk control — Amazon-style compact UI.
                              Formula: sprice = LP / (margin − GPFT%/100). Target GPFT% must be < margin*100. --}}
-                        <div class="d-inline-flex align-items-center gap-1 ms-2 p-1 border rounded bg-light"
+                        <div class="d-inline-flex align-items-center"
                             id="wf-target-gpft-controls"
                             title="Target GPFT% — sets S PRC so the SGPFT column equals the target">
-                            <label for="wf-target-gpft-input" class="form-label mb-0 small fw-bold text-nowrap">
-                                <span style="font-size:1em;" aria-hidden="true">🎯</span> GPFT%:
-                            </label>
+                            <label for="wf-target-gpft-input" class="form-label mb-0 fw-bold text-nowrap">GPFT%</label>
                             <input type="number" id="wf-target-gpft-input" class="form-control form-control-sm text-end"
                                 placeholder="30" step="0.1" style="width: 52px;"
                                 title="Target GPFT% applied to all selected rows — matches the SGPFT column. Must be less than take-home margin (typically &lt; 95%).">
@@ -204,23 +228,23 @@
                         </div>
 
                         <!-- Play / Pause parent navigation -->
-                        <div class="btn-group align-items-center ms-2" role="group" aria-label="Parent navigation">
-                            <button type="button" id="play-backward" class="btn btn-sm btn-light rounded-circle shadow-sm" title="Previous parent" disabled>
+                        <div class="btn-group align-items-center" role="group" aria-label="Parent navigation">
+                            <button type="button" id="play-backward" class="btn btn-sm btn-light" title="Previous parent" disabled>
                                 <i class="fas fa-step-backward"></i>
                             </button>
-                            <button type="button" id="play-auto" class="btn btn-sm btn-primary rounded-circle shadow-sm" title="Start parent navigation">
+                            <button type="button" id="play-auto" class="btn btn-sm btn-primary" title="Start parent navigation">
                                 <i class="fas fa-play"></i>
                             </button>
-                            <button type="button" id="play-pause" class="btn btn-sm btn-warning rounded-circle shadow-sm" style="display: none;" title="Stop navigation and show all">
+                            <button type="button" id="play-pause" class="btn btn-sm btn-warning" style="display: none;" title="Stop navigation and show all">
                                 <i class="fas fa-pause"></i>
                             </button>
-                            <button type="button" id="play-forward" class="btn btn-sm btn-light rounded-circle shadow-sm" title="Next parent" disabled>
+                            <button type="button" id="play-forward" class="btn btn-sm btn-light" title="Next parent" disabled>
                                 <i class="fas fa-step-forward"></i>
                             </button>
                         </div>
 
-                        <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#uploadWayfairPriceModal" title="Upload Wayfair base cost sheet">
-                            <i class="fas fa-upload"></i> Upload price
+                        <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#uploadWayfairPriceModal" title="Upload Wayfair base cost sheet" aria-label="Upload price">
+                            <i class="fas fa-upload"></i>
                         </button>
                     </div>
 
@@ -1504,6 +1528,7 @@
                     setTimeout(() => applyFilters(), 100);
                     return response;
                 },
+                height: 'calc(100vh - 220px)',
                 layout: 'fitDataStretch',
                 pagination: true,
                 paginationSize: 50,
