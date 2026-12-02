@@ -73,23 +73,36 @@
             background: #f4f7fa;
             padding: 8px;
         }
-        .temu-ads-blocks { display: flex; flex-direction: column; gap: .35rem; align-items: stretch; overflow: visible; margin-bottom: .35rem; }
+        .temu-ads-blocks { display: flex; flex-wrap: nowrap; gap: 6px; align-items: stretch; overflow-x: auto; }
+        .temu-ads-block { flex: 1 1 0; min-width: 0; }
+        .temu-ads-block--today, .temu-ads-block--yesterday { flex-grow: 9; }
+        .temu-ads-block--l30 { flex-grow: 10; }
+        .temu-ads-block--projected { flex-grow: 7; }
+        .temu-ads-block--filters { flex-grow: 2; flex-basis: 110px; }
+        .temu-ads-block .temu-ads-badge-row { gap: 3px !important; }
         .temu-ads-block {
-            display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
-            background: transparent; border: 0; border-radius: 0; padding: 0;
-            min-width: 0; flex: none;
+            background: #fffbe6;
+            border: 1.5px solid #e6d36f;
+            border-radius: 8px;
+            padding: 6px 8px 8px;
         }
-        .temu-ads-block .temu-ads-badge-row,
-        #summary-stats .temu-ads-badge-row { display: contents !important; }
+        .temu-ads-block--filters { background: #f8f9fa; border-color: #ced4da; }
         .temu-ads-block-title {
-            flex: 0 0 auto; margin: 0;
-            font-weight: 800; font-size: 11px; text-transform: uppercase;
-            letter-spacing: .03em; color: #3b3200;
+            font-weight: 800;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: .03em;
+            margin-bottom: 4px;
+            color: #3b3200;
         }
-        .temu-ads-block-sub { display: none; }
-        #summary-stats .temu-ads-block .badge {
-            flex: 0 0 auto; font-size: 12px !important; font-weight: 700;
-            padding: .25rem .4rem !important; white-space: nowrap;
+        .temu-ads-block-sub { font-weight: 500; text-transform: none; letter-spacing: 0; color: #6b7280; }
+        .temu-ads-block .badge { font-size: .68rem !important; padding: .25rem .35rem !important; }
+        .temu-ads-block-title { font-size: 11px; margin-bottom: 3px; }
+        #summary-stats .temu-ads-badge-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            align-items: center;
         }
         #single-alert-count {
             background-color: #dc2626 !important;
@@ -116,26 +129,40 @@
             display: inline-block;
             vertical-align: middle;
         }
+        /* Compact single-row filter bar: everything on one line, no scroll; items shrink (ellipsis) on narrow screens. */
         .temu-ads-filter-row {
-            display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0;
+            gap: 4px;
+            flex: 1 1 100%;
+            min-width: 0;
         }
-        .temu-ads-filter-row > * { flex: 0 0 auto; min-width: 0; }
+        .temu-ads-filter-row > * {
+            flex: 0 1 auto;
+            min-width: 0;
+        }
         .temu-ads-filter-row .form-select,
         .temu-ads-filter-row .form-control,
         .temu-ads-filter-row .btn {
-            font-size: 12px; height: 31px; white-space: nowrap;
+            font-size: 11.5px;
+            height: 26px;
+            padding-top: 2px;
+            padding-bottom: 2px;
+            white-space: nowrap;
         }
-        .temu-ads-filter-row .form-select { width: auto; padding: .2rem 1.4rem .2rem .45rem; }
-        .temu-ads-filter-row .form-control {
-            flex: 1 1 140px; min-width: 110px; max-width: 200px; width: auto !important;
-            padding: .2rem .45rem;
+        .temu-ads-filter-row .form-select {
+            padding-left: 6px;
+            padding-right: 20px;
+            background-position: right 5px center;
+            background-size: 9px 9px;
+            text-overflow: ellipsis;
         }
+        .temu-ads-filter-row .form-control,
         .temu-ads-filter-row .btn {
-            display: inline-flex; align-items: center; gap: .25rem;
-            padding: .2rem .45rem;
+            padding-left: 6px;
+            padding-right: 6px;
         }
-        .temu-ads-filter-row #period-range-label { font-size: 12px; white-space: nowrap; }
-        .temu-ads-filter-row .dropdown { flex: 0 0 auto; }
+        .temu-ads-filter-row .form-control { width: 100px !important; }
+        .temu-ads-filter-row #period-range-label { font-size: 10px; white-space: nowrap; }
+        .temu-ads-filter-row .dropdown .btn { padding-left: 8px; padding-right: 8px; }
         #raw-json-pre {
             max-height: 70vh;
             overflow: auto;
@@ -415,8 +442,8 @@
 
     <div class="row">
         <div class="col-12">
-            <div class="card shadow-sm border-0 mb-2">
-                <div class="card-body py-2">
+            <div class="card shadow-sm border-0 mb-3">
+                <div class="card-body py-3">
                     <div id="summary-stats" class="mb-3 temu-ads-blocks">
                         <div class="temu-ads-block temu-ads-block--today">
                             <div class="temu-ads-block-title">Today <span class="temu-ads-block-sub">(store, PT)</span></div>
@@ -524,7 +551,8 @@
                         </div>
                     </div>
 
-                    <div id="temu-ads-toolbar" class="temu-ads-filter-row mb-1">
+                    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
+                        <div class="d-flex flex-nowrap align-items-center temu-ads-filter-row">
                             <select id="period-filter" class="form-select form-select-sm pricing-filter-item" style="width: auto;">
                                 <option value="" data-label="All Periods">All Periods</option>
                                 <option value="L7" data-label="L7">L7</option>
@@ -533,17 +561,17 @@
                             </select>
                             <span id="period-range-label" class="small text-muted fw-semibold" title="Same calendar window as Temu Seller Center (US Pacific)"></span>
                             <button type="button" id="export-alerts-btn" class="btn btn-sm btn-outline-warning pricing-filter-item"
-                                    title="Export Alerts" aria-label="Export Alerts">
-                                <i class="fa fa-file-export"></i>
+                                    title="Export create-ad errors with Temu's exact reason">
+                                <i class="fa fa-download"></i> Export Alerts
                             </button>
                             <button type="button" id="refresh-alerts-btn" class="btn btn-sm btn-outline-danger pricing-filter-item"
-                                    title="Refresh Alerts" aria-label="Refresh Alerts">
-                                <i class="fa fa-rotate"></i>
+                                    title="Re-check every goods that has an alert on Temu and clear the alerts that are no longer valid (ad now exists)">
+                                <i class="fa fa-sync"></i> Refresh Alerts
                             </button>
                             <input type="text" id="search-goods-id" class="form-control form-control-sm pricing-filter-item"
-                                   placeholder="Goods ID" aria-label="Search Goods ID">
+                                   placeholder="Search Goods ID" style="width: 170px;">
                             <input type="text" id="search-sku" class="form-control form-control-sm pricing-filter-item"
-                                   placeholder="SKU / Parent" aria-label="Search SKU or parent">
+                                   placeholder="Search SKU / Parent" style="width: 170px;">
                             <select id="status-filter" class="form-select form-select-sm pricing-filter-item" style="width: auto;"
                                     title="Filter by Status">
                                 <option value="" data-label="All Status">All Status</option>
@@ -596,8 +624,8 @@
                             </select>
                             <button type="button" id="ads-rules-btn" class="btn btn-sm btn-outline-dark pricing-filter-item"
                                     data-bs-toggle="modal" data-bs-target="#adsRulesModal"
-                                    title="Ads Rules" aria-label="Ads Rules">
-                                <i class="fas fa-sliders-h"></i>
+                                    title="Ads Rules — L7 Sold slabs with Target ROAS">
+                                <i class="fas fa-sliders-h me-1"></i>Ads Rules
                             </button>
                             <div class="dropdown d-inline-block pricing-filter-item">
                                 <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
@@ -609,27 +637,30 @@
                                 <ul class="dropdown-menu" aria-labelledby="temuAdsColumnVisibilityDropdown"
                                     id="temu-ads-column-dropdown-menu"></ul>
                             </div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
                             <button type="button" id="refresh-status-btn" class="btn btn-sm btn-outline-secondary pricing-filter-item"
-                                    title="Refresh Status" aria-label="Refresh Status">
-                                <i class="fa fa-toggle-on"></i>
+                                    title="Sync Active/Inactive from Temu ad.detail.query (adsDetail.adShowStatus)">
+                                <i class="fa fa-toggle-on"></i> Refresh Status
                             </button>
                             <a href="{{ route('temu.ads.missing') }}" class="btn btn-sm btn-outline-danger pricing-filter-item"
-                               title="Temu 1 Missing Ads" aria-label="Temu 1 Missing Ads">
-                                <i class="fa fa-bullhorn"></i>
+                               title="Temu 1 goods with Status No ad and Inv > 0">
+                                Temu 1 Missing Ads
                             </a>
                             <button type="button" id="create-ad-btn" class="btn btn-sm btn-warning pricing-filter-item d-none"
-                                    title="Create ads Rule" aria-label="Create ads Rule">
-                                <i class="fa fa-plus"></i>
+                                    title="Create ads Rule — budget and target ROAS used for Create">
+                                <i class="fa fa-plus"></i> Create ads Rule
                             </button>
                             <button type="button" id="refresh-btn" class="btn btn-sm btn-primary pricing-filter-item"
-                                    title="Fetch from API" aria-label="Fetch from API">
-                                <i class="fa fa-cloud-arrow-down"></i>
+                                    title="Fetch from Temu API and store raw data">
+                                <i class="fa fa-sync"></i> Fetch from API
                             </button>
-                            <button type="button" id="export-btn" class="btn btn-sm btn-success pricing-filter-item" title="Export CSV" aria-label="Export CSV">
+                            <button type="button" id="export-btn" class="btn btn-sm btn-success pricing-filter-item" title="Export CSV">
                                 <i class="fa fa-download"></i>
                             </button>
+                        </div>
                     </div>
-                    <div id="data-refresh-info" class="mb-1 small text-muted" title="Data comes from the Temu API; times shown in IST"></div>
+                    <div id="data-refresh-info" class="mb-2 small text-muted" title="Data comes from the Temu API; times shown in IST"></div>
                     <div id="fetch-status" class="mb-2" style="display:none;"></div>
                 </div>
             </div>
@@ -1886,11 +1917,11 @@
                 },
                 index: '_row_key',
                 layout: 'fitData',
-                height: 'calc(100vh - 250px)',
+                height: '70vh',
                 pagination: 'local',
                 paginationSize: 50,
                 paginationSizeSelector: [25, 50, 100, 250, true],
-                placeholder: 'No Temu ads API data yet — click Fetch.',
+                placeholder: 'No Temu ads API data yet — click “Fetch from API”.',
                 columnDefaults: {
                     hozAlign: 'center',
                     headerHozAlign: 'center',
