@@ -3,6 +3,13 @@
 namespace App\SocialMedia\Studio;
 
 use App\SocialMedia\Studio\Drivers\BlueskyDriver;
+use App\SocialMedia\Studio\Drivers\DiscordDriver;
+use App\SocialMedia\Studio\Drivers\GoogleBusinessDriver;
+use App\SocialMedia\Studio\Drivers\PinterestDriver;
+use App\SocialMedia\Studio\Drivers\RedditDriver;
+use App\SocialMedia\Studio\Drivers\ThreadsDriver;
+use App\SocialMedia\Studio\Drivers\TumblrDriver;
+use App\SocialMedia\Studio\Drivers\WordPressDriver;
 use App\SocialMedia\Studio\Drivers\FacebookDriver;
 use App\SocialMedia\Studio\Drivers\InstagramDriver;
 use App\SocialMedia\Studio\Drivers\LinkedInDriver;
@@ -27,6 +34,13 @@ class StudioRegistry
         'bluesky' => BlueskyDriver::class,
         'mastodon' => MastodonDriver::class,
         'telegram' => TelegramDriver::class,
+        'pinterest' => PinterestDriver::class,
+        'threads' => ThreadsDriver::class,
+        'reddit' => RedditDriver::class,
+        'google_business' => GoogleBusinessDriver::class,
+        'tumblr' => TumblrDriver::class,
+        'wordpress' => WordPressDriver::class,
+        'discord' => DiscordDriver::class,
     ];
 
     /**
@@ -40,6 +54,26 @@ class StudioRegistry
         'youtube' => ['label' => 'YouTube', 'icon' => 'fa-brands fa-youtube', 'color' => '#ff0033', 'connect' => 'oauth', 'oauth' => 'google'],
         'x' => ['label' => 'X', 'icon' => 'fa-brands fa-x-twitter', 'color' => '#111111', 'connect' => 'oauth', 'oauth' => 'x'],
         'tiktok' => ['label' => 'TikTok', 'icon' => 'fa-brands fa-tiktok', 'color' => '#00c2c7', 'connect' => 'oauth', 'oauth' => 'tiktok'],
+        'pinterest' => ['label' => 'Pinterest', 'icon' => 'fa-brands fa-pinterest-p', 'color' => '#e60023', 'connect' => 'oauth', 'oauth' => 'pinterest'],
+        'threads' => ['label' => 'Threads', 'icon' => 'fa-solid fa-at', 'color' => '#111111', 'connect' => 'oauth', 'oauth' => 'threads'],
+        'reddit' => ['label' => 'Reddit', 'icon' => 'fa-brands fa-reddit-alien', 'color' => '#ff4500', 'connect' => 'oauth', 'oauth' => 'reddit'],
+        'google_business' => ['label' => 'Google Business', 'icon' => 'fa-solid fa-store', 'color' => '#34a853', 'connect' => 'oauth', 'oauth' => 'gbp'],
+        'tumblr' => ['label' => 'Tumblr', 'icon' => 'fa-brands fa-tumblr', 'color' => '#36465d', 'connect' => 'oauth', 'oauth' => 'tumblr'],
+        'wordpress' => [
+            'label' => 'WordPress', 'icon' => 'fa-brands fa-wordpress', 'color' => '#21759b', 'connect' => 'manual',
+            'fields' => [
+                ['name' => 'profile_url', 'label' => 'Site URL', 'placeholder' => 'https://yourblog.com', 'type' => 'text', 'required' => true],
+                ['name' => 'external_account_id', 'label' => 'WordPress username', 'placeholder' => 'admin', 'type' => 'text', 'required' => true],
+                ['name' => 'access_token', 'label' => 'Application password', 'placeholder' => 'Users → Profile → Application Passwords', 'type' => 'password', 'required' => true],
+            ],
+        ],
+        'discord' => [
+            'label' => 'Discord', 'icon' => 'fa-brands fa-discord', 'color' => '#5865f2', 'connect' => 'manual',
+            'fields' => [
+                ['name' => 'access_token', 'label' => 'Webhook URL', 'placeholder' => 'https://discord.com/api/webhooks/…', 'type' => 'password', 'required' => true],
+                ['name' => 'account_name', 'label' => 'Display name', 'placeholder' => '#announcements', 'type' => 'text', 'required' => false],
+            ],
+        ],
         'bluesky' => [
             'label' => 'Bluesky', 'icon' => 'fa-brands fa-bluesky', 'color' => '#1185fe', 'connect' => 'manual',
             'fields' => [

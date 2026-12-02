@@ -512,6 +512,44 @@ class SocialStudioController extends Controller
             ];
         }
 
+        if ($platform === 'wordpress') {
+            $base = rtrim((string) $data['profile_url'], '/');
+            if (! str_starts_with($base, 'http')) {
+                $base = 'https://'.$base;
+            }
+            $res = Http::withBasicAuth((string) $data['external_account_id'], (string) $data['access_token'])->acceptJson()->timeout(30)
+                ->get($base.'/wp-json/wp/v2/users/me', ['context' => 'edit']);
+            if (! $res->successful()) {
+                throw new \RuntimeException((string) ($res->json('message') ?: 'WordPress rejected the username / application password (HTTP '.$res->status().').'));
+            }
+            $site = (string) parse_url($base, PHP_URL_HOST);
+
+            return [
+                'external_account_id' => $data['external_account_id'].'@'.$site,
+                'name' => $site.' ('.($res->json('name') ?: $data['external_account_id']).')',
+                'username' => (string) $data['external_account_id'],
+                'profile_url' => $base,
+            ];
+        }
+
+        if ($platform === 'discord') {
+            $url = trim((string) $data['access_token']);
+            if (! preg_match('#^https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+#', $url)) {
+                throw new \RuntimeException('That does not look like a Discord webhook URL.');
+            }
+            $res = Http::acceptJson()->timeout(30)->get($url);
+            if (! $res->successful()) {
+                throw new \RuntimeException('Discord rejected the webhook (HTTP '.$res->status().').');
+            }
+
+            return [
+                'external_account_id' => (string) $res->json('id'),
+                'name' => ($data['account_name'] ?? '') ?: ('#'.($res->json('name') ?: 'discord-channel')),
+                'username' => null,
+                'profile_url' => null,
+            ];
+        }
+
         throw new \RuntimeException('Unsupported network.');
     }
 

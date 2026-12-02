@@ -14,6 +14,11 @@
         google: ['SOCIAL_GOOGLE_CLIENT_ID', 'SOCIAL_GOOGLE_CLIENT_SECRET'],
         x: ['SOCIAL_X_CLIENT_ID', 'SOCIAL_X_CLIENT_SECRET'],
         tiktok: ['SOCIAL_TIKTOK_CLIENT_KEY', 'SOCIAL_TIKTOK_CLIENT_SECRET'],
+        pinterest: ['SOCIAL_PINTEREST_APP_ID', 'SOCIAL_PINTEREST_APP_SECRET'],
+        threads: ['SOCIAL_THREADS_APP_ID', 'SOCIAL_THREADS_APP_SECRET'],
+        reddit: ['SOCIAL_REDDIT_CLIENT_ID', 'SOCIAL_REDDIT_CLIENT_SECRET'],
+        gbp: ['SOCIAL_GOOGLE_CLIENT_ID', 'SOCIAL_GOOGLE_CLIENT_SECRET'],
+        tumblr: ['SOCIAL_TUMBLR_CLIENT_ID', 'SOCIAL_TUMBLR_CLIENT_SECRET'],
     };
 
     const state = {
@@ -859,7 +864,7 @@
         }
         $('#ssConnectNotice').innerHTML = notice;
         $('#ssPlats').innerHTML = cards +
-            '<div class="ss-plat" style="--c:#7c4dff;border-style:dashed"><span class="ss-bubble ss-bubble--lg" style="--c:#b7a6ff"><i class="fa-solid fa-circle-plus"></i></span><h4>More networks</h4><p>Pinterest, Threads, Reddit, Google Business… each one is a small driver in app/SocialMedia/Studio/Drivers. Tell us which you want next.</p></div>';
+            '<div class="ss-plat" style="--c:#7c4dff;border-style:dashed"><span class="ss-bubble ss-bubble--lg" style="--c:#b7a6ff"><i class="fa-solid fa-circle-plus"></i></span><h4>More networks</h4><p>Want Snapchat, WhatsApp, Medium…? Each network is a small driver in app/SocialMedia/Studio/Drivers. Tell us which you want next.</p></div>';
         renderAccountList();
     }
 

@@ -17,7 +17,7 @@ use Throwable;
  */
 class SocialStudioConnectController extends Controller
 {
-    private const PROVIDERS = ['meta', 'linkedin', 'google', 'x', 'tiktok'];
+    private const PROVIDERS = ['meta', 'linkedin', 'google', 'x', 'tiktok', 'pinterest', 'threads', 'reddit', 'gbp', 'tumblr'];
 
     public function redirect(Request $request, string $provider)
     {
@@ -28,7 +28,7 @@ class SocialStudioConnectController extends Controller
         }
         $cfg = config("social_media.oauth.$provider");
         if (blank($cfg['client_id'] ?? null) || blank($cfg['client_secret'] ?? null)) {
-            return $this->back('err', ucfirst($provider).' app keys are not set yet. Add them to .env (see config/social_media.php → oauth), then try again.');
+            return $this->back('err', $this->label($provider).' app keys are not set yet. Add them to .env (see config/social_media.php → oauth), then try again.');
         }
 
         $state = Str::random(40);
@@ -59,6 +59,26 @@ class SocialStudioConnectController extends Controller
                 'client_key' => $cfg['client_id'], 'scope' => $cfg['scopes'], 'response_type' => 'code',
                 'redirect_uri' => $redirect, 'state' => $state,
             ]),
+            'pinterest' => 'https://www.pinterest.com/oauth/?'.http_build_query([
+                'client_id' => $cfg['client_id'], 'redirect_uri' => $redirect, 'response_type' => 'code',
+                'scope' => $cfg['scopes'], 'state' => $state,
+            ]),
+            'threads' => 'https://threads.net/oauth/authorize?'.http_build_query([
+                'client_id' => $cfg['client_id'], 'redirect_uri' => $redirect, 'scope' => $cfg['scopes'],
+                'response_type' => 'code', 'state' => $state,
+            ]),
+            'reddit' => 'https://www.reddit.com/api/v1/authorize?'.http_build_query([
+                'client_id' => $cfg['client_id'], 'response_type' => 'code', 'state' => $state,
+                'redirect_uri' => $redirect, 'duration' => 'permanent', 'scope' => $cfg['scopes'],
+            ]),
+            'gbp' => 'https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query([
+                'response_type' => 'code', 'client_id' => $cfg['client_id'], 'redirect_uri' => $redirect,
+                'scope' => $cfg['scopes'], 'access_type' => 'offline', 'prompt' => 'consent', 'state' => $state,
+            ]),
+            'tumblr' => 'https://www.tumblr.com/oauth2/authorize?'.http_build_query([
+                'client_id' => $cfg['client_id'], 'response_type' => 'code', 'scope' => $cfg['scopes'],
+                'state' => $state, 'redirect_uri' => $redirect,
+            ]),
         };
 
         return redirect()->away($url);
@@ -74,7 +94,7 @@ class SocialStudioConnectController extends Controller
 
         $saved = $request->session()->pull("studio_oauth.$provider");
         if ($request->filled('error')) {
-            return $this->back('err', ucfirst($provider).' sign-in was cancelled: '.($request->input('error_description') ?: $request->input('error')));
+            return $this->back('err', $this->label($provider).' sign-in was cancelled: '.($request->input('error_description') ?: $request->input('error')));
         }
         if (! $saved || ! hash_equals((string) $saved['state'], (string) $request->input('state'))) {
             return $this->back('err', 'Sign-in session expired. Please press Connect again.');
@@ -88,13 +108,18 @@ class SocialStudioConnectController extends Controller
                 'google' => $this->google((string) $request->input('code')),
                 'x' => $this->x((string) $request->input('code'), (string) $saved['verifier']),
                 'tiktok' => $this->tiktok((string) $request->input('code')),
+                'pinterest' => $this->pinterest((string) $request->input('code')),
+                'threads' => $this->threads((string) $request->input('code')),
+                'reddit' => $this->reddit((string) $request->input('code')),
+                'gbp' => $this->gbp((string) $request->input('code')),
+                'tumblr' => $this->tumblr((string) $request->input('code')),
             };
         } catch (Throwable $e) {
-            return $this->back('err', 'Could not connect '.ucfirst($provider).': '.$e->getMessage());
+            return $this->back('err', 'Could not connect '.$this->label($provider).': '.$e->getMessage());
         }
 
         if ($accounts === []) {
-            return $this->back('err', ucfirst($provider).' signed in, but no manageable accounts were found. Make sure you are an admin of the Page / channel / company.');
+            return $this->back('err', $this->label($provider).' signed in, but no manageable accounts were found. Make sure you are an admin of the Page / channel / company.');
         }
 
         $names = [];
@@ -377,5 +402,165 @@ class SocialStudioConnectController extends Controller
             'access_token' => $token['access_token'], 'refresh_token' => $token['refresh_token'] ?? null,
             'expires_at' => $this->expiry($token),
         ]];
+    }
+
+    // ------------------------------------------------------------- Pinterest
+
+    /** One Studio account per board. @return list<array<string, mixed>> */
+    private function pinterest(string $code): array
+    {
+        $cfg = config('social_media.oauth.pinterest');
+        $token = $this->json(Http::asForm()->acceptJson()->timeout(30)->withBasicAuth((string) $cfg['client_id'], (string) $cfg['client_secret'])
+            ->post('https://api.pinterest.com/v5/oauth/token', [
+                'grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $this->callbackUrl('pinterest'),
+            ]), 'Pinterest token exchange');
+        $common = ['access_token' => $token['access_token'], 'refresh_token' => $token['refresh_token'] ?? null, 'expires_at' => $this->expiry($token), 'sync' => false];
+
+        $me = $this->json(Http::withToken($token['access_token'])->acceptJson()->timeout(30)->get('https://api.pinterest.com/v5/user_account'), 'Pinterest profile');
+        $user = (string) ($me['username'] ?? 'pinterest');
+
+        $accounts = [];
+        $query = ['page_size' => 100];
+        for ($page = 0; $page < 5; $page++) {
+            $res = $this->json(Http::withToken($token['access_token'])->acceptJson()->timeout(30)->get('https://api.pinterest.com/v5/boards', $query), 'Pinterest boards');
+            foreach ($res['items'] ?? [] as $b) {
+                $accounts[] = $common + [
+                    'platform' => 'pinterest', 'external_account_id' => (string) $b['id'],
+                    'name' => $user.' · '.($b['name'] ?? 'Board'), 'username' => $user,
+                    'profile_url' => 'https://www.pinterest.com/'.$user.'/'.Str::slug((string) ($b['name'] ?? '')).'/',
+                ];
+            }
+            if (empty($res['bookmark'])) {
+                break;
+            }
+            $query['bookmark'] = $res['bookmark'];
+        }
+
+        return $accounts;
+    }
+
+    // --------------------------------------------------------------- Threads
+
+    /** @return list<array<string, mixed>> */
+    private function threads(string $code): array
+    {
+        $cfg = config('social_media.oauth.threads');
+        $short = $this->json(Http::asForm()->acceptJson()->timeout(30)->post('https://graph.threads.net/oauth/access_token', [
+            'client_id' => $cfg['client_id'], 'client_secret' => $cfg['client_secret'], 'code' => $code,
+            'grant_type' => 'authorization_code', 'redirect_uri' => $this->callbackUrl('threads'),
+        ]), 'Threads token exchange');
+        $long = $this->json(Http::acceptJson()->timeout(30)->get('https://graph.threads.net/access_token', [
+            'grant_type' => 'th_exchange_token', 'client_secret' => $cfg['client_secret'], 'access_token' => $short['access_token'],
+        ]), 'Threads long-lived token');
+        $me = $this->json(Http::acceptJson()->timeout(30)->get('https://graph.threads.net/v1.0/me', [
+            'fields' => 'id,username,name', 'access_token' => $long['access_token'],
+        ]), 'Threads profile');
+
+        return [[
+            'platform' => 'threads', 'external_account_id' => (string) $me['id'], 'name' => $me['name'] ?? ('@'.($me['username'] ?? $me['id'])),
+            'username' => $me['username'] ?? null, 'profile_url' => isset($me['username']) ? 'https://www.threads.net/@'.$me['username'] : null,
+            'access_token' => $long['access_token'], 'expires_at' => $this->expiry($long), 'sync' => false,
+        ]];
+    }
+
+    // ---------------------------------------------------------------- Reddit
+
+    /** Own profile + every subreddit the person moderates. @return list<array<string, mixed>> */
+    private function reddit(string $code): array
+    {
+        $cfg = config('social_media.oauth.reddit');
+        $ua = ['User-Agent' => (string) ($cfg['user_agent'] ?? 'web:5core-social-studio:1.0')];
+        $token = $this->json(Http::asForm()->acceptJson()->withHeaders($ua)->timeout(30)->withBasicAuth((string) $cfg['client_id'], (string) $cfg['client_secret'])
+            ->post('https://www.reddit.com/api/v1/access_token', [
+                'grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $this->callbackUrl('reddit'),
+            ]), 'Reddit token exchange');
+        $api = fn (string $path, array $q = []) => $this->json(Http::withToken($token['access_token'])->withHeaders($ua)->acceptJson()->timeout(30)
+            ->get('https://oauth.reddit.com'.$path, $q + ['raw_json' => 1]), 'Reddit '.$path);
+        $common = ['access_token' => $token['access_token'], 'refresh_token' => $token['refresh_token'] ?? null, 'expires_at' => $this->expiry($token), 'sync' => false];
+
+        $me = $api('/api/v1/me');
+        $user = (string) $me['name'];
+        $accounts = [$common + [
+            'platform' => 'reddit', 'external_account_id' => 'u/'.$user, 'name' => 'u/'.$user.' (profile)',
+            'username' => $user, 'profile_url' => 'https://www.reddit.com/user/'.$user,
+        ]];
+
+        try {
+            $mods = $api('/subreddits/mine/moderator', ['limit' => 100]);
+            foreach ($mods['data']['children'] ?? [] as $child) {
+                $s = $child['data'] ?? [];
+                $name = (string) ($s['display_name'] ?? '');
+                if ($name === '' || str_starts_with($name, 'u_')) {
+                    continue;
+                }
+                $accounts[] = $common + [
+                    'platform' => 'reddit', 'external_account_id' => 'r/'.$name, 'name' => 'r/'.$name,
+                    'username' => $user, 'profile_url' => 'https://www.reddit.com/r/'.$name,
+                ];
+            }
+        } catch (Throwable) {
+        }
+
+        return $accounts;
+    }
+
+    // ------------------------------------------------------- Google Business
+
+    /** One Studio account per location. @return list<array<string, mixed>> */
+    private function gbp(string $code): array
+    {
+        $cfg = config('social_media.oauth.gbp');
+        $token = $this->json(Http::asForm()->acceptJson()->timeout(30)->post('https://oauth2.googleapis.com/token', [
+            'grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $this->callbackUrl('gbp'),
+            'client_id' => $cfg['client_id'], 'client_secret' => $cfg['client_secret'],
+        ]), 'Google token exchange');
+        $common = ['access_token' => $token['access_token'], 'refresh_token' => $token['refresh_token'] ?? null, 'expires_at' => $this->expiry($token), 'sync' => false];
+        $get = fn (string $url, array $q = [], string $what = 'Google Business') => $this->json(Http::withToken($token['access_token'])->acceptJson()->timeout(30)->get($url, $q), $what);
+
+        $accounts = [];
+        $list = $get('https://mybusinessaccountmanagement.googleapis.com/v1/accounts', ['pageSize' => 20], 'Business account list');
+        foreach ($list['accounts'] ?? [] as $acc) {
+            $locs = $get('https://mybusinessbusinessinformation.googleapis.com/v1/'.$acc['name'].'/locations', [
+                'readMask' => 'name,title,websiteUri', 'pageSize' => 100,
+            ], 'Business location list');
+            foreach ($locs['locations'] ?? [] as $loc) {
+                $accounts[] = $common + [
+                    'platform' => 'google_business', 'external_account_id' => $acc['name'].'/'.$loc['name'],
+                    'name' => $loc['title'] ?? $loc['name'], 'profile_url' => $loc['websiteUri'] ?? null,
+                ];
+            }
+        }
+
+        return $accounts;
+    }
+
+    // ---------------------------------------------------------------- Tumblr
+
+    /** One Studio account per blog. @return list<array<string, mixed>> */
+    private function tumblr(string $code): array
+    {
+        $cfg = config('social_media.oauth.tumblr');
+        $token = $this->json(Http::asForm()->acceptJson()->timeout(30)->post('https://api.tumblr.com/v2/oauth2/token', [
+            'grant_type' => 'authorization_code', 'code' => $code, 'client_id' => $cfg['client_id'],
+            'client_secret' => $cfg['client_secret'], 'redirect_uri' => $this->callbackUrl('tumblr'),
+        ]), 'Tumblr token exchange');
+        $info = $this->json(Http::withToken($token['access_token'])->acceptJson()->timeout(30)->get('https://api.tumblr.com/v2/user/info'), 'Tumblr profile');
+
+        $accounts = [];
+        foreach ($info['response']['user']['blogs'] ?? [] as $b) {
+            $accounts[] = [
+                'platform' => 'tumblr', 'external_account_id' => (string) $b['name'], 'name' => $b['title'] ?: $b['name'],
+                'username' => $b['name'], 'profile_url' => $b['url'] ?? null,
+                'access_token' => $token['access_token'], 'refresh_token' => $token['refresh_token'] ?? null,
+                'expires_at' => $this->expiry($token), 'sync' => false,
+            ];
+        }
+
+        return $accounts;
+    }
+
+    private function label(string $provider): string
+    {
+        return ['meta' => 'Meta', 'gbp' => 'Google Business', 'x' => 'X'][$provider] ?? ucfirst($provider);
     }
 }

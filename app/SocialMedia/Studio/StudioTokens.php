@@ -17,8 +17,17 @@ class StudioTokens
         }
 
         $expires = $account->token_expires_at;
-        if (! $expires || $expires->gt(now()->addMinutes(2))) {
+        // Threads tokens live 60 days and renew from themselves (no refresh token), so renew them a week early.
+        $threads = $account->platform === 'threads';
+        if (! $expires || $expires->gt(now()->addMinutes($threads ? 7 * 24 * 60 : 2))) {
             return $token;
+        }
+
+        if ($threads) {
+            if (self::refresh($account) || ! $expires->isPast()) {
+                return (string) $account->access_token;
+            }
+            throw new SocialMediaAuthException('Threads token expired for '.$account->account_name.' — reconnect the account.');
         }
 
         if (! $account->refresh_token) {
@@ -38,7 +47,32 @@ class StudioTokens
         $refresh = (string) $account->refresh_token;
         $platform = $account->platform;
 
-        if ($platform === 'youtube') {
+        if ($platform === 'threads') {
+            $res = Http::acceptJson()->timeout(30)->get('https://graph.threads.net/refresh_access_token', [
+                'grant_type' => 'th_refresh_token', 'access_token' => (string) $account->access_token,
+            ]);
+        } elseif ($platform === 'pinterest') {
+            $cfg = config('social_media.oauth.pinterest');
+            $res = Http::asForm()->timeout(30)->withBasicAuth((string) $cfg['client_id'], (string) $cfg['client_secret'])
+                ->post('https://api.pinterest.com/v5/oauth/token', ['grant_type' => 'refresh_token', 'refresh_token' => $refresh]);
+        } elseif ($platform === 'reddit') {
+            $cfg = config('social_media.oauth.reddit');
+            $res = Http::asForm()->timeout(30)->withBasicAuth((string) $cfg['client_id'], (string) $cfg['client_secret'])
+                ->withHeaders(['User-Agent' => (string) ($cfg['user_agent'] ?? 'web:5core-social-studio:1.0')])
+                ->post('https://www.reddit.com/api/v1/access_token', ['grant_type' => 'refresh_token', 'refresh_token' => $refresh]);
+        } elseif ($platform === 'tumblr') {
+            $cfg = config('social_media.oauth.tumblr');
+            $res = Http::asForm()->timeout(30)->post('https://api.tumblr.com/v2/oauth2/token', [
+                'grant_type' => 'refresh_token', 'refresh_token' => $refresh,
+                'client_id' => $cfg['client_id'], 'client_secret' => $cfg['client_secret'],
+            ]);
+        } elseif ($platform === 'google_business') {
+            $cfg = config('social_media.oauth.gbp');
+            $res = Http::asForm()->timeout(30)->post('https://oauth2.googleapis.com/token', [
+                'client_id' => $cfg['client_id'], 'client_secret' => $cfg['client_secret'],
+                'refresh_token' => $refresh, 'grant_type' => 'refresh_token',
+            ]);
+        } elseif ($platform === 'youtube') {
             $cfg = config('social_media.oauth.google');
             $res = Http::asForm()->timeout(30)->post('https://oauth2.googleapis.com/token', [
                 'client_id' => $cfg['client_id'], 'client_secret' => $cfg['client_secret'],

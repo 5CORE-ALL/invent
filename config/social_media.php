@@ -55,6 +55,33 @@ return [
             'client_secret' => env('SOCIAL_TIKTOK_CLIENT_SECRET', env('TIKTOK_CLIENT_SECRET')),
             'scopes' => 'user.info.basic,video.list',
         ],
+        'pinterest' => [
+            'client_id' => env('SOCIAL_PINTEREST_APP_ID'),
+            'client_secret' => env('SOCIAL_PINTEREST_APP_SECRET'),
+            'scopes' => 'boards:read,boards:write,pins:read,pins:write,user_accounts:read',
+        ],
+        'threads' => [
+            'client_id' => env('SOCIAL_THREADS_APP_ID'),
+            'client_secret' => env('SOCIAL_THREADS_APP_SECRET'),
+            'scopes' => 'threads_basic,threads_content_publish,threads_manage_replies,threads_read_replies',
+        ],
+        'reddit' => [
+            'client_id' => env('SOCIAL_REDDIT_CLIENT_ID'),
+            'client_secret' => env('SOCIAL_REDDIT_CLIENT_SECRET'),
+            'scopes' => 'identity submit read history edit vote modposts mysubreddits',
+            'user_agent' => env('SOCIAL_REDDIT_USER_AGENT', 'web:5core-social-studio:1.0 (by /u/5core)'),
+        ],
+        // Google Business Profile reuses the Google OAuth client; enable the "My Business" APIs in that project.
+        'gbp' => [
+            'client_id' => env('SOCIAL_GOOGLE_CLIENT_ID', env('GOOGLE_CLIENT_ID')),
+            'client_secret' => env('SOCIAL_GOOGLE_CLIENT_SECRET', env('GOOGLE_CLIENT_SECRET')),
+            'scopes' => 'https://www.googleapis.com/auth/business.manage',
+        ],
+        'tumblr' => [
+            'client_id' => env('SOCIAL_TUMBLR_CLIENT_ID'),
+            'client_secret' => env('SOCIAL_TUMBLR_CLIENT_SECRET'),
+            'scopes' => 'basic write offline_access',
+        ],
     ],
 
     /*
