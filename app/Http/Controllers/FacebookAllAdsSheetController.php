@@ -7,6 +7,8 @@ use App\Http\Controllers\Sales\FacebookMarketplaceController;
 use App\Models\FacebookAdType;
 use App\Models\FacebookAllAdsSheet;
 use App\Models\FacebookB2bB2cOption;
+use App\Models\FacebookCampaignSheetTag;
+use App\Models\FacebookSheetTag;
 use App\Services\ShopifyMarketingReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -339,6 +341,7 @@ class FacebookAllAdsSheetController extends Controller
                     '_id'          => $r->id,
                     '_row_index'   => $r->row_index,
                     '_upload_type' => $uploadType,
+                    '_campaign_id' => $this->findCampaignId($cleanedData),
                     'ad_type'      => $r->ad_type,
                     'ch'           => $r->ch,
                     'b2b_b2c'      => $b2b,
@@ -350,6 +353,7 @@ class FacebookAllAdsSheetController extends Controller
         if ($b2bFilter) {
             $data = $data->filter(fn ($row) => ($row['b2b_b2c'] ?? null) === $b2bFilter)->values();
         }
+        $data = collect($this->attachSheetTags($data->all()));
 
         $meta = FacebookAllAdsSheet::query()
             ->where('import_batch_id', $batchId)
@@ -1028,6 +1032,8 @@ class FacebookAllAdsSheetController extends Controller
                 array_values(array_diff($availableTypes, [$baseType]))
             ))
             : implode(' + ', array_map('ucfirst', $availableTypes));
+        $projected = $this->attachSheetTags($projected);
+
         return array_merge([
             'success' => true,
             'columns' => $columnList,
@@ -1128,6 +1134,7 @@ class FacebookAllAdsSheetController extends Controller
             'ch'           => null,
             'b2b_b2c'      => null,
             'creator'      => null,
+            'tags'         => [],
         ];
         foreach (self::MERGED_COLUMNS as $col) {
             $row[$col['title']] = null;
@@ -3271,6 +3278,247 @@ class FacebookAllAdsSheetController extends Controller
             'b2b_b2c' => $name,
             'options' => FacebookB2bB2cOption::options(),
         ]);
+    }
+
+    /**
+     * Saved tags for the sheet. Defaults (Drum Throne, Music Store) are
+     * created here when they are missing, so every ads page shares one list.
+     */
+    public function sheetTags()
+    {
+        return response()->json([
+            'success' => true,
+            'tags'    => FacebookSheetTag::catalog(),
+        ]);
+    }
+
+    public function storeSheetTag(Request $request)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:48'],
+        ]);
+
+        $name = FacebookSheetTag::normalizeName($data['name']);
+        if (! FacebookSheetTag::isValidName($name)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tag must be 1–48 letters, numbers, spaces, hyphens, or apostrophes.',
+            ], 422);
+        }
+
+        $key = FacebookSheetTag::nameKey($name);
+        $existing = FacebookSheetTag::query()->where('name_key', $key)->first();
+        if (! $existing) {
+            try {
+                FacebookSheetTag::query()->create([
+                    'name'       => $name,
+                    'name_key'   => $key,
+                    'is_default' => false,
+                ]);
+            } catch (\Illuminate\Database\QueryException $e) {
+                // Another request stored the same name first.
+            }
+        }
+
+        $saved = FacebookSheetTag::query()->where('name_key', $key)->first();
+
+        return response()->json([
+            'success'   => true,
+            'duplicate' => $existing !== null,
+            'message'   => $existing ? 'That tag is already saved.' : null,
+            'tag'       => $saved ? [
+                'id'         => (int) $saved->id,
+                'name'       => (string) $saved->name,
+                'is_default' => (bool) $saved->is_default,
+            ] : null,
+            'tags'      => FacebookSheetTag::catalog(),
+        ]);
+    }
+
+    public function updateSheetTag(Request $request, int $id)
+    {
+        $tag = FacebookSheetTag::query()->findOrFail($id);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:48'],
+        ]);
+
+        $name = FacebookSheetTag::normalizeName($data['name']);
+        if (! FacebookSheetTag::isValidName($name)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tag must be 1–48 letters, numbers, spaces, hyphens, or apostrophes.',
+            ], 422);
+        }
+
+        $key = FacebookSheetTag::nameKey($name);
+        $clash = FacebookSheetTag::query()
+            ->where('name_key', $key)
+            ->where('id', '!=', $tag->id)
+            ->exists();
+        if ($clash) {
+            return response()->json([
+                'success' => false,
+                'message' => 'That tag already exists.',
+            ], 422);
+        }
+
+        $previous = $tag->name;
+        $tag->name = $name;
+        $tag->name_key = $key;
+        $tag->save();
+
+        return response()->json([
+            'success'  => true,
+            'previous' => $previous,
+            'tag'      => [
+                'id'         => (int) $tag->id,
+                'name'       => (string) $tag->name,
+                'is_default' => (bool) $tag->is_default,
+            ],
+            'tags'     => FacebookSheetTag::catalog(),
+        ]);
+    }
+
+    public function destroySheetTag(int $id)
+    {
+        $tag = FacebookSheetTag::query()->find($id);
+        if (! $tag) {
+            return response()->json([
+                'success' => true,
+                'tags'    => FacebookSheetTag::catalog(),
+            ]);
+        }
+
+        if ($tag->is_default || $tag->default_key) {
+            return response()->json([
+                'success' => false,
+                'message' => $tag->name.' is a default tag and stays available. Rename it if the label should change.',
+                'tags'    => FacebookSheetTag::catalog(),
+            ], 422);
+        }
+
+        $name = $tag->name;
+        $tag->delete();
+
+        return response()->json([
+            'success' => true,
+            'removed' => $name,
+            'tags'    => FacebookSheetTag::catalog(),
+        ]);
+    }
+
+    /**
+     * Replace the tags on one campaign. Names must already exist in the
+     * catalog so a campaign cannot invent a tag that the other sections
+     * do not know about. An empty list clears the campaign.
+     */
+    public function assignSheetTags(Request $request)
+    {
+        $data = $request->validate([
+            'campaign_id' => ['required', 'string', 'max:64'],
+            'tags'        => ['present', 'array', 'max:30'],
+            'tags.*'      => ['string', 'max:48'],
+        ]);
+
+        $cid = trim($data['campaign_id']);
+        if (! preg_match('/^\d{6,}$/', $cid)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This row has no campaign id, so a tag cannot be saved on it.',
+            ], 422);
+        }
+
+        $wanted = [];
+        foreach ($data['tags'] as $raw) {
+            $name = FacebookSheetTag::normalizeName((string) $raw);
+            if ($name === '') {
+                continue;
+            }
+            $wanted[FacebookSheetTag::nameKey($name)] = true;
+        }
+
+        $found = $wanted === []
+            ? collect()
+            : FacebookSheetTag::query()->whereIn('name_key', array_keys($wanted))->get();
+        if ($found->count() !== count($wanted)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Choose tags from the saved list.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($cid, $found) {
+            FacebookCampaignSheetTag::query()->where('campaign_id', $cid)->delete();
+            foreach ($found as $tag) {
+                FacebookCampaignSheetTag::query()->create([
+                    'campaign_id' => $cid,
+                    'tag_id'      => $tag->id,
+                ]);
+            }
+        });
+
+        $names = $found->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->pluck('name')->values()->all();
+
+        return response()->json([
+            'success'     => true,
+            'campaign_id' => $cid,
+            'tags'        => $names,
+        ]);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function attachSheetTags(array $rows): array
+    {
+        $cids = [];
+        foreach ($rows as $row) {
+            $cid = trim((string) ($row['_campaign_id'] ?? ''));
+            if ($cid !== '') {
+                $cids[] = $cid;
+            }
+        }
+
+        $map = $this->tagsForCampaigns($cids);
+        foreach ($rows as &$row) {
+            $cid = trim((string) ($row['_campaign_id'] ?? ''));
+            $row['tags'] = $map[$cid] ?? [];
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * @param  list<string>  $cids
+     * @return array<string, list<string>>
+     */
+    private function tagsForCampaigns(array $cids): array
+    {
+        $cids = array_values(array_unique(array_filter(
+            $cids,
+            fn ($cid) => is_string($cid) && $cid !== ''
+        )));
+        if ($cids === []
+            || ! Schema::hasTable('facebook_campaign_sheet_tags')
+            || ! Schema::hasTable('facebook_sheet_tags')) {
+            return [];
+        }
+
+        $map = [];
+        foreach (array_chunk($cids, 1000) as $chunk) {
+            $links = DB::table('facebook_campaign_sheet_tags as a')
+                ->join('facebook_sheet_tags as t', 't.id', '=', 'a.tag_id')
+                ->whereIn('a.campaign_id', $chunk)
+                ->orderBy('t.name')
+                ->get(['a.campaign_id', 't.name']);
+            foreach ($links as $link) {
+                $map[(string) $link->campaign_id][] = (string) $link->name;
+            }
+        }
+
+        return $map;
     }
 
     /**

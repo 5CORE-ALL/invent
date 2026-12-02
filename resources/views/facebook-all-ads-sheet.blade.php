@@ -17,6 +17,7 @@
     $canManageAdTypes = $canManageAdTypes ?? false;
     $b2bB2cOptions    = $b2bB2cOptions    ?? \App\Models\FacebookB2bB2cOption::options();
     $creatorOptions   = $creatorOptions   ?? \App\Models\FacebookAllAdsSheet::creatorOptions();
+    $sheetTags        = $sheetTags        ?? \App\Models\FacebookSheetTag::catalog();
 @endphp
 
 @extends('layouts.vertical', ['title' => $pageTitle, 'sidenav' => 'condensed'])
@@ -423,6 +424,88 @@
             }
         }
 
+        .faas-tag-chip, .faas-tag-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            line-height: 1.3;
+            max-width: 100%;
+        }
+        .faas-tag-cell {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 3px;
+            justify-content: center;
+            cursor: pointer;
+            min-height: 22px;
+        }
+        .faas-tag-popover {
+            position: fixed;
+            z-index: 1080;
+            display: flex;
+            flex-direction: column;
+            min-width: 220px;
+            max-width: 280px;
+            max-height: 320px;
+            background: #fff;
+            border: 1px solid rgba(0,0,0,.12);
+            border-radius: 8px;
+            box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+            padding: 0;
+        }
+        .faas-tag-pop-list {
+            overflow-y: auto;
+            padding: 6px;
+        }
+        .faas-tag-pop-row {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+        }
+        .faas-tag-pop-row label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            min-width: 0;
+            padding: 4px 6px;
+            margin: 0;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .faas-tag-pop-row label span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .faas-tag-pop-x {
+            border: 0;
+            background: transparent;
+            color: #9ca3af;
+            line-height: 1;
+            padding: 2px 4px;
+            font-size: 14px;
+        }
+        .faas-tag-pop-x:hover { color: #dc2626; }
+        .faas-tag-pop-create {
+            display: flex;
+            gap: 4px;
+            padding: 6px;
+            border-top: 1px solid #e5e7eb;
+        }
+        .faas-tag-pop-create input { flex: 1; min-width: 0; }
+        .faas-tag-pop-error {
+            padding: 0 8px 6px;
+            color: #dc2626;
+            font-size: 11px;
+        }
+        .faas-tag-pop-error:empty { display: none; }
+
         /* Columns panel — shared with the Amazon analytics page. */
         @include('partials.analytics-column-visibility', ['colVisPart' => 'css'])
     </style>
@@ -689,6 +772,29 @@
                             <li class="d-flex justify-content-between align-items-center px-2 pt-1 pb-2 border-bottom">
                                 <button type="button" class="btn btn-link btn-sm p-0" id="faasB2bFilterAll">All</button>
                                 <button type="button" class="btn btn-link btn-sm p-0 text-muted" id="faasB2bFilterClear">None</button>
+                            </li>
+                        </ul>
+                    </div>
+
+                    {{-- Manual tag feed: any tag created above, several at once. --}}
+                    <div class="dropdown faas-sbgt-dropdown" style="flex-shrink:0;">
+                        <button class="btn btn-sm btn-outline-primary dropdown-toggle"
+                                type="button"
+                                id="faasTagFilterBtn"
+                                data-bs-toggle="dropdown"
+                                data-bs-auto-close="outside"
+                                data-bs-strategy="fixed"
+                                aria-expanded="false"
+                                title="Filter rows by saved tags">
+                            <span id="faasTagFilterLabel">Tags: all</span>
+                        </button>
+                        <ul class="dropdown-menu px-2 py-1"
+                            id="faasTagFilterMenu"
+                            aria-labelledby="faasTagFilterBtn"
+                            style="max-height:300px; overflow-y:auto; min-width:200px;">
+                            <li class="d-flex justify-content-between align-items-center px-2 pt-1 pb-2 border-bottom">
+                                <button type="button" class="btn btn-link btn-sm p-0" id="faasTagFilterAll">All</button>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-muted" id="faasTagFilterClear">None</button>
                             </li>
                         </ul>
                     </div>
@@ -1350,6 +1456,269 @@
             if (!v) return '<span class="text-muted small">—</span>';
             return creatorAvatarHtml(v);
         }
+
+        // Saved tags. The same list feeds the manager, the Tags filter,
+        // and the per-campaign picker. Mutations replace this array so
+        // every section updates without a reload.
+        let SHEET_TAGS = @json($sheetTags);
+        const tagSaveSeq = {};
+        let tagPopoverCid = '';
+
+        function setSheetTags(tags, selected) {
+            SHEET_TAGS = Array.isArray(tags) ? tags.slice() : [];
+            if (typeof buildTagFilter === 'function') buildTagFilter();
+            const el = document.getElementById('faasTagPopover');
+            if (el && tagPopoverCid && !el.classList.contains('d-none')) {
+                paintTagPopover(el, tagPopoverCid, selected || popoverSelectedNames(el));
+            }
+        }
+        function faasTagError(message) {
+            const el = document.querySelector('#faasTagPopover .faas-tag-pop-error');
+            if (el) el.textContent = message || '';
+        }
+        function popoverSelectedNames(el) {
+            if (!el) return [];
+            return [...el.querySelectorAll('input[type="checkbox"]:checked')].map(cb => cb.value);
+        }
+        function tagJson(url, body) {
+            return fetch(url, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'X-CSRF-TOKEN': csrfToken,
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(body || {}),
+            }).then(async r => {
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok || data.success === false) {
+                    const err = new Error(data.message || `HTTP ${r.status}`);
+                    err.payload = data;
+                    throw err;
+                }
+                return data;
+            });
+        }
+        function deleteSheetTag(tag) {
+            if (tag.is_default) {
+                faasTagError(tag.name + ' is a default tag and stays available.');
+                return;
+            }
+            if (!window.confirm('Delete the tag “' + tag.name + '”? It will be removed from every campaign.')) return;
+            const el = document.getElementById('faasTagPopover');
+            const selected = new Set(popoverSelectedNames(el));
+            selected.delete(tag.name);
+            tagJson('/facebook-all-ads-sheet/tags/' + tag.id + '/delete', {})
+                .then(data => {
+                    removeTagFromRows(data.removed || tag.name);
+                    setSheetTags(data.tags, selected);
+                })
+                .catch(err => {
+                    faasTagError(err.message || 'Could not delete tag.');
+                    if (err.payload && Array.isArray(err.payload.tags)) setSheetTags(err.payload.tags, selected);
+                });
+        }
+        function addSheetTagFromPopover() {
+            const el = document.getElementById('faasTagPopover');
+            const input = el?.querySelector('.faas-tag-create-input');
+            const name = (input?.value || '').trim();
+            if (!name) {
+                faasTagError('Enter a tag name.');
+                input?.focus();
+                return;
+            }
+            const btn = el.querySelector('.faas-tag-create-btn');
+            if (btn) btn.disabled = true;
+            const selected = new Set(popoverSelectedNames(el));
+            tagJson('/facebook-all-ads-sheet/tags', { name })
+                .then(data => {
+                    const saved = (data.tag && data.tag.name) || name;
+                    selected.add(saved);
+                    if (input) input.value = '';
+                    setSheetTags(data.tags, selected);
+                    saveCampaignTags(tagPopoverCid, [...selected]);
+                    const err = document.querySelector('#faasTagPopover .faas-tag-pop-error');
+                    if (err) err.textContent = data.duplicate ? (data.message || 'That tag is already saved.') : '';
+                    document.querySelector('#faasTagPopover .faas-tag-create-input')?.focus();
+                })
+                .catch(err => faasTagError(err.message || 'Could not save tag.'))
+                .finally(() => { if (btn) btn.disabled = false; });
+        }
+        function removeTagFromRows(name) {
+            if (!tabulator || !name) return;
+            tabulator.getRows().forEach(row => {
+                const tags = row.getData().tags;
+                if (!Array.isArray(tags) || !tags.includes(name)) return;
+                row.update({ tags: tags.filter(t => t !== name) });
+            });
+            tagFilterSelected.delete(name);
+        }
+        function applyTagsToCampaign(cid, names) {
+            if (!tabulator) return;
+            const next = names.slice();
+            tabulator.getRows().forEach(row => {
+                if (rowCampaignId(row.getData()) === String(cid)) {
+                    row.update({ tags: next });
+                }
+            });
+        }
+        function formatTagsCell(cell) {
+            const data = cell.getRow().getData() || {};
+            if (data._unattributed) return '';
+            const tags = Array.isArray(data.tags) ? data.tags : [];
+            if (!rowCampaignId(data)) {
+                return '<span class="text-muted small">—</span>';
+            }
+            if (!tags.length) {
+                return '<span class="faas-tag-cell"><span class="text-muted small">+ Tag</span></span>';
+            }
+            const chips = tags.map(name => {
+                const c = adTypeColor(name);
+                return `<span class="faas-tag-pill" style="background:${c.bg};color:${c.fg}">${escapeHtml(name)}</span>`;
+            }).join('');
+            return `<span class="faas-tag-cell">${chips}</span>`;
+        }
+        function tagPopoverEl() {
+            let el = document.getElementById('faasTagPopover');
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'faasTagPopover';
+                el.className = 'faas-tag-popover d-none';
+                document.body.appendChild(el);
+            }
+            return el;
+        }
+        function closeTagPopover() {
+            tagPopoverCid = '';
+            const el = document.getElementById('faasTagPopover');
+            if (el) el.classList.add('d-none');
+        }
+        function paintTagPopover(el, cid, selected) {
+            const typed = el.querySelector('.faas-tag-create-input')?.value || '';
+            el.innerHTML = '';
+            const list = document.createElement('div');
+            list.className = 'faas-tag-pop-list';
+            if (!(SHEET_TAGS || []).length) {
+                const empty = document.createElement('div');
+                empty.className = 'small text-muted px-1 py-1';
+                empty.textContent = 'No tags yet. Add one below.';
+                list.appendChild(empty);
+            }
+            (SHEET_TAGS || []).forEach(tag => {
+                const row = document.createElement('div');
+                row.className = 'faas-tag-pop-row';
+                const label = document.createElement('label');
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.value = tag.name;
+                cb.checked = selected.has(tag.name);
+                cb.addEventListener('change', () => {
+                    saveCampaignTags(cid, popoverSelectedNames(el));
+                });
+                const text = document.createElement('span');
+                text.textContent = tag.name;
+                label.append(cb, text);
+                row.appendChild(label);
+                if (!tag.is_default) {
+                    const del = document.createElement('button');
+                    del.type = 'button';
+                    del.className = 'faas-tag-pop-x';
+                    del.title = 'Delete tag';
+                    del.setAttribute('aria-label', 'Delete ' + tag.name);
+                    del.textContent = '×';
+                    del.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        deleteSheetTag(tag);
+                    });
+                    row.appendChild(del);
+                }
+                list.appendChild(row);
+            });
+            const create = document.createElement('div');
+            create.className = 'faas-tag-pop-create';
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'form-control form-control-sm faas-tag-create-input';
+            input.maxLength = 48;
+            input.placeholder = 'New tag';
+            input.autocomplete = 'off';
+            input.value = typed;
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    addSheetTagFromPopover();
+                }
+            });
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-sm btn-primary faas-tag-create-btn';
+            btn.title = 'Create tag';
+            btn.textContent = '+';
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                addSheetTagFromPopover();
+            });
+            create.append(input, btn);
+            const err = document.createElement('div');
+            err.className = 'faas-tag-pop-error';
+            el.append(list, create, err);
+        }
+        function openFaasTagPopover(cell) {
+            const data = cell.getRow().getData() || {};
+            if (data._unattributed) return;
+            const cid = rowCampaignId(data);
+            if (!/^\d{6,}$/.test(cid)) return;
+            const el = tagPopoverEl();
+            tagPopoverCid = cid;
+            paintTagPopover(el, cid, new Set(Array.isArray(data.tags) ? data.tags : []));
+            el.classList.remove('d-none');
+            const rect = cell.getElement().getBoundingClientRect();
+            const width = el.offsetWidth || 220;
+            const height = el.offsetHeight || 160;
+            let top = rect.bottom + 4;
+            if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 4);
+            let left = rect.left;
+            if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
+            el.style.top = top + 'px';
+            el.style.left = Math.max(8, left) + 'px';
+        }
+        function saveCampaignTags(cid, names) {
+            const seq = (tagSaveSeq[cid] || 0) + 1;
+            tagSaveSeq[cid] = seq;
+            const previous = [];
+            if (tabulator) {
+                const row = tabulator.getRows().find(r => rowCampaignId(r.getData()) === String(cid));
+                if (row && Array.isArray(row.getData().tags)) previous.push(...row.getData().tags);
+            }
+            applyTagsToCampaign(cid, names);
+            tagJson('/facebook-all-ads-sheet/tags/assign', { campaign_id: cid, tags: names })
+                .then(data => {
+                    if (tagSaveSeq[cid] !== seq) return;
+                    applyTagsToCampaign(cid, Array.isArray(data.tags) ? data.tags : names);
+                })
+                .catch(err => {
+                    if (tagSaveSeq[cid] !== seq) return;
+                    applyTagsToCampaign(cid, previous);
+                    faasTagError(err.message || 'Could not save tags.');
+                });
+        }
+        document.addEventListener('click', e => {
+            const pop = document.getElementById('faasTagPopover');
+            if (!pop || pop.classList.contains('d-none')) return;
+            if (pop.contains(e.target)) return;
+            if (e.target.closest && e.target.closest('.faas-tag-cell, .tabulator-cell')) {
+                const cell = e.target.closest('.tabulator-cell');
+                if (cell && cell.querySelector('.faas-tag-cell, .faas-tag-pill')) return;
+            }
+            closeTagPopover();
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && !e.target.closest('.faas-tag-create-input')) closeTagPopover();
+        });
         function onCreatorEdited(cell) {
             const row    = cell.getRow();
             const id     = row.getData()._id;
@@ -2483,6 +2852,21 @@
                             },
                             cellEdited:   onCreatorEdited,
                             formatter:    formatCreatorCell,
+                        },
+                        {
+                            title:        'Tags',
+                            field:        'tags',
+                            width:        200,
+                            headerSort:   false,
+                            headerFilter: false,
+                            formatter:    formatTagsCell,
+                            accessorDownload: function (value) {
+                                return Array.isArray(value) ? value.join(', ') : '';
+                            },
+                            cellClick:    function (e, cell) {
+                                e.stopPropagation();
+                                openFaasTagPopover(cell);
+                            },
                         }
                     );
                     // Action column — red alert when ACOS > current avg ACOS
@@ -3089,7 +3473,7 @@
         // lands in "Other"; users can still drag a column to another group header
         // (remembered in this browser, like on the Amazon analytics page).
         const FAAS_COLVIS_GROUPS = {
-            basic: new Set(['ch', 'ad_type', 'b2b_b2c', 'creator', 'Campaign name', 'CAMPAIGN ID', 'Link', 'Status',
+            basic: new Set(['ch', 'ad_type', 'b2b_b2c', 'creator', 'tags', 'Campaign name', 'CAMPAIGN ID', 'Link', 'Status',
                             '_action', 'Audit Req', 'History']),
             advertisement: new Set(['Acos', 'Sbgt', 'IMPR', 'CLK', 'CTR', 'SPEND', 'SALES', 'SOLD', 'CVR',
                                     'CPS', 'Sessions', 'Shopify Sales', 'Shopify Sold']),
@@ -3324,6 +3708,7 @@
         let typeFilterSelected   = new Set();   // ad-type strings
         let b2bFilterSelected    = new Set();   // B2B / B2C tags
         let creatorFilterSelected = new Set();  // creator names (Mariya / Rahul)
+        let tagFilterSelected    = new Set();   // saved tag names
         let statusFilterSelected = new Set();   // status strings (lowercased keys)
         // Distinct Status values seen in the current dataset — refilled
         // every time loadTable() returns. Used to drive the Status
@@ -3361,6 +3746,7 @@
             const typeSel   = typeFilterSelected;
             const b2bSel    = b2bFilterSelected;
             const creatorSel = creatorFilterSelected;
+            const tagSel     = tagFilterSelected;
             // Every known status ticked = no Status filter (so rows with a blank
             // Status still show under the default "all").
             const statusAllTicked = statusFilterSelected.size > 0
@@ -3383,7 +3769,7 @@
 
             // Fast path — no filters active → clear so Tabulator skips
             // the per-row predicate cost entirely.
-            if (sbgtSel.size === 0 && typeSel.size === 0 && b2bSel.size === 0 && creatorSel.size === 0 && statusSel.size === 0 && !term && !hasRange) {
+            if (sbgtSel.size === 0 && typeSel.size === 0 && b2bSel.size === 0 && creatorSel.size === 0 && tagSel.size === 0 && statusSel.size === 0 && !term && !hasRange) {
                 tabulator.clearFilter(false);
                 return;
             }
@@ -3420,6 +3806,10 @@
                 }
                 if (creatorSel.size > 0) {
                     if (!creatorSel.has(row['creator'])) return false;
+                }
+                if (tagSel.size > 0) {
+                    const tags = Array.isArray(row.tags) ? row.tags : [];
+                    if (!tags.some(t => tagSel.has(t))) return false;
                 }
                 // Status — normalised keys so "Not delivering",
                 // "not_delivering", "Not-Delivering" all match.
@@ -3677,6 +4067,37 @@
         document.getElementById('faasCreatorFilterClear')?.addEventListener('click', function () {
             creatorFilterSelected = new Set();
             buildCreatorFilter();
+            applyAllFilters();
+        });
+
+        function buildTagFilter() {
+            const opts = (SHEET_TAGS || []).map(t => ({
+                value: t.name,
+                label: t.name,
+                color: (adTypeColor(t.name) || {}).bg || '#9ca3af',
+            }));
+            buildCheckboxFilter('faasTagFilterMenu', opts, tagFilterSelected, function () {
+                updateTagFilterLabel();
+                applyAllFilters();
+            });
+            updateTagFilterLabel();
+        }
+        function updateTagFilterLabel() {
+            const lbl = document.getElementById('faasTagFilterLabel');
+            if (!lbl) return;
+            const n = tagFilterSelected.size;
+            if (n === 0)     lbl.textContent = 'Tags: all';
+            else if (n <= 2) lbl.textContent = 'Tags: ' + [...tagFilterSelected].join(', ');
+            else             lbl.textContent = `Tags: ${n} sel`;
+        }
+        document.getElementById('faasTagFilterAll')?.addEventListener('click', function () {
+            tagFilterSelected = new Set((SHEET_TAGS || []).map(t => t.name));
+            buildTagFilter();
+            applyAllFilters();
+        });
+        document.getElementById('faasTagFilterClear')?.addEventListener('click', function () {
+            tagFilterSelected = new Set();
+            buildTagFilter();
             applyAllFilters();
         });
 
@@ -5069,6 +5490,9 @@
         }
 
         function faasExportCellValue(row, field) {
+            if (field === 'tags') {
+                return Array.isArray(row.tags) ? row.tags.join(', ') : '';
+            }
             if (field === 'Audit Req') {
                 if (row._audit_at) return faasAuditStamp(row._audit_at);
                 if (faasRowNeedsAudit(row)) return 'AUDIT NOW';
@@ -5165,6 +5589,7 @@
         buildTypeFilter();
         buildB2bFilter();
         buildCreatorFilter();
+        buildTagFilter();
 
         fetchColumnVisibility()
             .then(() => fetchSbgtRule())   // populates the Sbgt filter dropdown

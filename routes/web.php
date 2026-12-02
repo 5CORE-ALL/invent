@@ -5096,6 +5096,11 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/facebook-all-ads-sheet/upload',          [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'upload'])->name('facebook.all.ads.sheet.upload');
     Route::post('/facebook-all-ads-sheet/ad-types',        [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'storeAdType'])->name('facebook.all.ads.sheet.ad.types.store');
     Route::post('/facebook-all-ads-sheet/b2b-b2c-options', [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'storeB2bB2cOption'])->name('facebook.all.ads.sheet.b2b.b2c.store');
+    Route::get('/facebook-all-ads-sheet/tags',             [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'sheetTags'])->name('facebook.all.ads.sheet.tags');
+    Route::post('/facebook-all-ads-sheet/tags',            [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'storeSheetTag'])->name('facebook.all.ads.sheet.tags.store');
+    Route::post('/facebook-all-ads-sheet/tags/assign',     [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'assignSheetTags'])->name('facebook.all.ads.sheet.tags.assign');
+    Route::post('/facebook-all-ads-sheet/tags/{id}',       [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'updateSheetTag'])->whereNumber('id')->name('facebook.all.ads.sheet.tags.update');
+    Route::post('/facebook-all-ads-sheet/tags/{id}/delete',[\App\Http\Controllers\FacebookAllAdsSheetController::class, 'destroySheetTag'])->whereNumber('id')->name('facebook.all.ads.sheet.tags.delete');
     Route::post('/facebook-all-ads-sheet/{id}/ad-type',    [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'updateAdType'])->whereNumber('id')->name('facebook.all.ads.sheet.ad.type');
     Route::post('/facebook-all-ads-sheet/{id}/b2b-b2c',    [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'updateB2bB2c'])->whereNumber('id')->name('facebook.all.ads.sheet.b2b.b2c');
     Route::post('/facebook-all-ads-sheet/{id}/ch',         [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'updateCh'])->whereNumber('id')->name('facebook.all.ads.sheet.ch');
