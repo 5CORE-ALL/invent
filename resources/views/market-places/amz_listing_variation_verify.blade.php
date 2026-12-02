@@ -80,7 +80,16 @@
         #amz-lvv-toolbar { display: flex; flex-wrap: nowrap !important; align-items: center; gap: .35rem; }
         #amz-lvv-toolbar .form-select,
         #amz-lvv-toolbar .form-control { height: 31px; font-size: 12px; }
-        #amz-lvv-toolbar .badge { font-size: 12px; font-weight: 700; }
+        #amz-lvv-toolbar .badge { font-size: 12px; font-weight: 700; padding: .25rem .4rem; }
+        #amz-lvv-toolbar .btn {
+            flex: 0 0 auto;
+            height: 31px;
+            padding: .2rem .45rem;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+        }
+        #amz-lvv-toolbar .amz-raw-icon-btn { width: 31px; padding: 0; justify-content: center; }
         .amz-stat-badge {
             display: inline-flex; align-items: center; flex: 0 0 auto; color: #fff; font-size: 12px; font-weight: 700;
             padding: .25rem .4rem; border-radius: 6px; white-space: nowrap; line-height: 1.25;
@@ -125,7 +134,7 @@
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-body">
+                <div class="card-body py-2">
                     <div id="amz-lvv-toolbar" class="mb-2">
                             <span class="amz-stat-badge amz-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="amz-lvv-badge-parents">0</span></span>
                             <span class="amz-stat-badge amz-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="amz-lvv-badge-children">0</span></span>
@@ -137,8 +146,8 @@
                         <button type="button" id="amz-lvv-refresh-btn" class="btn btn-sm btn-outline-primary amz-raw-icon-btn" title="Refresh" aria-label="Refresh">
                             <i class="fa fa-refresh"></i>
                         </button>
-                        <button type="button" id="amz-lvv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Pull Amz listings (inventory report)">
-                            <i class="fas fa-cloud-download-alt me-1"></i> Pull Listings
+                        <button type="button" id="amz-lvv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Pull Listings" aria-label="Pull Listings">
+                            <i class="fas fa-cloud-download-alt"></i>
                         </button>
                         <button type="button" id="amz-lvv-export-btn" class="btn btn-sm btn-success" title="Export filtered rows to Excel" aria-label="Export Excel">
                             <i class="fas fa-file-excel"></i>
@@ -537,7 +546,7 @@
                 }
 
                 $btn.prop('disabled', true)
-                    .html('<span class="spinner-border spinner-border-sm me-1"></span> Pulling…');
+                    .html('<span class="spinner-border spinner-border-sm"></span>');
 
                 $.ajax({
                     url: '{{ route("amz.listing.variation.verify.pull") }}',
@@ -563,7 +572,7 @@
                     },
                     complete: function () {
                         $btn.prop('disabled', false)
-                            .html('<i class="fas fa-cloud-download-alt me-1"></i> Pull Listings');
+                            .html('<i class="fas fa-cloud-download-alt"></i>');
                     }
                 });
             });
