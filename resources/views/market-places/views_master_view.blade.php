@@ -74,11 +74,21 @@
         .status-circle.pink-dil { background: #4e0dab; }
         #vm-cvr-filter-btn .status-circle,
         .vm-metric-filter-btn .status-circle { margin-right: 6px; }
-        .vm-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-        .vm-lbl { font-size: 12px; font-weight: 600; color: #475569; margin: 0; }
+        .vm-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; overflow: visible; }
+        .vm-toolbar .badge {
+            font-size: 12px !important;
+            padding: .25rem .4rem !important;
+            font-weight: 700;
+            white-space: nowrap;
+            flex: 0 0 auto;
+        }
+        .vm-toolbar .form-select,
+        .vm-toolbar .form-control { height: 31px; font-size: 12px; }
+        .page-title-box { padding-top: .35rem; padding-bottom: .15rem; }
+        .page-title { font-size: 1rem; }
         .vm-channel-menu { max-height: 320px; overflow: auto; min-width: 220px; }
         .vm-channel-menu .dropdown-item { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-        #vm-table-wrapper { height: calc(100vh - 200px); }
+        #vm-table-wrapper { height: calc(100vh - 140px); }
         #vm-loading {
             position: absolute; inset: 0; background: rgba(255,255,255,.86);
             display: none; align-items: center; justify-content: center; z-index: 20;
@@ -106,13 +116,12 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-2">
+            <div class="card-body py-1">
                 <div class="vm-toolbar">
                     <span class="badge text-bg-dark" id="vm-rows-badge">Rows: 0</span>
                     <span class="badge text-bg-secondary" id="vm-channels-badge">Sites: 0</span>
                     <span class="badge text-bg-info" id="vm-views-badge">Views: 0</span>
 
-                    <label class="vm-lbl">Site</label>
                     <div class="dropdown">
                         <button class="btn btn-sm btn-light dropdown-toggle border" type="button"
                             id="vm-channel-filter-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside"
@@ -220,30 +229,28 @@
                     </div>
                     <input type="hidden" id="vm-npft-filter" value="all">
 
-                    <label class="vm-lbl" for="vm-inv-filter">INV</label>
-                    <select id="vm-inv-filter" class="form-select form-select-sm" style="width:72px;" title="Filter by inventory">
-                        <option value="all">All</option>
-                        <option value="eq_0">= 0</option>
-                        <option value="gt_0">&gt; 0</option>
+                    <select id="vm-inv-filter" class="form-select form-select-sm" style="width:auto;" title="Filter by inventory">
+                        <option value="all">INV</option>
+                        <option value="eq_0">INV 0</option>
+                        <option value="gt_0">INV &gt; 0</option>
                     </select>
 
-                    <label class="vm-lbl" for="vm-ovl30-filter">OVL30</label>
-                    <select id="vm-ovl30-filter" class="form-select form-select-sm" style="width:72px;" title="Filter by overall L30">
-                        <option value="all">All</option>
-                        <option value="eq_0">= 0</option>
-                        <option value="gt_0">&gt; 0</option>
+                    <select id="vm-ovl30-filter" class="form-select form-select-sm" style="width:auto;" title="Filter by overall L30">
+                        <option value="all">OVL30</option>
+                        <option value="eq_0">OVL30 0</option>
+                        <option value="gt_0">OVL30 &gt; 0</option>
                     </select>
 
-                    <label class="vm-lbl" for="vm-parent-search">Parent</label>
-                    <input type="search" id="vm-parent-search" class="form-control form-control-sm" style="width:140px;"
-                        placeholder="Parent">
+                    <input type="search" id="vm-parent-search" class="form-control form-control-sm"
+                        style="flex:1 1 130px; min-width:110px; max-width:180px;"
+                        placeholder="Parent" aria-label="Parent">
 
-                    <label class="vm-lbl" for="vm-sku-search">SKU</label>
-                    <input type="search" id="vm-sku-search" class="form-control form-control-sm" style="width:160px;"
-                        placeholder="SKU">
+                    <input type="search" id="vm-sku-search" class="form-control form-control-sm"
+                        style="flex:1 1 130px; min-width:110px; max-width:180px;"
+                        placeholder="SKU" aria-label="SKU">
 
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="vm-reload-btn">
-                        <i class="fas fa-sync-alt"></i> Reload
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="vm-reload-btn" title="Reload" aria-label="Reload">
+                        <i class="fas fa-sync-alt"></i>
                     </button>
                 </div>
             </div>
