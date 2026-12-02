@@ -566,11 +566,11 @@
                             </select>
                             <button type="button" id="export-alerts-btn" class="btn btn-sm btn-outline-warning pricing-filter-item"
                                     title="Export Alerts" aria-label="Export Alerts">
-                                <i class="fa fa-file-export"></i>
+                                <i class="bi bi-file-earmark-arrow-down"></i>
                             </button>
                             <button type="button" id="refresh-alerts-btn" class="btn btn-sm btn-outline-danger pricing-filter-item"
                                     title="Refresh Alerts" aria-label="Refresh Alerts">
-                                <i class="fa fa-rotate"></i>
+                                <i class="bi bi-arrow-clockwise"></i>
                             </button>
                             <input type="text" id="search-goods-id" class="form-control form-control-sm pricing-filter-item"
                                    placeholder="Search Goods ID" style="width: 170px;">
@@ -629,36 +629,36 @@
                             <button type="button" id="ads-rules-btn" class="btn btn-sm btn-outline-dark pricing-filter-item"
                                     data-bs-toggle="modal" data-bs-target="#adsRulesModal"
                                     title="Ads Rules — L7 Sold slabs with Target ROAS">
-                                <i class="fas fa-sliders-h me-1"></i>Ads Rules
+                                <i class="bi bi-sliders me-1"></i>Ads Rules
                             </button>
                             <div class="dropdown d-inline-block pricing-filter-item">
                                 <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
                                     id="temuAdsColumnVisibilityDropdown" data-bs-toggle="dropdown"
                                     data-bs-auto-close="outside" aria-expanded="false"
                                     title="Show / hide table columns">
-                                    <i class="fas fa-table-columns"></i>
+                                    <i class="bi bi-layout-three-columns"></i>
                                 </button>
                                 <ul class="dropdown-menu" aria-labelledby="temuAdsColumnVisibilityDropdown"
                                     id="temu-ads-column-dropdown-menu"></ul>
                             </div>
                             <button type="button" id="refresh-status-btn" class="btn btn-sm btn-outline-secondary pricing-filter-item"
                                     title="Refresh Status" aria-label="Refresh Status">
-                                <i class="fa fa-toggle-on"></i>
+                                <i class="bi bi-toggles"></i>
                             </button>
                             <a href="{{ route('temu.ads.missing') }}" class="btn btn-sm btn-outline-danger pricing-filter-item"
                                title="Temu 1 Missing Ads" aria-label="Temu 1 Missing Ads">
-                                <i class="fa fa-bullhorn"></i>
+                                <i class="bi bi-megaphone"></i>
                             </a>
                             <button type="button" id="create-ad-btn" class="btn btn-sm btn-warning pricing-filter-item d-none"
                                     title="Create ads Rule" aria-label="Create ads Rule">
-                                <i class="fa fa-plus"></i>
+                                <i class="bi bi-plus-lg"></i>
                             </button>
                             <button type="button" id="refresh-btn" class="btn btn-sm btn-primary pricing-filter-item"
                                     title="Fetch from API" aria-label="Fetch from API">
-                                <i class="fa fa-cloud-arrow-down"></i>
+                                <i class="bi bi-cloud-arrow-down"></i>
                             </button>
                             <button type="button" id="export-btn" class="btn btn-sm btn-success pricing-filter-item" title="Export CSV">
-                                <i class="fa fa-download"></i>
+                                <i class="bi bi-download"></i>
                             </button>
                     </div>
                     <div id="fetch-status" class="mb-2" style="display:none;"></div>
