@@ -73,9 +73,18 @@ class AlibabaSprcDilAutoPushService
         int $errorCooldownMinutes = 120,
         int $maxPushes = 0
     ): array {
-        // No saved rules = no price. A missing rule row used to fall back to built-in defaults, so wiping the rules would
-        // have re-priced and pushed every SKU. Until the rules are entered on /alibaba-analytics, nothing is saved or pushed.
-        if (! $this->hasSavedRules()) {
+        // Both switches off: the save-only runs must not reprice. The 10-minute push still resends the
+        // saved S PRC wherever the live Alibaba price differs, including after a failed push.
+        $rulesOff = SpriceActiveRule::forChannel(self::CHANNEL) === 'none';
+        if ($rulesOff && ! $blueCatchUp) {
+            $this->log($logger, 'Skipped: Sprc Dil and Std prc vs dil are both OFF');
+
+            return SpriceActiveRule::noneSummary($dryRun, $skipPush);
+        }
+
+        // No saved rules = no new price. A missing rule row used to fall back to built-in defaults, so wiping the rules would
+        // have re-priced and pushed every SKU. Resending an already saved S PRC (rules off) does not need them.
+        if (! $rulesOff && ! $this->hasSavedRules()) {
             $this->log($logger, 'Alibaba has no saved rules (Std prc vs dil / Sprc Dil): nothing saved or pushed. Enter the rules on /alibaba-analytics.');
 
             return [
@@ -86,21 +95,23 @@ class AlibabaSprcDilAutoPushService
             ];
         }
 
-        // Sprc Dil and Std prc vs dil are ON / OFF on their own. Both OFF: no rule prices anything, S PRC stays as it is and nothing is pushed.
-        if (SpriceActiveRule::forChannel(self::CHANNEL) === 'none') {
-            $this->log($logger, 'Skipped: Sprc Dil and Std prc vs dil are both OFF');
-
-            return SpriceActiveRule::noneSummary($dryRun, $skipPush);
+        if ($rulesOff) {
+            $this->log($logger, 'Rules off: resend the saved S PRC where it still differs from the live Alibaba price, including a failed push.');
+            $pricer = null;
+            $adsFrac = 0.0;
+        } else {
+            $pricer = StdPrcVsDilPricer::forChannel(self::CHANNEL);
+            $adsFrac = $this->channelAdsFrac();
         }
-        $pricer = StdPrcVsDilPricer::forChannel(self::CHANNEL);
-        $adsFrac = $this->channelAdsFrac();
         // The page switch decides the S PRC rule, same as Amazon: Std prc vs dil, or the Sprc Dil modal (Dil slab Target SNROI,
         // Std Prc as the maximum; Alibaba has no LMP). Cron, the page and Save Rule all read the same choice.
-        $dilContext = SpriceActiveRule::usesStdPrc(self::CHANNEL) ? null : $this->loadDilContext();
+        $dilContext = ($rulesOff || SpriceActiveRule::usesStdPrc(self::CHANNEL)) ? null : $this->loadDilContext();
 
-        $this->log($logger, $dilContext !== null
-            ? 'Alibaba S PRC rule = Sprc Dil (Dil slab Target SNROI, Std max, no Ship, no Ads, no LMP)'
-            : 'Loaded Alibaba Std prc vs dil (alibaba_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc + Std max (no LMP)');
+        if (! $rulesOff) {
+            $this->log($logger, $dilContext !== null
+                ? 'Alibaba S PRC rule = Sprc Dil (Dil slab Target SNROI, Std max, no Ship, no Ads, no LMP)'
+                : 'Loaded Alibaba Std prc vs dil (alibaba_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc + Std max (no LMP)');
+        }
 
         if ($blueCatchUp && ! $this->hasMetaColumns()) {
             // Without the push-meta columns a pushed SKU has no cooldown and would be pushed every 10 minutes.
@@ -151,8 +162,10 @@ class AlibabaSprcDilAutoPushService
         try {
             foreach ($rows as $i => $row) {
                 try {
-                    $computed = $this->computeTarget($row, $pricer, $adsFrac, $dilContext);
-                    if ($computed === null && $blueCatchUp) {
+                    $computed = $rulesOff
+                        ? $this->savedSpriceTarget($row)
+                        : $this->computeTarget($row, $pricer, $adsFrac, $dilContext);
+                    if ($computed === null && $blueCatchUp && ! $rulesOff) {
                         // The page paints the saved S PRC when the rule gives no price (blue badge when it differs from
                         // Price). Push that same S PRC so no blue badge is left behind, same as Amazon / PLS.
                         $computed = $this->savedSpriceTarget($row);
@@ -186,21 +199,23 @@ class AlibabaSprcDilAutoPushService
                             $this->log($logger, "Reached max pushes ({$maxPushes}) — rest next run");
                             break;
                         }
-                        if (! empty($row['push_error_at'])
+                        $failed = ! empty($row['push_error_at']);
+                        if ($failed
+                            && \App\Support\AlibabaPushError::isPermanent((string) $row['sku'])
                             && $this->withinCooldown((string) $row['push_error_at'], \App\Support\AlibabaPushError::retryMinutes((string) $row['sku'], $errorCooldownMinutes))) {
-                            // Dead product / missing category: once a day. Throttled / under review: within 20 min.
-                            // Alibaba rejected the last push — retry after the cooldown, not every run.
+                            // Dead product / missing category / price change too large: once a day.
+                            // Any other failure whose S PRC still differs is sent again on this run.
                             $stats['skipped']++;
                             continue;
                         }
-                        if ($this->isUnchanged($row, $computed)
+                        if (! $failed && $this->isUnchanged($row, $computed)
                             && $this->withinCooldown((string) ($row['pushed_at'] ?? ''), self::REVIEW_HOLD_MINUTES)) {
                             // This exact price was pushed and the marketplace is still reviewing it: the Price
                             // column keeps the live price, so do not push the same price again until the hold ends.
                             $stats['skipped_unchanged']++;
                             continue;
                         }
-                        if ($this->withinCooldown((string) ($row['pushed_at'] ?? ''), $cooldownMinutes)) {
+                        if (! $failed && $this->withinCooldown((string) ($row['pushed_at'] ?? ''), $cooldownMinutes)) {
                             // Pushed recently and Price still differs: do not loop on it every 10 minutes.
                             $stats['skipped_unchanged']++;
                             continue;
