@@ -209,8 +209,10 @@
             const parts = [];
             if (meta.required_refreshed_at) parts.push('CP Master · ' + meta.required_refreshed_at);
             if (meta.last_pulled_at) parts.push('Listings · ' + meta.last_pulled_at);
-            $('#amz-lvv-status-line').text(parts.join(' · '));
-            $('#amz-lvv-source-label').text(meta.has_listings_cache ? 'CP Master + Listings' : 'CP Master');
+            $('#amz-lvv-status-line').text('');
+            $('#amz-lvv-source-label')
+                .text(meta.has_listings_cache ? 'CP Master + Listings' : 'CP Master')
+                .attr('title', parts.join(' · '));
 
             // Keep sidebar badge in sync with page MISMATCH count.
             const $nav = $('a.amz-lvv-mismatch-nav');
