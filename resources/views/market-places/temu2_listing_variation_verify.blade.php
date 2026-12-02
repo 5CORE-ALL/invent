@@ -77,11 +77,24 @@
             color: #64748b; font-size: 0.8125rem; padding-top: 0.35rem; padding-bottom: 0.35rem;
         }
 
-        .temu2-stat-badge {
-            display: inline-flex; align-items: center; flex-shrink: 0; color: #fff; font-size: 15px; font-weight: 700;
-            padding: 9px 16px; border-radius: 8px; white-space: nowrap; line-height: 1.25; letter-spacing: 0.2px;
+        #temu2-lvv-toolbar { display: flex; flex-wrap: nowrap !important; align-items: center; gap: .35rem; }
+        #temu2-lvv-toolbar .form-select,
+        #temu2-lvv-toolbar .form-control { height: 31px; font-size: 12px; }
+        #temu2-lvv-toolbar .badge { font-size: 12px; font-weight: 700; padding: .25rem .4rem; }
+        #temu2-lvv-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center;
         }
-        .temu2-stat-badge > span { margin-left: 4px; font-size: 16px; font-weight: 800; }
+        #temu2-lvv-toolbar .temu2-raw-icon-btn { width: 31px; padding: 0; justify-content: center; }
+        #temu2-lvv-toolbar #temu2-lvv-search { flex: 1 1 140px; min-width: 110px; width: auto; }
+        #temu2-lvv-toolbar #temu2-lvv-status-line {
+            flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px;
+        }
+        .temu2-stat-badge {
+            display: inline-flex; align-items: center; flex: 0 0 auto; color: #fff; font-size: 12px; font-weight: 700;
+            padding: .25rem .4rem; border-radius: 6px; white-space: nowrap; line-height: 1.25;
+        }
+        .temu2-stat-badge > span { margin-left: 4px; font-size: 12px; font-weight: 800; }
         .temu2-stat-badge--parents { background: #4c7ed8; }
         .temu2-stat-badge--children { background: #8b5cf6; }
         .temu2-stat-badge--listed { background: #16a34a; }
@@ -121,58 +134,36 @@
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <div class="d-flex align-items-center flex-wrap gap-2 py-1">
-                            <span class="temu2-stat-badge temu2-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="temu2-lvv-badge-parents">0</span></span>
-                            <span class="temu2-stat-badge temu2-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="temu2-lvv-badge-children">0</span></span>
-                            <span class="temu2-stat-badge temu2-stat-badge--listed" title="Temu 2 listings (temu2_metrics API)">LISTED:<span id="temu2-lvv-badge-listed">0</span></span>
-                            <span class="temu2-stat-badge temu2-stat-badge--mismatch" id="temu2-lvv-badge-mismatch-btn" role="button" tabindex="0" title="Filter: mismatch only">MISMATCH:<span id="temu2-lvv-badge-mismatch">0</span></span>
-                            <span class="temu2-stat-badge temu2-stat-badge--mismatch-inv" id="temu2-lvv-badge-mismatch-inv-btn" role="button" tabindex="0" title="Filter: mismatch parents with Shopify INV &gt; 0">MISMATCH INV&gt;0:<span id="temu2-lvv-badge-mismatch-inv">0</span></span>
-                        </div>
+                <div class="card-body py-2">
+                    <div id="temu2-lvv-toolbar" class="mb-2">
+                        <span class="temu2-stat-badge temu2-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="temu2-lvv-badge-parents">0</span></span>
+                        <span class="temu2-stat-badge temu2-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="temu2-lvv-badge-children">0</span></span>
+                        <span class="temu2-stat-badge temu2-stat-badge--listed" title="Temu 2 listings (temu2_metrics API)">LISTED:<span id="temu2-lvv-badge-listed">0</span></span>
+                        <span class="temu2-stat-badge temu2-stat-badge--mismatch" id="temu2-lvv-badge-mismatch-btn" role="button" tabindex="0" title="Filter: mismatch only">MISMATCH:<span id="temu2-lvv-badge-mismatch">0</span></span>
+                        <span class="temu2-stat-badge temu2-stat-badge--mismatch-inv" id="temu2-lvv-badge-mismatch-inv-btn" role="button" tabindex="0" title="Filter: mismatch parents with Shopify INV &gt; 0">MISMATCH INV&gt;0:<span id="temu2-lvv-badge-mismatch-inv">0</span></span>
                         <span id="temu2-lvv-total" class="badge bg-secondary">Total: —</span>
                         <span id="temu2-lvv-page-info" class="badge bg-light text-dark border">Page: —</span>
                         <button type="button" id="temu2-lvv-refresh-btn" class="btn btn-sm btn-outline-primary temu2-raw-icon-btn" title="Refresh" aria-label="Refresh">
                             <i class="fa fa-refresh"></i>
                         </button>
-                        <button type="button" id="temu2-lvv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Refresh Temu 2 listings (inventory report)">
-                            <i class="fas fa-sync-alt me-1"></i> Refresh Listings
+                        <button type="button" id="temu2-lvv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Refresh Listings" aria-label="Refresh Listings">
+                            <i class="fas fa-sync-alt"></i>
                         </button>
-                        <button type="button" id="temu2-lvv-export-btn" class="btn btn-sm btn-success" title="Export filtered rows to Excel">
-                            <i class="fas fa-file-excel me-1"></i> Export Excel
+                        <button type="button" id="temu2-lvv-export-btn" class="btn btn-sm btn-success" title="Export Excel" aria-label="Export Excel">
+                            <i class="fas fa-file-excel"></i>
                         </button>
+                        <select id="temu2-lvv-listed-filter" class="form-select form-select-sm" style="width:auto;" title="Listed">
+                            <option value="all">All</option>
+                            <option value="mismatch" selected>Mismatch Only</option>
+                            <option value="mismatch_inv">Mismatch INV&gt;0</option>
+                            <option value="match">Match Only</option>
+                        </select>
+                        <input type="search" id="temu2-lvv-search" class="form-control form-control-sm" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100">
+                        <span id="temu2-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
                         <span class="text-muted small" id="temu2-lvv-status-line"></span>
                     </div>
 
-                    <div id="temu2-lvv-filter-bar" class="mb-2">
-                        <div class="d-flex flex-wrap align-items-end gap-3">
-                            <div>
-                                <label class="temu2-lvv-filter-label" for="temu2-lvv-listed-filter">Listed</label>
-                                <select id="temu2-lvv-listed-filter" class="form-select form-select-sm temu2-lvv-filter-select">
-                                    <option value="all">All</option>
-                                    <option value="mismatch" selected>Mismatch Only</option>
-                                    <option value="mismatch_inv">Mismatch INV&gt;0</option>
-                                    <option value="match">Match Only</option>
-                                </select>
-                            </div>
-                            <div class="d-flex align-items-end gap-2">
-                                <button type="button" class="btn btn-sm btn-primary" id="temu2-lvv-filter-apply">Apply</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="temu2-lvv-filter-clear">Clear</button>
-                            </div>
-                            <div class="ms-auto d-flex flex-wrap align-items-center gap-2 small">
-                                <span class="temu2-lvv-sku-chip temu2-lvv-sku-chip--missing">Missing</span>
-                                <span class="text-muted">in CP Master, not on parent listing</span>
-                                <span class="temu2-lvv-sku-chip temu2-lvv-sku-chip--extra">Excess</span>
-                                <span class="text-muted">on parent listing, not in CP Master</span>
-                            </div>
-                        </div>
-                    </div>
-
                     <div id="temu2-lvv-wrap">
-                        <div class="p-2 bg-light border rounded-top d-flex align-items-center gap-2">
-                            <input type="search" id="temu2-lvv-search" class="form-control" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100">
-                            <span id="temu2-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
-                        </div>
                         <div id="temu2-listing-variation-verify-table"></div>
                     </div>
                 </div>
@@ -214,7 +205,7 @@
             const parts = [];
             if (meta.required_refreshed_at) parts.push('CP Master · ' + meta.required_refreshed_at);
             if (meta.last_pulled_at) parts.push('Listings · ' + meta.last_pulled_at);
-            $('#temu2-lvv-status-line').text(parts.join(' · '));
+            $('#temu2-lvv-status-line').text(parts.join(' · ')).attr('title', parts.join(' · '));
             $('#temu2-lvv-source-label').text(meta.has_listings_cache ? 'CP Master + Listings' : 'CP Master');
         }
 
@@ -380,7 +371,7 @@
                     if (response && response.meta) temu2LvvUpdateMeta(response.meta);
                     return rows;
                 },
-                height: '650px',
+                height: 'calc(100vh - 170px)',
                 layout: 'fitColumns',
                 layoutColumnsOnNewData: true,
                 pagination: true,
@@ -535,7 +526,7 @@
                 }
 
                 $btn.prop('disabled', true)
-                    .html('<span class="spinner-border spinner-border-sm me-1"></span> Refreshing…');
+                    .html('<span class="spinner-border spinner-border-sm"></span>');
 
                 $.ajax({
                     url: '{{ route("temu2.listing.variation.verify.pull") }}',
@@ -547,7 +538,7 @@
                     },
                     success: function (res) {
                         if (res.status === 200) {
-                            $('#temu2-lvv-status-line').text(res.message || 'Pull completed.');
+                            $('#temu2-lvv-status-line').text(res.message || 'Pull completed.').attr('title', res.message || 'Pull completed.');
                             temu2LvvTable.setData('{{ route("temu2.listing.variation.verify.data") }}');
                         } else {
                             alert(res.message || 'Pull failed.');
@@ -561,7 +552,7 @@
                     },
                     complete: function () {
                         $btn.prop('disabled', false)
-                            .html('<i class="fas fa-sync-alt me-1"></i> Refresh Listings');
+                            .html('<i class="fas fa-sync-alt"></i>');
                     }
                 });
             });
