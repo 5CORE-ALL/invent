@@ -1,84 +1,51 @@
 @extends('layouts.vertical', ['title' => 'eBay 3 Campaign Ads — Raw Data', 'mode' => '', 'demo' => ''])
 
 @section('content')
-<div class="container-fluid px-4 py-3">
+<div class="container-fluid px-2 py-1">
 
-    {{-- Header --}}
-    <div class="d-flex align-items-center justify-content-between mb-3">
-        <div>
-            <h4 class="mb-0 fw-bold">eBay 3 Campaign Ads</h4>
-            <small class="text-muted">Raw data from <code>ebay3_campaign_ads</code> table · synced daily</small>
-        </div>
-        <div class="d-flex gap-2 align-items-center">
-            <span class="badge bg-primary fs-6" id="total-count">Loading…</span>
-            <button class="btn btn-sm btn-info text-white d-none" id="enroll-selected-btn" data-bs-toggle="modal" data-bs-target="#enrollModal">
-                <i class="fas fa-plus-circle me-1"></i>Enroll in Campaign (<span id="enroll-count">0</span>)
-            </button>
-            <button class="btn btn-sm btn-outline-secondary" onclick="table.download('csv','ebay3_campaign_ads.csv')">
-                <i class="fas fa-download me-1"></i>CSV
-            </button>
-        </div>
+    <div id="e3ca-toolbar">
+        @include('campaign.partials.ebay-campaign-ads-stat-badges', [
+            'badgePrefix' => 'eca3',
+            'badgesUrl' => route('ebay3.campaign.ads.badges'),
+            'storeSalesTitle' => 'eBay 3 L30 store sales',
+            'showCbidNullBadge' => true,
+            'inline' => true,
+        ])
+        <span class="badge bg-primary" id="total-count">Loading…</span>
+        <button class="btn btn-sm btn-info text-white d-none" id="enroll-selected-btn" data-bs-toggle="modal" data-bs-target="#enrollModal">
+            <i class="fas fa-plus-circle me-1"></i>Enroll in Campaign (<span id="enroll-count">0</span>)
+        </button>
+        <button class="btn btn-sm btn-outline-secondary" title="Download the rows on this page" onclick="table.download('csv','ebay3_campaign_ads.csv')">
+            <i class="fas fa-download me-1"></i>CSV
+        </button>
+        <input type="text" id="search-input" class="form-control form-control-sm" placeholder="SKU" title="SKU, listing ID, or campaign">
+        <select id="funding-filter" class="form-select form-select-sm">
+            <option value="">All Funding</option>
+            <option value="COST_PER_SALE">COST_PER_SALE (PMT)</option>
+            <option value="COST_PER_CLICK">COST_PER_CLICK (PPC)</option>
+        </select>
+        <select id="status-filter" class="form-select form-select-sm">
+            <option value="" selected>All Status</option>
+            <option value="RUNNING">RUNNING</option>
+            <option value="PAUSED">PAUSED</option>
+            <option value="SYSTEM_PAUSED">SYSTEM_PAUSED</option>
+            <option value="ENDED">ENDED</option>
+            <option value="INACTIVE">INACTIVE</option>
+        </select>
+        <select id="promote-filter" class="form-select form-select-sm">
+            <option value="">All Promote</option>
+            <option value="RECOMMENDED">⭐ Eligible (RECOMMENDED)</option>
+            <option value="OPTIONAL">⚡ Optional</option>
+            <option value="AD_ALREADY_CREATED">📢 In Campaign</option>
+            <option value="NOT_RECOMMENDED">— Not Recommended</option>
+            <option value="UNDETERMINED">? Undetermined</option>
+            <option value="__NONE__">— No Value</option>
+        </select>
+        <button class="btn btn-sm btn-outline-secondary" onclick="clearFilters()">Clear</button>
+        <span class="text-muted" id="last-updated"></span>
     </div>
 
-    @include('campaign.partials.ebay-campaign-ads-stat-badges', [
-        'badgePrefix' => 'eca3',
-        'badgesUrl' => route('ebay3.campaign.ads.badges'),
-        'storeSalesTitle' => 'eBay 3 L30 store sales',
-        'showCbidNullBadge' => true,
-    ])
-
-    {{-- Filters --}}
-    <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body py-2">
-            <div class="row g-2 align-items-center">
-                <div class="col-auto">
-                    <input type="text" id="search-input" class="form-control form-control-sm"
-                           placeholder="Search SKU / listing_id / campaign…" style="width:260px;">
-                </div>
-                <div class="col-auto">
-                    <select id="funding-filter" class="form-select form-select-sm">
-                        <option value="">All Funding</option>
-                        <option value="COST_PER_SALE">COST_PER_SALE (PMT)</option>
-                        <option value="COST_PER_CLICK">COST_PER_CLICK (PPC)</option>
-                    </select>
-                </div>
-                <div class="col-auto">
-                    <select id="status-filter" class="form-select form-select-sm">
-                        <option value="" selected>All Status</option>
-                        <option value="RUNNING">RUNNING</option>
-                        <option value="PAUSED">PAUSED</option>
-                        <option value="SYSTEM_PAUSED">SYSTEM_PAUSED</option>
-                        <option value="ENDED">ENDED</option>
-                        <option value="INACTIVE">INACTIVE</option>
-                    </select>
-                </div>
-                <div class="col-auto">
-                    <select id="promote-filter" class="form-select form-select-sm">
-                        <option value="">All Promote</option>
-                        <option value="RECOMMENDED">⭐ Eligible (RECOMMENDED)</option>
-                        <option value="OPTIONAL">⚡ Optional</option>
-                        <option value="AD_ALREADY_CREATED">📢 In Campaign</option>
-                        <option value="NOT_RECOMMENDED">— Not Recommended</option>
-                        <option value="UNDETERMINED">? Undetermined</option>
-                        <option value="__NONE__">— No Value</option>
-                    </select>
-                </div>
-                <div class="col-auto">
-                    <button class="btn btn-sm btn-outline-secondary" onclick="clearFilters()">
-                        Clear
-                    </button>
-                </div>
-                <div class="col-auto ms-auto text-muted small" id="last-updated"></div>
-            </div>
-        </div>
-    </div>
-
-    {{-- Tabulator --}}
-    <div class="card border-0 shadow-sm">
-        <div class="card-body p-0">
-            <div id="ebay3-campaign-ads-table"></div>
-        </div>
-    </div>
+    <div id="ebay3-campaign-ads-table"></div>
 
 </div>
 
@@ -121,6 +88,15 @@
 @section('css')
 <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.2.1/dist/css/tabulator_bootstrap5.min.css">
 <style>
+    #e3ca-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+    #e3ca-toolbar .form-select,
+    #e3ca-toolbar .form-control,
+    #e3ca-toolbar .btn { height: 31px; font-size: 12px; }
+    #e3ca-toolbar .form-select { flex: 0 0 auto; width: auto; }
+    #e3ca-toolbar .btn { flex: 0 0 auto; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+    #e3ca-toolbar #search-input { flex: 1 1 160px; min-width: 120px; max-width: 260px; width: auto !important; }
+    #e3ca-toolbar #total-count { flex: 0 0 auto; font-size: 12px !important; font-weight: 700; padding: .25rem .4rem !important; }
+    #e3ca-toolbar #last-updated { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
     #ebay3-campaign-ads-table .tabulator-row:hover { background: #f0f7ff !important; }
     .badge-cps  { background: #198754; color:#fff; padding:2px 7px; border-radius:4px; font-size:11px; }
     .badge-cpc  { background: #0d6efd; color:#fff; padding:2px 7px; border-radius:4px; font-size:11px; }
@@ -293,7 +269,7 @@ $(document).ready(function () {
     table = new Tabulator('#ebay3-campaign-ads-table', {
         data: [],
         layout: 'fitDataFill',
-        height: 'calc(100vh - 260px)',
+        height: 'calc(100vh - 150px)',
         columnDefaults: { hozAlign: 'center', headerHozAlign: 'center' },
         pagination: true,
         paginationSize: 100,
