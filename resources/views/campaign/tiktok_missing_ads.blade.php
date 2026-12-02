@@ -8,6 +8,9 @@
     <style>
         .tk-missing .tabulator .tabulator-header .tabulator-col { font-size: 0.8rem; }
         .tk-missing .tabulator-row .tabulator-cell { font-size: 0.85rem; }
+        #tkm-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #tkm-toolbar .btn { flex: 0 0 auto; height: 31px; font-size: 12px; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+        #tkm-toolbar #tkGrandparentCountWrap { flex: 0 0 auto; font-size: 12px !important; font-weight: 700; padding: .25rem .4rem !important; }
         .tk-missing .parent-chip {
             display: inline-flex;
             align-items: center;
@@ -66,27 +69,19 @@
 @endsection
 
 @section('content')
-    @include('layouts.shared/page-title', ['sub_title' => 'TikTok', 'page_title' => 'TikTok Missing Ads'])
-
-    <div class="row tk-missing">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-body p-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <div class="badge bg-primary" id="tkGrandparentCountWrap" title="Total grandparents">
-                            Grandparent <span id="tkGrandparentCount">0</span>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="tkCreateGrandparentBtn" title="Create a new grandparent">
-                            <i class="fa fa-plus me-1"></i> Grandparent
-                        </button>
-                        <button type="button" class="btn btn-success btn-sm ms-auto" id="tkMissingExportBtn">
-                            <i class="fa fa-download me-1"></i> Export
-                        </button>
-                    </div>
-                    <div id="tkMissingAdsTable"></div>
-                </div>
+    <div class="tk-missing px-2 py-1">
+        <div id="tkm-toolbar">
+            <div class="badge bg-primary" id="tkGrandparentCountWrap" title="Total grandparents">
+                Grandparent <span id="tkGrandparentCount">0</span>
             </div>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="tkCreateGrandparentBtn" title="Create a new grandparent">
+                <i class="fa fa-plus"></i> Grandparent
+            </button>
+            <button type="button" class="btn btn-success btn-sm" id="tkMissingExportBtn" title="Export CSV">
+                <i class="fa fa-download"></i> Export
+            </button>
         </div>
+        <div id="tkMissingAdsTable"></div>
     </div>
 
     <div class="modal fade" id="tkCreateGrandparentModal" tabindex="-1" aria-hidden="true">
@@ -165,7 +160,7 @@
                 },
                 index: 'id',
                 layout: 'fitColumns',
-                height: 'calc(100vh - 220px)',
+                height: 'calc(100vh - 120px)',
                 pagination: true,
                 paginationSize: 100,
                 paginationSizeSelector: [25, 50, 100, 200],
