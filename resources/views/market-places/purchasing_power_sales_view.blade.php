@@ -74,18 +74,18 @@
                         <span class="badge bg-warning fs-6 p-2" id="total-commission-badge" style="color:black;font-weight:bold;">Commission: $0</span>
                         <span class="badge bg-success fs-6 p-2" id="total-transferred-badge" style="color:white;font-weight:bold;">Transferred: $0</span>
                         <span class="badge bg-success fs-6 p-2" id="total-pft-badge" style="color:white;font-weight:bold;">PFT: $0</span>
+                        <span class="badge bg-danger fs-6 p-2" id="gpft-rev-badge" style="color:white;font-weight:bold;" title="GPFT % = rounded PFT ÷ rounded sales. PFT = (sales × {{ (int) ($ppMargin ?? 65) }}%) − COGS − COGS Ship. COGS Ship is Ship BB, once.">GPFT: 0%</span>
+                        <span class="badge fs-6 p-2" id="m-pft-badge"
+                            title="NPFT% = GPFT% (Purchasing Power has no ads — same as /all-marketplace-master N PFT)"
+                            style="background-color:#fd7e14;color:white;font-weight:bold;">N PFT: 0%</span>
                     </div>
                     <div class="pps-row">
                         <span class="badge bg-primary fs-6 p-2" id="total-cogs-badge" style="color:white;font-weight:bold;" title="COGS = LP × Qty. This is the GROI divisor.">COGS: $0</span>
                         <span class="badge fs-6 p-2" id="cogs-ship-badge" style="background-color:#b45309;color:white;font-weight:bold;" title="Σ COGS Ship. COGS Ship is Ship BB, subtracted once.">COGS Ship: $0</span>
-                        <span class="badge bg-danger fs-6 p-2" id="gpft-rev-badge" style="color:white;font-weight:bold;" title="GPFT % = rounded PFT ÷ rounded sales. PFT = (sales × {{ (int) ($ppMargin ?? 65) }}%) − COGS − COGS Ship. COGS Ship is Ship BB, once.">GPFT: 0%</span>
                         <span class="badge fs-6 p-2" id="groi-badge" style="background-color:#6f42c1;color:white;font-weight:bold;" title="GROI % = rounded PFT ÷ rounded COGS. COGS = LP × Qty.">GROI: 0%</span>
                         <span class="badge fs-6 p-2" id="tacos-percentage-badge"
                             title="Purchasing Power has no ads — TACOS%/Ads% is always 0% (same as /all-marketplace-master)"
                             style="background-color:#6f42c1;color:white;font-weight:bold;">TACOS %: 0.0%</span>
-                        <span class="badge fs-6 p-2" id="m-pft-badge"
-                            title="NPFT% = GPFT% (Purchasing Power has no ads — same as /all-marketplace-master N PFT)"
-                            style="background-color:#fd7e14;color:white;font-weight:bold;">N PFT: 0%</span>
                         <span class="badge fs-6 p-2" id="n-roi-badge"
                             title="NROI% = GROI% (Purchasing Power has no ads — same as /all-marketplace-master N ROI)"
                             style="background-color:#e83e8c;color:white;font-weight:bold;">N ROI: 0%</span>
