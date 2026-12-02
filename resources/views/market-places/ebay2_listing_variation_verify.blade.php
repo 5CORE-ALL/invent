@@ -87,11 +87,20 @@
             color: #64748b; font-size: 0.8125rem; padding-top: 0.35rem; padding-bottom: 0.35rem;
         }
 
+        #ebay2-lvv-toolbar { display: flex; flex-wrap: nowrap !important; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #ebay2-lvv-toolbar .form-control,
+        #ebay2-lvv-toolbar .form-select { height: 31px; font-size: 12px; }
+        #ebay2-lvv-toolbar .form-select { flex: 0 0 auto; width: auto; }
+        #ebay2-lvv-toolbar .badge { font-size: 12px; font-weight: 700; padding: .25rem .4rem; }
+        #ebay2-lvv-toolbar .btn { flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; }
+        #ebay2-lvv-toolbar .ebay2-raw-icon-btn { width: 31px; padding: 0; justify-content: center; }
+        #ebay2-lvv-toolbar #ebay2-lvv-search { flex: 1 1 140px; min-width: 110px; width: auto; }
+        #ebay2-lvv-toolbar #ebay2-lvv-status-line { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
         .ebay2-stat-badge {
-            display: inline-flex; align-items: center; flex-shrink: 0; color: #fff; font-size: 15px; font-weight: 700;
-            padding: 9px 16px; border-radius: 8px; white-space: nowrap; line-height: 1.25; letter-spacing: 0.2px;
+            display: inline-flex; align-items: center; flex: 0 0 auto; color: #fff; font-size: 12px; font-weight: 700;
+            padding: .25rem .4rem; border-radius: 6px; white-space: nowrap; line-height: 1.25;
         }
-        .ebay2-stat-badge > span { margin-left: 4px; font-size: 16px; font-weight: 800; }
+        .ebay2-stat-badge > span { margin-left: 4px; font-size: 12px; font-weight: 800; }
         .ebay2-stat-badge--parents { background: #4c7ed8; }
         .ebay2-stat-badge--children { background: #8b5cf6; }
         .ebay2-stat-badge--listed { background: #16a34a; }
@@ -131,58 +140,36 @@
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <div class="d-flex align-items-center flex-wrap gap-2 py-1">
-                            <span class="ebay2-stat-badge ebay2-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="ebay2-lvv-badge-parents">0</span></span>
-                            <span class="ebay2-stat-badge ebay2-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="ebay2-lvv-badge-children">0</span></span>
-                            <span class="ebay2-stat-badge ebay2-stat-badge--listed" title="eBay listings cache (ebay_2_metrics)">LISTED:<span id="ebay2-lvv-badge-listed">0</span></span>
-                            <span class="ebay2-stat-badge ebay2-stat-badge--mismatch" id="ebay2-lvv-badge-mismatch-btn" role="button" tabindex="0" title="Filter: mismatch only">MISMATCH:<span id="ebay2-lvv-badge-mismatch">0</span></span>
-                            <span class="ebay2-stat-badge ebay2-stat-badge--mismatch-inv" id="ebay2-lvv-badge-mismatch-inv-btn" role="button" tabindex="0" title="Filter: mismatch parents with Shopify INV &gt; 0">MISMATCH INV&gt;0:<span id="ebay2-lvv-badge-mismatch-inv">0</span></span>
-                        </div>
+                <div class="card-body py-2">
+                    <div id="ebay2-lvv-toolbar" title="Missing: not on the live eBay 2 listing, INV &gt; 0 (NRL, Coming, INV ≤ 0 excluded). Excess: on the latest eBay 2 pull, not in CP Master (Open Box and USED exempt).">
+                        <span class="ebay2-stat-badge ebay2-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="ebay2-lvv-badge-parents">0</span></span>
+                        <span class="ebay2-stat-badge ebay2-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="ebay2-lvv-badge-children">0</span></span>
+                        <span class="ebay2-stat-badge ebay2-stat-badge--listed" title="eBay listings cache (ebay_2_metrics)">LISTED:<span id="ebay2-lvv-badge-listed">0</span></span>
+                        <span class="ebay2-stat-badge ebay2-stat-badge--mismatch" id="ebay2-lvv-badge-mismatch-btn" role="button" tabindex="0" title="Filter: mismatch only">MISMATCH:<span id="ebay2-lvv-badge-mismatch">0</span></span>
+                        <span class="ebay2-stat-badge ebay2-stat-badge--mismatch-inv" id="ebay2-lvv-badge-mismatch-inv-btn" role="button" tabindex="0" title="Filter: mismatch parents with Shopify INV &gt; 0">MISMATCH INV&gt;0:<span id="ebay2-lvv-badge-mismatch-inv">0</span></span>
                         <span id="ebay2-lvv-total" class="badge bg-secondary">Total: —</span>
                         <span id="ebay2-lvv-page-info" class="badge bg-light text-dark border">Page: —</span>
                         <button type="button" id="ebay2-lvv-refresh-btn" class="btn btn-sm btn-outline-primary ebay2-raw-icon-btn" title="Refresh" aria-label="Refresh">
                             <i class="ri-refresh-line"></i>
                         </button>
-                        <button type="button" id="ebay2-lvv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Pull eBay listings (inventory report)">
-                            <i class="ri-download-cloud-2-line me-1"></i> Pull Listings
+                        <button type="button" id="ebay2-lvv-pull-btn" class="btn btn-sm btn-warning text-dark ebay2-raw-icon-btn" title="Pull Listings" aria-label="Pull Listings">
+                            <i class="ri-download-cloud-2-line"></i>
                         </button>
-                        <button type="button" id="ebay2-lvv-export-btn" class="btn btn-sm btn-success" title="Export filtered rows to Excel">
-                            <i class="ri-file-excel-2-line me-1"></i> Export Excel
+                        <button type="button" id="ebay2-lvv-export-btn" class="btn btn-sm btn-success ebay2-raw-icon-btn" title="Export Excel" aria-label="Export Excel">
+                            <i class="ri-file-excel-2-line"></i>
                         </button>
-                        <span class="text-muted small" id="ebay2-lvv-status-line"></span>
-                    </div>
-
-                    <div id="ebay2-lvv-filter-bar" class="mb-2">
-                        <div class="d-flex flex-wrap align-items-end gap-3">
-                            <div>
-                                <label class="ebay2-lvv-filter-label" for="ebay2-lvv-listed-filter">Listed</label>
-                                <select id="ebay2-lvv-listed-filter" class="form-select form-select-sm ebay2-lvv-filter-select">
-                                    <option value="all">All</option>
-                                    <option value="mismatch" selected>Mismatch Only</option>
-                                    <option value="mismatch_inv">Mismatch INV&gt;0</option>
-                                    <option value="match">Match Only</option>
-                                </select>
-                            </div>
-                            <div class="d-flex align-items-end gap-2">
-                                <button type="button" class="btn btn-sm btn-primary" id="ebay2-lvv-filter-apply">Apply</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="ebay2-lvv-filter-clear">Clear</button>
-                            </div>
-                            <div class="ms-auto d-flex flex-wrap align-items-center gap-2 small">
-                                <span class="ebay2-lvv-sku-chip ebay2-lvv-sku-chip--missing">Missing</span>
-                                <span class="text-muted">not on the live eBay 2 listing, INV &gt; 0 (NRL, Coming, INV ≤ 0 excluded)</span>
-                                <span class="ebay2-lvv-sku-chip ebay2-lvv-sku-chip--extra">Excess</span>
-                                <span class="text-muted">on the latest eBay 2 pull, not in CP Master (Open Box and USED exempt)</span>
-                            </div>
-                        </div>
+                        <select id="ebay2-lvv-listed-filter" class="form-select form-select-sm" title="Listed">
+                            <option value="all">All</option>
+                            <option value="mismatch" selected>Mismatch</option>
+                            <option value="mismatch_inv">Mismatch INV&gt;0</option>
+                            <option value="match">Match</option>
+                        </select>
+                        <input type="search" id="ebay2-lvv-search" class="form-control form-control-sm" placeholder="Parent" autocomplete="off" aria-label="Search Parent" maxlength="100">
+                        <span id="ebay2-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
+                        <span class="text-muted" id="ebay2-lvv-status-line"></span>
                     </div>
 
                     <div id="ebay2-lvv-wrap">
-                        <div class="p-2 bg-light border rounded-top d-flex align-items-center gap-2">
-                            <input type="search" id="ebay2-lvv-search" class="form-control" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100">
-                            <span id="ebay2-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
-                        </div>
                         <div id="ebay2-listing-variation-verify-table"></div>
                     </div>
                 </div>
@@ -247,7 +234,7 @@
             const parts = [];
             if (meta.required_refreshed_at) parts.push('CP Master · ' + meta.required_refreshed_at);
             if (meta.last_pulled_at) parts.push('Listings · ' + meta.last_pulled_at);
-            $('#ebay2-lvv-status-line').text(parts.join(' · '));
+            $('#ebay2-lvv-status-line').text(parts.join(' · ')).attr('title', parts.join(' · '));
             $('#ebay2-lvv-source-label').text(meta.has_listings_cache ? 'CP Master + Listings' : 'CP Master');
         }
 
@@ -603,7 +590,7 @@
                 }
 
                 $btn.prop('disabled', true)
-                    .html('<span class="spinner-border spinner-border-sm me-1"></span> Pulling…');
+                    .html('<span class="spinner-border spinner-border-sm"></span>');
 
                 $.ajax({
                     url: '{{ route("ebay2.listing.variation.verify.pull") }}',
@@ -615,7 +602,7 @@
                     },
                     success: function (res) {
                         if (res.status === 200) {
-                            $('#ebay2-lvv-status-line').text(res.message || 'Pull completed.');
+                            $('#ebay2-lvv-status-line').text(res.message || 'Pull completed.').attr('title', res.message || 'Pull completed.');
                             ebay2LvvTable.setData(ebay2LvvDataUrl + '?refresh=1');
                         } else {
                             alert(res.message || 'Pull failed.');
@@ -629,7 +616,7 @@
                     },
                     complete: function () {
                         $btn.prop('disabled', false)
-                            .html('<i class="ri-download-cloud-2-line me-1"></i> Pull Listings');
+                            .html('<i class="ri-download-cloud-2-line"></i>');
                     }
                 });
             });
