@@ -22,6 +22,18 @@
         .tabulator .tabulator-header .tabulator-col { height: 80px !important; }
         .tabulator .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title { padding-right: 0px !important; }
         .tabulator-paginator label { margin-right: 5px; }
+        #pp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+        #pp-toolbar .form-select,
+        #pp-toolbar .form-control { height: 31px; font-size: 12px; }
+        #pp-toolbar .form-select { flex: 0 0 auto; width: auto; }
+        #pp-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center; gap: .25rem;
+        }
+        #pp-toolbar #parent-search,
+        #pp-toolbar #sku-search { flex: 1 1 140px; min-width: 110px; max-width: 220px; width: auto; }
+        #pp-toolbar #summary-stats,
+        #pp-toolbar #summary-stats > .d-flex { display: contents; }
         .pp-sprice-amz-lbl {
             color: #fd7e14;
             font-weight: 800;
@@ -49,36 +61,34 @@
     <div class="toast-container"></div>
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <select id="inventory-filter" class="form-select form-select-sm" style="width: auto;">
-                        <option value="all">All Inventory</option>
-                        <option value="zero">0 Inventory</option>
-                        <option value="more" selected>More than 0</option>
+            <div class="card-body py-2">
+                <div id="pp-toolbar">
+                    <select id="inventory-filter" class="form-select form-select-sm" title="Inventory">
+                        <option value="all">INV</option>
+                        <option value="zero">0</option>
+                        <option value="more" selected>&gt; 0</option>
                     </select>
 
-                    <div class="d-flex flex-column gap-1" style="width: auto;" title="CVR = PP L30 ÷ OV L30">
-                        <select id="gpft-filter" class="form-select form-select-sm" style="width: auto;">
-                            <option value="all">GPFT%</option>
-                            <option value="negative">Negative</option>
-                            <option value="0-10">0-10%</option>
-                            <option value="10-20">10-20%</option>
-                            <option value="20-30">20-30%</option>
-                            <option value="30-40">30-40%</option>
-                            <option value="40-50">40-50%</option>
-                            <option value="50plus">Above 50%</option>
-                        </select>
-                        <select id="cvr-filter" class="form-select form-select-sm" style="width: auto;">
-                            <option value="all">All CVR%</option>
-                            <option value="0-0">0%</option>
-                            <option value="0-3">0-3%</option>
-                            <option value="3-7">3-7%</option>
-                            <option value="7-13">7-13%</option>
-                            <option value="13plus">13%+</option>
-                        </select>
-                    </div>
+                    <select id="gpft-filter" class="form-select form-select-sm" title="GPFT%">
+                        <option value="all">GPFT%</option>
+                        <option value="negative">Negative</option>
+                        <option value="0-10">0-10%</option>
+                        <option value="10-20">10-20%</option>
+                        <option value="20-30">20-30%</option>
+                        <option value="30-40">30-40%</option>
+                        <option value="40-50">40-50%</option>
+                        <option value="50plus">Above 50%</option>
+                    </select>
+                    <select id="cvr-filter" class="form-select form-select-sm" title="CVR = PP L30 ÷ OV L30">
+                        <option value="all">CVR%</option>
+                        <option value="0-0">0%</option>
+                        <option value="0-3">0-3%</option>
+                        <option value="3-7">3-7%</option>
+                        <option value="7-13">7-13%</option>
+                        <option value="13plus">13%+</option>
+                    </select>
 
-                    <select id="roi-filter" class="form-select form-select-sm" style="width: auto;">
+                    <select id="roi-filter" class="form-select form-select-sm" title="ROI%">
                         <option value="all">ROI%</option>
                         <option value="lt40">&lt; 40%</option>
                         <option value="40-75">40–75%</option>
@@ -86,8 +96,8 @@
                         <option value="gt125">125%+</option>
                     </select>
 
-                    <select id="dil-filter" class="form-select form-select-sm" style="width: auto;">
-                        <option value="all">All DIL%</option>
+                    <select id="dil-filter" class="form-select form-select-sm" title="DIL%">
+                        <option value="all">DIL%</option>
                         <option value="red">Red (&lt;25%)</option>
                         <option value="green">Green (25-50%)</option>
                         <option value="pink">Pink (50%+)</option>
@@ -95,25 +105,26 @@
 
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
-                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fa fa-eye"></i> Columns
+                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false"
+                            title="Columns" aria-label="Columns">
+                            <i class="fa fa-table-columns"></i>
                         </button>
                         <ul class="dropdown-menu" id="column-dropdown-menu"
                             style="max-height: 400px; overflow-y: auto;"></ul>
                     </div>
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary">
-                        <i class="fa fa-eye"></i> Show All
+                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show All" aria-label="Show All">
+                        <i class="fa fa-eye"></i>
                     </button>
-                    <button id="export-btn" class="btn btn-sm btn-info">
-                        <i class="fas fa-file-excel"></i> Export CSV
+                    <button id="export-btn" class="btn btn-sm btn-info" title="Export CSV" aria-label="Export CSV">
+                        <i class="fas fa-file-excel"></i>
                     </button>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'purchasing_power'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'purchasing_power'])
-                </div>
+                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." title="Search Parent">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." title="Search SKU">
 
-                <!-- Summary Stats -->
-                <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
-                    <h6 class="mb-3">Summary ({{ $ppPercentage }}% Margin)</h6>
+                <div id="summary-stats" title="Summary ({{ $ppPercentage }}% Margin)">
+                    <h6 class="mb-0">Summary ({{ $ppPercentage }}% Margin)</h6>
                     <div class="d-flex flex-wrap gap-2">
                         <span class="badge fs-6 p-2" id="pp-rows-badge"
                             style="background-color:#343a40;color:#fff;font-weight:700;"
@@ -147,6 +158,7 @@
                         @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'purchasingpower-price-lt80-lmp-badge', 'pltChannelKey' => 'purchasingpower', 'pltPriceField' => 'PP Price'])
                     </div>
                 </div>
+                </div>
             </div>
 
             <div class="card-body" style="padding:0;">
@@ -158,11 +170,7 @@
                         </button>
                     </div>
                 </div>
-                <div id="pp-table-wrapper" style="height:calc(100vh - 200px);display:flex;flex-direction:column;">
-                    <div class="p-2 bg-light border-bottom d-flex flex-wrap gap-2 align-items-center">
-                        <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="max-width: 220px;">
-                        <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="max-width: 220px;">
-                    </div>
+                <div id="pp-table-wrapper" style="height:calc(100vh - 150px);display:flex;flex-direction:column;">
                     <div id="pp-table" style="flex:1;"></div>
                 </div>
             </div>
