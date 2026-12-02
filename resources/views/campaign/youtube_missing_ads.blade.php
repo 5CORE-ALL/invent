@@ -69,6 +69,7 @@
 @endsection
 
 @section('content')
+    @include('layouts.shared/page-title', ['sub_title' => 'Google Ads', 'page_title' => 'YouTube Missing Ads'])
     <div class="yt-missing px-2 py-1">
         <div id="ytm-toolbar">
             <div class="badge bg-primary" id="ytGrandparentCountWrap" title="Total grandparents">
@@ -160,7 +161,7 @@
                 },
                 index: 'id',
                 layout: 'fitColumns',
-                height: 'calc(100vh - 120px)',
+                height: 'calc(100vh - 190px)',
                 pagination: true,
                 paginationSize: 100,
                 paginationSizeSelector: [25, 50, 100, 200],

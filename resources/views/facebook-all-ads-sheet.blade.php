@@ -322,7 +322,7 @@
             min-width: 0;
             width: 100%;
             max-width: 100%;
-            height: calc(100vh - 170px);
+            height: calc(100vh - 230px);
             min-height: 320px;
             overflow: hidden;
         }
@@ -553,6 +553,11 @@
 @endsection
 
 @section('content')
+    @include('layouts.shared.page-title', [
+        'page_title' => $pageTitle,
+        'sub_title'  => $pageSubtitle,
+    ])
+
     <div class="toast-container"></div>
 
     <div class="row">

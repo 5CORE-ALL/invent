@@ -42,6 +42,7 @@
 @endsection
 
 @section('content')
+    @include('layouts.shared/page-title', ['sub_title' => 'Marketing Masters', 'page_title' => 'Meta Ads Manager - Dashboard'])
     <div class="px-2 py-1">
     <form method="GET" action="{{ route('meta.ads.manager.dashboard') }}" id="filterForm" class="mad-toolbar">
         <select name="ad_account_id" class="form-control form-control-sm" title="Ad Account" onchange="document.getElementById('filterForm').submit()">

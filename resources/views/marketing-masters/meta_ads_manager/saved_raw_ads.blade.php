@@ -63,6 +63,10 @@
 @endsection
 
 @section('content')
+    @include('layouts.shared.page-title', [
+        'page_title' => 'All Raw Meta Ads',
+        'sub_title' => 'Saved raw ad records from Meta API sync',
+    ])
     <div class="px-2 py-1">
     <div id="sra-toolbar">
         <span class="sra-badge" style="background:#16a34a;" title="Shopify sales, last 7 days. Sales/orders from Shopify API by campaign ID, not Meta Pixel.">Sales L7 <span id="stat-sales-l7">—</span></span>
@@ -111,7 +115,7 @@
         </button>
     </div>
 
-    <div id="meta-raw-table-wrapper" style="height: calc(100vh - 130px);">
+    <div id="meta-raw-table-wrapper" style="height: calc(100vh - 200px);">
         <div id="meta-raw-table" style="height: 100%;"></div>
     </div>
     </div>

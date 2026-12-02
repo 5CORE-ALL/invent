@@ -69,6 +69,7 @@
 @endsection
 
 @section('content')
+    @include('layouts.shared/page-title', ['sub_title' => 'TikTok', 'page_title' => 'TikTok Missing Ads'])
     <div class="tk-missing px-2 py-1">
         <div id="tkm-toolbar">
             <div class="badge bg-primary" id="tkGrandparentCountWrap" title="Total grandparents">
@@ -160,7 +161,7 @@
                 },
                 index: 'id',
                 layout: 'fitColumns',
-                height: 'calc(100vh - 120px)',
+                height: 'calc(100vh - 190px)',
                 pagination: true,
                 paginationSize: 100,
                 paginationSizeSelector: [25, 50, 100, 200],

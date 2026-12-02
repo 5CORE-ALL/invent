@@ -38,6 +38,7 @@
 @endsection
 
 @section('content')
+@include('layouts.shared.page-title', ['page_title' => 'Instagram Reel Ads', 'sub_title' => 'Instagram Reel Ads'])
 <div class="px-2 py-1">
     <div id="ira-toolbar">
         <div class="btn-group time-navigation-group" role="group" aria-label="Parent navigation">
@@ -133,7 +134,7 @@
             paginationMode: "local",
             movableColumns: false,
             resizableColumns: true,
-            height: "calc(100vh - 140px)",
+            height: "calc(100vh - 200px)",
             rowFormatter: function(row) {
                 const data = row.getData();
                 const sku = data["Sku"] || '';

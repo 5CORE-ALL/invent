@@ -9,6 +9,10 @@
 @endsection
 
 @section('content')
+    @include('layouts.shared.page-title', [
+        'page_title' => 'ChatGPT Ads',
+        'sub_title' => 'ChatGPT Ads',
+    ])
     @include('partials.ads-tabulator-page', ['adsPart' => 'content', 'adsCompact' => true])
 @endsection
 

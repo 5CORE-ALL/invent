@@ -180,7 +180,7 @@
                 </div>
                 @endunless
 
-                <div id="ads-table-wrapper" class="mt-2" style="height: calc(100vh - {{ $adsCompact ? '150px' : '260px' }}); min-height: 360px;">
+                <div id="ads-table-wrapper" class="mt-2" style="height: calc(100vh - {{ $adsCompact ? '210px' : '260px' }}); min-height: 360px;">
                     <div id="ads-table"></div>
                 </div>
     @if ($adsCompact)
