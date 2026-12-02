@@ -42,6 +42,6 @@
             <div class="alert alert-light border">No meetings match these filters.</div>
         @endforelse
 
-        {{ $meetings->links() }}
+        {{ $meetings->onEachSide(1)->links('pagination::bootstrap-5') }}
     </div>
 @endsection

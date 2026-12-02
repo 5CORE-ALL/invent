@@ -75,7 +75,7 @@
                     </tbody>
                 </table>
             </div>
-            @if($meetings->hasPages())<div class="card-footer">{{ $meetings->links() }}</div>@endif
+            @if($meetings->hasPages())<div class="card-footer">{{ $meetings->onEachSide(1)->links('pagination::bootstrap-5') }}</div>@endif
         </div>
     </div>
 @endsection

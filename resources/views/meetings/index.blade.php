@@ -268,7 +268,7 @@
                 </table>
             </div>
         </div>
-        <div class="mt-2">{{ $meetings->links() }}</div>
+        <div class="mt-2">{{ $meetings->onEachSide(1)->links('pagination::bootstrap-5') }}</div>
 
         <div class="d-flex align-items-center justify-content-between">
             <div class="mt-section-title">Recent meetings</div>
