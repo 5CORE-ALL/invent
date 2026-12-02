@@ -27,53 +27,35 @@
         .mpct-status.is-ok { color: #166534; }
         .mpct-status.is-err { color: #b91c1c; }
         .mpct-row.is-saving { opacity: 0.65; }
-        #mpct-flash { min-height: 1.4em; }
+        #mpct-flash { min-height: 0; }
+        #mpct-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+        #mpct-toolbar .form-control { height: 31px; font-size: 12px; }
+        #mpct-title { font-size: 1rem; font-weight: 700; color: #0d6efd; white-space: nowrap; }
+        #mpct-count {
+            font-size: 12px;
+            font-weight: 700;
+            padding: .25rem .4rem;
+            white-space: nowrap;
+        }
     </style>
 @endsection
 
 @section('content')
     <div class="row">
         <div class="col-12">
-            <div class="page-title-box d-flex align-items-center justify-content-between">
-                <h4 class="page-title mb-0">
-                    <i class="fas fa-percent me-1"></i> Marketplace %
-                </h4>
-                <span class="text-muted small" id="mpct-count"></span>
-            </div>
-        </div>
-    </div>
-
-    <div class="row">
-        <div class="col-12">
             <div class="card mpct-card">
-                <div class="card-body">
-                    <p class="text-muted small mb-3">
-                        Values from <code>marketplace_percentages</code>.
+                <div class="card-body py-2">
+                    <div id="mpct-toolbar" class="mb-2" title="Values from marketplace_percentages.@if ($canEdit) Edit a cell and leave it to save.@endif">
+                        <span id="mpct-title"><i class="fas fa-percent me-1"></i>Marketplace %</span>
+                        <span class="badge bg-secondary" id="mpct-count"></span>
+                        <input type="search" id="mpct-search" class="form-control form-control-sm" placeholder="Search marketplace" aria-label="Search marketplace" style="flex:1 1 160px; min-width:140px; max-width:240px;">
                         @if ($canEdit)
-                            Edit a cell and leave it to save.
-                        @endif
-                    </p>
-
-                    <div class="row g-2 align-items-end mb-3">
-                        <div class="col-md-4">
-                            <label class="form-label mb-1" for="mpct-search">Search</label>
-                            <input type="search" id="mpct-search" class="form-control" placeholder="Marketplace name">
-                        </div>
-                        @if ($canEdit)
-                        <div class="col-md-3">
-                            <label class="form-label mb-1" for="mpct-new-name">New marketplace</label>
-                            <input type="text" id="mpct-new-name" class="form-control" maxlength="255" placeholder="Name">
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label mb-1" for="mpct-new-pct">Percentage</label>
-                            <input type="number" id="mpct-new-pct" class="form-control" min="0" max="100" step="0.01" value="100">
-                        </div>
-                        <div class="col-md-1">
-                            <button type="button" class="btn btn-primary w-100" id="mpct-add">Add</button>
-                        </div>
+                        <input type="text" id="mpct-new-name" class="form-control form-control-sm" maxlength="255" placeholder="New marketplace" title="New marketplace" aria-label="New marketplace" style="flex:1 1 140px; min-width:120px; max-width:200px;">
+                        <input type="number" id="mpct-new-pct" class="form-control form-control-sm" min="0" max="100" step="0.01" value="100" title="Percentage" aria-label="Percentage" style="width:80px;">
+                        <button type="button" class="btn btn-sm btn-primary" id="mpct-add" title="Add" aria-label="Add"><i class="fas fa-plus"></i></button>
                         @endif
                     </div>
-                    <div id="mpct-flash" class="small mb-2"></div>
+                    <div id="mpct-flash" class="small"></div>
 
                     <div class="table-responsive">
                         <table class="table table-sm table-bordered align-middle mb-0 mpct-table">
