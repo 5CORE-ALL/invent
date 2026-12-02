@@ -29,83 +29,66 @@
         background: #2563eb;
         color: white;
     }
+    #ysa-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+    #ysa-toolbar .form-select { width: auto !important; height: 31px; font-size: 12px; flex: 0 0 auto; }
+    #ysa-toolbar .btn { height: 31px; font-size: 12px; padding: .2rem .45rem; white-space: nowrap; flex: 0 0 auto; display: inline-flex; align-items: center; gap: .25rem; }
+    #ysa-toolbar .time-navigation-group .btn { width: 31px; padding: 0; justify-content: center; border-radius: 50%; }
 </style>
 @endsection
 
 @section('content')
-@include('layouts.shared.page-title', ['page_title' => 'Youtube Shorts Ads', 'sub_title' => 'Youtube Shorts Ads'])
-
-<div class="row">
-    <div class="col-12">
-        <div class="card shadow-sm">
-            <div class="card-body">
-                <div class="mb-3 d-flex flex-wrap align-items-center gap-3">
-
-                    <!-- Play/Pause Controls -->
-                    <div class="btn-group time-navigation-group me-2" role="group" aria-label="Parent navigation">
-                        <button id="play-backward" class="btn btn-light rounded-circle shadow-sm"
-                            style="width: 36px; height: 36px; padding: 6px;">
-                            <i class="fas fa-step-backward"></i>
-                        </button>
-                        <button id="play-pause" class="btn btn-light rounded-circle shadow-sm mx-1"
-                            style="width: 36px; height: 36px; padding: 6px; display: none;">
-                            <i class="fas fa-pause"></i>
-                        </button>
-                        <button id="play-auto" class="btn btn-primary rounded-circle shadow-sm mx-1"
-                            style="width: 36px; height: 36px; padding: 6px;">
-                            <i class="fas fa-play"></i>
-                        </button>
-                        <button id="play-forward" class="btn btn-light rounded-circle shadow-sm"
-                            style="width: 36px; height: 36px; padding: 6px;">
-                            <i class="fas fa-step-forward"></i>
-                        </button>
-                    </div>
-
-                    <!-- Row Type Filter -->
-                    <select id="row-data-type" class="form-select border border-primary" style="width: 150px;">
-                        <option value="all">🔁 Show All</option>
-                        <option value="sku">🔹 SKU (Child)</option>
-                        <option value="parent">🔸 Parent</option>
-                    </select>
-
-                    <!-- Dil% Color Filter -->
-                    <select id="dil-color-filter" class="form-select border border-danger" style="width: 120px;">
-                        <option value="">🎯 Dil%</option>
-                        <option value="red">🔴 Red</option>
-                        <option value="yellow">🟡 Yellow</option>
-                        <option value="green">🟢 Green</option>
-                        <option value="pink">🟣 Pink</option>
-                    </select>
-
-                    <!-- Toggle NR -->
-                    <button id="toggle-nr-rows" class="btn btn-outline-secondary" hidden>
-                        Show NR
-                    </button>
-
-                    <!-- Column Management -->
-                    <div class="dropdown">
-                        <button class="btn btn-primary dropdown-toggle d-flex align-items-center gap-1"
-                            type="button" id="hide-column-dropdown" data-bs-toggle="dropdown">
-                            <i class="bi bi-grid-3x3-gap-fill"></i>
-                            Manage Columns
-                        </button>
-                        <ul class="dropdown-menu p-3 shadow-lg border rounded-3" id="column-dropdown-menu"
-                            style="max-height: 300px; overflow-y: auto; min-width: 250px;">
-                            <li class="fw-semibold text-muted mb-2">Toggle Columns</li>
-                        </ul>
-                    </div>
-
-                    <!-- Show All Columns -->
-                    <button id="show-all-columns-btn" class="btn btn-outline-success d-flex align-items-center gap-1">
-                        <i class="bi bi-eye"></i>
-                        Show All
-                    </button>
-
-                </div>
-                <div id="youtube-shorts-ads"></div>
-            </div>
+<div class="px-2 py-1">
+    <div id="ysa-toolbar">
+        <div class="btn-group time-navigation-group" role="group" aria-label="Parent navigation">
+            <button id="play-backward" class="btn btn-light" type="button" title="Previous parent">
+                <i class="fas fa-step-backward"></i>
+            </button>
+            <button id="play-pause" class="btn btn-light" type="button" title="Pause" style="display: none;">
+                <i class="fas fa-pause"></i>
+            </button>
+            <button id="play-auto" class="btn btn-primary" type="button" title="Play">
+                <i class="fas fa-play"></i>
+            </button>
+            <button id="play-forward" class="btn btn-light" type="button" title="Next parent">
+                <i class="fas fa-step-forward"></i>
+            </button>
         </div>
+
+        <select id="row-data-type" class="form-select form-select-sm border border-primary">
+            <option value="all">🔁 Show All</option>
+            <option value="sku">🔹 SKU (Child)</option>
+            <option value="parent">🔸 Parent</option>
+        </select>
+
+        <select id="dil-color-filter" class="form-select form-select-sm border border-danger">
+            <option value="">🎯 Dil%</option>
+            <option value="red">🔴 Red</option>
+            <option value="yellow">🟡 Yellow</option>
+            <option value="green">🟢 Green</option>
+            <option value="pink">🟣 Pink</option>
+        </select>
+
+        <button id="toggle-nr-rows" class="btn btn-outline-secondary" type="button" hidden>
+            Show NR
+        </button>
+
+        <div class="dropdown">
+            <button class="btn btn-primary dropdown-toggle" type="button" id="hide-column-dropdown" data-bs-toggle="dropdown">
+                <i class="bi bi-grid-3x3-gap-fill"></i>
+                Manage Columns
+            </button>
+            <ul class="dropdown-menu p-3 shadow-lg border rounded-3" id="column-dropdown-menu"
+                style="max-height: 300px; overflow-y: auto; min-width: 250px;">
+                <li class="fw-semibold text-muted mb-2">Toggle Columns</li>
+            </ul>
+        </div>
+
+        <button id="show-all-columns-btn" class="btn btn-outline-success" type="button">
+            <i class="bi bi-eye"></i>
+            Show All
+        </button>
     </div>
+    <div id="youtube-shorts-ads"></div>
 </div>
 
 @endsection
@@ -149,7 +132,7 @@
             paginationMode: "local",
             movableColumns: false,
             resizableColumns: true,
-            height: "650px",
+            height: "calc(100vh - 140px)",
             rowFormatter: function(row) {
                 const data = row.getData();
                 const sku = data["Sku"] || '';
