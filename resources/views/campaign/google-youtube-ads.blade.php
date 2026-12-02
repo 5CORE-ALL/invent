@@ -439,6 +439,24 @@
             font-size: 12px;
             flex: 0 0 auto;
         }
+        #gyt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #gyt-toolbar > .gyt-badges,
+        #gyt-toolbar #gac-raw-filter-bar,
+        #gyt-toolbar #gac-raw-filter-bar > .d-flex { display: contents !important; }
+        #gyt-toolbar .gac-metric-tabs { flex: 0 0 auto; margin: 0; border-bottom: 0; }
+        #gyt-toolbar .form-select,
+        #gyt-toolbar .gac-raw-range-input { height: 31px; font-size: 12px; }
+        #gyt-toolbar .btn { flex: 0 0 auto; min-height: 31px; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+        #gyt-toolbar .gac-raw-icon-btn { width: 31px; height: 31px; padding: 0; justify-content: center; }
+        #gyt-toolbar .faas-stat-badge { flex: 0 0 auto; font-size: 12px; font-weight: 700; padding: .25rem .4rem; border-radius: 6px; line-height: 1.2; }
+        #gyt-toolbar .faas-stat-badge > span { font-size: 12px; margin-left: 4px; }
+        #gyt-toolbar #gac-raw-total,
+        #gyt-toolbar #gac-raw-page-info { flex: 0 0 auto; font-size: 12px; }
+        #gyt-toolbar .gac-raw-filter-field { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+        #gyt-toolbar .gac-raw-filter-label { display: inline; margin: 0; font-size: 12px; white-space: nowrap; }
+        #gyt-toolbar .gac-raw-filter-select { width: auto !important; min-width: 0; }
+        #gyt-toolbar .gac-raw-range-input { width: 52px; }
+        #gyt-toolbar #gac-filter-search { flex: 1 1 140px; min-width: 110px; max-width: 220px; width: auto !important; height: 31px; }
         #gac-raw-filter-bar {
             background: #f1f5f9;
             border: 1px solid #e2e8f0;
@@ -594,16 +612,16 @@
         <div class="col-12">
             <div class="card">
                 <div class="card-body">
-                    <ul class="nav nav-tabs gac-metric-tabs mb-2" role="tablist">
-                        <li class="nav-item" role="presentation">
-                            <button type="button" class="nav-link active" id="gac-tab-l30" data-gac-tab="l30" role="tab" aria-selected="true">L30</button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button type="button" class="nav-link" id="gac-tab-lt" data-gac-tab="lt" role="tab" aria-selected="false">LT</button>
-                        </li>
-                    </ul>
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <input type="search" id="gac-filter-search" class="form-control form-control-sm gac-raw-search-input" placeholder="Search Campaign..." autocomplete="off" aria-label="Search by campaign name" maxlength="100">
+                    <div id="gyt-toolbar">
+                        <ul class="nav nav-tabs gac-metric-tabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button type="button" class="nav-link active" id="gac-tab-l30" data-gac-tab="l30" role="tab" aria-selected="true">L30</button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button type="button" class="nav-link" id="gac-tab-lt" data-gac-tab="lt" role="tab" aria-selected="false">LT</button>
+                            </li>
+                        </ul>
+                        <input type="search" id="gac-filter-search" class="form-control form-control-sm gac-raw-search-input" placeholder="Campaign" title="Search by campaign name" autocomplete="off" aria-label="Search by campaign name" maxlength="100">
 
                         {{--
                             Badge strip — kept on one line via flex-nowrap. flex-grow-1 and
@@ -613,7 +631,7 @@
                             div) moves the action buttons to a second row instead of clipping
                             or horizontally scrolling the badges.
                         --}}
-                        <div class="d-flex align-items-center flex-wrap gap-2 py-1">
+                        <div class="gyt-badges">
                             {{-- Live sums of key Tabulator columns
                                 across whatever rows are currently visible
                                 (after search / header filters). Updated by
@@ -695,8 +713,7 @@
                         <button type="button" class="btn btn-sm btn-outline-danger" id="gac-raw-copy-queued-script" title="Show the Google Ads Script for campaigns already queued by Push Pause.">
                             Copy Pause Script
                         </button>
-                    </div>
-                    <div id="gac-raw-filter-bar" class="mb-3">
+                    <div id="gac-raw-filter-bar">
                         <div class="d-flex flex-wrap align-items-end gap-3 gap-md-4">
                             <div class="gac-raw-filter-field">
                                 <label class="gac-raw-filter-label mb-0" for="gac-filter-ub7">U7%</label>
@@ -754,10 +771,11 @@
                                     <option value="REMOVED">Removed</option>
                                 </select>
                             </div>
-                            <div class="gac-raw-filter-field d-flex align-items-end">
+                            <div class="gac-raw-filter-field">
                                 <button type="button" class="btn btn-sm btn-outline-secondary" id="gac-raw-u7-pie-open" data-bs-toggle="modal" data-bs-target="#gacRawU7PieModal" title="Row counts by U7% band (U7 filter ignored). Opens chart; click a slice for last 30 days.">U7% mix</button>
                             </div>
                         </div>
+                    </div>
                     </div>
                     <div id="gac-raw-push-result" class="alert alert-secondary small d-none mt-2 mb-0 py-2" role="status" aria-live="polite">
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
