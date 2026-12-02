@@ -35,6 +35,15 @@
         .tabulator-paginator label {
             margin-right: 5px;
         }
+
+        #rvb-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #rvb-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center; gap: .25rem;
+        }
+        #rvb-toolbar #sku-search { flex: 1 1 160px; min-width: 120px; height: 31px; font-size: 12px; width: auto; }
+        #rvb-toolbar #summary-stats,
+        #rvb-toolbar #summary-stats > .d-flex { display: contents; }
     </style>
 @endsection
 
@@ -52,30 +61,27 @@
     <div class="toast-container"></div>
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4>Reverb Daily Sales Data (Last 30 Days)</h4>
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                    <!-- Column Visibility Dropdown -->
+            <div class="card-body py-2">
+                <div id="rvb-toolbar" title="Last 30 days, live from Reverb. Purchase margin {{ (int) ($marginPercent ?? 85) }}%.">
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
-                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fa fa-eye"></i> Columns
+                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false"
+                            title="Columns" aria-label="Columns">
+                            <i class="fas fa-table-columns"></i>
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu"
                             style="max-height: 400px; overflow-y: auto;">
                         </ul>
                     </div>
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary">
-                        <i class="fa fa-eye"></i> Show All
+                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show All" aria-label="Show All">
+                        <i class="fa fa-eye"></i>
                     </button>
-
-                    <button type="button" class="btn btn-sm btn-success" id="export-btn">
-                        <i class="fa fa-file-excel"></i> Export
+                    <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export" aria-label="Export">
+                        <i class="fa fa-file-excel"></i>
                     </button>
-                </div>
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" aria-label="Search by SKU">
 
-                <!-- Summary Stats -->
-                <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
+                <div id="summary-stats">
                     <h6 class="mb-3">Summary Statistics (Last 30 Days)</h6>
                     <div class="d-flex flex-wrap gap-2">
                         <span class="badge bg-primary fs-6 p-2" id="total-orders-badge" style="color: #000; font-weight: bold;">Orders: 0</span>
@@ -125,14 +131,10 @@
                         </span>
                     </div>
                 </div>
+                </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div id="reverb-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
-                    <!-- SKU Search -->
-                    <div class="p-2 bg-light border-bottom">
-                        <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search by SKU...">
-                    </div>
-                    <!-- Table body (scrollable section) -->
+                <div id="reverb-table-wrapper" style="height: calc(100vh - 170px); display: flex; flex-direction: column;">
                     <div id="reverb-table" style="flex: 1;"></div>
                 </div>
             </div>
