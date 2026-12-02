@@ -12,6 +12,15 @@
         }
         .tabulator .tabulator-header .tabulator-col { height: 80px !important; }
         .tabulator-paginator label { margin-right: 5px; }
+
+        #td-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #td-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center; gap: .25rem;
+        }
+        #td-toolbar #sku-search { flex: 1 1 160px; min-width: 120px; max-width: 220px; width: auto; height: 31px; font-size: 12px; }
+        #td-toolbar #summary-stats,
+        #td-toolbar #summary-stats > .d-flex { display: contents; }
     </style>
 @endsection
 
@@ -28,37 +37,34 @@
     <div class="toast-container"></div>
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4>TopDawg Sales Dashboard</h4>
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                    <button type="button" class="btn btn-sm btn-success" id="export-btn">
-                        <i class="fa fa-file-excel"></i> Export
+            <div class="card-body py-2">
+                <div id="td-toolbar" title="Orders from topdawg_order_metrics. Purchase margin {{ (int) ($topdawgPercentage ?? 0) }}%.">
+                    <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export" aria-label="Export">
+                        <i class="fa fa-file-excel"></i>
                     </button>
-                    <a href="{{ url('marketplace/topdawg/orders') }}" class="btn btn-sm btn-outline-primary">
-                        <i class="fa fa-list"></i> Orders
+                    <a href="{{ url('marketplace/topdawg/orders') }}" class="btn btn-sm btn-outline-primary" title="Orders" aria-label="Orders">
+                        <i class="fa fa-list"></i>
                     </a>
-                </div>
-                <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
-                    <h6 class="mb-3">Summary Statistics</h6>
-                    <div class="d-flex flex-wrap gap-2">
-                        <span class="badge bg-primary fs-6 p-2" id="total-orders-badge" style="color: white; font-weight: bold;">Total Orders: 0</span>
-                        <span class="badge bg-success fs-6 p-2" id="total-quantity-badge" style="color: white; font-weight: bold;">Total Quantity: 0</span>
-                        <span class="badge bg-info fs-6 p-2" id="total-revenue-badge" style="color: white; font-weight: bold;">Total Revenue: $0.00</span>
-                        <span class="badge bg-danger fs-6 p-2" id="pft-percentage-badge" style="color: white; font-weight: bold;" title="GPFT % = rounded PFT ÷ rounded Amount. PFT = (Amount × {{ (int) ($topdawgPercentage ?? 0) }}%) − COGS − COGS Ship.">GPFT: 0%</span>
-                        <span class="badge fs-6 p-2" id="roi-percentage-badge" style="background-color: purple; color: white; font-weight: bold;" title="GROI % = rounded PFT ÷ rounded COGS. COGS = LP × Qty.">GROI: 0%</span>
-                        <span class="badge bg-warning fs-6 p-2" id="avg-price-badge" style="color: black; font-weight: bold;">Avg Price: $0.00</span>
-                        <span class="badge bg-dark fs-6 p-2" id="pft-total-badge" style="color: white; font-weight: bold;">PFT Total: $0.00</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="l30-sales-badge" style="color: white; font-weight: bold;">L30 Sales: $0.00</span>
-                        <span class="badge bg-primary fs-6 p-2" id="total-cogs-badge" style="color: white; font-weight: bold;">Total COGS: $0</span>
-                        <span class="badge fs-6 p-2" id="cogs-ship-badge" style="background-color: #b45309; color: white; font-weight: bold;" title="Σ COGS Ship. One Shipping Master slab for T Weight, subtracted once. A combo with Label Qty 2 or more adds one slab per package. An empty band uses that package's SKU weight.">COGS Ship: $0</span>
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU / order" aria-label="Search by SKU or order number">
+                    <div id="summary-stats">
+                        <h6 class="mb-0">Summary Statistics</h6>
+                        <div class="d-flex flex-wrap gap-2">
+                            <span class="badge bg-primary fs-6 p-2" id="total-orders-badge" style="color: white; font-weight: bold;">Orders: 0</span>
+                            <span class="badge bg-success fs-6 p-2" id="total-quantity-badge" style="color: white; font-weight: bold;">Quantity: 0</span>
+                            <span class="badge bg-info fs-6 p-2" id="total-revenue-badge" style="color: white; font-weight: bold;">Sales: $0.00</span>
+                            <span class="badge bg-danger fs-6 p-2" id="pft-percentage-badge" style="color: white; font-weight: bold;" title="GPFT % = rounded PFT ÷ rounded Amount. PFT = (Amount × {{ (int) ($topdawgPercentage ?? 0) }}%) − COGS − COGS Ship.">GPFT: 0%</span>
+                            <span class="badge fs-6 p-2" id="roi-percentage-badge" style="background-color: purple; color: white; font-weight: bold;" title="GROI % = rounded PFT ÷ rounded COGS. COGS = LP × Qty.">GROI: 0%</span>
+                            <span class="badge bg-warning fs-6 p-2" id="avg-price-badge" style="color: black; font-weight: bold;">Avg Price: $0.00</span>
+                            <span class="badge bg-dark fs-6 p-2" id="pft-total-badge" style="color: white; font-weight: bold;">PFT: $0.00</span>
+                            <span class="badge bg-secondary fs-6 p-2" id="l30-sales-badge" style="color: white; font-weight: bold;">L30 Sales: $0.00</span>
+                            <span class="badge bg-primary fs-6 p-2" id="total-cogs-badge" style="color: white; font-weight: bold;">COGS: $0</span>
+                            <span class="badge fs-6 p-2" id="cogs-ship-badge" style="background-color: #b45309; color: white; font-weight: bold;" title="Σ COGS Ship. One Shipping Master slab for T Weight, subtracted once. A combo with Label Qty 2 or more adds one slab per package. An empty band uses that package's SKU weight.">COGS Ship: $0</span>
+                        </div>
                     </div>
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div id="topdawg-table-wrapper" style="height: calc(100vh - 220px); display: flex; flex-direction: column;">
-                    <div class="p-2 bg-light border-bottom">
-                        <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search by SKU or Order #...">
-                    </div>
+                <div id="topdawg-table-wrapper" style="height: calc(100vh - 160px); display: flex; flex-direction: column;">
                     <div id="topdawg-table" style="flex: 1;"></div>
                 </div>
             </div>
@@ -172,16 +178,16 @@
             var pftPct = salesDollars !== 0 ? (gpftDollars / salesDollars) * 100 : 0;
             var roiPct = cogsDollars !== 0 ? (gpftDollars / cogsDollars) * 100 : 0;
 
-            $("#total-orders-badge").text("Total Orders: " + totalOrders.toLocaleString());
-            $("#total-quantity-badge").text("Total Quantity: " + totalQuantity.toLocaleString());
-            $("#total-revenue-badge").text("Total Revenue: $" + totalRevenue.toFixed(2));
+            $("#total-orders-badge").text("Orders: " + totalOrders.toLocaleString());
+            $("#total-quantity-badge").text("Quantity: " + totalQuantity.toLocaleString());
+            $("#total-revenue-badge").text("Sales: $" + totalRevenue.toFixed(2));
             $("#pft-percentage-badge").text("GPFT: " + Math.round(pftPct) + "%");
             $("#roi-percentage-badge").text("GROI: " + Math.round(roiPct) + "%");
             $("#avg-price-badge").text("Avg Price: $" + avgPrice.toFixed(2));
-            $("#pft-total-badge").text("PFT Total: $" + totalPft.toFixed(2));
+            $("#pft-total-badge").text("PFT: $" + totalPft.toFixed(2));
             $("#pft-total-badge").toggleClass("bg-danger", totalPft < 0).toggleClass("bg-dark", totalPft >= 0);
             $("#l30-sales-badge").text("L30 Sales: $" + Math.round(totalRevenue).toLocaleString());
-            $("#total-cogs-badge").text("Total COGS: $" + cogsDollars.toLocaleString());
+            $("#total-cogs-badge").text("COGS: $" + cogsDollars.toLocaleString());
             $("#cogs-ship-badge").text("COGS Ship: $" + Math.round(totalCogsShip).toLocaleString());
         }
 
