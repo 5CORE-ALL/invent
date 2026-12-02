@@ -62,8 +62,8 @@
                 column-count: 2;
             }
         }
-        #wf-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
-        #wf-toolbar .wf-row { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; min-width: 0; }
+        #wf-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; max-width: 100%; min-width: 0; }
+        #wf-toolbar .wf-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; max-width: 100%; }
         #wf-toolbar .form-select,
         #wf-toolbar .form-control { height: 31px; font-size: 12px; }
         #wf-toolbar .form-select { flex: 0 0 auto; width: auto; }
@@ -77,10 +77,6 @@
         }
         #wf-toolbar #wf-pricing-parent-search,
         #wf-toolbar #wf-pricing-sku-search { flex: 0 0 120px; width: 120px; min-width: 0; max-width: none; }
-        #wf-toolbar #wf-target-roi-controls,
-        #wf-toolbar #wf-target-gpft-controls { flex: 0 0 auto; gap: .25rem; }
-        #wf-toolbar #wf-target-roi-controls .form-label,
-        #wf-toolbar #wf-target-gpft-controls .form-label { font-size: 12px; margin: 0; }
         #wf-toolbar .btn-group { flex: 0 0 auto; }
         #wf-upload-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
         #wf-upload-toolbar .badge {
@@ -113,7 +109,7 @@
     ])
 
     <div class="row">
-        <div class="col-12">
+        <div class="col-12" style="min-width:0;">
             <div class="card">
                 <div class="card-body py-2">
                     <div id="wf-toolbar">
@@ -200,36 +196,6 @@
                         </button>
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'wayfair'])
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'wayfair'])
-
-                        {{-- Target ROI% bulk control — Amazon-style compact UI; Wayfair back-solve omits ship.
-                             Formula: sprice = LP × (1 + ROI%/100) / margin   (margin = per-row `_margin`, default 0.95) --}}
-                        <div class="d-inline-flex align-items-center"
-                            id="wf-target-roi-controls"
-                            title="Target ROI% — sets S PRC so the SROI column equals the target">
-                            <label for="wf-target-roi-input" class="form-label mb-0 fw-bold text-nowrap">ROI%</label>
-                            <input type="number" id="wf-target-roi-input" class="form-control form-control-sm text-end"
-                                placeholder="30" step="0.1" style="width: 52px;"
-                                title="Target ROI% applied to all selected rows — matches the SROI column">
-                            <button id="wf-apply-target-roi-btn" class="btn btn-sm btn-primary" type="button"
-                                title="Compute & save S PRC so SROI = Target ROI% for every selected row">
-                                <i class="fas fa-calculator"></i>
-                            </button>
-                        </div>
-
-                        {{-- Target GPFT% bulk control — Amazon-style compact UI.
-                             Formula: sprice = LP / (margin − GPFT%/100). Target GPFT% must be < margin*100. --}}
-                        <div class="d-inline-flex align-items-center"
-                            id="wf-target-gpft-controls"
-                            title="Target GPFT% — sets S PRC so the SGPFT column equals the target">
-                            <label for="wf-target-gpft-input" class="form-label mb-0 fw-bold text-nowrap">GPFT%</label>
-                            <input type="number" id="wf-target-gpft-input" class="form-control form-control-sm text-end"
-                                placeholder="30" step="0.1" style="width: 52px;"
-                                title="Target GPFT% applied to all selected rows — matches the SGPFT column. Must be less than take-home margin (typically &lt; 95%).">
-                            <button id="wf-apply-target-gpft-btn" class="btn btn-sm btn-primary" type="button"
-                                title="Compute & save S PRC so SGPFT = Target GPFT% for every selected row">
-                                <i class="fas fa-calculator"></i>
-                            </button>
-                        </div>
 
                         <!-- Play / Pause parent navigation -->
                         <div class="btn-group align-items-center" role="group" aria-label="Parent navigation">
