@@ -443,6 +443,21 @@
             cursor: pointer;
             min-height: 22px;
         }
+        .faas-tag-col-filter {
+            border: 0;
+            background: transparent;
+            color: #9ca3af;
+            padding: 0 2px;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .faas-tag-col-filter.is-on {
+            color: #2563eb;
+        }
+        #faasTagFilterChips .faas-tag-pill {
+            cursor: pointer;
+            border: 0;
+        }
         .faas-tag-popover {
             position: fixed;
             z-index: 1080;
@@ -776,7 +791,8 @@
                         </ul>
                     </div>
 
-                    {{-- Manual tag feed: any tag created above, several at once. --}}
+                    {{-- Multi-select tag filter. Tick several tags; Any shows a row
+                         that has one of them, All shows a row that has every one. --}}
                     <div class="dropdown faas-sbgt-dropdown" style="flex-shrink:0;">
                         <button class="btn btn-sm btn-outline-primary dropdown-toggle"
                                 type="button"
@@ -785,16 +801,23 @@
                                 data-bs-auto-close="outside"
                                 data-bs-strategy="fixed"
                                 aria-expanded="false"
-                                title="Filter rows by saved tags">
+                                title="Filter rows by one or more tags">
                             <span id="faasTagFilterLabel">Tags: all</span>
                         </button>
                         <ul class="dropdown-menu px-2 py-1"
                             id="faasTagFilterMenu"
                             aria-labelledby="faasTagFilterBtn"
-                            style="max-height:300px; overflow-y:auto; min-width:200px;">
-                            <li class="d-flex justify-content-between align-items-center px-2 pt-1 pb-2 border-bottom">
-                                <button type="button" class="btn btn-link btn-sm p-0" id="faasTagFilterAll">All</button>
-                                <button type="button" class="btn btn-link btn-sm p-0 text-muted" id="faasTagFilterClear">None</button>
+                            style="max-height:360px; overflow-y:auto; min-width:240px;">
+                            <li class="px-2 pt-1 pb-2 border-bottom" id="faasTagFilterHead">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="small text-muted">Rows that have</span>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-muted" id="faasTagFilterClear">Clear</button>
+                                </div>
+                                <div class="btn-group btn-group-sm w-100 mb-2" role="group" aria-label="How selected tags match">
+                                    <button type="button" class="btn btn-primary" id="faasTagFilterAny">Any selected</button>
+                                    <button type="button" class="btn btn-outline-primary" id="faasTagFilterEvery">All selected</button>
+                                </div>
+                                <div id="faasTagFilterChips" class="d-flex flex-wrap gap-1"></div>
                             </li>
                         </ul>
                     </div>
@@ -2859,6 +2882,23 @@
                             width:        200,
                             headerSort:   false,
                             headerFilter: false,
+                            titleFormatter: function () {
+                                const wrap = document.createElement('span');
+                                wrap.style.cssText = 'display:inline-flex;align-items:center;gap:6px;';
+                                wrap.appendChild(document.createTextNode('Tags'));
+                                const btn = document.createElement('button');
+                                btn.type = 'button';
+                                btn.className = 'faas-tag-col-filter';
+                                btn.title = 'Filter by multiple tags';
+                                btn.innerHTML = '<i class="fas fa-filter"></i>';
+                                btn.addEventListener('click', function (ev) {
+                                    ev.preventDefault();
+                                    ev.stopPropagation();
+                                    document.getElementById('faasTagFilterBtn')?.click();
+                                });
+                                wrap.appendChild(btn);
+                                return wrap;
+                            },
                             formatter:    formatTagsCell,
                             accessorDownload: function (value) {
                                 return Array.isArray(value) ? value.join(', ') : '';
@@ -3708,7 +3748,9 @@
         let typeFilterSelected   = new Set();   // ad-type strings
         let b2bFilterSelected    = new Set();   // B2B / B2C tags
         let creatorFilterSelected = new Set();  // creator names (Mariya / Rahul)
-        let tagFilterSelected    = new Set();   // saved tag names
+        let tagFilterSelected    = new Set();   // saved tag names, plus TAG_FILTER_NONE
+        let tagFilterMatch       = 'any';       // any = one of the ticked tags, all = every ticked tag
+        const TAG_FILTER_NONE    = '__none__';
         let statusFilterSelected = new Set();   // status strings (lowercased keys)
         // Distinct Status values seen in the current dataset — refilled
         // every time loadTable() returns. Used to drive the Status
@@ -3807,10 +3849,7 @@
                 if (creatorSel.size > 0) {
                     if (!creatorSel.has(row['creator'])) return false;
                 }
-                if (tagSel.size > 0) {
-                    const tags = Array.isArray(row.tags) ? row.tags : [];
-                    if (!tags.some(t => tagSel.has(t))) return false;
-                }
+                if (tagSel.size > 0 && !rowMatchesTagFilter(row, tagSel)) return false;
                 // Status — normalised keys so "Not delivering",
                 // "not_delivering", "Not-Delivering" all match.
                 if (statusSel.size > 0) {
@@ -4070,12 +4109,43 @@
             applyAllFilters();
         });
 
+        function tagFilterLabelName(name) {
+            return name === TAG_FILTER_NONE ? 'No tag' : name;
+        }
+        function rowMatchesTagFilter(row, tagSel) {
+            const tags = Array.isArray(row.tags) ? row.tags : [];
+            const wantsNone = tagSel.has(TAG_FILTER_NONE);
+            const names = [];
+            tagSel.forEach(function (t) { if (t !== TAG_FILTER_NONE) names.push(t); });
+            if (tagFilterMatch === 'all') {
+                if (wantsNone && names.length) return false;
+                if (wantsNone) return tags.length === 0;
+                return names.every(function (t) { return tags.indexOf(t) !== -1; });
+            }
+            if (wantsNone && tags.length === 0) return true;
+            return names.some(function (t) { return tags.indexOf(t) !== -1; });
+        }
+        function paintTagFilterMode() {
+            const anyBtn = document.getElementById('faasTagFilterAny');
+            const everyBtn = document.getElementById('faasTagFilterEvery');
+            if (anyBtn) {
+                anyBtn.classList.toggle('btn-primary', tagFilterMatch === 'any');
+                anyBtn.classList.toggle('btn-outline-primary', tagFilterMatch !== 'any');
+            }
+            if (everyBtn) {
+                everyBtn.classList.toggle('btn-primary', tagFilterMatch === 'all');
+                everyBtn.classList.toggle('btn-outline-primary', tagFilterMatch !== 'all');
+            }
+        }
         function buildTagFilter() {
-            const opts = (SHEET_TAGS || []).map(t => ({
-                value: t.name,
-                label: t.name,
-                color: (adTypeColor(t.name) || {}).bg || '#9ca3af',
-            }));
+            const opts = [{ value: TAG_FILTER_NONE, label: 'No tag', color: '#d1d5db' }];
+            (SHEET_TAGS || []).forEach(function (t) {
+                opts.push({
+                    value: t.name,
+                    label: t.name,
+                    color: (adTypeColor(t.name) || {}).bg || '#9ca3af',
+                });
+            });
             buildCheckboxFilter('faasTagFilterMenu', opts, tagFilterSelected, function () {
                 updateTagFilterLabel();
                 applyAllFilters();
@@ -4084,19 +4154,59 @@
         }
         function updateTagFilterLabel() {
             const lbl = document.getElementById('faasTagFilterLabel');
-            if (!lbl) return;
+            const chips = document.getElementById('faasTagFilterChips');
             const n = tagFilterSelected.size;
-            if (n === 0)     lbl.textContent = 'Tags: all';
-            else if (n <= 2) lbl.textContent = 'Tags: ' + [...tagFilterSelected].join(', ');
-            else             lbl.textContent = `Tags: ${n} sel`;
+            const names = [...tagFilterSelected].map(tagFilterLabelName);
+            if (lbl) {
+                if (n === 0) lbl.textContent = 'Tags: all';
+                else if (n <= 2 && tagFilterMatch === 'all') lbl.textContent = 'Tags: all of ' + names.join(', ');
+                else if (n <= 2) lbl.textContent = 'Tags: ' + names.join(', ');
+                else if (tagFilterMatch === 'all') lbl.textContent = 'Tags: all of ' + n;
+                else lbl.textContent = 'Tags: ' + n + ' sel';
+            }
+            document.querySelectorAll('.faas-tag-col-filter').forEach(function (btn) {
+                btn.classList.toggle('is-on', n > 0);
+            });
+            if (chips) {
+                chips.replaceChildren();
+                tagFilterSelected.forEach(function (name) {
+                    const c = name === TAG_FILTER_NONE
+                        ? { bg: '#f3f4f6', fg: '#374151' }
+                        : (adTypeColor(name) || { bg: '#e5e7eb', fg: '#111827' });
+                    const chip = document.createElement('button');
+                    chip.type = 'button';
+                    chip.className = 'faas-tag-pill';
+                    chip.style.background = c.bg;
+                    chip.style.color = c.fg;
+                    chip.title = 'Remove from filter';
+                    chip.textContent = tagFilterLabelName(name) + ' ×';
+                    chip.addEventListener('click', function (e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        tagFilterSelected.delete(name);
+                        buildTagFilter();
+                        applyAllFilters();
+                    });
+                    chips.appendChild(chip);
+                });
+            }
+            paintTagFilterMode();
         }
-        document.getElementById('faasTagFilterAll')?.addEventListener('click', function () {
-            tagFilterSelected = new Set((SHEET_TAGS || []).map(t => t.name));
-            buildTagFilter();
+        document.getElementById('faasTagFilterAny')?.addEventListener('click', function (e) {
+            e.preventDefault();
+            tagFilterMatch = 'any';
+            updateTagFilterLabel();
+            applyAllFilters();
+        });
+        document.getElementById('faasTagFilterEvery')?.addEventListener('click', function (e) {
+            e.preventDefault();
+            tagFilterMatch = 'all';
+            updateTagFilterLabel();
             applyAllFilters();
         });
         document.getElementById('faasTagFilterClear')?.addEventListener('click', function () {
             tagFilterSelected = new Set();
+            tagFilterMatch = 'any';
             buildTagFilter();
             applyAllFilters();
         });
