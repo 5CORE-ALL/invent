@@ -264,9 +264,21 @@ class DilRuleSpriceApplyService
         if (! in_array($this->channel, self::PUSH_CHANNELS, true)) {
             return [];
         }
-        // Both rule switches OFF: nothing prices S PRC, so nothing is pushed.
+        // Both rule switches OFF: do not reprice. Still push a saved S PRC that differs from the live price.
         if (\App\Support\SpriceActiveRule::forChannel($this->channel) === 'none') {
-            return [];
+            $out = [];
+            foreach ($this->hydrateAll($onlySkus) as $row) {
+                $saved = round((float) ($row['saved_sprice'] ?? 0), 2);
+                if (! $this->shouldEnqueuePush($row, $saved, false)) {
+                    continue;
+                }
+                $out[] = [
+                    'sku' => $row['sku'],
+                    'price' => $saved,
+                ];
+            }
+
+            return $out;
         }
 
         $store = $this->loadDilGroiStore();

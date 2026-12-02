@@ -83,6 +83,44 @@ class SpriceActiveRule
      *
      * @return array{dry_run: bool, skip_push: bool, stats: array<string, mixed>}
      */
+    /**
+     * The S PRC already saved on a candidate row, shaped like a rule result so a push run can send it
+     * without pricing from Sprc Dil or Std prc vs dil. Null when there is no stock or no saved price.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array{sprice:float,uncapped:float,base:float,margin:float,lp:float,ship:float,sgpft:float,sroi:float}|null
+     */
+    public static function savedPushTarget(array $row): ?array
+    {
+        $inv = (float) ($row['inv'] ?? 0);
+        $saved = round((float) ($row['sprice'] ?? 0), 2);
+        if (! ($inv > 0) || ! ($saved >= 0.01) || ! is_finite($saved)) {
+            return null;
+        }
+        $margin = (float) ($row['margin'] ?? 0);
+        if ($margin > 1) {
+            $margin /= 100;
+        }
+        if (! ($margin > 0 && $margin <= 1)) {
+            $margin = 1.0;
+        }
+        $lp = (float) ($row['lp'] ?? 0);
+        $ship = (float) ($row['ship'] ?? 0);
+        $sgpft = $saved > 0 ? round((($saved * $margin - $lp - $ship) / $saved) * 100, 2) : 0.0;
+        $sroi = $lp > 0 ? round((($saved * $margin - $lp - $ship) / $lp) * 100, 2) : 0.0;
+
+        return [
+            'sprice' => $saved,
+            'uncapped' => $saved,
+            'base' => round((float) ($row['standard_price'] ?? 0), 2),
+            'margin' => $margin,
+            'lp' => $lp,
+            'ship' => $ship,
+            'sgpft' => $sgpft,
+            'sroi' => $sroi,
+        ];
+    }
+
     public static function noneSummary(bool $dryRun = false, bool $skipPush = false): array
     {
         return [

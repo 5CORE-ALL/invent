@@ -72,8 +72,11 @@ class ShopifyB2bSprcDilAutoPushService
             'errors' => [],
         ];
 
-        if (SpriceActiveRule::forChannel(self::CHANNEL) !== 'dil') {
-            $this->log($logger, 'Sprc Dil switch is OFF on Shopify B2B (Std prc vs dil is priced by the page) — nothing to do.');
+        // Sprc Dil ON reprices. Any other state (Std on, or both off) does not reprice, but a push run still
+        // sends the saved S PRC where the live Price differs.
+        $dilOn = SpriceActiveRule::forChannel(self::CHANNEL) === 'dil';
+        if (! $dilOn && ! $push) {
+            $this->log($logger, 'Sprc Dil switch is OFF on Shopify B2B — nothing to save.');
 
             return ['dry_run' => $dryRun, 'stats' => $stats];
         }
@@ -87,14 +90,20 @@ class ShopifyB2bSprcDilAutoPushService
         }
 
         try {
-            $ctx = self::dilContext();
-            $clearanceNroi = self::clearanceNroi();
-            $this->log($logger, 'Sprc Dil ON → Dil slab Target NROI + CVR overlay + Diff rule + LMP cap (Dil band) + Std max. Clearance NROI='.$clearanceNroi.'%');
+            if ($dilOn) {
+                $ctx = self::dilContext();
+                $clearanceNroi = self::clearanceNroi();
+                $this->log($logger, 'Sprc Dil ON → Dil slab Target NROI + CVR overlay + Diff rule + LMP cap (Dil band) + Std max. Clearance NROI='.$clearanceNroi.'%');
+            } else {
+                $ctx = [];
+                $clearanceNroi = 0.0;
+                $this->log($logger, 'Rules off or Std prc vs dil: push the saved S PRC where it still differs from the live price.');
+            }
 
             try {
                 $rows = $this->loadCandidates($limit, $onlySkus);
                 // Prices set by hand in the Price Increase modal are not recomputed / overwritten by this run
-                if (empty($onlySkus)) {
+                if (empty($onlySkus) && $dilOn) {
                     $rows = \App\Services\Support\ManualSpriceFlag::withoutManual($rows, \App\Models\ShopifyB2BDataView::class, 'value');
                 }
             } catch (Throwable $e) {
@@ -112,7 +121,9 @@ class ShopifyB2bSprcDilAutoPushService
             foreach ($rows as $row) {
                 try {
                     $row['clearance'] = $clearanceChecker->isClearanceRow($row);
-                    $computed = $this->computeTarget($row, $ctx, $clearanceNroi);
+                    $computed = $dilOn
+                        ? $this->computeTarget($row, $ctx, $clearanceNroi)
+                        : SpriceActiveRule::savedPushTarget($row);
                     if ($computed === null) {
                         $stats['skipped']++;
 

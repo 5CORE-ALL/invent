@@ -68,20 +68,27 @@ class BestBuySprcDilAutoPushService
         int $errorCooldownMinutes = 120,
         int $maxPushes = 0
     ): array {
-        // Sprc Dil and Std prc vs dil are ON / OFF on their own. Both OFF: no rule prices anything, S PRC stays as it is and nothing is pushed.
-        if (SpriceActiveRule::forChannel(self::CHANNEL) === 'none') {
+        // Both OFF: the save-only runs do not reprice. The 10-minute push still sends the saved S PRC where the live price differs.
+        $rulesOff = SpriceActiveRule::forChannel(self::CHANNEL) === 'none';
+        if ($rulesOff && ! $blueCatchUp) {
             $this->log($logger, 'Skipped: Sprc Dil and Std prc vs dil are both OFF');
 
             return SpriceActiveRule::noneSummary($dryRun, $skipPush);
         }
-        $pricer = StdPrcVsDilPricer::forChannel('bestbuy');
+        if ($rulesOff) {
+            $this->log($logger, 'Rules off: push the saved S PRC where it still differs from the live price.');
+            $pricer = null;
+            $dilContext = null;
+        } else {
+            $pricer = StdPrcVsDilPricer::forChannel('bestbuy');
 
-        // The page switch decides the S PRC rule: Std prc vs dil, or the Sprc Dil modal (slab + Diff + LMP cap by Dil band, no Std max).
-        $dilContext = SpriceActiveRule::usesStdPrc(self::CHANNEL) ? null : $this->loadDilContext();
+            // The page switch decides the S PRC rule: Std prc vs dil, or the Sprc Dil modal (slab + Diff + LMP cap by Dil band, no Std max).
+            $dilContext = SpriceActiveRule::usesStdPrc(self::CHANNEL) ? null : $this->loadDilContext();
 
-        $this->log($logger, $dilContext !== null
-            ? 'Best Buy S PRC rule = Sprc Dil (Dil slab Target SNROI + Diff, Ship BB in the price, LMP cap by Dil band, no Std max, Amz rule last)'
-            : 'Loaded Best Buy Std prc vs dil (bestbuy_std_prc_vs_dil) → Age/Dil/B/0 Sold/Rev Disc + LMP cap + Amz rule (CVR off)');
+            $this->log($logger, $dilContext !== null
+                ? 'Best Buy S PRC rule = Sprc Dil (Dil slab Target SNROI + Diff, Ship BB in the price, LMP cap by Dil band, no Std max, Amz rule last)'
+                : 'Loaded Best Buy Std prc vs dil (bestbuy_std_prc_vs_dil) → Age/Dil/B/0 Sold/Rev Disc + LMP cap + Amz rule (CVR off)');
+        }
 
         $stats = [
             'candidates' => 0,
@@ -96,9 +103,9 @@ class BestBuySprcDilAutoPushService
         try {
             $rows = $this->loadCandidates($limit, $onlySkus);
             // Prices set by hand in the Price Increase modal are not recomputed / overwritten by this run
-            if (empty($onlySkus)) {
-                $rows = \App\Services\Support\ManualSpriceFlag::withoutManual($rows, \App\Models\BestbuyUSADataView::class, 'value');
-            }
+                if (empty($onlySkus) && ! $rulesOff) {
+                    $rows = \App\Services\Support\ManualSpriceFlag::withoutManual($rows, \App\Models\BestbuyUSADataView::class, 'value');
+                }
         } catch (Throwable $e) {
             $stats['errors'][] = 'load: '.$e->getMessage();
             $this->log($logger, '✗ Load failed: '.$e->getMessage());
@@ -144,7 +151,9 @@ class BestBuySprcDilAutoPushService
         try {
             foreach ($rows as $i => $row) {
                 try {
-                    $computed = $this->computeTarget($row, $pricer, $dilContext);
+                    $computed = $rulesOff
+                        ? SpriceActiveRule::savedPushTarget($row)
+                        : $this->computeTarget($row, $pricer, $dilContext);
                     if ($onlySkus !== null && $onlySkus !== []) {
                         // Single-SKU run: show the inputs and the result, so a row that looks wrong can be traced.
                         $this->log($logger, $this->explainRow($row, $computed));

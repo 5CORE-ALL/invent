@@ -67,19 +67,26 @@ class FaireSprcDilAutoPushService
         int $maxPushes = 0
     ): array {
         StdPrcVsDilPricer::flush();
-        // Sprc Dil and Std prc vs dil are ON / OFF on their own. Both OFF: no rule prices anything, S PRC stays as it is and nothing is pushed.
-        if (SpriceActiveRule::forChannel('faire') === 'none') {
+        // Both OFF: the save-only runs do not reprice. The 10-minute push still sends the saved S PRC where the live price differs.
+        $rulesOff = SpriceActiveRule::forChannel('faire') === 'none';
+        if ($rulesOff && ! $blueCatchUp) {
             $this->log($logger, 'Skipped: Sprc Dil and Std prc vs dil are both OFF');
 
             return SpriceActiveRule::noneSummary($dryRun, $skipPush);
         }
-        $pricer = StdPrcVsDilPricer::forChannel('faire');
-        // The page switch decides the S PRC rule: Std prc vs dil, or the Sprc Dil modal (slab + CVR overlay + Diff + Std max).
-        $dilContext = SpriceActiveRule::usesStdPrc('faire') ? null : $this->loadDilContext();
+        if ($rulesOff) {
+            $this->log($logger, 'Rules off: push the saved S PRC where it still differs from the live price.');
+            $pricer = null;
+            $dilContext = null;
+        } else {
+            $pricer = StdPrcVsDilPricer::forChannel('faire');
+            // The page switch decides the S PRC rule: Std prc vs dil, or the Sprc Dil modal (slab + CVR overlay + Diff + Std max).
+            $dilContext = SpriceActiveRule::usesStdPrc('faire') ? null : $this->loadDilContext();
 
-        $this->log($logger, $dilContext !== null
-            ? 'Faire S PRC rule = Sprc Dil (Dil slab Target SNROI + CVR overlay + Diff, no Ship, Std max)'
-            : 'Loaded Faire Std prc vs dil (faire_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc');
+            $this->log($logger, $dilContext !== null
+                ? 'Faire S PRC rule = Sprc Dil (Dil slab Target SNROI + CVR overlay + Diff, no Ship, Std max)'
+                : 'Loaded Faire Std prc vs dil (faire_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc');
+        }
 
         $stats = [
             'candidates' => 0,
@@ -95,9 +102,9 @@ class FaireSprcDilAutoPushService
         try {
             $rows = $this->loadCandidates($limit, $onlySkus);
             // Prices set by hand in the Price Increase modal are not recomputed / overwritten by this run
-            if (empty($onlySkus)) {
-                $rows = \App\Services\Support\ManualSpriceFlag::withoutManual($rows, \App\Models\FaireDataView::class, 'value');
-            }
+                if (empty($onlySkus) && ! $rulesOff) {
+                    $rows = \App\Services\Support\ManualSpriceFlag::withoutManual($rows, \App\Models\FaireDataView::class, 'value');
+                }
         } catch (Throwable $e) {
             $stats['errors'][] = 'load: '.$e->getMessage();
             $this->log($logger, '✗ Load failed: '.$e->getMessage());
@@ -133,7 +140,9 @@ class FaireSprcDilAutoPushService
         try {
             foreach ($rows as $i => $row) {
                 try {
-                    $computed = $this->computeTarget($row, $pricer, $dilContext);
+                    $computed = $rulesOff
+                        ? SpriceActiveRule::savedPushTarget($row)
+                        : $this->computeTarget($row, $pricer, $dilContext);
                     if ($computed === null) {
                         $stats['skipped']++;
                         continue;

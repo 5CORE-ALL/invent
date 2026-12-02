@@ -41,19 +41,26 @@ class ReverbSprcDilAutoPushService
         int $maxPushes = 0
     ): array {
         StdPrcVsDilPricer::flush();
-        // Sprc Dil and Std prc vs dil are ON / OFF on their own. Both OFF: no rule prices anything, S PRC stays as it is and nothing is pushed.
-        if (SpriceActiveRule::forChannel('reverb') === 'none') {
+        // Both OFF: the save-only runs do not reprice. The 10-minute push still sends the saved S PRC where the live price differs.
+        $rulesOff = SpriceActiveRule::forChannel('reverb') === 'none';
+        if ($rulesOff && ! $blueCatchUp) {
             $this->log($logger, 'Skipped: Sprc Dil and Std prc vs dil are both OFF');
 
             return SpriceActiveRule::noneSummary($dryRun, $skipPush);
         }
-        $pricer = StdPrcVsDilPricer::forChannel('reverb');
-        // The page switch decides the S PRC rule: Std prc vs dil, or the Sprc Dil modal (slab + Diff + LMP cap by Dil band + Std max).
-        $dilContext = SpriceActiveRule::usesStdPrc('reverb') ? null : $this->loadDilContext();
+        if ($rulesOff) {
+            $this->log($logger, 'Rules off: push the saved S PRC where it still differs from the live price.');
+            $pricer = null;
+            $dilContext = null;
+        } else {
+            $pricer = StdPrcVsDilPricer::forChannel('reverb');
+            // The page switch decides the S PRC rule: Std prc vs dil, or the Sprc Dil modal (slab + Diff + LMP cap by Dil band + Std max).
+            $dilContext = SpriceActiveRule::usesStdPrc('reverb') ? null : $this->loadDilContext();
 
-        $this->log($logger, $dilContext !== null
-            ? 'Reverb S PRC rule = Sprc Dil (Dil slab Target SNROI + Diff, LMP cap by Dil band, Std max)'
-            : 'Loaded Reverb Std prc vs dil (reverb_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc + LMP cap');
+            $this->log($logger, $dilContext !== null
+                ? 'Reverb S PRC rule = Sprc Dil (Dil slab Target SNROI + Diff, LMP cap by Dil band, Std max)'
+                : 'Loaded Reverb Std prc vs dil (reverb_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc + LMP cap');
+        }
 
         $stats = [
             'candidates' => 0,
@@ -68,9 +75,9 @@ class ReverbSprcDilAutoPushService
         try {
             $rows = $this->loadCandidates($limit, $onlySkus);
             // Prices set by hand in the Price Increase modal are not recomputed / overwritten by this run
-            if (empty($onlySkus)) {
-                $rows = \App\Services\Support\ManualSpriceFlag::withoutManual($rows, \App\Models\ReverbViewData::class, 'values');
-            }
+                if (empty($onlySkus) && ! $rulesOff) {
+                    $rows = \App\Services\Support\ManualSpriceFlag::withoutManual($rows, \App\Models\ReverbViewData::class, 'values');
+                }
         } catch (Throwable $e) {
             $stats['errors'][] = 'load: '.$e->getMessage();
             $this->log($logger, '✗ Load failed: '.$e->getMessage());
@@ -95,7 +102,9 @@ class ReverbSprcDilAutoPushService
         try {
             foreach ($rows as $i => $row) {
                 try {
-                    $computed = $this->computeTarget($row, $pricer, $dilContext);
+                    $computed = $rulesOff
+                        ? SpriceActiveRule::savedPushTarget($row)
+                        : $this->computeTarget($row, $pricer, $dilContext);
                     if ($computed === null) {
                         $stats['skipped']++;
                         continue;

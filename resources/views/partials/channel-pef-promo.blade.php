@@ -9769,16 +9769,25 @@
             return dil > 0 && Math.abs(price - dil) < 0.005;
         }
         /**
-         * What Push Prc sends. Alibaba sends its S PRC (Ship already taken off by the rule, window.abPushPrice on /alibaba-analytics).
-         * Every other channel sends the S PRC rule price.
+         * What Push Prc sends. With both switches off this is the saved S PRC (a CVR-only price still wins when that rule is on).
+         * With a switch on, it is the live rule price. Alibaba reads window.abPushPrice on /alibaba-analytics.
          */
         function chPromoPushSpriceAmount(d) {
             if (CHANNEL_PROMO_CHANNEL === 'alibaba') {
-                // Saved S PRC, not the live rule. Both switches off still leaves a price to push when it differs from Price.
                 if (typeof window.abPushPrice === 'function') {
                     const shown = Number(window.abPushPrice(d)) || 0;
                     if (shown > 0) return shown;
                 }
+            }
+            if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none') {
+                const cvr = (typeof window.ebayCvrOnlyRowPrice === 'function') ? chPromoRound2(Number(window.ebayCvrOnlyRowPrice(d)) || 0) : 0;
+                if (cvr > 0) return cvr;
+                let saved = 0;
+                if (d && d.SPRICE_SERVER != null && d.SPRICE_SERVER !== '') saved = parseFloat(d.SPRICE_SERVER) || 0;
+                if (!(saved > 0)) saved = parseFloat(d && (d.SPRICE != null ? d.SPRICE : d.sprice)) || 0;
+                return saved > 0 ? Math.round(saved * 100) / 100 : 0;
+            }
+            if (CHANNEL_PROMO_CHANNEL === 'alibaba') {
                 const saved = parseFloat(d && (d.SPRICE != null ? d.SPRICE : d.sprice)) || 0;
                 return saved > 0 ? Math.round(saved * 100) / 100 : 0;
             }

@@ -83,18 +83,22 @@ class AmazonSprcDilAutoPushService
             'errors' => [],
         ];
 
-        // Both Sprc Dil and Std prc vs dil switched OFF on the page: no rule prices anything, so nothing is saved or pushed.
-        // The CVR Price Rule is a rule of its own: with it ON the run still goes ahead and prices from Std Prc (see computeCvrOnlyTarget).
-        if (\App\Support\SpriceActiveRule::forChannel('amazon') === 'none' && ! $this->cvrPriceRuleOn()) {
+        // Both Sprc Dil and Std prc vs dil switched OFF, and the CVR Price Rule off: the save-only runs do not reprice.
+        // The 10-minute push still sends the saved S PRC where the live price differs. CVR on its own still prices.
+        $rulesOff = \App\Support\SpriceActiveRule::forChannel('amazon') === 'none' && ! $this->cvrPriceRuleOn();
+        if ($rulesOff && ! $blueCatchUp) {
             $this->log($logger, 'Skipped: Sprc Dil, Std prc vs dil and CVR Price Rule are all OFF');
 
             return ['dry_run' => $dryRun, 'skip_push' => $skipPush, 'stats' => $stats];
+        }
+        if ($rulesOff) {
+            $this->log($logger, 'Rules off: push the saved S PRC where it still differs from the live Amazon price.');
         }
 
         try {
             $rows = $this->loadCandidates($limit, $onlySkus);
             // Prices set by hand in the Price Increase modal are not recomputed / overwritten by this run
-            if (empty($onlySkus)) {
+            if (empty($onlySkus) && ! $rulesOff) {
                 $rows = \App\Services\Support\ManualSpriceFlag::withoutManual($rows, \App\Models\AmazonDataView::class, 'value');
             }
         } catch (Throwable $e) {
@@ -121,17 +125,19 @@ class AmazonSprcDilAutoPushService
         try {
             foreach ($rows as $i => $row) {
                 try {
-                    $computed = $this->computeTarget(
-                        $row,
-                        $dilRules,
-                        $cvrRules,
-                        $review['rules'],
-                        $review['max_reviews'],
-                        $cvrGroiAdj,
-                        $adsPct,
-                        $stdPromo,
-                        (bool) ($review['no_reviews_no_discount'] ?? true)
-                    );
+                    $computed = $rulesOff
+                        ? \App\Support\SpriceActiveRule::savedPushTarget($row)
+                        : $this->computeTarget(
+                            $row,
+                            $dilRules,
+                            $cvrRules,
+                            $review['rules'],
+                            $review['max_reviews'],
+                            $cvrGroiAdj,
+                            $adsPct,
+                            $stdPromo,
+                            (bool) ($review['no_reviews_no_discount'] ?? true)
+                        );
                     if ($computed === null) {
                         $stats['skipped']++;
                         if ($blueCatchUp) {

@@ -49,15 +49,21 @@ class NewTemutwoSprcDilAutoPushService
         bool $pushAll = false,
         int $cooldownMinutes = 600
     ): array {
-        // Sprc Dil and Std prc vs dil are ON / OFF on their own. Both OFF: no rule prices anything, S PRC stays as it is and nothing is pushed.
-        if (\App\Support\SpriceActiveRule::forChannel('newtemutwo') === 'none') {
+        // Both OFF: a save-only run does not reprice. A push run still sends the saved S PRC where the live price differs.
+        $rulesOff = \App\Support\SpriceActiveRule::forChannel('newtemutwo') === 'none';
+        if ($rulesOff && $skipPush) {
             $this->log($logger, 'Skipped: Sprc Dil and Std prc vs dil are both OFF');
 
             return \App\Support\SpriceActiveRule::noneSummary($dryRun, $skipPush);
         }
-        $pricer = StdPrcVsDilPricer::forChannel('newtemutwo');
+        if ($rulesOff) {
+            $this->log($logger, 'Rules off: push the saved S PRC where it still differs from the live price.');
+            $pricer = null;
+        } else {
+            $pricer = StdPrcVsDilPricer::forChannel('newtemutwo');
 
-        $this->log($logger, 'Loaded New Temu Two Std prc vs dil (newtemutwo_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc + LMP cap');
+            $this->log($logger, 'Loaded New Temu Two Std prc vs dil (newtemutwo_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc + LMP cap');
+        }
 
         $stats = [
             'candidates' => 0,
@@ -107,12 +113,14 @@ class NewTemutwoSprcDilAutoPushService
         try {
             foreach ($rows as $i => $row) {
                 try {
-                    if (! empty($row['manual_sprice'])) {
+                    if (! $rulesOff && ! empty($row['manual_sprice'])) {
                         // S PRC set by hand in the Price Increase modal: not recomputed, not pushed by this run
                         $stats['skipped']++;
                         continue;
                     }
-                    $computed = $this->computeTarget($row, $pricer);
+                    $computed = $rulesOff
+                        ? \App\Support\SpriceActiveRule::savedPushTarget($row)
+                        : $this->computeTarget($row, $pricer);
                     if ($computed === null) {
                         $stats['skipped']++;
                         continue;

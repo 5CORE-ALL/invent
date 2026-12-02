@@ -70,40 +70,7 @@ class ChannelPushSpriceDailyEnqueue
                 'message' => 'Skipped — live S PRC push is disabled on local',
             ];
         }
-        // Channels whose two S PRC switches are independent (eBay 1, Shopify B2C): both OFF = no rule applies a price, so the
-        // automatic blue catch-up must not push an old saved S PRC.
-        // The CVR Price Rule can still run on its own then: only the SKUs it priced (last run) are pushed.
-        $cvrOnlySkus = null;
-        if (! in_array($channel, ['ebay1', 'ebay2', 'ebay3', 'shopify_b2c'], true) && \App\Support\SpriceActiveRule::forChannel($channel) === 'none') {
-            // Every other channel: both switches OFF means no rule prices S PRC, so nothing is pushed.
-            return [
-                'channel' => $channel,
-                'queued' => 0,
-                'total' => 0,
-                'spawned' => false,
-                'message' => 'Skipped — Sprc Dil and Std prc vs dil are both OFF',
-            ];
-        }
-        $manualOnly = false;
-        if (in_array($channel, ['ebay1', 'ebay2', 'ebay3', 'shopify_b2c'], true) && \App\Support\SpriceActiveRule::forChannel($channel) === 'none') {
-            if (empty(\App\Support\EbayCvrPriceRule::config($channel)['enabled'])) {
-                // eBay 2 / eBay 3: every rule is OFF, but a S PRC saved by hand on the page must still go live.
-                // Only those SKUs are queued (see EbayManualSprice); an old rule-saved S PRC stays put.
-                if (in_array($channel, ['ebay2', 'ebay3'], true)) {
-                    $manualOnly = true;
-                } else {
-                    return [
-                        'channel' => $channel,
-                        'queued' => 0,
-                        'total' => 0,
-                        'spawned' => false,
-                        'message' => 'Skipped — Sprc Dil, Std prc vs dil and CVR Price Rule are all OFF',
-                    ];
-                }
-            } else {
-                $cvrOnlySkus = array_flip(\App\Support\EbayCvrPriceRule::onlySkus($channel));
-            }
-        }
+        // Both switches OFF does not reprice. A saved S PRC that still differs from the live price is still queued.
         $allowed = array_merge(self::CHANNELS, DilRuleSpriceApplyService::PUSH_CHANNELS, self::EXTRA_PUSH_CHANNELS);
         if (! in_array($channel, $allowed, true)) {
             return [
@@ -115,10 +82,7 @@ class ChannelPushSpriceDailyEnqueue
             ];
         }
 
-        $tasks = $this->collect($channel, $manualOnly);
-        if ($cvrOnlySkus !== null) {
-            $tasks = array_values(array_filter($tasks, static fn (array $t): bool => isset($cvrOnlySkus[strtoupper(trim((string) ($t['sku'] ?? '')))])));
-        }
+        $tasks = $this->collect($channel);
         if ($tasks === []) {
             return [
                 'channel' => $channel,

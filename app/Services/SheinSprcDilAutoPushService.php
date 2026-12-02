@@ -72,9 +72,17 @@ class SheinSprcDilAutoPushService
         int $errorCooldownMinutes = 120,
         int $maxPushes = 0
     ): array {
-        // No saved rules = no price. A missing rule row falls back to built-in defaults, so wiping the rules would
-        // otherwise re-price and push every SKU. Until the rules are entered on /shein-pricing, nothing is saved or pushed.
-        if (! $this->hasSavedRules()) {
+        StdPrcVsDilPricer::flush();
+        // Both OFF: the save-only runs do not reprice. The 10-minute push still sends the saved S PRC where the live price differs.
+        $rulesOff = SpriceActiveRule::forChannel(self::CHANNEL) === 'none';
+        if ($rulesOff && ! $blueCatchUp) {
+            $this->log($logger, 'Skipped: Sprc Dil and Std prc vs dil are both OFF');
+
+            return SpriceActiveRule::noneSummary($dryRun, $skipPush);
+        }
+        // No saved rules = no new price. A missing rule row falls back to built-in defaults, so wiping the rules would
+        // otherwise re-price and push every SKU. Resending an already saved S PRC does not need them.
+        if (! $rulesOff && ! $this->hasSavedRules()) {
             $this->log($logger, 'Shein has no saved rules (Std prc vs dil / Sprc Dil): nothing saved or pushed. Enter the rules on /shein-pricing.');
 
             return [
@@ -84,22 +92,21 @@ class SheinSprcDilAutoPushService
                     'skipped' => 0, 'push_failed' => 0, 'errors' => []],
             ];
         }
+        if ($rulesOff) {
+            $this->log($logger, 'Rules off: push the saved S PRC where it still differs from the live price.');
+            $pricer = null;
+            $adsFrac = 0.0;
+            $dilContext = null;
+        } else {
+            $pricer = StdPrcVsDilPricer::forChannel(self::CHANNEL);
+            $adsFrac = $this->channelAdsFrac();
+            // The page switch decides the S PRC rule: Std prc vs dil, or the Sprc Dil modal (slab + CVR overlay + Diff + LMP cap + Std max).
+            $dilContext = SpriceActiveRule::usesStdPrc(self::CHANNEL) ? null : $this->loadDilContext();
 
-        StdPrcVsDilPricer::flush();
-        // Sprc Dil and Std prc vs dil are ON / OFF on their own. Both OFF: no rule prices anything, S PRC stays as it is and nothing is pushed.
-        if (SpriceActiveRule::forChannel(self::CHANNEL) === 'none') {
-            $this->log($logger, 'Skipped: Sprc Dil and Std prc vs dil are both OFF');
-
-            return SpriceActiveRule::noneSummary($dryRun, $skipPush);
+            $this->log($logger, $dilContext !== null
+                ? 'Shein S PRC rule = Sprc Dil (Dil slab Target SNROI + CVR overlay + Diff, Ship in the price, LMP cap by Dil band, Std max)'
+                : 'Loaded Shein Std prc vs dil (shein_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc + LMP cap + Std max');
         }
-        $pricer = StdPrcVsDilPricer::forChannel(self::CHANNEL);
-        $adsFrac = $this->channelAdsFrac();
-        // The page switch decides the S PRC rule: Std prc vs dil, or the Sprc Dil modal (slab + CVR overlay + Diff + LMP cap + Std max).
-        $dilContext = SpriceActiveRule::usesStdPrc(self::CHANNEL) ? null : $this->loadDilContext();
-
-        $this->log($logger, $dilContext !== null
-            ? 'Shein S PRC rule = Sprc Dil (Dil slab Target SNROI + CVR overlay + Diff, Ship in the price, LMP cap by Dil band, Std max)'
-            : 'Loaded Shein Std prc vs dil (shein_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc + LMP cap + Std max');
 
         $stats = [
             'candidates' => 0,
@@ -115,9 +122,9 @@ class SheinSprcDilAutoPushService
         try {
             $rows = $this->loadCandidates($limit, $onlySkus);
             // Prices set by hand in the Price Increase modal are not recomputed / overwritten by this run
-            if (empty($onlySkus)) {
-                $rows = \App\Services\Support\ManualSpriceFlag::withoutManual($rows, \App\Models\SheinDataView::class, 'value');
-            }
+                if (empty($onlySkus) && ! $rulesOff) {
+                    $rows = \App\Services\Support\ManualSpriceFlag::withoutManual($rows, \App\Models\SheinDataView::class, 'value');
+                }
         } catch (Throwable $e) {
             $stats['errors'][] = 'load: '.$e->getMessage();
             $this->log($logger, '✗ Load failed: '.$e->getMessage());
@@ -142,7 +149,9 @@ class SheinSprcDilAutoPushService
         try {
             foreach ($rows as $i => $row) {
                 try {
-                    $computed = $this->computeTarget($row, $pricer, $adsFrac, $dilContext);
+                    $computed = $rulesOff
+                        ? SpriceActiveRule::savedPushTarget($row)
+                        : $this->computeTarget($row, $pricer, $adsFrac, $dilContext);
                     if ($computed === null) {
                         $stats['skipped']++;
                         continue;

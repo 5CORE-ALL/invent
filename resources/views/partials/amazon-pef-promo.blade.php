@@ -4705,6 +4705,18 @@
          * Push exactly what the S PRC column shows.
          */
         function amzManualPushPlanForRow(d) {
+            if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none') {
+                if (typeof amzCvrOnlyMode === 'function' && amzCvrOnlyMode()) {
+                    const info = (typeof window.amzCvrRuleInfo === 'function') ? window.amzCvrRuleInfo(d) : null;
+                    if (info && info.price > 0) {
+                        const cvr = amzPefRound2(info.price);
+                        return { effective: cvr, sale: cvr, std: cvr, max: cvr };
+                    }
+                }
+                const saved = amzPefRound2(parseFloat(d && d.SPRICE) || 0);
+                if (!(saved > 0)) return null;
+                return { effective: saved, sale: saved, std: saved, max: saved };
+            }
             const dilActive = typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'dil';
             if (!dilActive) return amzPushPrcPlanForQueue(d);
             const live = amzLiveRuleSprice(d);
@@ -5924,9 +5936,14 @@
                 // used to hide these forever after Amazon INVALID.
                 if (d.is_missing_amazon) return;
                 if (typeof amazonHasBlueTriangle === 'function' && !amazonHasBlueTriangle(d)) return;
-                const plan = (typeof amzRuleSpricePlanForRow === 'function')
+                let plan = (typeof amzRuleSpricePlanForRow === 'function')
                     ? amzRuleSpricePlanForRow(d)
                     : amzPushPrcPlanForQueue(d);
+                if ((!plan || !(plan.effective > 0))
+                    && typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none') {
+                    const saved = amzPefRound2(parseFloat(d && d.SPRICE) || 0);
+                    if (saved > 0) plan = { effective: saved, sale: saved, std: saved, max: saved };
+                }
                 if (!plan || !(plan.effective > 0)) return;
                 const live = amzPefRound2(Number(d.price) || 0);
                 if (!(live > 0) || amzPefNearlyEqual(plan.effective, live)) return;

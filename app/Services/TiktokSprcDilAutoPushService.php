@@ -98,20 +98,28 @@ class TiktokSprcDilAutoPushService
         int $maxPushes = 0
     ): array {
         StdPrcVsDilPricer::flush();
-        // Sprc Dil and Std prc vs dil are ON / OFF on their own. Both OFF: no rule prices anything, S PRC stays as it is and nothing is pushed.
-        if (SpriceActiveRule::forChannel($this->channel) === 'none') {
+        // Both OFF: the save-only runs do not reprice. The 10-minute push still sends the saved S PRC where the live price differs.
+        $rulesOff = SpriceActiveRule::forChannel($this->channel) === 'none';
+        if ($rulesOff && ! $blueCatchUp) {
             $this->log($logger, 'Skipped: Sprc Dil and Std prc vs dil are both OFF');
 
             return SpriceActiveRule::noneSummary($dryRun, $skipPush);
         }
-        $pricer = StdPrcVsDilPricer::forChannel($this->channel);
-        $adsFrac = $this->channelAdsFrac();
-        // The page switch decides the S PRC rule: Std prc vs dil, or the Sprc Dil modal (slab + CVR overlay + Diff + LMP cap by Dil band + Std max).
-        $dilContext = SpriceActiveRule::usesStdPrc($this->channel) ? null : $this->loadDilContext();
+        if ($rulesOff) {
+            $this->log($logger, 'Rules off: push the saved S PRC where it still differs from the live price.');
+            $pricer = null;
+            $adsFrac = 0.0;
+            $dilContext = null;
+        } else {
+            $pricer = StdPrcVsDilPricer::forChannel($this->channel);
+            $adsFrac = $this->channelAdsFrac();
+            // The page switch decides the S PRC rule: Std prc vs dil, or the Sprc Dil modal (slab + CVR overlay + Diff + LMP cap by Dil band + Std max).
+            $dilContext = SpriceActiveRule::usesStdPrc($this->channel) ? null : $this->loadDilContext();
 
-        $this->log($logger, $dilContext !== null
-            ? $this->label().' S PRC rule = Sprc Dil (Dil slab Target SNROI + CVR overlay + Diff, LMP cap by Dil band, Std max)'
-            : 'Loaded '.$this->label().' Std prc vs dil ('.$this->channel.'_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc + LMP cap + Std max');
+            $this->log($logger, $dilContext !== null
+                ? $this->label().' S PRC rule = Sprc Dil (Dil slab Target SNROI + CVR overlay + Diff, LMP cap by Dil band, Std max)'
+                : 'Loaded '.$this->label().' Std prc vs dil ('.$this->channel.'_std_prc_vs_dil) → Age/Dil/B/0 Sold/CVR/Rev Disc + LMP cap + Std max');
+        }
 
         $stats = [
             'channel' => $this->channel,
@@ -151,13 +159,15 @@ class TiktokSprcDilAutoPushService
         try {
             foreach ($rows as $i => $row) {
                 try {
-                    if (! empty($row['manual_sprice'])) {
+                    if (! $rulesOff && ! empty($row['manual_sprice'])) {
                         // S PRC set by hand in the Price Increase modal: not recomputed, not pushed by this run
                         // (the 10-minute blue catch-up used to push the rule price right back over it)
                         $stats['skipped']++;
                         continue;
                     }
-                    $computed = $this->computeTarget($row, $pricer, $adsFrac, $dilContext);
+                    $computed = $rulesOff
+                        ? SpriceActiveRule::savedPushTarget($row)
+                        : $this->computeTarget($row, $pricer, $adsFrac, $dilContext);
                     if ($computed === null) {
                         $stats['skipped']++;
                         continue;

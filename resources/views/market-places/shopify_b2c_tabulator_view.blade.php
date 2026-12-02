@@ -1355,9 +1355,6 @@
         if (!sku || sku.indexOf('PARENT') === 0) return false;
         // Same as Amazon / Push on reload: INV=0 is not a live listing price.
         if (!(parseFloat(data.INV) > 0)) return false;
-        // Both S PRC switches OFF: no rule applies a price, so an old saved S PRC is not a pending push.
-        // Only the SKUs the CVR Price Rule priced on its own (server run, CVR_ONLY) can be blue then.
-        if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none' && !data.CVR_ONLY) return false;
         if (typeof chPromoEbaySpriceSlabsReady === 'function' && !chPromoEbaySpriceSlabsReady()) return false;
         const sprice = shopifyB2cShownSprice(data);
         const price = parseFloat(data.Price) || 0;
