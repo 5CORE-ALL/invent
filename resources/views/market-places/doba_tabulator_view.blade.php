@@ -259,6 +259,50 @@
         .dws-copy-sku:hover {
             color: #0a58ca !important;
         }
+        #doba-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
+        }
+        #doba-toolbar .form-select,
+        #doba-toolbar .form-control,
+        #doba-toolbar .btn {
+            height: 31px;
+            font-size: 12px;
+        }
+        #doba-toolbar .form-select {
+            flex: 0 0 auto;
+            width: auto !important;
+        }
+        #doba-toolbar .btn {
+            flex: 0 0 auto;
+            padding: .2rem .45rem;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: .25rem;
+        }
+        #doba-toolbar .dropdown,
+        #doba-toolbar .btn-group { flex: 0 0 auto; }
+        #doba-toolbar #parent-search,
+        #doba-toolbar #sku-search {
+            flex: 1 1 140px;
+            min-width: 110px;
+            max-width: 220px;
+            width: auto !important;
+        }
+        #doba-toolbar #summary-stats,
+        #doba-toolbar #summary-stats > .doba-badge-row { display: contents !important; }
+        #doba-toolbar .badge {
+            flex: 0 0 auto !important;
+            min-width: 0 !important;
+            font-size: 12px !important;
+            font-weight: 700;
+            padding: .25rem .4rem !important;
+            white-space: nowrap;
+        }
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'doba'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'doba'])
     </style>
@@ -282,21 +326,9 @@
         <div class="card shadow-sm">
             <div class="card-body py-1">
 
-                {{-- Compact summary strip — moved to the TOP of the toolbar so
-                     the headline numbers (Sales, Rows, 0 Sold, Missing,
-                     VS AMZ, GPFT, ROI) are the first thing users see, matching
-                     /doba-tabulator-withoutship and /topdawg-pricing.
-                       • Each visible badge: flex:1 1 0 + text-center → spreads
-                         edge-to-edge across the full card width.
-                       • flex-nowrap so the strip stays a single visual band.
-                       • min-width:90px so labels stay readable on narrow viewports.
-                       • SOLD, L30 GPFT $ (per-row pft-total) and Total COGS hidden
-                         via display:none — the % versions carry the same signal.
-                     IMPORTANT: badge IDs, the controller data source, and every
-                     updateSummary() / API-response handler are unchanged. Only
-                     labels and CSS were touched. --}}
-                <div id="summary-stats" class="p-1 bg-light rounded mb-1">
-                    <div class="d-flex flex-nowrap gap-1 w-100" style="overflow-x:auto;">
+                <div id="doba-toolbar">
+                <div id="summary-stats">
+                    <div class="doba-badge-row">
                         <span id="doba-total-sales-badge"
                               class="badge bg-primary text-center"
                               style="font-weight:700; color: white !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">Sales: $0</span>
@@ -350,13 +382,6 @@
                     </div>
                 </div>
 
-                {{-- Combined filters + actions row.
-                     Single flex-wrap line saves vertical space; flex-wrap is
-                     preserved (rather than nowrap) so on narrow viewports the
-                     row wraps to additional lines instead of producing a
-                     horizontal scrollbar. Widths tightened to maximize the
-                     chance of staying on one row at typical desktop widths. --}}
-                <div class="d-flex flex-wrap align-items-center gap-1 mb-1 w-100">
                     <select id="inventory-filter" class="form-select form-select-sm" style="width:100px;">
                         <option value="">All INV</option>
                         <option value="positive" selected>INV > 0</option>
@@ -457,6 +482,8 @@
                     <button id="push-to-doba-btn" class="btn btn-sm btn-primary" style="display: none;">
                         <i class="fas fa-upload"></i> Push to Doba
                     </button>
+                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Parent" autocomplete="off">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" autocomplete="off">
                 </div>
 
             </div>
@@ -490,20 +517,7 @@
                         <span id="selected-skus-count" class="text-muted ms-2"></span>
                     </div>
                 </div>
-                {{-- Dedicated search row — Search SKU + Search Parent each take
-                     half the row (col-6) so they span the full table width.
-                     Tight px-2 py-1 keeps this strip slim. --}}
-                <div class="px-2 py-1 bg-light border-bottom">
-                    <div class="row g-1">
-                        <div class="col-6">
-                            <input type="text" id="parent-search" class="form-control form-control-sm w-100" placeholder="Search Parent..." autocomplete="off">
-                        </div>
-                        <div class="col-6">
-                            <input type="text" id="sku-search" class="form-control form-control-sm w-100" placeholder="Search SKU..." autocomplete="off">
-                        </div>
-                    </div>
-                </div>
-                <div id="doba-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
+                <div id="doba-table-wrapper" style="height: calc(100vh - 160px); display: flex; flex-direction: column;">
                     <div id="doba-table" style="flex: 1;"></div>
                 </div>
             </div>
