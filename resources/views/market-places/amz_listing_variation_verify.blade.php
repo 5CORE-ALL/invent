@@ -158,10 +158,6 @@
                             <option value="mismatch_inv">Mismatch INV&gt;0</option>
                             <option value="match">Match Only</option>
                         </select>
-                        <button type="button" class="btn btn-sm btn-primary" id="amz-lvv-filter-apply" title="Apply" aria-label="Apply"><i class="fa fa-check"></i></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="amz-lvv-filter-clear" title="Clear" aria-label="Clear"><i class="fa fa-times"></i></button>
-                        <span class="amz-lvv-sku-chip amz-lvv-sku-chip--missing" title="In CP Master, not on parent listing">Missing</span>
-                        <span class="amz-lvv-sku-chip amz-lvv-sku-chip--extra" title="On parent listing, not in CP Master">Excess</span>
                         <input type="search" id="amz-lvv-search" class="form-control form-control-sm" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100" style="flex:1 1 120px; min-width:100px;">
                         <span id="amz-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
                         <span class="text-muted small" id="amz-lvv-status-line"></span>
