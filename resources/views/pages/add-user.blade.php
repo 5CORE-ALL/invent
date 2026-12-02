@@ -76,7 +76,17 @@
         }
         #usersTabulator .stay-login-badge--on { background: #22c55e; }
         #usersTabulator .stay-login-badge--off { background: #9ca3af; }
-        .status-toggle .btn { font-size: .8rem; }
+        .status-toggle .btn { font-size: 12px; padding: .2rem .45rem; }
+        #users-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+        #users-toolbar .badge {
+            font-size: 12px !important;
+            padding: .25rem .4rem !important;
+            font-weight: 700;
+            white-space: nowrap;
+            flex: 0 0 auto;
+        }
+        #users-toolbar .form-control { height: 31px; font-size: 12px; }
+        .team-management-page > .card > .card-body { padding: .35rem .5rem; }
         .status-toggle .btn.btn-outline-warning.active,
         .status-toggle .btn.btn-warning { color: #fff; }
         #usersTabulator .designation-badge {
@@ -349,109 +359,78 @@
         return $mapping[$normalizedEmail] ?? $normalizedEmail;
     }
     @endphp
-    <div class="container-fluid team-management-page px-3 px-lg-4 px-xxl-5 mt-4">
-        <!-- Page Header -->
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h2 class="text-primary fw-bold mb-1">Team Management</h2>
-                <p class="text-muted">View and manage users & performance</p>
-            </div>
-        </div>
-        
-        @if($canEdit && $canViewSalary)
-        <div class="mb-4">
-            <div class="d-flex gap-2 flex-nowrap w-100 salary-badges-container">
-                <span class="badge bg-primary fs-6 px-2 py-2 flex-fill text-center">
+    <div class="container-fluid team-management-page px-2 mt-2">
+        <div id="users-toolbar" class="mb-2" title="View and manage users and performance">
+            @if($canEdit && $canViewSalary)
+            @php
+                $totalAmountP = $users->sum(function($user) use ($teamLoggerData, $emailMapping) {
+                    $userEmail = strtolower(trim($user->email));
+                    $teamLoggerEmail = getTeamLoggerEmail($userEmail, $emailMapping);
+                    $hoursLM = $teamLoggerData[$teamLoggerEmail]['hours'] ?? 0;
+                    $salaryPP = $user->userSalary?->salary_pp ?? 0;
+                    $increment = $user->userSalary?->increment ?? 0;
+                    $salaryLM = $salaryPP + $increment;
+                    $other = $user->userSalary?->other ?? 0;
+                    $advIncOther = $user->userSalary?->adv_inc_other ?? 0;
+                    return (($hoursLM * $salaryLM) / 200) + $other - $advIncOther;
+                });
+                $totalAdvIncOther = $users->sum(function($user) {
+                    return $user->userSalary?->adv_inc_other ?? 0;
+                });
+            @endphp
+                <span class="badge bg-primary">
                     <i class="ri-team-line me-1"></i>
                     Team: <span id="teamCountBadge">{{ $users->count() }}</span>
                 </span>
-                <span class="badge bg-success fs-6 px-2 py-2 flex-fill text-center">
+                <span class="badge bg-success">
                     <i class="ri-money-dollar-circle-line me-1"></i>
                     Salary PP: ₹{{ number_format($totalSalaryPP, 0) }}
                 </span>
-                <span class="badge bg-info fs-6 px-2 py-2 flex-fill text-center">
+                <span class="badge bg-info text-dark">
                     <i class="ri-funds-line me-1"></i>
                     Increment: ₹{{ number_format($totalIncrement, 0) }}
                 </span>
-                <span class="badge bg-warning fs-6 px-2 py-2 flex-fill text-center">
+                <span class="badge bg-warning text-dark">
                     <i class="ri-wallet-3-line me-1"></i>
                     Salary LM: ₹{{ number_format($totalSalaryPP + $totalIncrement, 0) }}
                 </span>
-                @php
-                    $totalAmountP = $users->sum(function($user) use ($teamLoggerData, $emailMapping) {
-                        $userEmail = strtolower(trim($user->email));
-                        $teamLoggerEmail = getTeamLoggerEmail($userEmail, $emailMapping);
-                        $hoursLM = $teamLoggerData[$teamLoggerEmail]['hours'] ?? 0;
-                        $salaryPP = $user->userSalary?->salary_pp ?? 0;
-                        $increment = $user->userSalary?->increment ?? 0;
-                        $salaryLM = $salaryPP + $increment;
-                        $other = $user->userSalary?->other ?? 0;
-                        $advIncOther = $user->userSalary?->adv_inc_other ?? 0;
-                        return (($hoursLM * $salaryLM) / 200) + $other - $advIncOther;
-                    });
-                    $totalAdvIncOther = $users->sum(function($user) {
-                        return $user->userSalary?->adv_inc_other ?? 0;
-                    });
-                @endphp
-                <span class="badge bg-secondary fs-6 px-2 py-2 flex-fill text-center">
+                <span class="badge bg-secondary">
                     <i class="ri-calculator-line me-1"></i>
                     Amount P: ₹{{ number_format(round($totalAmountP / 100) * 100, 0) }}
                 </span>
-                <span class="badge bg-dark fs-6 px-2 py-2 flex-fill text-center">
+                <span class="badge bg-dark">
                     <i class="ri-file-list-3-line me-1"></i>
                     Advance: ₹{{ number_format($totalAdvIncOther, 0) }}
                 </span>
+            @endif
+            <input type="text" id="usersSearch" class="form-control form-control-sm"
+                style="flex:1 1 160px; min-width:140px; max-width:260px;"
+                title="Search by name, phone, email, designation, R&amp;R, resources, training"
+                placeholder="Search name, phone, email...">
+            @include('partials.ace-buttons', ['acePage' => 'users'])
+            <div class="btn-group status-toggle" role="group" aria-label="Filter by one or more statuses">
+                <button type="button" class="btn btn-sm btn-success active" id="statusActiveBtn" data-status="active" title="Toggle Active">
+                    <i class="ri-checkbox-blank-circle-fill me-1"></i>Active
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-warning" id="statusInactiveBtn" data-status="inactive" title="Toggle Inactive">
+                    <i class="ri-checkbox-blank-circle-fill me-1"></i>Inactive
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="statusDeletedBtn" data-status="deleted" title="Toggle Deleted">
+                    <i class="ri-delete-bin-line me-1"></i>Deleted
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="statusNaBtn" data-status="na" title="Toggle N/A">
+                    N/A
+                </button>
             </div>
         </div>
-        @endif
 
-        <!-- Tabs Navigation -->
-        <ul class="nav nav-tabs mb-4" id="userManagementTabs" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button class="nav-link active" id="users-tab" data-bs-toggle="tab" data-bs-target="#users-content" type="button" role="tab">
-                    <i class="ri-user-line me-2"></i>Users
-                </button>
-            </li>
-        </ul>
-
-        <!-- Tab Content -->
-        <div class="tab-content" id="userManagementTabContent">
-            <!-- Users Tab -->
-            <div class="tab-pane fade show active" id="users-content" role="tabpanel">
-
-        <!-- Users Table Section (Tabulator) -->
+        <div id="users-content">
         <div class="card shadow-sm">
             <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                    <div class="input-group" style="max-width: 440px;">
-                        <span class="input-group-text bg-light border-0">
-                            <i class="fas fa-search text-muted"></i>
-                        </span>
-                        <input type="text" id="usersSearch" class="form-control border-0 bg-light"
-                            placeholder="Search by name, phone, email, designation, R&amp;R, resources, training">
-                    </div>
-                    @include('partials.ace-buttons', ['acePage' => 'users'])
-                    <div class="btn-group status-toggle" role="group" aria-label="Filter by one or more statuses">
-                        <button type="button" class="btn btn-success active" id="statusActiveBtn" data-status="active" title="Toggle Active">
-                            <i class="ri-checkbox-blank-circle-fill me-1"></i>Active
-                        </button>
-                        <button type="button" class="btn btn-outline-warning" id="statusInactiveBtn" data-status="inactive" title="Toggle Inactive">
-                            <i class="ri-checkbox-blank-circle-fill me-1"></i>Inactive
-                        </button>
-                        <button type="button" class="btn btn-outline-danger" id="statusDeletedBtn" data-status="deleted" title="Toggle Deleted">
-                            <i class="ri-checkbox-blank-circle-fill me-1"></i>Deleted
-                        </button>
-                        <button type="button" class="btn btn-outline-secondary" id="statusNaBtn" data-status="na" title="Toggle N/A">
-                            <i class="ri-checkbox-blank-circle-fill me-1"></i>N/A
-                        </button>
-                    </div>
-                </div>
-
                 <div id="usersTabulator"></div>
             </div>
         </div>
-
-    </div>
+        </div>
 
     <!-- Edit User Modal -->
     @if($canEdit)
@@ -879,11 +858,8 @@
             color: #000 !important;
         }
 
-        /* Salary Badges Container - Increased Height */
-        .salary-badges-container .badge {
-            line-height: 1.5;
-            padding-top: 0.5rem !important;
-            padding-bottom: 0.5rem !important;
+        #users-toolbar .badge {
+            line-height: 1.25;
         }
 
         /* Amount LM Badge */
@@ -2451,7 +2427,7 @@
                 data: usersData,
                 index: 'id',
                 layout: 'fitColumns',
-                height: '65vh',
+                height: 'calc(100vh - 150px)',
                 placeholder: 'No users found',
                 pagination: true,
                 paginationSize: 50,
@@ -3111,9 +3087,5 @@
             }
         });
     </script>
-            </div>
-            <!-- End Users Tab -->
-        </div>
-        <!-- End Tab Content -->
     </div>
 @endsection
