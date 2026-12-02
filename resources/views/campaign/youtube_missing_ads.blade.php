@@ -8,6 +8,9 @@
     <style>
         .yt-missing .tabulator .tabulator-header .tabulator-col { font-size: 0.8rem; }
         .yt-missing .tabulator-row .tabulator-cell { font-size: 0.85rem; }
+        #ytm-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #ytm-toolbar .btn { flex: 0 0 auto; height: 31px; font-size: 12px; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+        #ytm-toolbar #ytGrandparentCountWrap { flex: 0 0 auto; font-size: 12px !important; font-weight: 700; padding: .25rem .4rem !important; }
         .yt-missing .parent-chip {
             display: inline-flex;
             align-items: center;
@@ -66,27 +69,19 @@
 @endsection
 
 @section('content')
-    @include('layouts.shared/page-title', ['sub_title' => 'Google Ads', 'page_title' => 'YouTube Missing Ads'])
-
-    <div class="row yt-missing">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-body p-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <div class="badge bg-primary" id="ytGrandparentCountWrap" title="Total grandparents">
-                            Grandparent <span id="ytGrandparentCount">0</span>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="ytCreateGrandparentBtn" title="Create a new grandparent">
-                            <i class="fa fa-plus me-1"></i> Grandparent
-                        </button>
-                        <button type="button" class="btn btn-success btn-sm ms-auto" id="ytMissingExportBtn">
-                            <i class="fa fa-download me-1"></i> Export
-                        </button>
-                    </div>
-                    <div id="ytMissingAdsTable"></div>
-                </div>
+    <div class="yt-missing px-2 py-1">
+        <div id="ytm-toolbar">
+            <div class="badge bg-primary" id="ytGrandparentCountWrap" title="Total grandparents">
+                Grandparent <span id="ytGrandparentCount">0</span>
             </div>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="ytCreateGrandparentBtn" title="Create a new grandparent">
+                <i class="fa fa-plus"></i> Grandparent
+            </button>
+            <button type="button" class="btn btn-success btn-sm" id="ytMissingExportBtn" title="Export CSV">
+                <i class="fa fa-download"></i> Export
+            </button>
         </div>
+        <div id="ytMissingAdsTable"></div>
     </div>
 
     <div class="modal fade" id="ytCreateGrandparentModal" tabindex="-1" aria-hidden="true">
@@ -165,7 +160,7 @@
                 },
                 index: 'id',
                 layout: 'fitColumns',
-                height: 'calc(100vh - 220px)',
+                height: 'calc(100vh - 120px)',
                 pagination: true,
                 paginationSize: 100,
                 paginationSizeSelector: [25, 50, 100, 200],
