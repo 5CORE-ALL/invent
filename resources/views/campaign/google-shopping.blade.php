@@ -377,6 +377,13 @@
             background-position: right 0.4rem center;
         }
         #gac-raw-filter-bar #gac-filter-stat { width: 120px; }
+        #gac-raw-filter-bar #gac-filter-search {
+            flex: 1 1 160px;
+            min-width: 120px;
+            width: auto;
+            height: 31px;
+            font-size: 12px;
+        }
         #gac-raw-filter-bar .gac-raw-pill-dark {
             display: inline-block;
             background: #0f172a;
@@ -1012,6 +1019,7 @@
                                     <option value="mismatch">🔴 Mismatch</option>
                                 </select>
                             </div>
+                            <input type="search" id="gac-filter-search" class="form-control form-control-sm" placeholder="Campaign" title="Search by campaign name" autocomplete="off" aria-label="Search by campaign name" maxlength="100">
                         </div>
                         </div>
                     </div>
@@ -1020,9 +1028,6 @@
                         <pre id="gac-raw-push-result-pre" class="mb-0 small bg-white border rounded p-2" style="white-space:pre-wrap;max-height:280px;overflow:auto;"></pre>
                     </div>
                     <div id="google-ads-campaigns-raw-wrap">
-                        <div class="p-2 bg-light border rounded-top">
-                            <input type="search" id="gac-filter-search" class="form-control" placeholder="Search Campaign..." autocomplete="off" aria-label="Search by campaign name" maxlength="100">
-                        </div>
                         <div id="google-ads-campaigns-raw-table"></div>
                     </div>
                 </div>
@@ -3522,7 +3527,7 @@
                     return gacRawCurrentFilterParams();
                 },
                 // Fixed height prevents Tabulator's variable-height resize loop from recursing on Windows/browser zoom.
-                height: '650px',
+                height: '700px',
                 layout: 'fitData',
                 layoutColumnsOnNewData: false,
                 pagination: true,

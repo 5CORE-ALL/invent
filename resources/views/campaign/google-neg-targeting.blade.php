@@ -12,7 +12,19 @@
     .gnt .tabulator-row:hover { background-color: #f8fafc !important; }
     .gnt .tabulator-cell { padding: 5px !important; }
     .gnt .gnt-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; box-shadow: 0 0 0 2px rgba(0,0,0,.06); }
-    .gnt .gnt-badge { font-size: .72rem; cursor: pointer; user-select: none; border: 2px solid transparent; }
+    .gnt .gnt-badge { font-size: 12px; cursor: pointer; user-select: none; border: 2px solid transparent; padding: .25rem .4rem; }
+    #gnt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+    #gnt-toolbar .form-select,
+    #gnt-toolbar .form-control,
+    #gnt-toolbar .btn { height: 31px; font-size: 12px; }
+    #gnt-toolbar .form-select,
+    #gnt-toolbar .btn,
+    #gnt-toolbar .btn-group,
+    #gnt-toolbar .gnt-badge,
+    #gnt-toolbar #gnt-count { flex: 0 0 auto; }
+    #gnt-toolbar .btn { padding: .2rem .45rem; white-space: nowrap; }
+    #gnt-toolbar #gnt-search { flex: 1 1 140px; min-width: 110px; max-width: 220px; width: auto !important; }
+    #gnt-toolbar #gnt-sync { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
     .gnt .gnt-badge.is-active { border-color: #111827; box-shadow: 0 0 0 2px #fde68a; }
     .gnt .kwc-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 6px; background: #fff; border: 1px solid #1d4ed8; color: #1d4ed8; font-size: 12px; font-weight: 700; cursor: pointer; }
     .gnt .kwc-btn:hover { background: #eff6ff; }
@@ -25,54 +37,44 @@
 @endsection
 
 @section('content')
-<div class="container-fluid mt-4 gnt">
-    <div class="card shadow-sm">
-        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <h4 class="mb-0"><i class="fas fa-ban"></i> Google N Targeting</h4>
-            <div class="d-flex gap-2 align-items-center flex-wrap">
-                <button type="button" id="gnt-clear" class="btn btn-outline-light btn-sm d-none">Clear</button>
-                <button type="button" id="gnt-push" class="btn btn-warning btn-sm fw-bold"
-                        title="Add the negative keywords a campaign is missing from its KW cousins to Google Ads. Ticked campaigns only, or every campaign with cousins when nothing is ticked. You see the list before anything is sent.">
-                    <i class="fas fa-upload"></i> Push N Targeting
-                </button>
-            </div>
-            <span class="small">Negative keywords from the stored Google Ads sync (same data as N Target). KW cousins are the same groups as on Keyword Targeting.</span>
+<div class="container-fluid px-2 py-1 gnt">
+    <div id="gnt-toolbar" title="Negative keywords from the stored Google Ads sync (same data as N Target). KW cousins are the same groups as on Keyword Targeting.">
+        <input type="text" id="gnt-search" class="form-control form-control-sm" placeholder="Search" autocomplete="off"
+               title="Type to search in the field chosen next to it">
+        <select id="gnt-in" class="form-select form-select-sm" title="Where to search">
+            <option value="campaign">In: Campaign</option>
+            <option value="parent">In: Parent</option>
+            <option value="cousin">In: KW cousin</option>
+            <option value="all">In: All</option>
+        </select>
+        <div class="btn-group btn-group-sm" id="gnt-status" title="Campaign status. Click several to combine.">
+            <button type="button" class="btn btn-primary active" data-status="">All</button>
+            <button type="button" class="btn btn-outline-primary" data-status="ENABLED">Enabled</button>
+            <button type="button" class="btn btn-outline-primary" data-status="PAUSED">Paused</button>
         </div>
-        <div class="card-body">
-            <div class="mb-3 d-flex gap-1 flex-nowrap align-items-center" style="overflow-x:auto;">
-                <input type="text" id="gnt-search" class="form-control form-control-sm flex-shrink-0" style="width:200px;" placeholder="Search..." autocomplete="off"
-                       title="Type to search in the field chosen next to it">
-                <select id="gnt-in" class="form-select form-select-sm flex-shrink-0" style="width:auto;" title="Where to search">
-                    <option value="campaign">In: Campaign</option>
-                    <option value="parent">In: Parent</option>
-                    <option value="cousin">In: KW cousin</option>
-                    <option value="all">In: All</option>
-                </select>
-                <div class="btn-group btn-group-sm flex-shrink-0" id="gnt-status" title="Campaign status. Click several to combine.">
-                    <button type="button" class="btn btn-primary active" data-status="">All</button>
-                    <button type="button" class="btn btn-outline-primary" data-status="ENABLED">Enabled</button>
-                    <button type="button" class="btn btn-outline-primary" data-status="PAUSED">Paused</button>
-                </div>
-                <select id="gnt-scope" class="form-select form-select-sm flex-shrink-0" style="width:auto;" title="Show PARENT campaigns or single-SKU campaigns">
-                    <option value="all">Parent + SKU</option>
-                    <option value="parent">Parent</option>
-                    <option value="sku">SKU</option>
-                </select>
-                <span class="text-muted small text-nowrap flex-shrink-0" id="gnt-count"></span>
-                <span class="badge bg-danger gnt-badge text-nowrap flex-shrink-0" role="button" data-f="m" id="gnt-b-m" title="M = Missing: campaigns with no negative keywords. Click to filter.">M N Target: 0</span>
-                <span class="badge bg-primary gnt-badge text-nowrap flex-shrink-0" role="button" data-f="low" id="gnt-b-low" title="Campaigns with fewer than 50 negative keywords. Click to filter.">N TGT &lt; 50: 0</span>
-                <span class="badge bg-danger gnt-badge text-nowrap flex-shrink-0" role="button" data-f="nocousin" id="gnt-b-nc" title="M = Missing: campaigns whose parent has no KW cousins. Click to filter.">M KW cousins: 0</span>
-                <span class="badge bg-success gnt-badge text-nowrap flex-shrink-0" role="button" data-f="cousin" id="gnt-b-c" title="Campaigns that have KW cousins. Click to filter.">With cousins: 0</span>
-                <span class="text-muted text-nowrap flex-shrink-0 ms-auto" style="font-size:.7rem;" id="gnt-sync" title="Last time the stored negative keywords were refreshed from Google Ads"></span>
-                <button type="button" id="gnt-pull" class="btn btn-sm btn-danger flex-shrink-0 text-nowrap"
-                        title="Refresh the stored negative keywords (campaign + ad group level) from Google Ads. Runs in the background.">
-                    <i class="fas fa-cloud-download-alt"></i> Pull N KW
-                </button>
-            </div>
-            <div id="gnt-msg" class="small mb-2" style="display:none;"></div>
-            <div id="gnt-table"></div>
-        </div>
+        <select id="gnt-scope" class="form-select form-select-sm" title="Show PARENT campaigns or single-SKU campaigns">
+            <option value="all">Parent + SKU</option>
+            <option value="parent">Parent</option>
+            <option value="sku">SKU</option>
+        </select>
+        <span class="text-muted small text-nowrap" id="gnt-count"></span>
+        <span class="badge bg-danger gnt-badge text-nowrap" role="button" data-f="m" id="gnt-b-m" title="M = Missing: campaigns with no negative keywords. Click to filter.">M N Target: 0</span>
+        <span class="badge bg-primary gnt-badge text-nowrap" role="button" data-f="low" id="gnt-b-low" title="Campaigns with fewer than 50 negative keywords. Click to filter.">N TGT &lt; 50: 0</span>
+        <span class="badge bg-danger gnt-badge text-nowrap" role="button" data-f="nocousin" id="gnt-b-nc" title="M = Missing: campaigns whose parent has no KW cousins. Click to filter.">M KW cousins: 0</span>
+        <span class="badge bg-success gnt-badge text-nowrap" role="button" data-f="cousin" id="gnt-b-c" title="Campaigns that have KW cousins. Click to filter.">With cousins: 0</span>
+        <span class="text-muted" id="gnt-sync" title="Last time the stored negative keywords were refreshed from Google Ads"></span>
+        <button type="button" id="gnt-pull" class="btn btn-sm btn-danger"
+                title="Refresh the stored negative keywords (campaign + ad group level) from Google Ads. Runs in the background.">
+            <i class="fas fa-cloud-download-alt"></i> Pull N KW
+        </button>
+        <button type="button" id="gnt-clear" class="btn btn-outline-secondary btn-sm d-none">Clear</button>
+        <button type="button" id="gnt-push" class="btn btn-warning btn-sm fw-bold"
+                title="Add the negative keywords a campaign is missing from its KW cousins to Google Ads. Ticked campaigns only, or every campaign with cousins when nothing is ticked. You see the list before anything is sent.">
+            <i class="fas fa-upload"></i> Push N Targeting
+        </button>
     </div>
+    <div id="gnt-msg" class="small mb-2" style="display:none;"></div>
+    <div id="gnt-table"></div>
 </div>
 
 <div class="modal fade" id="gntNegModal" tabindex="-1" aria-hidden="true">
