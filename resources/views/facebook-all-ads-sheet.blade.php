@@ -286,19 +286,32 @@
         .faas-actions {
             min-width: 0;
         }
-        .faas-actions {
-            margin-left: auto;
+        .faas-filter-row > .faas-actions { display: contents; }
+        .faas-filter-row .btn {
+            height: 31px;
+            font-size: 12px;
+            padding: .2rem .45rem;
+            white-space: nowrap;
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
         }
         #faas-search {
-            flex: 1 1 12rem;
-            min-width: 8rem;
-            max-width: 100%;
+            flex: 1 1 140px;
+            min-width: 110px;
+            max-width: 220px;
+            width: auto;
+            height: 31px;
+            font-size: 12px;
         }
         .faas-range {
-            flex: 0 1 auto;
+            flex: 0 0 auto;
+            white-space: nowrap;
         }
         .faas-range .form-control {
-            width: 64px;
+            width: 52px;
+            height: 31px;
+            font-size: 12px;
             text-align: center;
         }
         #faas-table-wrapper {
@@ -307,7 +320,7 @@
             min-width: 0;
             width: 100%;
             max-width: 100%;
-            height: calc(100vh - 260px);
+            height: calc(100vh - 170px);
             min-height: 320px;
             overflow: hidden;
         }
@@ -402,12 +415,10 @@
                 font-size: 11px;
                 padding: 5px 8px;
             }
-            .faas-actions {
-                margin-left: 0;
-            }
             #faas-search {
-                flex: 1 1 100%;
-                min-width: 0;
+                flex: 1 1 140px;
+                min-width: 110px;
+                max-width: 220px;
             }
         }
 
@@ -536,17 +547,12 @@
 @endsection
 
 @section('content')
-    @include('layouts.shared.page-title', [
-        'page_title' => $pageTitle,
-        'sub_title'  => $pageSubtitle,
-    ])
-
     <div class="toast-container"></div>
 
     <div class="row">
         <div class="col-12 faas-sheet">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
+            <div class="card-body py-1">
                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 faas-badge-row">
                     @php
                         // Yesterday / Projected tiles. Values come from the real daily
@@ -651,32 +657,32 @@
                             </div>
                         </div>
                     </div>
+                </div>
+            </div>
 
-                    <div class="d-flex align-items-center flex-wrap gap-2 faas-actions">
-                        {{-- Column visibility (saved per-page in
-                             channel_tabulator_column_settings, channel
-                             "facebook_all_ads_sheet") --}}
+            {{-- Second toolbar row — sits between the badge strip and
+                 the table headers. Same card so the borders flow as
+                 one continuous chrome. --}}
+            <div class="card-body py-1 border-top">
+                {{-- Order: Type · Search · Sbgt (2nd-last) · Stat (last) --}}
+                <div class="d-flex align-items-center flex-wrap gap-2 faas-filter-row">
+                    <div class="faas-actions">
                         <div class="dropdown">
                             <button class="btn btn-sm btn-outline-secondary dropdown-toggle"
                                     type="button"
                                     id="faasColumnsBtn"
                                     data-bs-toggle="dropdown"
                                     data-bs-auto-close="outside"
-                                    aria-expanded="false">
+                                    aria-expanded="false"
+                                    title="Columns">
                                 <i class="fas fa-eye"></i>
                             </button>
-                            {{-- Filled by AnalyticsColVis (Show All / Show Default + Basic /
-                                 Pricing / Discounts / Advertisement / Other groups). --}}
                             <ul class="dropdown-menu dropdown-menu-end px-2 py-1"
                                 id="faasColumnDropdownMenu"
                                 aria-labelledby="faasColumnsBtn">
                                 <li class="text-muted small px-2 py-1">Loading…</li>
                             </ul>
                         </div>
-
-                        {{-- Opens the SBGT-Rule editor: bands of
-                             "ACOS ≤ X% → suggested budget Y" stored in
-                             facebook_sbgt_rules. Same UX as /ebay/campaign-ads. --}}
                         <button type="button"
                                 class="btn btn-sm btn-outline-primary"
                                 data-bs-toggle="modal"
@@ -684,19 +690,12 @@
                                 title="Edit Lifetime ACOS → Sbgt brackets">
                             <i class="fas fa-sliders-h me-1"></i>Rule
                         </button>
-
-                        {{-- Pushes each visible row's Sbgt as the new
-                             daily_budget on the matching Meta campaign.
-                             Mirrors the eBay "Push SBID" button. --}}
                         <button type="button"
                                 id="faasPushSbgtBtn"
                                 class="btn btn-sm btn-warning text-dark"
                                 title="Update each campaign's daily budget on Meta to its Sbgt value">
                             <i class="fas fa-cloud-upload-alt me-1"></i>Push
                         </button>
-
-                        {{-- Export filtered rows + visible columns (respects
-                             Type / Search / Sbgt / Stat filters). --}}
                         <div class="dropdown">
                             <button class="btn btn-sm btn-success dropdown-toggle"
                                     type="button"
@@ -725,23 +724,14 @@
                                 </li>
                             </ul>
                         </div>
-
                         <button type="button"
                                 class="btn btn-sm btn-success"
                                 data-bs-toggle="modal"
-                                data-bs-target="#faasUploadModal">
+                                data-bs-target="#faasUploadModal"
+                                title="Upload">
                             <i class="fas fa-cloud-upload-alt"></i>
                         </button>
                     </div>
-                </div>
-            </div>
-
-            {{-- Second toolbar row — sits between the badge strip and
-                 the table headers. Same card so the borders flow as
-                 one continuous chrome. --}}
-            <div class="card-body py-2 border-top">
-                {{-- Order: Type · Search · Sbgt (2nd-last) · Stat (last) --}}
-                <div class="d-flex align-items-center flex-wrap gap-2 faas-filter-row">
                     {{-- Bulk-set the CH (channel) on the selected rows, or
                          every visible row when none are checked. --}}
                     <button type="button"
@@ -885,7 +875,8 @@
                     <input type="text"
                            id="faas-search"
                            class="form-control form-control-sm"
-                           placeholder="Search across all columns…"
+                           placeholder="Search"
+                           title="Search across all columns"
                            autocomplete="off">
 
                     {{-- CTR % min-max range filter. --}}
