@@ -17,7 +17,7 @@
         }
 
         /* Headers wrap onto multiple lines so long titles like
-           "9 AM Clear history" / "3PM Clear History" are visible in full
+           "9 AM Clear history" / "2PM Clear History" are visible in full
            regardless of column width. */
         #ccShippingTable .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title {
             color: #000000;
@@ -543,14 +543,14 @@
                         <span class="ccmr-tat-badge__meta" data-role="meta">no data</span>
                     </span>
                 </div>
-                {{-- 3 PM Clear (Returns-side) success / missed totals — same
+                {{-- 2PM Clear (Returns-side) success / missed totals — same
                      30-day, ex-Sunday rule. --}}
                 <div class="ccmr-tat-badge ccmr-tat-badge--returns" id="ccmrHistAgg3pm">
                     <span class="ccmr-tat-badge__icon">
                         <i class="fa-solid fa-truck-fast"></i>
                     </span>
                     <span class="ccmr-tat-badge__body">
-                        <span class="ccmr-tat-badge__label">3 PM Clear · last 30 d (ex-Sun)</span>
+                        <span class="ccmr-tat-badge__label">2PM Clear · last 30 d (ex-Sun)</span>
                         <span class="ccmr-tat-badge__value">
                             <span class="ccmr-hist-success" data-role="success">0</span>
                             <span class="ccmr-hist-sep">/</span>
@@ -781,7 +781,7 @@
 
             // Daily-submission windows, evaluated in Ohio time and labeled EST.
             //   - 9AM Clear (Messages side):  09:00–10:00 EST — missed only after 10:00
-            //   - 3 PM Clear (Returns side):  15:00–16:00 EST — missed only after 16:00
+            //   - 2PM Clear (Returns side):  14:00–15:00 EST — missed only after 15:00
             const NINE_AM_CLEAR_WINDOW = @json($nineAmClearWindow ?? null);
             const THREE_PM_CLEAR_WINDOW = @json($threePmClearWindow ?? null);
             const EST_TZ = 'America/New_York';
@@ -1139,7 +1139,7 @@
 
             // ---- Submission-window logic ----
             // Both Shipping-page submissions ("9AM Clear" Messages-side
-            // and "3 PM Clear" Returns-side) are gated to a one-hour
+            // and "2PM Clear" Returns-side) are gated to a one-hour
             // window in America/New_York. We re-evaluate the open/closed
             // flag every time the modal opens so a page that stays open
             // across the upper boundary still locks correctly.
@@ -1193,12 +1193,12 @@
                 const title = win.label || '';
                 windowBannerEl.innerHTML = state.open
                     ? '<i class="fa-solid fa-clock"></i>'
-                        + '<span>' + escHtml(title) + ' window OPEN · '
+                        + '<span>' + escHtml(title) + ' OPEN · '
                         + winLabel + ' ' + zone
                         + ' · now ' + state.label
                         + '</span>'
                     : '<i class="fa-solid fa-lock"></i>'
-                        + '<span>' + escHtml(title) + ' window CLOSED · only '
+                        + '<span>' + escHtml(title) + ' CLOSED · only '
                         + winLabel + ' ' + zone
                         + ' submissions allowed · now ' + state.label
                         + '</span>';
@@ -1813,7 +1813,7 @@
                         formatter: messagesHistoryFormatter,
                     },
                     {
-                        title: '3 PM Clear',
+                        title: '2PM Clear',
                         field: 'latest_returns_checklist',
                         width: 90,
                         hozAlign: 'center',
@@ -1823,7 +1823,7 @@
                         formatter: returnsStatusFormatter,
                     },
                     {
-                        title: '3PM Clear History',
+                        title: '2PM Clear History',
                         field: '_returns_history',
                         minWidth: 220,
                         widthGrow: 1,
