@@ -580,7 +580,7 @@
                         'ebaySprcDilChannel' => 'temu',
                         'ebaySprcDilZeroSoldUsesMinGroi' => true,
                         'ebaySprcDilClampToNearest' => true,
-                        'ebaySprcDilIndependentSwitches' => true,
+                        'ebaySprcDilIndependentSwitches' => false,
                     ])
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
@@ -788,7 +788,7 @@
         'ebaySprcDilChannel' => 'temu',
         'ebaySprcDilZeroSoldUsesMinGroi' => true,
         'ebaySprcDilClampToNearest' => true,
-        'ebaySprcDilIndependentSwitches' => true,
+        'ebaySprcDilIndependentSwitches' => false,
     ])
 
     <div class="modal fade" id="uploadLmpModal" tabindex="-1" aria-labelledby="uploadLmpModalLabel" aria-hidden="true">
@@ -1067,7 +1067,7 @@
         'ebaySprcDilChannel' => 'temu',
         'ebaySprcDilZeroSoldUsesMinGroi' => true,
         'ebaySprcDilClampToNearest' => true,
-        'ebaySprcDilIndependentSwitches' => true,
+        'ebaySprcDilIndependentSwitches' => false,
     ])
 
     function temuParseMoney(v) {
