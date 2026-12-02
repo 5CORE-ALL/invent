@@ -30,7 +30,8 @@
         }
         #sra-toolbar .btn,
         #sra-toolbar .form-select,
-        #sra-toolbar .form-control { flex: 0 0 auto; }
+        #sra-toolbar .form-control { flex: 0 0 auto; height: 31px; font-size: 12px; padding: .2rem .45rem; }
+        #sra-toolbar .form-select { width: auto !important; }
         #sra-toolbar #search-input {
             flex: 1 1 160px;
             width: auto;
@@ -62,11 +63,7 @@
 @endsection
 
 @section('content')
-    @include('layouts.shared.page-title', [
-        'page_title' => 'All Raw Meta Ads',
-        'sub_title' => 'Saved raw ad records from Meta API sync',
-    ])
-
+    <div class="px-2 py-1">
     <div id="sra-toolbar">
         <span class="sra-badge" style="background:#16a34a;" title="Shopify sales, last 7 days. Sales/orders from Shopify API by campaign ID, not Meta Pixel.">Sales L7 <span id="stat-sales-l7">—</span></span>
         <span class="sra-badge" style="background:#16a34a;" title="Shopify sales, last 30 days">Sales L30 <span id="stat-sales-l30">—</span></span>
@@ -84,7 +81,7 @@
         <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export CSV">
             <i class="fa fa-file-excel"></i>
         </button>
-        <select id="sync-date-filter" class="form-select form-select-sm" style="width: 160px;" title="Sync date">
+        <select id="sync-date-filter" class="form-select form-select-sm" title="Sync date">
             <option value="month" selected>Last 30 days</option>
             <option value="latest">Latest ({{ $latestSyncDate ?? 'none' }})</option>
             <option value="range">Custom Range</option>
@@ -102,26 +99,21 @@
                    min="{{ $monthFrom }}"
                    max="{{ $monthTo }}">
         </div>
-        <select id="status-filter" class="form-select form-select-sm" style="width: 110px;" title="Status">
+        <select id="status-filter" class="form-select form-select-sm" title="Status">
             <option value="active" selected>Active</option>
             <option value="paused">Paused</option>
             <option value="archived">Archived</option>
             <option value="all">All</option>
         </select>
-        <input type="text" id="search-input" class="form-control form-control-sm" placeholder="Search ad, ID, campaign">
+        <input type="text" id="search-input" class="form-control form-control-sm" placeholder="Search" title="Ad name, ID, or campaign">
         <button type="button" class="btn btn-sm btn-primary" id="reload-btn" title="Reload">
             <i class="fa fa-sync"></i>
         </button>
     </div>
 
-    <div class="row">
-        <div class="card shadow-sm">
-            <div class="card-body" style="padding: 0;">
-                <div id="meta-raw-table-wrapper" style="height: calc(100vh - 160px);">
-                    <div id="meta-raw-table" style="height: 100%;"></div>
-                </div>
-            </div>
-        </div>
+    <div id="meta-raw-table-wrapper" style="height: calc(100vh - 130px);">
+        <div id="meta-raw-table" style="height: 100%;"></div>
+    </div>
     </div>
 
     <div class="modal fade" id="raw-json-modal" tabindex="-1" aria-hidden="true">
