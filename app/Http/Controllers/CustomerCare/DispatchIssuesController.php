@@ -639,6 +639,14 @@ class DispatchIssuesController extends IssueBoardControllerBase
             $remark = trim((string) ($row->claimable_remark ?? ''));
             $slice['claimable_remark'] = $remark !== '' ? $remark : null;
         }
+        if ($table === $this->issuesTable() && isset($row->id)) {
+            // Recd requests waiting for the president, and who approved the received ones.
+            $this->pendingRecd ??= \App\Services\CustomerCare\CarrierClaimLedger::pendingByIssue();
+            $p = $this->pendingRecd[(int) $row->id] ?? null;
+            $slice['claim_recd_status'] = $p ? 'pending' : '';
+            $slice['claim_recd_by'] = $p ? ($p['claimed_by_name'] ?: ($p['claimed_by_email'] ?? null)) : null;
+            $slice['claim_recd_requested_at_display'] = $p ? $this->formatClaimDate($p['requested_at'] ?? null) : null;
+        }
         $dateKey = $table === $this->historyTable() ? 'history_has_claim_dates' : 'issues_has_claim_dates';
         if (! empty($flags[$dateKey])) {
             $slice['claim_filed_at'] = $row->claim_filed_at ?? null;
@@ -649,6 +657,9 @@ class DispatchIssuesController extends IssueBoardControllerBase
 
         return $slice;
     }
+
+    /** @var array<int, array<string, mixed>>|null pending Recd requests by issue id (one query per request) */
+    private ?array $pendingRecd = null;
 
     private function formatClaimDate(mixed $raw): ?string
     {
@@ -914,17 +925,24 @@ class DispatchIssuesController extends IssueBoardControllerBase
         return response()->json(['message' => 'Updated.', 'claimable_remark' => $value]);
     }
 
+    /**
+     * Claim Recd dot (Carrier Claims).
+     *   action=request  anybody: asks for the claim to be marked received; it waits for president@5core.com
+     *                   (the president marks it received straight away)
+     *   action=approve  president only: a waiting request becomes received
+     *   action=reject   president only: a waiting request is refused (it can be requested again)
+     *   action=revert   president only: a received claim is switched off (it stays in the history)
+     * A received claim is never switched off by anybody else, so the dot cannot flip back to red by a stray click.
+     */
     public function updateClaimReceived(Request $request, int $id): JsonResponse
     {
-        // Switched off for now: the Claim Recd dot is display only.
-        if (! config('customer_care.claim_received_toggle', false)) {
-            return response()->json(['message' => 'Claim Recd toggle is turned off.'], 403);
-        }
         if (! Schema::hasColumn($this->issuesTable(), 'claim_received')) {
             return response()->json(['message' => 'Not available.'], 503);
         }
-        $validated = $request->validate(['claim_received' => 'required|boolean']);
-        $next = (bool) $validated['claim_received'];
+        $validated = $request->validate(['action' => 'required|in:request,approve,reject,revert']);
+        $action = $validated['action'];
+        $user = $request->user();
+        $isPresident = \App\Services\CustomerCare\CarrierClaimLedger::isPresident($user);
 
         $existing = DB::table($this->issuesTable())
             ->where('id', $id)
@@ -936,23 +954,103 @@ class DispatchIssuesController extends IssueBoardControllerBase
             return response()->json(['message' => 'Record not found.'], 404);
         }
 
-        $updates = ['claim_received' => $next, 'updated_at' => now()];
-        if (Schema::hasColumn($this->issuesTable(), 'claim_received_at')) {
-            $updates['claim_received_at'] = $next
-                ? ($existing->claim_received_at ?: now())
-                : null;
+        $ledger = \App\Services\CustomerCare\CarrierClaimLedger::class;
+        $row = $ledger::find($id);
+        $received = (bool) ($existing->claim_received ?? false);
+        $pending = $row && ($row['status'] ?? '') === 'pending';
+
+        $markReceived = function () use ($id, $existing, $user, $ledger) {
+            $updates = ['claim_received' => true, 'updated_at' => now()];
+            if (Schema::hasColumn($this->issuesTable(), 'claim_received_at')) {
+                $updates['claim_received_at'] = $existing->claim_received_at ?: now();
+            }
+            DB::table($this->issuesTable())->where('id', $id)->update($updates);
+            $fresh = DB::table($this->issuesTable())->where('id', $id)->first();
+            $ledger::approve($fresh, $user);
+        };
+
+        if ($action === 'request') {
+            if ($received) {
+                return response()->json(['message' => 'This claim is already marked as received.'], 409);
+            }
+            if ($pending) {
+                return response()->json(['message' => 'Already waiting for approval by '.$ledger::PRESIDENT_EMAIL.'.'], 409);
+            }
+            if ($isPresident) {
+                $markReceived();
+            } else {
+                $ledger::request($existing, $user);
+            }
+        } elseif (! $isPresident) {
+            return response()->json(['message' => 'Only '.$ledger::PRESIDENT_EMAIL.' can do this.'], 403);
+        } elseif ($action === 'approve') {
+            if (! $pending) {
+                return response()->json(['message' => 'There is no request waiting for approval.'], 409);
+            }
+            $markReceived();
+        } elseif ($action === 'reject') {
+            if (! $pending) {
+                return response()->json(['message' => 'There is no request waiting for approval.'], 409);
+            }
+            $ledger::reject($id, $user);
+        } else { // revert
+            if (! $received) {
+                return response()->json(['message' => 'This claim is not marked as received.'], 409);
+            }
+            $updates = ['claim_received' => false, 'updated_at' => now()];
+            if (Schema::hasColumn($this->issuesTable(), 'claim_received_at')) {
+                $updates['claim_received_at'] = null;
+            }
+            DB::table($this->issuesTable())->where('id', $id)->update($updates);
+            $ledger::revert($id, $user);
         }
 
-        DB::table($this->issuesTable())->where('id', $id)->update($updates);
         $this->snapshotIssueToHistory($id, 'updated');
-
         $fresh = DB::table($this->issuesTable())->where('id', $id)->first();
 
         return response()->json([
             'message' => 'Updated.',
-            'claim_received' => $next,
+            'claim_received' => (bool) ($fresh->claim_received ?? false),
             'claim_received_at' => $fresh->claim_received_at ?? null,
             'claim_received_at_display' => $this->formatClaimDate($fresh->claim_received_at ?? null),
+        ] + $this->claimRecdSlice($id));
+    }
+
+    /**
+     * Who asked for / approved the Recd of an issue, for the dot and its tooltip.
+     *
+     * @return array<string, mixed>
+     */
+    private function claimRecdSlice(int $issueId): array
+    {
+        $row = \App\Services\CustomerCare\CarrierClaimLedger::find($issueId);
+        $status = (string) ($row['status'] ?? '');
+        $fmt = fn ($v) => $v ? $this->formatClaimDate($v) : null;
+
+        return [
+            'claim_recd_status' => $status === 'pending' ? 'pending' : '',
+            'claim_recd_by' => $row['claimed_by_name'] ?? ($row['claimed_by_email'] ?? null),
+            'claim_recd_requested_at_display' => $fmt($row['requested_at'] ?? null),
+            'claim_recd_approved_by' => $status === 'received' ? ($row['decided_by_name'] ?? ($row['decided_by_email'] ?? null)) : null,
+        ];
+    }
+
+    /**
+     * GET claims-ledger?department=&from=&to=&carrier=
+     * The permanent history of received claims and the incentive earned, between two dates (by the day the claim was
+     * received), with who claimed each one and the amount. Also the requests still waiting for the president.
+     */
+    public function claimsLedger(Request $request): JsonResponse
+    {
+        $department = trim((string) $request->query('department', 'Carrier')) ?: 'Carrier';
+        $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('from', '')) ? (string) $request->query('from') : null;
+        $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('to', '')) ? (string) $request->query('to') : null;
+        $carrier = trim((string) $request->query('carrier', ''));
+
+        return response()->json(\App\Services\CustomerCare\CarrierClaimLedger::report($department, $from, $to, $carrier !== '' ? $carrier : null) + [
+            'rate' => \App\Services\CustomerCare\CarrierClaimIncentive::RATE,
+            'is_president' => \App\Services\CustomerCare\CarrierClaimLedger::isPresident($request->user()),
+            'president_email' => \App\Services\CustomerCare\CarrierClaimLedger::PRESIDENT_EMAIL,
         ]);
     }
 
@@ -1003,6 +1101,9 @@ class DispatchIssuesController extends IssueBoardControllerBase
         if ($updated === 0) {
             return response()->json(['message' => 'Record not found.'], 404);
         }
+
+        // A claim that is already approved as received keeps its recorded amount (and incentive) in step.
+        \App\Services\CustomerCare\CarrierClaimLedger::syncAmount($id, $value);
 
         return response()->json(['message' => 'Updated.', 'amt_rec' => $value]);
     }

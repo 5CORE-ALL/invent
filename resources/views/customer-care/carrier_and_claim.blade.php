@@ -33,6 +33,8 @@
     'showClaimsSummaryBadges' => true,
     // Incentive badge (rupees = claim received amount x 1) with a monthly L30 history dot.
     'incentiveHistoryUrl' => route('customer.care.dispatch.issues.incentive.history', ['department' => 'Carrier']),
+    // Claims Recd + Incentive badges and their pop-up: the permanent history of received claims (who claimed, how much).
+    'claimsLedgerUrl' => route('customer.care.dispatch.issues.claims.ledger', ['department' => 'Carrier']),
     'showClaimableColumn' => true,
     // Notes beside Claimable: why the case is not claimable (50 words max).
     'showClaimableRemarkColumn' => true,

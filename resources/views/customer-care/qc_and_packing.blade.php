@@ -732,6 +732,67 @@
             background: #198754;
         }
 
+        /* Recd requested, waiting for the president's approval */
+        .claim-received-dot--pending {
+            background: #f59f00;
+        }
+
+        .claim-recd-btn.is-locked {
+            cursor: not-allowed;
+        }
+
+        .claim-recd-btn.is-locked .claim-received-dot {
+            opacity: .85;
+        }
+
+        /* Summary badges open a pop-up with the claims behind the number */
+        .claims-badge-click {
+            cursor: pointer;
+        }
+
+        .claims-badge-click:focus-visible {
+            outline: 2px solid #7c5cff;
+            outline-offset: 2px;
+        }
+
+        #claimsBadgeModal .cbm-meta {
+            font-size: 12px;
+            color: #6f6b8d;
+        }
+
+        #claimsBadgeModal .cbm-total {
+            font-weight: 800;
+        }
+
+        #claimsBadgeModal table {
+            font-size: 12.5px;
+        }
+
+        #claimsBadgeModal thead th {
+            position: sticky;
+            top: 0;
+            background: #f5f2ff;
+            white-space: nowrap;
+            z-index: 1;
+        }
+
+        #claimsBadgeModal .cbm-scroll {
+            max-height: 46vh;
+            overflow: auto;
+            border: 1px solid #ece7ff;
+            border-radius: 12px;
+        }
+
+        #claimsBadgeModal .cbm-pill {
+            display: inline-block;
+            padding: 1px 8px;
+            border-radius: 999px;
+            background: #fff1c4;
+            color: #7a4d00;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
         .orders-hold-table th.orders-hold-col-carrier,
         .orders-hold-table td.orders-hold-col-carrier {
             width: 1%;
@@ -2267,32 +2328,34 @@
                                         <div
                                             class="d-flex flex-wrap align-items-stretch gap-2 carrier-claims-summary-wrap carrier-claims-summary--fill flex-grow-1">
                                             <span
-                                                class="badge carrier-claims-summary-badge carrier-claims-summary--notfiled text-wrap text-start"
-                                                role="status" title="Claimable cases whose claim is not filed yet (non-claimable cases are not counted)">
+                                                class="badge carrier-claims-summary-badge carrier-claims-summary--notfiled text-wrap text-start claims-badge-click"
+                                                role="button" tabindex="0" data-claims-badge="notfiled"
+                                                title="Claimable cases whose claim is not filed yet (non-claimable cases are not counted). Click to see them.">
                                                 <span class="d-block fw-semibold small">Not Filed</span>
                                                 <span class="d-block carrier-claims-summary-line"><span
                                                         id="carrierClaimsNotFiledCount">0</span> · $<span
                                                         id="carrierClaimsNotFiledAmount">0</span></span>
                                             </span>
                                             <span
-                                                class="badge carrier-claims-summary-badge carrier-claims-summary--filed text-wrap text-start"
-                                                role="status">
+                                                class="badge carrier-claims-summary-badge carrier-claims-summary--filed text-wrap text-start claims-badge-click"
+                                                role="button" tabindex="0" data-claims-badge="filed" title="Click to see the filed claims">
                                                 <span class="d-block fw-semibold small">Claims Filed</span>
                                                 <span class="d-block carrier-claims-summary-line"><span
                                                         id="carrierClaimsFiledCount">0</span> · $<span
                                                         id="carrierClaimsFiledAmount">0</span></span>
                                             </span>
                                             <span
-                                                class="badge carrier-claims-summary-badge carrier-claims-summary--pending text-wrap text-start"
-                                                role="status">
+                                                class="badge carrier-claims-summary-badge carrier-claims-summary--pending text-wrap text-start claims-badge-click"
+                                                role="button" tabindex="0" data-claims-badge="pending" title="Click to see the claims filed and not received yet">
                                                 <span class="d-block fw-semibold small">Pending Claims</span>
                                                 <span class="d-block carrier-claims-summary-line"><span
                                                         id="carrierClaimsPendingCount">0</span> · $<span
                                                         id="carrierClaimsPendingAmount">0</span></span>
                                             </span>
                                             <span
-                                                class="badge carrier-claims-summary-badge carrier-claims-summary--received text-wrap text-start"
-                                                role="status">
+                                                class="badge carrier-claims-summary-badge carrier-claims-summary--received text-wrap text-start claims-badge-click"
+                                                role="button" tabindex="0" data-claims-badge="received"
+                                                title="Claims received (history, by the day they were received). Click to see them.">
                                                 <span class="d-block fw-semibold small">Claims Recd</span>
                                                 <span class="d-block carrier-claims-summary-line"><span
                                                         id="carrierClaimsReceivedCount">0</span> · $<span
@@ -2300,9 +2363,9 @@
                                             </span>
                                             @if (!empty($incentiveHistoryUrl ?? null))
                                                 <span
-                                                    class="badge carrier-claims-summary-badge carrier-claims-summary--incentive text-wrap text-start"
-                                                    role="status" id="carrierIncentiveBadge"
-                                                    title="Incentive = claim received amount x 1 (follows the filters)">
+                                                    class="badge carrier-claims-summary-badge carrier-claims-summary--incentive text-wrap text-start claims-badge-click"
+                                                    role="button" tabindex="0" id="carrierIncentiveBadge" data-claims-badge="incentive"
+                                                    title="Incentive = claim received amount x 1, by the day the claim was received. Click to see who claimed and how much.">
                                                     <span class="d-block fw-semibold small">Incentive
                                                         <button type="button" class="incentive-history-dot" id="incentiveHistoryDot"
                                                             title="History: L30 received amount saved on the 1st of every month"
@@ -2620,6 +2683,47 @@
                     </div>
                     <div class="modal-footer">
                         <span class="text-muted small me-auto" id="rowHistoryModalCount"></span>
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showClaimsSummaryBadges ?? false)
+        {{-- Claims badge pop-up: Not Filed / Claims Filed / Pending / Claims Recd / Incentive, only that badge's data. --}}
+        <div class="modal fade" id="claimsBadgeModal" tabindex="-1" aria-hidden="true" aria-labelledby="claimsBadgeModalLabel">
+            <div class="modal-dialog modal-xl modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="claimsBadgeModalLabel">Claims</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="d-flex flex-wrap align-items-end gap-2 mb-2 d-none" id="cbmRange">
+                            <div>
+                                <label class="form-label small mb-0" for="cbmFrom">From</label>
+                                <input type="date" id="cbmFrom" class="form-control form-control-sm">
+                            </div>
+                            <div>
+                                <label class="form-label small mb-0" for="cbmTo">Till</label>
+                                <input type="date" id="cbmTo" class="form-control form-control-sm">
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary" id="cbmApply">Show</button>
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Quick range">
+                                <button type="button" class="btn btn-outline-secondary" data-cbm-days="30">L30</button>
+                                <button type="button" class="btn btn-outline-secondary" data-cbm-days="60">L60</button>
+                                <button type="button" class="btn btn-outline-secondary" data-cbm-days="90">L90</button>
+                                <button type="button" class="btn btn-outline-secondary" data-cbm-days="all">All time</button>
+                            </div>
+                        </div>
+                        <div class="cbm-meta mb-2" id="cbmMeta"></div>
+                        <div id="cbmBody">
+                            <div class="text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <span class="cbm-total me-auto" id="cbmTotal"></span>
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
                     </div>
                 </div>
@@ -3304,6 +3408,13 @@
             const autoFetchTracking = @json((bool) ($autoFetchTracking ?? false));
             const hideReplacementTrackingOnBoard = @json((bool) ($hideReplacementTrackingOnBoard ?? false));
             const claimsStatsUrl = @json($claimsStatsUrl ?? null);
+            const claimsLedgerUrl = @json($claimsLedgerUrl ?? null);
+            let ledgerState = '';
+            let ledgerKey = '';
+            let ledgerSeq = 0;
+            let ledgerTimer = null;
+            const PRESIDENT_EMAIL = @json(\App\Services\CustomerCare\CarrierClaimLedger::PRESIDENT_EMAIL);
+            const IS_PRESIDENT = @json(\App\Services\CustomerCare\CarrierClaimLedger::isPresident(auth()->user()));
             const showClaimsSummaryBadges = @json((bool) ($showClaimsSummaryBadges ?? false));
             const showDateRangeFilter = @json((bool) ($showDateRangeFilter ?? false));
             let activeDateFrom = '';
@@ -4195,79 +4306,12 @@
                 return '<td class="text-center" title="' + escAttr(name) + '">' +
                     '<img src="' + escAttr(logo) + '" alt="' + escAttr(name) + '" class="mkt-logo-img"></td>';
             }
-            // Incentive history dot: L30 received amount saved on the 1st of every month (server snapshot).
+            // Incentive: the badge (and its dot) open the pop-up with who claimed and how much; the monthly snapshots are listed there.
             const incentiveHistoryUrl = @json($incentiveHistoryUrl ?? null);
-            (function() {
-                const dot = document.getElementById('incentiveHistoryDot');
-                if (!dot || !incentiveHistoryUrl) return;
-                let history = [];
-                let panel = null;
-                const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-                function dateLabel(ymd) {
-                    const m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-                    return m ? (parseInt(m[3], 10) + ' ' + MONTHS[parseInt(m[2], 10) - 1] + ' ' + m[1]) : String(ymd || '');
-                }
-                const rupees = (n) => '\u20B9' + Math.round(Number(n) || 0).toLocaleString('en-IN');
-
-                function closePanel() {
-                    if (panel) {
-                        panel.remove();
-                        panel = null;
-                    }
-                }
-
-                function openPanel() {
-                    closePanel();
-                    panel = document.createElement('div');
-                    panel.className = 'incentive-history-panel';
-                    let html = '<div class="ihp-title">Incentive history</div>' +
-                        '<div class="ihp-sub">L30 claims received, saved automatically on the 1st of every month.</div>';
-                    if (!history.length) {
-                        html += '<div class="ihp-empty">No snapshot saved yet.</div>';
-                    } else {
-                        history.forEach((h) => {
-                            html += '<div class="ihp-row"><span>' + escapeHtml(dateLabel(h.date)) + ' <span class="text-muted">(' +
-                                Number(h.count || 0) + ' claims)</span></span><b>' + rupees(h.incentive) + '</b></div>';
-                        });
-                    }
-                    panel.innerHTML = html;
-                    document.body.appendChild(panel);
-                    const r = dot.getBoundingClientRect();
-                    const w = panel.offsetWidth || 280;
-                    panel.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left - 20)) + 'px';
-                    panel.style.top = (r.bottom + 8) + 'px';
-                }
-
-                async function loadHistory() {
-                    try {
-                        const res = await fetch(incentiveHistoryUrl, {
-                            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-                        });
-                        const data = await res.json().catch(() => null);
-                        history = res.ok && data && Array.isArray(data.history) ? data.history : [];
-                    } catch (e) {
-                        history = [];
-                    }
-                    dot.classList.toggle('has-history', history.length > 0);
-                    if (history.length) {
-                        dot.title = 'History - last: ' + dateLabel(history[0].date) + ' ' + rupees(history[0].incentive);
-                    }
-                }
-
-                dot.addEventListener('click', (ev) => {
-                    ev.stopPropagation();
-                    if (panel) closePanel(); else openPanel();
-                });
-                document.addEventListener('click', (ev) => {
-                    if (panel && !panel.contains(ev.target)) closePanel();
-                });
-                document.addEventListener('keydown', (ev) => {
-                    if (ev.key === 'Escape') closePanel();
-                });
-                loadHistory();
-            })();
-            // Carrier logos are saved locally in public/images/carriers (fetched once from the internet).
+            document.getElementById('incentiveHistoryDot')?.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                openClaimsBadgeModal('incentive');
+            });            // Carrier logos are saved locally in public/images/carriers (fetched once from the internet).
             const CARRIER_LOGOS = {
                 USPS: @json(asset('images/carriers/usps.png')),
                 FEDEX: @json(asset('images/carriers/fedex.png')),
@@ -4585,6 +4629,13 @@
                 apply('carrierClaimsNotFiledCount', 'carrierClaimsNotFiledAmount', notFiled);
                 apply('carrierClaimsFiledCount', 'carrierClaimsFiledAmount', filed);
                 apply('carrierClaimsPendingCount', 'carrierClaimsPendingAmount', pending);
+                // Claims Recd and Incentive come from the permanent ledger (by the day the claim was received), so a
+                // received claim never drops out when the table filters or its created date change. The rows are only
+                // the fallback when the ledger cannot be read.
+                if (claimsLedgerUrl && ledgerState !== 'failed') {
+                    scheduleLedgerBadges(false);
+                    return;
+                }
                 apply('carrierClaimsReceivedCount', 'carrierClaimsReceivedAmount', received);
                 const incEl = document.getElementById('carrierIncentiveAmount');
                 if (incEl) {
@@ -4725,57 +4776,98 @@
                     /* silent */ }
             }
 
+            // Claim Recd dot: red = not received (click to request), amber = waiting for the president, green = received.
+            // A green dot is locked: only the president can switch it off, so it cannot flip back to red by a stray click.
             function claimReceivedCellHtml(row) {
                 const received = !!row.claim_received;
-                const dotClass = received ? 'claim-received-dot claim-received-dot--on' :
-                    'claim-received-dot claim-received-dot--off';
-                // Display only: the click-to-toggle on this dot is switched off for now.
+                const pending = !received && row.claim_recd_status === 'pending';
+                let dotClass;
+                let title;
+                let action = '';
+                if (received) {
+                    dotClass = 'claim-received-dot claim-received-dot--on';
+                    title = 'Claim Recd' + (row.claim_received_at_display ? (' · ' + row.claim_received_at_display) : '') +
+                        (row.claim_recd_approved_by ? (' · approved by ' + row.claim_recd_approved_by) : '') +
+                        (IS_PRESIDENT ? ' — click to switch off' : ' — locked, only ' + PRESIDENT_EMAIL + ' can switch it off');
+                    if (IS_PRESIDENT) action = 'revert';
+                } else if (pending) {
+                    dotClass = 'claim-received-dot claim-received-dot--pending';
+                    title = 'Claim Recd requested' + (row.claim_recd_by ? (' by ' + row.claim_recd_by) : '') +
+                        (row.claim_recd_requested_at_display ? (' · ' + row.claim_recd_requested_at_display) : '') +
+                        ' — waiting for approval by ' + PRESIDENT_EMAIL + (IS_PRESIDENT ? ' (click to approve or reject)' : '');
+                    if (IS_PRESIDENT) action = 'decide';
+                } else {
+                    dotClass = 'claim-received-dot claim-received-dot--off';
+                    title = 'Not Recd — click when the claim is received (needs approval by ' + PRESIDENT_EMAIL + ')';
+                    action = 'request';
+                }
                 return '<td class="text-center orders-hold-col-claim-received">' +
-                    '<span class="claim-received-status" ' +
-                    'title="' + escAttr(received
-                        ? ('Claim Recd' + (row.claim_received_at_display ? (' · ' + row.claim_received_at_display) : ''))
-                        : 'Not Recd') + '">' +
+                    '<button type="button" class="btn btn-link p-0 border-0 claim-recd-btn' + (action ? '' : ' is-locked') + '" ' +
+                    'data-issue-id="' + escAttr(String(row.id)) + '" data-action="' + action + '" ' +
+                    (action ? '' : 'aria-disabled="true" ') +
+                    'title="' + escAttr(title) + '">' +
                     '<span class="' + dotClass + '" aria-hidden="true"></span>' +
-                    '</span></td>';
+                    '</button></td>';
+            }
+
+            // One step of the Recd flow: request (anybody) / approve / reject / revert (president only).
+            async function sendClaimRecdAction(id, action) {
+                const res = await fetch(recordsUpdateBaseUrl + '/' + encodeURIComponent(id) + '/claim-received', {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({ action: action }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(data.message || 'Update failed');
+                }
+                const r = holdIssueRows.find(x => String(x.id) === String(id));
+                if (r) {
+                    r.claim_received = !!data.claim_received;
+                    r.claim_received_at = data.claim_received_at || null;
+                    r.claim_received_at_display = data.claim_received_at_display || null;
+                    r.claim_recd_status = data.claim_recd_status || '';
+                    r.claim_recd_by = data.claim_recd_by || null;
+                    r.claim_recd_requested_at_display = data.claim_recd_requested_at_display || null;
+                    r.claim_recd_approved_by = data.claim_recd_approved_by || null;
+                }
+                return { data, row: r };
             }
 
             async function patchClaimReceivedToggle(btn) {
                 const id = btn.getAttribute('data-issue-id');
-                const current = btn.getAttribute('data-claim-received') === '1';
-                const next = !current;
+                let action = btn.getAttribute('data-action') || '';
+                if (!action) {
+                    alert('This claim is locked. Only ' + PRESIDENT_EMAIL + ' can change it.');
+                    return;
+                }
+                const r0 = holdIssueRows.find(x => String(x.id) === String(id));
+                const label = r0 ? (String(r0.sku || '') + (r0.order_number ? ' · ' + r0.order_number : '')) : ('#' + id);
+                if (action === 'request') {
+                    if (!window.confirm('Mark the claim for ' + label + ' as received?\n\nIt is sent to ' + PRESIDENT_EMAIL + ' for approval and stays locked: you cannot switch it back.')) return;
+                } else if (action === 'decide') {
+                    if (window.confirm('Approve the claim for ' + label + ' as received?\n\nOK = approve (counts in Claims Recd and Incentive)\nCancel = do not approve')) {
+                        action = 'approve';
+                    } else if (window.confirm('Reject the request for ' + label + ' instead?\n\nIt goes back to red and can be requested again.')) {
+                        action = 'reject';
+                    } else {
+                        return;
+                    }
+                } else if (action === 'revert') {
+                    if (!window.confirm('Switch the received claim for ' + label + ' off?\n\nIt stays in the history, but stops counting in Claims Recd and Incentive.')) return;
+                }
                 try {
-                    const res = await fetch(recordsUpdateBaseUrl + '/' + encodeURIComponent(id) +
-                    '/claim-received', {
-                        method: 'PATCH',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': csrfToken,
-                            'X-Requested-With': 'XMLHttpRequest',
-                        },
-                        body: JSON.stringify({
-                            claim_received: next
-                        }),
-                    });
-                    const data = await res.json().catch(() => ({}));
-                    if (!res.ok) {
-                        throw new Error(data.message || 'Update failed');
+                    const { row } = await sendClaimRecdAction(id, action);
+                    const td = btn.closest('td');
+                    if (td && row) {
+                        td.innerHTML = claimReceivedCellHtml(row).replace(/^<td[^>]*>/, '').replace(/<\/td>$/, '');
                     }
-                    btn.setAttribute('data-claim-received', next ? '1' : '0');
-                    const dot = btn.querySelector('.claim-received-dot');
-                    if (dot) {
-                        dot.classList.toggle('claim-received-dot--on', next);
-                        dot.classList.toggle('claim-received-dot--off', !next);
-                    }
-                    const r = holdIssueRows.find(x => String(x.id) === String(id));
-                    if (r) {
-                        r.claim_received = next;
-                        r.claim_received_at = data.claim_received_at || null;
-                        r.claim_received_at_display = data.claim_received_at_display || null;
-                    }
-                    btn.title = next
-                        ? ('Claim Recd' + (data.claim_received_at_display ? (' · ' + data.claim_received_at_display) : '') + ' — click to mark as not received')
-                        : 'Not Recd — click when claim is received';
+                    ledgerKey = '';
                     loadClaimsStats();
                     buildClaimDotFilters();
                     if (anyClaimDotFilterActive()) renderRows();
@@ -4783,6 +4875,271 @@
                     alert(e.message || 'Could not update Claim Recd');
                 }
             }
+
+            // ── Claims Recd and Incentive badges: totals from the permanent ledger ──
+            function ledgerQuery(from, to, carrier) {
+                const p = new URLSearchParams();
+                if (from) p.set('from', from);
+                if (to) p.set('to', to);
+                if (carrier) p.set('carrier', carrier);
+                return p.toString();
+            }
+
+            function scheduleLedgerBadges(force) {
+                clearTimeout(ledgerTimer);
+                ledgerTimer = setTimeout(() => loadLedgerBadges(force), 250);
+            }
+
+            async function loadLedgerBadges(force) {
+                if (!claimsLedgerUrl || !showClaimsSummaryBadges) return;
+                const qs = ledgerQuery(activeDateFrom, activeDateTo, activeCarrierFilter);
+                if (!force && qs === ledgerKey && ledgerState === 'ok') return;
+                ledgerKey = qs;
+                const seq = ++ledgerSeq;
+                try {
+                    const res = await fetch(claimsLedgerUrl + (claimsLedgerUrl.indexOf('?') === -1 ? '?' : '&') + qs, {
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    });
+                    const data = await res.json().catch(() => null);
+                    if (seq !== ledgerSeq) return;
+                    if (!res.ok || !data || !data.totals) throw new Error('ledger');
+                    ledgerState = 'ok';
+                    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+                    set('carrierClaimsReceivedCount', String(data.totals.count || 0));
+                    set('carrierClaimsReceivedAmount', formatClaimsMoney(data.totals.amount || 0));
+                    set('carrierIncentiveAmount', Math.round(Number(data.totals.incentive) || 0).toLocaleString('en-IN'));
+                } catch (e) {
+                    if (seq !== ledgerSeq) return;
+                    // The ledger could not be read: show the numbers worked out from the rows instead.
+                    ledgerState = 'failed';
+                    refreshDateFilteredClaimsSummary(getFilteredRows());
+                }
+            }
+
+            // ── Badge pop-up: only that badge's data, with the page filters (or its own date range for Recd / Incentive) ──
+            const CBM_TITLES = {
+                notfiled: 'Not Filed — claimable cases whose claim is not filed yet',
+                filed: 'Claims Filed',
+                pending: 'Pending Claims — filed, not received yet',
+                received: 'Claims Recd — history of received claims',
+                incentive: 'Incentive — who claimed and how much',
+            };
+            let cbmType = '';
+            let cbmModal = null;
+
+            function cbmYmd(d) {
+                return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            }
+
+            function cbmDmy(ymd) {
+                const m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+                return m ? (m[3] + '-' + m[2] + '-' + m[1]) : String(ymd || '');
+            }
+
+            function cbmFiltersText() {
+                const parts = [];
+                parts.push(activeCarrierFilter ? (activeCarrierFilter === CARRIER_FILTER_EMPTY ? 'Carrier: unset' : 'Carrier: ' + activeCarrierFilter) : 'All carriers');
+                if (activeDateFrom || activeDateTo) {
+                    parts.push('Created ' + (activeDateFrom ? cbmDmy(activeDateFrom) : '…') + ' to ' + (activeDateTo ? cbmDmy(activeDateTo) : '…'));
+                } else {
+                    parts.push('All time');
+                }
+                if (activeSearchQuery) parts.push('Search: "' + activeSearchQuery + '"');
+                if (activeClaimableFilter) parts.push('Claimable: ' + activeClaimableFilter);
+                if (activeClaimFiledFilter) parts.push('Filed: ' + activeClaimFiledFilter);
+                if (activeClaimReceivedFilter) parts.push('Recd: ' + activeClaimReceivedFilter);
+                return parts.join(' · ');
+            }
+
+            function cbmMoney(n) {
+                return '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+            }
+
+            function cbmRupees(n) {
+                return '\u20B9' + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+            }
+
+            function cbmTable(headers, rowsHtml, empty) {
+                if (!rowsHtml.length) return '<div class="text-muted small p-3">' + escapeHtml(empty) + '</div>';
+                return '<div class="cbm-scroll"><table class="table table-sm table-hover align-middle mb-0"><thead><tr>' +
+                    headers.map(h => '<th>' + escapeHtml(h) + '</th>').join('') + '</tr></thead><tbody>' +
+                    rowsHtml.join('') + '</tbody></table></div>';
+            }
+
+            // Not Filed / Claims Filed / Pending: the rows behind the number, exactly as the badge counted them.
+            function renderCbmRows(type) {
+                let rows = getFilteredRows();
+                if (type === 'notfiled') rows = rows.filter(r => !r.claim_filed && rowIsClaimable(r));
+                else if (type === 'filed') rows = rows.filter(r => !!r.claim_filed);
+                else rows = rows.filter(r => !!r.claim_filed && !r.claim_received);
+                let total = 0;
+                const html = rows.map(r => {
+                    const amt = type === 'notfiled' ? NOT_FILED_VALUE_PER_CLAIM : parseAmpUsdAmount(r.amp_usd);
+                    total += amt;
+                    return '<tr><td>' + escapeHtml(r.sku || '') + '</td><td>' + escapeHtml(r.order_number || '') + '</td><td>' +
+                        escapeHtml(r.marketplace_1 || '') + '</td><td>' + escapeHtml(r.issue_carrier || '') + '</td><td>' +
+                        escapeHtml(r.what_happened || '') + '</td><td class="text-end">' + escapeHtml(cbmMoney(amt)) + '</td><td>' +
+                        escapeHtml(r.claim_filed_at_display || '') + '</td><td>' + escapeHtml(r.created_by || '') + '</td><td>' +
+                        escapeHtml(r.created_at || '') + '</td></tr>';
+                });
+                document.getElementById('cbmMeta').textContent = cbmFiltersText();
+                document.getElementById('cbmBody').innerHTML = cbmTable(
+                    ['SKU', 'Order', 'MKT', 'Carrier', 'Issue', type === 'notfiled' ? 'Value (flat)' : 'AMT $', 'Filed on', 'Created by', 'Created'],
+                    html, 'No claims in this group for the current filters.');
+                document.getElementById('cbmTotal').textContent = rows.length + ' claim' + (rows.length === 1 ? '' : 's') + ' · ' + cbmMoney(total);
+            }
+
+            function cbmApplyDefaultRange() {
+                // Same dates as the page (L30 / L60 / L90 / All time), but by the day the claim was RECEIVED.
+                document.getElementById('cbmFrom').value = activeDateFrom || '';
+                document.getElementById('cbmTo').value = activeDateTo || '';
+            }
+
+            async function loadCbmLedger() {
+                const body = document.getElementById('cbmBody');
+                body.innerHTML = '<div class="text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div>';
+                const from = document.getElementById('cbmFrom').value;
+                const to = document.getElementById('cbmTo').value;
+                const type = cbmType;
+                let data = null;
+                try {
+                    const res = await fetch(claimsLedgerUrl + (claimsLedgerUrl.indexOf('?') === -1 ? '?' : '&') + ledgerQuery(from, to, activeCarrierFilter), {
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    });
+                    data = await res.json().catch(() => null);
+                    if (!res.ok || !data) throw new Error('Could not load the history.');
+                } catch (e) {
+                    body.innerHTML = '<div class="alert alert-danger small mb-0">' + escapeHtml(e.message || 'Could not load the history.') + '</div>';
+                    return;
+                }
+                if (type !== cbmType) return;
+                const range = (from || to) ? ((from ? cbmDmy(from) : 'the beginning') + ' to ' + (to ? cbmDmy(to) : 'today')) : 'all time';
+                document.getElementById('cbmMeta').textContent = 'Claims received ' + range + ' · ' +
+                    (activeCarrierFilter ? (activeCarrierFilter === CARRIER_FILTER_EMPTY ? 'carrier unset' : activeCarrierFilter) : 'all carriers') +
+                    ' · kept as history, not tied to the table filters or the issue date';
+                const t = data.totals || { count: 0, amount: 0, incentive: 0, by_user: [] };
+                let html = '';
+
+                if ((data.pending || []).length) {
+                    html += '<div class="fw-bold small mb-1">Waiting for approval by ' + escapeHtml(data.president_email || PRESIDENT_EMAIL) + ' <span class="cbm-pill">' + data.pending.length + '</span></div>';
+                    html += cbmTable(['SKU', 'Order', 'Carrier', 'Requested by', 'Requested', IS_PRESIDENT ? 'Decision' : ''],
+                        data.pending.map(p => '<tr><td>' + escapeHtml(p.sku || '') + '</td><td>' + escapeHtml(p.order_number || '') + '</td><td>' +
+                            escapeHtml(p.carrier || '') + '</td><td>' + escapeHtml(p.claimed_by || '') + '</td><td>' + escapeHtml(p.requested_at || '') + '</td><td>' +
+                            (IS_PRESIDENT
+                                ? '<button type="button" class="btn btn-sm btn-success py-0 me-1" data-cbm-decide="approve" data-issue-id="' + escAttr(String(p.issue_id)) + '">Approve</button>' +
+                                  '<button type="button" class="btn btn-sm btn-outline-danger py-0" data-cbm-decide="reject" data-issue-id="' + escAttr(String(p.issue_id)) + '">Reject</button>'
+                                : '') + '</td></tr>'), '');
+                    html += '<div class="mb-3"></div>';
+                }
+
+                if (type === 'incentive') {
+                    html += '<div class="fw-bold small mb-1">Per person (rate: \u20B9' + escapeHtml(String(data.rate ?? 1)) + ' per received claim dollar)</div>';
+                    html += cbmTable(['Claimed by', 'Claims', 'Amount received', 'Incentive'],
+                        (t.by_user || []).map(u => '<tr><td>' + escapeHtml(u.name) + '</td><td>' + u.count + '</td><td>' + escapeHtml(cbmMoney(u.amount)) +
+                            '</td><td class="fw-bold">' + escapeHtml(cbmRupees(u.incentive)) + '</td></tr>'),
+                        'No claim was received in this period.');
+                    html += '<div class="mb-3"></div><div class="fw-bold small mb-1">Every claim</div>';
+                }
+                html += cbmTable(
+                    type === 'incentive'
+                        ? ['Received on', 'Claimed by', 'SKU', 'Order', 'Amount received', 'Incentive']
+                        : ['Received on', 'SKU', 'Order', 'MKT', 'Carrier', 'Amount received', 'Claimed by', 'Approved by'],
+                    (data.entries || []).map(e => type === 'incentive'
+                        ? '<tr><td>' + escapeHtml(e.received_at || '') + '</td><td>' + escapeHtml(e.claimed_by || '') + '</td><td>' + escapeHtml(e.sku || '') +
+                          '</td><td>' + escapeHtml(e.order_number || '') + '</td><td>' + escapeHtml(cbmMoney(e.amount)) + '</td><td class="fw-bold">' + escapeHtml(cbmRupees(e.incentive)) + '</td></tr>'
+                        : '<tr><td>' + escapeHtml(e.received_at || '') + '</td><td>' + escapeHtml(e.sku || '') + '</td><td>' + escapeHtml(e.order_number || '') +
+                          '</td><td>' + escapeHtml(e.marketplace || '') + '</td><td>' + escapeHtml(e.carrier || '') + '</td><td>' +
+                          (Number(e.amount) > 0 ? escapeHtml(cbmMoney(e.amount)) : '<span class="text-danger" title="Amt Rec is empty">—</span>') +
+                          '</td><td>' + escapeHtml(e.claimed_by || '') + '</td><td>' + escapeHtml(e.approved_by || '') + '</td></tr>'),
+                    'No claim was received in this period.');
+
+                body.innerHTML = html + '<div id="cbmSnapshots"></div>';
+                document.getElementById('cbmTotal').textContent = t.count + ' claim' + (t.count === 1 ? '' : 's') + ' · ' + cbmMoney(t.amount) +
+                    (type === 'incentive' ? ' · Incentive ' + cbmRupees(t.incentive) : '');
+
+                if (type === 'incentive' && incentiveHistoryUrl) loadCbmSnapshots();
+            }
+
+            // The monthly snapshots saved on the 1st of every month (older history, kept as it was).
+            async function loadCbmSnapshots() {
+                const holder = document.getElementById('cbmSnapshots');
+                if (!holder) return;
+                try {
+                    const res = await fetch(incentiveHistoryUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                    const data = await res.json().catch(() => null);
+                    const list = res.ok && data && Array.isArray(data.history) ? data.history : [];
+                    if (!list.length || !document.getElementById('cbmSnapshots')) return;
+                    holder.innerHTML = '<div class="mb-3"></div><div class="fw-bold small mb-1">Monthly snapshots (saved on the 1st of every month)</div>' +
+                        cbmTable(['Date', 'L30 claims', 'Incentive'], list.map(h => '<tr><td>' + escapeHtml(cbmDmy(h.date)) + '</td><td>' +
+                            Number(h.count || 0) + '</td><td>' + escapeHtml(cbmRupees(h.incentive)) + '</td></tr>'), '');
+                } catch (e) { /* the snapshots are optional */ }
+            }
+
+            function openClaimsBadgeModal(type) {
+                const modalEl = document.getElementById('claimsBadgeModal');
+                if (!modalEl || !CBM_TITLES[type]) return;
+                cbmType = type;
+                document.getElementById('claimsBadgeModalLabel').textContent = CBM_TITLES[type];
+                const ledgerView = type === 'received' || type === 'incentive';
+                document.getElementById('cbmRange').classList.toggle('d-none', !ledgerView);
+                document.getElementById('cbmTotal').textContent = '';
+                cbmModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                cbmModal.show();
+                if (ledgerView && claimsLedgerUrl) {
+                    cbmApplyDefaultRange();
+                    loadCbmLedger();
+                } else {
+                    document.getElementById('cbmRange').classList.add('d-none');
+                    renderCbmRows(ledgerView ? 'filed' : type);
+                }
+            }
+
+            (function bindClaimsBadgeModal() {
+                document.querySelectorAll('[data-claims-badge]').forEach((el) => {
+                    el.addEventListener('click', () => openClaimsBadgeModal(el.getAttribute('data-claims-badge')));
+                    el.addEventListener('keydown', (ev) => {
+                        if (ev.key === 'Enter' || ev.key === ' ') {
+                            ev.preventDefault();
+                            openClaimsBadgeModal(el.getAttribute('data-claims-badge'));
+                        }
+                    });
+                });
+                document.getElementById('cbmApply')?.addEventListener('click', () => loadCbmLedger());
+                document.querySelectorAll('[data-cbm-days]').forEach((b) => {
+                    b.addEventListener('click', () => {
+                        const d = b.getAttribute('data-cbm-days');
+                        if (d === 'all') {
+                            document.getElementById('cbmFrom').value = '';
+                            document.getElementById('cbmTo').value = '';
+                        } else {
+                            const to = new Date();
+                            const from = new Date();
+                            from.setDate(from.getDate() - parseInt(d, 10));
+                            document.getElementById('cbmFrom').value = cbmYmd(from);
+                            document.getElementById('cbmTo').value = cbmYmd(to);
+                        }
+                        loadCbmLedger();
+                    });
+                });
+                document.getElementById('cbmBody')?.addEventListener('click', async (ev) => {
+                    const btn = ev.target.closest('[data-cbm-decide]');
+                    if (!btn) return;
+                    const action = btn.getAttribute('data-cbm-decide');
+                    const id = btn.getAttribute('data-issue-id');
+                    if (!window.confirm((action === 'approve' ? 'Approve' : 'Reject') + ' this Claim Recd request?')) return;
+                    btn.disabled = true;
+                    try {
+                        await sendClaimRecdAction(id, action);
+                        ledgerKey = '';
+                        loadClaimsStats();
+                        renderRows();
+                        loadCbmLedger();
+                    } catch (e) {
+                        btn.disabled = false;
+                        alert(e.message || 'Could not update the claim');
+                    }
+                });
+            })();
 
             async function patchClaimFiledToggle(btn) {
                 const id = btn.getAttribute('data-issue-id');
@@ -7235,6 +7592,13 @@
                     event.preventDefault();
                     const record = getRecordById(historyBtn.getAttribute('data-id'));
                     openRowHistoryModal(record);
+                    return;
+                }
+
+                const recdBtn = event.target.closest('.claim-recd-btn');
+                if (recdBtn && tableBody.contains(recdBtn) && showClaimReceivedColumn) {
+                    event.preventDefault();
+                    patchClaimReceivedToggle(recdBtn);
                     return;
                 }
 
