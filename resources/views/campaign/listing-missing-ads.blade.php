@@ -93,9 +93,9 @@
                         @endif
                         <input type="text" id="search-sku" class="form-control form-control-sm"
                                placeholder="Search SKU" title="Search SKU">
-                        <a href="{{ $adsUrl }}" class="btn btn-sm btn-outline-secondary" title="{{ $adsLabel }}" aria-label="{{ $adsLabel }}"><i class="fa fa-bullhorn"></i></a>
+                        <a href="{{ $adsUrl }}" class="btn btn-sm btn-outline-secondary" title="{{ $adsLabel }}" aria-label="{{ $adsLabel }}"><i class="bi bi-megaphone"></i></a>
                         <button type="button" id="export-btn" class="btn btn-sm btn-success" title="Export CSV" aria-label="Export CSV">
-                            <i class="fa fa-download"></i>
+                            <i class="bi bi-download"></i>
                         </button>
                         <span class="badge" id="missing-count"
                               style="background-color: #dc3545; color: white; font-weight: bold; font-size: 12px; padding: .25rem .4rem;"
