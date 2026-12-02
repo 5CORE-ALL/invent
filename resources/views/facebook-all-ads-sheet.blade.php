@@ -471,14 +471,25 @@
             cursor: pointer;
             border: 0;
         }
+        #faasTagFilterMenu {
+            overflow: visible !important;
+            max-height: none !important;
+        }
         #faasTagFilterHead {
-            position: sticky;
-            top: 0;
             background: #fff;
-            z-index: 1;
         }
         #faasTagFilterSearch {
             font-size: 12px;
+        }
+        /* Tag choices stay in a short list. More tags scroll inside it
+           instead of stretching the menu down the sheet. */
+        .faas-tag-filter-list {
+            list-style: none;
+            margin: 0;
+            padding: 4px 0 2px;
+            max-height: 168px;
+            overflow-y: auto;
+            overscroll-behavior: contain;
         }
         .faas-tag-popover {
             position: fixed;
@@ -808,7 +819,7 @@
                         <ul class="dropdown-menu px-2 py-1"
                             id="faasTagFilterMenu"
                             aria-labelledby="faasTagFilterBtn"
-                            style="max-height:360px; overflow-y:auto; min-width:240px;">
+                            style="min-width:240px;">
                             <li class="px-2 pt-1 pb-2 border-bottom" id="faasTagFilterHead">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <span class="small text-muted">Rows that have</span>
@@ -825,6 +836,9 @@
                                        placeholder="Search tags"
                                        autocomplete="off"
                                        aria-label="Search tags">
+                            </li>
+                            <li class="p-0">
+                                <ul id="faasTagFilterList" class="faas-tag-filter-list" data-faas-filter-list></ul>
                             </li>
                         </ul>
                     </div>
@@ -3978,10 +3992,17 @@
         function buildCheckboxFilter(menuId, options, selectedSet, onChange) {
             const menu = document.getElementById(menuId);
             if (!menu) return;
-            // Preserve the All/None header row (always the first <li>).
-            const headerLi = menu.firstElementChild;
-            menu.innerHTML = '';
-            if (headerLi) menu.appendChild(headerLi);
+            // Tag filter keeps its choices in a fixed-height list. Other
+            // filters still render options directly under the header row.
+            const list = menu.querySelector('[data-faas-filter-list]');
+            const host = list || menu;
+            if (list) {
+                list.innerHTML = '';
+            } else {
+                const headerLi = menu.firstElementChild;
+                menu.innerHTML = '';
+                if (headerLi) menu.appendChild(headerLi);
+            }
 
             // Drop selections that no longer exist in the option list.
             const validValues = new Set(options.map(o => o.value));
@@ -4010,7 +4031,7 @@
                 text.textContent = opt.label;
                 label.append(cb, dot, text);
                 li.appendChild(label);
-                menu.appendChild(li);
+                host.appendChild(li);
             });
         }
 
@@ -4203,22 +4224,22 @@
         }
         function applyTagFilterSearch() {
             const q = (document.getElementById('faasTagFilterSearch')?.value || '').trim().toLowerCase();
-            const menu = document.getElementById('faasTagFilterMenu');
-            if (!menu) return;
+            const list = document.getElementById('faasTagFilterList');
+            if (!list) return;
             let shown = 0;
-            [...menu.children].forEach(function (li, i) {
-                if (i === 0 || li.classList.contains('faas-tag-filter-empty')) return;
+            [...list.children].forEach(function (li) {
+                if (li.classList.contains('faas-tag-filter-empty')) return;
                 const hit = !q || (li.textContent || '').toLowerCase().includes(q);
                 li.classList.toggle('d-none', !hit);
                 if (hit) shown++;
             });
-            let empty = menu.querySelector('.faas-tag-filter-empty');
+            let empty = list.querySelector('.faas-tag-filter-empty');
             if (!shown && q) {
                 if (!empty) {
                     empty = document.createElement('li');
                     empty.className = 'faas-tag-filter-empty px-2 py-1 text-muted small';
                     empty.textContent = 'No matching tags';
-                    menu.appendChild(empty);
+                    list.appendChild(empty);
                 }
             } else if (empty) {
                 empty.remove();
@@ -4374,7 +4395,12 @@
                 const origin = fixedOrigin();
                 const wantTop = b.bottom + gap - origin.top;
                 const room = window.innerHeight - (b.bottom + gap) - 8;
-                menu.style.setProperty('max-height', Math.max(120, Math.min(360, room)) + 'px', 'important');
+                if (menu.id === 'faasTagFilterMenu') {
+                    menu.style.setProperty('max-height', 'none', 'important');
+                    menu.style.setProperty('overflow', 'visible', 'important');
+                } else {
+                    menu.style.setProperty('max-height', Math.max(120, Math.min(360, room)) + 'px', 'important');
+                }
                 const mw = menu.offsetWidth;
                 let wantLeft = (menu.classList.contains('dropdown-menu-end') ? b.right - mw : b.left) - origin.left;
                 const maxLeft = window.innerWidth - mw - 4 - origin.left;
