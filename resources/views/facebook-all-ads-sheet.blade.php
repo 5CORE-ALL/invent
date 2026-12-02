@@ -467,10 +467,6 @@
         .faas-tag-col-filter.is-on {
             color: #2563eb;
         }
-        #faasTagFilterChips .faas-tag-pill {
-            cursor: pointer;
-            border: 0;
-        }
         #faasTagFilterMenu {
             overflow: visible !important;
             max-height: none !important;
@@ -829,7 +825,6 @@
                                     <button type="button" class="btn btn-primary" id="faasTagFilterAny">Any selected</button>
                                     <button type="button" class="btn btn-outline-primary" id="faasTagFilterEvery">All selected</button>
                                 </div>
-                                <div id="faasTagFilterChips" class="d-flex flex-wrap gap-1"></div>
                                 <input type="search"
                                        id="faasTagFilterSearch"
                                        class="form-control form-control-sm mt-2"
@@ -4178,9 +4173,6 @@
                 setSheetTags(data.tags);
             }).catch(function () {});
         }
-        function tagFilterLabelName(name) {
-            return name === TAG_FILTER_NONE ? 'No tag' : name;
-        }
         function rowMatchesTagFilter(row, tagSel) {
             const tags = Array.isArray(row.tags) ? row.tags : [];
             const wantsNone = tagSel.has(TAG_FILTER_NONE);
@@ -4247,42 +4239,15 @@
         }
         function updateTagFilterLabel() {
             const lbl = document.getElementById('faasTagFilterLabel');
-            const chips = document.getElementById('faasTagFilterChips');
             const n = tagFilterSelected.size;
-            const names = [...tagFilterSelected].map(tagFilterLabelName);
             if (lbl) {
                 if (n === 0) lbl.textContent = 'Tags: all';
-                else if (n <= 2 && tagFilterMatch === 'all') lbl.textContent = 'Tags: all of ' + names.join(', ');
-                else if (n <= 2) lbl.textContent = 'Tags: ' + names.join(', ');
                 else if (tagFilterMatch === 'all') lbl.textContent = 'Tags: all of ' + n;
                 else lbl.textContent = 'Tags: ' + n + ' sel';
             }
             document.querySelectorAll('.faas-tag-col-filter').forEach(function (btn) {
                 btn.classList.toggle('is-on', n > 0);
             });
-            if (chips) {
-                chips.replaceChildren();
-                tagFilterSelected.forEach(function (name) {
-                    const c = name === TAG_FILTER_NONE
-                        ? { bg: '#f3f4f6', fg: '#374151' }
-                        : (adTypeColor(name) || { bg: '#e5e7eb', fg: '#111827' });
-                    const chip = document.createElement('button');
-                    chip.type = 'button';
-                    chip.className = 'faas-tag-pill';
-                    chip.style.background = c.bg;
-                    chip.style.color = c.fg;
-                    chip.title = 'Remove from filter';
-                    chip.textContent = tagFilterLabelName(name) + ' ×';
-                    chip.addEventListener('click', function (e) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        tagFilterSelected.delete(name);
-                        buildTagFilter();
-                        applyAllFilters();
-                    });
-                    chips.appendChild(chip);
-                });
-            }
             paintTagFilterMode();
             writeTagFilterStore();
         }
