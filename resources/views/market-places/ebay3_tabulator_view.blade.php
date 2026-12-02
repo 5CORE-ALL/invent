@@ -256,6 +256,22 @@
             border-radius: 0.28rem !important;
             white-space: nowrap;
         }
+        #ebay3-filter-bar #summary-stats,
+        #ebay3-filter-bar #summary-stats > .d-flex { display: contents !important; }
+        #ebay3-filter-bar #parent-search,
+        #ebay3-filter-bar #sku-search {
+            flex: 1 1 140px;
+            min-width: 110px;
+            max-width: 220px;
+            width: auto !important;
+        }
+        #ebay3-filter-bar .ebay3-play-nav { flex: 0 0 auto; }
+        #ebay3-filter-bar #custom-pagination-counter {
+            flex: 0 0 auto;
+            font-size: 12px;
+            color: #555;
+            white-space: nowrap;
+        }
         #ebay3-filter-bar .ms-2 { margin-left: 0 !important; }
         #ebay3-filter-bar .p-1 { padding: 0 4px !important; }
         .ebay3-play-nav {
@@ -382,8 +398,8 @@
     <div class="row">
         <div class="card shadow-sm">
             <div class="card-body py-1 d-flex flex-column">
-                <!-- Summary Stats — compact Amazon row (badges first) -->
-                <div id="summary-stats" class="bg-light rounded">
+                <div class="d-flex align-items-center flex-wrap" id="ebay3-filter-bar">
+                <div id="summary-stats">
                     <div class="d-flex flex-wrap gap-2">
                         <span class="badge bg-danger sold-filter-badge ebay3-hover-chart" data-filter="zero" data-metric="zero_sold_count" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter · Hover for daily trend">0 Sold: <span id="zero-sold-count">0</span></span>
                         <span class="badge sold-filter-badge ebay3-hover-chart" data-filter="sold" data-metric="sold_count" style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;" title="Click to filter · Hover for daily trend">&gt; 0 Sold: <span id="more-sold-count">0</span></span>
@@ -409,9 +425,8 @@
                         <span class="badge bg-primary d-none" id="total-inv-badge" style="color: black; font-weight: bold;" aria-hidden="true">E Stock: 0</span>
                     </div>
                 </div>
-                <div class="d-flex align-items-center flex-wrap" id="ebay3-filter-bar">
-                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="width: 140px; display: inline-block;">
-                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="width: 140px; display: inline-block;">
+                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Parent" title="Search Parent">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" title="Search SKU">
 
                     <select id="view-mode-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;">
@@ -540,7 +555,21 @@
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'ebay3'])
                     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'buttons', 'ebayCvrRuleChannel' => 'ebay3'])
                     @include('partials.ebay-zero-sold-coupon', ['ebayZeroSoldPart' => 'button', 'ebayZeroSoldChannel' => 'ebay3'])
-
+                    <div class="btn-group ebay3-play-nav" role="group" aria-label="Parent navigation">
+                        <button type="button" id="play-backward" class="btn btn-sm btn-light rounded-circle" title="Previous parent" disabled>
+                            <i class="fas fa-step-backward"></i>
+                        </button>
+                        <button type="button" id="play-auto" class="btn btn-sm btn-success rounded-circle" title="Play — parents low → high by CVR 30 (SCVR)">
+                            <i class="fas fa-play"></i>
+                        </button>
+                        <button type="button" id="play-pause" class="btn btn-sm btn-success rounded-circle" style="display: none;" title="Pause - show all">
+                            <i class="fas fa-pause"></i>
+                        </button>
+                        <button type="button" id="play-forward" class="btn btn-sm btn-light rounded-circle" title="Next parent" disabled>
+                            <i class="fas fa-step-forward"></i>
+                        </button>
+                    </div>
+                    <span id="custom-pagination-counter"></span>
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
@@ -563,26 +592,7 @@
                         <span id="selected-skus-count" class="text-muted ms-2"></span>
                     </div>
                 </div>
-                <div id="ebay3-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column; min-height: 0;">
-                    <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 4px 8px; background: #fff; border-bottom: 1px solid #e5e7eb;">
-                        <div class="btn-group ebay3-play-nav" role="group" aria-label="Parent navigation">
-                            <button type="button" id="play-backward" class="btn btn-sm btn-light rounded-circle" title="Previous parent" disabled>
-                                <i class="fas fa-step-backward"></i>
-                            </button>
-                            <button type="button" id="play-auto" class="btn btn-sm btn-success rounded-circle" title="Play — parents low → high by CVR 30 (SCVR)">
-                                <i class="fas fa-play"></i>
-                            </button>
-                            <button type="button" id="play-pause" class="btn btn-sm btn-success rounded-circle" style="display: none;" title="Pause - show all">
-                                <i class="fas fa-pause"></i>
-                            </button>
-                            <button type="button" id="play-forward" class="btn btn-sm btn-light rounded-circle" title="Next parent" disabled>
-                                <i class="fas fa-step-forward"></i>
-                            </button>
-                        </div>
-                        <span id="custom-pagination-counter"
-                            style="font-size: 13px; color: #555; white-space: nowrap;"></span>
-                    </div>
-                    <!-- Table body (scrollable section) -->
+                <div id="ebay3-table-wrapper" style="height: calc(100vh - 150px); display: flex; flex-direction: column; min-height: 0;">
                     <div id="ebay3-table" style="flex: 1; min-height: 0;"></div>
                 </div>
             </div>
