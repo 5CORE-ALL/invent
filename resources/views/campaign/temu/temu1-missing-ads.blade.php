@@ -98,11 +98,35 @@
             font-size: 11px;
             line-height: 1.2;
         }
-        .temu-missing-badge-row {
+        #t1m-toolbar {
             display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
+            flex-wrap: nowrap;
             align-items: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
+        }
+        #t1m-toolbar .form-control { height: 31px; font-size: 12px; }
+        #t1m-toolbar #search-goods-id,
+        #t1m-toolbar #search-sku {
+            flex: 1 1 140px;
+            min-width: 110px;
+            max-width: 200px;
+            width: auto;
+        }
+        #t1m-toolbar .btn {
+            flex: 0 0 auto;
+            height: 31px;
+            padding: .2rem .45rem;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+        }
+        #t1m-toolbar .badge {
+            flex: 0 0 auto;
+            font-size: 12px !important;
+            font-weight: 700;
+            padding: .25rem .4rem !important;
+            white-space: nowrap;
         }
     </style>
 @endsection
@@ -115,44 +139,35 @@
 
     <div class="row">
         <div class="col-12">
-            <div class="card shadow-sm border-0 mb-3">
-                <div class="card-body py-3">
-                    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
-                            <input type="text" id="search-goods-id" class="form-control form-control-sm"
-                                   placeholder="Search Goods ID" style="width: 170px;">
-                            <input type="text" id="search-sku" class="form-control form-control-sm"
-                                   placeholder="Search SKU" style="width: 150px;">
-                            <a href="{{ route('temu.ads') }}" class="btn btn-sm btn-outline-secondary"
-                               title="Open Temu Ads (API)">Temu Ads</a>
-                        </div>
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
-                            <button type="button" id="create-ad-btn" class="btn btn-sm btn-warning"
-                                    title="Create ads Rule — budget and target ROAS used for Create">
-                                <i class="fa fa-plus"></i> Create ads Rule
-                            </button>
-                            <button type="button" id="export-btn" class="btn btn-sm btn-success" title="Export CSV">
-                                <i class="fa fa-download"></i>
-                            </button>
-                        </div>
+            <div class="card shadow-sm border-0 mb-2">
+                <div class="card-body py-2">
+                    <div id="t1m-toolbar">
+                        <input type="text" id="search-goods-id" class="form-control form-control-sm"
+                               placeholder="Goods ID" aria-label="Search Goods ID">
+                        <input type="text" id="search-sku" class="form-control form-control-sm"
+                               placeholder="SKU" aria-label="Search SKU">
+                        <a href="{{ route('temu.ads') }}" class="btn btn-sm btn-outline-secondary"
+                           title="Temu Ads" aria-label="Temu Ads"><i class="bi bi-arrow-left"></i></a>
+                        <button type="button" id="create-ad-btn" class="btn btn-sm btn-warning"
+                                title="Create ads Rule" aria-label="Create ads Rule">
+                            <i class="bi bi-plus-lg"></i>
+                        </button>
+                        <button type="button" id="export-btn" class="btn btn-sm btn-success" title="Export CSV" aria-label="Export CSV">
+                            <i class="bi bi-download"></i>
+                        </button>
+                        <span class="badge" id="missing-count"
+                              style="background-color: #dc3545; color: white;"
+                              title="Unique Temu 1 goods with Status No ad and Inv > 0">
+                            Missing: <span class="temu-ads-badge-val">0</span>
+                        </span>
+                        <span class="badge" id="create-count"
+                              style="background-color: #fd7e14; color: white; cursor: pointer;"
+                              title="Create ads for selected No ad rows (Inv > 0). If nothing is selected, uses all visible Create rows.">
+                            Create: <span class="temu-ads-badge-val">0</span>
+                        </span>
                     </div>
 
-                    <div id="fetch-status" class="mb-2" style="display:none;"></div>
-
-                    <div class="mt-2 p-3 bg-light rounded">
-                        <div class="temu-missing-badge-row" role="group" aria-label="Missing ads summary">
-                            <span class="badge fs-6 p-2" id="missing-count"
-                                  style="background-color: #dc3545; color: white; font-weight: bold;"
-                                  title="Unique Temu 1 goods with Status No ad and Inv > 0">
-                                Missing: <span class="temu-ads-badge-val">0</span>
-                            </span>
-                            <span class="badge fs-6 p-2" id="create-count"
-                                  style="background-color: #fd7e14; color: white; font-weight: bold; cursor: pointer;"
-                                  title="Create ads for selected No ad rows (Inv > 0). If nothing is selected, uses all visible Create rows.">
-                                Create: <span class="temu-ads-badge-val">0</span>
-                            </span>
-                        </div>
-                    </div>
+                    <div id="fetch-status" class="mb-1" style="display:none;"></div>
                 </div>
             </div>
 
@@ -331,7 +346,7 @@
                 },
                 index: 'goods_id',
                 layout: 'fitDataStretch',
-                height: 'calc(100vh - 280px)',
+                height: 'calc(100vh - 170px)',
                 placeholder: 'No missing Temu 1 ads (Status No ad and Inv > 0)',
                 initialSort: [{ column: 'sku', dir: 'asc' }],
                 columnDefaults: {
