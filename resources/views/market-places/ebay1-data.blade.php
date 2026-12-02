@@ -18,19 +18,23 @@
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <style>
         .e1d-card { border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 2px 12px rgba(44,110,213,.06); }
-        .e1d-card .card-body { padding: 1rem 1.25rem; }
-        .e1d-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; }
-        .e1d-toolbar input, .e1d-toolbar select {
-            height: 32px; border-radius: 8px; border: 1px solid #cbd5e1; padding: 0 .6rem; font-size: .84rem;
+        .e1d-card .card-body { padding: .4rem .6rem; }
+        .e1d-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        .e1d-toolbar > input, .e1d-toolbar > select {
+            height: 31px; border-radius: 6px; border: 1px solid #cbd5e1; padding: 0 .4rem; font-size: 12px;
         }
-        .e1d-toolbar input { min-width: 240px; }
-        @if (!empty($isAmazon))
-        .e1d-toolbar input { min-width: 140px; flex: 1 1 140px; max-width: 220px; }
-        @endif
-        .e1d-toolbar input.e1d-find { min-width: 130px; width: 150px; }
-        .e1d-toolbar .btn { padding: .3rem .65rem; font-size: .8rem; }
-        .e1d-badges { display: flex; flex-wrap: wrap; gap: .4rem; margin-left: auto; }
-        .e1d-badge { padding: .25rem .6rem; border-radius: 6px; font-size: .78rem; font-weight: 700; color: #fff; }
+        .e1d-toolbar > input { min-width: 110px; flex: 1 1 140px; max-width: 200px; width: auto; }
+        .e1d-toolbar > input.e1d-find { min-width: 90px; flex: 1 1 100px; max-width: 140px; width: auto; }
+        .e1d-toolbar > select { width: auto; max-width: 120px; flex: 0 0 auto; }
+        .e1d-toolbar .btn:not(.e1d-fmt-main):not(.e1d-fmt-caret) {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; font-size: 12px;
+            white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: .25rem;
+        }
+        .e1d-toolbar .btn-group { flex: 0 0 auto; }
+        #e1dPullStatus { flex: 0 1 auto; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+        #e1dPullStatus:empty { display: none; }
+        #e1dBadges { display: contents; }
+        .e1d-badge { padding: .25rem .4rem; border-radius: 6px; font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; flex: 0 0 auto; }
         .e1d-badge.req { background: #16a34a; }
         .e1d-badge.nrl { background: #dc2626; }
         .e1d-badge.listed { background: #0284c7; }
@@ -56,13 +60,13 @@
         .e1d-misscat b { color: #dc2626; }
         .e1d-tabs {
             display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; overflow-y: hidden;
-            border-bottom: 2px solid #e2e8f0; margin-bottom: .75rem; padding-bottom: 0;
+            border-bottom: 2px solid #e2e8f0; margin-bottom: .35rem; padding-bottom: 0;
             scrollbar-width: thin;
         }
         .e1d-tab {
             flex: 0 0 auto; max-width: 280px; display: inline-flex; align-items: center; gap: 6px;
             border: 1px solid #e2e8f0; border-bottom: none; border-radius: 8px 8px 0 0;
-            background: #f8fafc; color: #475569; padding: .4rem .75rem; font-size: .8rem; font-weight: 600;
+            background: #f8fafc; color: #475569; padding: .25rem .55rem; font-size: 12px; font-weight: 600;
             cursor: pointer; white-space: nowrap;
         }
         .e1d-tab .e1d-tab-name { overflow: hidden; text-overflow: ellipsis; }
@@ -273,8 +277,8 @@
             <div class="card e1d-card">
                 <div class="card-body">
                     <div class="e1d-toolbar">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="e1dAuto" aria-pressed="false" title="Auto Push: when ON, the cells you edit and the cells autofill changes are pushed to the live {{ $ebayCfg['label'] }} listings by themselves (only those cells)">
-                            <i class="fas fa-bolt"></i> Auto Push: <b id="e1dAutoState">OFF</b>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="e1dAuto" aria-pressed="false" aria-label="Auto Push" title="Auto Push: when ON, the cells you edit and the cells autofill changes are pushed to the live {{ $ebayCfg['label'] }} listings by themselves (only those cells)">
+                            <i class="fas fa-bolt"></i> <b id="e1dAutoState">OFF</b>
                         </button>
                         <div class="btn-group btn-group-sm e1d-fmt" role="group" aria-label="Cell text colour">
                             <button type="button" class="btn btn-outline-secondary e1d-fmt-main" id="e1dTxtApply" title="Text colour: colour the text of the selected cells (the bar shows the colour used)" aria-label="Text colour">
@@ -292,20 +296,20 @@
                         <input type="search" id="e1dSearchParent" class="e1d-find" placeholder="Parent" title="Search the Parent column only" autocomplete="off">
                         <input type="search" id="e1dSearchSku" class="e1d-find" placeholder="SKU" title="Search the SKU column only" autocomplete="off">
                         <select id="e1dListed" title="Listing state">
-                            <option value="all">All listing states</option>
+                            <option value="all">All</option>
                             <option value="Listed">Listed</option>
-                            <option value="Missing">Missing L</option>
-                            <option value="Created">Created (not live yet)</option>
+                            <option value="Missing">Missing</option>
+                            <option value="Created">Created</option>
                         </select>
                         <select id="e1dNr" title="Required or not">
-                            <option value="all">REQ + NRL</option>
-                            <option value="REQ">REQ only</option>
-                            <option value="NR">NRL only</option>
+                            <option value="all">All</option>
+                            <option value="REQ">REQ</option>
+                            <option value="NR">NRL</option>
                         </select>
                         <select id="e1dStock" title="Stock">
-                            <option value="all">Any stock</option>
-                            <option value="in">In stock (INV &gt; 0)</option>
-                            <option value="out">Out of stock</option>
+                            <option value="all">Stock</option>
+                            <option value="in">INV &gt; 0</option>
+                            <option value="out">INV 0</option>
                         </select>
                         <button type="button" class="btn btn-sm btn-outline-primary" id="e1dRefresh" title="Refresh: reload the data" aria-label="Refresh">
                             <i class="fas fa-sync-alt"></i>
@@ -315,16 +319,16 @@
                         </button>
                         <span class="small text-muted" id="e1dPullStatus"></span>
                         @if (! $isTemu && ($ebayCfg['main'] ?? false))
-                            <button type="button" class="btn btn-sm btn-outline-dark" id="e1dPullEbay" title="Pull from eBay 1: read the current item specifics of every listed SKU from the live eBay 1 listings">
-                                <i class="fas fa-cloud-download-alt"></i> Pull
+                            <button type="button" class="btn btn-sm btn-outline-dark" id="e1dPullEbay" title="Pull from eBay 1: read the current item specifics of every listed SKU from the live eBay 1 listings" aria-label="Pull from eBay 1">
+                                <i class="fas fa-cloud-download-alt"></i>
                             </button>
                         @endif
                         <button type="button" class="btn btn-sm btn-primary" id="e1dPush" title="Push the item specifics of the ticked rows, or of the whole open tab, to the live {{ $ebayCfg['label'] }} listings" disabled>
                             <i class="fas fa-cloud-upload-alt"></i> <span id="e1dPushLabel">0</span>
                         </button>
                         @unless($isTemu)
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="e1dPushUpc" title="Push UPC to {{ $ebayCfg['label'] }}" disabled>
-                            <i class="fas fa-barcode"></i> Push UPC <span class="badge bg-primary" id="e1dPushUpcLabel">0</span>
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="e1dPushUpc" title="Push UPC to {{ $ebayCfg['label'] }}" aria-label="Push UPC" disabled>
+                            <i class="fas fa-barcode"></i> <span class="badge bg-primary" id="e1dPushUpcLabel">0</span>
                         </button>
                         @endunless
                         <button type="button" class="btn btn-sm btn-success" id="e1dAddCol" title="Add Column: add a column to the open category tab" aria-label="Add Column" disabled>
@@ -4524,7 +4528,7 @@
                     rowFormatter: styleRow,
                     data: rows,
                     layout: 'fitDataFill',
-                    height: 'calc(100vh - 330px)',
+                    height: 'calc(100vh - 250px)',
                     pagination: true,
                     paginationSize: 100,
                     paginationSizeSelector: [50, 100, 200, 500, true],
