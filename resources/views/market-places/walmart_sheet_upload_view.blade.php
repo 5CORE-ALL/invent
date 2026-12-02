@@ -381,27 +381,15 @@
                     </div>
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
-                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fa fa-eye"></i> Columns
+                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Columns" aria-label="Columns">
+                            <i class="fa fa-columns"></i>
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu"
                             style="max-height: 400px; overflow-y: auto;">
                         </ul>
                     </div>
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary">
-                        <i class="fa fa-eye"></i> Show All
-                    </button>
-                    <button type="button" class="btn btn-sm btn-success" id="export-btn">
-                        <i class="fa fa-download"></i> Export CSV
-                    </button>
-                    <button id="decrease-btn" class="btn btn-sm btn-warning">
-                        <i class="fas fa-arrow-down"></i> Decrease Mode
-                    </button>
-                    <button id="increase-btn" class="btn btn-sm btn-success">
-                        <i class="fas fa-arrow-up"></i> Increase Mode
-                    </button>
-                    <button id="same-price-btn" class="btn btn-sm btn-info" title="Apply ONE price (entered in the box) to every selected SKU">
-                        <i class="fas fa-equals"></i> Same Price Mode
+                    <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export CSV" aria-label="Export CSV">
+                        <i class="fa fa-download"></i>
                     </button>
                     <button type="button" class="btn btn-sm btn-success" id="sync-api-price-btn" title="Fetch listed prices from Walmart API into W Prc">
                         <i class="fa fa-sync"></i> Sync API Price
@@ -418,8 +406,8 @@
                     <div id="summary-stats">
                     <div class="d-flex flex-wrap gap-2">
                         <!-- Top Metrics -->
-                        <span class="badge bg-success fs-6 p-2" id="total-pft-amt-badge" style="color: black; font-weight: bold;">Total PFT AMT: $0.00</span>
-                        <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge" style="color: black; font-weight: bold;">Total SALES AMT: $0.00</span>
+                        <span class="badge bg-success fs-6 p-2" id="total-pft-amt-badge" style="color: black; font-weight: bold;">PFT AMT: $0.00</span>
+                        <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge" style="color: black; font-weight: bold;">SALES AMT: $0.00</span>
                         <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge" style="color: black; font-weight: bold;">AVG GPFT: 0%</span>
                         <span class="badge bg-info fs-6 p-2" id="avg-pft-badge" style="color: black; font-weight: bold;">AVG PFT: 0%</span>
                         <span class="badge bg-warning fs-6 p-2" id="avg-price-badge" style="color: black; font-weight: bold;">Avg Price: $0.00</span>
@@ -428,8 +416,8 @@
                         @include('partials.analytics-dil-badge', ['dilChannel' => 'walmart'])
                         
                         <!-- Walmart Metrics -->
-                        <span class="badge bg-primary fs-6 p-2" id="total-products-badge" style="color: black; font-weight: bold;">Total Products: 0</span>
-                        <span class="badge bg-success fs-6 p-2" id="total-quantity-badge" style="color: black; font-weight: bold;">Total Quantity: 0</span>
+                        <span class="badge bg-primary fs-6 p-2" id="total-products-badge" style="color: black; font-weight: bold;">Products: 0</span>
+                        <span class="badge bg-success fs-6 p-2" id="total-quantity-badge" style="color: black; font-weight: bold;">Quantity: 0</span>
                         <!-- Clickable Filter Badges (Dark style like eBay) -->
                         <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: W L30 = 0 (Walmart Last 30 Days Quantity = 0, INV>0)">W 0 Sold: 0</span>
                         <span class="badge fs-6 p-2" id="more-than-zero-sold-badge" style="background-color: #28a745; color: white; font-weight: bold; cursor: pointer;" title="Click to filter: W L30 > 0 (Walmart Last 30 Days Quantity > 0, INV>0)">W &gt;0 Sold: 0</span>
@@ -442,11 +430,11 @@
                         <span class="badge bg-danger fs-6 p-2" id="bb-issue-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: BB Issue items (API<A)">BB Issue: 0</span>
                         
                         <!-- Financial Metrics -->
-                        <span class="badge bg-warning fs-6 p-2" id="total-spend-badge" style="color: black; font-weight: bold;">Total SPEND L30: $0.00</span>
+                        <span class="badge bg-warning fs-6 p-2" id="total-spend-badge" style="color: black; font-weight: bold;">SPEND L30: $0.00</span>
                         <span class="badge bg-info fs-6 p-2" id="total-cogs-badge" style="color: black; font-weight: bold;">COGS AMT: $0.00</span>
                         <span class="badge bg-secondary fs-6 p-2" id="roi-percent-badge" style="color: black; font-weight: bold;">ROI %: 0%</span>
-                        <span class="badge bg-info fs-6 p-2" id="total-orders-badge" style="color: black; font-weight: bold;">Total Orders: 0</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="total-walmart-l30-badge" style="color: black; font-weight: bold;">Total Walmart L30: $0</span>
+                        <span class="badge bg-info fs-6 p-2" id="total-orders-badge" style="color: black; font-weight: bold;">Orders: 0</span>
+                        <span class="badge bg-secondary fs-6 p-2" id="total-walmart-l30-badge" style="color: black; font-weight: bold;">Walmart L30: $0</span>
                     </div>
                     </div>
                     <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" title="Search by SKU">
@@ -1769,8 +1757,8 @@
             const avgDilPercent = dilCount > 0 ? (totalDilPercent / dilCount) : 0;
             
             // Update badges (same order as Amazon)
-            $('#total-pft-amt-badge').text('Total PFT AMT: $' + Math.round(totalPftAmt).toLocaleString());
-            $('#total-sales-amt-badge').text('Total SALES AMT: $' + Math.round(totalSalesAmt).toLocaleString());
+            $('#total-pft-amt-badge').text('PFT AMT: $' + Math.round(totalPftAmt).toLocaleString());
+            $('#total-sales-amt-badge').text('SALES AMT: $' + Math.round(totalSalesAmt).toLocaleString());
             $('#avg-gpft-badge').text('AVG GPFT: ' + avgGpft.toFixed(1) + '%');
             $('#avg-pft-badge').text('AVG PFT: ' + avgPft.toFixed(1) + '%');
             $('#avg-price-badge').text('Avg Price: $' + avgPrice.toFixed(2));
@@ -1779,8 +1767,8 @@
             $('#cvr-badge').text('CVR: ' + avgCvr.toFixed(2) + '%');
             
             // Walmart specific badges
-            $('#total-products-badge').text('Total Products: ' + totalProducts.toLocaleString());
-            $('#total-quantity-badge').text('Total Quantity: ' + totalQuantity.toLocaleString());
+            $('#total-products-badge').text('Products: ' + totalProducts.toLocaleString());
+            $('#total-quantity-badge').text('Quantity: ' + totalQuantity.toLocaleString());
             
             // 0 Sold badge (Red when count > 0) - Walmart L30 only
             const zeroSoldBadge = $('#zero-sold-count-badge');
@@ -1840,20 +1828,20 @@
             }
             
             // Financial metrics
-            $('#total-tcos-badge').text('Total TCOS: Calculating...');
-            $('#total-spend-badge').text('Total SPEND L30: Loading...');
+            $('#total-tcos-badge').text('TCOS: Calculating...');
+            $('#total-spend-badge').text('SPEND L30: Loading...');
             
             // Fetch campaign spend to calculate TACOS
             fetch('/walmart/running/ads/data')
                 .then(response => response.json())
                 .then(responseData => {
                     const campaignSpendTotal = responseData.data.reduce((sum, row) => sum + (parseFloat(row.SPEND_L30) || 0), 0);
-                    $('#total-spend-badge').text('Total SPEND L30: $' + Math.round(campaignSpendTotal).toLocaleString());
+                    $('#total-spend-badge').text('SPEND L30: $' + Math.round(campaignSpendTotal).toLocaleString());
                     
                     // Update TACOS% with actual order sales and campaign spend
                     // TACOS = (Campaign Spend / Actual Order Sales) * 100
                     const actualTacosPercent = totalSalesAmt > 0 ? ((campaignSpendTotal / totalSalesAmt) * 100) : 0;
-                    $('#total-tcos-badge').text('Total TCOS: ' + Math.round(totalTcos));
+                    $('#total-tcos-badge').text('TCOS: ' + Math.round(totalTcos));
                     
                     // Recalculate AVG PFT% with actual TACOS (matching Amazon logic)
                     const actualAvgPft = avgGpft - actualTacosPercent;
@@ -1861,14 +1849,14 @@
                 })
                 .catch(error => {
                     console.error('Error fetching campaign spend data:', error);
-                    $('#total-spend-badge').text('Total SPEND L30: Error');
-                    $('#total-tcos-badge').text('Total TCOS: ' + Math.round(totalTcos));
+                    $('#total-spend-badge').text('SPEND L30: Error');
+                    $('#total-tcos-badge').text('TCOS: ' + Math.round(totalTcos));
                 });
             
             $('#total-cogs-badge').text('COGS AMT: $' + Math.round(totalCogsAmt).toLocaleString());
             $('#roi-percent-badge').text('ROI %: ' + roiPercent.toFixed(1) + '%');
-            $('#total-orders-badge').text('Total Orders: ' + totalOrders.toLocaleString());
-            $('#total-walmart-l30-badge').text('Total Walmart L30: $' + Math.round(totalWalmartL30).toLocaleString());
+            $('#total-orders-badge').text('Orders: ' + totalOrders.toLocaleString());
+            $('#total-walmart-l30-badge').text('Walmart L30: $' + Math.round(totalWalmartL30).toLocaleString());
             $('#avg-dil-percent-badge').text('DIL %: ' + Math.round(avgDilPercent) + '%');
         
             if (window.AnalyticsDilBadge) {
@@ -3277,11 +3265,6 @@
                     col.hide();
                 }
             }
-        });
-
-        document.getElementById("show-all-columns-btn").addEventListener("click", function() {
-            table.getColumns().forEach(col => col.show());
-            buildColumnDropdown();
         });
 
         $('#export-btn').on('click', function() {
