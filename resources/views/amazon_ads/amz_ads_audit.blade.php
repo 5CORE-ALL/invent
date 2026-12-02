@@ -12,14 +12,30 @@
         .amz-ads-audit .tabulator-row .tabulator-cell {
             font-size: 0.82rem;
         }
+        #amz-ads-audit-toolbar {
+            display: flex;
+            flex-wrap: nowrap !important;
+            align-items: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
+        }
+        #amzAdsAuditTypeFilter { flex: 0 0 auto; }
+        #amzAdsAuditTypeFilter .btn {
+            height: 31px;
+            padding: .2rem .45rem;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+        }
         .amz-ads-audit .amz-ads-audit-badge {
             display: inline-flex;
+            flex: 0 0 auto;
             align-items: center;
             gap: 0.35rem;
             border-radius: 6px;
-            padding: 0.3rem 0.6rem;
-            font-size: 0.8rem;
-            font-weight: 600;
+            padding: .25rem .4rem;
+            font-size: 12px;
+            font-weight: 700;
             line-height: 1.2;
             white-space: nowrap;
             color: #fff;
@@ -96,7 +112,7 @@
         <div class="col-12">
             <div class="card">
                 <div class="card-body p-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <div id="amz-ads-audit-toolbar">
                         <div class="amz-ads-audit-badge amz-ads-audit-badge-red" id="amzAdsAuditPendingWrap" data-status="pending" role="button" tabindex="0" aria-pressed="false" title="Pending: campaigns not audited in the last 30 days. Click to show only these; click again to clear.">
                             <span>Pending</span>
                             <span class="tabular-nums" id="amzAdsAuditPendingValue">0</span>
@@ -113,7 +129,7 @@
                             <span>30 days ago</span>
                             <span class="tabular-nums" id="amzAdsAuditStaleValue">0</span>
                         </div>
-                        <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="Filter by ad type" id="amzAdsAuditTypeFilter">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Filter by ad type" id="amzAdsAuditTypeFilter">
                             <button type="button" class="btn btn-primary" data-adtype="ALL">All</button>
                             <button type="button" class="btn btn-outline-primary" data-adtype="KW" title="Keyword targeting campaigns">KW</button>
                             <button type="button" class="btn btn-outline-primary" data-adtype="PT" title="Product targeting campaigns (campaign name ends with PT)">PT</button>
@@ -194,6 +210,7 @@
                 ajaxResponse: function (url, params, response) {
                     return (response && Array.isArray(response.data)) ? response.data : (response || []);
                 },
+                height: 'calc(100vh - 170px)',
                 layout: 'fitColumns',
                 pagination: true,
                 paginationSize: 50,
