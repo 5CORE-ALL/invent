@@ -38,6 +38,7 @@
 
         #rvb-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
         #rvb-toolbar .rvb-row { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; min-width: 0; }
+        #rvb-toolbar .rvb-flow { flex-wrap: wrap; }
         #rvb-toolbar .btn {
             flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
             display: inline-flex; align-items: center; gap: .25rem;
@@ -107,7 +108,7 @@
                             title="N ROI matches GROI. Bump is not cut from it."
                             style="background-color: #e83e8c; color: white; font-weight: bold;">N ROI: 0%</span>
                     </div>
-                    <div class="rvb-row">
+                    <div class="rvb-row rvb-flow">
                         <span class="badge bg-warning fs-6 p-2" id="avg-price-badge" style="color: black; font-weight: bold;">Avg Price: $0</span>
                         @include('partials.analytics-dil-badge', ['dilChannel' => 'reverb'])
                         <span class="badge bg-dark fs-6 p-2" id="pft-total-badge" style="color: white; font-weight: bold;">PFT: $0</span>
@@ -117,8 +118,6 @@
                         <span class="badge fs-6 p-2" id="fee-percentage-badge" style="background-color: #6c757d; color: white; font-weight: bold;">Fee: 0%</span>
                         <span class="badge fs-6 p-2" id="bump-fees-badge" style="background-color: #e83e8c; color: white; font-weight: bold;">Bump Fees: $0</span>
                         <span class="badge fs-6 p-2" id="bump-percentage-badge" style="background-color: #d63384; color: white; font-weight: bold;">Bump: 0%</span>
-                    </div>
-                    <div class="rvb-row">
                         <span class="badge fs-6 p-2" id="selling-fees-badge" style="background-color: #20c997; color: white; font-weight: bold;">Selling Fees: $0</span>
                         <span class="badge fs-6 p-2" id="selling-percentage-badge" style="background-color: #198754; color: white; font-weight: bold;">Selling: 0%</span>
                         <span class="badge fs-6 p-2" id="checkout-fees-badge" style="background-color: #0dcaf0; color: white; font-weight: bold;">Checkout Fees: $0</span>
