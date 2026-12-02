@@ -12,6 +12,8 @@
         .ads-categories .tabulator-row .tabulator-cell {
             font-size: 0.82rem;
         }
+        #ads-cat-toolbar { flex-wrap: nowrap; }
+        #ads-cat-toolbar .btn { flex: 0 0 auto; }
     </style>
 @endsection
 
@@ -22,13 +24,15 @@
         <div class="col-12">
             <div class="card">
                 <div class="card-body p-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <div id="ads-cat-toolbar" class="d-flex align-items-center gap-2 mb-2">
                         <button type="button" class="btn btn-sm btn-primary" id="adsCategoryAddBtn" title="Ads Category" aria-label="Ads Category">
                             <i class="fa fa-plus"></i>
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-primary" id="adsCategoryBulkBtn" title="Bulk ads category" aria-label="Bulk ads category">
                             <i class="fa fa-file-import"></i>
                         </button>
+                        <input type="search" id="adsCategorySearch" class="form-control form-control-sm"
+                               style="flex:1 1 160px; min-width:140px;" placeholder="Search category..." title="Search category">
                     </div>
                     <div id="adsCategoriesTable"></div>
                 </div>
@@ -115,7 +119,7 @@
                 placeholder: 'No categories yet',
                 columns: [
                     {
-                        title: 'Ads Category', field: 'ads_category', headerFilter: 'input',
+                        title: 'Ads Category', field: 'ads_category',
                         hozAlign: 'center', headerHozAlign: 'center', widthGrow: 1,
                         formatter: function (cell) { return esc(cell.getValue()); }
                     },
@@ -136,6 +140,17 @@
                         }
                     }
                 ]
+            });
+
+            var searchInput = document.getElementById('adsCategorySearch');
+            var searchTimer = null;
+            searchInput.addEventListener('input', function () {
+                if (searchTimer) { clearTimeout(searchTimer); }
+                var term = (searchInput.value || '').trim();
+                searchTimer = setTimeout(function () {
+                    if (!term) { table.clearFilter(); return; }
+                    table.setFilter('ads_category', 'like', term);
+                }, 200);
             });
 
             var modalEl = document.getElementById('adsCategoryModal');
