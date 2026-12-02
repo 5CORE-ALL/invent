@@ -450,20 +450,23 @@
             font-weight: 700;
         }
         /* Toolbar + badges */
-        .amz-ads-toolbar { min-width: 0; }
+        .amz-ads-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; margin-bottom: .35rem; }
+        .amz-ads-toolbar-actions,
+        .amz-ads-toolbar #amz-raw-filter-bar,
+        .amz-ads-toolbar #amz-raw-filter-bar .amz-raw-filter-fields { display: contents; }
+        .amz-ads-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center; gap: .25rem;
+        }
+        .amz-ads-toolbar .form-select,
+        .amz-ads-toolbar .form-control { height: 31px; font-size: 12px; }
+        .amz-ads-toolbar #amz-filter-search { flex: 1 1 160px; min-width: 120px; width: auto; max-width: none; }
         .amz-stat-badges {
             display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem;
             min-width: 0; flex: 1 1 auto;
         }
-        .amz-ads-toolbar-actions {
-            display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem;
-            min-width: 0;
-        }
         /* Filter bar */
-        #amz-raw-filter-bar { background: transparent; border: 0; border-radius: 0; padding: 0; margin-bottom: .35rem !important; }
-        #amz-raw-filter-bar .amz-raw-filter-fields {
-            display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
-        }
+        #amz-raw-filter-bar { background: transparent; border: 0; border-radius: 0; padding: 0; margin-bottom: 0 !important; }
         #amz-raw-filter-bar .amz-raw-filter-field {
             flex: 0 0 auto; min-width: 0; width: auto;
         }
@@ -592,14 +595,14 @@
         @media (max-width: 991.98px) {
             .amz-stat-badge { font-size: 13px; padding: 7px 12px; }
             .amz-stat-badge > span { font-size: 14px; }
-            #amz-raw-filter-bar .amz-raw-filter-field { flex: 1 1 calc(33.333% - 1rem); min-width: 140px; }
+            .amz-ads-toolbar #amz-raw-filter-bar .amz-raw-filter-field { flex: 0 0 auto; min-width: 0; width: auto; }
         }
         @media (max-width: 767.98px) {
             .amz-ads-all .card-body { padding: 0.75rem; }
             .amz-stat-badge { font-size: 12px; padding: 6px 10px; }
             .amz-stat-badge > span { font-size: 13px; }
             #amz-raw-filter-bar { padding: 10px; }
-            #amz-raw-filter-bar .amz-raw-filter-field { flex: 1 1 calc(50% - 0.75rem); min-width: 130px; }
+            .amz-ads-toolbar #amz-raw-filter-bar .amz-raw-filter-field { flex: 0 0 auto; min-width: 0; width: auto; }
             #amz-ads-raw-wrap .tabulator { font-size: 12px; }
             #amz-ads-raw-wrap .tabulator .tabulator-footer { padding: 8px 10px !important; }
             #amz-ads-raw-wrap .tabulator .tabulator-footer .tabulator-paginator .tabulator-page {
@@ -608,9 +611,9 @@
             #amz-ads-raw-wrap .tabulator .tabulator-header { top: var(--tz-topbar-height, 56px) !important; }
         }
         @media (max-width: 575.98px) {
-            #amz-raw-filter-bar .amz-raw-filter-field { flex: 1 1 100%; min-width: 0; }
-            #amz-raw-filter-bar .amz-raw-filter-actions { width: 100%; }
-            #amz-raw-filter-bar .amz-raw-filter-actions .btn { flex: 1 1 auto; }
+            .amz-ads-toolbar #amz-raw-filter-bar .amz-raw-filter-field { flex: 0 0 auto; min-width: 0; width: auto; }
+            .amz-ads-toolbar #amz-raw-filter-bar .amz-raw-filter-actions { width: auto; }
+            .amz-ads-toolbar #amz-raw-filter-bar .amz-raw-filter-actions .btn { flex: 0 0 auto; }
             .amz-ads-search-bar { flex-wrap: wrap; }
             #amazonAdsU7Pie { min-height: 280px !important; }
         }
@@ -1309,7 +1312,7 @@
     <div class="row amz-ads-all">
         <div class="col-12">
             <div class="card">
-                <div class="card-body">
+                <div class="card-body py-2">
                     {{-- Summary cards: same block structure as Google Shopping. Values come from Amazon data (payload.kpiBlocks + the existing Spend / Sales / ACOS totals) and are filled by amzPaintKpiBlocks(). --}}
                     @php
                         $amzKpiCards = [
@@ -1403,7 +1406,7 @@
                         @endforeach
                     </div>
 
-                    <div class="amz-ads-toolbar d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <div class="amz-ads-toolbar">
                         <div class="amz-ads-toolbar-actions">
                             <span id="amz-raw-total" class="badge bg-secondary">Total: —</span>
                             <span id="amz-raw-page-info" class="badge bg-light text-dark border">Page: —</span>
@@ -1431,15 +1434,12 @@
                             <button type="button" class="btn btn-sm btn-warning text-dark" id="amazonAdsPushSbidBtn" title="Push SBID in chunks of 5 using the values shown on this page (SP/SB only).">
                                 <i class="fa fa-cloud-upload-alt"></i> SBID
                             </button>
-                            <button type="button" class="btn btn-sm btn-warning text-dark" id="amazonAdsPushBgtBtn" title="Manual BGT Push: push SBGT (daily budget) for the checked rows, or all eligible rows on this page (SP/SB only).">
-                                <i class="fa fa-cloud-upload-alt"></i> Manual BGT Push
+                            <button type="button" class="btn btn-sm btn-warning text-dark" id="amazonAdsPushBgtBtn" title="Manual BGT Push: push SBGT (daily budget) for the checked rows, or all eligible rows on this page (SP/SB only)." aria-label="Manual BGT Push">
+                                <i class="fa fa-cloud-upload-alt"></i> BGT
                             </button>
-                            <input type="search" id="amz-filter-search" class="form-control form-control-sm" placeholder="Search Campaign..." autocomplete="off" aria-label="Search by campaign name" maxlength="100" style="flex:1 1 160px; min-width:140px; max-width:240px;">
-                            <span id="amz-raw-source-label" class="badge bg-dark text-nowrap flex-shrink-0"></span>
                         </div>
-                    </div>
 
-                    <div id="amz-raw-filter-bar" class="mb-3">
+                    <div id="amz-raw-filter-bar">
                         <div class="amz-raw-filter-fields">
                             <div class="amz-raw-filter-field">
                                 <label class="amz-raw-filter-label mb-0" for="amazonAdsFilterReportType">Table</label>
@@ -1549,6 +1549,9 @@
                                 <button type="button" class="btn btn-sm btn-outline-secondary" id="amazonAdsU7PieOpenBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsU7PieModal" title="U7% mix" aria-label="U7% mix"><i class="fas fa-chart-pie"></i></button>
                             </div>
                         </div>
+                    </div>
+                    <input type="search" id="amz-filter-search" class="form-control form-control-sm" placeholder="Search Campaign..." autocomplete="off" aria-label="Search by campaign name" maxlength="100">
+                    <span id="amz-raw-source-label" class="badge bg-dark text-nowrap flex-shrink-0"></span>
                     </div>
 
                     <div id="amz-raw-push-result" class="alert alert-secondary small d-none mt-2 mb-2 py-2" role="status" aria-live="polite">
