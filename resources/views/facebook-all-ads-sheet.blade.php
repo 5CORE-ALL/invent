@@ -471,12 +471,6 @@
             overflow: visible !important;
             max-height: none !important;
         }
-        #faasTagFilterHead {
-            background: #fff;
-        }
-        #faasTagFilterSearch {
-            font-size: 12px;
-        }
         /* Tag choices stay in a short list. More tags scroll inside it
            instead of stretching the menu down the sheet. */
         .faas-tag-filter-list {
@@ -799,8 +793,7 @@
                         </ul>
                     </div>
 
-                    {{-- Multi-select tag filter. Tick several tags; Any shows a row
-                         that has one of them, All shows a row that has every one. --}}
+                    {{-- Same checkbox dropdown as Type and Creator. --}}
                     <div class="dropdown faas-sbgt-dropdown" style="flex-shrink:0;">
                         <button class="btn btn-sm btn-outline-primary dropdown-toggle"
                                 type="button"
@@ -815,22 +808,10 @@
                         <ul class="dropdown-menu px-2 py-1"
                             id="faasTagFilterMenu"
                             aria-labelledby="faasTagFilterBtn"
-                            style="min-width:240px;">
-                            <li class="px-2 pt-1 pb-2 border-bottom" id="faasTagFilterHead">
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <span class="small text-muted">Rows that have</span>
-                                    <button type="button" class="btn btn-link btn-sm p-0 text-muted" id="faasTagFilterClear">Clear</button>
-                                </div>
-                                <div class="btn-group btn-group-sm w-100 mb-2" role="group" aria-label="How selected tags match">
-                                    <button type="button" class="btn btn-primary" id="faasTagFilterAny">Any selected</button>
-                                    <button type="button" class="btn btn-outline-primary" id="faasTagFilterEvery">All selected</button>
-                                </div>
-                                <input type="search"
-                                       id="faasTagFilterSearch"
-                                       class="form-control form-control-sm mt-2"
-                                       placeholder="Search tags"
-                                       autocomplete="off"
-                                       aria-label="Search tags">
+                            style="min-width:200px;">
+                            <li class="d-flex justify-content-between align-items-center px-2 pt-1 pb-2 border-bottom">
+                                <button type="button" class="btn btn-link btn-sm p-0" id="faasTagFilterAll">All</button>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-muted" id="faasTagFilterClear">None</button>
                             </li>
                             <li class="p-0">
                                 <ul id="faasTagFilterList" class="faas-tag-filter-list" data-faas-filter-list></ul>
@@ -4178,25 +4159,8 @@
             const wantsNone = tagSel.has(TAG_FILTER_NONE);
             const names = [];
             tagSel.forEach(function (t) { if (t !== TAG_FILTER_NONE) names.push(t); });
-            if (tagFilterMatch === 'all') {
-                if (wantsNone && names.length) return false;
-                if (wantsNone) return tags.length === 0;
-                return names.every(function (t) { return tags.indexOf(t) !== -1; });
-            }
             if (wantsNone && tags.length === 0) return true;
             return names.some(function (t) { return tags.indexOf(t) !== -1; });
-        }
-        function paintTagFilterMode() {
-            const anyBtn = document.getElementById('faasTagFilterAny');
-            const everyBtn = document.getElementById('faasTagFilterEvery');
-            if (anyBtn) {
-                anyBtn.classList.toggle('btn-primary', tagFilterMatch === 'any');
-                anyBtn.classList.toggle('btn-outline-primary', tagFilterMatch !== 'any');
-            }
-            if (everyBtn) {
-                everyBtn.classList.toggle('btn-primary', tagFilterMatch === 'all');
-                everyBtn.classList.toggle('btn-outline-primary', tagFilterMatch !== 'all');
-            }
         }
         function buildTagFilter() {
             const opts = [{ value: TAG_FILTER_NONE, label: 'No tag', color: '#d1d5db' }];
@@ -4212,82 +4176,38 @@
                 applyAllFilters();
             });
             updateTagFilterLabel();
-            applyTagFilterSearch();
-        }
-        function applyTagFilterSearch() {
-            const q = (document.getElementById('faasTagFilterSearch')?.value || '').trim().toLowerCase();
-            const list = document.getElementById('faasTagFilterList');
-            if (!list) return;
-            let shown = 0;
-            [...list.children].forEach(function (li) {
-                if (li.classList.contains('faas-tag-filter-empty')) return;
-                const hit = !q || (li.textContent || '').toLowerCase().includes(q);
-                li.classList.toggle('d-none', !hit);
-                if (hit) shown++;
-            });
-            let empty = list.querySelector('.faas-tag-filter-empty');
-            if (!shown && q) {
-                if (!empty) {
-                    empty = document.createElement('li');
-                    empty.className = 'faas-tag-filter-empty px-2 py-1 text-muted small';
-                    empty.textContent = 'No matching tags';
-                    list.appendChild(empty);
-                }
-            } else if (empty) {
-                empty.remove();
-            }
         }
         function updateTagFilterLabel() {
             const lbl = document.getElementById('faasTagFilterLabel');
             const n = tagFilterSelected.size;
+            const names = [...tagFilterSelected].map(function (t) {
+                return t === TAG_FILTER_NONE ? 'No tag' : t;
+            });
             if (lbl) {
                 if (n === 0) lbl.textContent = 'Tags: all';
-                else if (tagFilterMatch === 'all') lbl.textContent = 'Tags: all of ' + n;
+                else if (n <= 2) lbl.textContent = 'Tags: ' + names.join(', ');
                 else lbl.textContent = 'Tags: ' + n + ' sel';
             }
             document.querySelectorAll('.faas-tag-col-filter').forEach(function (btn) {
                 btn.classList.toggle('is-on', n > 0);
             });
-            paintTagFilterMode();
             writeTagFilterStore();
         }
-        document.getElementById('faasTagFilterAny')?.addEventListener('click', function (e) {
-            e.preventDefault();
+        document.getElementById('faasTagFilterAll')?.addEventListener('click', function () {
+            const names = (SHEET_TAGS || []).map(function (t) { return t.name; });
+            names.push(TAG_FILTER_NONE);
+            tagFilterSelected = new Set(names);
             tagFilterMatch = 'any';
-            updateTagFilterLabel();
-            applyAllFilters();
-        });
-        document.getElementById('faasTagFilterEvery')?.addEventListener('click', function (e) {
-            e.preventDefault();
-            tagFilterMatch = 'all';
-            updateTagFilterLabel();
+            buildTagFilter();
             applyAllFilters();
         });
         document.getElementById('faasTagFilterClear')?.addEventListener('click', function () {
             tagFilterSelected = new Set();
             tagFilterMatch = 'any';
-            const search = document.getElementById('faasTagFilterSearch');
-            if (search) search.value = '';
             buildTagFilter();
             applyAllFilters();
         });
-        const tagFilterSearch = document.getElementById('faasTagFilterSearch');
-        tagFilterSearch?.addEventListener('input', applyTagFilterSearch);
-        tagFilterSearch?.addEventListener('click', function (e) { e.stopPropagation(); });
-        tagFilterSearch?.addEventListener('keydown', function (e) {
-            e.stopPropagation();
-            if (e.key === 'Escape' && tagFilterSearch.value) {
-                e.preventDefault();
-                tagFilterSearch.value = '';
-                applyTagFilterSearch();
-            }
-        });
         document.getElementById('faasTagFilterBtn')?.closest('.dropdown')?.addEventListener('shown.bs.dropdown', function () {
-            const search = document.getElementById('faasTagFilterSearch');
-            if (search) {
-                search.focus();
-                search.select();
-            }
             refreshSheetTagsFromServer();
         });
 
