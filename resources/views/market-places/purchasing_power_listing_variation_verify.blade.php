@@ -66,22 +66,20 @@
             background-color: #ffe69c !important;
         }
 
-        #pp-lvv-filter-bar {
-            background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px;
+        #pp-lvv-toolbar { display: flex; flex-wrap: nowrap !important; align-items: center; gap: .35rem; }
+        #pp-lvv-toolbar .form-select,
+        #pp-lvv-toolbar .form-control { height: 31px; font-size: 12px; }
+        #pp-lvv-toolbar .badge { font-size: 12px; font-weight: 700; padding: .25rem .4rem; }
+        #pp-lvv-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center;
         }
-        #pp-lvv-filter-bar .pp-lvv-filter-label {
-            display: block; font-size: 0.75rem; font-weight: 600; color: #475569; margin-bottom: 4px; letter-spacing: 0.01em;
-        }
-        #pp-lvv-filter-bar .pp-lvv-filter-select {
-            min-width: 120px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff;
-            color: #64748b; font-size: 0.8125rem; padding-top: 0.35rem; padding-bottom: 0.35rem;
-        }
-
+        #pp-lvv-toolbar .pp-raw-icon-btn { width: 31px; padding: 0; justify-content: center; }
         .pp-stat-badge {
-            display: inline-flex; align-items: center; flex-shrink: 0; color: #fff; font-size: 15px; font-weight: 700;
-            padding: 9px 16px; border-radius: 8px; white-space: nowrap; line-height: 1.25; letter-spacing: 0.2px;
+            display: inline-flex; align-items: center; flex: 0 0 auto; color: #fff; font-size: 12px; font-weight: 700;
+            padding: .25rem .4rem; border-radius: 6px; white-space: nowrap; line-height: 1.25;
         }
-        .pp-stat-badge > span { margin-left: 4px; font-size: 16px; font-weight: 800; }
+        .pp-stat-badge > span { margin-left: 4px; font-size: 12px; font-weight: 800; }
         .pp-stat-badge--parents { background: #4c7ed8; }
         .pp-stat-badge--children { background: #8b5cf6; }
         .pp-stat-badge--listed { background: #16a34a; }
@@ -121,58 +119,36 @@
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <div class="d-flex align-items-center flex-wrap gap-2 py-1">
-                            <span class="pp-stat-badge pp-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="pp-lvv-badge-parents">0</span></span>
-                            <span class="pp-stat-badge pp-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="pp-lvv-badge-children">0</span></span>
-                            <span class="pp-stat-badge pp-stat-badge--listed" title="Purchasing Power listings (purchasing_power_products)">LISTED:<span id="pp-lvv-badge-listed">0</span></span>
-                            <span class="pp-stat-badge pp-stat-badge--mismatch" id="pp-lvv-badge-mismatch-btn" role="button" tabindex="0" title="Filter: mismatch only">MISMATCH:<span id="pp-lvv-badge-mismatch">0</span></span>
-                            <span class="pp-stat-badge pp-stat-badge--mismatch-inv" id="pp-lvv-badge-mismatch-inv-btn" role="button" tabindex="0" title="Filter: mismatch parents with Shopify INV &gt; 0">MISMATCH INV&gt;0:<span id="pp-lvv-badge-mismatch-inv">0</span></span>
-                        </div>
+                <div class="card-body py-2">
+                    <div id="pp-lvv-toolbar" class="mb-2">
+                        <span class="pp-stat-badge pp-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="pp-lvv-badge-parents">0</span></span>
+                        <span class="pp-stat-badge pp-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="pp-lvv-badge-children">0</span></span>
+                        <span class="pp-stat-badge pp-stat-badge--listed" title="Purchasing Power listings (purchasing_power_products)">LISTED:<span id="pp-lvv-badge-listed">0</span></span>
+                        <span class="pp-stat-badge pp-stat-badge--mismatch" id="pp-lvv-badge-mismatch-btn" role="button" tabindex="0" title="Filter: mismatch only">MISMATCH:<span id="pp-lvv-badge-mismatch">0</span></span>
+                        <span class="pp-stat-badge pp-stat-badge--mismatch-inv" id="pp-lvv-badge-mismatch-inv-btn" role="button" tabindex="0" title="Filter: mismatch parents with Shopify INV &gt; 0">MISMATCH INV&gt;0:<span id="pp-lvv-badge-mismatch-inv">0</span></span>
                         <span id="pp-lvv-total" class="badge bg-secondary">Total: —</span>
                         <span id="pp-lvv-page-info" class="badge bg-light text-dark border">Page: —</span>
                         <button type="button" id="pp-lvv-refresh-btn" class="btn btn-sm btn-outline-primary pp-raw-icon-btn" title="Refresh" aria-label="Refresh">
                             <i class="fa fa-refresh"></i>
                         </button>
-                        <button type="button" id="pp-lvv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Refresh Purchasing Power listings cache">
-                            <i class="fas fa-sync-alt me-1"></i> Refresh Listings
+                        <button type="button" id="pp-lvv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Refresh Listings" aria-label="Refresh Listings">
+                            <i class="fas fa-sync-alt"></i>
                         </button>
-                        <button type="button" id="pp-lvv-export-btn" class="btn btn-sm btn-success" title="Export filtered rows to Excel">
-                            <i class="fas fa-file-excel me-1"></i> Export Excel
+                        <button type="button" id="pp-lvv-export-btn" class="btn btn-sm btn-success" title="Export filtered rows to Excel" aria-label="Export Excel">
+                            <i class="fas fa-file-excel"></i>
                         </button>
+                        <select id="pp-lvv-listed-filter" class="form-select form-select-sm" style="width:auto;" title="Listed">
+                            <option value="all">All</option>
+                            <option value="mismatch" selected>Mismatch Only</option>
+                            <option value="mismatch_inv">Mismatch INV&gt;0</option>
+                            <option value="match">Match Only</option>
+                        </select>
+                        <input type="search" id="pp-lvv-search" class="form-control form-control-sm" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100" style="flex:1 1 120px; min-width:100px;">
+                        <span id="pp-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
                         <span class="text-muted small" id="pp-lvv-status-line"></span>
                     </div>
 
-                    <div id="pp-lvv-filter-bar" class="mb-2">
-                        <div class="d-flex flex-wrap align-items-end gap-3">
-                            <div>
-                                <label class="pp-lvv-filter-label" for="pp-lvv-listed-filter">Listed</label>
-                                <select id="pp-lvv-listed-filter" class="form-select form-select-sm pp-lvv-filter-select">
-                                    <option value="all">All</option>
-                                    <option value="mismatch" selected>Mismatch Only</option>
-                                    <option value="mismatch_inv">Mismatch INV&gt;0</option>
-                                    <option value="match">Match Only</option>
-                                </select>
-                            </div>
-                            <div class="d-flex align-items-end gap-2">
-                                <button type="button" class="btn btn-sm btn-primary" id="pp-lvv-filter-apply">Apply</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="pp-lvv-filter-clear">Clear</button>
-                            </div>
-                            <div class="ms-auto d-flex flex-wrap align-items-center gap-2 small">
-                                <span class="pp-lvv-sku-chip pp-lvv-sku-chip--missing">Missing</span>
-                                <span class="text-muted">in CP Master, not on parent listing</span>
-                                <span class="pp-lvv-sku-chip pp-lvv-sku-chip--extra">Excess</span>
-                                <span class="text-muted">on parent listing, not in CP Master</span>
-                            </div>
-                        </div>
-                    </div>
-
                     <div id="pp-lvv-wrap">
-                        <div class="p-2 bg-light border rounded-top d-flex align-items-center gap-2">
-                            <input type="search" id="pp-lvv-search" class="form-control" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100">
-                            <span id="pp-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
-                        </div>
                         <div id="purchasing-power-listing-variation-verify-table"></div>
                     </div>
                 </div>
@@ -214,8 +190,10 @@
             const parts = [];
             if (meta.required_refreshed_at) parts.push('CP Master · ' + meta.required_refreshed_at);
             if (meta.last_pulled_at) parts.push('Listings · ' + meta.last_pulled_at);
-            $('#pp-lvv-status-line').text(parts.join(' · '));
-            $('#pp-lvv-source-label').text(meta.has_listings_cache ? 'CP Master + Listings' : 'CP Master');
+            $('#pp-lvv-status-line').text('');
+            $('#pp-lvv-source-label')
+                .text(meta.has_listings_cache ? 'CP Master + Listings' : 'CP Master')
+                .attr('title', parts.join(' · '));
         }
 
         function ppLvvUpdateRowCount() {
@@ -380,7 +358,7 @@
                     if (response && response.meta) ppLvvUpdateMeta(response.meta);
                     return rows;
                 },
-                height: '650px',
+                height: 'calc(100vh - 170px)',
                 layout: 'fitColumns',
                 layoutColumnsOnNewData: true,
                 pagination: true,
@@ -535,7 +513,7 @@
                 }
 
                 $btn.prop('disabled', true)
-                    .html('<span class="spinner-border spinner-border-sm me-1"></span> Refreshing…');
+                    .html('<span class="spinner-border spinner-border-sm"></span>');
 
                 $.ajax({
                     url: '{{ route("purchasing.power.listing.variation.verify.pull") }}',
@@ -561,7 +539,7 @@
                     },
                     complete: function () {
                         $btn.prop('disabled', false)
-                            .html('<i class="fas fa-sync-alt me-1"></i> Refresh Listings');
+                            .html('<i class="fas fa-sync-alt"></i>');
                     }
                 });
             });
