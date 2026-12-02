@@ -19,13 +19,14 @@
     <style>
         .e1d-card { border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 2px 12px rgba(44,110,213,.06); }
         .e1d-card .card-body { padding: .4rem .6rem; }
-        .e1d-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
-        .e1d-toolbar > input, .e1d-toolbar > select {
+        .e1d-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
+        .e1d-row { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; min-width: 0; }
+        .e1d-row > input, .e1d-row > select {
             height: 31px; border-radius: 6px; border: 1px solid #cbd5e1; padding: 0 .4rem; font-size: 12px;
         }
-        .e1d-toolbar > input { min-width: 110px; flex: 1 1 140px; max-width: 200px; width: auto; }
-        .e1d-toolbar > input.e1d-find { min-width: 90px; flex: 1 1 100px; max-width: 140px; width: auto; }
-        .e1d-toolbar > select { width: auto; max-width: 120px; flex: 0 0 auto; }
+        .e1d-row > input { min-width: 72px; flex: 1 1 80px; width: auto; }
+        .e1d-row > input.e1d-find { min-width: 64px; flex: 1 1 70px; max-width: 120px; width: auto; }
+        .e1d-row > select { width: auto; max-width: 110px; flex: 0 0 auto; }
         .e1d-toolbar .btn:not(.e1d-fmt-main):not(.e1d-fmt-caret) {
             flex: 0 0 auto; height: 31px; padding: .2rem .45rem; font-size: 12px;
             white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: .25rem;
@@ -277,6 +278,7 @@
             <div class="card e1d-card">
                 <div class="card-body">
                     <div class="e1d-toolbar">
+                        <div class="e1d-row">
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="e1dAuto" aria-pressed="false" aria-label="Auto Push" title="Auto Push: when ON, the cells you edit and the cells autofill changes are pushed to the live {{ $ebayCfg['label'] }} listings by themselves (only those cells)">
                             <i class="fas fa-bolt"></i> <b id="e1dAutoState">OFF</b>
                         </button>
@@ -317,6 +319,8 @@
                         <button type="button" class="btn btn-sm btn-outline-success" id="e1dExport" title="CSV: download the rows of this tab" aria-label="CSV">
                             <i class="fas fa-file-csv"></i>
                         </button>
+                        </div>
+                        <div class="e1d-row">
                         <span class="small text-muted" id="e1dPullStatus"></span>
                         @if (! $isTemu && ($ebayCfg['main'] ?? false))
                             <button type="button" class="btn btn-sm btn-outline-dark" id="e1dPullEbay" title="Pull from eBay 1: read the current item specifics of every listed SKU from the live eBay 1 listings" aria-label="Pull from eBay 1">
@@ -406,6 +410,7 @@
                             </div>
                         </div>
                         <div class="e1d-badges" id="e1dBadges"></div>
+                        </div>
                     </div>
 
                     <div class="e1d-job" id="e1dJob" hidden>
