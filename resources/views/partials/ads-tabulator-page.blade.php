@@ -101,16 +101,41 @@
             pointer-events: none;
         }
         #ads-image-preview img { display: block; max-width: 280px; max-height: 280px; object-fit: contain; }
+        @if (!empty($adsCompact))
+        #ads-filter-bar #ads-summary-stats { display: contents !important; }
+        #ads-filter-bar .badge {
+            font-size: 12px !important;
+            padding: .25rem .4rem !important;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        #ads-filter-bar .form-select,
+        #ads-filter-bar .form-control,
+        #ads-filter-bar .btn { height: 31px; font-size: 12px; }
+        #ads-filter-bar #parent-search,
+        #ads-filter-bar #sku-search {
+            flex: 1 1 140px;
+            min-width: 110px;
+            max-width: 220px;
+            width: auto !important;
+        }
+        #ads-table-wrapper { margin-top: .35rem !important; }
+        @endif
     </style>
 @elseif ($adsPart === 'content')
+    @php $adsCompact = !empty($adsCompact); @endphp
     <div class="toast-container"></div>
+    @if ($adsCompact)
+    <div class="px-2 py-1">
+    @else
     <div class="row">
         <div class="card shadow-sm">
             <div class="card-body py-2 d-flex flex-column">
+    @endif
 
                 <div class="d-flex align-items-center flex-wrap gap-2" id="ads-filter-bar">
-                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="width: 140px; display: inline-block;">
-                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="width: 140px; display: inline-block;">
+                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="{{ $adsCompact ? 'Parent' : 'Search Parent...' }}"@if ($adsCompact) title="Search by parent"@endif style="width: 140px; display: inline-block;">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="{{ $adsCompact ? 'SKU' : 'Search SKU...' }}"@if ($adsCompact) title="Search by SKU"@endif style="width: 140px; display: inline-block;">
 
                     <select id="inventory-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;">
                         <option value="all">INV</option>
@@ -136,21 +161,35 @@
                             <!-- Populated dynamically: Basic / Price / Ads / Other -->
                         </ul>
                     </div>
+                    @if ($adsCompact)
+                    <div id="ads-summary-stats">
+                        <span class="badge bg-primary" id="ads-count-badge" title="Rows in the current view (filtered) / total rows">Rows: 0</span>
+                        <span class="badge bg-info text-dark" id="ads-inv-badge" title="Total INV in the current view">INV: 0</span>
+                        <span class="badge bg-warning text-dark" id="ads-ovl30-badge" title="Total OV L30 in the current view">OV L30: 0</span>
+                        <span class="badge bg-success" id="ads-dil-badge" title="OV L30 ÷ INV of the current view">Dil: 0%</span>
+                    </div>
+                    @endif
                 </div>
 
+                @unless ($adsCompact)
                 <div id="ads-summary-stats" class="mt-2 d-flex flex-wrap gap-2">
                     <span class="badge bg-primary" id="ads-count-badge" title="Rows in the current view (filtered) / total rows">Rows: 0</span>
                     <span class="badge bg-info text-dark" id="ads-inv-badge" title="Total INV in the current view">INV: 0</span>
                     <span class="badge bg-warning text-dark" id="ads-ovl30-badge" title="Total OV L30 in the current view">OV L30: 0</span>
                     <span class="badge bg-success" id="ads-dil-badge" title="OV L30 ÷ INV of the current view">Dil: 0%</span>
                 </div>
+                @endunless
 
-                <div id="ads-table-wrapper" class="mt-2" style="height: calc(100vh - 260px); min-height: 360px;">
+                <div id="ads-table-wrapper" class="mt-2" style="height: calc(100vh - {{ $adsCompact ? '150px' : '260px' }}); min-height: 360px;">
                     <div id="ads-table"></div>
                 </div>
+    @if ($adsCompact)
+    </div>
+    @else
             </div>
         </div>
     </div>
+    @endif
     <div id="ads-image-preview"><img alt=""></div>
 @elseif ($adsPart === 'script')
     <script>

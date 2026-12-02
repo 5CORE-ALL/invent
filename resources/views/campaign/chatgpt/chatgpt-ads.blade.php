@@ -1,7 +1,7 @@
 @extends('layouts.vertical', ['title' => 'ChatGPT Ads', 'sidenav' => 'condensed', 'skipHighcharts' => true])
 
 @section('css')
-    @include('partials.ads-tabulator-page', ['adsPart' => 'css'])
+    @include('partials.ads-tabulator-page', ['adsPart' => 'css', 'adsCompact' => true])
 @endsection
 
 @section('script')
@@ -9,11 +9,7 @@
 @endsection
 
 @section('content')
-    @include('layouts.shared.page-title', [
-        'page_title' => 'ChatGPT Ads',
-        'sub_title' => 'ChatGPT Ads',
-    ])
-    @include('partials.ads-tabulator-page', ['adsPart' => 'content'])
+    @include('partials.ads-tabulator-page', ['adsPart' => 'content', 'adsCompact' => true])
 @endsection
 
 @section('script-bottom')
