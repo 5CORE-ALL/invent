@@ -36,14 +36,18 @@
             margin-right: 5px;
         }
 
-        #rvb-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #rvb-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
+        #rvb-toolbar .rvb-row { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; min-width: 0; }
         #rvb-toolbar .btn {
             flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
             display: inline-flex; align-items: center; gap: .25rem;
         }
-        #rvb-toolbar #sku-search { flex: 1 1 160px; min-width: 120px; height: 31px; font-size: 12px; width: auto; }
-        #rvb-toolbar #summary-stats,
-        #rvb-toolbar #summary-stats > .d-flex { display: contents; }
+        #rvb-toolbar #sku-search { flex: 0 0 140px; width: 140px; min-width: 0; height: 31px; font-size: 12px; }
+        #rvb-toolbar #summary-stats { display: contents; }
+        #rvb-toolbar .badge {
+            flex: 0 0 auto; font-size: 12px !important; font-weight: 700;
+            padding: .25rem .4rem !important; white-space: nowrap;
+        }
     </style>
 @endsection
 
@@ -63,27 +67,28 @@
         <div class="card shadow-sm">
             <div class="card-body py-2">
                 <div id="rvb-toolbar" title="Last 30 days, live from Reverb. Purchase margin {{ (int) ($marginPercent ?? 85) }}%.">
-                    <div class="dropdown d-inline-block">
-                        <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
-                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false"
-                            title="Columns" aria-label="Columns">
-                            <i class="fas fa-table-columns"></i>
-                        </button>
-                        <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu"
-                            style="max-height: 400px; overflow-y: auto;">
-                        </ul>
+                    <div id="summary-stats">
+                        <h6 class="mb-0">Summary Statistics (Last 30 Days)</h6>
+                        <h6 class="mb-0">L60 Statistics (Last 60 Days)</h6>
                     </div>
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show All" aria-label="Show All">
-                        <i class="fa fa-eye"></i>
-                    </button>
-                    <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export" aria-label="Export">
-                        <i class="fa fa-file-excel"></i>
-                    </button>
-                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" aria-label="Search by SKU">
-
-                <div id="summary-stats">
-                    <h6 class="mb-3">Summary Statistics (Last 30 Days)</h6>
-                    <div class="d-flex flex-wrap gap-2">
+                    <div class="rvb-row">
+                        <div class="dropdown d-inline-block">
+                            <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
+                                id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false"
+                                title="Columns" aria-label="Columns">
+                                <i class="fas fa-table-columns"></i>
+                            </button>
+                            <ul class="dropdown-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu"
+                                style="max-height: 400px; overflow-y: auto;">
+                            </ul>
+                        </div>
+                        <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show All" aria-label="Show All">
+                            <i class="fa fa-eye"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-success" id="export-btn" title="Export" aria-label="Export">
+                            <i class="fa fa-file-excel"></i>
+                        </button>
+                        <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" aria-label="Search by SKU">
                         <span class="badge bg-primary fs-6 p-2" id="total-orders-badge" style="color: #000; font-weight: bold;">Orders: 0</span>
                         <span class="badge bg-success fs-6 p-2" id="total-quantity-badge" style="color: #000; font-weight: bold;">Quantity: 0</span>
                         <span class="badge bg-info fs-6 p-2" id="total-revenue-badge" style="color: white; font-weight: bold;">Sales: $0</span>
@@ -101,6 +106,8 @@
                         <span class="badge fs-6 p-2" id="n-roi-badge"
                             title="N ROI matches GROI. Bump is not cut from it."
                             style="background-color: #e83e8c; color: white; font-weight: bold;">N ROI: 0%</span>
+                    </div>
+                    <div class="rvb-row">
                         <span class="badge bg-warning fs-6 p-2" id="avg-price-badge" style="color: black; font-weight: bold;">Avg Price: $0</span>
                         @include('partials.analytics-dil-badge', ['dilChannel' => 'reverb'])
                         <span class="badge bg-dark fs-6 p-2" id="pft-total-badge" style="color: white; font-weight: bold;">PFT: $0</span>
@@ -110,13 +117,12 @@
                         <span class="badge fs-6 p-2" id="fee-percentage-badge" style="background-color: #6c757d; color: white; font-weight: bold;">Fee: 0%</span>
                         <span class="badge fs-6 p-2" id="bump-fees-badge" style="background-color: #e83e8c; color: white; font-weight: bold;">Bump Fees: $0</span>
                         <span class="badge fs-6 p-2" id="bump-percentage-badge" style="background-color: #d63384; color: white; font-weight: bold;">Bump: 0%</span>
+                    </div>
+                    <div class="rvb-row">
                         <span class="badge fs-6 p-2" id="selling-fees-badge" style="background-color: #20c997; color: white; font-weight: bold;">Selling Fees: $0</span>
                         <span class="badge fs-6 p-2" id="selling-percentage-badge" style="background-color: #198754; color: white; font-weight: bold;">Selling: 0%</span>
                         <span class="badge fs-6 p-2" id="checkout-fees-badge" style="background-color: #0dcaf0; color: white; font-weight: bold;">Checkout Fees: $0</span>
                         <span class="badge fs-6 p-2" id="checkout-percentage-badge" style="background-color: #0d6efd; color: white; font-weight: bold;">Checkout: 0%</span>
-                    </div>
-                    <h6 class="mb-2 mt-3">L60 Statistics (Last 60 Days)</h6>
-                    <div class="d-flex flex-wrap gap-2">
                         <span class="badge fs-6 p-2" id="l60-sales-badge" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; font-weight: bold;">
                             <i class="fa fa-chart-line"></i> L60 Sales: $0
                         </span>
@@ -131,10 +137,9 @@
                         </span>
                     </div>
                 </div>
-                </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div id="reverb-table-wrapper" style="height: calc(100vh - 170px); display: flex; flex-direction: column;">
+                <div id="reverb-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
                     <div id="reverb-table" style="flex: 1;"></div>
                 </div>
             </div>
