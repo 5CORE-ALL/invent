@@ -43,6 +43,24 @@
             margin-right: 5px;
         }
 
+        #summary-stats { gap: .35rem !important; margin-bottom: .35rem; }
+        #summary-stats .form-select,
+        #summary-stats .form-control { height: 31px; font-size: 12px; }
+        #summary-stats .form-select { flex: 0 0 auto; width: auto !important; }
+        #summary-stats .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center; gap: .25rem;
+        }
+        #summary-stats .dropdown,
+        #summary-stats #sprice-rule-switch { flex: 0 0 auto; }
+        #summary-stats #parent-search,
+        #summary-stats #sku-search { flex: 1 1 140px; min-width: 110px; max-width: 220px; width: auto; }
+        #summary-stats #newtemuone-badge-row { display: contents !important; }
+        #summary-stats .badge {
+            flex: 0 0 auto; font-size: 12px !important; font-weight: 700;
+            padding: .25rem .4rem !important; white-space: nowrap;
+        }
+
         .lmp-eye-btn {
             line-height: 1;
             vertical-align: middle;
@@ -603,8 +621,7 @@
                             </li>
                         </ul>
                     </div>
-                </div>
-                <div id="newtemuone-badge-row" class="d-flex flex-wrap gap-1 mt-2" role="group" aria-label="Summary metrics">
+                <div id="newtemuone-badge-row" class="d-flex flex-wrap gap-1" role="group" aria-label="Summary metrics">
                     <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
                         style="color: white; font-weight: bold;"
                         title="Number of rows currently shown after filters">Rows: 0</span>
@@ -673,13 +690,12 @@
                         title="Blue triangle: S Base Prc ≠ Promo Base Prc. Click to filter."><i class="fas fa-exclamation-triangle"></i> 0</span>
                     @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'newtemuone-clearance-badge'])
                 </div>
+                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Parent" aria-label="Search parent">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" aria-label="Search SKU">
+                </div>
             </div>
             <div class="card-body" style="padding: 0;">
-                <div id="new-temuone-table-wrapper" style="height: calc(100vh - 160px); display: flex; flex-direction: column;">
-                    <div class="px-2 py-1 bg-light border-bottom d-flex flex-wrap gap-2 align-items-center">
-                        <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="max-width: 220px;">
-                        <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="max-width: 220px;">
-                    </div>
+                <div id="new-temuone-table-wrapper" style="height: calc(100vh - 150px); display: flex; flex-direction: column;">
                     <div id="new-temuone-table" style="flex: 1;"></div>
                 </div>
             </div>
