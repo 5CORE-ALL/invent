@@ -19,8 +19,19 @@
         #e2vt-wrap .tabulator .tabulator-col.e2vt-group-values { background: #eef2ff; }
         #e2vt-wrap .tabulator .tabulator-col.e2vt-group-type { background: #f0fdf4; }
 
-        .e2vt-stat { display: inline-flex; align-items: center; color: #fff; font-size: 13px; font-weight: 700; padding: 7px 12px; border-radius: 8px; white-space: nowrap; }
-        .e2vt-stat > span { margin-left: 4px; font-size: 14px; font-weight: 800; }
+        #e2vt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #e2vt-toolbar .form-select,
+        #e2vt-toolbar .form-control,
+        #e2vt-toolbar .btn { height: 31px; font-size: 12px; }
+        #e2vt-toolbar .form-select { flex: 0 0 auto; width: auto; }
+        #e2vt-toolbar .btn { flex: 0 0 auto; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+        #e2vt-toolbar .e2vt-cols { flex: 0 0 auto; }
+        #e2vt-toolbar .e2vt-cols-panel .btn { height: auto; padding: 0; }
+        #e2vt-toolbar #e2vt-search-parent,
+        #e2vt-toolbar #e2vt-search-sku { flex: 1 1 140px; min-width: 110px; max-width: 220px; width: auto; }
+        #e2vt-toolbar #e2vt-progress { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+        .e2vt-stat { display: inline-flex; align-items: center; flex: 0 0 auto; color: #fff; font-size: 12px; font-weight: 700; padding: .25rem .4rem; border-radius: 6px; white-space: nowrap; }
+        .e2vt-stat > span { margin-left: 4px; font-size: 12px; font-weight: 800; }
         .e2vt-stat--total { background: #4c7ed8; }
         .e2vt-stat--cp { background: #0d9488; }
         .e2vt-stat--missing { background: #dc2626; }
@@ -92,8 +103,8 @@
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <div class="card-body py-2">
+                    <div id="e2vt-toolbar">
                         <span class="e2vt-stat e2vt-stat--total" title="Live {{ $vt['label'] }} parents (main listings with variations). While a search or filter is on it reads shown / total.">PARENTS:<span id="e2vt-b-total">0</span></span>
                         <span class="e2vt-stat e2vt-stat--missing" title="Listings with no CP Parent: CP Masters holds no Parent for any of their SKUs (shown as Missing in the CP Parent column). While a search or filter is on it reads shown / total.">MISSING PARENTS:<span id="e2vt-b-missing">0</span></span>
                         <span class="e2vt-stat e2vt-stat--cp" title="Different Parents that CP Masters holds for the listings' SKUs (the CP Parent column). While a search or filter is on it reads shown / total.">CP PARENTS:<span id="e2vt-b-cp">0</span></span>
@@ -102,8 +113,6 @@
                         <span class="e2vt-stat e2vt-stat--failed" title="Variation type adds that failed">TYPE FAILED:<span id="e2vt-b-failed">0</span></span>
                         <span class="e2vt-stat e2vt-stat--success" title="Value pushes that succeeded">VALUES OK:<span id="e2vt-b-vsuccess">0</span></span>
                         <span class="e2vt-stat e2vt-stat--failed" title="Value pushes that failed">VALUES FAILED:<span id="e2vt-b-vfailed">0</span></span>
-                    </div>
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                         <button type="button" id="e2vt-refresh" class="btn btn-sm btn-outline-primary" title="Reload the table"><i class="ri-refresh-line"></i></button>
                         <div class="e2vt-cols" id="e2vt-cols">
                             <button type="button" id="e2vt-cols-btn" class="btn btn-sm btn-primary" title="Show or hide columns" aria-haspopup="true" aria-expanded="false">
@@ -130,44 +139,24 @@
                             <i class="ri-upload-cloud-2-line me-1"></i> Push All Value Edits
                         </button>
                         <button type="button" id="e2vt-stop" class="btn btn-sm btn-outline-danger d-none">Stop</button>
-                        <span class="text-muted small" id="e2vt-progress"></span>
-                    </div>
-
-                    <div class="d-flex flex-wrap align-items-end gap-3 mb-2 p-2 bg-light border rounded">
-                        <div style="min-width:220px">
-                            <label class="form-label small fw-semibold mb-1" for="e2vt-search-parent">Search Parent</label>
-                            <input type="search" id="e2vt-search-parent" class="form-control form-control-sm" placeholder="Parent, CP Parent or item ID..." autocomplete="off" maxlength="100">
-                        </div>
-                        <div style="min-width:220px">
-                            <label class="form-label small fw-semibold mb-1" for="e2vt-search-sku">Search SKU</label>
-                            <input type="search" id="e2vt-search-sku" class="form-control form-control-sm" placeholder="Child SKU..." autocomplete="off" maxlength="100">
-                        </div>
-                        <div>
-                            <label class="form-label small fw-semibold mb-1" for="e2vt-type-filter">Current Type</label>
-                            <select id="e2vt-type-filter" class="form-select form-select-sm" style="min-width:190px" title="Red = the type on eBay differs from the Variation Master type">
-                                <option value="all">All</option>
-                                <option value="red">Red only (not matching master)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="form-label small fw-semibold mb-1" for="e2vt-filter">Show</label>
-                            <select id="e2vt-filter" class="form-select form-select-sm" style="min-width:200px">
-                                <option value="all">All</option>
-                                <option value="not_imported">Not imported yet</option>
-                                <option value="changed">New Type waiting to be added</option>
-                                <option value="values_changed">Value edits waiting</option>
-                                <option value="differs_master">Differs from Variation Master</option>
-                                <option value="excess_sku">Has SKU not in CP Masters</option>
-                                <option value="missing_cp">Missing CP Parent</option>
-                                <option value="failed">Any push failed</option>
-                                <option value="success">Any push succeeded</option>
-                            </select>
-                        </div>
-                        <div class="ms-auto small text-muted">
-                            Type a <b>New Type</b> in its cell (or leave it empty to use the Variation Master type) and press <b>Add</b>: the variations are added under the new type first (each SKU gets its Variation Master <b>Variation Name</b> as the value, with the same SKU, price, quantity, UPC and pictures) and then the old type's variations are deleted. In the values column, <b>Add</b> puts the Variation Master name (Variation Name (SKU wise) column) on every SKU whose eBay name differs: the old variation is deleted and added again with the same SKU, price, quantity, UPC and pictures. <b>Edit</b> renames individual values by hand.
-                            A <span class="e2vt-dot e2vt-dot--success" style="width:10px;height:10px"></span> green dot is success, a
-                            <span class="e2vt-dot e2vt-dot--failed" style="width:10px;height:10px"></span> red dot is a failure: hover it for the reason.
-                        </div>
+                        <span class="text-muted" id="e2vt-progress"></span>
+                        <input type="search" id="e2vt-search-parent" class="form-control form-control-sm" placeholder="Parent" title="Parent, CP Parent or item ID" autocomplete="off" maxlength="100">
+                        <input type="search" id="e2vt-search-sku" class="form-control form-control-sm" placeholder="SKU" title="Child SKU" autocomplete="off" maxlength="100">
+                        <select id="e2vt-type-filter" class="form-select form-select-sm" title="Red = the type on eBay differs from the Variation Master type">
+                            <option value="all">All types</option>
+                            <option value="red">Red only</option>
+                        </select>
+                        <select id="e2vt-filter" class="form-select form-select-sm" title="Show">
+                            <option value="all">All</option>
+                            <option value="not_imported">Not imported yet</option>
+                            <option value="changed">New Type waiting to be added</option>
+                            <option value="values_changed">Value edits waiting</option>
+                            <option value="differs_master">Differs from Variation Master</option>
+                            <option value="excess_sku">Has SKU not in CP Masters</option>
+                            <option value="missing_cp">Missing CP Parent</option>
+                            <option value="failed">Any push failed</option>
+                            <option value="success">Any push succeeded</option>
+                        </select>
                     </div>
 
                     <div id="e2vt-wrap">
@@ -289,7 +278,9 @@
                 busy = state;
                 document.querySelectorAll('#e2vt-pull, #e2vt-import-all, #e2vt-push-changed, #e2vt-push-values-all, #e2vt-refresh').forEach((b) => { b.disabled = state; });
                 document.getElementById('e2vt-stop').classList.toggle('d-none', !state);
-                document.getElementById('e2vt-progress').textContent = message || '';
+                const progress = document.getElementById('e2vt-progress');
+                progress.textContent = message || '';
+                progress.title = message || '';
             }
 
             let parentTotal = 0;
