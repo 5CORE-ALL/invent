@@ -221,6 +221,67 @@
             opacity: 0; cursor: pointer; font-size: 11px; padding: 0; border: 0; background: transparent;
         }
         .nrp-dot-cell .nrp-nr-select:focus { opacity: 1; outline: 1px solid #0d6efd; }
+        #e2op-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
+        }
+        #e2op-toolbar .form-select,
+        #e2op-toolbar .form-control,
+        #e2op-toolbar .btn {
+            height: 31px;
+            font-size: 12px;
+        }
+        #e2op-toolbar .form-select {
+            flex: 0 0 auto;
+            width: auto !important;
+        }
+        #e2op-toolbar .btn {
+            flex: 0 0 auto;
+            padding: .2rem .45rem;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: .25rem;
+        }
+        #e2op-toolbar .dropdown,
+        #e2op-toolbar .btn-group,
+        #e2op-toolbar .manual-dropdown-container { flex: 0 0 auto; }
+        #e2op-toolbar #parent-search,
+        #e2op-toolbar #sku-search {
+            flex: 1 1 140px;
+            min-width: 110px;
+            max-width: 220px;
+            width: auto !important;
+            padding-left: .5rem;
+        }
+        #e2op-toolbar #custom-pagination-counter {
+            flex: 0 0 auto;
+            font-size: 12px;
+            color: #555;
+            white-space: nowrap;
+            margin-left: 0;
+        }
+        #e2op-toolbar #summary-stats,
+        #e2op-toolbar #summary-stats > .e2op-badge-row { display: contents !important; }
+        #e2op-toolbar #summary-stats.e2op-off { display: none !important; }
+        #e2op-toolbar .badge {
+            flex: 0 0 auto !important;
+            font-size: 12px !important;
+            font-weight: 700;
+            padding: .25rem .4rem !important;
+            white-space: nowrap;
+        }
+        #e2op-toolbar #kw-ads-stats { flex: 1 0 100%; margin: 0; padding: 0; background: transparent; }
+        #kw-ads-stats h6 { display: none; }
+        #kw-ads-stats .badge {
+            font-size: 12px !important;
+            font-weight: 700;
+            padding: .25rem .4rem !important;
+            white-space: nowrap;
+        }
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'ebay2op'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'ebay2op'])
         @include('partials.lmp-ignore', ['lmpIgnorePart' => 'css'])
@@ -241,9 +302,8 @@
     <div class="toast-container"></div>
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4>Ebay 2 Open Box Analytics</h4>
-                <div class="d-flex align-items-center flex-wrap gap-2">
+            <div class="card-body py-1">
+                <div id="e2op-toolbar">
                     <select id="section-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;">
                         <option value="all" selected>Section Filter</option>
@@ -333,8 +393,7 @@
                         <option value="NR">NR Only</option>
                     </select>
 
-                    <div class="d-flex flex-column gap-1 pricing-filter-item" style="width: auto;">
-                        <select id="gpft-filter" class="form-select form-select-sm"
+                    <select id="gpft-filter" class="form-select form-select-sm pricing-filter-item"
                             style="width: auto; display: inline-block;">
                             <option value="all">GPFT%</option>
                             <option value="negative">Negative</option>
@@ -345,7 +404,7 @@
                             <option value="40-50">40-50%</option>
                             <option value="50plus">Above 50%</option>
                         </select>
-                        <select id="cvr-filter" class="form-select form-select-sm"
+                        <select id="cvr-filter" class="form-select form-select-sm pricing-filter-item"
                             style="width: auto; display: inline-block;">
                             <option value="all">All CVR%</option>
                             <option value="0-0">0%</option>
@@ -354,7 +413,6 @@
                             <option value="7-13">7-13%</option>
                             <option value="13plus">13%+</option>
                         </select>
-                    </div>
 
                     <select id="roi-filter" class="form-select form-select-sm pricing-filter-item"
                         style="width: auto; display: inline-block;">
@@ -556,10 +614,9 @@
                     <a href="{{ url('/ebay-ratings-sample') }}" class="btn btn-sm btn-info pricing-filter-item">
                         <i class="fas fa-download"></i> Sample CSV
                     </a>
-                </div>
 
                 <!-- KW Ads Statistics (shown only when KW Ads is selected) -->
-                <div id="kw-ads-stats" class="mt-2 p-3 bg-light rounded" style="display: none;">
+                <div id="kw-ads-stats" style="display: none;">
                     <h6 class="mb-3">KW Ads Statistics</h6>
                     <div class="d-flex flex-wrap gap-2">
                         <span class="badge bg-success fs-6 p-2" style="color: white; font-weight: bold;">Total SKU: <span id="kw-total-sku-count">0</span></span>
@@ -580,9 +637,9 @@
                 </div>
 
                 <!-- Summary Stats -->
-                <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
+                <div id="summary-stats">
                     <h6 class="mb-3">Summary (E Stock &gt; 0)</h6>
-                    <div class="d-flex flex-wrap gap-2">
+                    <div class="e2op-badge-row">
                         <!-- Sold Filter Badges (Clickable) -->
                         <span class="badge bg-danger fs-6 p-2 sold-filter-badge" data-filter="zero" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter 0 sold items">0 Sold: <span id="zero-sold-count">0</span></span>
                         <span class="badge fs-6 p-2 sold-filter-badge" data-filter="sold" style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;" title="Click to filter sold items">> 0 Sold: <span id="more-sold-count">0</span></span>
@@ -605,6 +662,10 @@
                         @include('partials.analytics-dil-badge', ['dilChannel' => 'ebay2op'])
                         <span class="badge bg-primary fs-6 p-2" id="total-inv-badge" style="color: black; font-weight: bold;">E Stock: 0</span>
                     </div>
+                </div>
+                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Parent" autocomplete="off">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" autocomplete="off">
+                    <span id="custom-pagination-counter"></span>
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
@@ -763,20 +824,7 @@
                     </div>
                 </div>
 
-                <div id="ebay2op-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
-                    <!-- Parent & SKU Search -->
-                    <div style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #e5e7eb;">
-                        <div style="min-width: 200px; position: relative;">
-                            <i class="fa fa-sitemap" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #aaa; font-size: 13px;"></i>
-                            <input type="text" id="parent-search" class="form-control form-control-sm" style="padding-left: 32px; border: 1px solid #e5e7eb; border-radius: 6px; font-size: 13px;" placeholder="Search Parent...">
-                        </div>
-                        <div style="flex: 1; position: relative;">
-                            <i class="fa fa-search" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #aaa; font-size: 13px;"></i>
-                            <input type="text" id="sku-search" class="form-control form-control-sm" style="padding-left: 32px; border: 1px solid #e5e7eb; border-radius: 6px; font-size: 13px;" placeholder="Search by SKU...">
-                        </div>
-                        <span id="custom-pagination-counter" style="font-size: 13px; color: #555; white-space: nowrap; margin-left: 16px;"></span>
-                    </div>
-                    <!-- Table body (scrollable section) -->
+                <div id="ebay2op-table-wrapper" style="height: calc(100vh - 160px); display: flex; flex-direction: column;">
                     <div id="ebay2op-table" style="flex: 1;"></div>
                 </div>
             </div>
@@ -4313,7 +4361,7 @@
                     $('.pmt-ads-filter-item').hide();
                     $('#dil-filter-wrapper').show();
                     $('.pricing-filter-item').css('display', '');
-                    $('#summary-stats').show();
+                    $('#summary-stats').removeClass('e2op-off');
                     applyFilters();
                 } else if (sectionVal === 'kw_ads') {
                     $('#kw-ads-stats').show();
@@ -4323,7 +4371,7 @@
                     $('.pmt-ads-filter-item').hide();
                     $('#dil-filter-wrapper').show();
                     $('.pricing-filter-item').hide();
-                    $('#summary-stats').hide();
+                    $('#summary-stats').addClass('e2op-off');
                     applyFilters();
                     updateKwAdsStats();
                 } else if (sectionVal === 'pmt_ads') {
@@ -4331,7 +4379,7 @@
                     $('#kw-ads-range-section').hide();
                     $('.kw-ads-filter-item').hide();
                     $('.pricing-filter-item').hide();
-                    $('#summary-stats').hide();
+                    $('#summary-stats').addClass('e2op-off');
                     $('#dil-filter-wrapper').hide();
                     $('.pmt-ads-filter-item').css('display', 'inline-block');
                     $('#pmt-ads-filter-section').show();
