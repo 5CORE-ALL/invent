@@ -60,6 +60,10 @@
             padding: 2px !important;
             overflow: hidden;
         }
+        #lma-toolbar { display: flex; flex-wrap: nowrap !important; align-items: center; gap: .35rem; margin-bottom: 0; }
+        #lma-toolbar .form-control { height: 31px; font-size: 12px; flex: 1 1 140px; min-width: 110px; width: auto; }
+        #lma-toolbar .btn { flex: 0 0 auto; height: 31px; padding: .2rem .45rem; display: inline-flex; align-items: center; }
+        #lma-toolbar #missing-count { flex: 0 0 auto; white-space: nowrap; }
         #listing-missing-ads-table .missing-ads-thumb {
             width: auto;
             height: 22px;
@@ -80,15 +84,15 @@
 
     <div class="row">
         <div class="col-12">
-            <div class="card shadow-sm border-0 mb-3">
-                <div class="card-body py-3">
-                    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+            <div class="card shadow-sm border-0 mb-2">
+                <div class="card-body py-2">
+                    <div id="lma-toolbar">
                         @if ($idField !== 'sku')
                             <input type="text" id="search-id" class="form-control form-control-sm"
-                                   placeholder="Search {{ $idLabel }}" style="flex:1 1 140px; min-width:120px; max-width:180px;">
+                                   placeholder="Search {{ $idLabel }}" title="Search {{ $idLabel }}">
                         @endif
                         <input type="text" id="search-sku" class="form-control form-control-sm"
-                               placeholder="Search SKU" style="flex:1 1 140px; min-width:120px; max-width:180px;">
+                               placeholder="Search SKU" title="Search SKU">
                         <a href="{{ $adsUrl }}" class="btn btn-sm btn-outline-secondary" title="{{ $adsLabel }}" aria-label="{{ $adsLabel }}"><i class="fa fa-bullhorn"></i></a>
                         <button type="button" id="export-btn" class="btn btn-sm btn-success" title="Export CSV" aria-label="Export CSV">
                             <i class="fa fa-download"></i>
@@ -189,7 +193,7 @@
                 },
                 index: idField,
                 layout: 'fitDataStretch',
-                height: 'calc(100vh - 280px)',
+                height: 'calc(100vh - 160px)',
                 placeholder: 'No missing ads (Inv > 0)',
                 initialSort: [{ column: 'sku', dir: 'asc' }],
                 columnDefaults: {
