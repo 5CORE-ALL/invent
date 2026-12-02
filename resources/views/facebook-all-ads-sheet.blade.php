@@ -3763,7 +3763,7 @@
         let b2bFilterSelected    = new Set();   // B2B / B2C tags
         let creatorFilterSelected = new Set();  // creator names (Mariya / Rahul)
         let tagFilterSelected    = new Set();   // tag names ticked in this visit
-        let tagFilterMatch       = 'any';       // a row matches if it has one ticked tag
+        let tagFilterMatch       = 'all';       // a row matches only when it has every ticked tag
         let statusFilterSelected = new Set();   // status strings (lowercased keys)
         // Distinct Status values seen in the current dataset — refilled
         // every time loadTable() returns. Used to drive the Status
@@ -4145,7 +4145,11 @@
         }
         function rowMatchesTagFilter(row, tagSel) {
             const tags = Array.isArray(row.tags) ? row.tags : [];
-            return tags.some(function (t) { return tagSel.has(t); });
+            let ok = true;
+            tagSel.forEach(function (t) {
+                if (tags.indexOf(t) === -1) ok = false;
+            });
+            return ok;
         }
         function buildTagFilter() {
             const opts = [];
@@ -4201,13 +4205,13 @@
         }
         document.getElementById('faasTagFilterAll')?.addEventListener('click', function () {
             tagFilterSelected = new Set((SHEET_TAGS || []).map(function (t) { return t.name; }));
-            tagFilterMatch = 'any';
+            tagFilterMatch = 'all';
             buildTagFilter();
             applyAllFilters();
         });
         document.getElementById('faasTagFilterClear')?.addEventListener('click', function () {
             tagFilterSelected = new Set();
-            tagFilterMatch = 'any';
+            tagFilterMatch = 'all';
             const search = document.getElementById('faasTagFilterSearch');
             if (search) search.value = '';
             buildTagFilter();
