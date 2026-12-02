@@ -29,18 +29,24 @@
         background: #f1f5f9; border: 1px solid #e2e8f0; font-size: 12px;
     }
     .acl-selected-chip button { border: 0; background: transparent; padding: 0; line-height: 1; font-size: 14px; color: #64748b; }
+    #acl-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; }
+    #acl-toolbar .form-control { height: 31px; font-size: 12px; }
+    #acl-toolbar .btn {
+        flex: 0 0 auto; width: 31px; height: 31px; padding: 0;
+        display: inline-flex; align-items: center; justify-content: center;
+    }
 </style>
 @endsection
 
 @section('content')
-<div class="container-fluid mt-4">
+<div class="container-fluid">
     <div class="row">
         <div class="col-12">
             <div class="card shadow-sm">
-                <div class="card-body">
-                    <div class="mb-2 d-flex gap-2 flex-wrap align-items-center">
+                <div class="card-body py-2">
+                    <div id="acl-toolbar" class="mb-1">
                         <input type="text" id="acl-search-campaign" class="form-control form-control-sm"
-                               style="flex:1 1 160px; min-width:140px; max-width:240px;" placeholder="Search campaign...">
+                               style="flex:1 1 160px; min-width:140px;" placeholder="Search campaign..." title="Search campaign">
                         <button type="button" id="acl-bulk-push" class="btn btn-sm btn-success"
                                 title="Bulk Push (all linked)" aria-label="Bulk Push (all linked)">
                             <i class="fas fa-cloud-download-alt"></i>
@@ -530,7 +536,7 @@ document.addEventListener('DOMContentLoaded', function () {
         paginationSizeSelector: [25, 50, 100, 200],
         layout: 'fitColumns',
         resizableColumns: true,
-        height: '650px',
+        height: 'calc(100vh - 150px)',
         placeholder: 'No campaigns found',
         columns: [
             { title: 'Campaign', field: 'campaign', hozAlign: 'left', minWidth: 260, widthGrow: 3 },
@@ -553,7 +559,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const btn = this;
         const original = btn.innerHTML;
         btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Pushing all...';
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
         try {
             const json = await postJson(pushAllUrl, {});
             alert(json.message || 'Done.');
