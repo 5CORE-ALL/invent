@@ -4632,7 +4632,7 @@ class GoogleShoppingCampaignsController extends Controller
     }
 
     /**
-     * 30 inclusive calendar days: default end = latest non-null `date` in the table; optional $forcedEndYmd (Y-m-d) for history.
+     * 30 inclusive calendar days: default end = latest non-null `date` for this channel; optional $forcedEndYmd (Y-m-d) for history.
      * If nothing has a date and no forced end, returns null (no filter — whole table).
      *
      * @return array{start: string, end: string}|null
@@ -4649,7 +4649,9 @@ class GoogleShoppingCampaignsController extends Controller
             ];
         }
 
-        $maxDateStr = DB::table('google_ads_campaigns')->whereNotNull('date')->max('date');
+        $maxQuery = DB::table('google_ads_campaigns')->whereNotNull('date');
+        $this->applyCampaignNameScope($maxQuery);
+        $maxDateStr = $maxQuery->max('date');
         if ($maxDateStr === null || $maxDateStr === '') {
             return null;
         }
