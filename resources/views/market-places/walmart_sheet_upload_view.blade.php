@@ -301,6 +301,16 @@
             cursor: pointer;
             user-select: none;
         }
+
+        #walmart-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+        #walmart-toolbar .form-select,
+        #walmart-toolbar .form-control,
+        #walmart-toolbar .btn { height: 31px; font-size: 12px; }
+        #walmart-toolbar .form-select { flex: 0 0 auto; width: auto; }
+        #walmart-toolbar .btn { flex: 0 0 auto; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+        #walmart-toolbar #sku-search { flex: 1 1 140px; min-width: 110px; max-width: 220px; }
+        #walmart-toolbar #summary-stats,
+        #walmart-toolbar #summary-stats > .d-flex { display: contents !important; }
     </style>
 @endsection
 
@@ -319,62 +329,41 @@
     <div class="toast-container"></div>
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                    <!-- Inventory Filter -->
-                    <div>
-                        <select id="inventory-filter" class="form-select form-select-sm" style="width: 140px;">
-                            <option value="all">All Inventory</option>
-                            <option value="gt0" selected>INV &gt; 0</option>
-                            <option value="eq0">INV = 0</option>
-                        </select>
-                    </div>
-
-                    <!-- GPFT Filter -->
-                    <div>
-                        <select id="gpft-filter" class="form-select form-select-sm" style="width: 130px;">
-                            <option value="all">All GPFT%</option>
-                            <option value="negative">Negative</option>
-                            <option value="0-10">0-10%</option>
-                            <option value="10-20">10-20%</option>
-                            <option value="20-30">20-30%</option>
-                            <option value="30-40">30-40%</option>
-                            <option value="40-50">40-50%</option>
-                            <option value="50-60">50-60%</option>
-                            <option value="50plus">50%+</option>
-                        </select>
-                    </div>
-
-                    <!-- CVR Filter -->
-                    <div>
-                        <select id="cvr-filter" class="form-select form-select-sm" style="width: 120px;">
-                            <option value="all">All CVR%</option>
-                            <option value="0-0">0%</option>
-                            <option value="0-3">0-3%</option>
-                            <option value="3-7">3-7%</option>
-                            <option value="7-13">7-13%</option>
-                            <option value="13plus">13%+</option>
-                        </select>
-                    </div>
-
-                    <!-- BB Issue Filter -->
-                    <div>
-                        <select id="bb-issue-filter" class="form-select form-select-sm" style="width: 120px; color: red; font-weight: bold;">
-                            <option value="all">All Prices</option>
-                            <option value="bb-issue" style="color: red; font-weight: bold;">BB Issue</option>
-                        </select>
-                    </div>
-
-                    <!-- RL/NRL Dropdown Filter -->
-                    <div>
-                        <select id="rl-nrl-filter" class="form-select form-select-sm" style="width: 120px;">
-                            <option value="all">All RL/NRL</option>
-                            <option value="RL" selected style="color: #28a745; font-weight: bold;">RL</option>
-                            <option value="NRL" style="color: #dc3545; font-weight: bold;">NRL</option>
-                        </select>
-                    </div>
-
-                    <!-- DIL Filter -->
+            <div class="card-body py-2">
+                <div id="walmart-toolbar">
+                    <select id="inventory-filter" class="form-select form-select-sm">
+                        <option value="all">All Inventory</option>
+                        <option value="gt0" selected>INV &gt; 0</option>
+                        <option value="eq0">INV = 0</option>
+                    </select>
+                    <select id="gpft-filter" class="form-select form-select-sm">
+                        <option value="all">All GPFT%</option>
+                        <option value="negative">Negative</option>
+                        <option value="0-10">0-10%</option>
+                        <option value="10-20">10-20%</option>
+                        <option value="20-30">20-30%</option>
+                        <option value="30-40">30-40%</option>
+                        <option value="40-50">40-50%</option>
+                        <option value="50-60">50-60%</option>
+                        <option value="50plus">50%+</option>
+                    </select>
+                    <select id="cvr-filter" class="form-select form-select-sm">
+                        <option value="all">All CVR%</option>
+                        <option value="0-0">0%</option>
+                        <option value="0-3">0-3%</option>
+                        <option value="3-7">3-7%</option>
+                        <option value="7-13">7-13%</option>
+                        <option value="13plus">13%+</option>
+                    </select>
+                    <select id="bb-issue-filter" class="form-select form-select-sm" style="color: red; font-weight: bold;">
+                        <option value="all">All Prices</option>
+                        <option value="bb-issue" style="color: red; font-weight: bold;">BB Issue</option>
+                    </select>
+                    <select id="rl-nrl-filter" class="form-select form-select-sm">
+                        <option value="all">All RL/NRL</option>
+                        <option value="RL" selected style="color: #28a745; font-weight: bold;">RL</option>
+                        <option value="NRL" style="color: #dc3545; font-weight: bold;">NRL</option>
+                    </select>
                     <div class="dropdown manual-dropdown-container">
                         <button class="btn btn-light dropdown-toggle" type="button" id="dilFilterDropdown">
                             <span class="status-circle default"></span> DIL%
@@ -390,7 +379,6 @@
                                     <span class="status-circle pink"></span> Pink (50%+)</a></li>
                         </ul>
                     </div>
-
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
                             id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false">
@@ -403,23 +391,18 @@
                     <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary">
                         <i class="fa fa-eye"></i> Show All
                     </button>
-
                     <button type="button" class="btn btn-sm btn-success" id="export-btn">
                         <i class="fa fa-download"></i> Export CSV
                     </button>
-
                     <button id="decrease-btn" class="btn btn-sm btn-warning">
                         <i class="fas fa-arrow-down"></i> Decrease Mode
                     </button>
-                    
                     <button id="increase-btn" class="btn btn-sm btn-success">
                         <i class="fas fa-arrow-up"></i> Increase Mode
                     </button>
-
                     <button id="same-price-btn" class="btn btn-sm btn-info" title="Apply ONE price (entered in the box) to every selected SKU">
                         <i class="fas fa-equals"></i> Same Price Mode
                     </button>
-                    
                     <button type="button" class="btn btn-sm btn-success" id="sync-api-price-btn" title="Fetch listed prices from Walmart API into W Prc">
                         <i class="fa fa-sync"></i> Sync API Price
                     </button>
@@ -432,10 +415,7 @@
                     <button type="button" class="btn btn-sm btn-secondary" id="toggle-ads-columns-btn">
                         <i class="fa fa-ad"></i> Show Ads Columns
                     </button>
-                </div>
-
-                <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
-                    <h6 class="mb-3">Summary Statistics</h6>
+                    <div id="summary-stats">
                     <div class="d-flex flex-wrap gap-2">
                         <!-- Top Metrics -->
                         <span class="badge bg-success fs-6 p-2" id="total-pft-amt-badge" style="color: black; font-weight: bold;">Total PFT AMT: $0.00</span>
@@ -468,6 +448,8 @@
                         <span class="badge bg-info fs-6 p-2" id="total-orders-badge" style="color: black; font-weight: bold;">Total Orders: 0</span>
                         <span class="badge bg-secondary fs-6 p-2" id="total-walmart-l30-badge" style="color: black; font-weight: bold;">Total Walmart L30: $0</span>
                     </div>
+                    </div>
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" title="Search by SKU">
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
@@ -494,10 +476,7 @@
                         </button>
                     </div>
                 </div>
-                <div id="walmart-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
-                    <div class="p-2 bg-light border-bottom">
-                        <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search by SKU...">
-                    </div>
+                <div id="walmart-table-wrapper" style="height: calc(100vh - 150px); display: flex; flex-direction: column;">
                     <div id="walmart-table" style="flex: 1;"></div>
                 </div>
             </div>
