@@ -19,10 +19,12 @@
         /* Match ROI% / GPFT% inputs to the S PRC dropdown width */
         #amazon-filter-bar #sprice-filter { width: 78px !important; }
 
-        /* Keep the filter bar in 2 rows */
         #amazon-filter-bar #parent-search,
         #amazon-filter-bar #sku-search {
-            width: 140px !important;
+            width: auto !important;
+            flex: 1 1 140px;
+            min-width: 120px;
+            max-width: 200px;
         }
         #amazon-filter-bar .btn-sm {
             padding: 0.2rem 0.4rem;
@@ -105,19 +107,14 @@
         }
 
         /* Give room between items without inflating control height */
-        #amazon-filter-bar { gap: 4px 6px !important; }
+        #amazon-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem !important; overflow: visible; }
+        #amazon-filter-bar .form-select,
+        #amazon-filter-bar .form-control { height: 31px; font-size: 12px; }
+        #amazon-filter-bar #selected-rows-count { font-size: 12px !important; padding: .25rem .4rem !important; }
         #summary-stats {
-            order: -1;
-            padding: 0.5rem 0.7rem !important;
-            margin-top: 0 !important;
-            margin-bottom: 0.5rem !important;
-        }
-        #summary-stats .d-flex { gap: 8px !important; }
-        #summary-stats .badge {
-            display: inline-flex !important;
-            align-items: center;
-            font-size: calc(1rem * 0.99) !important;
-            padding: calc(0.5rem * 0.99) !important;
+            display: contents;
+            padding: 0 !important;
+            margin: 0 !important;
         }
         #summary-stats #total-pft-amt-badge,
         #summary-stats #avg-price-badge {
@@ -148,12 +145,7 @@
         #summary-stats .summary-trend-dot.none { background: #9ca3af; }
 
         #summary-stats.amz-sum-grid {
-            max-width: 100%;
-            min-width: 0;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: .35rem;
+            display: contents;
             background: transparent !important;
             padding: 0 !important;
         }
@@ -432,8 +424,8 @@
         .time-navigation-group button {
             padding: 0;
             border-radius: 50% !important;
-            width: 40px;
-            height: 40px;
+            width: 31px;
+            height: 31px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -770,8 +762,8 @@
             <div class="card-body py-2 d-flex flex-column">
                 
                 <div class="d-flex align-items-center flex-wrap gap-2" id="amazon-filter-bar">
-                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="width: 140px; display: inline-block;">
-                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="width: 140px; display: inline-block;">
+                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent...">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU...">
 
                     <select id="inventory-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;">
@@ -886,15 +878,15 @@
                     @include('partials.amazon-cvr-price-rule', ['amazonCvrRulePart' => 'buttons'])
 
                     <!-- Selected Rows Count -->
-                    <span class="badge bg-primary fs-6 p-2 ms-2" id="selected-rows-count" style="display: none;">
+                    <span class="badge bg-primary" id="selected-rows-count" style="display: none;">
                         0 selected
                     </span>
-                    <button class="btn btn-sm btn-outline-secondary ms-1" id="clear-selection-btn" style="display: none;" title="Clear Selection">
-                        <i class="fas fa-times"></i> Clear
+                    <button class="btn btn-sm btn-outline-secondary" id="clear-selection-btn" style="display: none;" title="Clear Selection" aria-label="Clear Selection">
+                        <i class="fas fa-times"></i>
                     </button>
 
                     <!-- Bulk Actions Dropdown -->
-                    <div class="dropdown d-inline-block ms-2" id="bulk-actions-container" style="display: none;">
+                    <div class="dropdown d-inline-block" id="bulk-actions-container" style="display: none;">
                         <button class="btn btn-sm btn-warning dropdown-toggle" type="button"
                             id="bulkActionsDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Bulk Actions">
                             <i class="fas fa-upload"></i>
@@ -945,8 +937,8 @@
                     </div>
                     
                     <div class="btn-group">
-                        <button type="button" id="price-pct-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-percent"></i> Prc Mode
+                        <button type="button" id="price-pct-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                            <i class="fas fa-percent"></i>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end" id="price-pct-dropdown">
                             <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
@@ -958,11 +950,26 @@
                     </div>
 
                     <button id="clear-sprice-btn" class="btn btn-sm btn-danger"
-                        title="Clear SPRICE for selected SKUs (use the left checkbox column)">
-                        <i class="fas fa-eraser"></i> Sprice
+                        title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE">
+                        <i class="fas fa-eraser"></i>
                     </button>
 
-                    <button type="button" id="summary-stats-toggle" class="btn btn-sm btn-outline-secondary ms-auto"
+                    <div class="btn-group time-navigation-group" role="group" aria-label="Parent navigation">
+                        <button type="button" id="play-backward" class="btn btn-light rounded-circle" title="Previous parent">
+                            <i class="fas fa-step-backward"></i>
+                        </button>
+                        <button type="button" id="play-pause" class="btn btn-light rounded-circle" title="Show all products" style="display: none;">
+                            <i class="fas fa-pause"></i>
+                        </button>
+                        <button type="button" id="play-auto" class="btn btn-light rounded-circle" title="Start parent navigation">
+                            <i class="fas fa-play"></i>
+                        </button>
+                        <button type="button" id="play-forward" class="btn btn-light rounded-circle" title="Next parent">
+                            <i class="fas fa-step-forward"></i>
+                        </button>
+                    </div>
+
+                    <button type="button" id="summary-stats-toggle" class="btn btn-sm btn-outline-secondary"
                         title="Minimize the summary blocks" aria-expanded="true" aria-controls="summary-stats">
                         <i class="fas fa-chevron-up"></i>
                     </button>
@@ -989,10 +996,8 @@
                         })();
                     </script>
 
-                </div>
-
-                <!-- Summary Stats -->
-                <div id="summary-stats" class="mt-2 amz-sum-grid">
+                <!-- Summary Stats (display:contents so the badges wrap with the filters) -->
+                <div id="summary-stats" class="amz-sum-grid">
                     <div class="amz-sum-block amz-sum-block--yesterday">
                         <div class="amz-sum-block-title">Yesterday</div>
                         <div class="amz-sum-row amz-sum-row--yesterday" role="group" aria-label="Yesterday metrics">
@@ -1100,6 +1105,7 @@
                         </div>
                     </div>
                 </div>
+                </div>
             </div>
             <div class="card-body" style="padding: 0;">
                 <!-- Price % input: how much to decrease or increase (shown when Decrease/Increase is active) -->
@@ -1121,23 +1127,7 @@
                         <span id="selected-skus-count" class="text-muted ms-2"></span>
                     </div>
                 </div>
-                <div class="d-flex align-items-center mb-2">
-                    <div class="btn-group time-navigation-group" role="group" aria-label="Parent navigation">
-                        <button type="button" id="play-backward" class="btn btn-light rounded-circle" title="Previous parent">
-                            <i class="fas fa-step-backward"></i>
-                        </button>
-                        <button type="button" id="play-pause" class="btn btn-light rounded-circle" title="Show all products" style="display: none;">
-                            <i class="fas fa-pause"></i>
-                        </button>
-                        <button type="button" id="play-auto" class="btn btn-light rounded-circle" title="Start parent navigation">
-                            <i class="fas fa-play"></i>
-                        </button>
-                        <button type="button" id="play-forward" class="btn btn-light rounded-circle" title="Next parent">
-                            <i class="fas fa-step-forward"></i>
-                        </button>
-                    </div>
-                </div>
-                <div id="amazon-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
+                <div id="amazon-table-wrapper" style="height: calc(100vh - 150px); display: flex; flex-direction: column;">
                     <!-- Table body (scrollable section) -->
                     <div id="amazon-table" style="flex: 1;"></div>
                 </div>
