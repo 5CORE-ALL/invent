@@ -14,7 +14,8 @@
         .tabulator .tabulator-header .tabulator-col { height: 80px !important; }
         .tabulator .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title { padding-right: 0px !important; }
         .tabulator-paginator label { margin-right: 5px; }
-        #pps-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+        #pps-toolbar { display: flex; flex-direction: column; gap: .35rem; }
+        #pps-toolbar .pps-row { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; min-width: 0; }
         #pps-toolbar .form-select,
         #pps-toolbar .form-control { height: 31px; font-size: 12px; }
         #pps-toolbar .form-select { flex: 0 0 auto; width: auto; }
@@ -22,10 +23,8 @@
             flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
             display: inline-flex; align-items: center;
         }
-        #pps-toolbar #sku-search { flex: 1 1 160px; min-width: 120px; width: auto; }
-        #pps-toolbar #pps-badges,
-        #pps-toolbar #pps-badges > .d-flex { display: contents; }
-        #pps-toolbar .badge { font-size: 12px !important; font-weight: 700; padding: .25rem .4rem !important; white-space: nowrap; }
+        #pps-toolbar #sku-search { flex: 0 0 140px; width: 140px; min-width: 0; }
+        #pps-toolbar .badge { flex: 0 0 auto; font-size: 12px !important; font-weight: 700; padding: .25rem .4rem !important; white-space: nowrap; }
     </style>
 @endsection
 
@@ -44,6 +43,7 @@
         <div class="card shadow-sm">
             <div class="card-body py-2">
                 <div id="pps-toolbar" title="Last 30 days, live from Purchasing Power MCM OR11. Purchase margin {{ number_format($ppMargin ?? 65, 2) }}%.">
+                    <div class="pps-row">
                     <select id="status-filter" class="form-select form-select-sm" title="Status">
                         <option value="all">Status</option>
                         <option value="Received">Received</option>
@@ -65,10 +65,7 @@
                     <button id="export-btn" class="btn btn-sm btn-info" title="Export CSV" aria-label="Export CSV">
                         <i class="fas fa-file-excel"></i>
                     </button>
-                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU or order..." title="Search SKU or order">
-
-                <div id="pps-badges">
-                    <div class="d-flex flex-wrap gap-2">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU / order" title="Search SKU or order">
                         <span class="badge bg-primary fs-6 p-2" id="total-orders-badge" style="color:white;font-weight:bold;">Orders: 0</span>
                         <span class="badge bg-success fs-6 p-2" id="total-qty-badge" style="color:white;font-weight:bold;">Total Qty: 0</span>
                         <span class="badge bg-info fs-6 p-2" id="total-revenue-badge" style="color:black;font-weight:bold;" title="Sum of price × qty for last 30 days (matches All Marketplace Master Sales column)">L30 Sales: $0</span>
@@ -77,6 +74,8 @@
                         <span class="badge bg-warning fs-6 p-2" id="total-commission-badge" style="color:black;font-weight:bold;">Commission: $0</span>
                         <span class="badge bg-success fs-6 p-2" id="total-transferred-badge" style="color:white;font-weight:bold;">Transferred: $0</span>
                         <span class="badge bg-success fs-6 p-2" id="total-pft-badge" style="color:white;font-weight:bold;">PFT: $0</span>
+                    </div>
+                    <div class="pps-row">
                         <span class="badge bg-primary fs-6 p-2" id="total-cogs-badge" style="color:white;font-weight:bold;" title="COGS = LP × Qty. This is the GROI divisor.">COGS: $0</span>
                         <span class="badge fs-6 p-2" id="cogs-ship-badge" style="background-color:#b45309;color:white;font-weight:bold;" title="Σ COGS Ship. COGS Ship is Ship BB, subtracted once.">COGS Ship: $0</span>
                         <span class="badge bg-danger fs-6 p-2" id="gpft-rev-badge" style="color:white;font-weight:bold;" title="GPFT % = rounded PFT ÷ rounded sales. PFT = (sales × {{ (int) ($ppMargin ?? 65) }}%) − COGS − COGS Ship. COGS Ship is Ship BB, once.">GPFT: 0%</span>
@@ -93,7 +92,6 @@
                         <span class="badge bg-danger fs-6 p-2" id="canceled-badge" style="color:white;font-weight:bold;">Canceled: 0</span>
                         <span class="badge bg-secondary fs-6 p-2" id="avg-price-badge" style="color:white;font-weight:bold;">Avg Price: $0</span>
                     </div>
-                </div>
                 </div>
             </div>
 
