@@ -236,25 +236,19 @@
             width: 100%;
             box-sizing: border-box;
             display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        #wayfair-listing-toolbar .wayfair-listing-toolbar-row {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            width: 100%;
-            min-width: 0;
-            box-sizing: border-box;
-        }
-
-        #wayfair-listing-toolbar .listing-stat-badges {
-            display: flex;
             flex-wrap: wrap;
             align-items: center;
             gap: .35rem;
-            width: 100%;
+            margin-bottom: .35rem;
+        }
+
+        #wayfair-listing-toolbar .wayfair-listing-toolbar-row,
+        #wayfair-listing-toolbar .listing-stat-badges,
+        #wayfair-listing-toolbar .listing-toolbar-controls,
+        #wayfair-listing-toolbar .listing-toolbar-filters,
+        #wayfair-listing-toolbar .toolbar-actions { display: contents; }
+
+        #wayfair-listing-toolbar .listing-stat-badges {
             margin: 0;
             padding: 0;
         }
@@ -275,36 +269,24 @@
             flex-shrink: 0;
         }
 
-        #wayfair-listing-toolbar .listing-toolbar-controls {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: .35rem;
-            width: 100%;
-            min-width: 0;
-        }
-
+        #wayfair-listing-toolbar .listing-toolbar-controls,
         #wayfair-listing-toolbar .listing-toolbar-filters {
-            display: flex;
-            flex: 1 1 auto;
-            align-items: center;
-            gap: 6px;
             min-width: 0;
         }
 
         #wayfair-listing-toolbar .filter-select {
-            flex: 1 1 0;
+            flex: 0 0 auto;
             min-width: 0;
             width: auto !important;
             max-width: none;
-            border-radius: 5px;
+            border-radius: 6px;
             border: 1px solid #cbd5e1;
             background: #fff;
             color: #64748b;
-            font-size: 16px;
+            font-size: 12px;
             font-weight: 600;
-            padding: 2px 22px 2px 8px;
-            height: 45px;
+            padding: .2rem 1.6rem .2rem .45rem;
+            height: 31px;
             line-height: 1.2;
         }
 
@@ -315,36 +297,24 @@
         }
 
         #wayfair-listing-toolbar .toolbar-actions {
-            display: flex;
-            flex: 0 0 auto;
-            flex-shrink: 0;
-            align-items: center;
-            gap: 6px;
             margin-left: 0;
         }
 
-        #wayfair-listing-toolbar .verify-listings-btn {
-            height: 45px;
-            font-size: 16px;
+        #wayfair-listing-toolbar .verify-listings-btn,
+        #wayfair-listing-toolbar .listing-page-tools-btn,
+        #wayfair-listing-toolbar .listing-io-btn {
+            flex: 0 0 auto;
+            width: auto;
+            height: 31px;
+            font-size: 12px;
             font-weight: 700;
             white-space: nowrap;
-            padding: 0 14px;
-            border-radius: 5px;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        #wayfair-listing-toolbar .listing-io-btn {
-            border-radius: 5px;
-            font-weight: 600;
-            font-size: 21px;
-            width: 48px;
-            height: 45px;
-            padding: 0;
+            padding: .2rem .45rem;
+            border-radius: 6px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            gap: .25rem;
             line-height: 1;
         }
 
@@ -581,8 +551,8 @@
     <div class="row">
         <div class="col-12">
             <div class="card position-relative">
-                <div class="card-body">
-                    <div id="wayfair-listing-toolbar" class="mb-3">
+                <div class="card-body py-2">
+                    <div id="wayfair-listing-toolbar">
                         <div class="wayfair-listing-toolbar-row">
                             <div class="listing-stat-badges">
                                 <span class="listing-stat-badge listing-stat-badge--rows">Rows:<span id="rows-total">0</span></span>
@@ -931,7 +901,7 @@
                     allListingData = normalizeListingRows(rows);
                     return allListingData;
                 },
-                height: '650px',
+                height: 'calc(100vh - 180px)',
                 layout: 'fitColumns',
                 placeholder: 'No matching records found',
                 pagination: true,
