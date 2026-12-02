@@ -14,6 +14,18 @@
         .tabulator .tabulator-header .tabulator-col { height: 80px !important; }
         .tabulator .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title { padding-right: 0px !important; }
         .tabulator-paginator label { margin-right: 5px; }
+        #pps-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+        #pps-toolbar .form-select,
+        #pps-toolbar .form-control { height: 31px; font-size: 12px; }
+        #pps-toolbar .form-select { flex: 0 0 auto; width: auto; }
+        #pps-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center;
+        }
+        #pps-toolbar #sku-search { flex: 1 1 160px; min-width: 120px; width: auto; }
+        #pps-toolbar #pps-badges,
+        #pps-toolbar #pps-badges > .d-flex { display: contents; }
+        #pps-toolbar .badge { font-size: 12px !important; font-weight: 700; padding: .25rem .4rem !important; white-space: nowrap; }
     </style>
 @endsection
 
@@ -30,40 +42,32 @@
     <div class="toast-container"></div>
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
-                <h4>Purchasing Power Sales <small class="text-muted">(Last 30 Days)</small></h4>
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-
-                    <!-- Status Filter -->
-                    <select id="status-filter" class="form-select form-select-sm" style="width:auto;">
-                        <option value="all">All Status</option>
+            <div class="card-body py-2">
+                <div id="pps-toolbar" title="Last 30 days, live from Purchasing Power MCM OR11. Purchase margin {{ number_format($ppMargin ?? 65, 2) }}%.">
+                    <select id="status-filter" class="form-select form-select-sm" title="Status">
+                        <option value="all">Status</option>
                         <option value="Received">Received</option>
                         <option value="Shipped">Shipped</option>
                         <option value="Awaiting shipment">Awaiting shipment</option>
                         <option value="Canceled">Canceled</option>
                     </select>
 
-                    <!-- Column Visibility -->
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
-                            data-bs-toggle="dropdown">
-                            <i class="fa fa-eye"></i> Columns
+                            data-bs-toggle="dropdown" title="Columns" aria-label="Columns">
+                            <i class="fa fa-table-columns"></i>
                         </button>
                         <ul class="dropdown-menu" id="column-dropdown-menu" style="max-height:400px;overflow-y:auto;"></ul>
                     </div>
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary">
-                        <i class="fa fa-eye"></i> Show All
+                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show All" aria-label="Show All">
+                        <i class="fa fa-eye"></i>
                     </button>
-
-                    <!-- Export -->
-                    <button id="export-btn" class="btn btn-sm btn-info">
-                        <i class="fas fa-file-excel"></i> Export CSV
+                    <button id="export-btn" class="btn btn-sm btn-info" title="Export CSV" aria-label="Export CSV">
+                        <i class="fas fa-file-excel"></i>
                     </button>
-                </div>
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU or order..." title="Search SKU or order">
 
-                <!-- Summary Badges (margin from marketplace_percentages.marketplace = Purchase; default 65%) -->
-                <div class="mt-2 p-3 bg-light rounded">
-                    <h6 class="mb-3">Summary — last 30 days, sourced live from Purchasing Power MCM OR11 (Purchase margin: {{ number_format($ppMargin ?? 65, 2) }}%)</h6>
+                <div id="pps-badges">
                     <div class="d-flex flex-wrap gap-2">
                         <span class="badge bg-primary fs-6 p-2" id="total-orders-badge" style="color:white;font-weight:bold;">Orders: 0</span>
                         <span class="badge bg-success fs-6 p-2" id="total-qty-badge" style="color:white;font-weight:bold;">Total Qty: 0</span>
@@ -90,13 +94,11 @@
                         <span class="badge bg-secondary fs-6 p-2" id="avg-price-badge" style="color:white;font-weight:bold;">Avg Price: $0</span>
                     </div>
                 </div>
+                </div>
             </div>
 
             <div class="card-body" style="padding:0;">
-                <div style="height:calc(100vh - 220px);display:flex;flex-direction:column;">
-                    <div class="p-2 bg-light border-bottom">
-                        <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search by SKU or Order...">
-                    </div>
+                <div style="height:calc(100vh - 150px);display:flex;flex-direction:column;">
                     <div id="pp-sales-table" style="flex:1;"></div>
                 </div>
             </div>
