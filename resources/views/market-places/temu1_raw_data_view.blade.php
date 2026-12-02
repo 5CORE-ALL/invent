@@ -43,6 +43,25 @@
             white-space: nowrap;
         }
 
+        #t1r-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #t1r-toolbar #t1r-tabs { flex: 0 1 auto; margin: 0; gap: .25rem; }
+        #t1r-toolbar #t1r-tabs .nav-link { font-size: 12px; padding: .25rem .5rem; white-space: nowrap; }
+        #t1r-toolbar .t1r-search { flex: 1 1 160px; min-width: 120px; max-width: 240px; }
+        #t1r-toolbar .form-control,
+        #t1r-toolbar .input-group-text { height: 31px; font-size: 12px; }
+        #t1r-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center;
+        }
+        #t1r-toolbar #t1r-total {
+            flex: 0 0 auto; font-size: 12px; font-weight: 700;
+            padding: .25rem .4rem; white-space: nowrap;
+        }
+        #t1r-toolbar #t1r-meta {
+            flex: 1 1 160px; min-width: 0; font-size: 12px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+
         #t1r-cell-body {
             max-height: 65vh;
             overflow: auto;
@@ -71,11 +90,11 @@
     <div class="row">
         <div class="card shadow-sm">
             <div class="card-body py-2">
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+                <div id="t1r-toolbar">
                     <ul class="nav nav-pills" id="t1r-tabs">
                         @foreach ($sources as $key => $s)
                             <li class="nav-item">
-                                <a href="#" class="nav-link py-1 px-3 {{ $loop->first ? 'active' : '' }} {{ $s['exists'] ? '' : 'disabled' }}"
+                                <a href="#" class="nav-link {{ $loop->first ? 'active' : '' }} {{ $s['exists'] ? '' : 'disabled' }}"
                                     data-source="{{ $key }}" title="{{ $s['table'] }}">
                                     {{ $s['label'] }}
                                 </a>
@@ -83,29 +102,29 @@
                         @endforeach
                     </ul>
 
-                    <div class="input-group input-group-sm" style="width: 280px;">
+                    <div class="input-group input-group-sm t1r-search">
                         <span class="input-group-text"><i class="fa fa-search"></i></span>
-                        <input type="search" id="t1r-search" class="form-control" placeholder="Search all columns...">
+                        <input type="search" id="t1r-search" class="form-control" placeholder="Search" aria-label="Search all columns">
                     </div>
 
-                    <button type="button" class="btn btn-sm btn-outline-primary d-none" id="t1r-refresh-api" title="Call the Temu API again (slow) instead of using the cached pull">
-                        <i class="fa fa-cloud-arrow-down"></i> Refresh from API
+                    <button type="button" class="btn btn-sm btn-outline-primary d-none" id="t1r-refresh-api" title="Refresh from API" aria-label="Refresh from API">
+                        <i class="fa fa-cloud-arrow-down"></i>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="t1r-reload" title="Reload">
-                        <i class="fa fa-rotate"></i> Reload
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="t1r-reload" title="Reload" aria-label="Reload">
+                        <i class="fa fa-rotate"></i>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="t1r-clear-filters">
-                        Clear filters
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="t1r-clear-filters" title="Clear filters" aria-label="Clear filters">
+                        <i class="fa fa-filter-circle-xmark"></i>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-success" id="t1r-csv" title="Download the rows on this page">
-                        <i class="fa fa-download"></i> CSV (this page)
+                    <button type="button" class="btn btn-sm btn-outline-success" id="t1r-csv" title="CSV (this page)" aria-label="CSV (this page)">
+                        <i class="fa fa-download"></i>
                     </button>
 
                     <span class="badge bg-primary" id="t1r-total">0 rows</span>
-                    <span class="text-muted small" id="t1r-meta"></span>
+                    <span class="text-muted" id="t1r-meta"></span>
                 </div>
 
-                <div id="temu1-raw-table" style="height: calc(100vh - 230px);"></div>
+                <div id="temu1-raw-table" style="height: calc(100vh - 160px);"></div>
             </div>
         </div>
     </div>
@@ -244,8 +263,10 @@
 
             function setMeta(extra) {
                 const s = SOURCES[source];
-                document.getElementById('t1r-meta').textContent = s ?
-                    ((s.table ? s.table + ' — ' : '') + s.api + (extra ? ' · ' + extra : '')) : '';
+                const text = s ? ((s.table ? s.table + ' — ' : '') + s.api + (extra ? ' · ' + extra : '')) : '';
+                const el = document.getElementById('t1r-meta');
+                el.textContent = text;
+                el.title = text;
             }
 
             function load(refresh) {
