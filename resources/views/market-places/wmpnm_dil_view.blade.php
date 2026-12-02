@@ -343,8 +343,8 @@
         .cvr-play-group #play-cvr-pause,
         .cvr-play-group #play-groi-auto,
         .cvr-play-group #play-groi-pause {
-            width: 38px;
-            height: 38px;
+            width: 31px;
+            height: 31px;
         }
         .cvr-play-npft-main {
             background-color: #6f42c1 !important;
@@ -1217,7 +1217,12 @@
         }
 
         /* Compact header (matches /price-increase): tinted badges, tight spacing, short labels on narrow screens */
-        .summary-header-bar.d-flex { padding: 6px 12px !important; gap: 6px !important; }
+        #cvr-toolbar.summary-header-bar.d-flex { padding: .35rem .5rem !important; gap: .35rem !important; overflow: visible; }
+        #cvr-toolbar .form-select,
+        #cvr-toolbar .form-control { height: 31px; font-size: 12px; }
+        #cvr-toolbar .btn { font-size: 12px; }
+        .page-title-box { padding-top: .35rem; padding-bottom: .15rem; }
+        .page-title { font-size: 1rem; }
         .summary-header-bar .summary-chart-badge,
         .summary-header-bar .summary-badge-only {
             padding: 2px 7px; font-size: 12px; gap: 4px; white-space: nowrap;
@@ -2150,7 +2155,7 @@
     <div class="row">
         <div class="card shadow-sm">
             <!-- Header Bar - Totals (badges with chart links) -->
-            <div class="summary-header-bar px-3 py-2 d-flex flex-wrap align-items-center gap-2 border-bottom">
+            <div id="cvr-toolbar" class="summary-header-bar px-2 py-1 d-flex flex-wrap align-items-center border-bottom">
                 <a href="#" class="summary-chart-badge" data-metric="inv" data-aggregate="1" title="Click to view Inv line graph" style="--pb: #4361ee;">
                     <span class="summary-badge-dot" style="background-color: #4361ee;"></span>
                     <span><span class="pb-pre">Total </span>INV:</span>
@@ -2206,20 +2211,15 @@
                     <span><span class="pb-pre">AVG </span>LQS:</span>
                     <span class="summary-badge-value" id="avg-lqs-badge">-</span>
                 </span>
-            </div>
-            <div class="card-body py-3">
-             
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <select id="inventory-filter" class="form-select form-select-sm"
-                        style="width: 130px;">
-                        <option value="all">All Inventory</option>
-                        <option value="zero">0 Inventory</option>
-                        <option value="more" selected>More than 0</option>
+                    <select id="inventory-filter" class="form-select form-select-sm" style="width: auto;" title="Inventory">
+                        <option value="all">All Inv</option>
+                        <option value="zero">Inv 0</option>
+                        <option value="more" selected>Inv &gt; 0</option>
                     </select>
 
                     <!-- DIL Filter (Walmart-style dropdown) -->
                     <div class="dropdown manual-dropdown-container">
-                        <button class="btn btn-light dropdown-toggle" type="button" id="dilFilterDropdown">
+                        <button class="btn btn-sm btn-light dropdown-toggle" type="button" id="dilFilterDropdown">
                             <span class="status-circle default"></span> DIL%
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="dilFilterDropdown">
@@ -2236,7 +2236,7 @@
 
                     <!-- CVR Filter -->
                     <div class="dropdown manual-dropdown-container">
-                        <button class="btn btn-light dropdown-toggle" type="button" id="cvrFilterDropdown">
+                        <button class="btn btn-sm btn-light dropdown-toggle" type="button" id="cvrFilterDropdown">
                             <span class="status-circle default"></span> CVR
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="cvrFilterDropdown">
@@ -2265,7 +2265,7 @@
 
                     <!-- GPFT% Filter -->
                     <div class="dropdown manual-dropdown-container">
-                        <button class="btn btn-light dropdown-toggle" type="button" id="gpftFilterDropdown">
+                        <button class="btn btn-sm btn-light dropdown-toggle" type="button" id="gpftFilterDropdown">
                             <span class="status-circle default"></span> GPFT%
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="gpftFilterDropdown">
@@ -2284,7 +2284,7 @@
 
                     <!-- NPFT% Filter -->
                     <div class="dropdown manual-dropdown-container">
-                        <button class="btn btn-light dropdown-toggle" type="button" id="npftFilterDropdown">
+                        <button class="btn btn-sm btn-light dropdown-toggle" type="button" id="npftFilterDropdown">
                             <span class="status-circle default"></span> NPFT%
                         </button>
                         <ul class="dropdown-menu" aria-labelledby="npftFilterDropdown">
@@ -2302,25 +2302,25 @@
                     </div>
 
                     <!-- OV vs SW L30 (green = match, red = mismatch) -->
-                    <select id="sw-l30-match-filter" class="form-select form-select-sm" style="width: auto; min-width: 168px;"
+                    <select id="sw-l30-match-filter" class="form-select form-select-sm" style="width: auto;"
                         title="Show rows where OV L30 equals SW L30 (green), or only mismatches (red text)">
-                        <option value="all" selected>SW L30 — All</option>
-                        <option value="red">SW L30 — Red only</option>
+                        <option value="all" selected>SW All</option>
+                        <option value="red">SW Red</option>
                     </select>
 
                     <!-- SKU/Parent Filter -->
-                    <select id="sku-parent-filter" class="form-select form-select-sm" style="width: auto;">
-                        <option value="both">Both (SKU + Parent)</option>
-                        <option value="sku">SKU Only</option>
-                        <option value="parent" selected>Parent Only</option>
+                    <select id="sku-parent-filter" class="form-select form-select-sm" style="width: auto;" title="SKU or parent rows">
+                        <option value="both">Both</option>
+                        <option value="sku">SKU</option>
+                        <option value="parent" selected>Parent</option>
                     </select>
 
-                    <button type="button" id="remove-filter-btn" class="btn btn-sm btn-outline-danger" title="Remove all filters">
-                        <i class="fas fa-times-circle"></i> Remove Filter
+                    <button type="button" id="remove-filter-btn" class="btn btn-sm btn-outline-danger" title="Remove all filters" aria-label="Remove all filters">
+                        <i class="fas fa-times-circle"></i>
                     </button>
 
                     <!-- Play → shows Pause, enables Next/Prev; Pause → back to normal, disables Next/Prev -->
-                    <div class="btn-group align-items-center ms-2 cvr-play-group" role="group" aria-label="Parent playback">
+                    <div class="btn-group align-items-center cvr-play-group" role="group" aria-label="Parent playback">
                         <button type="button" id="play-backward" class="btn btn-sm btn-light rounded-circle shadow-sm"
                             title="Previous parent" data-bs-toggle="tooltip" data-bs-placement="bottom" disabled>
                             <i class="fas fa-step-backward"></i>
@@ -2340,7 +2340,7 @@
                     </div>
 
                     <!-- NPFT Play: start from Lowest NPFT% (different color) -->
-                    <div class="btn-group align-items-center ms-2 cvr-play-group cvr-play-npft" role="group" aria-label="Lowest NPFT% playback">
+                    <div class="btn-group align-items-center cvr-play-group cvr-play-npft" role="group" aria-label="Lowest NPFT% playback">
                         <button type="button" id="play-npft-backward" class="btn btn-sm btn-light rounded-circle shadow-sm"
                             title="Previous: lower NPFT% parent" data-bs-toggle="tooltip" data-bs-placement="bottom" disabled>
                             <i class="fas fa-step-backward"></i>
@@ -2360,7 +2360,7 @@
                     </div>
 
                     <!-- Dil Play: start from Lowest Dil% (orange) -->
-                    <div class="btn-group align-items-center ms-2 cvr-play-group cvr-play-dil" role="group" aria-label="Lowest Dil% playback">
+                    <div class="btn-group align-items-center cvr-play-group cvr-play-dil" role="group" aria-label="Lowest Dil% playback">
                         <button type="button" id="play-dil-backward" class="btn btn-sm btn-light rounded-circle shadow-sm"
                             title="Previous: lower Dil% parent" data-bs-toggle="tooltip" data-bs-placement="bottom" disabled>
                             <i class="fas fa-step-backward"></i>
@@ -2380,7 +2380,7 @@
                     </div>
 
                     <!-- CVR Play: start from Lowest CVR% (pink) -->
-                    <div class="btn-group align-items-center ms-2 cvr-play-group cvr-play-cvr" role="group" aria-label="Lowest CVR% playback">
+                    <div class="btn-group align-items-center cvr-play-group cvr-play-cvr" role="group" aria-label="Lowest CVR% playback">
                         <button type="button" id="play-cvr-backward" class="btn btn-sm btn-light rounded-circle shadow-sm"
                             title="Previous: lower CVR% parent" data-bs-toggle="tooltip" data-bs-placement="bottom" disabled>
                             <i class="fas fa-step-backward"></i>
@@ -2400,7 +2400,7 @@
                     </div>
 
                     <!-- GROI Play: start from Lowest GROI% (cyan) -->
-                    <div class="btn-group align-items-center ms-2 cvr-play-group cvr-play-groi" role="group" aria-label="Lowest GROI% playback">
+                    <div class="btn-group align-items-center cvr-play-group cvr-play-groi" role="group" aria-label="Lowest GROI% playback">
                         <button type="button" id="play-groi-backward" class="btn btn-sm btn-light rounded-circle shadow-sm"
                             title="Previous: lower GROI% parent" data-bs-toggle="tooltip" data-bs-placement="bottom" disabled>
                             <i class="fas fa-step-backward"></i>
@@ -2422,49 +2422,44 @@
                     <!-- Column Visibility Dropdown (3-column layout) -->
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
-                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fa fa-eye"></i> Columns
+                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Columns" aria-label="Columns">
+                            <i class="fa fa-eye"></i>
                         </button>
                         <ul class="dropdown-menu column-visibility-menu" aria-labelledby="columnVisibilityDropdown" id="column-dropdown-menu">
                             <!-- Columns will be populated by JavaScript -->
                         </ul>
                     </div>
-                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary">
-                        <i class="fa fa-eye"></i> Show All
+                    <button id="show-all-columns-btn" class="btn btn-sm btn-outline-secondary" title="Show All" aria-label="Show All">
+                        <i class="fa fa-eye"></i>
                     </button>
 
-                    <button id="export-btn" class="btn btn-sm btn-info">
-                        <i class="fas fa-file-excel"></i> Export CSV
+                    <button id="export-btn" class="btn btn-sm btn-info" title="Export CSV" aria-label="Export CSV">
+                        <i class="fas fa-file-excel"></i>
                     </button>
 
                     {{-- Sprice Rule: SP = Amazon LMP × editable factor (default 0.98) --}}
-                    <div class="d-inline-flex align-items-center gap-1 ms-2 p-1 border rounded"
+                    <div class="d-inline-flex align-items-center gap-1 border rounded"
                         id="pi-sprice-lmp-rule"
-                        style="background: #ffc107;"
+                        style="background: #ffc107; padding: 0 .25rem;"
                         title="Sprice Rule — set SP = Amz LMP × factor. Factor is editable (default 0.98). Applies to selected SKUs, or visible parents' children when none selected.">
                         <button type="button" id="pi-apply-sprice-lmp-rule-btn"
-                            class="btn btn-sm btn-warning border-0 py-0 px-2 fw-bold text-dark"
-                            style="background: transparent;">
-                            <i class="fas fa-percentage"></i> Sprice Rule
+                            class="btn btn-sm btn-warning border-0 py-0 px-1 fw-bold text-dark"
+                            style="background: transparent;"
+                            title="Sprice Rule" aria-label="Sprice Rule">
+                            <i class="fas fa-percentage"></i>
                         </button>
                         <span class="small fw-bold text-dark text-nowrap">LMP ×</span>
                         <input type="number" id="pi-sprice-lmp-mult-input"
                             class="form-control form-control-sm text-end"
                             value="0.98" step="0.01" min="0.01" max="2"
-                            style="width: 72px;"
+                            style="width: 64px;"
                             title="Editable LMP multiplier — autofilled with 0.98">
                     </div>
-
-                    {{-- Temu Clear/Push removed from outer toolbar — use OV L30 modal Temu push instead --}}
-                </div>
+                    <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="flex:1 1 140px; min-width:120px; max-width:200px;">
+                    <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="flex:1 1 140px; min-width:120px; max-width:200px;">
             </div>
             <div class="card-body" style="padding: 0;">
-                <div id="cvr-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
-                    <!-- SKU & Parent Search -->
-                    <div class="p-2 bg-light border-bottom d-flex flex-wrap gap-2 align-items-center">
-                        <input type="text" id="parent-search" class="form-control" placeholder="Search Parent..." style="max-width: 220px;">
-                        <input type="text" id="sku-search" class="form-control" placeholder="Search SKU..." style="max-width: 220px;">
-                    </div>
+                <div id="cvr-table-wrapper" style="height: calc(100vh - 150px); display: flex; flex-direction: column;">
                     <!-- Table body -->
                     <div id="cvr-table" style="flex: 1;"></div>
                 </div>
