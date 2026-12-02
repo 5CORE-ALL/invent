@@ -458,6 +458,15 @@
             cursor: pointer;
             border: 0;
         }
+        #faasTagFilterHead {
+            position: sticky;
+            top: 0;
+            background: #fff;
+            z-index: 1;
+        }
+        #faasTagFilterSearch {
+            font-size: 12px;
+        }
         .faas-tag-popover {
             position: fixed;
             z-index: 1080;
@@ -818,6 +827,12 @@
                                     <button type="button" class="btn btn-outline-primary" id="faasTagFilterEvery">All selected</button>
                                 </div>
                                 <div id="faasTagFilterChips" class="d-flex flex-wrap gap-1"></div>
+                                <input type="search"
+                                       id="faasTagFilterSearch"
+                                       class="form-control form-control-sm mt-2"
+                                       placeholder="Search tags"
+                                       autocomplete="off"
+                                       aria-label="Search tags">
                             </li>
                         </ul>
                     </div>
@@ -4151,6 +4166,30 @@
                 applyAllFilters();
             });
             updateTagFilterLabel();
+            applyTagFilterSearch();
+        }
+        function applyTagFilterSearch() {
+            const q = (document.getElementById('faasTagFilterSearch')?.value || '').trim().toLowerCase();
+            const menu = document.getElementById('faasTagFilterMenu');
+            if (!menu) return;
+            let shown = 0;
+            [...menu.children].forEach(function (li, i) {
+                if (i === 0 || li.classList.contains('faas-tag-filter-empty')) return;
+                const hit = !q || (li.textContent || '').toLowerCase().includes(q);
+                li.classList.toggle('d-none', !hit);
+                if (hit) shown++;
+            });
+            let empty = menu.querySelector('.faas-tag-filter-empty');
+            if (!shown && q) {
+                if (!empty) {
+                    empty = document.createElement('li');
+                    empty.className = 'faas-tag-filter-empty px-2 py-1 text-muted small';
+                    empty.textContent = 'No matching tags';
+                    menu.appendChild(empty);
+                }
+            } else if (empty) {
+                empty.remove();
+            }
         }
         function updateTagFilterLabel() {
             const lbl = document.getElementById('faasTagFilterLabel');
@@ -4207,8 +4246,27 @@
         document.getElementById('faasTagFilterClear')?.addEventListener('click', function () {
             tagFilterSelected = new Set();
             tagFilterMatch = 'any';
+            const search = document.getElementById('faasTagFilterSearch');
+            if (search) search.value = '';
             buildTagFilter();
             applyAllFilters();
+        });
+        const tagFilterSearch = document.getElementById('faasTagFilterSearch');
+        tagFilterSearch?.addEventListener('input', applyTagFilterSearch);
+        tagFilterSearch?.addEventListener('click', function (e) { e.stopPropagation(); });
+        tagFilterSearch?.addEventListener('keydown', function (e) {
+            e.stopPropagation();
+            if (e.key === 'Escape' && tagFilterSearch.value) {
+                e.preventDefault();
+                tagFilterSearch.value = '';
+                applyTagFilterSearch();
+            }
+        });
+        document.getElementById('faasTagFilterBtn')?.closest('.dropdown')?.addEventListener('shown.bs.dropdown', function () {
+            const search = document.getElementById('faasTagFilterSearch');
+            if (!search) return;
+            search.focus();
+            search.select();
         });
 
         document.getElementById('faasTypeFilterClear')?.addEventListener('click', function () {
