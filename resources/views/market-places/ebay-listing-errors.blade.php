@@ -5,35 +5,25 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         #ele { --ink:#16132b; --muted:#6d6888; --line:#ece7fb; font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); }
-        #ele .ele-hero {
-            display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap;
-            padding:18px 20px; border-radius:18px; color:#fff; margin-bottom:14px;
-            background: linear-gradient(120deg, #312e81 0%, #7c3aed 55%, #db2777 100%);
-            box-shadow: 0 12px 30px rgba(124,58,237,.28);
-        }
-        #ele .ele-hero h1 { font-size:22px; font-weight:800; margin:0; letter-spacing:-.3px; }
-        #ele .ele-hero p { margin:4px 0 0; font-size:13px; opacity:.9; }
-        #ele .ele-tabs { display:flex; gap:8px; }
+        #ele-toolbar { display:flex; flex-wrap:nowrap; align-items:center; gap:.35rem; margin-bottom:.35rem; }
+        #ele .ele-tabs { display:flex; gap:.35rem; flex:0 0 auto; }
         #ele .ele-tab {
-            border:0; border-radius:999px; padding:8px 16px; font-weight:700; font-size:13px; cursor:pointer;
-            background: rgba(255,255,255,.18); color:#fff; transition: transform .15s, background .15s;
+            border:1px solid #ddd6fe; border-radius:6px; height:31px; padding:.2rem .55rem; font-weight:700; font-size:12px; cursor:pointer;
+            background:#fff; color:#6d28d9; white-space:nowrap;
         }
-        #ele .ele-tab.active { background:#fff; color:#6d28d9; transform: translateY(-1px); }
+        #ele .ele-tab.active { background:#6d28d9; color:#fff; border-color:#6d28d9; }
+        #ele .ele-badge { flex:0 0 auto; font-size:12px; font-weight:700; padding:.25rem .4rem; border-radius:6px; background:#6d28d9; color:#fff; white-space:nowrap; }
         #ele .ele-hidden { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:12px; padding:8px 12px; font-size:12px; margin-bottom:10px; }
         #ele .ele-hidden summary { cursor:pointer; font-weight:700; }
         #ele .ele-hidden[hidden] { display:none; }
-        #ele .ele-bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
-        #ele .ele-chip { background:#fff; border:1px solid var(--line); border-radius:12px; padding:8px 12px; min-width:110px; }
-        #ele .ele-chip b { display:block; font-size:18px; }
-        #ele .ele-chip span { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
-        #ele .ele-search { margin-left:auto; border:1px solid var(--line); border-radius:999px; padding:8px 14px; min-width:240px; }
+        #ele .ele-search { flex:1 1 140px; min-width:100px; height:31px; border:1px solid var(--line); border-radius:6px; padding:0 .5rem; font-size:12px; }
         #ele .ele-views { display:inline-flex; background:#fff; border:1px solid var(--line); border-radius:999px; padding:3px; gap:2px; }
         #ele .ele-view { border:0; background:transparent; border-radius:999px; padding:6px 13px; font-size:12px; font-weight:700; color:var(--muted); cursor:pointer; transition: background .15s, color .15s; }
         #ele .ele-view.active { background:#6d28d9; color:#fff; }
         #ele .ele-pulled { font-size:11px; color:var(--muted); }
         #ele .ele-status.live { background:#dcfce7; color:#166534; }
         #ele .ele-nosku { display:inline-block; font-size:10px; font-weight:800; background:#fef3c7; color:#92400e; border-radius:999px; padding:1px 7px; margin-left:4px; }
-        #ele .ele-pull { border:0; border-radius:999px; background:#111827; color:#fff; font-weight:700; font-size:13px; padding:8px 14px; cursor:pointer; }
+        #ele .ele-pull { flex:0 0 auto; width:31px; height:31px; padding:0; border:0; border-radius:6px; background:#111827; color:#fff; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
         #ele .ele-thumb { width:42px; height:42px; object-fit:cover; border-radius:10px; background:#f4f2fb; display:block; }
         #ele .tabulator { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:#fff; }
         #ele .tabulator .tabulator-header { background:#f7f5ff; font-size:12px; }
@@ -69,21 +59,15 @@
 @section('content')
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <div id="ele">
-        <div class="ele-hero">
-            <div>
-                <h1>Ebay Listing Errors</h1>
-                <p>CP Master SKUs that are on eBay but ended or not active, read live from eBay (the first load can take a few seconds). eBay's API does not give the reason for a removal; Seller Hub shows it.</p>
-            </div>
+        <div id="ele-toolbar" title="CP Master SKUs that are on eBay but ended or not active, read live from eBay. eBay's API does not give the reason for a removal; Seller Hub shows it.">
             <div class="ele-tabs">
                 <button type="button" class="ele-tab active" data-ch="ebay1">eBay 1</button>
                 <button type="button" class="ele-tab" data-ch="ebay2">eBay 2</button>
                 <button type="button" class="ele-tab" data-ch="ebay3">eBay 3</button>
             </div>
-        </div>
-        <div class="ele-bar">
-            <div class="ele-chip"><b id="ele-count">–</b><span>with errors</span></div>
-            <button type="button" class="ele-pull" id="ele-pull">Pull from eBay</button>
-            <input id="ele-search" class="ele-search" placeholder="Search SKU, item id, error…">
+            <span class="ele-badge">Errors <b id="ele-count">–</b></span>
+            <button type="button" class="ele-pull" id="ele-pull" title="Pull from eBay" aria-label="Pull from eBay"><i class="fas fa-cloud-download-alt"></i></button>
+            <input id="ele-search" class="ele-search" placeholder="Search SKU, item id, error…" title="Search">
         </div>
         <div id="ele-hidden" class="ele-hidden" hidden></div>
         <div id="ele-table"></div>
@@ -151,7 +135,7 @@
             function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
             const table = new Tabulator('#ele-table', {
-                index: 'id', layout: 'fitColumns', height: 'calc(100vh - 280px)',
+                index: 'id', layout: 'fitColumns', height: 'calc(100vh - 150px)',
                 placeholder: 'No CP Master listing with an error. Use Pull from eBay to refresh.',
                 columns: [
                     { title: '', field: 'image', width: 62, headerSort: false, hozAlign: 'center', formatter: function (cell) {
