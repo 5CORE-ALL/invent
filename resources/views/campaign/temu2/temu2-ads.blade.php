@@ -110,11 +110,46 @@
             background: #f4f7fa;
             padding: 8px;
         }
-        #summary-stats .temu-ads-badge-row {
+        .temu2-ads-toolbar {
             display: flex;
             flex-wrap: wrap;
-            gap: 0.5rem;
             align-items: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
+        }
+        .temu2-ads-toolbar .form-select,
+        .temu2-ads-toolbar .form-control,
+        .temu2-ads-toolbar .btn {
+            height: 31px;
+            font-size: 12px;
+        }
+        .temu2-ads-toolbar .form-select {
+            flex: 0 0 auto;
+            width: auto !important;
+        }
+        .temu2-ads-toolbar .form-control {
+            flex: 1 1 140px;
+            min-width: 110px;
+            max-width: 200px;
+            width: auto !important;
+        }
+        .temu2-ads-toolbar .btn {
+            flex: 0 0 auto;
+            padding: .2rem .45rem;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: .25rem;
+        }
+        .temu2-ads-toolbar .dropdown { flex: 0 0 auto; }
+        .temu2-ads-toolbar #summary-stats,
+        .temu2-ads-toolbar #summary-stats .temu-ads-badge-row { display: contents !important; }
+        .temu2-ads-toolbar .badge {
+            flex: 0 0 auto;
+            font-size: 12px !important;
+            font-weight: 700;
+            padding: .25rem .4rem !important;
+            white-space: nowrap;
         }
         .pricing-filter-item {
             display: inline-block;
@@ -293,21 +328,19 @@
 
     <div class="row">
         <div class="col-12">
-            <div class="card shadow-sm border-0 mb-3">
-                <div class="card-body py-3">
-                    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <div class="card shadow-sm border-0 mb-2">
+                <div class="card-body py-2">
+                    <div class="temu2-ads-toolbar">
                             <select id="period-filter" class="form-select form-select-sm pricing-filter-item" style="width: auto;">
                                 <option value="" data-label="All Periods">All Periods</option>
                                 <option value="L7" data-label="L7">L7</option>
                                 <option value="L30" data-label="L30" selected>L30</option>
                                 <option value="L60" data-label="L60">L60</option>
                             </select>
-                            <span id="period-range-label" class="small text-muted fw-semibold" title="Same calendar window as Temu Seller Center (US Pacific)"></span>
                             <input type="text" id="search-goods-id" class="form-control form-control-sm pricing-filter-item"
-                                   placeholder="Search Goods ID" style="width: 170px;">
+                                   placeholder="Goods ID" aria-label="Search Goods ID">
                             <input type="text" id="search-sku" class="form-control form-control-sm pricing-filter-item"
-                                   placeholder="Search SKU" style="width: 150px;">
+                                   placeholder="SKU" aria-label="Search SKU">
                             <select id="status-filter" class="form-select form-select-sm pricing-filter-item" style="width: auto;"
                                     title="Filter by Status">
                                 <option value="" data-label="All Status">All Status</option>
@@ -354,45 +387,40 @@
                             <button type="button" id="temu-ads-rules-btn" class="btn btn-sm btn-outline-dark pricing-filter-item"
                                     data-bs-toggle="modal" data-bs-target="#temuAdsRulesModal"
                                     title="Ad rules — L7 clicks, Pause/Run and ROAS rule">
-                                <i class="fas fa-sliders-h me-1"></i>Ad rules
+                                <i class="bi bi-sliders"></i> Ad rules
                             </button>
                             <div class="dropdown d-inline-block pricing-filter-item">
                                 <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
                                     id="temuAdsColumnVisibilityDropdown" data-bs-toggle="dropdown"
                                     data-bs-auto-close="outside" aria-expanded="false"
                                     title="Show / hide table columns">
-                                    <i class="fas fa-table-columns"></i>
+                                    <i class="bi bi-layout-three-columns"></i>
                                 </button>
                                 <ul class="dropdown-menu" aria-labelledby="temuAdsColumnVisibilityDropdown"
                                     id="temu-ads-column-dropdown-menu"></ul>
                             </div>
-                        </div>
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
                             <button type="button" id="refresh-status-btn" class="btn btn-sm btn-outline-secondary pricing-filter-item"
-                                    title="Sync Active/Inactive from Temu ad.detail.query (adsDetail.adShowStatus)">
-                                <i class="fa fa-toggle-on"></i> Refresh Status
+                                    title="Refresh Status" aria-label="Refresh Status">
+                                <i class="bi bi-toggles"></i>
                             </button>
                             <a href="{{ route('temu2.ads.missing') }}" class="btn btn-sm btn-outline-danger pricing-filter-item"
-                               title="Temu 2 goods with Status No ad and Inv > 0">
-                                Temu 2 Missing Ads
+                               title="Temu 2 Missing Ads" aria-label="Temu 2 Missing Ads">
+                                <i class="bi bi-megaphone"></i>
                             </a>
                             <button type="button" id="create-ad-btn" class="btn btn-sm btn-warning pricing-filter-item d-none"
-                                    title="Create ads Rule — budget and target ROAS used for Create">
-                                <i class="fa fa-plus"></i> Create ads Rule
+                                    title="Create ads Rule" aria-label="Create ads Rule">
+                                <i class="bi bi-plus-lg"></i>
                             </button>
                             <button type="button" id="refresh-btn" class="btn btn-sm btn-primary pricing-filter-item"
-                                    title="Fetch from Temu API and store raw data">
-                                <i class="fa fa-sync"></i> Fetch from API
+                                    title="Fetch from API" aria-label="Fetch from API">
+                                <i class="bi bi-cloud-arrow-down"></i>
                             </button>
-                            <button type="button" id="export-btn" class="btn btn-sm btn-success pricing-filter-item" title="Export CSV">
-                                <i class="fa fa-download"></i>
+                            <button type="button" id="export-btn" class="btn btn-sm btn-success pricing-filter-item"
+                                    title="Export CSV" aria-label="Export CSV">
+                                <i class="bi bi-download"></i>
                             </button>
-                        </div>
-                    </div>
 
-                    <div id="fetch-status" class="mb-2" style="display:none;"></div>
-
-                    <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
+                    <div id="summary-stats">
                         <div class="temu-ads-badge-row" role="group" aria-label="Summary metrics">
                             <span class="badge fs-6 p-2" id="roas-rule-badge"
                                 style="background-color: #be185d; color: white; font-weight: bold; cursor: pointer;"
@@ -451,6 +479,8 @@
                             </span>
                         </div>
                     </div>
+                    </div>
+                    <div id="fetch-status" class="mb-2" style="display:none;"></div>
                 </div>
             </div>
 
@@ -895,11 +925,10 @@
             const PERIOD_RANGES = @json($periodRanges ?? []);
 
             function paintPeriodRangeLabel() {
-                const el = document.getElementById('period-range-label');
+                const el = document.getElementById('period-filter');
                 if (!el) return;
-                const period = document.getElementById('period-filter').value;
+                const period = el.value;
                 const label = PERIOD_RANGES[period] || '';
-                el.textContent = label;
                 el.title = label
                     ? ('Temu Seller Center ' + period + ': ' + label + ' (US Pacific)')
                     : 'Select L7 / L30 / L60 to see the Temu date window';
@@ -1586,7 +1615,7 @@
                     return rows;
                 },
                 layout: 'fitData',
-                height: '70vh',
+                height: 'calc(100vh - 200px)',
                 pagination: 'local',
                 paginationSize: 50,
                 paginationSizeSelector: [25, 50, 100, 250, true],
