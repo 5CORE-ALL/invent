@@ -11,12 +11,12 @@
             flex-wrap: wrap;
             align-items: center;
             gap: .35rem;
-            margin-bottom: .5rem;
+            margin-bottom: .35rem;
         }
         .mad-toolbar .form-control,
-        .mad-toolbar .btn { flex: 0 0 auto; }
-        .mad-toolbar select.form-control { width: 180px; }
-        .mad-toolbar input[type="date"] { width: 138px; }
+        .mad-toolbar .btn { flex: 0 0 auto; height: 31px; font-size: 12px; padding: .2rem .45rem; white-space: nowrap; }
+        .mad-toolbar select.form-control { width: auto !important; max-width: 220px; }
+        .mad-toolbar input[type="date"] { width: 128px; }
         .mad-kpi {
             display: inline-flex;
             align-items: center;
@@ -42,8 +42,7 @@
 @endsection
 
 @section('content')
-    @include('layouts.shared/page-title', ['sub_title' => 'Marketing Masters', 'page_title' => 'Meta Ads Manager - Dashboard'])
-
+    <div class="px-2 py-1">
     <form method="GET" action="{{ route('meta.ads.manager.dashboard') }}" id="filterForm" class="mad-toolbar">
         <select name="ad_account_id" class="form-control form-control-sm" title="Ad Account" onchange="document.getElementById('filterForm').submit()">
             <option value="">All Accounts</option>
@@ -97,6 +96,7 @@
         <a href="{{ route('meta.ads.manager.automation') }}" class="btn btn-sm btn-info">Rules</a>
         <a href="{{ route('meta.ads.manager.logs') }}" class="btn btn-sm btn-secondary">Logs</a>
     </form>
+    </div>
 @endsection
 
 @section('script')
