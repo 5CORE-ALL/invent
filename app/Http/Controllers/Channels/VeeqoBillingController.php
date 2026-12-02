@@ -50,8 +50,14 @@ class VeeqoBillingController extends Controller
 
         foreach ((array) $request->input('sort', []) as $sort) {
             $field = (string) ($sort['field'] ?? '');
+            $dir = strtolower((string) ($sort['dir'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
+            if ($field === 'ship_diff') {
+                $query->orderByRaw('(COALESCE(order_delivery_cost, 0) - COALESCE(total_cost, 0)) '.$dir);
+
+                continue;
+            }
             if (in_array($field, self::COLUMNS, true)) {
-                $query->orderBy($field, strtolower((string) ($sort['dir'] ?? 'asc')) === 'desc' ? 'desc' : 'asc');
+                $query->orderBy($field, $dir);
             }
         }
         $query->orderByDesc('shipment_created_at')->orderByDesc('shipment_id');
@@ -68,6 +74,9 @@ class VeeqoBillingController extends Controller
             foreach (['order_created_at', 'order_shipped_at', 'shipment_created_at', 'outbound_shipment_date', 'in_transit_at', 'delivered_at', 'cancelled_at', 'returned_to_sender_at', 'veeqo_updated_at'] as $date) {
                 $out[$date] = $row->{$date}?->format('Y-m-d H:i');
             }
+            $received = is_numeric($out['order_delivery_cost'] ?? null) ? (float) $out['order_delivery_cost'] : null;
+            $spent = is_numeric($out['total_cost'] ?? null) ? (float) $out['total_cost'] : null;
+            $out['ship_diff'] = $spent === null ? null : round(($received ?? 0) - $spent, 2);
 
             return $out;
         });
@@ -97,7 +106,8 @@ class VeeqoBillingController extends Controller
             return response()->json(['totals' => [], 'charge_ids' => [], 'sync' => []]);
         }
 
-        $totals = $this->filtered($request)
+        $filtered = $this->filtered($request);
+        $totals = (clone $filtered)
             ->selectRaw('COUNT(*) as shipments')
             ->selectRaw('COUNT(DISTINCT order_id) as orders')
             ->selectRaw('SUM(CASE WHEN label_cost IS NOT NULL THEN 1 ELSE 0 END) as labelled')
@@ -109,6 +119,10 @@ class VeeqoBillingController extends Controller
             ->selectRaw('MAX(shipment_created_at) as last_at')
             ->toBase()
             ->first();
+        if ($totals) {
+            $totals->ship_received = $this->shippingReceived($filtered);
+            $totals->ship_diff = round((float) $totals->ship_received - (float) $totals->total_cost, 2);
+        }
 
         return response()->json([
             'totals' => $totals,
@@ -196,6 +210,26 @@ class VeeqoBillingController extends Controller
         }
 
         return $query;
+    }
+
+    /**
+     * Buyer shipping on the order, once per order. A split shipment would otherwise
+     * count the same delivery charge on every label.
+     */
+    private function shippingReceived(Builder $filtered): float
+    {
+        $perOrder = (clone $filtered)
+            ->reorder()
+            ->select('order_id')
+            ->selectRaw('MAX(order_delivery_cost) as delivery')
+            ->groupBy('order_id');
+
+        $sum = DB::query()
+            ->fromSub($perOrder->toBase(), 'ship_orders')
+            ->selectRaw('COALESCE(SUM(delivery), 0) as ship_received')
+            ->value('ship_received');
+
+        return round((float) $sum, 2);
     }
 
     /**

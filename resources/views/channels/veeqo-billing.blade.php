@@ -1,4 +1,4 @@
-@extends('layouts.vertical', ['title' => 'Veeqo Billing'])
+@extends('layouts.vertical', ['title' => 'Shipping Received vs Spent'])
 
 @section('css')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -18,6 +18,7 @@
         .vb-badge .vb-k { font-size:.64rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
         .vb-badge .vb-v { font-size:.86rem; font-weight:700; color:#0f172a; }
         .vb-badge.vb-money .vb-v { color:#15803d; }
+        .vb-badge.vb-loss .vb-v { color:#b91c1c; }
         .vb-sync { font-size:.74rem; color:#64748b; margin-left:auto; white-space:nowrap; }
         #veeqo-billing-table { border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; background:#fff; }
         #veeqo-billing-table .tabulator-header { background:linear-gradient(135deg,#2c6ed5 0%,#1a56b7 100%) !important; }
@@ -37,8 +38,8 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     @include('layouts.shared/page-title', [
-        'page_title' => 'Veeqo Billing',
-        'sub_title' => 'Label charges on every Veeqo shipment for the last year',
+        'page_title' => 'Shipping Received vs Spent',
+        'sub_title' => 'Veeqo',
     ])
 
     <div class="row">
@@ -112,9 +113,19 @@
             function money(v) {
                 if (v === null || v === undefined || v === '') return '';
                 const n = Number(v);
-                return isNaN(n) ? esc(v) : '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                if (isNaN(n)) return esc(v);
+                const abs = Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                return (n < 0 ? '-$' : '$') + abs;
             }
             function moneyCell(cell) { return money(cell.getValue()); }
+            function signedMoneyCell(cell) {
+                const v = cell.getValue();
+                if (v === null || v === undefined || v === '') return '';
+                const n = Number(v);
+                if (isNaN(n)) return esc(v);
+                const color = n < 0 ? '#b91c1c' : (n > 0 ? '#15803d' : '#64748b');
+                return '<span style="color:' + color + ';font-weight:700;">' + money(n) + '</span>';
+            }
             function boolCell(cell) {
                 const v = cell.getValue();
                 if (v === null || v === undefined) return '';
@@ -158,10 +169,18 @@
                     },
                     col('Shipped (label)', 'shipment_created_at', { frozen: true, minWidth: 130 }),
                     col('Order #', 'order_number', { frozen: true, minWidth: 130 }),
+                    col('Ship rec', 'order_delivery_cost', {
+                        hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 90,
+                        headerTooltip: 'Shipping the buyer paid on this order.',
+                    }),
+                    moneyCol('Ship spent', 'total_cost'),
+                    col('Diff', 'ship_diff', {
+                        hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, minWidth: 90,
+                        headerTooltip: 'Ship rec minus this shipment\'s total billed. Green means the buyer paid more shipping than the label cost.',
+                    }),
                     moneyCol('Label Cost', 'label_cost'),
                     moneyCol('Surcharges', 'surcharge_total'),
                     moneyCol('Carrier Fees', 'carrier_fee_total'),
-                    moneyCol('Total Billed', 'total_cost'),
                     col('Currency', 'label_currency', { minWidth: 70 }),
                     ...charges,
                     col('Carrier', 'sub_carrier_id'),
@@ -197,7 +216,6 @@
                     col('Order Shipped', 'order_shipped_at', { minWidth: 130 }),
                     moneyCol('Order Total', 'order_total_price'),
                     moneyCol('Order Subtotal', 'order_subtotal_price'),
-                    moneyCol('Order Delivery', 'order_delivery_cost'),
                     col('Order Currency', 'order_currency', { minWidth: 70 }),
                     col('Delivery Method', 'delivery_method'),
                     col('Line Items', 'line_item_count', { hozAlign: 'right', headerFilter: false, minWidth: 70 }),
@@ -267,22 +285,27 @@
                 sel.value = current;
             }
 
-            function badge(k, v, cls) {
-                return '<div class="vb-badge ' + (cls || '') + '"><div class="vb-k">' + esc(k) + '</div><div class="vb-v">' + v + '</div></div>';
+            function badge(k, v, cls, title) {
+                return '<div class="vb-badge ' + (cls || '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="vb-k">' + esc(k) + '</div><div class="vb-v">' + v + '</div></div>';
             }
 
             async function loadSummary(rebuildIfChargesChange) {
                 const res = await fetch('{{ route('veeqo.billing.summary') }}?' + qs(params()), { headers: { Accept: 'application/json' } });
                 const json = await res.json();
                 const t = json.totals || {};
+                const received = Number(t.ship_received || 0);
+                const spent = Number(t.total_cost || 0);
+                const diff = Number(t.ship_diff != null ? t.ship_diff : (received - spent));
                 document.getElementById('vbBadges').innerHTML =
                     badge('Shipments', Number(t.shipments || 0).toLocaleString()) +
                     badge('Orders', Number(t.orders || 0).toLocaleString()) +
                     badge('Veeqo labels', Number(t.labelled || 0).toLocaleString()) +
+                    badge('Ship rec', money(received), 'vb-money', 'Shipping the buyer paid. Counted once per order, even when the order has more than one label.') +
+                    badge('Ship spent', money(spent), 'vb-money', 'Label cost plus carrier fees (total billed).') +
+                    badge('Diff', money(diff), diff < 0 ? 'vb-loss' : 'vb-money', 'Ship rec minus ship spent.') +
                     badge('Label cost', money(t.label_cost || 0), 'vb-money') +
                     badge('Surcharges', money(t.surcharge_total || 0), 'vb-money') +
-                    badge('Carrier fees', money(t.carrier_fee_total || 0), 'vb-money') +
-                    badge('Total billed', money(t.total_cost || 0), 'vb-money');
+                    badge('Carrier fees', money(t.carrier_fee_total || 0), 'vb-money');
 
                 const f = json.filters || {};
                 setOptions('vbCarrier', f.carriers);

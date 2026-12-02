@@ -313,7 +313,7 @@
                             <a href="{{ route('order.fulfillment.create-orders') }}" class="{{ request()->routeIs('order.fulfillment.create-orders') ? 'active' : '' }}">Create Orders <span class="badge rounded-pill of-nav-count" data-of-count="create_orders"></span></a>
                         </li>
                         <li>
-                            <a href="{{ route('veeqo.billing') }}" class="{{ request()->routeIs('veeqo.billing') ? 'active' : '' }}">Veeqo Billing</a>
+                            <a href="{{ route('veeqo.billing') }}" class="{{ request()->routeIs('veeqo.billing') ? 'active' : '' }}">Shipping Received vs Spent</a>
                         </li>
                         <li>
                             <a href="{{ route('veeqo.chargebacks') }}" class="{{ request()->routeIs('veeqo.chargebacks') ? 'active' : '' }}">Shipping Chargebacks</a>
