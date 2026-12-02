@@ -131,12 +131,14 @@
         }
         /* Compact single-row filter bar: everything on one line, no scroll; items shrink (ellipsis) on narrow screens. */
         .temu-ads-filter-row {
+            display: flex;
+            flex-wrap: nowrap !important;
+            align-items: center;
             gap: 4px;
-            flex: 1 1 100%;
             min-width: 0;
         }
         .temu-ads-filter-row > * {
-            flex: 0 1 auto;
+            flex: 0 0 auto;
             min-width: 0;
         }
         .temu-ads-filter-row .form-select,
@@ -160,8 +162,12 @@
             padding-left: 6px;
             padding-right: 6px;
         }
-        .temu-ads-filter-row .form-control { width: 100px !important; }
-        .temu-ads-filter-row #period-range-label { font-size: 10px; white-space: nowrap; }
+        .temu-ads-filter-row .form-control {
+            flex: 1 1 110px;
+            min-width: 90px;
+            max-width: 160px;
+            width: auto !important;
+        }
         .temu-ads-filter-row .dropdown .btn { padding-left: 8px; padding-right: 8px; }
         #raw-json-pre {
             max-height: 70vh;
@@ -551,22 +557,20 @@
                         </div>
                     </div>
 
-                    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
-                        <div class="d-flex flex-nowrap align-items-center temu-ads-filter-row">
+                    <div class="temu-ads-filter-row mb-2">
                             <select id="period-filter" class="form-select form-select-sm pricing-filter-item" style="width: auto;">
                                 <option value="" data-label="All Periods">All Periods</option>
                                 <option value="L7" data-label="L7">L7</option>
                                 <option value="L30" data-label="L30" selected>L30</option>
                                 <option value="L60" data-label="L60">L60</option>
                             </select>
-                            <span id="period-range-label" class="small text-muted fw-semibold" title="Same calendar window as Temu Seller Center (US Pacific)"></span>
                             <button type="button" id="export-alerts-btn" class="btn btn-sm btn-outline-warning pricing-filter-item"
-                                    title="Export create-ad errors with Temu's exact reason">
-                                <i class="fa fa-download"></i> Export Alerts
+                                    title="Export Alerts" aria-label="Export Alerts">
+                                <i class="fa fa-file-export"></i>
                             </button>
                             <button type="button" id="refresh-alerts-btn" class="btn btn-sm btn-outline-danger pricing-filter-item"
-                                    title="Re-check every goods that has an alert on Temu and clear the alerts that are no longer valid (ad now exists)">
-                                <i class="fa fa-sync"></i> Refresh Alerts
+                                    title="Refresh Alerts" aria-label="Refresh Alerts">
+                                <i class="fa fa-rotate"></i>
                             </button>
                             <input type="text" id="search-goods-id" class="form-control form-control-sm pricing-filter-item"
                                    placeholder="Search Goods ID" style="width: 170px;">
@@ -637,30 +641,26 @@
                                 <ul class="dropdown-menu" aria-labelledby="temuAdsColumnVisibilityDropdown"
                                     id="temu-ads-column-dropdown-menu"></ul>
                             </div>
-                        </div>
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
                             <button type="button" id="refresh-status-btn" class="btn btn-sm btn-outline-secondary pricing-filter-item"
-                                    title="Sync Active/Inactive from Temu ad.detail.query (adsDetail.adShowStatus)">
-                                <i class="fa fa-toggle-on"></i> Refresh Status
+                                    title="Refresh Status" aria-label="Refresh Status">
+                                <i class="fa fa-toggle-on"></i>
                             </button>
                             <a href="{{ route('temu.ads.missing') }}" class="btn btn-sm btn-outline-danger pricing-filter-item"
-                               title="Temu 1 goods with Status No ad and Inv > 0">
-                                Temu 1 Missing Ads
+                               title="Temu 1 Missing Ads" aria-label="Temu 1 Missing Ads">
+                                <i class="fa fa-bullhorn"></i>
                             </a>
                             <button type="button" id="create-ad-btn" class="btn btn-sm btn-warning pricing-filter-item d-none"
-                                    title="Create ads Rule — budget and target ROAS used for Create">
-                                <i class="fa fa-plus"></i> Create ads Rule
+                                    title="Create ads Rule" aria-label="Create ads Rule">
+                                <i class="fa fa-plus"></i>
                             </button>
                             <button type="button" id="refresh-btn" class="btn btn-sm btn-primary pricing-filter-item"
-                                    title="Fetch from Temu API and store raw data">
-                                <i class="fa fa-sync"></i> Fetch from API
+                                    title="Fetch from API" aria-label="Fetch from API">
+                                <i class="fa fa-cloud-arrow-down"></i>
                             </button>
                             <button type="button" id="export-btn" class="btn btn-sm btn-success pricing-filter-item" title="Export CSV">
                                 <i class="fa fa-download"></i>
                             </button>
-                        </div>
                     </div>
-                    <div id="data-refresh-info" class="mb-2 small text-muted" title="Data comes from the Temu API; times shown in IST"></div>
                     <div id="fetch-status" class="mb-2" style="display:none;"></div>
                 </div>
             </div>
@@ -961,11 +961,10 @@
             const PERIOD_RANGES = @json($periodRanges ?? []);
 
             function paintPeriodRangeLabel() {
-                const el = document.getElementById('period-range-label');
+                const el = document.getElementById('period-filter');
                 if (!el) return;
-                const period = document.getElementById('period-filter').value;
+                const period = el.value;
                 const label = PERIOD_RANGES[period] || '';
-                el.textContent = label;
                 el.title = label
                     ? ('Temu Seller Center ' + period + ': ' + label + ' (US Pacific)')
                     : 'Select L7 / L30 / L60 to see the Temu date window';
@@ -1826,7 +1825,7 @@
             }
 
             function paintDataRefreshInfo(response) {
-                const el = document.getElementById('data-refresh-info');
+                const el = document.getElementById('refresh-btn');
                 if (!el) return;
                 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
                 const fmt = function (d) {
@@ -1838,9 +1837,9 @@
                 if (last && !isNaN(last.getTime())) {
                     const mins = Math.max(0, Math.round((Date.now() - last.getTime()) / 60000));
                     const ago = mins < 60 ? mins + ' min ago' : (mins < 1440 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min ago' : Math.floor(mins / 1440) + ' d ago');
-                    parts.push('<b>Last refreshed:</b> ' + fmt(last) + ' IST (' + ago + ')');
+                    parts.push('Last refreshed: ' + fmt(last) + ' IST (' + ago + ')');
                 } else {
-                    parts.push('<b>Last refreshed:</b> —');
+                    parts.push('Last refreshed: —');
                 }
                 // Next scheduled refresh (first slot after "now" in IST, today or tomorrow).
                 const now = istParts(new Date());
@@ -1852,8 +1851,8 @@
                     if (nextSlot === null && mm > nowMin) nextSlot = s;
                 });
                 if (nextSlot === null) { nextSlot = AUTO_REFRESH_SLOTS_IST[0]; nextDay = 'Tomorrow'; }
-                parts.push('<b>Next auto refresh:</b> ' + nextDay + ' ' + nextSlot + ' IST');
-                el.innerHTML = parts.join(' &nbsp;·&nbsp; ');
+                parts.push('Next auto refresh: ' + nextDay + ' ' + nextSlot + ' IST');
+                el.title = 'Fetch from API. ' + parts.join(' · ');
             }
 
             // Store-level Today / Yesterday / Projected boxes (temu.searchrec.ad.reports.mall.query, Pacific days).
