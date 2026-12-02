@@ -10,49 +10,35 @@
             font-family: "Segoe UI", "Trebuchet MS", sans-serif; color: var(--ink);
         }
         #csp * { box-sizing: border-box; }
-        #csp .csp-hero {
-            position: relative; overflow: hidden; border-radius: 28px; padding: 26px 28px 22px; color: #fff;
-            background:
-                radial-gradient(420px 200px at 4% -30%, rgba(244,63,142,.75) 0%, transparent 70%),
-                radial-gradient(420px 220px at 100% 0%, rgba(6,182,212,.6) 0%, transparent 68%),
-                linear-gradient(135deg, #14112b 0%, #2b1670 55%, #5b21b6 100%);
-            box-shadow: 0 18px 44px rgba(43, 22, 112, .3);
+        #csp-toolbar {
+            display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem;
         }
-        #csp .csp-hero::after {
-            content: ""; position: absolute; inset: 0; pointer-events: none;
-            background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.07) 50%, transparent 65%);
-            transform: translateX(-100%); animation: cspSheen 6s ease-in-out infinite;
-        }
-        @keyframes cspSheen { 55%, 100% { transform: translateX(100%); } }
-        #csp .csp-kicker {
-            display: inline-flex; align-items: center; gap: 8px; background: var(--lime); color: #1d2a02;
-            font-weight: 800; font-size: 11.5px; letter-spacing: .09em; text-transform: uppercase; border-radius: 999px; padding: 5px 12px;
-        }
-        #csp .csp-hero h1 { font-size: 34px; font-weight: 800; letter-spacing: -.03em; margin: 12px 0 6px; }
-        #csp .csp-hero p { margin: 0; max-width: 680px; color: #e4defc; font-size: 14.5px; }
-        #csp .csp-stats { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; align-items: stretch; }
+        #csp .csp-stats { display: contents; }
         #csp .csp-stat {
-            background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); border-radius: 16px;
-            padding: 10px 14px; min-width: 120px; backdrop-filter: blur(6px);
+            display: inline-flex; flex: 0 0 auto; align-items: center; gap: .3rem;
+            background: #f1ecff; border: 1px solid #e4dcfb; border-radius: 6px;
+            padding: .25rem .4rem; min-width: 0; white-space: nowrap; color: var(--ink);
         }
-        #csp .csp-stat b { display: block; font-size: 24px; line-height: 1.1; }
-        #csp .csp-stat span { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #d9d2fb; }
+        #csp .csp-stat b { display: inline; font-size: 12px; font-weight: 800; line-height: 1.2; }
+        #csp .csp-stat span { font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); }
         #csp .csp-review {
-            border: 0; border-radius: 16px; padding: 10px 16px; font-weight: 800; font-size: 13px; cursor: pointer;
-            background: var(--amber); color: #2b1a00; display: none;
+            flex: 0 0 auto; height: 31px; border: 0; border-radius: 6px; padding: .2rem .45rem;
+            font-weight: 700; font-size: 12px; cursor: pointer; white-space: nowrap;
+            background: var(--amber); color: #2b1a00; display: none; align-items: center; gap: .25rem;
         }
         #csp .csp-review:hover { filter: brightness(1.06); }
 
-        #csp .csp-tabs-wrap { margin: 16px 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 12px; }
-        #csp .csp-tabs-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+        #csp .csp-tabs-wrap { margin: 0 0 .35rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+        #csp .csp-tabs-top { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin-bottom: .35rem; }
+        #csp-toolbar #csp-tab-search { flex: 1 1 180px; min-width: 140px; width: auto; height: 31px; }
         #csp .csp-input {
-            border: 1.5px solid #e6dffa; border-radius: 14px; padding: 9px 12px; font-size: 14px; color: var(--ink); background: #fbf9ff; min-width: 220px; flex: 1;
+            border: 1px solid #e6dffa; border-radius: 6px; padding: .2rem .45rem; font-size: 12px; color: var(--ink); background: #fbf9ff; min-width: 140px; flex: 1 1 160px; height: 31px;
         }
         #csp .csp-input:focus { outline: 2px solid #ddd6fe; border-color: var(--violet); }
         #csp .csp-tabs { display: flex; flex-wrap: wrap; gap: 8px; max-height: 148px; overflow-y: auto; padding: 2px; }
         #csp .csp-tab {
-            display: inline-flex; align-items: center; gap: 8px; border: 1.5px solid #ebe6fb; background: #fbf9ff; color: var(--ink);
-            border-radius: 999px; padding: 7px 13px; font-size: 13px; font-weight: 700; cursor: pointer; transition: transform .12s, background .12s;
+            display: inline-flex; align-items: center; gap: 6px; border: 1px solid #ebe6fb; background: #fbf9ff; color: var(--ink);
+            border-radius: 999px; padding: .2rem .5rem; font-size: 12px; font-weight: 700; cursor: pointer;
         }
         #csp .csp-tab:hover { transform: translateY(-1px); background: #f3eeff; }
         #csp .csp-tab.is-on { background: var(--ink); color: #fff; border-color: var(--ink); box-shadow: 0 8px 18px rgba(20,17,43,.25); }
@@ -63,9 +49,9 @@
         @keyframes cspPulse { 50% { box-shadow: 0 0 0 6px rgba(245,158,11,0); } }
         #csp .csp-count { font-size: 11px; opacity: .65; font-weight: 800; }
 
-        #csp .csp-panel { background: var(--card); border: 1px solid var(--line); border-radius: 26px; padding: 18px; }
-        #csp .csp-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; }
-        #csp .csp-title { font-size: 24px; font-weight: 800; letter-spacing: -.02em; margin: 0; }
+        #csp .csp-panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+        #csp .csp-head { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; justify-content: space-between; }
+        #csp .csp-title { font-size: 16px; font-weight: 800; letter-spacing: -.02em; margin: 0; }
         #csp .csp-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
         #csp .csp-match {
             display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px;
@@ -83,10 +69,11 @@
         #csp .csp-btn.soft { background: #f1ecff; color: #5b21b6; }
         #csp .csp-btn.soft:hover { background: #e4dbff; }
         #csp .csp-btn:disabled { opacity: .45; cursor: not-allowed; }
-        #csp .csp-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
-        #csp .csp-chip { background: #f7f4ff; border: 1px solid #ebe6fb; border-radius: 14px; padding: 8px 12px; min-width: 110px; }
-        #csp .csp-chip b { display: block; font-size: 18px; line-height: 1.1; }
-        #csp .csp-chip span { font-size: 10.5px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; font-weight: 700; }
+        #csp .csp-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .35rem 0; }
+        #csp .csp-chip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; background: #f7f4ff; border: 1px solid #ebe6fb; border-radius: 6px; padding: .25rem .4rem; min-width: 0; white-space: nowrap; }
+        #csp .csp-chip .csp-bar { flex: 1 0 100%; margin-top: 2px; }
+        #csp .csp-chip b { display: inline; font-size: 12px; font-weight: 800; line-height: 1.2; }
+        #csp .csp-chip span { font-size: 12px; color: var(--ink); letter-spacing: 0; text-transform: none; font-weight: 700; }
         #csp .csp-bar { height: 5px; background: #ece8fb; border-radius: 99px; margin-top: 6px; overflow: hidden; }
         #csp .csp-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--pink), var(--violet), var(--cyan)); border-radius: 99px; }
         #csp .csp-note { color: var(--muted); font-size: 12.5px; margin: 6px 2px 10px; }
@@ -150,27 +137,22 @@
 
 @section('content')
     <div id="csp">
-        <div class="csp-hero">
-            <span class="csp-kicker"><i class="fa-solid fa-wand-magic-sparkles"></i> MFR &times; eBay</span>
-            <h1>Category specifics</h1>
-            <p>One tab for every MFR category from the Category list. Each tab shows the item specifics of the eBay category it matches on Ebay1 Data. When the two do not match, you get asked which eBay category is the right one.</p>
+        <div id="csp-toolbar" title="One tab for every MFR category. Each tab shows the item specifics of the eBay category it matches. When they do not match, you choose the right eBay category.">
             <div class="csp-stats">
-                <div class="csp-stat"><b id="csp-n-total">0</b><span>MFR categories</span></div>
+                <div class="csp-stat"><b id="csp-n-total">0</b><span>MFR</span></div>
                 <div class="csp-stat"><b id="csp-n-ok">0</b><span>matched</span></div>
-                <div class="csp-stat"><b id="csp-n-ask">0</b><span>need a confirm</span></div>
-                <button type="button" class="csp-review" id="csp-review"><i class="fa-solid fa-bolt"></i> Review unmatched</button>
+                <div class="csp-stat"><b id="csp-n-ask">0</b><span>confirm</span></div>
+                <button type="button" class="csp-review" id="csp-review" title="Review unmatched"><i class="fa-solid fa-bolt"></i> Review</button>
             </div>
+            <input id="csp-tab-search" class="csp-input" type="search" placeholder="Find an MFR category…" autocomplete="off" aria-label="Find an MFR category tab">
+            <span class="csp-note" style="margin:0; white-space:nowrap" title="Green is confirmed, blue is the same name, amber needs your confirm.">
+                <span class="csp-dot confirmed" style="display:inline-block"></span> confirmed
+                <span class="csp-dot auto" style="display:inline-block"></span> same name
+                <span class="csp-dot confirm" style="display:inline-block"></span> confirm
+            </span>
         </div>
 
         <div class="csp-tabs-wrap">
-            <div class="csp-tabs-top">
-                <input id="csp-tab-search" class="csp-input" type="search" placeholder="Find an MFR category tab…" autocomplete="off">
-                <span class="csp-note" style="margin:0">
-                    <span class="csp-dot confirmed" style="display:inline-block"></span> confirmed &nbsp;
-                    <span class="csp-dot auto" style="display:inline-block"></span> same name &nbsp;
-                    <span class="csp-dot confirm" style="display:inline-block"></span> needs your confirm
-                </span>
-            </div>
             <div class="csp-tabs" id="csp-tabs"><div class="csp-skel" style="width:100%;height:46px"></div></div>
         </div>
 
@@ -449,7 +431,7 @@
                 });
 
                 S.table = new Tabulator('#csp-grid', {
-                    data: data, columns: columns, layout: 'fitDataFill', height: '60vh', movableColumns: true,
+                    data: data, columns: columns, layout: 'fitDataFill', height: 'calc(100vh - 280px)', movableColumns: true,
                     placeholder: 'No SKUs to show.',
                 });
             }
