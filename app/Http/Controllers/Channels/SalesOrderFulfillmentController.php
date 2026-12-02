@@ -2288,8 +2288,8 @@ class SalesOrderFulfillmentController extends Controller
                         ['PurchaseDate', 'purchaseDate']
                     );
                     $dateTz = null;
-                } elseif (in_array($slug, ['bestbuy', 'macy'], true)) {
-                    // mirakl_daily_data stores created_at as a UTC wall clock.
+                } elseif (in_array($slug, ['bestbuy', 'macy', 'tiktok', 'tiktok2'], true)) {
+                    // mirakl_daily_data (and tiktok_orders / tiktok2_orders) store created_at as a UTC wall clock.
                     // Reading those digits as Pacific shows the order ~3 hours ahead in EDT.
                     $dateSource = $this->utcWallClockDisplayedDate($order, 'order_created_at', null, []);
                     $updatedSource = $this->utcWallClockDisplayedDate($order, 'order_updated_at', null, []);
@@ -7229,14 +7229,17 @@ class SalesOrderFulfillmentController extends Controller
                     ->where('order_date', '<=', $shein['to_dt']);
             })(),
             'doba' => $query->where('order_time', '>=', $fromDt)->where('order_time', '<=', $toDt),
-            'tiktok', 'tiktok2' => $query->where(function (Builder $q) use ($fromDt, $toDt) {
-                $q->where(function (Builder $q2) use ($fromDt, $toDt) {
-                    $q2->where('order_created_at', '>=', $fromDt)
-                        ->where('order_created_at', '<=', $toDt);
-                })->orWhere(function (Builder $q2) use ($fromDt, $toDt) {
+            // TikTok times are stored as UTC wall-clock, so the Eastern day bounds are compared in UTC.
+            'tiktok', 'tiktok2' => $query->where(function (Builder $q) use ($from, $to) {
+                $fromUtc = $from->copy()->utc()->format('Y-m-d H:i:s');
+                $toUtc = $to->copy()->utc()->format('Y-m-d H:i:s');
+                $q->where(function (Builder $q2) use ($fromUtc, $toUtc) {
+                    $q2->where('order_created_at', '>=', $fromUtc)
+                        ->where('order_created_at', '<=', $toUtc);
+                })->orWhere(function (Builder $q2) use ($fromUtc, $toUtc) {
                     $q2->whereNull('order_created_at')
-                        ->where('order_updated_at', '>=', $fromDt)
-                        ->where('order_updated_at', '<=', $toDt);
+                        ->where('order_updated_at', '>=', $fromUtc)
+                        ->where('order_updated_at', '<=', $toUtc);
                 });
             }),
             default => $query->where(function (Builder $q) use ($fromDate, $toDate, $fromDt, $toDt) {

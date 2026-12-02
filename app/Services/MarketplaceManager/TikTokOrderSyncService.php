@@ -333,11 +333,13 @@ class TikTokOrderSyncService
         $buyerNickname = (string) ($order['buyer_message'] ?? $order['buyer_uid'] ?? '');
         $fulfillmentType = (string) ($order['fulfillment_type'] ?? '');
         $shippingProvider = (string) ($order['shipping_provider'] ?? '');
+        // Stored as UTC wall-clock, same as tiktok:fetch-orders and the TiktokOrder model (a Pacific wall-clock
+        // here made the same column hold two different clocks).
         $orderCreatedAt = isset($order['create_time'])
-            ? Carbon::createFromTimestamp((int) $order['create_time'])
+            ? Carbon::createFromTimestamp((int) $order['create_time'], 'UTC')->utc()
             : null;
         $orderUpdatedAt = isset($order['update_time'])
-            ? Carbon::createFromTimestamp((int) $order['update_time'])
+            ? Carbon::createFromTimestamp((int) $order['update_time'], 'UTC')->utc()
             : null;
 
         $lineItems = $order['line_items'] ?? $order['order_line_list'] ?? $order['items'] ?? [];

@@ -154,6 +154,12 @@
         ['prefix' => 'wc-oh', 'name' => 'Ohio',       'tz' => 'America/New_York',    'flag' => 'us'],
         ['prefix' => 'wc-cn', 'name' => 'China',      'tz' => 'Asia/Shanghai',       'flag' => 'cn'],
     ];
+    // Order Fulfillment pages run on Ohio (Eastern) time, so the top bar shows the Ohio clock there
+    // (the browser's saved clock choice is kept for every other page).
+    $worldClockForced = request()->is('order-fulfillment', 'order-fulfillment/*') ? 'wc-oh' : null;
+    if ($worldClockForced) {
+        $worldClockZones = collect($worldClockZones)->sortBy(fn ($z) => $z['prefix'] === $worldClockForced ? 0 : 1)->values()->all();
+    }
 @endphp
 {{-- Topbar shows ONE office clock (saved choice, default first). Click it to see all clocks and pick which one to show. --}}
 <div class="topbar-world-clocks d-none d-lg-flex" aria-label="Office time zones">
@@ -213,10 +219,14 @@
 
     // --- Which clock the topbar shows (remembered per browser) ---
     var STORE_KEY = 'topbar.worldClock.selected';
+    var FORCED = @json($worldClockForced);
+    var pageChoice = null; // a clock picked on a page that forces one
     function validPrefix(p) {
         return zones.some(function (z) { return z.prefix === p; });
     }
     function getSelected() {
+        if (pageChoice && validPrefix(pageChoice)) return pageChoice;
+        if (FORCED && validPrefix(FORCED)) return FORCED;
         var v = null;
         try { v = localStorage.getItem(STORE_KEY); } catch (e) { /* ignore */ }
         return validPrefix(v) ? v : zones[0].prefix;
@@ -248,7 +258,11 @@
     document.addEventListener('click', function (e) {
         var b = e.target.closest ? e.target.closest('[data-wc-choose]') : null;
         if (!b || b.disabled) return;
-        try { localStorage.setItem(STORE_KEY, b.getAttribute('data-wc-choose')); } catch (err) { /* ignore */ }
+        if (FORCED) {
+            pageChoice = b.getAttribute('data-wc-choose');
+        } else {
+            try { localStorage.setItem(STORE_KEY, b.getAttribute('data-wc-choose')); } catch (err) { /* ignore */ }
+        }
         applySelected();
     });
     applySelected();

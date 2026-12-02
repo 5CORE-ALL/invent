@@ -1423,7 +1423,8 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
             return $query->whereRaw('1 = 0');
         }
 
-        if (in_array($slug, ['amazon', 'ebay1', 'ebay2', 'ebay3'], true)) {
+        // TikTok order times are stored as UTC wall-clock too (tiktok:fetch-orders and the sync services).
+        if (in_array($slug, ['amazon', 'ebay1', 'ebay2', 'ebay3', 'tiktok', 'tiktok2'], true)) {
             return $query->whereBetween($table.'.'.$column, [
                 $from->copy()->utc()->format('Y-m-d H:i:s'),
                 $to->copy()->utc()->format('Y-m-d H:i:s'),
@@ -1520,7 +1521,7 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
                 ['PurchaseDate', 'purchaseDate']
             );
             $dateTz = null;
-        } elseif (in_array($slug, ['bestbuy', 'macy'], true)) {
+        } elseif (in_array($slug, ['bestbuy', 'macy', 'tiktok', 'tiktok2'], true)) {
             $dateSource = $this->utcWallClockDisplayedDate($order, 'order_created_at', null, []);
             $dateTz = null;
         }
