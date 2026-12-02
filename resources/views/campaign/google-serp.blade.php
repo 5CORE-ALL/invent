@@ -157,6 +157,24 @@
             color: #ff2727 !important;
             font-weight: 600;
         }
+        #gserp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #gserp-toolbar > .gserp-badges,
+        #gserp-toolbar #gac-raw-filter-bar,
+        #gserp-toolbar #gac-raw-filter-bar > .d-flex { display: contents !important; }
+        #gserp-toolbar .form-select,
+        #gserp-toolbar .form-control,
+        #gserp-toolbar .gac-raw-range-input { height: 31px; font-size: 12px; }
+        #gserp-toolbar .btn { flex: 0 0 auto; min-height: 31px; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+        #gserp-toolbar .gac-raw-icon-btn { width: 31px; height: 31px; padding: 0; justify-content: center; }
+        #gserp-toolbar .faas-stat-badge { flex: 0 0 auto; font-size: 12px; font-weight: 700; padding: .25rem .4rem; border-radius: 6px; line-height: 1.2; }
+        #gserp-toolbar .faas-stat-badge > span { font-size: 12px; margin-left: 4px; }
+        #gserp-toolbar #gac-raw-total,
+        #gserp-toolbar #gac-raw-page-info { flex: 0 0 auto; font-size: 12px; }
+        #gserp-toolbar .gac-raw-filter-field { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+        #gserp-toolbar .gac-raw-filter-label { display: inline; margin: 0; font-size: 12px; white-space: nowrap; }
+        #gserp-toolbar .gac-raw-filter-select { width: auto !important; min-width: 0; }
+        #gserp-toolbar .gac-raw-range-input { width: 52px; }
+        #gserp-toolbar #gac-filter-search { flex: 1 1 160px; min-width: 120px; max-width: 260px; width: auto !important; }
         #gac-raw-filter-bar {
             background: #f1f5f9;
             border: 1px solid #e2e8f0;
@@ -312,7 +330,7 @@
         <div class="col-12">
             <div class="card">
                 <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <div id="gserp-toolbar">
 
                         {{--
                             Badge strip — kept on one line via flex-nowrap. flex-grow-1 and
@@ -322,7 +340,7 @@
                             div) moves the action buttons to a second row instead of clipping
                             or horizontally scrolling the badges.
                         --}}
-                        <div class="d-flex align-items-center flex-wrap gap-2 py-1">
+                        <div class="gserp-badges">
                             {{-- Live sums of key Tabulator columns
                                 across whatever rows are currently visible
                                 (after search / header filters). Updated by
@@ -391,8 +409,7 @@
                         <button type="button" class="btn btn-sm btn-warning text-dark" id="gac-raw-push-sbid" title="Push SBID to Google SERP (SEARCH) ad groups using the grid values for each selected row. Rows with SBID — are skipped.">
                             <i class="fa fa-cloud-upload-alt"></i> Push SBID
                         </button>
-                    </div>
-                    <div id="gac-raw-filter-bar" class="mb-3">
+                    <div id="gac-raw-filter-bar">
                         <div class="d-flex flex-wrap align-items-end gap-3 gap-md-4">
                             <div class="gac-raw-filter-field">
                                 <label class="gac-raw-filter-label mb-0" for="gac-filter-ub7">U7%</label>
@@ -450,19 +467,18 @@
                                     <option value="REMOVED">Removed</option>
                                 </select>
                             </div>
-                            <div class="gac-raw-filter-field d-flex align-items-end">
+                            <div class="gac-raw-filter-field">
                                 <button type="button" class="btn btn-sm btn-outline-secondary" id="gac-raw-u7-pie-open" data-bs-toggle="modal" data-bs-target="#gacRawU7PieModal" title="Row counts by U7% band (U7 filter ignored). Opens chart; click a slice for last 30 days.">U7% mix</button>
                             </div>
+                            <input type="search" id="gac-filter-search" class="form-control form-control-sm" placeholder="Campaign" title="Search by campaign name" autocomplete="off" aria-label="Search by campaign name" maxlength="100">
                         </div>
+                    </div>
                     </div>
                     <div id="gac-raw-push-result" class="alert alert-secondary small d-none mt-2 mb-0 py-2" role="status" aria-live="polite">
                         <div class="fw-semibold mb-1" id="gac-raw-push-result-title"></div>
                         <pre id="gac-raw-push-result-pre" class="mb-0 small bg-white border rounded p-2" style="white-space:pre-wrap;max-height:280px;overflow:auto;"></pre>
                     </div>
                     <div id="google-ads-campaigns-raw-wrap">
-                        <div class="p-2 bg-light border rounded-top">
-                            <input type="search" id="gac-filter-search" class="form-control" placeholder="Search Campaign..." autocomplete="off" aria-label="Search by campaign name" maxlength="100">
-                        </div>
                         <div id="google-ads-campaigns-raw-table"></div>
                     </div>
                 </div>
@@ -1366,7 +1382,7 @@
                     return gacRawCurrentFilterParams();
                 },
                 // Fixed height prevents Tabulator's variable-height resize loop from recursing on Windows/browser zoom.
-                height: '650px',
+                height: '720px',
                 layout: 'fitData',
                 layoutColumnsOnNewData: false,
                 pagination: true,
