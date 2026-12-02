@@ -1824,6 +1824,15 @@
                 return num.toFixed(decimals);
             }
 
+            // Dimensions stay exact (up to 2 decimals). Do not round 5.2 → 5;
+            // a 2-pc multiple of 5.3 must stay 10.6, not 10.
+            function formatDimNumber(value) {
+                if (value === null || value === undefined || value === '') return '-';
+                const num = parseFloat(String(value).replace(/,/g, ''));
+                if (!Number.isFinite(num)) return '-';
+                return num.toFixed(2).replace(/\.?0+$/, '');
+            }
+
             /** Format SKU for display: add spaces between letter/digit segments (e.g. WF81202PCS4OHM -> WF 8120 2PCS 4 OHM) */
             function formatSkuDisplay(sku) {
                 if (sku == null || String(sku).trim() === '') return '';
@@ -2306,6 +2315,7 @@
                     row.setAttribute('data-package-index', String(pkg.packageIndex));
                     row.setAttribute('data-package-count', String(pkg.packageCount));
                     const cellVal = (val, decimals) => isParentRow ? '--' : formatNumber(val || 0, decimals);
+                    const cellDim = (val) => isParentRow ? '--' : formatDimNumber(val || 0);
 
                     // Checkbox column (not shown for parent / extra package rows)
                     const checkboxCell = document.createElement('td');
@@ -2444,7 +2454,7 @@
                     const lCell = document.createElement('td');
                     lCell.className = 'text-center';
                     lCell.title = 'Length (highest of L/W/H)';
-                    lCell.textContent = cellVal(orgDims.length, 0);
+                    lCell.textContent = cellDim(orgDims.length);
                     if (!isParentRow && orgDims.length != null && Number(orgDims.length) > 38) {
                         lCell.classList.add('item-l-over-38');
                         lCell.title = 'Length (highest of L/W/H) — over 38 in';
@@ -2454,13 +2464,13 @@
                     const wCell = document.createElement('td');
                     wCell.className = 'text-center';
                     wCell.title = 'Width (2nd highest of L/W/H)';
-                    wCell.textContent = cellVal(orgDims.width, 0);
+                    wCell.textContent = cellDim(orgDims.width);
                     row.appendChild(wCell);
 
                     const hCell = document.createElement('td');
                     hCell.className = 'text-center';
                     hCell.title = 'Height (3rd / lowest of L/W/H)';
-                    hCell.textContent = cellVal(orgDims.height, 0);
+                    hCell.textContent = cellDim(orgDims.height);
                     row.appendChild(hCell);
 
                     // Decl columns (fallback to ACT when Decl is empty)
@@ -2479,33 +2489,33 @@
                     const lDeclCell = document.createElement('td');
                     lDeclCell.className = 'text-center';
                     lDeclCell.title = 'Item L IN Decl';
-                    lDeclCell.textContent = isParentRow ? '--' : cellVal(itemDeclValue(item, 'l_decl', 'l'), 0);
+                    lDeclCell.textContent = isParentRow ? '--' : cellDim(itemDeclValue(item, 'l_decl', 'l'));
                     row.appendChild(lDeclCell);
 
                     const wDeclCell = document.createElement('td');
                     wDeclCell.className = 'text-center';
                     wDeclCell.title = 'Item W IN Decl';
-                    wDeclCell.textContent = isParentRow ? '--' : cellVal(itemDeclValue(item, 'w_decl', 'w'), 0);
+                    wDeclCell.textContent = isParentRow ? '--' : cellDim(itemDeclValue(item, 'w_decl', 'w'));
                     row.appendChild(wDeclCell);
 
                     const hDeclCell = document.createElement('td');
                     hDeclCell.className = 'text-center';
                     hDeclCell.title = 'Item H IN Decl';
-                    hDeclCell.textContent = isParentRow ? '--' : cellVal(itemDeclValue(item, 'h_decl', 'h'), 0);
+                    hDeclCell.textContent = isParentRow ? '--' : cellDim(itemDeclValue(item, 'h_decl', 'h'));
                     row.appendChild(hDeclCell);
 
                     // GIRTH = 2 × (Width + Height)
                     const girthCell = document.createElement('td');
                     girthCell.className = 'text-center';
                     girthCell.title = 'Girth = 2 × (Width + Height)';
-                    girthCell.textContent = cellVal(orgDims.girth, 0);
+                    girthCell.textContent = cellDim(orgDims.girth);
                     row.appendChild(girthCell);
 
                     // GIRTH + L — values > 130 shown in red
                     const girthPlusLCell = document.createElement('td');
                     girthPlusLCell.className = 'text-center';
                     girthPlusLCell.title = 'GIRTH + Length';
-                    girthPlusLCell.textContent = cellVal(orgDims.girthPlusL, 0);
+                    girthPlusLCell.textContent = cellDim(orgDims.girthPlusL);
                     if (!isParentRow && orgDims.girthPlusL !== null && orgDims.girthPlusL > 130) {
                         girthPlusLCell.classList.add('girth-plus-l-alert');
                     }
@@ -2524,7 +2534,7 @@
                     const lCmVal = item.l_cm != null && item.l_cm !== undefined && item.l_cm !== ''
                         ? item.l_cm
                         : (parseFloat(item.l) || 0) * 2.54;
-                    lCmCell.textContent = cellVal(lCmVal, 0);
+                    lCmCell.textContent = cellDim(lCmVal);
                     row.appendChild(lCmCell);
 
                     // Width (CM) column (use stored value or convert from inch) - hidden
@@ -2533,7 +2543,7 @@
                     const wCmVal = item.w_cm != null && item.w_cm !== undefined && item.w_cm !== ''
                         ? item.w_cm
                         : (parseFloat(item.w) || 0) * 2.54;
-                    wCmCell.textContent = cellVal(wCmVal, 0);
+                    wCmCell.textContent = cellDim(wCmVal);
                     row.appendChild(wCmCell);
 
                     // Height (CM) column (use stored value or convert from inch) - hidden
@@ -2542,25 +2552,25 @@
                     const hCmVal = item.h_cm != null && item.h_cm !== undefined && item.h_cm !== ''
                         ? item.h_cm
                         : (parseFloat(item.h) || 0) * 2.54;
-                    hCmCell.textContent = cellVal(hCmVal, 0);
+                    hCmCell.textContent = cellDim(hCmVal);
                     row.appendChild(hCmCell);
 
                     // CTN L (CM) column (hidden by CSS)
                     const ctnLenCmCell = document.createElement('td');
                     ctnLenCmCell.className = 'text-center ctn-cm-col';
-                    ctnLenCmCell.textContent = cellVal(item.ctn_l, 0);
+                    ctnLenCmCell.textContent = cellDim(item.ctn_l);
                     row.appendChild(ctnLenCmCell);
 
                     // CTN W (CM) column (hidden by CSS)
                     const ctnWidCmCell = document.createElement('td');
                     ctnWidCmCell.className = 'text-center ctn-cm-col';
-                    ctnWidCmCell.textContent = cellVal(item.ctn_w, 0);
+                    ctnWidCmCell.textContent = cellDim(item.ctn_w);
                     row.appendChild(ctnWidCmCell);
 
                     // CTN H (CM) column (hidden by CSS)
                     const ctnHeiCmCell = document.createElement('td');
                     ctnHeiCmCell.className = 'text-center ctn-cm-col';
-                    ctnHeiCmCell.textContent = cellVal(item.ctn_h, 0);
+                    ctnHeiCmCell.textContent = cellDim(item.ctn_h);
                     row.appendChild(ctnHeiCmCell);
 
                     // CTN CBM column (calculated: CTN L * CTN W * CTN H / 1000000)
@@ -3548,7 +3558,7 @@
                                             else if (key === 'org_h') value = d.height;
                                             else if (key === 'girth') value = d.girth;
                                             else value = d.girthPlusL;
-                                            row.push(value === null || value === undefined ? '' : Math.round(value));
+                                            row.push(value === null || value === undefined ? '' : Math.round(Number(value) * 100) / 100);
                                             return;
                                         }
 
@@ -3560,7 +3570,7 @@
                                         if (key === 'l_decl' || key === 'w_decl' || key === 'h_decl') {
                                             const actKey = key === 'l_decl' ? 'l' : (key === 'w_decl' ? 'w' : 'h');
                                             const v = itemDeclValue(item, key, actKey);
-                                            row.push(v === null || v === undefined || v === '' ? '' : Math.round(parseFloat(v) || 0));
+                                            row.push(v === null || v === undefined || v === '' ? '' : Math.round((parseFloat(v) || 0) * 100) / 100);
                                             return;
                                         }
 
