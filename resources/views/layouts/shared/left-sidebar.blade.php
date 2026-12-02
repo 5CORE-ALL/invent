@@ -2060,9 +2060,8 @@
                                         <a href="{{ route('listing.reverb') }}">Listing Reverb</a>
                                     </li>
                                     <li>
-                                        <a href="{{ route('channel.title.ads', ['channel' => 'reverb', 'title' => 'Reverb']) }}">Reverb Ads</a>
+                                        <a href="{{ route('channel.ads.missing', ['channel' => 'reverb']) }}">Missing Ads</a>
                                     </li>
-<li><a href="{{ route('channel.ads.missing', ['channel' => 'reverb']) }}">Missing Ads</a></li>
                                 </ul>
                             </div>
                         </li>
