@@ -5,9 +5,21 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <style>
-        #vpt-filter-bar { gap: 6px; align-items: center; }
-        #vpt-filter-bar .form-control { height: 28px; font-size: 12px; }
-        #vpt-table { min-height: 70vh; }
+        #vpt-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+        #vpt-filter-bar .form-control, #vpt-filter-bar .form-select { height: 31px; font-size: 12px; }
+        #vpt-filter-bar input[type=text] { flex: 1 1 140px; min-width: 110px; max-width: 200px; width: auto; }
+        #vpt-filter-bar .form-select { flex: 0 0 auto; width: auto; }
+        #vpt-filter-bar .vp-stat { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; color: #fff; font-size: 12px; font-weight: 700; padding: .25rem .4rem; border-radius: 6px; white-space: nowrap; }
+        #vpt-filter-bar .vp-stat.skus { background: #4f46e5; }
+        #vpt-filter-bar .vp-stat.ruled { background: #059669; }
+        #vpt-filter-bar .vp-stat.rules { background: #d97706; }
+        #vpt-filter-bar .vp-stat.qty { background: #0284c7; }
+        #vpt-filter-bar .vp-btn { height: 31px; padding: 0 .45rem; border-radius: 6px; font-size: 12px; gap: .25rem; flex: 0 0 auto; }
+        #vpt-filter-bar .vp-btn.plain { background: #fff; color: #0f172a; border: 1px solid #e2e8f0; }
+        #vpt-filter-bar .vp-btn.primary { background: #4f46e5; color: #fff; }
+        #vpt-filter-bar #vpt-rows-badge { font-size: 12px; font-weight: 700; padding: .25rem .4rem; }
+        #vpt-status { flex: 0 1 auto; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+        #vpt-table { min-height: 0; }
         /* SPRICE $ column: input + ✓ + GPFT / GROI / NPFT / NROI (same look as /price-increase) */
         .pi-box-wrap { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
         .pi-box-wrap .pi-box-input { width: 78px; min-width: 78px; height: 28px; font-size: 13px; font-weight: 600; padding: 2px 6px; }
@@ -143,30 +155,18 @@
         'sub_title' => 'Volume slabs per SKU',
     ])
 
-    <div class="vp-hero">
-        <div>
-            <h2>Volume Pricing</h2>
-            <p>Up to 3 quantity slabs per SKU &middot; every shipment stays within 20 LB</p>
-        </div>
-        <div class="vp-hero-actions">
-            <button type="button" class="vp-btn ghost" id="vp-open-rules"><i class="fas fa-sliders-h"></i> Volume Rules <span class="vp-count" id="vp-rules-count">0</span></button>
-            <button type="button" class="vp-btn primary" id="vp-new-rule"><i class="fas fa-plus"></i> Create Rule</button>
-        </div>
-    </div>
-
-    <div class="vp-kpis">
-        <div class="vp-kpi" style="--vp-tint: rgba(99,102,241,.14)"><div class="lbl">SKUs shown</div><div class="val" id="vp-k-skus">0</div><div class="sub">after filters</div></div>
-        <div class="vp-kpi" style="--vp-tint: rgba(16,185,129,.16)"><div class="lbl">With a rule</div><div class="val" id="vp-k-ruled">0</div><div class="sub" id="vp-k-ruled-sub">&nbsp;</div></div>
-        <div class="vp-kpi" style="--vp-tint: rgba(245,158,11,.18)"><div class="lbl">Active rules</div><div class="val" id="vp-k-rules">0</div><div class="sub">first match by priority wins</div></div>
-        <div class="vp-kpi" style="--vp-tint: rgba(14,165,233,.16)"><div class="lbl">Avg max qty</div><div class="val" id="vp-k-qty">-</div><div class="sub">pieces within the 20 LB cap</div></div>
-    </div>
-
     <div class="card shadow-sm" id="vpt-card">
         <div class="card-body py-2">
-            <div class="d-flex flex-wrap align-items-center mb-2" id="vpt-filter-bar">
-                <input type="text" id="vpt-parent-search" class="form-control form-control-sm" placeholder="Search Parent..." style="width: 170px;">
-                <input type="text" id="vpt-sku-search" class="form-control form-control-sm" placeholder="Search SKU..." style="width: 170px;">
-                <select id="vpt-inv-filter" class="form-select form-select-sm" style="width: 130px; height: 28px; font-size: 12px;">
+            <div id="vpt-filter-bar" title="Up to 3 quantity slabs per SKU. Every shipment stays within 20 LB.">
+                <span class="vp-stat skus" title="SKUs shown after filters">SKUs <b id="vp-k-skus">0</b></span>
+                <span class="vp-stat ruled" title="SKUs with a rule">Ruled <b id="vp-k-ruled">0</b> <span id="vp-k-ruled-sub"></span></span>
+                <span class="vp-stat rules" title="Active rules. First match by priority wins.">Rules <b id="vp-k-rules">0</b></span>
+                <span class="vp-stat qty" title="Average max quantity within the 20 LB cap">Avg qty <b id="vp-k-qty">-</b></span>
+                <button type="button" class="vp-btn plain" id="vp-open-rules" title="Volume Rules" aria-label="Volume Rules"><i class="fas fa-sliders-h"></i> <span class="vp-count" id="vp-rules-count">0</span></button>
+                <button type="button" class="vp-btn primary" id="vp-new-rule" title="Create Rule" aria-label="Create Rule"><i class="fas fa-plus"></i></button>
+                <input type="text" id="vpt-parent-search" class="form-control form-control-sm" placeholder="Search Parent..." title="Search Parent">
+                <input type="text" id="vpt-sku-search" class="form-control form-control-sm" placeholder="Search SKU..." title="Search SKU">
+                <select id="vpt-inv-filter" class="form-select form-select-sm" title="Inventory">
                     <option value="all">INV: All</option>
                     <option value="gt0" selected>INV: &gt; 0</option>
                     <option value="zero">INV: 0</option>
@@ -174,20 +174,20 @@
                     <option value="11to50">INV: 11–50</option>
                     <option value="gt50">INV: 50+</option>
                 </select>
-                <select id="vpt-dil-filter" class="form-select form-select-sm" style="width: 150px; height: 28px; font-size: 12px;" title="Dil = OV L30 ÷ INV">
+                <select id="vpt-dil-filter" class="form-select form-select-sm" title="Dil = OV L30 ÷ INV">
                     <option value="all">Dil: All</option>
                     <option value="zero">Dil: 0%</option>
                     <option value="lt25">Dil: 1–24%</option>
                     <option value="25to50">Dil: 25–49%</option>
                     <option value="gte50">Dil: 50%+</option>
                 </select>
-                <select id="vpt-rule-filter" class="form-select form-select-sm" style="width: 140px; height: 28px; font-size: 12px;">
+                <select id="vpt-rule-filter" class="form-select form-select-sm" title="Rule">
                     <option value="all">Rule: All</option>
                     <option value="with">Rule: With rule</option>
                     <option value="without">Rule: No rule</option>
                 </select>
-                <button type="button" class="vp-btn plain sm" id="vp-expand-all" title="Show every slab sub-row"><i class="fas fa-angle-double-down"></i> Expand</button>
-                <button type="button" class="vp-btn plain sm" id="vp-collapse-all" title="Hide slab sub-rows"><i class="fas fa-angle-double-up"></i> Collapse</button>
+                <button type="button" class="vp-btn plain" id="vp-expand-all" title="Show every slab sub-row" aria-label="Expand"><i class="fas fa-angle-double-down"></i></button>
+                <button type="button" class="vp-btn plain" id="vp-collapse-all" title="Hide slab sub-rows" aria-label="Collapse"><i class="fas fa-angle-double-up"></i></button>
                 <span class="badge bg-dark" id="vpt-rows-badge">Rows: 0</span>
                 <span class="small text-muted" id="vpt-status">Loading…</span>
             </div>
@@ -228,7 +228,7 @@
             const table = new Tabulator('#vpt-table', {
                 data: [],
                 layout: 'fitDataStretch',
-                height: 'calc(100vh - 210px)',
+                height: 'calc(100vh - 160px)',
                 placeholder: 'Loading rows…',
                 pagination: true,
                 paginationMode: 'local',
@@ -636,7 +636,7 @@
                 const withQty = ruled.filter(function(d) { return num(d.max_qty) > 0; });
                 document.getElementById('vp-k-skus').textContent = shown.length;
                 document.getElementById('vp-k-ruled').textContent = ruled.length;
-                document.getElementById('vp-k-ruled-sub').textContent = shown.length ? Math.round((ruled.length / shown.length) * 100) + '% of shown SKUs' : '\u00a0';
+                document.getElementById('vp-k-ruled-sub').textContent = shown.length ? Math.round((ruled.length / shown.length) * 100) + '%' : '';
                 document.getElementById('vp-k-rules').textContent = rules.filter(function(r) { return r.is_active; }).length;
                 document.getElementById('vp-k-qty').textContent = withQty.length
                     ? (withQty.reduce(function(s, d) { return s + num(d.max_qty); }, 0) / withQty.length).toFixed(1)
