@@ -178,7 +178,8 @@
             </select>
         </div>
 
-        <div class="rv-progress" id="rv-progress"><span id="rv-progress-text"></span><div class="bar"><i id="rv-progress-bar"></i></div></div>
+        <div class="rv-progress" id="rv-progress"><span id="rv-progress-text"></span><div class="bar"><i id="rv-progress-bar"></i></div>
+            <pre id="rv-log" style="display:none;margin:10px 0 0;white-space:pre-wrap;font-size:.78rem;max-height:220px;overflow:auto;color:#ffd9a0"></pre></div>
 
         <div id="rv-table"></div>
 
@@ -377,6 +378,7 @@
                     return;
                 }
                 setBusy(true);
+                $('rv-log').style.display = 'none';
                 let newTotal = 0; const errs = [];
                 try {
                     for (const slug of allowed) {
@@ -390,7 +392,10 @@
                             offset = r.next_offset;
                         }
                     }
-                    progress('Done — ' + newTotal + ' new review' + (newTotal === 1 ? '' : 's') + (errs.length ? ' · ' + errs.length + ' item(s) had no reviews or an error (e.g. ' + errs[0] + ')' : ''), 100);
+                    progress('Done — ' + newTotal + ' new review' + (newTotal === 1 ? '' : 's') + (errs.length ? ' · ' + errs.length + ' problem(s) — details below' : ''), 100);
+                    const log = $('rv-log');
+                    log.style.display = errs.length ? 'block' : 'none';
+                    log.textContent = errs.slice(0, 30).join('\n') + (errs.length > 30 ? '\n… and ' + (errs.length - 30) + ' more' : '');
                 } catch (e) {
                     progress('Fetch stopped: ' + e.message, 0);
                 } finally {
