@@ -77,11 +77,15 @@
             color: #64748b; font-size: 0.8125rem; padding-top: 0.35rem; padding-bottom: 0.35rem;
         }
 
+        #amz-lvv-toolbar { display: flex; flex-wrap: nowrap !important; align-items: center; gap: .35rem; }
+        #amz-lvv-toolbar .form-select,
+        #amz-lvv-toolbar .form-control { height: 31px; font-size: 12px; }
+        #amz-lvv-toolbar .badge { font-size: 12px; font-weight: 700; }
         .amz-stat-badge {
-            display: inline-flex; align-items: center; flex-shrink: 0; color: #fff; font-size: 15px; font-weight: 700;
-            padding: 9px 16px; border-radius: 8px; white-space: nowrap; line-height: 1.25; letter-spacing: 0.2px;
+            display: inline-flex; align-items: center; flex: 0 0 auto; color: #fff; font-size: 12px; font-weight: 700;
+            padding: .25rem .4rem; border-radius: 6px; white-space: nowrap; line-height: 1.25;
         }
-        .amz-stat-badge > span { margin-left: 4px; font-size: 16px; font-weight: 800; }
+        .amz-stat-badge > span { margin-left: 4px; font-size: 12px; font-weight: 800; }
         .amz-stat-badge--parents { background: #4c7ed8; }
         .amz-stat-badge--children { background: #8b5cf6; }
         .amz-stat-badge--listed { background: #16a34a; }
@@ -122,14 +126,12 @@
         <div class="col-12">
             <div class="card">
                 <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <div class="d-flex align-items-center flex-wrap gap-2 py-1">
+                    <div id="amz-lvv-toolbar" class="mb-2">
                             <span class="amz-stat-badge amz-stat-badge--parents" title="Parents from CP Master">PARENTS:<span id="amz-lvv-badge-parents">0</span></span>
                             <span class="amz-stat-badge amz-stat-badge--children" title="Required child SKUs from CP Master">REQUIRED:<span id="amz-lvv-badge-children">0</span></span>
                             <span class="amz-stat-badge amz-stat-badge--listed" title="eBay listings cache (amazon_listings_raw)">LISTED:<span id="amz-lvv-badge-listed">0</span></span>
                             <span class="amz-stat-badge amz-stat-badge--mismatch" id="amz-lvv-badge-mismatch-btn" role="button" tabindex="0" title="Filter: mismatch only">MISMATCH:<span id="amz-lvv-badge-mismatch">0</span></span>
                             <span class="amz-stat-badge amz-stat-badge--mismatch-inv" id="amz-lvv-badge-mismatch-inv-btn" role="button" tabindex="0" title="Filter: mismatch parents with Shopify INV &gt; 0">MISMATCH INV&gt;0:<span id="amz-lvv-badge-mismatch-inv">0</span></span>
-                        </div>
                         <span id="amz-lvv-total" class="badge bg-secondary">Total: —</span>
                         <span id="amz-lvv-page-info" class="badge bg-light text-dark border">Page: —</span>
                         <button type="button" id="amz-lvv-refresh-btn" class="btn btn-sm btn-outline-primary amz-raw-icon-btn" title="Refresh" aria-label="Refresh">
@@ -151,7 +153,7 @@
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="amz-lvv-filter-clear" title="Clear" aria-label="Clear"><i class="fa fa-times"></i></button>
                         <span class="amz-lvv-sku-chip amz-lvv-sku-chip--missing" title="In CP Master, not on parent listing">Missing</span>
                         <span class="amz-lvv-sku-chip amz-lvv-sku-chip--extra" title="On parent listing, not in CP Master">Excess</span>
-                        <input type="search" id="amz-lvv-search" class="form-control form-control-sm" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100" style="flex:1 1 140px; min-width:120px; max-width:200px;">
+                        <input type="search" id="amz-lvv-search" class="form-control form-control-sm" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100" style="flex:1 1 120px; min-width:100px;">
                         <span id="amz-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
                         <span class="text-muted small" id="amz-lvv-status-line"></span>
                     </div>
