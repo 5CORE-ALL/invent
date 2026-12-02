@@ -476,10 +476,13 @@
         .faas-tag-filter-list {
             list-style: none;
             margin: 0;
-            padding: 4px 0 2px;
+            padding: 6px 0 2px;
             max-height: 168px;
             overflow-y: auto;
             overscroll-behavior: contain;
+        }
+        #faasTagFilterSearch {
+            font-size: 12px;
         }
         .faas-tag-popover {
             position: fixed;
@@ -809,9 +812,17 @@
                             id="faasTagFilterMenu"
                             aria-labelledby="faasTagFilterBtn"
                             style="min-width:200px;">
-                            <li class="d-flex justify-content-between align-items-center px-2 pt-1 pb-2 border-bottom">
-                                <button type="button" class="btn btn-link btn-sm p-0" id="faasTagFilterAll">All</button>
-                                <button type="button" class="btn btn-link btn-sm p-0 text-muted" id="faasTagFilterClear">None</button>
+                            <li class="px-2 pt-1 pb-2 border-bottom">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <button type="button" class="btn btn-link btn-sm p-0" id="faasTagFilterAll">All</button>
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-muted" id="faasTagFilterClear">None</button>
+                                </div>
+                                <input type="search"
+                                       id="faasTagFilterSearch"
+                                       class="form-control form-control-sm mt-2"
+                                       placeholder="Search tags"
+                                       autocomplete="off"
+                                       aria-label="Search tags">
                             </li>
                             <li class="p-0">
                                 <ul id="faasTagFilterList" class="faas-tag-filter-list" data-faas-filter-list></ul>
@@ -3751,9 +3762,8 @@
         let typeFilterSelected   = new Set();   // ad-type strings
         let b2bFilterSelected    = new Set();   // B2B / B2C tags
         let creatorFilterSelected = new Set();  // creator names (Mariya / Rahul)
-        let tagFilterSelected    = new Set();   // saved tag names, plus TAG_FILTER_NONE
-        let tagFilterMatch       = 'any';       // any = one of the ticked tags, all = every ticked tag
-        const TAG_FILTER_NONE    = '__none__';
+        let tagFilterSelected    = new Set();   // tag names ticked in this visit
+        let tagFilterMatch       = 'any';       // a row matches if it has one ticked tag
         let statusFilterSelected = new Set();   // status strings (lowercased keys)
         // Distinct Status values seen in the current dataset — refilled
         // every time loadTable() returns. Used to drive the Status
@@ -4119,27 +4129,6 @@
             applyAllFilters();
         });
 
-        const TAG_FILTER_STORE_KEY = 'faasTagFilter:' + location.pathname;
-        function readTagFilterStore() {
-            try {
-                const raw = JSON.parse(localStorage.getItem(TAG_FILTER_STORE_KEY) || 'null');
-                if (!raw || typeof raw !== 'object') return;
-                if (raw.match === 'any' || raw.match === 'all') tagFilterMatch = raw.match;
-                if (Array.isArray(raw.tags)) {
-                    tagFilterSelected = new Set(raw.tags.filter(function (t) {
-                        return t === TAG_FILTER_NONE || (typeof t === 'string' && t.trim() !== '');
-                    }));
-                }
-            } catch (e) { /* private mode or a bad value — start unfiltered */ }
-        }
-        function writeTagFilterStore() {
-            try {
-                localStorage.setItem(TAG_FILTER_STORE_KEY, JSON.stringify({
-                    match: tagFilterMatch,
-                    tags: [...tagFilterSelected],
-                }));
-            } catch (e) { /* ignore quota / private mode */ }
-        }
         function refreshSheetTagsFromServer() {
             const seq = ++tagRefreshSeq;
             const gen = tagCatalogGen;
@@ -4156,14 +4145,10 @@
         }
         function rowMatchesTagFilter(row, tagSel) {
             const tags = Array.isArray(row.tags) ? row.tags : [];
-            const wantsNone = tagSel.has(TAG_FILTER_NONE);
-            const names = [];
-            tagSel.forEach(function (t) { if (t !== TAG_FILTER_NONE) names.push(t); });
-            if (wantsNone && tags.length === 0) return true;
-            return names.some(function (t) { return tags.indexOf(t) !== -1; });
+            return tags.some(function (t) { return tagSel.has(t); });
         }
         function buildTagFilter() {
-            const opts = [{ value: TAG_FILTER_NONE, label: 'No tag', color: '#d1d5db' }];
+            const opts = [];
             (SHEET_TAGS || []).forEach(function (t) {
                 opts.push({
                     value: t.name,
@@ -4176,13 +4161,35 @@
                 applyAllFilters();
             });
             updateTagFilterLabel();
+            applyTagFilterSearch();
+        }
+        function applyTagFilterSearch() {
+            const q = (document.getElementById('faasTagFilterSearch')?.value || '').trim().toLowerCase();
+            const list = document.getElementById('faasTagFilterList');
+            if (!list) return;
+            let shown = 0;
+            [...list.children].forEach(function (li) {
+                if (li.classList.contains('faas-tag-filter-empty')) return;
+                const hit = !q || (li.textContent || '').toLowerCase().includes(q);
+                li.classList.toggle('d-none', !hit);
+                if (hit) shown++;
+            });
+            let empty = list.querySelector('.faas-tag-filter-empty');
+            if (!shown && q) {
+                if (!empty) {
+                    empty = document.createElement('li');
+                    empty.className = 'faas-tag-filter-empty px-2 py-1 text-muted small';
+                    empty.textContent = 'No matching tags';
+                    list.appendChild(empty);
+                }
+            } else if (empty) {
+                empty.remove();
+            }
         }
         function updateTagFilterLabel() {
             const lbl = document.getElementById('faasTagFilterLabel');
             const n = tagFilterSelected.size;
-            const names = [...tagFilterSelected].map(function (t) {
-                return t === TAG_FILTER_NONE ? 'No tag' : t;
-            });
+            const names = [...tagFilterSelected];
             if (lbl) {
                 if (n === 0) lbl.textContent = 'Tags: all';
                 else if (n <= 2) lbl.textContent = 'Tags: ' + names.join(', ');
@@ -4191,12 +4198,9 @@
             document.querySelectorAll('.faas-tag-col-filter').forEach(function (btn) {
                 btn.classList.toggle('is-on', n > 0);
             });
-            writeTagFilterStore();
         }
         document.getElementById('faasTagFilterAll')?.addEventListener('click', function () {
-            const names = (SHEET_TAGS || []).map(function (t) { return t.name; });
-            names.push(TAG_FILTER_NONE);
-            tagFilterSelected = new Set(names);
+            tagFilterSelected = new Set((SHEET_TAGS || []).map(function (t) { return t.name; }));
             tagFilterMatch = 'any';
             buildTagFilter();
             applyAllFilters();
@@ -4204,10 +4208,25 @@
         document.getElementById('faasTagFilterClear')?.addEventListener('click', function () {
             tagFilterSelected = new Set();
             tagFilterMatch = 'any';
+            const search = document.getElementById('faasTagFilterSearch');
+            if (search) search.value = '';
             buildTagFilter();
             applyAllFilters();
         });
+        const tagFilterSearch = document.getElementById('faasTagFilterSearch');
+        tagFilterSearch?.addEventListener('input', applyTagFilterSearch);
+        tagFilterSearch?.addEventListener('click', function (e) { e.stopPropagation(); });
+        tagFilterSearch?.addEventListener('keydown', function (e) {
+            e.stopPropagation();
+            if (e.key === 'Escape' && tagFilterSearch.value) {
+                e.preventDefault();
+                tagFilterSearch.value = '';
+                applyTagFilterSearch();
+            }
+        });
         document.getElementById('faasTagFilterBtn')?.closest('.dropdown')?.addEventListener('shown.bs.dropdown', function () {
+            const search = document.getElementById('faasTagFilterSearch');
+            if (search) search.focus();
             refreshSheetTagsFromServer();
         });
 
@@ -5730,7 +5749,8 @@
         buildTypeFilter();
         buildB2bFilter();
         buildCreatorFilter();
-        readTagFilterStore();
+        try { localStorage.removeItem('faasTagFilter:' + location.pathname); } catch (e) {}
+        tagFilterSelected = new Set();
         buildTagFilter();
         refreshSheetTagsFromServer();
 
