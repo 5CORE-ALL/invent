@@ -13,18 +13,18 @@
     .gnt .tabulator-cell { padding: 5px !important; }
     .gnt .gnt-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; box-shadow: 0 0 0 2px rgba(0,0,0,.06); }
     .gnt .gnt-badge { font-size: 12px; cursor: pointer; user-select: none; border: 2px solid transparent; padding: .25rem .4rem; }
-    #gnt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+    #gnt-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; margin-bottom: .35rem; min-width: 0; }
     #gnt-toolbar .form-select,
     #gnt-toolbar .form-control,
     #gnt-toolbar .btn { height: 31px; font-size: 12px; }
-    #gnt-toolbar .form-select,
+    #gnt-toolbar .form-select { flex: 0 0 auto; width: auto !important; }
     #gnt-toolbar .btn,
     #gnt-toolbar .btn-group,
     #gnt-toolbar .gnt-badge,
-    #gnt-toolbar #gnt-count { flex: 0 0 auto; }
-    #gnt-toolbar .btn { padding: .2rem .45rem; white-space: nowrap; }
-    #gnt-toolbar #gnt-search { flex: 1 1 140px; min-width: 110px; max-width: 220px; width: auto !important; }
-    #gnt-toolbar #gnt-sync { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+    #gnt-toolbar #gnt-count { flex: 0 0 auto; white-space: nowrap; }
+    #gnt-toolbar .btn { padding: .2rem .4rem; white-space: nowrap; }
+    #gnt-toolbar #gnt-search { flex: 1 1 100px; min-width: 80px; width: auto !important; }
+    #gnt-toolbar #gnt-sync { flex: 0 1 150px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
     .gnt .gnt-badge.is-active { border-color: #111827; box-shadow: 0 0 0 2px #fde68a; }
     .gnt .kwc-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 6px; background: #fff; border: 1px solid #1d4ed8; color: #1d4ed8; font-size: 12px; font-weight: 700; cursor: pointer; }
     .gnt .kwc-btn:hover { background: #eff6ff; }
@@ -276,7 +276,12 @@
         el.className = 'small mb-2 ' + (ok ? 'text-success' : 'text-danger');
         el.textContent = text || '';
     }
-    function showSync(ts) { $('gnt-sync').textContent = ts ? 'Synced: ' + String(ts).replace('T', ' ').slice(0, 16) : ''; }
+    function showSync(ts) {
+        const el = $('gnt-sync');
+        const when = ts ? String(ts).replace('T', ' ').slice(0, 16) : '';
+        el.textContent = when;
+        el.title = when ? 'Synced: ' + when : 'Last time the stored negative keywords were refreshed from Google Ads';
+    }
     let pullTimer = null;
     function pollPull() {
         clearTimeout(pullTimer);
@@ -316,7 +321,10 @@
         $('gnt-b-low').innerHTML = 'N TGT &lt; ' + low + ': ' + lo.toLocaleString();
         $('gnt-b-nc').textContent = 'M KW cousins: ' + nc.toLocaleString();
         $('gnt-b-c').textContent = 'With cousins: ' + wc.toLocaleString();
-        $('gnt-count').textContent = table.getDataCount('active').toLocaleString() + ' of ' + rows.length.toLocaleString() + ' campaigns';
+        const shown = table.getDataCount('active').toLocaleString();
+        const total = rows.length.toLocaleString();
+        $('gnt-count').textContent = shown + '/' + total;
+        $('gnt-count').title = shown + ' of ' + total + ' campaigns';
     }
     table.on('dataProcessed', updateCounts);
     table.on('dataFiltered', updateCounts);
