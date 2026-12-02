@@ -1,89 +1,77 @@
 @extends('layouts.vertical', ['title' => 'eBay Campaign Ads — Raw Data', 'mode' => '', 'demo' => ''])
 
+@section('css')
+<style>
+    #eca-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+    #eca-toolbar .btn { flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
+    #eca-toolbar .form-control, #eca-toolbar .form-select { height: 31px; font-size: 12px; }
+    #eca-toolbar #search-input { flex: 1 1 140px; min-width: 110px; width: auto; }
+    #eca-toolbar .form-select { flex: 0 0 auto; width: auto; }
+    #eca-toolbar #total-count { font-size: 12px; font-weight: 700; padding: .25rem .4rem; }
+    #eca-toolbar #last-updated { flex: 0 1 auto; font-size: 12px; }
+</style>
+@endsection
+
 @section('content')
-<div class="container-fluid px-4 py-3">
+<div class="container-fluid px-2 py-2">
 
-    {{-- Header --}}
-    <div class="d-flex align-items-center justify-content-between mb-3">
-        <div>
-            <h4 class="mb-0 fw-bold">eBay Campaign Ads</h4>
-            <small class="text-muted">Raw data from <code>ebay_campaign_ads</code> table · synced daily</small>
-        </div>
-        <div class="d-flex gap-2 align-items-center">
-            <span class="badge bg-primary fs-6" id="total-count">Loading…</span>
-            <button class="btn btn-sm btn-success d-none" id="push-selected-btn">
-                <i class="fas fa-cloud-upload-alt me-1"></i>Push Selected (<span id="selected-count">0</span>)
-            </button>
-            <button class="btn btn-sm btn-danger" id="force-push-btn" type="button" disabled
-                    title="Pull live C Bid, then push S Bid until they match. A pending gap is the yellow dot. The red alert is a failed push.">
-                <i class="fas fa-exclamation-circle me-1"></i>Force Push (<span id="force-push-count">0</span>)
-            </button>
-            <button class="btn btn-sm btn-info text-white d-none" id="enroll-selected-btn" data-bs-toggle="modal" data-bs-target="#enrollModal">
-                <i class="fas fa-plus-circle me-1"></i>Enroll in Campaign (<span id="enroll-count">0</span>)
-            </button>
-            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#dilSbidRuleModal"
-                    title="S Bid = Dil + Views + CVR + eBay Sold + Std NPFT %, then CVR up / down, then L30 View up / down, then the Min / Max cap.">
-                <i class="fas fa-percent me-1"></i>Dil vs SBid
-            </button>
-            @include('campaign.partials.ebay-dil-sbid-rule', ['part' => 'button', 'account' => 'eBay 1'])
-            @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'buttons', 'pmtAccount' => 'ebay1', 'pmtAdsPage' => true])
-            <button class="btn btn-sm btn-outline-secondary" onclick="table.download('csv','ebay_campaign_ads.csv')">
-                <i class="fas fa-download me-1"></i>CSV
-            </button>
-        </div>
-    </div>
-
-    @include('campaign.partials.ebay-campaign-ads-stat-badges', [
-        'badgePrefix' => 'eca',
-        'badgesUrl' => route('ebay.campaign.ads.badges'),
-        'storeSalesTitle' => 'eBay L30 store sales',
-        'showCbidNullBadge' => true,
-        'showYSpendBadges' => true,
-    ])
-
-    {{-- Filters --}}
-    <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body py-2">
-            <div class="row g-2 align-items-center">
-                <div class="col-auto">
-                    <input type="text" id="search-input" class="form-control form-control-sm"
-                           placeholder="Search SKU / listing_id / campaign…" style="width:260px;">
-                </div>
-                <div class="col-auto">
-                    <select id="funding-filter" class="form-select form-select-sm">
-                        <option value="">All Funding</option>
-                        <option value="COST_PER_SALE">COST_PER_SALE (PMT)</option>
-                        <option value="COST_PER_CLICK">COST_PER_CLICK (PPC)</option>
-                    </select>
-                </div>
-                <div class="col-auto">
-                    <select id="status-filter" class="form-select form-select-sm">
-                        <option value="" selected>All Status</option>
-                        <option value="RUNNING">RUNNING</option>
-                        <option value="INACTIVE">INACTIVE</option>
-                        <option value="ENDED">ENDED</option>
-                        <option value="NO_CAMPAIGN">No Campaign</option>
-                    </select>
-                </div>
-                <div class="col-auto">
-                    <select id="promote-filter" class="form-select form-select-sm">
-                        <option value="">All Promote</option>
-                        <option value="RECOMMENDED">⭐ Eligible (RECOMMENDED)</option>
-                        <option value="OPTIONAL">⚡ Optional</option>
-                        <option value="AD_ALREADY_CREATED">📢 In Campaign</option>
-                        <option value="NOT_RECOMMENDED">— Not Recommended</option>
-                        <option value="UNDETERMINED">? Undetermined</option>
-                        <option value="__NONE__">— No Value</option>
-                    </select>
-                </div>
-                <div class="col-auto">
-                    <button class="btn btn-sm btn-outline-secondary" onclick="clearFilters()">
-                        Clear
-                    </button>
-                </div>
-                <div class="col-auto ms-auto text-muted small" id="last-updated"></div>
-            </div>
-        </div>
+    <div id="eca-toolbar" title="Raw data from ebay_campaign_ads, synced daily.">
+        @include('campaign.partials.ebay-campaign-ads-stat-badges', [
+            'badgePrefix' => 'eca',
+            'badgesUrl' => route('ebay.campaign.ads.badges'),
+            'storeSalesTitle' => 'eBay L30 store sales',
+            'showCbidNullBadge' => true,
+            'showYSpendBadges' => true,
+            'inline' => true,
+        ])
+        <span class="badge bg-primary" id="total-count">Loading…</span>
+        <button class="btn btn-sm btn-success d-none" id="push-selected-btn" title="Push Selected" aria-label="Push Selected">
+            <i class="fas fa-cloud-upload-alt"></i> <span id="selected-count">0</span>
+        </button>
+        <button class="btn btn-sm btn-danger" id="force-push-btn" type="button" disabled
+                title="Pull live C Bid, then push S Bid until they match. A pending gap is the yellow dot. The red alert is a failed push."
+                aria-label="Force Push">
+            <i class="fas fa-exclamation-circle"></i> <span id="force-push-count">0</span>
+        </button>
+        <button class="btn btn-sm btn-info text-white d-none" id="enroll-selected-btn" data-bs-toggle="modal" data-bs-target="#enrollModal" title="Enroll in Campaign" aria-label="Enroll in Campaign">
+            <i class="fas fa-plus-circle"></i> <span id="enroll-count">0</span>
+        </button>
+        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#dilSbidRuleModal"
+                title="S Bid = Dil + Views + CVR + eBay Sold + Std NPFT %, then CVR up / down, then L30 View up / down, then the Min / Max cap."
+                aria-label="Dil vs SBid">
+            <i class="fas fa-percent"></i>
+        </button>
+        @include('campaign.partials.ebay-dil-sbid-rule', ['part' => 'button', 'account' => 'eBay 1'])
+        @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'buttons', 'pmtAccount' => 'ebay1', 'pmtAdsPage' => true])
+        <button class="btn btn-sm btn-outline-secondary" title="CSV" aria-label="CSV" onclick="table.download('csv','ebay_campaign_ads.csv')">
+            <i class="fas fa-download"></i>
+        </button>
+        <input type="text" id="search-input" class="form-control form-control-sm" placeholder="Search SKU / listing / campaign…" title="Search">
+        <select id="funding-filter" class="form-select form-select-sm" title="Funding">
+            <option value="">Funding</option>
+            <option value="COST_PER_SALE">PMT</option>
+            <option value="COST_PER_CLICK">PPC</option>
+        </select>
+        <select id="status-filter" class="form-select form-select-sm" title="Status">
+            <option value="" selected>Status</option>
+            <option value="RUNNING">RUNNING</option>
+            <option value="INACTIVE">INACTIVE</option>
+            <option value="ENDED">ENDED</option>
+            <option value="NO_CAMPAIGN">No Campaign</option>
+        </select>
+        <select id="promote-filter" class="form-select form-select-sm" title="Promote">
+            <option value="">Promote</option>
+            <option value="RECOMMENDED">Eligible</option>
+            <option value="OPTIONAL">Optional</option>
+            <option value="AD_ALREADY_CREATED">In Campaign</option>
+            <option value="NOT_RECOMMENDED">Not Recommended</option>
+            <option value="UNDETERMINED">Undetermined</option>
+            <option value="__NONE__">No Value</option>
+        </select>
+        <button class="btn btn-sm btn-outline-secondary" title="Clear" aria-label="Clear" onclick="clearFilters()">
+            <i class="fas fa-times"></i>
+        </button>
+        <span class="text-muted" id="last-updated"></span>
     </div>
 
     {{-- Tabulator --}}
@@ -383,7 +371,7 @@ $(document).ready(function () {
     table = new Tabulator('#ebay-campaign-ads-table', {
         data: [],
         layout: 'fitDataFill',
-        height: 'calc(100vh - 260px)',
+        height: 'calc(100vh - 160px)',
         columnDefaults: { hozAlign: 'center', headerHozAlign: 'center' },
         pagination: true,
         paginationSize: 100,
@@ -1058,7 +1046,7 @@ document.getElementById('push-selected-btn').addEventListener('click', function(
         timeout: 120000,
         success: function(resp) {
             btn.disabled = false;
-            btn.innerHTML = `<i class="fas fa-cloud-upload-alt me-1"></i>Push Selected (<span id="selected-count">${selectedIds.size}</span>)`;
+            btn.innerHTML = `<i class="fas fa-cloud-upload-alt"></i> <span id="selected-count">${selectedIds.size}</span>`;
 
             // Build result message
             let msg = `✅ Pushed: ${resp.success} | ❌ Failed: ${resp.failed} | ⏭ Skipped: ${resp.skipped}\n\n`;
@@ -1070,7 +1058,7 @@ document.getElementById('push-selected-btn').addEventListener('click', function(
         },
         error: function(xhr) {
             btn.disabled = false;
-            btn.innerHTML = `<i class="fas fa-cloud-upload-alt me-1"></i>Push Selected (<span id="selected-count">${selectedIds.size}</span>)`;
+            btn.innerHTML = `<i class="fas fa-cloud-upload-alt"></i> <span id="selected-count">${selectedIds.size}</span>`;
             alert('Error: ' + (xhr.responseJSON?.error || xhr.responseText));
         }
     });

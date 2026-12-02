@@ -4,9 +4,11 @@
     $storeSalesTitle = $storeSalesTitle ?? 'eBay L30 store sales';
 @endphp
 
+@unless(! empty($inline))
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-body py-2">
-        <div class="d-flex flex-wrap align-items-center gap-2 overflow-x-auto py-1">
+@endunless
+        <div class="{{ ! empty($inline) ? 'eca-badge-inline' : 'd-flex flex-wrap align-items-center gap-2 overflow-x-auto py-1' }}">
             <span class="ebay-ca-stat-badge ebay-ca-stat-badge--spend">SPEND: <span id="{{ $badgePrefix }}-badge-spend">$0</span></span>
             @if (! empty($showYSpendBadges))
             <span class="ebay-ca-stat-badge ebay-ca-stat-badge--yspend" id="{{ $badgePrefix }}-badge-yspend-wrap"
@@ -29,17 +31,21 @@
             </span>
             @endif
         </div>
+@unless(! empty($inline))
     </div>
 </div>
+@endunless
 
 <style>
+    .eca-badge-inline { display: contents; }
     .ebay-ca-stat-badge {
-        display: inline-block;
-        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        flex: 0 0 auto;
         color: #fff;
         font-size: 12px;
         font-weight: 700;
-        padding: 6px 12px;
+        padding: .25rem .4rem;
         border-radius: 6px;
         white-space: nowrap;
         line-height: 1.2;
