@@ -21,15 +21,8 @@ abstract class AbstractPlatform implements SocialMediaPlatformInterface
 
     protected function token(SocialMediaAccount $account): string
     {
-        $token = (string) $account->access_token;
-        if ($token === '') {
-            throw new SocialMediaAuthException('No access token is stored — reconnect the account.');
-        }
-        if ($account->token_expires_at && $account->token_expires_at->isPast()) {
-            throw new SocialMediaAuthException(ucfirst($this->platform()).' access token expired — reconnect the account.');
-        }
-
-        return $token;
+        // Refreshes OAuth tokens that carry a refresh token; plain pasted tokens behave as before.
+        return \App\SocialMedia\Studio\StudioTokens::fresh($account);
     }
 
     protected function graph(string $path): string

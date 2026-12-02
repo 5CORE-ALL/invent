@@ -86,6 +86,7 @@ class AuthServiceProvider extends ServiceProvider
 
         Gate::define('social_media.view', fn (User $user): bool => SocialMediaAccess::canView($user));
         Gate::define('social_media.analytics', fn (User $user): bool => SocialMediaAccess::canView($user));
+        Gate::define('social_media.publish', fn (User $user): bool => SocialMediaAccess::canPublish($user));
         Gate::define('social_media.manage', fn (User $user): bool => SocialMediaAccess::canManage($user));
         Gate::define('social_media.connect', fn (User $user): bool => SocialMediaAccess::canManage($user));
         Gate::define('social_media.sync', fn (User $user): bool => SocialMediaAccess::canManage($user));

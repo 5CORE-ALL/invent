@@ -413,6 +413,25 @@ Route::middleware(['auth'])->prefix('social-media')->name('social-media.')->grou
     Route::get('/reports', [\App\Http\Controllers\SocialMediaController::class, 'reports'])->name('reports');
     Route::get('/reports/export', [\App\Http\Controllers\SocialMediaController::class, 'exportReport'])->name('reports.export');
     Route::get('/health', [\App\Http\Controllers\SocialMediaController::class, 'health'])->name('health');
+
+    // Social Studio: publish, calendar, inbox and one-click connect
+    Route::get('/studio', [\App\Http\Controllers\SocialStudioController::class, 'index'])->name('studio');
+    Route::get('/studio/accounts', [\App\Http\Controllers\SocialStudioController::class, 'accounts'])->name('studio.accounts');
+    Route::post('/studio/accounts/manual', [\App\Http\Controllers\SocialStudioController::class, 'storeManual'])->name('studio.accounts.manual');
+    Route::delete('/studio/accounts/{account}', [\App\Http\Controllers\SocialStudioController::class, 'destroyAccount'])->name('studio.accounts.destroy');
+    Route::get('/studio/posts', [\App\Http\Controllers\SocialStudioController::class, 'posts'])->name('studio.posts');
+    Route::post('/studio/posts', [\App\Http\Controllers\SocialStudioController::class, 'savePost'])->name('studio.posts.save');
+    Route::post('/studio/posts/{post}/publish', [\App\Http\Controllers\SocialStudioController::class, 'publishPost'])->name('studio.posts.publish');
+    Route::post('/studio/posts/{post}/reschedule', [\App\Http\Controllers\SocialStudioController::class, 'reschedule'])->name('studio.posts.reschedule');
+    Route::delete('/studio/posts/{post}', [\App\Http\Controllers\SocialStudioController::class, 'destroyPost'])->name('studio.posts.destroy');
+    Route::post('/studio/upload', [\App\Http\Controllers\SocialStudioController::class, 'upload'])->name('studio.upload');
+    Route::get('/studio/inbox', [\App\Http\Controllers\SocialStudioController::class, 'inboxList'])->name('studio.inbox');
+    Route::post('/studio/inbox/sync', [\App\Http\Controllers\SocialStudioController::class, 'inboxSync'])->name('studio.inbox.sync');
+    Route::post('/studio/inbox/{comment}/reply', [\App\Http\Controllers\SocialStudioController::class, 'reply'])->name('studio.inbox.reply');
+    Route::post('/studio/inbox/{comment}/{action}', [\App\Http\Controllers\SocialStudioController::class, 'commentAction'])
+        ->whereIn('action', ['hide', 'delete', 'like', 'resolve'])->name('studio.inbox.action');
+    Route::get('/studio/connect/{provider}', [\App\Http\Controllers\SocialStudioConnectController::class, 'redirect'])->name('studio.connect');
+    Route::get('/studio/connect/{provider}/callback', [\App\Http\Controllers\SocialStudioConnectController::class, 'callback'])->name('studio.connect.callback');
 });
 
 // Help Desk FAQ management (admin UI)

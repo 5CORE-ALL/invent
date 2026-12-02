@@ -15,6 +15,49 @@ return [
     'linkedin_version' => env('SOCIAL_MEDIA_LINKEDIN_VERSION', '202608'),
 
     /*
+    | Social Studio (publishing / calendar / inbox).
+    | publisher_emails: extra people allowed to post, schedule and reply (managers always can).
+    | oauth: developer-app credentials for the one-click "Connect" buttons. Register the callback
+    |   {APP_URL}/social-media/studio/connect/{meta|linkedin|google|x|tiktok}/callback in each app.
+    */
+    'publisher_emails' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('SOCIAL_MEDIA_PUBLISHER_EMAILS', ''))
+    ))),
+    'studio' => [
+        'media_dir' => 'uploads/social-studio',
+        'max_upload_kb' => (int) env('SOCIAL_STUDIO_MAX_UPLOAD_KB', 204800),
+        'inbox_posts_per_account' => (int) env('SOCIAL_STUDIO_INBOX_POSTS', 15),
+    ],
+    'oauth' => [
+        'meta' => [
+            'client_id' => env('SOCIAL_META_APP_ID', env('META_APP_ID')),
+            'client_secret' => env('SOCIAL_META_APP_SECRET', env('META_APP_SECRET')),
+            'scopes' => 'pages_show_list,pages_manage_posts,pages_read_engagement,pages_manage_engagement,pages_read_user_content,read_insights,instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights,business_management',
+        ],
+        'linkedin' => [
+            'client_id' => env('SOCIAL_LINKEDIN_CLIENT_ID'),
+            'client_secret' => env('SOCIAL_LINKEDIN_CLIENT_SECRET'),
+            'scopes' => 'openid profile w_member_social r_organization_social w_organization_social rw_organization_admin',
+        ],
+        'google' => [
+            'client_id' => env('SOCIAL_GOOGLE_CLIENT_ID', env('GOOGLE_CLIENT_ID')),
+            'client_secret' => env('SOCIAL_GOOGLE_CLIENT_SECRET', env('GOOGLE_CLIENT_SECRET')),
+            'scopes' => 'https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly',
+        ],
+        'x' => [
+            'client_id' => env('SOCIAL_X_CLIENT_ID'),
+            'client_secret' => env('SOCIAL_X_CLIENT_SECRET'),
+            'scopes' => 'tweet.read tweet.write users.read offline.access media.write',
+        ],
+        'tiktok' => [
+            'client_id' => env('SOCIAL_TIKTOK_CLIENT_KEY', env('TIKTOK_CLIENT_KEY')),
+            'client_secret' => env('SOCIAL_TIKTOK_CLIENT_SECRET', env('TIKTOK_CLIENT_SECRET')),
+            'scopes' => 'user.info.basic,video.list',
+        ],
+    ],
+
+    /*
     | Official-API metric availability. "available" means the adapter requests
     | that field. A missing value in a real response is stored as not_available,
     | never as zero. "not_available" means the official API for that account

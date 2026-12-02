@@ -64,7 +64,8 @@ class SocialMediaAccount extends Model
         if (! $this->access_token) {
             return 'missing';
         }
-        if ($this->token_expires_at && $this->token_expires_at->isPast()) {
+        // A stored refresh token renews the access token automatically (StudioTokens), so it is not "expired".
+        if ($this->token_expires_at && $this->token_expires_at->isPast() && ! $this->refresh_token) {
             return 'expired';
         }
 

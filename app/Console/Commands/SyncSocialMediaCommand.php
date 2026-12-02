@@ -20,6 +20,7 @@ class SyncSocialMediaCommand extends Command
 
         $accounts = SocialMediaAccount::query()
             ->where('sync_enabled', true)
+            ->whereIn('platform', app(\App\SocialMedia\SocialMediaPlatformRegistry::class)->platforms())
             ->where('status', '!=', 'disconnected')
             ->when($this->option('account'), fn ($query) => $query->whereKey($this->option('account')))
             ->orderBy('id')

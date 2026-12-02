@@ -117,6 +117,9 @@ class SocialMediaController extends Controller
     public function syncAccount(SocialMediaAccount $account)
     {
         $this->authorize('social_media.sync');
+        if (! in_array($account->platform, $this->platforms->platforms(), true)) {
+            return back()->with('error', ucfirst($account->platform).' has no analytics sync — it is used for publishing in Social Studio.');
+        }
         if ($account->tokenStatus() === 'expired' || $account->tokenStatus() === 'missing') {
             return back()->with('error', ucfirst($account->platform).' access token expired — reconnect the account.');
         }

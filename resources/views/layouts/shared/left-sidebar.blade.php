@@ -174,6 +174,7 @@
                 </a>
                 <div class="collapse {{ request()->routeIs('social-media.*') ? 'show' : '' }}" id="socialMediaGroup">
                     <ul class="side-nav-second-level">
+                        <li><a href="{{ route('social-media.studio') }}" class="{{ request()->routeIs('social-media.studio*') ? 'active' : '' }}">Studio ✨</a></li>
                         <li><a href="{{ route('social-media.dashboard') }}" class="{{ request()->routeIs('social-media.dashboard') ? 'active' : '' }}">Dashboard</a></li>
                         <li><a href="{{ route('social-media.accounts') }}" class="{{ request()->routeIs('social-media.accounts') ? 'active' : '' }}">Accounts</a></li>
                         <li><a href="{{ route('social-media.content') }}" class="{{ request()->routeIs('social-media.content*') ? 'active' : '' }}">Content</a></li>

@@ -2268,6 +2268,20 @@ class Kernel extends ConsoleKernel
      */
     protected function scheduleOtherCommands(Schedule $schedule, string $log, \Closure $ist, \Closure $retryFiveTimesUntil): void
     {
+        $schedule->command('social-studio:run --publish')
+            ->everyMinute()
+            ->name('social-studio-publish')
+            ->withoutOverlapping(10)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
+        $schedule->command('social-studio:run --inbox')
+            ->everyThirtyMinutes()
+            ->name('social-studio-inbox')
+            ->withoutOverlapping(20)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         $schedule->command('social-media:sync')
             ->dailyAt((string) config('social_media.schedule_time', '06:20'))
             ->timezone('Asia/Kolkata')

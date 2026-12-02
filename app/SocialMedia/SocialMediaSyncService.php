@@ -78,6 +78,7 @@ class SocialMediaSyncService
     {
         return SocialMediaAccount::query()
             ->where('sync_enabled', true)
+            ->whereNull('refresh_token')
             ->whereNotNull('token_expires_at')
             ->where('token_expires_at', '<', now())
             ->where('status', '!=', 'needs_reconnect')
