@@ -291,6 +291,50 @@
         .dws-sc.yellow { background: #ffc107; }
         .dws-sc.green { background: #28a745; }
         .dws-sc.pink { background: #e83e8c; }
+        #dws-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .35rem;
+            margin-bottom: .35rem;
+        }
+        #dws-toolbar .form-select,
+        #dws-toolbar .form-control,
+        #dws-toolbar .btn {
+            height: 31px;
+            font-size: 12px;
+        }
+        #dws-toolbar .form-select {
+            flex: 0 0 auto;
+            width: auto !important;
+        }
+        #dws-toolbar .btn {
+            flex: 0 0 auto;
+            padding: .2rem .45rem;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: .25rem;
+        }
+        #dws-toolbar .dropdown,
+        #dws-toolbar .btn-group,
+        #dws-toolbar .dws-manual-dropdown { flex: 0 0 auto; }
+        #dws-toolbar #dws-sku-search {
+            flex: 1 1 140px;
+            min-width: 110px;
+            max-width: 220px;
+            width: auto !important;
+        }
+        #dws-toolbar #summary-stats,
+        #dws-toolbar #summary-stats > .dws-badge-row { display: contents !important; }
+        #dws-toolbar .badge {
+            flex: 0 0 auto !important;
+            min-width: 0 !important;
+            font-size: 12px !important;
+            font-weight: 700;
+            padding: .25rem .4rem !important;
+            white-space: nowrap;
+        }
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'doba_withoutship'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'doba_withoutship'])
     </style>
@@ -314,26 +358,9 @@
         <div class="card shadow-sm">
             <div class="card-body py-1">
 
-                {{-- Row 1: summary KPIs — moved to the top of the toolbar so the
-                     headline numbers (Sales, Total SKUs, Missing, L30 GPFT/ROI,
-                     COGS) are the first thing users see when they land on the
-                     page. Filter / action rows live below. --}}
-                {{-- Each visible badge gets flex:1 1 0 + text-center so the badge
-                     row spans the FULL width of the card and the badges split it
-                     evenly. flex-nowrap keeps everything on one line; min-width
-                     prevents text from getting crushed on narrow viewports
-                     (horizontal scroll only as a last resort).
-                     Hidden badges (display:none) don't take part in the flex
-                     distribution since they're out-of-flow, so the visible badges
-                     get the full row width. --}}
-                {{-- Compact summary strip — same vertical footprint as
-                     /topdawg-pricing. Each visible badge: flex:1 1 0 +
-                     text-center so they span the FULL card width; py-1 px-2
-                     + font-size 14px keeps the strip tight without losing
-                     legibility. flex-nowrap + safety overflow-x:auto so the
-                     row never wraps onto a second line. --}}
-                <div id="summary-stats" class="p-1 bg-light rounded mb-1">
-                    <div class="d-flex flex-nowrap gap-1 w-100" style="overflow-x:auto;">
+                <div id="dws-toolbar">
+                <div id="summary-stats">
+                    <div class="dws-badge-row">
                         <span id="dws-total-sales-badge"
                               class="badge bg-primary text-center"
                               style="font-weight:700; color: white !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">Sales: $0</span>
@@ -380,12 +407,6 @@
                     </div>
                 </div>
 
-                {{-- Combined filters + actions row.
-                     Single flex-wrap line; gap-1 + mb-1 keep the row visually
-                     compact (matches /topdawg-pricing density). On narrow
-                     viewports it wraps to additional lines instead of producing
-                     a horizontal scrollbar. --}}
-                <div class="d-flex flex-wrap align-items-center gap-1 mb-1 w-100">
                     <select id="dws-row-type-filter" class="form-select form-select-sm" style="width:100px;">
                         <option value="all" selected>All Rows</option>
                         <option value="parents">Parents</option>
@@ -478,6 +499,7 @@
                             title="Push pickup / prepaid price (selfPickAnticipatedIncome) to Doba">
                         <i class="fas fa-upload"></i> Push Pickup Price
                     </button>
+                    <input type="text" id="dws-sku-search" class="form-control form-control-sm" placeholder="SKU" autocomplete="off">
                 </div>
 
             </div>
@@ -511,12 +533,7 @@
                         <span id="selected-skus-count" class="text-muted ms-2"></span>
                     </div>
                 </div>
-                {{-- Compact search row — px-2 py-1 matches the filter row above
-                     so the two strips have the same vertical rhythm. --}}
-                <div class="px-2 py-1 bg-light border-bottom">
-                    <input type="text" id="dws-sku-search" class="form-control form-control-sm" placeholder="Search SKU..." autocomplete="off">
-                </div>
-                <div id="doba-withoutship-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
+                <div id="doba-withoutship-table-wrapper" style="height: calc(100vh - 160px); display: flex; flex-direction: column;">
                     <div id="doba-withoutship-table" style="flex: 1;"></div>
                 </div>
             </div>
