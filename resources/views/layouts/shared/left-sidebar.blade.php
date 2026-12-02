@@ -2033,9 +2033,8 @@
                                         <a href="{{ route('wayfair.variation.verify') }}">Wayfair Variation Verify</a>
                                     </li>
                                     <li>
-                                        <a href="{{ route('channel.title.ads', ['channel' => 'wayfair', 'title' => 'Wayfair']) }}">Wayfair Ads</a>
+                                        <a href="{{ route('channel.ads.missing', ['channel' => 'wayfair']) }}">Missing Ads</a>
                                     </li>
-<li><a href="{{ route('channel.ads.missing', ['channel' => 'wayfair']) }}">Missing Ads</a></li>
                                 </ul>
                             </div>
                         </li>
