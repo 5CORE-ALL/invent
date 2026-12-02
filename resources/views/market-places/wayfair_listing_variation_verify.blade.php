@@ -66,10 +66,15 @@
             background-color: #ffe69c !important;
         }
 
-        #wayfair-lvv-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+        #wayfair-lvv-toolbar { display: flex; flex-wrap: nowrap !important; align-items: center; gap: .35rem; }
         #wayfair-lvv-toolbar .form-select,
         #wayfair-lvv-toolbar .form-control { height: 31px; font-size: 12px; }
-        #wayfair-lvv-toolbar .badge { font-size: 12px; font-weight: 700; }
+        #wayfair-lvv-toolbar .badge { font-size: 12px; font-weight: 700; padding: .25rem .4rem; }
+        #wayfair-lvv-toolbar .btn {
+            flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap;
+            display: inline-flex; align-items: center;
+        }
+        #wayfair-lvv-toolbar .wayfair-raw-icon-btn { width: 31px; padding: 0; justify-content: center; }
 
         .wayfair-stat-badge {
             display: inline-flex; align-items: center; flex: 0 0 auto; color: #fff; font-size: 12px; font-weight: 700;
@@ -127,8 +132,8 @@
                         <button type="button" id="wayfair-lvv-refresh-btn" class="btn btn-sm btn-outline-primary wayfair-raw-icon-btn" title="Refresh" aria-label="Refresh">
                             <i class="fa fa-refresh"></i>
                         </button>
-                        <button type="button" id="wayfair-lvv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Pull Wayfair listings (pricing + listing statuses)">
-                            <i class="fas fa-cloud-download-alt me-1"></i> Pull Listings
+                        <button type="button" id="wayfair-lvv-pull-btn" class="btn btn-sm btn-warning text-dark" title="Pull Wayfair listings (pricing + listing statuses)" aria-label="Pull Listings">
+                            <i class="fas fa-cloud-download-alt"></i>
                         </button>
                         <button type="button" id="wayfair-lvv-export-btn" class="btn btn-sm btn-success" title="Export filtered rows to Excel" aria-label="Export Excel">
                             <i class="fas fa-file-excel"></i>
@@ -139,11 +144,7 @@
                             <option value="mismatch_inv">Mismatch INV&gt;0</option>
                             <option value="match">Match Only</option>
                         </select>
-                        <button type="button" class="btn btn-sm btn-primary" id="wayfair-lvv-filter-apply" title="Apply" aria-label="Apply"><i class="fa fa-check"></i></button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="wayfair-lvv-filter-clear" title="Clear" aria-label="Clear"><i class="fa fa-times"></i></button>
-                        <span class="wayfair-lvv-sku-chip wayfair-lvv-sku-chip--missing" title="In CP Master, not on parent listing">Missing</span>
-                        <span class="wayfair-lvv-sku-chip wayfair-lvv-sku-chip--extra" title="On parent listing, not in CP Master">Excess</span>
-                        <input type="search" id="wayfair-lvv-search" class="form-control form-control-sm" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100" style="flex:1 1 140px; min-width:120px; max-width:200px;">
+                        <input type="search" id="wayfair-lvv-search" class="form-control form-control-sm" placeholder="Search Parent..." autocomplete="off" aria-label="Search Parent" maxlength="100" style="flex:1 1 120px; min-width:100px;">
                         <span id="wayfair-lvv-source-label" class="badge bg-dark text-nowrap">CP Master</span>
                         <span class="text-muted small" id="wayfair-lvv-status-line"></span>
                     </div>
@@ -190,8 +191,10 @@
             const parts = [];
             if (meta.required_refreshed_at) parts.push('CP Master · ' + meta.required_refreshed_at);
             if (meta.last_pulled_at) parts.push('Listings · ' + meta.last_pulled_at);
-            $('#wayfair-lvv-status-line').text(parts.join(' · '));
-            $('#wayfair-lvv-source-label').text(meta.has_listings_cache ? 'CP Master + Listings' : 'CP Master');
+            $('#wayfair-lvv-status-line').text('');
+            $('#wayfair-lvv-source-label')
+                .text(meta.has_listings_cache ? 'CP Master + Listings' : 'CP Master')
+                .attr('title', parts.join(' · '));
         }
 
         function wayfairLvvUpdateRowCount() {
@@ -511,7 +514,7 @@
                 }
 
                 $btn.prop('disabled', true)
-                    .html('<span class="spinner-border spinner-border-sm me-1"></span> Pulling…');
+                    .html('<span class="spinner-border spinner-border-sm"></span>');
 
                 $.ajax({
                     url: '{{ route("wayfair.listing.variation.verify.pull") }}',
@@ -537,7 +540,7 @@
                     },
                     complete: function () {
                         $btn.prop('disabled', false)
-                            .html('<i class="fas fa-cloud-download-alt me-1"></i> Pull Listings');
+                            .html('<i class="fas fa-cloud-download-alt"></i>');
                     }
                 });
             });
