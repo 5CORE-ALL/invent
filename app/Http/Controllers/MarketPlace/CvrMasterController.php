@@ -1747,7 +1747,8 @@ class CvrMasterController extends Controller
                 if (Schema::hasTable('amazon_sku_competitors')) {
                     $amazonGrouped = DB::table('amazon_sku_competitors')
                         ->select(['sku', 'price', 'product_link', 'ignored', 'delivery'])
-                        ->where('marketplace', 'amazon')
+                        // Same pool as AmazonSkuCompetitor::forMarketplace('amazon'): amazon / amz / us
+                        ->whereRaw('LOWER(TRIM(marketplace)) IN (?, ?, ?)', ['amazon', 'amz', 'us'])
                         ->whereRaw('CAST(price AS DECIMAL(10,2)) > 0')
                         ->get()
                         ->groupBy(fn ($item) => AmazonSkuCompetitor::normalizeSkuKey($item->sku));
