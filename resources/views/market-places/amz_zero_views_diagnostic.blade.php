@@ -82,15 +82,18 @@
             background: #dbeafe !important;
         }
         .amz-zvd-thumb { width: 36px; height: 36px; object-fit: contain; border-radius: 4px; background: #fff; }
-        #amz-zvd-cards {
+        #amz-zvd-filters { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
+        #amz-zvd-cards,
+        .amz-zvd-row {
             display: flex;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
             align-items: center;
             gap: .35rem;
-            margin-bottom: .35rem;
+            min-width: 0;
         }
         #amz-zvd-cards .amz-zvd-card {
             display: inline-flex;
+            flex: 0 0 auto;
             align-items: center;
             cursor: pointer;
             font-size: 12px;
@@ -110,12 +113,15 @@
         #amz-zvd-cards .amz-zvd-card.active {
             box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0d6efd;
         }
-        #amz-zvd-filters.row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0; }
-        #amz-zvd-filters > [class*="col-"] { width: auto; max-width: none; flex: 0 0 auto; padding: 0; display: flex; align-items: center; gap: .25rem; }
-        #amz-zvd-filters .form-label { display: inline; font-size: 11px; margin: 0; white-space: nowrap; }
         #amz-zvd-filters .form-control,
-        #amz-zvd-filters .form-select { width: 120px; height: 31px; font-size: 12px; }
+        #amz-zvd-filters .form-select { height: 31px; font-size: 12px; }
+        #amz-zvd-filters .form-select { width: auto; max-width: 130px; flex: 0 1 auto; }
+        #amz-zvd-filters .amz-zvd-grow { flex: 1 1 80px; min-width: 72px; width: auto; }
+        #amz-zvd-filters .form-check { margin: 0; flex: 0 0 auto; }
         #amz-zvd-filters .form-check-label { font-size: 12px; white-space: nowrap; }
+        #amz-zvd-filters .btn,
+        #amz-zvd-run-badge { flex: 0 0 auto; }
+        #amz-zvd-run-badge { font-size: 12px; padding: .25rem .4rem; }
         .amz-zvd-badge-red { background: #dc2626; color: #fff; }
         .amz-zvd-badge-orange { background: #fd7e14; color: #fff; }
         .amz-zvd-badge-gray { background: #6c757d; color: #fff; }
@@ -132,136 +138,89 @@
         'sub_title'  => 'Amz FBM',
     ])
 
-    <div id="amz-zvd-cards" role="group" aria-label="Diagnostic summary">
-        @foreach ([
-            ['key' => 'total', 'label' => 'Count', 'title' => 'All SKUs — click to clear badge filter', 'class' => 'bg-primary', 'style' => 'color:#fff;'],
-            ['key' => 'blocked', 'label' => 'Blocked', 'title' => 'Blocked listings', 'class' => 'bg-danger', 'style' => 'color:#fff;'],
-            ['key' => 'active', 'label' => 'Active', 'title' => 'Listing status ACTIVE', 'class' => 'bg-success', 'style' => 'color:#fff;'],
-            ['key' => 'suppressed', 'label' => 'Suppressed', 'title' => 'Suppressed listings', 'class' => 'bg-info', 'style' => 'color:#000;'],
-            ['key' => 'inactive', 'label' => 'Inactive', 'title' => 'Listing status INACTIVE', 'class' => 'bg-secondary', 'style' => 'color:#fff;'],
-            ['key' => 'low_views', 'label' => 'Low Views', 'title' => 'L7 views less than 70', 'class' => 'bg-warning', 'style' => 'color:#000;'],
-        ] as $card)
-            <span
-                class="badge amz-zvd-card {{ $card['class'] }}"
-                data-card="{{ $card['key'] }}"
-                style="{{ $card['style'] }}"
-                title="{{ $card['title'] }}"
-                role="button"
-                tabindex="0"
-            >
-                {{ $card['label'] }}: <span id="amz-zvd-card-{{ $card['key'] }}">—</span>
-            </span>
-        @endforeach
-    </div>
-
-    <form id="amz-zvd-filters" class="row mb-2">
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">Marketplace</label>
-                    <select name="marketplace" class="form-select form-select-sm">
-                        @foreach(($filterOptions['marketplaces'] ?? []) as $opt)
-                            <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">Account</label>
-                    <select name="account" class="form-select form-select-sm">
-                        @foreach(($filterOptions['accounts'] ?? []) as $opt)
-                            <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">SKU</label>
-                    <input type="text" name="sku" class="form-control form-control-sm" placeholder="SKU">
-                </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">ASIN</label>
-                    <input type="text" name="asin" class="form-control form-control-sm" placeholder="ASIN">
-                </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">Brand</label>
-                    <input list="amz-zvd-brands" name="brand" class="form-control form-control-sm" placeholder="Brand">
-                    <datalist id="amz-zvd-brands">
-                        @foreach(($filterOptions['brands'] ?? []) as $brand)
-                            <option value="{{ $brand }}"></option>
-                        @endforeach
-                    </datalist>
-                </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">Category</label>
-                    <input list="amz-zvd-categories" name="category" class="form-control form-control-sm" placeholder="Category">
-                    <datalist id="amz-zvd-categories">
-                        @foreach(($filterOptions['categories'] ?? []) as $cat)
-                            <option value="{{ $cat }}"></option>
-                        @endforeach
-                    </datalist>
-                </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">Status</label>
-                    <select name="status" class="form-select form-select-sm">
-                        <option value="">All</option>
-                        @foreach(($filterOptions['statuses'] ?? []) as $st)
-                            <option value="{{ $st }}">{{ $st }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">Diagnostic Result</label>
-                    <select name="diagnostic_result" class="form-select form-select-sm">
-                        <option value="">All</option>
-                        @foreach(($filterOptions['diagnostic_results'] ?? []) as $dr)
-                            <option value="{{ $dr }}">{{ $dr }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">INV</label>
-                    <select name="inv" class="form-select form-select-sm">
-                        <option value="all" selected>INV</option>
-                        <option value="zero">Zero</option>
-                        <option value="more">More</option>
-                    </select>
-                </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">L30 Views</label>
-                    <select name="l30_views" class="form-select form-select-sm">
-                        <option value="all" selected>All SKUs</option>
-                        <option value="0">L30 Views = 0</option>
-                        <option value="gt0">L30 Views &gt; 0</option>
-                    </select>
-                </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">Date From</label>
-                    <input type="date" name="date_from" class="form-control form-control-sm">
-                </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small mb-1">Date To</label>
-                    <input type="date" name="date_to" class="form-control form-control-sm">
-                </div>
-                <div class="col-12 col-xl-4 d-flex flex-wrap gap-2 align-items-center">
-                    <div class="form-check mb-0">
-                        <input class="form-check-input" type="checkbox" id="amz-zvd-zero-only">
-                        <label class="form-check-label small" for="amz-zvd-zero-only" title="Show only products with 0 L30 views">
-                            0 views
-                        </label>
-                    </div>
-                </div>
-                <div class="col-12 d-flex flex-wrap gap-2">
-                    <button type="submit" class="btn btn-sm btn-primary" id="amz-zvd-search-btn" title="Search" aria-label="Search">
-                        <i class="fa fa-search"></i>
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="amz-zvd-reset-btn" title="Reset" aria-label="Reset"><i class="fa fa-undo"></i></button>
-                    <button type="button" class="btn btn-sm btn-warning text-dark" id="amz-zvd-run-btn" title="Run Diagnostic" aria-label="Run Diagnostic">
-                        <i class="fas fa-play"></i>
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-success" id="amz-zvd-export-btn" title="Export" aria-label="Export">
-                        <i class="fa fa-download"></i>
-                    </button>
-                    <span class="badge bg-secondary" id="amz-zvd-run-badge" style="font-size:12px;">Idle</span>
-                    <span class="text-muted small" id="amz-zvd-status-line"></span>
-                </div>
-            </form>
+    <form id="amz-zvd-filters">
+        <div id="amz-zvd-cards" class="amz-zvd-row" role="group" aria-label="Diagnostic summary">
+            @foreach ([
+                ['key' => 'total', 'label' => 'Count', 'title' => 'All SKUs — click to clear badge filter', 'class' => 'bg-primary', 'style' => 'color:#fff;'],
+                ['key' => 'blocked', 'label' => 'Blocked', 'title' => 'Blocked listings', 'class' => 'bg-danger', 'style' => 'color:#fff;'],
+                ['key' => 'active', 'label' => 'Active', 'title' => 'Listing status ACTIVE', 'class' => 'bg-success', 'style' => 'color:#fff;'],
+                ['key' => 'suppressed', 'label' => 'Suppressed', 'title' => 'Suppressed listings', 'class' => 'bg-info', 'style' => 'color:#000;'],
+                ['key' => 'inactive', 'label' => 'Inactive', 'title' => 'Listing status INACTIVE', 'class' => 'bg-secondary', 'style' => 'color:#fff;'],
+                ['key' => 'low_views', 'label' => 'Low Views', 'title' => 'L7 views less than 70', 'class' => 'bg-warning', 'style' => 'color:#000;'],
+            ] as $card)
+                <span
+                    class="badge amz-zvd-card {{ $card['class'] }}"
+                    data-card="{{ $card['key'] }}"
+                    style="{{ $card['style'] }}"
+                    title="{{ $card['title'] }}"
+                    role="button"
+                    tabindex="0"
+                >
+                    {{ $card['label'] }}: <span id="amz-zvd-card-{{ $card['key'] }}">—</span>
+                </span>
+            @endforeach
+            <select name="marketplace" class="form-select form-select-sm" title="Marketplace">
+                @foreach(($filterOptions['marketplaces'] ?? []) as $opt)
+                    <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                @endforeach
+            </select>
+            <select name="account" class="form-select form-select-sm" title="Account">
+                @foreach(($filterOptions['accounts'] ?? []) as $opt)
+                    <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                @endforeach
+            </select>
+            <input type="text" name="sku" class="form-control form-control-sm amz-zvd-grow" placeholder="SKU" title="SKU" aria-label="SKU">
+            <input type="text" name="asin" class="form-control form-control-sm amz-zvd-grow" placeholder="ASIN" title="ASIN" aria-label="ASIN">
+            <input list="amz-zvd-brands" name="brand" class="form-control form-control-sm amz-zvd-grow" placeholder="Brand" title="Brand" aria-label="Brand">
+            <datalist id="amz-zvd-brands">
+                @foreach(($filterOptions['brands'] ?? []) as $brand)
+                    <option value="{{ $brand }}"></option>
+                @endforeach
+            </datalist>
+            <input list="amz-zvd-categories" name="category" class="form-control form-control-sm amz-zvd-grow" placeholder="Category" title="Category" aria-label="Category">
+            <datalist id="amz-zvd-categories">
+                @foreach(($filterOptions['categories'] ?? []) as $cat)
+                    <option value="{{ $cat }}"></option>
+                @endforeach
+            </datalist>
+        </div>
+        <div class="amz-zvd-row">
+            <select name="status" class="form-select form-select-sm" title="Status">
+                <option value="">Status</option>
+                @foreach(($filterOptions['statuses'] ?? []) as $st)
+                    <option value="{{ $st }}">{{ $st }}</option>
+                @endforeach
+            </select>
+            <select name="diagnostic_result" class="form-select form-select-sm" title="Diagnostic Result">
+                <option value="">Result</option>
+                @foreach(($filterOptions['diagnostic_results'] ?? []) as $dr)
+                    <option value="{{ $dr }}">{{ $dr }}</option>
+                @endforeach
+            </select>
+            <select name="inv" class="form-select form-select-sm" title="Inventory">
+                <option value="all" selected>INV</option>
+                <option value="zero">Zero</option>
+                <option value="more">More</option>
+            </select>
+            <select name="l30_views" class="form-select form-select-sm" title="L30 Views">
+                <option value="all" selected>L30</option>
+                <option value="0">L30 0</option>
+                <option value="gt0">L30 &gt; 0</option>
+            </select>
+            <input type="date" name="date_from" class="form-control form-control-sm amz-zvd-grow" title="Date From" aria-label="Date From">
+            <input type="date" name="date_to" class="form-control form-control-sm amz-zvd-grow" title="Date To" aria-label="Date To">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="amz-zvd-zero-only">
+                <label class="form-check-label" for="amz-zvd-zero-only" title="Show only products with 0 L30 views">0 views</label>
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary" id="amz-zvd-search-btn" title="Search" aria-label="Search"><i class="fa fa-search"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="amz-zvd-reset-btn" title="Reset" aria-label="Reset"><i class="fa fa-undo"></i></button>
+            <button type="button" class="btn btn-sm btn-warning text-dark" id="amz-zvd-run-btn" title="Run Diagnostic" aria-label="Run Diagnostic"><i class="fas fa-play"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-success" id="amz-zvd-export-btn" title="Export" aria-label="Export"><i class="fa fa-download"></i></button>
+            <span class="badge bg-secondary" id="amz-zvd-run-badge">Idle</span>
+            <span class="text-muted small" id="amz-zvd-status-line"></span>
+        </div>
+    </form>
 
     <div class="card" id="amz-zvd-table-card">
         <div class="card-body">
