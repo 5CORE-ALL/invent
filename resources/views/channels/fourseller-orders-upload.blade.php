@@ -83,17 +83,17 @@
     @endphp
     <div class="fs-summary">
         <div class="fs-block">
-            <div class="fs-block-title">Orders</div>
+            <div class="fs-block-title">Ord</div>
             <div class="fs-badge-row">
-                {!! $b('Orders', number_format($t->orders), 'bg-info', '', 'black') !!}
-                {!! $b('Rows', number_format($rows), 'bg-info', 'Order lines uploaded', 'black') !!}
+                {!! $b('Ord', number_format($t->orders), 'bg-info', 'Orders', 'black') !!}
+                {!! $b('Rows', number_format($rows), 'bg-info', 'Ord lines uploaded', 'black') !!}
                 {!! $b('Units', number_format($t->units), 'bg-info', '', 'black') !!}
             </div>
         </div>
         <div class="fs-block">
             <div class="fs-block-title">Sales</div>
             <div class="fs-badge-row">
-                {!! $b('Order total', $m($t->order_total), 'bg-success', 'Sum of order totals, once per order.', 'black') !!}
+                {!! $b('Ord total', $m($t->order_total), 'bg-success', 'Sum of order totals, once per order.', 'black') !!}
                 {!! $b('Subtotal', $m($t->subtotal), 'bg-success', '', 'black') !!}
                 {!! $b('Tax', $m($t->tax), 'bg-success', '', 'black') !!}
                 {!! $b('Discount', $m($t->discount), 'bg-success', '', 'black') !!}
