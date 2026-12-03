@@ -109,10 +109,6 @@
         </div>
     </div>
 
-    <div class="d-flex align-items-center justify-content-between mb-1">
-        <span class="fs-title">Latest rows</span>
-        <span class="small text-muted">{{ number_format($recent->count()) }} shown &middot; {{ number_format($rows) }} match &middot; {{ number_format($total) }} total</span>
-    </div>
     <div class="fs-table-wrap">
         <table class="fs-table">
             <thead>
