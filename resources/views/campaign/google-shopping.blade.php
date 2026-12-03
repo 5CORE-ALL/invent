@@ -751,6 +751,12 @@
                          Yesterday / L30 KPI tiles: BGT / Util / Avg Bid / CVR% / ACOS% / Clicks / Sold / Sales / Spend — Y = Yesterday (last completed US day).
                          Dot + tile colour = trend vs the prior day (green up, red down, yellow same, grey none; Avg Bid and ACOS are lower-is-better).
                          Click a tile or its dot for history. Filled by gacRawLoadKpiBadges() in the script below. --}}
+                    <div class="d-flex justify-content-end mb-1">
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="gacSummaryToggle"
+                            aria-expanded="true" aria-controls="gacSummaryCards" title="Minimize / expand the badge sections">
+                            <i class="fa fa-chevron-up" id="gacSummaryToggleIcon"></i> <span id="gacSummaryToggleText">Minimize</span>
+                        </button>
+                    </div>
                     <div class="gac-cards" id="gacSummaryCards">
                         @php
                             $gacKpiRows = [
@@ -789,7 +795,7 @@
                                     ['l30a_spend', 'SPEND',     'L30 All Spend',      'faas-stat-badge--spend gac-solid', 'L30 spend of enabled + paused campaigns.'],
                                     ['l30a_bgt_total', 'TOTAL BGT', 'L30 All Total BGT', 'faas-stat-badge--acos', 'Daily budgets summed over the last 30 days, enabled + paused campaigns.'],
                                 ]],
-                                ['tag' => 'Projected', 'title' => 'Projected · L7 ÷ 7 × 30', 'items' => [
+                                ['tag' => 'Projected', 'title' => 'Projected · (L7 ÷ 7) × 30', 'items' => [
                                     ['p_bgt',   'DAILY BGT', 'Projected Daily BGT', 'faas-stat-badge--acos',  'Average daily budget over the last 7 days (L7 ÷ 7).'],
                                     ['p_util',  'UTIL',      'Projected Utilization','faas-stat-badge--sold', 'L7 utilization = 7-day spend ÷ 7-day budget (the ratio is the same when scaled to 30 days).'],
                                     ['p_bid',   'AVG BID',   'Projected Avg Bid',   'faas-stat-badge--impr',  'L7 avg bid = 7-day spend ÷ clicks (avg CPC).'],
@@ -6453,6 +6459,32 @@
                 window.addEventListener('resize', schedule);
                 if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
                 schedule();
+            })();
+
+            // Minimize / expand the summary badge sections (remembered across reloads).
+            (function() {
+                var btn = document.getElementById('gacSummaryToggle');
+                var host = document.getElementById('gacSummaryCards');
+                if (!btn || !host) return;
+                var icon = document.getElementById('gacSummaryToggleIcon');
+                var text = document.getElementById('gacSummaryToggleText');
+                var KEY = 'gacSummaryMinimized';
+                function apply(min) {
+                    host.style.display = min ? 'none' : '';
+                    btn.setAttribute('aria-expanded', min ? 'false' : 'true');
+                    if (icon) icon.className = 'fa ' + (min ? 'fa-chevron-down' : 'fa-chevron-up');
+                    if (text) text.textContent = min ? 'Expand' : 'Minimize';
+                    // Tiles were hidden (0 width) — let the text-fit routine re-measure them.
+                    if (!min) window.dispatchEvent(new Event('resize'));
+                }
+                var min = false;
+                try { min = localStorage.getItem(KEY) === '1'; } catch (e) {}
+                apply(min);
+                btn.addEventListener('click', function() {
+                    min = !min;
+                    try { localStorage.setItem(KEY, min ? '1' : '0'); } catch (e) {}
+                    apply(min);
+                });
             })();
         });
     </script>
