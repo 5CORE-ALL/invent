@@ -10519,6 +10519,25 @@ class CvrMasterController extends Controller
         if (($removed = $this->ebayListingRemovedMessage($msg, $code)) !== null) {
             return $removed;
         }
+        // eBay often answers "Unknown Error." and puts the real reason in ErrorParameters (e.g. #17460 FCC ID rules).
+        if (stripos($msg, 'unknown error') !== false && is_array($first['ErrorParameters'] ?? null)) {
+            $vals = [];
+            foreach ($first['ErrorParameters'] as $p) {
+                $v = trim((string) (is_array($p) ? ($p['Value'] ?? '') : $p));
+                $vals[] = $v;
+            }
+            $detail = '';
+            foreach ($vals as $v) {
+                if (strlen($v) > 25 && stripos($v, 'structure data error') === false) {
+                    $detail = $v;
+                    break;
+                }
+            }
+            if ($detail !== '') {
+                $field = (($vals[3] ?? '') !== '' && ! is_numeric($vals[3])) ? ' Listing field: "' . $vals[3] . '"' . (($vals[4] ?? '') !== '' ? ' currently "' . $vals[4] . '"' : '') . '.' : '';
+                $msg = rtrim($msg, '. ') . '. eBay says: ' . $detail . $field . ' Fix it on the listing in eBay Seller Hub, then push again.';
+            }
+        }
         if ($code !== '' && ! str_contains($msg, $code)) {
             $msg = '[eBay #'.$code.'] '.$msg;
         }

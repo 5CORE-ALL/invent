@@ -50,7 +50,8 @@ class PricePushPendingService
         // Marketplace is reviewing the listing / a previous change ("PUB_BIZCHECK_PRODUCT_IN_AUDITING … under review",
         // "modification record under review", "wait for Temu to review your last application"): clears by itself, the
         // hourly retry goes through once the review is done.
-        if (preg_match('/in_auditing|under\s+review|wait\s+for\s+(?:the\s+)?(?:\w+\s+to\s+)?review/i', $err)) {
+        // Temu "Sku has unfinished price order": an earlier price change for the SKU is still being processed.
+        if (preg_match('/in_auditing|under\s+review|wait\s+for\s+(?:the\s+)?(?:\w+\s+to\s+)?review|unfinished\s+price\s+order/i', $err)) {
             return false;
         }
 

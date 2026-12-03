@@ -4171,7 +4171,14 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
                 }
             }
             if ($reasons !== []) {
-                return 'Temu rejected the price: '.implode(' | ', array_keys($reasons));
+                $texts = [];
+                foreach (array_keys($reasons) as $reasonText) {
+                    $texts[] = preg_match('/unfinished\s+price\s+order/i', $reasonText)
+                        ? 'Temu is still processing an earlier price change for this SKU (still under review), so it refused this one. Wait until Temu finishes it, then push again. ('.$reasonText.')'
+                        : $reasonText;
+                }
+
+                return 'Temu rejected the price: '.implode(' | ', $texts);
             }
         }
         foreach (['failList', 'failedList', 'failSkuList', 'failedSkuList', 'errorList'] as $key) {
