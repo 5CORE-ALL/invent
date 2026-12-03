@@ -979,12 +979,12 @@
                                         </div>
                                         <div class="col-md-3">
                                             <label for="hold_issue_issue_notes" class="form-label small mb-1">
-                                                Notes <span class="text-muted">(≤200)</span>
+                                                Notes
                                             </label>
                                             <textarea class="form-control" id="hold_issue_issue_notes" name="issue_notes"
-                                                maxlength="200" rows="2" placeholder="Notes..."></textarea>
+                                                rows="2" placeholder="Notes..."></textarea>
                                             <div class="form-text text-end small">
-                                                <span id="issueNotesCharCount">0</span> / 200
+                                                <span id="issueNotesCharCount">0</span> characters
                                             </div>
                                         </div>
                                         {{-- "Why it happened" dropdown — built-in starter options +
@@ -1107,13 +1107,13 @@
                                     <div class="row g-2 align-items-end">
                                         <div class="col-12">
                                             <label for="hold_issue_custom_issue_notes" class="form-label small mb-1">
-                                                Notes <span class="text-muted">(max 200 chars)</span>
+                                                Notes
                                             </label>
                                             <textarea class="form-control" id="hold_issue_custom_issue_notes"
-                                                maxlength="200" rows="3"
+                                                rows="3"
                                                 placeholder="Describe what happened for this issue..."></textarea>
                                             <div class="form-text text-end small">
-                                                <span id="customIssueNotesCharCount">0</span> / 200
+                                                <span id="customIssueNotesCharCount">0</span> characters
                                             </div>
                                         </div>
                                     </div>
@@ -5212,11 +5212,6 @@
                         document.getElementById('hold_issue_wrong_sent_sku').focus();
                         return;
                     }
-                    if (n.length > 200) {
-                        showAlert('Notes must be at most 200 characters.');
-                        document.getElementById('hold_issue_issue_notes').focus();
-                        return;
-                    }
                     wrongSku = ws;
                     issueNotesVal = n;
 
@@ -5277,14 +5272,8 @@
                     qtyOrderedVal = qo;
                 } else if (whSubKey === 'generic') {
                     // Free-text notes for any other built-in (Damaged / 0 Stock)
-                    // or custom user-added issue. Empty is allowed; only enforce
-                    // the 200-char cap that matches the DB column.
+                    // or custom user-added issue. Empty is allowed; no length limit.
                     const n = (document.getElementById('hold_issue_custom_issue_notes')?.value || '').trim();
-                    if (n.length > 200) {
-                        showAlert('Notes must be at most 200 characters.');
-                        document.getElementById('hold_issue_custom_issue_notes')?.focus();
-                        return;
-                    }
                     issueNotesVal = n;
                 }
 

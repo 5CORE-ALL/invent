@@ -187,7 +187,7 @@ class DispatchIssuesController extends IssueBoardControllerBase
             'issue_carrier'          => 'nullable|string|max:20',
             // Issue? sub-fields (driven by what_happened)
             'wrong_sent_sku'         => 'nullable|string|max:128',
-            'issue_notes'            => 'nullable|string|max:200',
+            'issue_notes'            => 'nullable|string|max:60000',
             'qty_mismatch_type'      => 'nullable|in:less,more',
             'qty_sent'               => 'nullable|numeric|min:0',
             'qty_ordered'            => 'nullable|numeric|min:0',
