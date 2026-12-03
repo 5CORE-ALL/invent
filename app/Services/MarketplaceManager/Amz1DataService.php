@@ -827,7 +827,10 @@ class Amz1DataService
             $why = implode(' ', array_slice(array_map(static fn ($i) => (string) $i['message'], $errors !== [] ? $errors : $check['issues']), 0, 3));
             $result['message'] = 'Amazon would not accept '.$newType.' for this listing'.($why !== '' ? ': '.$why : '.').' Nothing was changed.';
             // The fields the new product type requires and the listing does not have: the page asks for them.
-            $result['missing'] = $this->missingFieldInfo($check['missing'], $columnsByKey, $given);
+            $result['missing'] = $this->withConflicts(
+                $this->missingFieldInfo($check['missing'], $columnsByKey, $given),
+                (array) ($check['conflicts'] ?? []), $columnsByKey, $given
+            );
 
             return $result;
         }
@@ -844,7 +847,10 @@ class Amz1DataService
         $result['issues'] = $real['issues'];
         if (! $real['ok']) {
             $result['message'] = 'Amazon refused the change: '.($real['message'] !== '' ? $real['message'] : 'no reason given').'.';
-            $result['missing'] = $this->missingFieldInfo($real['missing'], $columnsByKey, $given);
+            $result['missing'] = $this->withConflicts(
+                $this->missingFieldInfo($real['missing'], $columnsByKey, $given),
+                (array) ($real['conflicts'] ?? []), $columnsByKey, $given
+            );
 
             return $result;
         }
@@ -868,7 +874,7 @@ class Amz1DataService
         }
         $response = $this->call('PUT', $path, $query, $body, 60);
         if ($response === null) {
-            return ['ok' => false, 'message' => $this->lastError !== '' ? $this->lastError : 'Amazon did not answer.', 'issues' => [], 'bad' => [], 'missing' => []];
+            return ['ok' => false, 'message' => $this->lastError !== '' ? $this->lastError : 'Amazon did not answer.', 'issues' => [], 'bad' => [], 'missing' => [], 'conflicts' => []];
         }
         $json = $response->json();
         $json = is_array($json) ? $json : [];
@@ -876,6 +882,7 @@ class Amz1DataService
         $issues = [];
         $bad = [];
         $missing = [];
+        $conflicts = [];
         $hasError = false;
         foreach ((array) ($json['issues'] ?? []) as $issue) {
             if (! is_array($issue)) {
@@ -887,6 +894,10 @@ class Amz1DataService
                 continue;
             }
             $names = array_filter((array) ($issue['attributeNames'] ?? []), 'is_string');
+            // "The listing data contradicts the Amazon catalog: 'standard_product_id' (Merchant:'A') Amazon: ('B')".
+            foreach ($this->catalogConflicts($message) as $conflict) {
+                $conflicts[$conflict['key']] = $conflict;
+            }
             // "'X' is required but missing": the page asks for X.
             if (preg_match('/required but missing|is required|missing required/i', $message) === 1) {
                 foreach ($names as $name) {
@@ -907,14 +918,74 @@ class Amz1DataService
         $status = strtoupper((string) ($json['status'] ?? ''));
         $okStatus = in_array($status, ['VALID', 'ACCEPTED'], true);
         if ($response->successful() && $okStatus && ! $hasError) {
-            return ['ok' => true, 'message' => '', 'issues' => $issues, 'bad' => [], 'missing' => []];
+            return ['ok' => true, 'message' => '', 'issues' => $issues, 'bad' => [], 'missing' => [], 'conflicts' => []];
         }
         $message = $issues === [] ? trim((string) ($json['errors'][0]['message'] ?? '')) : '';
         if ($message === '' && $issues === []) {
             $message = 'HTTP '.$response->status().($status !== '' ? ' '.$status : '');
         }
 
-        return ['ok' => false, 'message' => $message, 'issues' => $issues, 'bad' => array_values(array_unique($bad)), 'missing' => array_values(array_unique($missing))];
+        return [
+            'ok' => false, 'message' => $message, 'issues' => $issues,
+            'bad' => array_values(array_unique($bad)), 'missing' => array_values(array_unique($missing)),
+            'conflicts' => array_values($conflicts),
+        ];
+    }
+
+    /**
+     * Amazon refuses a listing whose data contradicts the Amazon catalog entry it is matched to, for example
+     * "'standard_product_id' (Merchant:'0085..380') Amazon: ('0085..560')". Reads each such pair.
+     *
+     * @return list<array{key: string, merchant: string, amazon: string, asin: string}>
+     */
+    private function catalogConflicts(string $message): array
+    {
+        $asin = '';
+        if (preg_match('/matches\s+ASIN\s+([A-Z0-9]{10})/i', $message, $a) === 1) {
+            $asin = strtoupper($a[1]);
+        }
+        $out = [];
+        if (preg_match_all("/'([A-Za-z0-9_]+)'\s*\(\s*Merchant\s*:\s*'([^']*)'\s*\)\s*,?\s*Amazon\s*:\s*\(\s*'([^']*)'/i", $message, $hits, PREG_SET_ORDER) > 0) {
+            foreach ($hits as $hit) {
+                $key = strtolower($hit[1]);
+                // Amazon calls the barcode standard_product_id; the listing attribute that carries it is the product ID.
+                if ($key === 'standard_product_id') {
+                    $key = 'externally_assigned_product_identifier';
+                }
+                $out[] = ['key' => $key, 'merchant' => $hit[2], 'amazon' => $hit[3], 'asin' => $asin];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The fields the page asks for after a catalog conflict: each one is filled in with the value Amazon's catalog holds,
+     * and says what was sent, so the fix is one click ("Save and update on Amazon").
+     *
+     * @param  list<array<string, mixed>>  $missing
+     * @param  list<array{key: string, merchant: string, amazon: string, asin: string}>  $conflicts
+     * @param  array<string, array<string, mixed>>  $columnsByKey
+     * @param  array<string, string>  $given
+     * @return list<array<string, mixed>>
+     */
+    private function withConflicts(array $missing, array $conflicts, array $columnsByKey, array $given): array
+    {
+        foreach ($conflicts as $conflict) {
+            $info = $this->missingFieldInfo([$conflict['key']], $columnsByKey, $given)[0] ?? null;
+            if ($info === null) {
+                continue;
+            }
+            $info['default'] = $conflict['amazon'];
+            $info['conflict'] = true;
+            $info['hint'] = 'Amazon\'s catalog'.($conflict['asin'] !== '' ? ' (ASIN '.$conflict['asin'].')' : '').' holds '.$conflict['amazon']
+                .', but this listing sends '.$conflict['merchant'].'. The box is filled with Amazon\'s value; save it to send that. '
+                .'If your own value is the right one, the listing is matched to the wrong ASIN: fix that in Seller Central instead.';
+            $missing = array_values(array_filter($missing, static fn ($m) => ($m['key'] ?? '') !== $conflict['key']));
+            $missing[] = $info;
+        }
+
+        return $missing;
     }
 
     /**

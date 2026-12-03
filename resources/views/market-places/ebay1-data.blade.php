@@ -1165,7 +1165,7 @@
                 const sameKeys = {};
                 let html = '<div class="e1d-modal-box" role="dialog" aria-modal="true" style="max-width:760px;max-height:88vh;overflow:auto">'
                     + '<h5 class="mb-2"><i class="fas fa-clipboard-list text-danger"></i> Required fields for ' + esc(choice.id) + '</h5>'
-                    + '<p class="small text-muted mb-2">Amazon needs these fields before it accepts ' + esc(choice.id) + '. Fill them in; the SKU is then moved on Amazon and in the app. '
+                    + '<p class="small text-muted mb-2">Amazon needs these fields before it accepts ' + esc(choice.id) + ', or a value you sent differs from what Amazon\'s catalog holds (marked "Amazon catalog differs", already filled with Amazon\'s value). Fill or confirm them; the SKU is then moved on Amazon and in the app. '
                     + 'A value typed for one SKU is copied to the other SKUs that have the same field still empty (not the part number or product ID).</p>'
                     + '<div id="e1dReqBody">';
                 needs.forEach(function (n, ni) {
@@ -1181,8 +1181,9 @@
                         } else {
                             control = '<input type="text" class="form-control form-control-sm" id="' + id + '" data-sku="' + esc(n.sku) + '" data-key="' + esc(f.key) + '" data-personal="' + (personal ? '1' : '0') + '" value="' + esc(f.default || '') + '" autocomplete="off">';
                         }
-                        html += '<div class="mb-1"><label class="form-label small mb-0" for="' + id + '">' + esc(f.title) + ' <span class="text-muted">(' + esc(f.key) + ')</span></label>' + control
-                            + (f.hint ? '<div class="small text-muted">' + esc(f.hint) + '</div>' : '') + '</div>';
+                        html += '<div class="mb-1' + (f.conflict ? ' border border-warning rounded p-1' : '') + '"><label class="form-label small mb-0" for="' + id + '">' + esc(f.title) + ' <span class="text-muted">(' + esc(f.key) + ')</span>'
+                            + (f.conflict ? ' <span class="badge bg-warning text-dark">Amazon catalog differs</span>' : '') + '</label>' + control
+                            + (f.hint ? '<div class="small ' + (f.conflict ? 'text-dark' : 'text-muted') + '">' + esc(f.hint) + '</div>' : '') + '</div>';
                     });
                     html += '</div>';
                 });
