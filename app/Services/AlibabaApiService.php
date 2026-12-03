@@ -467,6 +467,7 @@ class AlibabaApiService extends AliExpressApiService
                         'inventory_list' => $built['list'],
                     ]);
                     $failure = $this->icbuInventoryWriteError($raw);
+                    $this->noteInventoryWriteOutcome($raw, $failure, (string) $productId);
                     if ($failure !== null) {
                         \Illuminate\Support\Facades\Log::warning('Alibaba inventory update rejected', [
                             'product_id' => (string) $productId,
@@ -531,6 +532,43 @@ class AlibabaApiService extends AliExpressApiService
             'failed_skus' => $failedSkus,
             'rate_limited' => $rateLimited,
         ];
+    }
+
+    /** Cache key of the last Alibaba inventory-write rejection (shown as a banner). */
+    public const WRITE_BLOCK_KEY = 'alibaba.inventory.write_block';
+
+    /**
+     * Remember why Alibaba refused the last inventory write (or forget it after a good write),
+     * so the Alibaba pages can say it plainly instead of failing quietly.
+     *
+     * @param  array<string, mixed>  $raw
+     */
+    protected function noteInventoryWriteOutcome(array $raw, ?string $failure, string $productId): void
+    {
+        try {
+            if ($failure === null) {
+                \Illuminate\Support\Facades\Cache::forget(self::WRITE_BLOCK_KEY);
+
+                return;
+            }
+            if (! $this->isFrequencyLimit($raw)) {
+                return;
+            }
+            $resp = is_array($raw['response'] ?? null) ? $raw['response'] : [];
+            $prev = \Illuminate\Support\Facades\Cache::get(self::WRITE_BLOCK_KEY);
+            \Illuminate\Support\Facades\Cache::put(self::WRITE_BLOCK_KEY, [
+                'code' => (string) ($resp['code'] ?? 'ApiCallLimit'),
+                'message' => (string) ($resp['message'] ?? $raw['message'] ?? $failure),
+                'request_id' => (string) ($resp['request_id'] ?? ''),
+                'api' => '/icbu/product/inventory/update',
+                'product_id' => $productId,
+                'first_at' => is_array($prev) ? ($prev['first_at'] ?? now()->toDateTimeString()) : now()->toDateTimeString(),
+                'last_at' => now()->toDateTimeString(),
+                'count' => (is_array($prev) ? (int) ($prev['count'] ?? 0) : 0) + 1,
+            ], now()->addHours(12));
+        } catch (\Throwable) {
+            // Cache is optional.
+        }
     }
 
     /**

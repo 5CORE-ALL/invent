@@ -29,6 +29,30 @@
         </div>
     @endif
 </div>
+@if($slug === 'alibaba')
+    @php($alibabaWriteBlock = \Illuminate\Support\Facades\Cache::get(\App\Services\AlibabaApiService::WRITE_BLOCK_KEY))
+    @if(is_array($alibabaWriteBlock) && $alibabaWriteBlock !== [])
+        <div class="alert alert-danger py-2 mb-3" role="alert">
+            <div class="fw-semibold mb-1"><i class="ri-error-warning-line"></i> Alibaba is rejecting inventory updates, so Alibaba stock is NOT syncing from Shopify</div>
+            <div class="small">
+                Alibaba's reply to <code>{{ $alibabaWriteBlock['api'] ?? '/icbu/product/inventory/update' }}</code>:
+                <code>{{ $alibabaWriteBlock['code'] ?? 'ApiCallLimit' }}</code> &mdash;
+                <em>&ldquo;{{ $alibabaWriteBlock['message'] ?? '' }}&rdquo;</em>
+            </div>
+            <div class="small mt-1">
+                Rejected {{ $alibabaWriteBlock['count'] ?? 1 }} time(s) since {{ $alibabaWriteBlock['first_at'] ?? '-' }}; last at {{ $alibabaWriteBlock['last_at'] ?? '-' }}.
+                @if(!empty($alibabaWriteBlock['request_id']))
+                    Alibaba request id: <code>{{ $alibabaWriteBlock['request_id'] }}</code>.
+                @endif
+            </div>
+            <div class="small mt-1">
+                Reading Alibaba works; only stock writes are blocked, and slowing down does not help (it fails even a single call after 30 seconds of silence).
+                This is a limit on the Alibaba app, not on this site. Ask Alibaba (Open Platform console &rarr; app &rarr; API call limits, or a support ticket with the request id above) to raise the limit for
+                <code>alibaba.icbu.product.inventory.update</code>, and check that no other server or script uses the same Alibaba app key. Until then, change stock in the Alibaba seller dashboard by hand. This message disappears after the next accepted update.
+            </div>
+        </div>
+    @endif
+@endif
 @if(session('success'))
     <div class="alert alert-success py-2">{{ session('success') }}</div>
 @endif
