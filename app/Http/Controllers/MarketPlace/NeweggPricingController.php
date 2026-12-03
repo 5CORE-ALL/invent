@@ -811,11 +811,17 @@ class NeweggPricingController extends Controller
             }
 
             if ($items === []) {
+                // Say WHY (e.g. "No Newegg listing (SPN) found for SKU") so the failed-push list is actionable
+                // and a missing listing is recognised as such (listing task) instead of retried forever.
+                $why = trim((string) ($errors[0]['error'] ?? ''));
+                $msg = $why !== '' ? $why : 'No valid SKU/price pairs to push.';
+
                 return response()->json([
                     'success' => false,
                     'pushed'  => 0,
                     'results' => array_values($errors),
-                    'error'   => 'No valid SKU/price pairs to push.',
+                    'error'   => $msg,
+                    'message' => $msg,
                 ], 422);
             }
 
