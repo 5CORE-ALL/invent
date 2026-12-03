@@ -1108,7 +1108,7 @@
             ['key' => 'cvr', 'title' => 'BGT Vs CVR', 'hint' => 'Inclusive Google Shopping CVR L30 range (Sold ÷ Clicks × 100). First matching slab wins, top to bottom. Saved in a Google-only table.', 'tbody' => 'gac-bgt-cvr-bands-body', 'add' => 'gac-bgt-cvr-add-band-btn', 'err' => 'gacRawBgtCvrRuleErr'],
             ['key' => 'prc', 'title' => 'BGT PRC', 'hint' => 'Inclusive Shopify Price range (parent = average of children with price > 0). First matching slab wins, top to bottom. Saved in a Google-only table.', 'tbody' => 'gac-bgt-prc-bands-body', 'add' => 'gac-bgt-prc-add-band-btn', 'err' => 'gacRawBgtPrcRuleErr'],
             ['key' => 'dil', 'title' => 'BGT Vs DIL', 'hint' => 'Inclusive Dil% range (OV L30 ÷ INV × 100; parent = children total). First matching slab wins, top to bottom; the matching BGT is added to SBGT. Negative values are allowed. Default slabs add 0. Saved in a Google-only table.', 'tbody' => 'gac-bgt-dil-bands-body', 'add' => 'gac-bgt-dil-add-band-btn', 'err' => 'gacRawBgtDilRuleErr'],
-            ['key' => 'acoslt', 'title' => 'BGT Vs ACOS LT', 'hint' => 'Inclusive lifetime ACOS % range (all-time Spend ÷ all-time Sales × 100, every day the campaign has data; spend with no sales = 100). First matching slab wins, top to bottom; the matching BGT is added to SBGT. Negative values are allowed. Default slabs add 0. Saved in a Google-only table.', 'tbody' => 'gac-bgt-acoslt-bands-body', 'add' => 'gac-bgt-acoslt-add-band-btn', 'err' => 'gacRawBgtAcosLtRuleErr'],
+            ['key' => 'acoslt', 'title' => 'BGT Vs LT ACOS', 'hint' => 'Inclusive lifetime ACOS % range (all-time Spend ÷ all-time Sales × 100, every day the campaign has data; spend with no sales = 100). First matching slab wins, top to bottom; the matching BGT is added to SBGT. Negative values are allowed. Default slabs add 0. Saved in a Google-only table.', 'tbody' => 'gac-bgt-acoslt-bands-body', 'add' => 'gac-bgt-acoslt-add-band-btn', 'err' => 'gacRawBgtAcosLtRuleErr'],
         ];
     @endphp
     <div class="modal fade" id="gacRawBgtRulesModal" tabindex="-1" aria-labelledby="gacRawBgtRulesModalLabel" aria-hidden="true">
@@ -1117,7 +1117,7 @@
                 <div class="modal-header">
                     <div>
                         <h5 class="modal-title fs-6 mb-0" id="gacRawBgtRulesModalLabel"><i class="fas fa-tags me-1"></i> BGT Rules</h5>
-                        <div class="gac-bgt-sub">SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + BGT DIL + BGT ACOS LT, capped at the max % of price. SBGT 0 cannot be pushed (the campaign is paused). Negative numbers are allowed in every rule. Save and apply writes every rule, then refreshes the grid.</div>
+                        <div class="gac-bgt-sub">SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + BGT DIL + BGT Vs LT ACOS, capped at the max % of price. SBGT 0 cannot be pushed (the campaign is paused). Negative numbers are allowed in every rule. Save and apply writes every rule, then refreshes the grid.</div>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -1216,7 +1216,7 @@
 
                         <div class="gac-bgt-col gac-bgt-col--sum" data-gac-bgt-panel="sum">
                             <div class="gac-bgt-col-head">
-                                <div class="gac-bgt-title" title="SBGT for ALL campaigns, every status (saved rules; not limited by the grid page or filters): campaigns per daily budget, and BGT = daily budget x campaigns. SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + BGT DIL + BGT ACOS LT, capped at the max % of price; a total of 0 pauses the campaign. The charts count the same rows against the bands you are editing.">Sum</div>
+                                <div class="gac-bgt-title" title="SBGT for ALL campaigns, every status (saved rules; not limited by the grid page or filters): campaigns per daily budget, and BGT = daily budget x campaigns. SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + BGT DIL + BGT Vs LT ACOS, capped at the max % of price; a total of 0 pauses the campaign. The charts count the same rows against the bands you are editing.">Sum</div>
                                 <span class="gac-bgt-head-actions"><button type="button" class="gac-bgt-min-btn" title="Minimize Sum" aria-label="Minimize Sum">−</button></span>
                             </div>
                             <div class="gac-bgt-sum-dist">
@@ -2009,7 +2009,7 @@
                 var prc = parseInt(row.bgt_prc, 10);
                 var dilp = parseInt(row.bgt_dil, 10);
                 var acoslt = parseInt(row.bgt_acos_lt, 10);
-                var tip = 'SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + BGT DIL + BGT ACOS LT';
+                var tip = 'SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + BGT DIL + BGT Vs LT ACOS';
                 tip += ' · ' + (isFinite(views) ? views : 0) + ' + ' + (isFinite(cvr) ? cvr : 0) + ' + ' + (isFinite(acos) ? acos : 0) + ' + ' + (isFinite(prc) ? prc : 0) + ' + ' + (isFinite(dilp) ? dilp : 0) + ' + ' + (isFinite(acoslt) ? acoslt : 0);
                 var pBelow = gacPausePriceBelow();
                 var rowPrice = parseFloat(row && row.price);
@@ -2128,7 +2128,7 @@
                 return gacRawBgtPartFormatter(cell, 'bgt_acos_lt_color', function(row) {
                     var a = parseFloat(row && row.bgt_acos_lt_value);
                     var label = String((row && row.bgt_acos_lt_label) || '').trim();
-                    var tip = 'BGT ACOS LT from lifetime ACOS%';
+                    var tip = 'BGT Vs LT ACOS from lifetime ACOS%';
                     if (isFinite(a)) tip += ' · ACOS LT ' + Math.round(a) + '%';
                     if (label) tip += ' · ' + label;
                     return tip;
@@ -3612,7 +3612,7 @@
                         bgt_cvr: 'Bgt Cvr',
                         bgt_prc: 'BGT PRC',
                         bgt_dil: 'BGT DIL',
-                        bgt_acos_lt: 'BGT ACOS LT',
+                        bgt_acos_lt: 'BGT Vs LT ACOS',
                         sbgt: 'SBGT',
                         sbid: 'SBID',
                     };
@@ -3978,11 +3978,11 @@
                                 col.formatter = gacRawBgtDilFormatter;
                                 col.minWidth = Math.max(col.minWidth || 0, 68);
                             } else if (col.field === 'bgt_acos_lt') {
-                                col.headerTooltip = 'Suggested budget from BGT Vs ACOS LT — lifetime ACOS% slabs (added to SBGT)';
+                                col.headerTooltip = 'Suggested budget from BGT Vs LT ACOS — lifetime ACOS% slabs (added to SBGT)';
                                 col.formatter = gacRawBgtAcosLtFormatter;
                                 col.minWidth = Math.max(col.minWidth || 0, 78);
                             } else if (col.field === 'sbgt') {
-                                col.headerTooltip = 'Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + BGT DIL + BGT ACOS LT, capped at the max % of price. With the rule on, INV ≤ 0 zeros SBGT. SBGT 0 cannot be pushed — Push SBGT pauses the campaign.';
+                                col.headerTooltip = 'Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + BGT DIL + BGT Vs LT ACOS, capped at the max % of price. With the rule on, INV ≤ 0 zeros SBGT. SBGT 0 cannot be pushed — Push SBGT pauses the campaign.';
                                 col.formatter = gacRawSbgtCellFormatter;
                                 col.minWidth = Math.max(col.minWidth || 0, 72);
                             } else if (col.field === 'sbid') {
@@ -3997,7 +3997,7 @@
                             }
                         }
                         if (col.field === 'lt_sales') {
-                            col.title = 'LT Sales';
+                            col.title = 'LT Sales $';
                             col.headerTooltip = 'Lifetime (all-time) GA4 sales of this campaign — every daily row, not just L30.';
                             col.formatter = function(c) {
                                 var v = parseFloat(c.getValue());
@@ -4007,8 +4007,8 @@
                             col.minWidth = Math.max(col.minWidth || 0, 77);
                         }
                         if (col.field === 'lt_acos') {
-                            col.title = 'LT Acos';
-                            col.headerTooltip = 'Lifetime (all-time) ACOS % = whole-dollar Spend ÷ Sales of this campaign. Same value the BGT ACOS LT rule uses.';
+                            col.title = 'LT ACOS %';
+                            col.headerTooltip = 'Lifetime (all-time) ACOS % = whole-dollar Spend ÷ Sales of this campaign. This % is what the BGT Vs LT ACOS budget rule looks up (BGT Vs LT ACOS itself is a suggested budget in $).';
                             col.formatter = function(c) {
                                 var v = parseFloat(c.getValue());
                                 if (!isFinite(v)) return '—';
