@@ -540,6 +540,20 @@ class TopDawgApiService
         }
 
         $norm = ShopifySku::normalizeSkuForShopifyLookup($sku);
+        // A quote in a SKU is an inch mark ('WF 8"-890 1PC'); TopDawg stores the code without it ('WF 8-890 1PC').
+        $noQuote = trim((string) preg_replace('/\s+/', ' ', str_replace(['"', "\u{201C}", "\u{201D}", "\u{2033}", "'"], '', $sku)));
+        if ($noQuote !== '' && $noQuote !== $sku) {
+            $product = TopDawgProduct::query()
+                ->where(function ($q) use ($noQuote) {
+                    $q->where('sku', $noQuote)->orWhereRaw('UPPER(TRIM(sku)) = ?', [strtoupper($noQuote)]);
+                })
+                ->first();
+            $canonical = $product ? trim((string) ($product->sku ?? '')) : '';
+            if ($canonical !== '') {
+                return $canonical;
+            }
+        }
+
         $alts = array_values(array_unique(array_filter([
             $norm,
             str_replace('-', ' ', $sku),
