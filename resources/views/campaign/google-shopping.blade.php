@@ -504,7 +504,7 @@
         .gac-card .faas-stat-badge.faas-stat-badge--util-total { color: #fff; }
         .gac-card .faas-stat-badge > span { font-size: calc(0.85rem * var(--gac-fit, 1)); }
         .gac-card .faas-stat-badge > .gac-util-pct { font-size: calc(0.75rem * var(--gac-fit, 1)); font-weight: 700; opacity: 0.95; margin-left: 5px; }
-        @media (max-width: 1399.98px) {
+        @media (max-width: 1199.98px) {
             .gac-card--yesterday, .gac-card--l30, .gac-card--l30all, .gac-card--projected, .gac-card--util { grid-column: span 6; }
             .gac-card--util .gac-card-badges { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
@@ -515,16 +515,15 @@
             .gac-card--util { grid-column: span 12; }
             .gac-card-badges, .gac-card--util .gac-card-badges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
-        /* Wide screens: all five cards (Yesterday · L30 · Projected · Utilized Y · Utilized L7) fit on ONE row, with slightly tighter tiles. */
-        @media (min-width: 1400px) {
-            .gac-cards { grid-template-columns: 3fr 3fr 3fr 3fr 2fr 2fr; gap: 0.4rem; }
-            .gac-card--yesterday, .gac-card--l30, .gac-card--l30all, .gac-card--projected, .gac-card--util { grid-column: auto; }
-            .gac-card { padding: 0.5rem 0.4rem 0.55rem; }
-            .gac-card .gac-card-badges { gap: 0.3rem; }
-            .gac-card .faas-stat-badge { font-size: calc(0.68rem * var(--gac-fit, 1)); padding: 0.25rem 0.15rem; white-space: nowrap; }
-            .gac-card .faas-stat-badge > span { font-size: calc(0.74rem * var(--gac-fit, 1)); }
-            .gac-card .faas-stat-badge > .gac-util-pct { font-size: calc(0.66rem * var(--gac-fit, 1)); margin-left: 3px; }
-            .gac-cards .summary-trend-dot { margin-right: 4px; }
+        /* Wide screens: two rows so every tile shows its full text at normal size —
+           row 1: Yesterday · L30 · L30 All (4 + 4 + 4), row 2: Projected 6 · Utilized Y 3 · Utilized L7 3 (of 12). */
+        @media (min-width: 1200px) {
+            .gac-cards { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0.5rem; }
+            .gac-card--yesterday, .gac-card--l30, .gac-card--l30all { grid-column: span 4; }
+            .gac-card--projected { grid-column: span 6; }
+            .gac-card--util { grid-column: span 3; }
+            .gac-card--projected .gac-card-badges { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+            .gac-card--util .gac-card-badges { grid-template-columns: minmax(0, 1fr); }
         }
         /* KPI tiles take the dashboard trend colour (dot up = green, down = red, same = yellow, none = grey). */
         /* Tiles in the Yesterday / L30 / Projected cards are white. Yesterday and Projected turn green when better than the L30 average, red otherwise. */
