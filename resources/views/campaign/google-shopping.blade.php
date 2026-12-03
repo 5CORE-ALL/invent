@@ -544,6 +544,10 @@
         .gac-card--l30all .faas-stat-badge.gac-trend-flat { background: #facc15; color: #713f12; border-color: #eab308; }
         .gac-card--l30 .faas-stat-badge.gac-trend-none { background: #e5e7eb; color: #374151; border-color: #d1d5db; }
         .gac-card--l30all .faas-stat-badge.gac-trend-none { background: #e5e7eb; color: #374151; border-color: #d1d5db; }
+        /* L30 / L30 All Sold · Sales · Spend: solid category colours, same as the other Google pages (Sold amber, Sales + Spend red). */
+        .gac-card--l30 .faas-stat-badge.gac-solid, .gac-card--l30all .faas-stat-badge.gac-solid { color: #fff; }
+        .gac-card--l30 .faas-stat-badge.gac-solid.faas-stat-badge--clk, .gac-card--l30all .faas-stat-badge.gac-solid.faas-stat-badge--clk { background: #f59e0b; border-color: #d97706; }
+        .gac-card--l30 .faas-stat-badge.gac-solid.faas-stat-badge--spend, .gac-card--l30all .faas-stat-badge.gac-solid.faas-stat-badge--spend { background: #ef4444; border-color: #dc2626; }
         /* Dashboard-standard history dot: green = up, red = down, yellow = same, grey = no prior day. */
         .gac-cards .summary-trend-dot {
             display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; flex-shrink: 0;
@@ -768,9 +772,9 @@
                                     ['l30_cvr',  'CVR%',       'L30 CVR%',       'faas-stat-badge--cvr',   'L30 CVR% = 30-day sold ÷ clicks.'],
                                     ['l30_acos', 'ACOS%',      'L30 ACOS%',      'faas-stat-badge--clk',   'L30 ACOS% = 30-day spend ÷ sales.'],
                                     ['l30_clicks', 'CLICKS',   'L30 Clicks',     'faas-stat-badge--impr',  'L30 clicks of enabled (active) campaigns only.'],
-                                    ['l30_sold', 'SOLD',       'L30 Sold',       'faas-stat-badge--clk',   'L30 sold of enabled (active) campaigns only.'],
-                                    ['l30_sales', 'SALES',     'L30 Sales',      'faas-stat-badge--spend', 'L30 sales of enabled (active) campaigns only.'],
-                                    ['l30_spend', 'SPEND',     'L30 Spend',      'faas-stat-badge--spend', 'L30 spend of enabled (active) campaigns only.'],
+                                    ['l30_sold', 'SOLD',       'L30 Sold',       'faas-stat-badge--clk gac-solid',   'L30 sold of enabled (active) campaigns only.'],
+                                    ['l30_sales', 'SALES',     'L30 Sales',      'faas-stat-badge--spend gac-solid', 'L30 sales of enabled (active) campaigns only.'],
+                                    ['l30_spend', 'SPEND',     'L30 Spend',      'faas-stat-badge--spend gac-solid', 'L30 spend of enabled (active) campaigns only.'],
                                 ]],
                                 // L30 All: same tiles as L30 but over Enabled + Paused campaigns together (Removed left out).
                                 ['tag' => 'L30 All', 'class' => 'l30all', 'title' => 'L30 All', 'items' => [
@@ -780,9 +784,9 @@
                                     ['l30a_cvr',  'CVR%',       'L30 All CVR%',       'faas-stat-badge--cvr',   'L30 CVR% = 30-day sold ÷ clicks, enabled + paused campaigns.'],
                                     ['l30a_acos', 'ACOS%',      'L30 All ACOS%',      'faas-stat-badge--clk',   'L30 ACOS% = 30-day spend ÷ sales, enabled + paused campaigns.'],
                                     ['l30a_clicks', 'CLICKS',   'L30 All Clicks',     'faas-stat-badge--impr',  'L30 clicks of enabled + paused campaigns.'],
-                                    ['l30a_sold', 'SOLD',       'L30 All Sold',       'faas-stat-badge--clk',   'L30 sold of enabled + paused campaigns.'],
-                                    ['l30a_sales', 'SALES',     'L30 All Sales',      'faas-stat-badge--spend', 'L30 sales of enabled + paused campaigns.'],
-                                    ['l30a_spend', 'SPEND',     'L30 All Spend',      'faas-stat-badge--spend', 'L30 spend of enabled + paused campaigns.'],
+                                    ['l30a_sold', 'SOLD',       'L30 All Sold',       'faas-stat-badge--clk gac-solid',   'L30 sold of enabled + paused campaigns.'],
+                                    ['l30a_sales', 'SALES',     'L30 All Sales',      'faas-stat-badge--spend gac-solid', 'L30 sales of enabled + paused campaigns.'],
+                                    ['l30a_spend', 'SPEND',     'L30 All Spend',      'faas-stat-badge--spend gac-solid', 'L30 spend of enabled + paused campaigns.'],
                                     ['l30a_bgt_total', 'TOTAL BGT', 'L30 All Total BGT', 'faas-stat-badge--acos', 'Daily budgets summed over the last 30 days, enabled + paused campaigns.'],
                                 ]],
                                 ['tag' => 'Projected', 'title' => 'Projected · L7 ÷ 7 × 30', 'items' => [
