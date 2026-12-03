@@ -2891,6 +2891,7 @@ class GoogleShoppingCampaignsController extends Controller
     public const KPI_BADGE_METRICS = [
         'y_bgt', 'y_util', 'y_bid', 'y_cvr', 'y_acos', 'y_clicks', 'y_sold', 'y_sales', 'y_spend',
         'l30_bgt', 'l30_util', 'l30_bid', 'l30_cvr', 'l30_acos',
+        'l30_clicks', 'l30_sold', 'l30_sales', 'l30_spend',
         'l30_bgt_total',
         // "L30 All" block: same KPIs over Enabled + Paused campaigns together.
         'l30a_bgt', 'l30a_util', 'l30a_bid', 'l30a_cvr', 'l30a_acos',

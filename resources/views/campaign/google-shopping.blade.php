@@ -767,6 +767,10 @@
                                     ['l30_bid',  'AVG BID',    'L30 Avg Bid',    'faas-stat-badge--impr',  'L30 avg bid = 30-day spend ÷ clicks (avg CPC).'],
                                     ['l30_cvr',  'CVR%',       'L30 CVR%',       'faas-stat-badge--cvr',   'L30 CVR% = 30-day sold ÷ clicks.'],
                                     ['l30_acos', 'ACOS%',      'L30 ACOS%',      'faas-stat-badge--clk',   'L30 ACOS% = 30-day spend ÷ sales.'],
+                                    ['l30_clicks', 'CLICKS',   'L30 Clicks',     'faas-stat-badge--impr',  'L30 clicks of enabled (active) campaigns only.'],
+                                    ['l30_sold', 'SOLD',       'L30 Sold',       'faas-stat-badge--clk',   'L30 sold of enabled (active) campaigns only.'],
+                                    ['l30_sales', 'SALES',     'L30 Sales',      'faas-stat-badge--spend', 'L30 sales of enabled (active) campaigns only.'],
+                                    ['l30_spend', 'SPEND',     'L30 Spend',      'faas-stat-badge--spend', 'L30 spend of enabled (active) campaigns only.'],
                                 ]],
                                 // L30 All: same tiles as L30 but over Enabled + Paused campaigns together (Removed left out).
                                 ['tag' => 'L30 All', 'class' => 'l30all', 'title' => 'L30 All', 'items' => [
@@ -819,22 +823,6 @@
                                     title="Campaigns that need a Fix (Item IDs on Google Ads differ from the SKUs with stock). Click to show only those rows.">FIX:<span id="gacFixValue">—</span></span>
                                     @endif
                                     @if ($kpiRow['tag'] === 'L30')
-                                        {{-- L30 CLICKS: sum of the visible rows' L30 clicks (updateMetricBadges()); opens the clicks history chart. --}}
-                                        <span id="faasClicksBadge" data-metric="clicks" data-label="L30 Clicks"
-                                class="faas-stat-badge faas-stat-badge--impr badge-chart-link"
-                                            title="L30 clicks of enabled (active) campaigns only. Click for trend.">CLICKS:<span id="faasClicksValue">0</span></span>
-                                        {{-- L30 SOLD: units sold over 30 days, all campaigns incl. Paused / Removed (updateMetricBadges()); opens the sold history chart. --}}
-                                        <span id="faasL30SoldBadge" data-metric="sold" data-label="L30 Sold"
-                                class="faas-stat-badge faas-stat-badge--clk badge-chart-link"
-                                            title="L30 sold of enabled (active) campaigns only (ignores the Sts filter). Click for trend.">SOLD:<span id="faasL30SoldValue">0</span></span>
-                                        {{-- L30 SALES: 30-day sales, all campaigns incl. Paused / Removed (updateMetricBadges()); opens the sales history chart. --}}
-                                        <span id="faasL30SalesBadge" data-metric="sales" data-label="L30 Sales"
-                                class="faas-stat-badge faas-stat-badge--spend badge-chart-link"
-                                            title="L30 sales of enabled (active) campaigns only (ignores the Sts filter). Click for trend.">SALES:<span id="faasL30SalesValue">$0</span></span>
-                                        {{-- L30 SPEND: 30-day spend, all campaigns incl. Paused / Removed (updateMetricBadges()); opens the spend history chart. --}}
-                                        <span id="faasL30SpendBadge" data-metric="spend" data-label="L30 Spend"
-                                            class="faas-stat-badge faas-stat-badge--spend badge-chart-link"
-                                            title="L30 spend of enabled (active) campaigns only (ignores the Sts filter). Click for trend.">SPEND:<span id="faasL30SpendValue">0</span></span>
                                         {{-- TOTAL BGT: the daily budgets summed over the last 30 days, ALL campaigns (Active / Paused / Removed …).
                                              A KPI tile (filled by gacKpiPaint()): dot + colour = trend vs the prior day; click for history. --}}
                                         <span id="gacKpi_l30_bgt_total" data-metric="l30_bgt_total" data-label="L30 Total BGT" data-kpi="l30_bgt_total"
@@ -4978,7 +4966,8 @@
                 var clicksEl = document.getElementById('faasClicksValue');
                 var soldEl = document.getElementById('faasL30SoldValue');
                 var salesEl = document.getElementById('faasL30SalesValue');
-                if (!spendEl || !clicksEl || !soldEl || !salesEl || !table) {
+                // The L30 Clicks / Sold / Sales / Spend tiles are KPI tiles now (gacKpiPaint); their value spans no longer exist.
+                if (!table) {
                     return;
                 }
 
@@ -5002,10 +4991,10 @@
 
                 // Spend / Clicks / Sold / Sales badges = L30 of ENABLED (active) campaigns only (Paused / Removed excluded), independent of the Sts filter.
                 // ACOS and CVR below keep using the visible rows so they stay ratios of the same set.
-                spendEl.textContent = gacRawWholeMoney(gacRawSpendL30All !== null ? gacRawSpendL30All : spendSum);
-                clicksEl.textContent = Math.round(gacRawClicksL30All !== null ? gacRawClicksL30All : clicksSum).toLocaleString();
-                soldEl.textContent = Math.round(gacRawSoldL30All !== null ? gacRawSoldL30All : soldSum).toLocaleString();
-                salesEl.textContent = gacRawWholeMoney(gacRawSalesL30All !== null ? gacRawSalesL30All : salesSum);
+                if (spendEl) spendEl.textContent = gacRawWholeMoney(gacRawSpendL30All !== null ? gacRawSpendL30All : spendSum);
+                if (clicksEl) clicksEl.textContent = Math.round(gacRawClicksL30All !== null ? gacRawClicksL30All : clicksSum).toLocaleString();
+                if (soldEl) soldEl.textContent = Math.round(gacRawSoldL30All !== null ? gacRawSoldL30All : soldSum).toLocaleString();
+                if (salesEl) salesEl.textContent = gacRawWholeMoney(gacRawSalesL30All !== null ? gacRawSalesL30All : salesSum);
 
                 // Keep the numeric average ACOS (matches the badge) in sync and
                 // repaint the Action column so its alert reflects the current average.
@@ -5032,7 +5021,7 @@
                 cvr:  { fmt: function(v) { return v.toFixed(1) + '%'; },   eps: 0.05,  invert: false },
                 acos: { fmt: function(v) { return v.toFixed(1) + '%'; },   eps: 0.05,  invert: true }
             };
-            var GAC_KPI_KEYS = ['y_bgt', 'y_util', 'y_bid', 'y_cvr', 'y_acos', 'y_clicks', 'y_sold', 'y_sales', 'y_spend', 'l30_bgt', 'l30_util', 'l30_bid', 'l30_cvr', 'l30_acos', 'l30_bgt_total', 'l30a_bgt', 'l30a_util', 'l30a_bid', 'l30a_cvr', 'l30a_acos', 'l30a_clicks', 'l30a_sold', 'l30a_sales', 'l30a_spend', 'l30a_bgt_total', 'p_bgt', 'p_util', 'p_bid', 'p_cvr', 'p_acos', 'p_clicks', 'p_sold', 'p_sales', 'p_spend', 'p_bgt_total'];
+            var GAC_KPI_KEYS = ['y_bgt', 'y_util', 'y_bid', 'y_cvr', 'y_acos', 'y_clicks', 'y_sold', 'y_sales', 'y_spend', 'l30_bgt', 'l30_util', 'l30_bid', 'l30_cvr', 'l30_acos', 'l30_clicks', 'l30_sold', 'l30_sales', 'l30_spend', 'l30_bgt_total', 'l30a_bgt', 'l30a_util', 'l30a_bid', 'l30a_cvr', 'l30a_acos', 'l30a_clicks', 'l30a_sold', 'l30a_sales', 'l30a_spend', 'l30a_bgt_total', 'p_bgt', 'p_util', 'p_bid', 'p_cvr', 'p_acos', 'p_clicks', 'p_sold', 'p_sales', 'p_spend', 'p_bgt_total'];
             var gacKpiLastSig = '';
             var gacKpiLastAt = 0;
             var gacKpiAjaxSeq = 0;
