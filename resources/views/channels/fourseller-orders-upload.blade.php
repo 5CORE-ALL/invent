@@ -117,7 +117,7 @@
         <table class="fs-table">
             <thead>
                 <tr>
-                    <th>Platform</th><th>Shop</th><th>Order</th><th>Status</th><th>SKU</th>
+                    <th>Platform</th><th>Shop</th><th title="Order number">Ord</th><th>Status</th><th>SKU</th>
                     <th class="num">Qty</th><th class="num">Total</th><th>Tracking</th><th>Created</th>
                 </tr>
             </thead>
