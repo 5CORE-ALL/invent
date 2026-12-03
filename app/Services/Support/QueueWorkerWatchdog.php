@@ -202,6 +202,9 @@ class QueueWorkerWatchdog
 
         $connection = (string) config('queue.default', 'database');
 
+        // A fresh worker starts with a fresh log age.
+        @touch($logFile);
+
         try {
             if (PHP_OS_FAMILY === 'Windows') {
                 return self::startWorkerOnWindows($queue, $connection, $timeout, $maxTime);
@@ -266,8 +269,12 @@ class QueueWorkerWatchdog
 
         $logAge = time() - (int) filemtime($logFile);
 
+        // A worker writes to its log only when it handles a job, so an old log on its own just means "nothing to
+        // do". Killing on that alone put idle queues in a kill/respawn loop every watchdog tick, and it also
+        // killed workers in the middle of a job (SyncMarketplaceOrdersJob → MaxAttemptsExceeded). Only treat a
+        // stale log as a hang when jobs are actually stuck on the queue.
         if ($logAge > $logStaleAfter) {
-            return "log_stale:{$logAge}s";
+            return self::queueLooksStuck($queue, $timeout + $logGrace) ? "log_stale:{$logAge}s" : null;
         }
 
         $tail = self::readWorkerLogTail($logFile);
@@ -277,6 +284,33 @@ class QueueWorkerWatchdog
         }
 
         return null;
+    }
+
+    /**
+     * True when a job on this queue has been waiting (not yet picked up) or running (reserved) for longer than
+     * $seconds, i.e. the worker is not making progress. Without the database driver, assume stuck (old behaviour).
+     */
+    private static function queueLooksStuck(string $queue, int $seconds): bool
+    {
+        try {
+            $connection = (string) config('queue.default', 'database');
+            if (config("queue.connections.$connection.driver") !== 'database') {
+                return true;
+            }
+            $table = (string) config("queue.connections.$connection.table", 'jobs');
+            $cutoff = time() - max(60, $seconds);
+
+            $waiting = \Illuminate\Support\Facades\DB::table($table)
+                ->where('queue', $queue)->whereNull('reserved_at')->where('available_at', '<=', $cutoff)->exists();
+            if ($waiting) {
+                return true;
+            }
+
+            return \Illuminate\Support\Facades\DB::table($table)
+                ->where('queue', $queue)->whereNotNull('reserved_at')->where('reserved_at', '<=', $cutoff)->exists();
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     private static function getProcessAgeSeconds(int $pid): ?int
