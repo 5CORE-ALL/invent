@@ -10474,10 +10474,28 @@ class CvrMasterController extends Controller
     /**
      * Normalize Trading API Errors (single object or list) into a readable message for PEF UI.
      */
+    /**
+     * eBay took the listing down (e.g. #21920397 "removed for violating Electronic equipment policy"): no price can be set.
+     * Returns a plain-language message, or null when the error is something else.
+     */
+    private function ebayListingRemovedMessage(string $msg, string $code = ''): ?string
+    {
+        if ($code !== '21920397' && ! preg_match('/listing has been removed for violating/i', $msg) && stripos($msg, '#21920397') === false) {
+            return null;
+        }
+        $why = trim((string) preg_replace('/^.*removed for violating\s*/i', '', $msg), " .");
+        if ($why === '' || stripos($why, '#21920397') !== false) {
+            $why = '';
+        }
+
+        return 'eBay REMOVED this listing' . ($why !== '' ? ' for violating the ' . $why : ' for a policy violation')
+            . ', so the price can\'t be pushed. Open the listing in eBay Seller Hub to fix or relist it, then push again.';
+    }
+
     private function extractEbayPushErrorMessage(array $result, string $fallback): string
     {
         if (! empty($result['message']) && is_string($result['message'])) {
-            return $result['message'];
+            return $this->ebayListingRemovedMessage($result['message']) ?? $result['message'];
         }
 
         $errors = $result['errors'] ?? [];
@@ -10498,11 +10516,8 @@ class CvrMasterController extends Controller
 
         $msg = (string) ($first['message'] ?? $first['LongMessage'] ?? $first['ShortMessage'] ?? $fallback);
         $code = (string) ($first['code'] ?? $first['ErrorCode'] ?? '');
-        // eBay took the listing down (e.g. #21920397 "removed for violating Electronic equipment policy"): no price can be set.
-        if ($code === '21920397' || preg_match('/listing has been removed for violating/i', $msg)) {
-            $why = trim((string) preg_replace('/^.*removed for violating\s*/i', '', $msg), " .");
-            return 'eBay REMOVED this listing' . ($why !== '' ? ' for violating the ' . $why : ' for a policy violation')
-                . ', so the price can\'t be pushed. Open the listing in eBay Seller Hub to fix or relist it, then push again.';
+        if (($removed = $this->ebayListingRemovedMessage($msg, $code)) !== null) {
+            return $removed;
         }
         if ($code !== '' && ! str_contains($msg, $code)) {
             $msg = '[eBay #'.$code.'] '.$msg;
