@@ -1065,7 +1065,7 @@ class EbayTwoController extends Controller
             $ebay2CampaignAdsByListing = $this->indexEbay2CampaignAdsByListingId(
                 DB::table('ebay2_campaign_ads as t')
                     ->join(DB::raw('(SELECT listing_id,
-                                            MAX(CASE WHEN funding_strategy = "COST_PER_SALE" THEN id END) AS max_cps_id,
+                                            MAX(CASE WHEN funding_strategy = "COST_PER_SALE" AND UPPER(TRIM(COALESCE(campaign_status, ""))) != "NOT_IN_CAMPAIGN" THEN id END) AS max_cps_id,
                                             MAX(id) AS max_id,
                                             MAX(CASE
                                                 WHEN UPPER(TRIM(COALESCE(campaign_status, ""))) IN ("RUNNING", "PAUSED", "SYSTEM_PAUSED")

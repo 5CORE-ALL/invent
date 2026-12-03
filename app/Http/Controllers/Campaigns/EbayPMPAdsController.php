@@ -283,7 +283,7 @@ class EbayPMPAdsController extends Controller
             }
             $campaignListings = DB::table('ebay_campaign_ads as t')
                 ->join(DB::raw('(SELECT listing_id, 
-                                        MAX(CASE WHEN funding_strategy = "COST_PER_SALE" THEN id END) AS max_cps_id,
+                                        MAX(CASE WHEN funding_strategy = "COST_PER_SALE" AND UPPER(TRIM(COALESCE(campaign_status, ""))) != "NOT_IN_CAMPAIGN" THEN id END) AS max_cps_id,
                                         MAX(id) AS max_id
                                  FROM ebay_campaign_ads 
                                  GROUP BY listing_id) x'), 

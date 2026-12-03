@@ -127,6 +127,8 @@ class DilVsSbidApplyService
             ->whereNotNull('campaign_id')
             ->where('campaign_id', '!=', '')
             ->where('funding_strategy', 'COST_PER_SALE')
+            // Rows the campaign sync retired (the ad left that campaign) are not pushed: eBay answers "listing invalid or ended".
+            ->whereRaw("UPPER(TRIM(COALESCE(campaign_status, ''))) != ?", [\App\Support\Marketplace\EbayCampaignAdsStaleRetire::STATUS])
             ->get()
             ->groupBy(fn ($ad) => (string) $ad->listing_id);
 
@@ -869,6 +871,8 @@ class DilVsSbidApplyService
             ->whereNotNull('campaign_id')
             ->where('campaign_id', '!=', '')
             ->where('funding_strategy', 'COST_PER_SALE')
+            // Rows the campaign sync retired (the ad left that campaign) are not pushed: eBay answers "listing invalid or ended".
+            ->whereRaw("UPPER(TRIM(COALESCE(campaign_status, ''))) != ?", [\App\Support\Marketplace\EbayCampaignAdsStaleRetire::STATUS])
             ->get()
             ->groupBy(fn ($ad) => (string) $ad->listing_id);
         $skus = $this->skusForListings($listingIds, $metricsByListing, $ads);
@@ -933,6 +937,8 @@ class DilVsSbidApplyService
             ->whereNotNull('campaign_id')
             ->where('campaign_id', '!=', '')
             ->where('funding_strategy', 'COST_PER_SALE')
+            // Rows the campaign sync retired (the ad left that campaign) are not pushed: eBay answers "listing invalid or ended".
+            ->whereRaw("UPPER(TRIM(COALESCE(campaign_status, ''))) != ?", [\App\Support\Marketplace\EbayCampaignAdsStaleRetire::STATUS])
             ->get()
             ->groupBy(fn ($ad) => (string) $ad->listing_id);
 
