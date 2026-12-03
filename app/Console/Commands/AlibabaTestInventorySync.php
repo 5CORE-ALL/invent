@@ -19,7 +19,9 @@ class AlibabaTestInventorySync extends Command
     protected $signature = 'alibaba:test-inventory-sync
         {--count=5 : How many SKUs to test}
         {--sku=* : Test these SKUs instead of picking (repeat the option or comma separate)}
-        {--dry-run : Only read, do not push}';
+        {--dry-run : Only read, do not push}
+        {--idle=0 : Seconds to stay silent before each push, so the write is the only call in that window}
+        {--retry-wait=3 : Seconds to wait before retrying a push that Alibaba rate limited}';
 
     protected $description = 'Push Shopify qty to Alibaba for a few SKUs and verify Alibaba now holds that qty';
 
@@ -55,6 +57,11 @@ class AlibabaTestInventorySync extends Command
 
             $pushMsg = 'not pushed (dry run)';
             if (! $dry) {
+                $idle = max(0, (int) $this->option('idle'));
+                if ($idle > 0) {
+                    $this->line("   (staying silent for {$idle}s before the write)");
+                    sleep($idle);
+                }
                 $pushMsg = $this->push($sync, $sku);
             }
             $this->line('   push result          : '.$pushMsg);
@@ -164,8 +171,9 @@ class AlibabaTestInventorySync extends Command
             if (empty($res['rate_limited'])) {
                 break;
             }
-            $this->line('   (Alibaba rate limit, waiting and retrying '.($i + 1).'/3)');
-            sleep(3);
+            $wait = max(1, (int) $this->option('retry-wait'));
+            $this->line('   (Alibaba rate limit, waiting '.$wait.'s then retrying '.($i + 1).'/3)');
+            sleep($wait);
         }
 
         return json_encode($res, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: 'no result';
