@@ -2442,7 +2442,8 @@ class AlibabaApiService extends AliExpressApiService
     }
 
     /**
-     * Range (FOB) schema. Price push does not send this. Alibaba asks for SKU pricing instead.
+     * Range (FOB) schema for sourcing listings that have no SKUs (one FOB price, min = max).
+     * Used by skuPriceXml() when the listing has no SKU nodes.
      *
      * @param  array<string, mixed>  $product
      */
@@ -2503,8 +2504,9 @@ class AlibabaApiService extends AliExpressApiService
             $priceType = strtolower(trim((string) ($product['priceType'] ?? $product['price_type'] ?? '')));
             $productType = strtolower(trim((string) ($product['productType'] ?? $product['product_type'] ?? '')));
             if ($priceType === 'fob_price' || $productType === 'sourcing') {
-                // A sourcing listing has one FOB price and no SKUs, so there is no SKU price for the API to change.
-                throw new \InvalidArgumentException('Price not pushed: this Alibaba listing is a FOB/sourcing listing (one FOB price, no SKUs) and the API cannot change its price. Change the price on Alibaba directly, or relist it as a wholesale listing with SKUs.');
+                // A sourcing listing has one FOB price and no SKUs: set the FOB range (min = max = the price).
+                // Verified live on Alibaba: schema/update accepts this and the listing then shows fobMinPrice/fobMaxPrice.
+                return $this->fobPriceXml($product, $amount);
             }
             throw new \InvalidArgumentException('Alibaba SKU prices could not be read for this listing.');
         }
