@@ -289,6 +289,12 @@ class PricePushPendingService
             return null;
         }
 
+        // Every "this SKU has no listing on that channel" answer starts the same way, so staff see the real
+        // problem at a glance (channels word it differently: "not found in Shopify", "run Sync Price first", …).
+        if (! $ok && self::isListingNotFound($message) && ! str_starts_with(strtoupper(ltrim($message)), 'NOT LISTED')) {
+            $message = 'NOT LISTED on ' . ($channel ?: $marketplace) . ': ' . ltrim($message);
+        }
+
         try {
             $row = PricePushPending::firstOrNew(['sku' => $sku, 'marketplace' => $mp]);
             $samePrice = $row->exists && abs((float) $row->price - $price) < 0.005;
