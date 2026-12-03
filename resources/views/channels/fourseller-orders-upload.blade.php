@@ -2,38 +2,36 @@
 
 @section('css')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <style>
-        body { font-family: 'Poppins', sans-serif; background-color: #f5f7fa !important; }
-
-        .fs-panel { background:#fff; border:1px solid #e2e8f0; border-radius:12px; box-shadow:0 1px 3px rgba(15,23,42,.06); padding:.5rem .75rem; margin-bottom:.5rem; }
+        .fs-card { border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 2px 12px rgba(44,110,213,.06); }
+        .fs-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
+        .fs-toolbar label > input[type=search] { flex:1; min-width:0; }
+        .fs-toolbar label { display:flex; flex-direction:row; align-items:center; gap:.3rem; margin:0; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
+        .fs-toolbar input, .fs-toolbar select { height:28px; font-size:.78rem; padding-top:.1rem; padding-bottom:.1rem; }
+        .fs-toolbar .btn-sm { white-space:nowrap; padding-top:.15rem; padding-bottom:.15rem; font-size:.78rem; }
+        .fs-toprow { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
+        .fs-actions { display:flex; align-items:center; gap:.4rem; margin-left:auto; }
+        .fs-actions .btn-sm { white-space:nowrap; padding-top:.15rem; padding-bottom:.15rem; font-size:.78rem; }
+        .fs-badges { display:flex; flex-wrap:wrap; gap:.4rem; }
+        .fs-badge { display:inline-flex; align-items:baseline; gap:.4rem; border-radius:999px; padding:.15rem .65rem; background:#f8fafc; border:1px solid #e2e8f0; }
+        .fs-badge .fs-k { font-size:.64rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
+        .fs-badge .fs-v { font-size:.86rem; font-weight:700; color:#0f172a; }
+        .fs-badge.fs-money .fs-v { color:#15803d; }
+        .fs-badge.fs-loss .fs-v { color:#b91c1c; }
+        #fourseller-table { border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; background:#fff; }
+        #fourseller-table .tabulator-header { background:linear-gradient(135deg,#2c6ed5 0%,#1a56b7 100%) !important; }
+        #fourseller-table .tabulator-col { background:transparent !important; color:#fff !important; border-right:1px solid rgba(255,255,255,.15); }
+        /* Frozen header cells must be opaque, or scrolled columns show through them. */
+        #fourseller-table .tabulator-col.tabulator-frozen { background:#2262c6 !important; z-index:5; }
+        #fourseller-table .tabulator-col-title { font-size:11px; font-weight:700; text-transform:uppercase; white-space:normal; }
+        #fourseller-table .tabulator-header-filter input { border:none; border-radius:4px; padding:3px 5px; font-size:11px; color:#333; }
+        #fourseller-table .tabulator-cell { font-size:12.5px; color:#334155; }
+        #fourseller-table .tabulator-row:nth-child(even) { background:#f8fafc; }
+        #fourseller-table .tabulator-row:hover { background:#e8f0fe !important; }
+        #fs-col-dropdown { max-height:70vh; overflow-y:auto; min-width:280px; padding:.5rem .75rem; }
+        #fs-col-dropdown label { display:flex; gap:.4rem; align-items:center; font-size:.8rem; padding:2px 0; }
         .fs-title { font-size:.8rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:#1e3a8a; white-space:nowrap; }
-        .fs-filters { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; }
-        .fs-filters label { display:flex; align-items:center; gap:.3rem; margin:0; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
-        .fs-filters input[type=date] { width:128px; }
-        .fs-panel input.form-control-sm, .fs-panel select.form-select-sm { height:28px; font-size:.78rem; padding-top:.1rem; padding-bottom:.1rem; }
-        .fs-panel .btn-sm { font-size:.78rem; padding:.15rem .6rem; white-space:nowrap; }
-
-        /* Summary blocks - same look as the Active Channel dashboard */
-        .fs-summary { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr) minmax(0,1.4fr); gap:.5rem; margin-bottom:.5rem; }
-        @media (max-width: 992px) { .fs-summary { grid-template-columns: 1fr; } }
-        .fs-block { border-radius:12px; padding:.5rem .6rem .6rem; background:#fef9c3; border:1px solid #facc15; box-shadow:0 1px 2px rgba(15,23,42,.06); min-width:0; }
-        .fs-block-title { font-size:.68rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; line-height:1; margin:0 0 .35rem; color:#854d0e; }
-        .fs-badge-row { display:flex; flex-wrap:wrap; gap:.3rem; }
-        .fs-badge-row .badge { flex:1 1 0; min-width:0; min-height:31px; display:inline-flex; align-items:center; justify-content:center; gap:.3rem; padding:.1rem .4rem !important; font-size:.86rem !important; font-weight:700; border-radius:.375rem; white-space:nowrap; cursor:default; }
-        .fs-badge-row .badge small { font-size:.62rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; opacity:.8; }
-
-        /* Table - light blue header like Active Channel */
-        .fs-table-wrap { background:#fff; border:1px solid #e2e8f0; border-radius:10px; overflow:auto; }
-        .fs-table { width:100%; border-collapse:collapse; font-size:11.5px; color:#334155; }
-        .fs-table thead th { position:sticky; top:0; background:#dbeafe; color:#0f172a; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.02em; padding:6px 8px; text-align:left; white-space:nowrap; border-bottom:1px solid #93c5fd; }
-        .fs-table tbody td { padding:4px 8px; white-space:nowrap; border-bottom:1px solid #eef2f7; }
-        .fs-table tbody tr:nth-child(odd) td { background:#f4f8fc; }
-        .fs-table tbody tr:hover td { background:#e0edff; }
-        .fs-table .num { text-align:right; font-variant-numeric:tabular-nums; }
-        .fs-pager { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; margin-top:.5rem; }
-        .fs-pager .pagination { margin:0; }
-        .fs-perpage label { display:flex; align-items:center; gap:.4rem; margin:0; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
-        .fs-perpage select { height:28px; font-size:.78rem; padding-top:.1rem; padding-bottom:.1rem; }
         .fs-chip { display:inline-block; padding:1px 8px; border-radius:999px; font-size:10.5px; font-weight:700; background:#e2e8f0; color:#334155; }
         .fs-chip.shipped { background:#dcfce7; color:#166534; }
         .fs-chip.cancelled, .fs-chip.canceled { background:#fee2e2; color:#991b1b; }
@@ -42,125 +40,45 @@
 @endsection
 
 @section('content')
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+
     @include('layouts.shared/page-title', [
         'page_title' => '4Seller Orders Upload',
         'sub_title' => 'Channels',
     ])
 
-    @if ($errors->any())
-        <div class="alert alert-danger py-1 px-2 mb-2 small">{{ $errors->first() }}</div>
-    @endif
+    <div class="row">
+        <div class="col-12">
+            <div class="card fs-card">
+                <div class="card-body">
+                    <div class="fs-toprow">
+                        <div class="fs-badges" id="fsBadges"></div>
+                        <div class="fs-actions">
+                            <div class="dropdown">
+                                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Columns">
+                                    <i class="fas fa-columns"></i>
+                                </button>
+                                <div class="dropdown-menu" id="fs-col-dropdown"></div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary" id="fsExport"><i class="fas fa-download"></i> Export page</button>
+                            <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#fsUploadModal"><i class="fa-solid fa-cloud-arrow-up"></i> Upload orders</button>
+                        </div>
+                    </div>
 
-    <div class="fs-panel">
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#fsUploadModal"><i class="fa-solid fa-cloud-arrow-up me-1"></i>Upload orders</button>
-            <form method="GET" class="fs-filters border-start ps-3 mb-0">
-                <label>From <input type="date" name="from" value="{{ $filters['from'] }}" class="form-control form-control-sm"></label>
-                <label>To <input type="date" name="to" value="{{ $filters['to'] }}" class="form-control form-control-sm"></label>
-                <label>Shop
-                    <select name="shop" class="form-select form-select-sm" style="width:110px;">
-                        <option value="">All</option>
-                        @foreach ($shops as $s)
-                            <option value="{{ $s }}" @selected($filters['shop'] === $s)>{{ $s }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label>Status
-                    <select name="status" class="form-select form-select-sm" style="width:100px;">
-                        <option value="">All</option>
-                        @foreach ($statuses as $s)
-                            <option value="{{ $s }}" @selected($filters['status'] === $s)>{{ $s }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <input type="hidden" name="per_page" value="{{ $perPage }}">
-                <button type="submit" class="btn btn-sm btn-primary">Filter</button>
-                <a href="{{ route('fourseller.orders.upload') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
-            </form>
-        </div>
-    </div>
+                    <div class="fs-toolbar">
+                        <label>From <input type="date" id="fsFrom" class="form-control form-control-sm" style="width:125px;"></label>
+                        <label>To <input type="date" id="fsTo" class="form-control form-control-sm" style="width:125px;"></label>
+                        <label>Shop <select id="fsShop" class="form-select form-select-sm" style="width:120px;"><option value="">All</option></select></label>
+                        <label>Status <select id="fsStatus" class="form-select form-select-sm" style="width:110px;"><option value="">All</option></select></label>
+                        <label style="min-width:160px;flex:1;">Search
+                            <input type="search" id="fsSearch" class="form-control form-control-sm" placeholder="Order, SKU, tracking, product, buyer…">
+                        </label>
+                    </div>
 
-    @php
-        $t = $totals;
-        $m = fn ($n) => '$'.number_format((float) $n, 2);
-        $diff = (float) $t->ship_rec - (float) $t->ship_spent;
-        $b = fn ($k, $val, $cls, $tip = '', $text = '') => '<span class="badge '.$cls.'" style="'.($text ? 'color:'.$text.';' : '').'"'.($tip ? ' title="'.e($tip).'"' : '').'><small>'.e($k).'</small>'.$val.'</span>';
-    @endphp
-    <div class="fs-summary">
-        <div class="fs-block">
-            <div class="fs-block-title">Ord</div>
-            <div class="fs-badge-row">
-                {!! $b('Ord', number_format($t->orders), 'bg-info', 'Orders', 'black') !!}
-                {!! $b('Rows', number_format($rows), 'bg-info', 'Ord lines uploaded', 'black') !!}
-                {!! $b('Units', number_format($t->units), 'bg-info', '', 'black') !!}
+                    <div id="fourseller-table"></div>
+                </div>
             </div>
         </div>
-        <div class="fs-block">
-            <div class="fs-block-title">Sales</div>
-            <div class="fs-badge-row">
-                {!! $b('Ord total', $m($t->order_total), 'bg-success', 'Sum of order totals, once per order.', 'black') !!}
-                {!! $b('Subtotal', $m($t->subtotal), 'bg-success', '', 'black') !!}
-                {!! $b('Tax', $m($t->tax), 'bg-success', '', 'black') !!}
-                {!! $b('Discount', $m($t->discount), 'bg-success', '', 'black') !!}
-            </div>
-        </div>
-        <div class="fs-block">
-            <div class="fs-block-title">Shipping spent</div>
-            <div class="fs-badge-row">
-                {!! $b('Ship rec', $m($t->ship_rec), 'bg-primary', 'Shipping the buyer paid (once per order).', 'white') !!}
-                {!! $b('Ship spent', $m($t->ship_spent), 'bg-primary', 'Logistics shipping fee (once per order).', 'white') !!}
-                {!! $b('Diff', $m($diff), $diff < 0 ? 'bg-danger' : 'bg-success', 'Ship rec minus ship spent.', $diff < 0 ? 'white' : 'black') !!}
-            </div>
-        </div>
-    </div>
-
-    <div class="fs-table-wrap">
-        <table class="fs-table">
-            <thead>
-                <tr>
-                    <th>Platform</th><th>Shop</th><th title="Order number">Ord</th><th>Status</th><th>SKU</th>
-                    <th class="num">Qty</th><th class="num">Total</th><th>Tracking</th><th>Created</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse ($recent as $o)
-                    <tr>
-                        <td>{{ $o->platform }}</td>
-                        <td>{{ $o->shop_name }}</td>
-                        <td>{{ $o->order_number }}</td>
-                        <td>@if ($o->platform_order_status)<span class="fs-chip {{ strtolower($o->platform_order_status) }}">{{ $o->platform_order_status }}</span>@endif</td>
-                        <td>{{ $o->shop_sku }}</td>
-                        <td class="num">{{ $o->quantity }}</td>
-                        <td class="num">{{ $o->order_total !== null ? number_format((float) $o->order_total, 2) : '' }} {{ $o->currency }}</td>
-                        <td>{{ $o->tracking_no }}</td>
-                        <td>{{ $o->create_time }}</td>
-                    </tr>
-                @empty
-                    <tr><td colspan="9" class="text-center text-muted py-3">No orders uploaded yet.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
-
-    <div class="fs-pager">
-        <div class="small text-muted">
-            @if ($recent->total() > 0)
-                Showing {{ number_format($recent->firstItem()) }}-{{ number_format($recent->lastItem()) }} of {{ number_format($recent->total()) }} rows
-            @endif
-        </div>
-        <div>{{ $recent->onEachSide(1)->links('pagination::bootstrap-5') }}</div>
-        <form method="GET" class="fs-perpage mb-0">
-            @foreach (['from', 'to', 'shop', 'status'] as $k)
-                @if (! empty($filters[$k]))<input type="hidden" name="{{ $k }}" value="{{ $filters[$k] }}">@endif
-            @endforeach
-            <label>Rows per page
-                <select name="per_page" class="form-select form-select-sm" style="width:80px;" onchange="this.form.submit()">
-                    @foreach ($perPageOptions as $n)
-                        <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
-                    @endforeach
-                </select>
-            </label>
-        </form>
     </div>
 @endsection
 
@@ -197,6 +115,249 @@
 @endsection
 
 @section('script')
+    <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+    <script>
+        (function () {
+            const COL_KEY = 'fourseller_hidden_cols_v1';
+            // Shown by default; everything else is available from the columns button.
+            const DEFAULT_HIDDEN = ['product_id', 'title', 'variant_name', 'sales_link', 'paid_time', 'latest_ship_date',
+                'latest_delivery_date', 'cancel_time', 'cancel_reason', 'fulfilment_option', 'shipping_warehouse', 'ship_from',
+                'fulfilment_type', 'buyer_name', 'recipient_name', 'phone', 'email', 'address1', 'address2', 'full_address',
+                'weight_unit', 'weight', 'length_unit', 'length', 'width', 'height', 'buyer_notes', 'seller_notes',
+                'platform_marker', 'source_url', 'product_picture', 'package_number', 'internal_notes', 'platform_number',
+                'fba_order_id', 'delivery_instructions', 'total_shipping_fee', 'logistics_shipping_fee'];
+            let table = null;
+
+            function esc(s) {
+                return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            }
+            function money(v) {
+                if (v === null || v === undefined || v === '') return '';
+                const n = Number(v);
+                if (isNaN(n)) return esc(v);
+                const abs = Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                return (n < 0 ? '-$' : '$') + abs;
+            }
+            function moneyCell(cell) { return money(cell.getValue()); }
+            function signedMoneyCell(cell) {
+                const v = cell.getValue();
+                if (v === null || v === undefined || v === '') return '';
+                const n = Number(v);
+                return '<span style="color:' + (n < 0 ? '#b91c1c' : '#15803d') + ';font-weight:600;">' + money(n) + '</span>';
+            }
+            function statusCell(cell) {
+                const v = cell.getValue();
+                return v ? '<span class="fs-chip ' + esc(String(v).toLowerCase()) + '">' + esc(v) + '</span>' : '';
+            }
+            function linkCell(cell) {
+                const v = cell.getValue();
+                return v ? '<a href="' + esc(v) + '" target="_blank" rel="noopener">' + esc(v) + '</a>' : '';
+            }
+            function params() {
+                return {
+                    from: document.getElementById('fsFrom').value,
+                    to: document.getElementById('fsTo').value,
+                    shop: document.getElementById('fsShop').value,
+                    status: document.getElementById('fsStatus').value,
+                    search: document.getElementById('fsSearch').value.trim(),
+                };
+            }
+            function qs(obj) {
+                return Object.keys(obj).filter(k => obj[k] !== '').map(k => encodeURIComponent(k) + '=' + encodeURIComponent(obj[k])).join('&');
+            }
+
+            function col(title, field, extra) {
+                return Object.assign({ title: title, field: field, headerFilter: 'input', headerFilterLiveFilter: false, minWidth: 90 }, extra || {});
+            }
+            function moneyCol(title, field) {
+                return col(title, field, { hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 90 });
+            }
+            function numCol(title, field) {
+                return col(title, field, { hozAlign: 'right', headerFilter: false, minWidth: 70 });
+            }
+
+            function hiddenCols() {
+                try {
+                    const saved = localStorage.getItem(COL_KEY);
+                    return saved === null ? DEFAULT_HIDDEN.slice() : JSON.parse(saved);
+                } catch (_) { return DEFAULT_HIDDEN.slice(); }
+            }
+
+            function columns() {
+                const hiddenSet = new Set(hiddenCols());
+                return [
+                    col('Order #', 'order_number', { frozen: true, width: 160, minWidth: 160 }),
+                    col('Created', 'create_time', { minWidth: 130 }),
+                    col('Platform', 'platform', { minWidth: 80 }),
+                    col('Shop', 'shop_name'),
+                    col('Status', 'platform_order_status', { formatter: statusCell, minWidth: 100 }),
+                    col('Product', 'product_name', { minWidth: 220 }),
+                    col('Shop SKU', 'shop_sku', { minWidth: 120 }),
+                    col('Stock SKU', 'stock_sku', { minWidth: 120 }),
+                    numCol('Qty', 'quantity'),
+                    moneyCol('Unit Price', 'unit_price'),
+                    moneyCol('Subtotal', 'subtotal'),
+                    moneyCol('Ship rec', 'total_shipping_fee'),
+                    moneyCol('Ship spent', 'logistics_shipping_fee'),
+                    col('Diff', 'ship_diff', {
+                        hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, minWidth: 90,
+                        headerTooltip: 'Ship rec minus ship spent. Green means the buyer paid more shipping than it cost.',
+                    }),
+                    moneyCol('Tax', 'total_tax'),
+                    moneyCol('Discount', 'total_discount'),
+                    moneyCol('Order Total', 'order_total'),
+                    col('Currency', 'currency', { minWidth: 70 }),
+                    col('Tracking #', 'tracking_no', { minWidth: 180 }),
+                    col('Shipping Service', 'shipping_service'),
+                    col('Shipped', 'shipped_time', { minWidth: 130 }),
+                    col('Country', 'country', { minWidth: 70 }),
+                    col('State', 'state_or_region', { minWidth: 70 }),
+                    col('City', 'city'),
+                    col('Zip', 'zip_code', { minWidth: 80 }),
+                    col('Product ID', 'product_id'),
+                    col('Title', 'title', { minWidth: 220 }),
+                    col('Variant', 'variant_name'),
+                    col('Sales Link', 'sales_link', { formatter: linkCell, minWidth: 160 }),
+                    col('Paid', 'paid_time', { minWidth: 130 }),
+                    col('Latest Ship Date', 'latest_ship_date', { minWidth: 130 }),
+                    col('Latest Delivery', 'latest_delivery_date', { minWidth: 130 }),
+                    col('Cancelled At', 'cancel_time', { minWidth: 130 }),
+                    col('Cancel Reason', 'cancel_reason'),
+                    col('Fulfilment Option', 'fulfilment_option'),
+                    col('Warehouse', 'shipping_warehouse'),
+                    col('Ship From', 'ship_from', { minWidth: 200 }),
+                    col('Fulfilment Type', 'fulfilment_type'),
+                    col('Buyer', 'buyer_name'),
+                    col('Recipient', 'recipient_name'),
+                    col('Phone', 'phone'),
+                    col('Email', 'email', { minWidth: 180 }),
+                    col('Address 1', 'address1', { minWidth: 180 }),
+                    col('Address 2', 'address2'),
+                    col('Full Address', 'full_address', { minWidth: 260 }),
+                    col('Weight Unit', 'weight_unit', { minWidth: 60 }),
+                    numCol('Weight', 'weight'),
+                    col('Length Unit', 'length_unit', { minWidth: 60 }),
+                    numCol('Length', 'length'),
+                    numCol('Width', 'width'),
+                    numCol('Height', 'height'),
+                    col('Buyer Notes', 'buyer_notes', { minWidth: 160 }),
+                    col('Seller Notes', 'seller_notes', { minWidth: 160 }),
+                    col('Platform Marker', 'platform_marker'),
+                    col('Source URL', 'source_url', { formatter: linkCell, minWidth: 160 }),
+                    col('Product Picture', 'product_picture', { formatter: linkCell, minWidth: 160 }),
+                    col('Package #', 'package_number'),
+                    col('Internal Notes', 'internal_notes', { minWidth: 160 }),
+                    col('Platform #', 'platform_number'),
+                    col('FBA Order ID', 'fba_order_id'),
+                    col('Delivery Instructions', 'delivery_instructions', { minWidth: 180 }),
+                ].map(function (c) {
+                    // Hidden columns are applied in the definition (not hide() after build) so the frozen
+                    // column measures its header and body together.
+                    if (hiddenSet.has(c.field)) c.visible = false;
+                    return c;
+                });
+            }
+
+            function buildColumnPicker() {
+                const menu = document.getElementById('fs-col-dropdown');
+                if (!menu || !table) return;
+                const hidden = new Set(hiddenCols());
+                menu.innerHTML = '';
+                table.getColumns().forEach(function (c) {
+                    const def = c.getDefinition();
+                    if (!def.field) return;
+                    const row = document.createElement('label');
+                    const cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.checked = !hidden.has(def.field);
+                    cb.addEventListener('change', function () {
+                        const now = new Set(hiddenCols());
+                        if (cb.checked) { c.show(); now.delete(def.field); } else { c.hide(); now.add(def.field); }
+                        localStorage.setItem(COL_KEY, JSON.stringify(Array.from(now)));
+                        table.redraw(true); // re-measure header + frozen column
+                    });
+                    row.appendChild(cb);
+                    row.appendChild(document.createTextNode(def.title));
+                    menu.appendChild(row);
+                });
+            }
+
+            function buildTable() {
+                if (table) table.destroy();
+                table = new Tabulator('#fourseller-table', {
+                    layout: 'fitDataStretch',
+                    height: 'calc(100vh - 270px)',
+                    placeholder: 'No 4Seller orders for these filters yet.',
+                    pagination: true,
+                    paginationMode: 'remote',
+                    paginationSize: 100,
+                    paginationSizeSelector: [50, 100, 250, 500, 1000],
+                    paginationCounter: 'rows',
+                    sortMode: 'remote',
+                    filterMode: 'remote',
+                    ajaxURL: '{{ route('fourseller.orders.upload.data') }}',
+                    ajaxParams: params,
+                    ajaxResponse: function (url, p, response) { return response; },
+                    columns: columns(),
+                });
+                table.on('tableBuilt', function () {
+                    buildColumnPicker();
+                    table.redraw(true);
+                });
+            }
+
+            function setOptions(id, values) {
+                const sel = document.getElementById(id);
+                const current = sel.value;
+                sel.innerHTML = '<option value="">All</option>' + (values || []).map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
+                sel.value = current;
+            }
+
+            function badge(k, v, cls, title) {
+                return '<div class="fs-badge ' + (cls || '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="fs-k">' + esc(k) + '</div><div class="fs-v">' + v + '</div></div>';
+            }
+
+            async function loadSummary() {
+                const res = await fetch('{{ route('fourseller.orders.upload.summary') }}?' + qs(params()), { headers: { Accept: 'application/json' } });
+                const json = await res.json();
+                const t = json.totals || {};
+                const diff = Number(t.ship_diff || 0);
+                document.getElementById('fsBadges').innerHTML =
+                    badge('Orders', Number(t.orders || 0).toLocaleString(), '', 'Distinct orders') +
+                    badge('Rows', Number(t.rows || 0).toLocaleString(), '', 'Order lines uploaded') +
+                    badge('Units', Number(t.units || 0).toLocaleString()) +
+                    badge('Ord total', money(t.order_total || 0), 'fs-money', 'Sum of order totals, once per order.') +
+                    badge('Subtotal', money(t.subtotal || 0), 'fs-money') +
+                    badge('Tax', money(t.tax || 0), 'fs-money') +
+                    badge('Discount', money(t.discount || 0), 'fs-money') +
+                    badge('Ship rec', money(t.ship_rec || 0), 'fs-money', 'Shipping the buyer paid (once per order).') +
+                    badge('Ship spent', money(t.ship_spent || 0), 'fs-money', 'Logistics shipping fee (once per order).') +
+                    badge('Diff', money(diff), diff < 0 ? 'fs-loss' : 'fs-money', 'Ship rec minus ship spent.');
+                const f = json.filters || {};
+                setOptions('fsShop', f.shops);
+                setOptions('fsStatus', f.statuses);
+            }
+
+            function refresh() {
+                if (table) table.setData();
+                loadSummary();
+            }
+            window.fsRefresh = refresh;
+
+            document.addEventListener('DOMContentLoaded', function () {
+                ['fsFrom', 'fsTo', 'fsShop', 'fsStatus'].forEach(id => document.getElementById(id).addEventListener('change', refresh));
+                let timer = null;
+                document.getElementById('fsSearch').addEventListener('input', function () {
+                    clearTimeout(timer);
+                    timer = setTimeout(refresh, 350);
+                });
+                document.getElementById('fsExport').addEventListener('click', function () {
+                    if (table) table.download('csv', 'fourseller_orders_page.csv');
+                });
+                loadSummary().finally(buildTable);
+            });
+        })();
+    </script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const CHUNK = 200;
@@ -286,7 +447,7 @@
                     });
                     result.appendChild(box);
                     btn.disabled = false;
-                    setTimeout(function () { location.reload(); }, 2500);
+                    setTimeout(function () { if (window.fsRefresh) window.fsRefresh(); }, 1500);
                 } catch (err) {
                     fail(err.message);
                 }
