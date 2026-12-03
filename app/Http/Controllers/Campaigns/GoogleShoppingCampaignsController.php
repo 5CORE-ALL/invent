@@ -2892,6 +2892,9 @@ class GoogleShoppingCampaignsController extends Controller
         'y_bgt', 'y_util', 'y_bid', 'y_cvr', 'y_acos', 'y_clicks', 'y_sold', 'y_sales', 'y_spend',
         'l30_bgt', 'l30_util', 'l30_bid', 'l30_cvr', 'l30_acos',
         'l30_bgt_total',
+        // "L30 All" block: same KPIs over Enabled + Paused campaigns together.
+        'l30a_bgt', 'l30a_util', 'l30a_bid', 'l30a_cvr', 'l30a_acos',
+        'l30a_clicks', 'l30a_sold', 'l30a_sales', 'l30a_spend', 'l30a_bgt_total',
         'p_bgt', 'p_util', 'p_bid', 'p_cvr', 'p_acos', 'p_clicks', 'p_sold', 'p_sales', 'p_spend', 'p_bgt_total',
     ];
 
@@ -3062,7 +3065,40 @@ class GoogleShoppingCampaignsController extends Controller
             return 7;
         }
 
-        return str_starts_with($metric, 'l30_') ? 30 : 1;
+        return (str_starts_with($metric, 'l30_') || str_starts_with($metric, 'l30a_')) ? 30 : 1;
+    }
+
+    /**
+     * Campaign ids whose latest status is ENABLED or PAUSED (Removed campaigns left out), whatever the grid shows.
+     * Feeds the "L30 All" block.
+     *
+     * @return list<string>
+     */
+    protected function enabledOrPausedCampaignIds(): array
+    {
+        $latest = DB::table('google_ads_campaigns')
+            ->whereNotNull('campaign_id')
+            ->whereNotNull('date')
+            ->selectRaw('campaign_id, MAX(`date`) AS max_d')
+            ->groupBy('campaign_id');
+        $this->applyCampaignNameScope($latest);
+
+        $query = DB::table('google_ads_campaigns as g')
+            ->joinSub($latest, 'cl', function ($join) {
+                $join->on('g.campaign_id', '=', 'cl.campaign_id')->on('g.date', '=', 'cl.max_d');
+            })
+            ->whereRaw('UPPER(TRIM(COALESCE(g.campaign_status, ""))) IN (?, ?)', ['ENABLED', 'PAUSED']);
+        $this->applyCampaignNameScope($query, 'g.campaign_name');
+
+        $ids = [];
+        foreach ($query->distinct()->pluck('g.campaign_id') as $id) {
+            $d = preg_replace('/\D/', '', (string) $id);
+            if ($d !== '') {
+                $ids[$d] = true;
+            }
+        }
+
+        return array_map('strval', array_keys($ids));
     }
 
     /**
@@ -3085,6 +3121,9 @@ class GoogleShoppingCampaignsController extends Controller
             $eids = array_keys($this->parseBadgeCampaignIds($request, 'enabled_ids'));
             $dailyEnabled = $eids === [] ? [] : $this->dailyKpiTotals($end->copy()->subDays(30), $end, $eids);
         }
+        // L30 All block: Enabled + Paused campaigns together (resolved server-side, independent of the grid's rows / Sts filter).
+        $epIds = $this->enabledOrPausedCampaignIds();
+        $dailyEnabledPaused = $epIds === [] ? [] : $this->dailyKpiTotals($end->copy()->subDays(30), $end, $epIds);
 
         $values = [];
         $prev = [];
@@ -3092,7 +3131,7 @@ class GoogleShoppingCampaignsController extends Controller
             $len = $this->kpiWindowLength($metric);
             $src = in_array($metric, self::KPI_ALL_CAMPAIGN_METRICS, true)
                 ? $dailyAll
-                : (str_starts_with($metric, 'l30_') ? $dailyEnabled : $daily);
+                : (str_starts_with($metric, 'l30a_') ? $dailyEnabledPaused : (str_starts_with($metric, 'l30_') ? $dailyEnabled : $daily));
             $values[$metric] = $this->kpiValueFromWindow($metric, $this->sumKpiWindow($src, $end, $len));
             $prev[$metric] = $this->kpiValueFromWindow($metric, $this->sumKpiWindow($src, $prevEnd, $len));
         }
@@ -3146,6 +3185,16 @@ class GoogleShoppingCampaignsController extends Controller
         $len = $this->kpiWindowLength($metric);
         if (in_array($metric, self::KPI_ALL_CAMPAIGN_METRICS, true)) {
             $campaignIds = []; // every campaign, whatever the grid shows
+        }
+        if (str_starts_with($metric, 'l30a_')) {
+            // L30 All: Enabled + Paused campaigns, whatever the grid shows.
+            $campaignIds = $this->enabledOrPausedCampaignIds();
+            if ($campaignIds === []) {
+                return response()->json([
+                    'success' => true, 'metric' => $metric, 'days' => $days, 'mode' => 'l30_avg',
+                    'end_date' => $end->toDateString(), 'timezone' => 'America/Los_Angeles', 'data' => [],
+                ]);
+            }
         }
 
         $daily = $this->dailyKpiTotals($start->copy()->subDays($len - 1), $end, $campaignIds);

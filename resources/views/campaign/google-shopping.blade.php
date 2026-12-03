@@ -483,7 +483,7 @@
             background: #fef9c3; border: 1px solid #facc15; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
         }
         /* One row on wide screens: Yesterday 4 · L30 4 · Utilized Y 2 · Utilized L7 2 (of 12). Narrower screens wrap (media queries below). */
-        .gac-card--yesterday, .gac-card--l30, .gac-card--projected { grid-column: span 4; }
+        .gac-card--yesterday, .gac-card--l30, .gac-card--l30all, .gac-card--projected { grid-column: span 4; }
         .gac-card--util { grid-column: span 2; }
         /* Utilized Y card: default yellow; turns green when yesterday's utilisation is higher than L7's. */
         .gac-card--util.gac-card--util-better { background: #bbf7d0; border-color: #22c55e; }
@@ -505,11 +505,11 @@
         .gac-card .faas-stat-badge > span { font-size: calc(0.85rem * var(--gac-fit, 1)); }
         .gac-card .faas-stat-badge > .gac-util-pct { font-size: calc(0.75rem * var(--gac-fit, 1)); font-weight: 700; opacity: 0.95; margin-left: 5px; }
         @media (max-width: 1399.98px) {
-            .gac-card--yesterday, .gac-card--l30, .gac-card--projected, .gac-card--util { grid-column: span 6; }
+            .gac-card--yesterday, .gac-card--l30, .gac-card--l30all, .gac-card--projected, .gac-card--util { grid-column: span 6; }
             .gac-card--util .gac-card-badges { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
         @media (max-width: 991.98px) {
-            .gac-card--yesterday, .gac-card--l30, .gac-card--projected, .gac-card--util { grid-column: span 12; }
+            .gac-card--yesterday, .gac-card--l30, .gac-card--l30all, .gac-card--projected, .gac-card--util { grid-column: span 12; }
         }
         @media (max-width: 575.98px) {
             .gac-card--util { grid-column: span 12; }
@@ -517,8 +517,8 @@
         }
         /* Wide screens: all five cards (Yesterday · L30 · Projected · Utilized Y · Utilized L7) fit on ONE row, with slightly tighter tiles. */
         @media (min-width: 1400px) {
-            .gac-cards { grid-template-columns: 3fr 3fr 3fr 2fr 2fr; gap: 0.4rem; }
-            .gac-card--yesterday, .gac-card--l30, .gac-card--projected, .gac-card--util { grid-column: auto; }
+            .gac-cards { grid-template-columns: 3fr 3fr 3fr 3fr 2fr 2fr; gap: 0.4rem; }
+            .gac-card--yesterday, .gac-card--l30, .gac-card--l30all, .gac-card--projected, .gac-card--util { grid-column: auto; }
             .gac-card { padding: 0.5rem 0.4rem 0.55rem; }
             .gac-card .gac-card-badges { gap: 0.3rem; }
             .gac-card .faas-stat-badge { font-size: calc(0.68rem * var(--gac-fit, 1)); padding: 0.25rem 0.15rem; white-space: nowrap; }
@@ -528,7 +528,7 @@
         }
         /* KPI tiles take the dashboard trend colour (dot up = green, down = red, same = yellow, none = grey). */
         /* Tiles in the Yesterday / L30 / Projected cards are white. Yesterday and Projected turn green when better than the L30 average, red otherwise. */
-        .gac-card--yesterday .faas-stat-badge, .gac-card--l30 .faas-stat-badge, .gac-card--projected .faas-stat-badge {
+        .gac-card--yesterday .faas-stat-badge, .gac-card--l30 .faas-stat-badge, .gac-card--l30all .faas-stat-badge, .gac-card--projected .faas-stat-badge {
             background: #fff; color: #111827; border: 1px solid #e5e7eb;
         }
         .gac-card .faas-stat-badge.gac-fix-badge { cursor: pointer; user-select: none; }
@@ -538,9 +538,13 @@
         .gac-card .faas-stat-badge.gac-cmp-worse  { background: #ef4444; color: #fff; border-color: #dc2626; }
         /* L30 tiles have no "vs L30" verdict, so fill them with the history-dot trend colour (up green / down red / same yellow / none grey). */
         .gac-card--l30 .faas-stat-badge.gac-trend-up   { background: #22c55e; color: #052e16; border-color: #16a34a; }
+        .gac-card--l30all .faas-stat-badge.gac-trend-up   { background: #22c55e; color: #052e16; border-color: #16a34a; }
         .gac-card--l30 .faas-stat-badge.gac-trend-down { background: #ef4444; color: #fff; border-color: #dc2626; }
+        .gac-card--l30all .faas-stat-badge.gac-trend-down { background: #ef4444; color: #fff; border-color: #dc2626; }
         .gac-card--l30 .faas-stat-badge.gac-trend-flat { background: #facc15; color: #713f12; border-color: #eab308; }
+        .gac-card--l30all .faas-stat-badge.gac-trend-flat { background: #facc15; color: #713f12; border-color: #eab308; }
         .gac-card--l30 .faas-stat-badge.gac-trend-none { background: #e5e7eb; color: #374151; border-color: #d1d5db; }
+        .gac-card--l30all .faas-stat-badge.gac-trend-none { background: #e5e7eb; color: #374151; border-color: #d1d5db; }
         /* Dashboard-standard history dot: green = up, red = down, yellow = same, grey = no prior day. */
         .gac-cards .summary-trend-dot {
             display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; flex-shrink: 0;
@@ -765,6 +769,19 @@
                                     ['l30_cvr',  'CVR%',       'L30 CVR%',       'faas-stat-badge--cvr',   'L30 CVR% = 30-day sold ÷ clicks.'],
                                     ['l30_acos', 'ACOS%',      'L30 ACOS%',      'faas-stat-badge--clk',   'L30 ACOS% = 30-day spend ÷ sales.'],
                                 ]],
+                                // L30 All: same tiles as L30 but over Enabled + Paused campaigns together (Removed left out).
+                                ['tag' => 'L30 All', 'class' => 'l30all', 'title' => 'L30 All', 'items' => [
+                                    ['l30a_bgt',  'DAILY BGT',  'L30 All Daily BGT',  'faas-stat-badge--acos',  'Average daily budget over the last 30 days, enabled + paused campaigns.'],
+                                    ['l30a_util', 'UTIL',       'L30 All Utilization','faas-stat-badge--sold', 'L30 utilization = 30-day spend ÷ 30-day budget, enabled + paused campaigns.'],
+                                    ['l30a_bid',  'AVG BID',    'L30 All Avg Bid',    'faas-stat-badge--impr',  'L30 avg bid = 30-day spend ÷ clicks (avg CPC), enabled + paused campaigns.'],
+                                    ['l30a_cvr',  'CVR%',       'L30 All CVR%',       'faas-stat-badge--cvr',   'L30 CVR% = 30-day sold ÷ clicks, enabled + paused campaigns.'],
+                                    ['l30a_acos', 'ACOS%',      'L30 All ACOS%',      'faas-stat-badge--clk',   'L30 ACOS% = 30-day spend ÷ sales, enabled + paused campaigns.'],
+                                    ['l30a_clicks', 'CLICKS',   'L30 All Clicks',     'faas-stat-badge--impr',  'L30 clicks of enabled + paused campaigns.'],
+                                    ['l30a_sold', 'SOLD',       'L30 All Sold',       'faas-stat-badge--clk',   'L30 sold of enabled + paused campaigns.'],
+                                    ['l30a_sales', 'SALES',     'L30 All Sales',      'faas-stat-badge--spend', 'L30 sales of enabled + paused campaigns.'],
+                                    ['l30a_spend', 'SPEND',     'L30 All Spend',      'faas-stat-badge--spend', 'L30 spend of enabled + paused campaigns.'],
+                                    ['l30a_bgt_total', 'TOTAL BGT', 'L30 All Total BGT', 'faas-stat-badge--acos', 'Daily budgets summed over the last 30 days, enabled + paused campaigns.'],
+                                ]],
                                 ['tag' => 'Projected', 'title' => 'Projected · L7 ÷ 7 × 30', 'items' => [
                                     ['p_bgt',   'DAILY BGT', 'Projected Daily BGT', 'faas-stat-badge--acos',  'Average daily budget over the last 7 days (L7 ÷ 7).'],
                                     ['p_util',  'UTIL',      'Projected Utilization','faas-stat-badge--sold', 'L7 utilization = 7-day spend ÷ 7-day budget (the ratio is the same when scaled to 30 days).'],
@@ -780,7 +797,7 @@
                             ];
                         @endphp
                         @foreach ($gacKpiRows as $kpiRow)
-                            <div class="gac-card gac-card--{{ strtolower($kpiRow['tag']) }}">
+                            <div class="gac-card gac-card--{{ $kpiRow['class'] ?? strtolower($kpiRow['tag']) }}">
                                 <div class="gac-card-title">{{ $kpiRow['title'] ?? $kpiRow['tag'] }}</div>
                                 <div class="gac-card-badges">
                                     @foreach ($kpiRow['items'] as [$kpiKey, $kpiText, $kpiLabel, $kpiClass, $kpiTip])
@@ -5016,7 +5033,7 @@
                 cvr:  { fmt: function(v) { return v.toFixed(1) + '%'; },   eps: 0.05,  invert: false },
                 acos: { fmt: function(v) { return v.toFixed(1) + '%'; },   eps: 0.05,  invert: true }
             };
-            var GAC_KPI_KEYS = ['y_bgt', 'y_util', 'y_bid', 'y_cvr', 'y_acos', 'y_clicks', 'y_sold', 'y_sales', 'y_spend', 'l30_bgt', 'l30_util', 'l30_bid', 'l30_cvr', 'l30_acos', 'l30_bgt_total', 'p_bgt', 'p_util', 'p_bid', 'p_cvr', 'p_acos', 'p_clicks', 'p_sold', 'p_sales', 'p_spend', 'p_bgt_total'];
+            var GAC_KPI_KEYS = ['y_bgt', 'y_util', 'y_bid', 'y_cvr', 'y_acos', 'y_clicks', 'y_sold', 'y_sales', 'y_spend', 'l30_bgt', 'l30_util', 'l30_bid', 'l30_cvr', 'l30_acos', 'l30_bgt_total', 'l30a_bgt', 'l30a_util', 'l30a_bid', 'l30a_cvr', 'l30a_acos', 'l30a_clicks', 'l30a_sold', 'l30a_sales', 'l30a_spend', 'l30a_bgt_total', 'p_bgt', 'p_util', 'p_bid', 'p_cvr', 'p_acos', 'p_clicks', 'p_sold', 'p_sales', 'p_spend', 'p_bgt_total'];
             var gacKpiLastSig = '';
             var gacKpiLastAt = 0;
             var gacKpiAjaxSeq = 0;
@@ -5167,7 +5184,7 @@
                 if (metric === 'acos' || metric === 'cvr' || /^util_(y|l7)_avg$/.test(metric)) {
                     return n.toFixed(1) + '%';
                 }
-                if (GAC_KPI_META[metric.slice(metric.indexOf('_') + 1)] && /^(y|l30|p)_/.test(metric)) {
+                if (GAC_KPI_META[metric.slice(metric.indexOf('_') + 1)] && /^(y|l30a?|p)_/.test(metric)) {
                     var kpiMeta = GAC_KPI_META[metric.slice(metric.indexOf('_') + 1)];
                     return kpiMeta.fmt(n);
                 }
