@@ -51,9 +51,11 @@
         <div class="d-flex flex-wrap align-items-center gap-2">
             <form id="fsUploadForm" class="d-flex flex-wrap align-items-center gap-2 mb-0" title=".txt .tsv .csv .xlsx - re-uploads update, never duplicate">
                 <span class="fs-title"><i class="fa-solid fa-cloud-arrow-up me-1"></i>Upload</span>
-                <input type="file" id="fsFile" class="form-control form-control-sm" style="width:200px;" accept=".txt,.tsv,.csv,.xlsx,.xls" required>
-                <button type="submit" id="fsBtn" class="btn btn-sm btn-primary"><i class="fa-solid fa-upload me-1"></i>Upload</button>
-                <a href="{{ route('fourseller.orders.upload.template') }}" class="btn btn-sm btn-outline-secondary" title="Download the upload format"><i class="fa-solid fa-download me-1"></i>Format</a>
+                <div class="input-group input-group-sm w-auto flex-nowrap">
+                    <input type="file" id="fsFile" class="form-control form-control-sm" style="width:200px;" accept=".txt,.tsv,.csv,.xlsx,.xls" required>
+                    <button type="submit" id="fsBtn" class="btn btn-sm btn-primary"><i class="fa-solid fa-upload me-1"></i>Upload</button>
+                    <a href="{{ route('fourseller.orders.upload.template') }}" class="btn btn-sm btn-outline-secondary" title="Download the upload format"><i class="fa-solid fa-download me-1"></i>Format</a>
+                </div>
             </form>
             <form method="GET" class="fs-filters border-start ps-3 mb-0">
                 <label>From <input type="date" name="from" value="{{ $filters['from'] }}" class="form-control form-control-sm"></label>
