@@ -1096,7 +1096,12 @@ class NeweggApiService
             if ($country === 'USA' && ($i['sync_volume_discount'] ?? true)
                 && ($oldPrice === null || abs($oldPrice - $price) >= 0.005)) {
                 $vol = $this->getVolumeDiscountTiers($spn);
-                if (! empty($vol['tiers'])) {
+                // Newegg syncs tier changes with a delay (up to ~15 min), so the first push of a price drop still
+                // hits CT065. On the retry the tiers are already lowered but the price is still the old one -
+                // don't scale them down a second time: on a drop, only touch tiers that are not below the new price.
+                $isDrop = $oldPrice !== null && $price < $oldPrice;
+                $tiersAlreadyBelow = ! empty($vol['tiers']) && $vol['tiers'][0]['SellingPrice'] < $price;
+                if (! empty($vol['tiers']) && ! ($isDrop && $tiersAlreadyBelow)) {
                     $scaled = $this->scaleVolumeTiers($vol['tiers'], $oldPrice, $price);
                     if ($scaled !== $vol['tiers']) {
                         $volPlan = ['tiers' => $scaled, 'item_number' => $vol['item_number'] ?? null];
@@ -1162,6 +1167,9 @@ class NeweggApiService
 
             if (! $ok && $err !== null && $volNote !== null) {
                 $err .= ' | ' . $volNote; // e.g. CT065 + why the tiers could not be lowered
+                if ($volumeFirst && str_starts_with($volNote, 'Volume discount updated')) {
+                    $err .= ' - Newegg applies volume tiers with a delay (up to ~15 min); push this price again after that.';
+                }
             }
             $results[] = [
                 'seller_part_number' => $spn,
