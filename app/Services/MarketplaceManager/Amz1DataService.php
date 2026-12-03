@@ -895,7 +895,7 @@ class Amz1DataService
             }
             $names = array_filter((array) ($issue['attributeNames'] ?? []), 'is_string');
             // "The listing data contradicts the Amazon catalog: 'standard_product_id' (Merchant:'A') Amazon: ('B')".
-            foreach ($this->catalogConflicts($message) as $conflict) {
+            foreach ($this->catalogConflicts($message, array_values($names)) as $conflict) {
                 $conflicts[$conflict['key']] = $conflict;
             }
             // "'X' is required but missing": the page asks for X.
@@ -938,7 +938,7 @@ class Amz1DataService
      *
      * @return list<array{key: string, merchant: string, amazon: string, asin: string}>
      */
-    private function catalogConflicts(string $message): array
+    private function catalogConflicts(string $message, array $names = []): array
     {
         $asin = '';
         if (preg_match('/matches\s+ASIN\s+([A-Z0-9]{10})/i', $message, $a) === 1) {
@@ -949,6 +949,17 @@ class Amz1DataService
         $hits = [];
         if (preg_match_all("/'([A-Za-z0-9_]+)'\s*\(\s*Merchant\s*:?\s*'([^']*)'\s*\)[^A-Za-z0-9']{0,8}Amazon\s*:?\s*\(\s*'([^']*)'/i", $message, $hits, PREG_SET_ORDER) < 1) {
             preg_match_all("/'([A-Za-z0-9_]+)'\s*\([^()]*?Merchant[^']*'([^']*)'[^()]*?\)[^()]*?Amazon[^']*'([^']*)'/is", $message, $hits, PREG_SET_ORDER);
+        }
+        // Last resort: the wording is unknown, but the two values after "Merchant" and "Amazon" are still in the text.
+        if ($hits === [] && preg_match('/Merchant\D{0,12}([A-Za-z0-9._\-]{6,})\D{0,24}?Amazon\D{0,12}([A-Za-z0-9._\-]{6,})/is', $message, $loose) === 1) {
+            $name = preg_match("/'([A-Za-z0-9_]+)'\s*\(/", $message, $n) === 1 ? $n[1] : 'standard_product_id';
+            $hits = [[$loose[0], $name, $loose[1], $loose[2]]];
+        }
+        if ($hits === [] && stripos($message, 'Amazon catalog') !== false && $names !== []) {
+            // No values in the text at all: the box still opens for the attribute Amazon names; its value is read from the catalog.
+            foreach ($names as $name) {
+                $hits[] = ['', (string) $name, '', ''];
+            }
         }
         if ($hits !== []) {
             foreach ($hits as $hit) {
@@ -962,6 +973,28 @@ class Amz1DataService
         }
 
         return $out;
+    }
+
+    /** The barcode (UPC, else EAN) Amazon's catalog holds for an ASIN; '' when it cannot be read. */
+    private function catalogBarcode(string $asin): string
+    {
+        $response = $this->call('GET', '/catalog/2022-04-01/items/'.rawurlencode($asin), [
+            'marketplaceIds' => $this->marketplaceId(),
+            'includedData' => 'identifiers',
+        ], null, 30);
+        if ($response === null || ! $response->successful()) {
+            return '';
+        }
+        $found = [];
+        foreach ((array) ($response->json('identifiers') ?? []) as $block) {
+            foreach ((array) ($block['identifiers'] ?? []) as $id) {
+                if (is_array($id) && ! empty($id['identifier'])) {
+                    $found[strtoupper((string) ($id['identifierType'] ?? ''))] ??= trim((string) $id['identifier']);
+                }
+            }
+        }
+
+        return (string) ($found['UPC'] ?? $found['EAN'] ?? $found['GTIN'] ?? '');
     }
 
     /**
@@ -981,10 +1014,15 @@ class Amz1DataService
             if ($info === null) {
                 continue;
             }
+            if ($conflict['amazon'] === '' && $conflict['asin'] !== '' && $conflict['key'] === 'externally_assigned_product_identifier') {
+                $conflict['amazon'] = $this->catalogBarcode($conflict['asin']);
+            }
             $info['default'] = $conflict['amazon'];
             $info['conflict'] = true;
-            $info['hint'] = 'Amazon\'s catalog'.($conflict['asin'] !== '' ? ' (ASIN '.$conflict['asin'].')' : '').' holds '.$conflict['amazon']
-                .', but this listing sends '.$conflict['merchant'].'. The box is filled with Amazon\'s value; save it to send that. '
+            $info['hint'] = 'Amazon\'s catalog'.($conflict['asin'] !== '' ? ' (ASIN '.$conflict['asin'].')' : '')
+                .($conflict['amazon'] !== '' ? ' holds '.$conflict['amazon'] : ' holds a different value')
+                .($conflict['merchant'] !== '' ? ', but this listing sends '.$conflict['merchant'] : '').'. '
+                .($conflict['amazon'] !== '' ? 'The box is filled with Amazon\'s value; save it to send that. ' : 'Type the value Amazon\'s catalog holds. ')
                 .'If your own value is the right one, the listing is matched to the wrong ASIN: fix that in Seller Central instead.';
             $missing = array_values(array_filter($missing, static fn ($m) => ($m['key'] ?? '') !== $conflict['key']));
             $missing[] = $info;
