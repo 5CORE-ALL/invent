@@ -10412,19 +10412,32 @@ class CvrMasterController extends Controller
     private function pushToEbay2($sku, $price)
     {
         try {
-            $ebayMetric = Ebay2Metric::where('sku', $sku)->first();
-            if (!$ebayMetric) {
-                $ebayMetric = Ebay2Metric::whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim($sku))])->first();
+            // A SKU can have several ebay_2_metrics rows (stale / MISSING ones whose item_id is empty or the SKU text).
+            // Use the row with a real numeric eBay Item ID; taking "first()" sent ItemID="<sku>" → eBay #37.
+            $isRealItemId = static fn ($id) => (bool) preg_match('/^\d{9,}$/', trim((string) $id));
+            $ebayMetric = null;
+            $anyRow = false;
+            foreach ([
+                fn () => Ebay2Metric::where('sku', $sku)->orderByDesc('id')->get(),
+                fn () => Ebay2Metric::whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim($sku))])->orderByDesc('id')->get(),
+            ] as $finder) {
+                $rows = $finder();
+                $anyRow = $anyRow || $rows->isNotEmpty();
+                $ebayMetric = $rows->first(fn ($r) => $isRealItemId($r->item_id));
+                if ($ebayMetric) {
+                    break;
+                }
             }
-            if (!$ebayMetric) {
-                $ebayMetric = Ebay2Metric::where('sku', 'LIKE', '%' . $sku . '%')->first();
+            if (! $ebayMetric && ! $anyRow) {
+                $ebayMetric = Ebay2Metric::where('sku', 'LIKE', '%' . $sku . '%')->get()
+                    ->first(fn ($r) => $isRealItemId($r->item_id));
             }
 
-            if (!$ebayMetric || !$ebayMetric->item_id) {
+            if (!$ebayMetric || !$isRealItemId($ebayMetric->item_id)) {
                 $this->savePricePushStatus($sku, 'ebay2', 'error', $price);
                 return response()->json([
                     'success' => false,
-                    'message' => "eBay2 listing not found for SKU: $sku",
+                    'message' => "Not listed on eBay 2: no eBay Item ID is stored for SKU \"$sku\" (the listing is missing or not synced). Create the listing on eBay 2 or sync eBay 2 listings, then push the price again.",
                 ], 404);
             }
 
