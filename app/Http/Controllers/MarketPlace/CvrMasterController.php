@@ -11275,7 +11275,17 @@ class CvrMasterController extends Controller
             return 'NOT LISTED on TopDawg: product code "' . $sku . '" was not found on TopDawg, so the price can\'t be pushed. Create or link the product on TopDawg first, then push again.';
         }
         if (stripos($text, 'product code format is invalid') !== false) {
-            return 'TopDawg does not accept the product code "' . $sku . '" (invalid format, often special characters such as quotes, "+" or ".") so the price can\'t be pushed. Fix the product code on TopDawg to match, then push again.';
+            $special = [];
+            foreach (preg_split('//u', $sku, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $ch) {
+                if (! preg_match('/^[A-Za-z0-9 \-]$/u', $ch)) {
+                    $special[$ch === '"' ? 'quote (")' : "'" . $ch . "'"] = true;
+                }
+            }
+            $why = $special !== []
+                ? 'it contains ' . implode(', ', array_keys($special)) . ', which TopDawg does not accept in a product code'
+                : 'TopDawg rejected its format';
+
+            return 'TopDawg does not accept the product code "' . $sku . '" (' . $why . ') so the price can\'t be pushed. Rename the product code on TopDawg to plain letters, numbers, spaces and hyphens, then push again.';
         }
 
         return $raw;
