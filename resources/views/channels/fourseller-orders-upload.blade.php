@@ -49,14 +49,7 @@
 
     <div class="fs-panel">
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <form id="fsUploadForm" class="d-flex flex-wrap align-items-center gap-2 mb-0" title=".txt .tsv .csv .xlsx - re-uploads update, never duplicate">
-                <span class="fs-title"><i class="fa-solid fa-cloud-arrow-up me-1"></i>Upload</span>
-                <div class="input-group input-group-sm w-auto flex-nowrap">
-                    <input type="file" id="fsFile" class="form-control form-control-sm" style="width:200px;" accept=".txt,.tsv,.csv,.xlsx,.xls" required>
-                    <button type="submit" id="fsBtn" class="btn btn-sm btn-primary"><i class="fa-solid fa-upload me-1"></i>Upload</button>
-                    <a href="{{ route('fourseller.orders.upload.template') }}" class="btn btn-sm btn-outline-secondary" title="Download the upload format"><i class="fa-solid fa-download me-1"></i>Format</a>
-                </div>
-            </form>
+            <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#fsUploadModal"><i class="fa-solid fa-cloud-arrow-up me-1"></i>Upload orders</button>
             <form method="GET" class="fs-filters border-start ps-3 mb-0">
                 <label>From <input type="date" name="from" value="{{ $filters['from'] }}" class="form-control form-control-sm"></label>
                 <label>To <input type="date" name="to" value="{{ $filters['to'] }}" class="form-control form-control-sm"></label>
@@ -80,15 +73,6 @@
                 <a href="{{ route('fourseller.orders.upload') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
             </form>
         </div>
-        <div id="fsProgressWrap" class="mt-1 d-none">
-            <div class="d-flex align-items-center gap-2">
-                <div class="progress flex-grow-1" style="height: 14px;">
-                    <div id="fsBar" class="progress-bar progress-bar-striped progress-bar-animated small" role="progressbar" style="width: 0%">0%</div>
-                </div>
-                <span id="fsStatus" class="small text-muted text-nowrap"></span>
-            </div>
-        </div>
-        <div id="fsResult"></div>
     </div>
 
     @php
@@ -158,9 +142,41 @@
     </div>
 @endsection
 
+@section('modal')
+    <div class="modal fade" id="fsUploadModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title fs-title mb-0"><i class="fa-solid fa-cloud-arrow-up me-1"></i>Upload 4Seller orders</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="fsUploadForm" class="mb-0">
+                    <div class="modal-body">
+                        <label class="form-label small mb-1">4Seller order export (.txt, .tsv, .csv, .xlsx)</label>
+                        <input type="file" id="fsFile" class="form-control form-control-sm" accept=".txt,.tsv,.csv,.xlsx,.xls" required>
+                        <div class="small text-muted mt-1">Re-uploading the same orders updates them; nothing is duplicated.</div>
+                        <div id="fsProgressWrap" class="mt-3 d-none">
+                            <div class="progress" style="height: 16px;">
+                                <div id="fsBar" class="progress-bar progress-bar-striped progress-bar-animated small" role="progressbar" style="width: 0%">0%</div>
+                            </div>
+                            <div id="fsStatus" class="small text-muted mt-1"></div>
+                        </div>
+                        <div id="fsResult"></div>
+                    </div>
+                    <div class="modal-footer py-2">
+                        <a href="{{ route('fourseller.orders.upload.template') }}" class="btn btn-sm btn-outline-secondary me-auto"><i class="fa-solid fa-download me-1"></i>Format</a>
+                        <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Close</button>
+                        <button type="submit" id="fsBtn" class="btn btn-sm btn-primary"><i class="fa-solid fa-upload me-1"></i>Upload</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+@endsection
+
 @section('script')
     <script>
-        (function () {
+        document.addEventListener('DOMContentLoaded', function () {
             const CHUNK = 200;
             const csrf = document.querySelector('meta[name="csrf-token"]').content;
             const form = document.getElementById('fsUploadForm');
@@ -253,6 +269,6 @@
                     fail(err.message);
                 }
             });
-        })();
+        });
     </script>
 @endsection
