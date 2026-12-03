@@ -161,14 +161,15 @@
 
             function columns() {
                 const charges = chargeIds.map(id => moneyCol(label(id), 'charge_' + id));
+                const hiddenSet = new Set(hiddenCols());
                 return [
                     {
                         title: '', field: '_view', width: 44, headerSort: false, hozAlign: 'center', frozen: true,
                         formatter: () => '<button type="button" class="btn btn-sm btn-outline-info py-0 px-1" title="All Veeqo fields"><i class="fas fa-eye"></i></button>',
                         cellClick: (e, cell) => openRaw(cell.getRow().getData()),
                     },
-                    col('Shipped (label)', 'shipment_created_at', { frozen: true, minWidth: 130 }),
-                    col('Order #', 'order_number', { frozen: true, minWidth: 130 }),
+                    col('Shipped (label)', 'shipment_created_at', { frozen: true, width: 140, minWidth: 140 }),
+                    col('Order #', 'order_number', { frozen: true, width: 120, minWidth: 120 }),
                     col('Ship rec', 'order_delivery_cost', {
                         hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 90,
                         headerTooltip: 'Shipping the buyer paid on this order.',
@@ -224,7 +225,12 @@
                     col('Allocation ID', 'allocation_id'),
                     col('Order ID', 'order_id'),
                     col('Veeqo Updated', 'veeqo_updated_at', { minWidth: 130 }),
-                ];
+                ].map(function (c) {
+                    // Hidden columns are applied in the definition (not hide() after build) so the frozen
+                    // left columns measure their header and body together.
+                    if (c.field && c.field !== '_view' && hiddenSet.has(c.field)) c.visible = false;
+                    return c;
+                });
             }
 
             function hiddenCols() {
@@ -239,7 +245,6 @@
                 table.getColumns().forEach(function (c) {
                     const def = c.getDefinition();
                     if (!def.field || def.field === '_view') return;
-                    if (hidden.has(def.field)) c.hide();
                     const row = document.createElement('label');
                     const cb = document.createElement('input');
                     cb.type = 'checkbox';
@@ -248,6 +253,7 @@
                         const now = new Set(hiddenCols());
                         if (cb.checked) { c.show(); now.delete(def.field); } else { c.hide(); now.add(def.field); }
                         localStorage.setItem(COL_KEY, JSON.stringify(Array.from(now)));
+                        table.redraw(true); // re-measure header + frozen columns
                     });
                     row.appendChild(cb);
                     row.appendChild(document.createTextNode(def.title));
@@ -275,7 +281,10 @@
                     },
                     columns: columns(),
                 });
-                table.on('tableBuilt', buildColumnPicker);
+                table.on('tableBuilt', function () {
+                    buildColumnPicker();
+                    table.redraw(true);
+                });
             }
 
             function setOptions(id, values) {
