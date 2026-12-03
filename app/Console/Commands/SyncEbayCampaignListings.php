@@ -173,7 +173,7 @@ class SyncEbayCampaignListings extends Command
         if (!$dryRun) {
             $retired = \App\Support\Marketplace\EbayCampaignAdsStaleRetire::retire('ebay_campaign_ads', $seenAds, $liveCampaignIds, $this->campaignsOk);
             if ($retired > 0) {
-                $this->info("🧹 Retired {$retired} ad row(s) eBay no longer has (set to ".\App\Support\Marketplace\EbayCampaignAdsStaleRetire::STATUS.').');
+                $this->info("🧹 Retired {$retired} ad row(s) eBay no longer has (deleted, or kept as a no-campaign row when it was the only row of its listing).");
             }
         }
         } // end Step 1 (!$eligibleOnly)

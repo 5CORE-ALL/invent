@@ -162,7 +162,7 @@ class SyncEbay2CampaignListings extends Command
         if (!$dryRun) {
             $retired = \App\Support\Marketplace\EbayCampaignAdsStaleRetire::retire('ebay2_campaign_ads', $seenAds, $liveCampaignIds, $this->campaignsOk);
             if ($retired > 0) {
-                $this->info("🧹 Retired {$retired} ad row(s) eBay no longer has (set to ".\App\Support\Marketplace\EbayCampaignAdsStaleRetire::STATUS.').');
+                $this->info("🧹 Retired {$retired} ad row(s) eBay no longer has (deleted, or kept as a no-campaign row when it was the only row of its listing).");
             }
             $remapped = EbayCampaignEndedListingRemap::remapEndedRows('ebay2_campaign_ads', Ebay2Metric::class);
             if ($remapped > 0) {
