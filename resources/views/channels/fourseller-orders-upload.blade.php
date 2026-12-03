@@ -29,8 +29,11 @@
         #fourseller-table .tabulator-cell { font-size:12.5px; color:#334155; }
         #fourseller-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #fourseller-table .tabulator-row:hover { background:#e8f0fe !important; }
-        #fs-col-dropdown { max-height:70vh; overflow-y:auto; min-width:280px; padding:.5rem .75rem; }
-        #fs-col-dropdown label { display:flex; gap:.4rem; align-items:center; font-size:.8rem; padding:2px 0; }
+        #fs-col-dropdown { max-height:70vh; overflow-y:auto; width:min(860px, 94vw); padding:.6rem .8rem; }
+        #fs-col-dropdown.show { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:.2rem 1rem; }
+        @media (max-width: 760px) { #fs-col-dropdown.show { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+        #fs-col-dropdown .fs-col-group-title { font-size:.68rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:#1e3a8a; border-bottom:2px solid #dbeafe; padding-bottom:3px; margin-bottom:4px; }
+        #fs-col-dropdown label { display:flex; gap:.4rem; align-items:center; font-size:.8rem; padding:2px 0; margin:0; white-space:nowrap; cursor:pointer; }
         .fs-title { font-size:.8rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:#1e3a8a; white-space:nowrap; }
         .fs-chip { display:inline-block; padding:1px 8px; border-radius:999px; font-size:10.5px; font-weight:700; background:#e2e8f0; color:#334155; }
         .fs-chip.shipped { background:#dcfce7; color:#166534; }
@@ -58,9 +61,9 @@
                                 <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Columns">
                                     <i class="fas fa-columns"></i>
                                 </button>
-                                <div class="dropdown-menu" id="fs-col-dropdown"></div>
+                                <div class="dropdown-menu dropdown-menu-end" id="fs-col-dropdown"></div>
                             </div>
-                            <button type="button" class="btn btn-sm btn-primary" id="fsExport"><i class="fas fa-download"></i> Export page</button>
+                            <button type="button" class="btn btn-sm btn-primary" id="fsExport" title="Export page" aria-label="Export page"><i class="fas fa-download"></i></button>
                             <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#fsUploadModal"><i class="fa-solid fa-cloud-arrow-up"></i> Upload orders</button>
                         </div>
                     </div>
@@ -118,14 +121,14 @@
     <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
     <script>
         (function () {
-            const COL_KEY = 'fourseller_hidden_cols_v1';
+            const COL_KEY = 'fourseller_hidden_cols_v2';
             // Shown by default; everything else is available from the columns button.
             const DEFAULT_HIDDEN = ['product_id', 'title', 'variant_name', 'sales_link', 'paid_time', 'latest_ship_date',
                 'latest_delivery_date', 'cancel_time', 'cancel_reason', 'fulfilment_option', 'shipping_warehouse', 'ship_from',
                 'fulfilment_type', 'buyer_name', 'recipient_name', 'phone', 'email', 'address1', 'address2', 'full_address',
                 'weight_unit', 'weight', 'length_unit', 'length', 'width', 'height', 'buyer_notes', 'seller_notes',
                 'platform_marker', 'source_url', 'product_picture', 'package_number', 'internal_notes', 'platform_number',
-                'fba_order_id', 'delivery_instructions', 'total_shipping_fee', 'logistics_shipping_fee'];
+                'fba_order_id', 'delivery_instructions'];
             let table = null;
 
             function esc(s) {
@@ -258,11 +261,40 @@
                 });
             }
 
+            // Column picker layout: one dropdown column per group. Fields not listed fall into "Other".
+            const PICKER_GROUPS = [
+                ['Basic', ['order_number', 'create_time', 'platform', 'shop_name', 'platform_order_status', 'product_name',
+                    'shop_sku', 'stock_sku', 'quantity', 'product_id', 'title', 'variant_name', 'sales_link']],
+                ['Money & Shipping', ['unit_price', 'subtotal', 'total_shipping_fee', 'logistics_shipping_fee', 'ship_diff',
+                    'total_tax', 'total_discount', 'order_total', 'currency', 'tracking_no', 'shipping_service',
+                    'fulfilment_option', 'fulfilment_type', 'shipping_warehouse', 'ship_from']],
+                ['Customer & Address', ['buyer_name', 'recipient_name', 'phone', 'email', 'country', 'state_or_region',
+                    'city', 'zip_code', 'address1', 'address2', 'full_address', 'delivery_instructions', 'buyer_notes']],
+                ['Other', []],
+            ];
+
             function buildColumnPicker() {
                 const menu = document.getElementById('fs-col-dropdown');
                 if (!menu || !table) return;
                 const hidden = new Set(hiddenCols());
                 menu.innerHTML = '';
+                const groupOf = function (field) {
+                    for (let i = 0; i < PICKER_GROUPS.length - 1; i++) {
+                        if (PICKER_GROUPS[i][1].indexOf(field) !== -1) return i;
+                    }
+                    return PICKER_GROUPS.length - 1;
+                };
+                const holders = PICKER_GROUPS.map(function (g) {
+                    const box = document.createElement('div');
+                    box.className = 'fs-col-group';
+                    const h = document.createElement('div');
+                    h.className = 'fs-col-group-title';
+                    h.textContent = g[0];
+                    box.appendChild(h);
+                    menu.appendChild(box);
+                    return box;
+                });
+                // Keep each group in the same order as the table.
                 table.getColumns().forEach(function (c) {
                     const def = c.getDefinition();
                     if (!def.field) return;
@@ -278,7 +310,7 @@
                     });
                     row.appendChild(cb);
                     row.appendChild(document.createTextNode(def.title));
-                    menu.appendChild(row);
+                    holders[groupOf(def.field)].appendChild(row);
                 });
             }
 
