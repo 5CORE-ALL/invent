@@ -734,7 +734,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/veeqo-chargebacks/import', [\App\Http\Controllers\Channels\VeeqoChargebackController::class, 'import'])->name('veeqo.chargebacks.import');
     Route::get('/fourseller-orders-upload', [\App\Http\Controllers\Channels\FourSellerOrderUploadController::class, 'index'])->name('fourseller.orders.upload');
     Route::get('/fourseller-orders-upload/template', [\App\Http\Controllers\Channels\FourSellerOrderUploadController::class, 'template'])->name('fourseller.orders.upload.template');
-    Route::post('/fourseller-orders-upload', [\App\Http\Controllers\Channels\FourSellerOrderUploadController::class, 'store'])->name('fourseller.orders.upload.store');
+    Route::post('/fourseller-orders-upload/prepare', [\App\Http\Controllers\Channels\FourSellerOrderUploadController::class, 'prepare'])->name('fourseller.orders.upload.prepare');
+    Route::post('/fourseller-orders-upload/chunk', [\App\Http\Controllers\Channels\FourSellerOrderUploadController::class, 'chunk'])->name('fourseller.orders.upload.chunk');
     Route::get('/order-fulfillment', [OrderFulfillmentController::class, 'index'])->name('order.fulfillment');
     Route::get('/order-fulfillment/delivered', [OrderFulfillmentController::class, 'delivered'])->name('order.fulfillment.delivered');
     Route::get('/order-fulfillment/transit', [OrderFulfillmentController::class, 'transit'])->name('order.fulfillment.transit');

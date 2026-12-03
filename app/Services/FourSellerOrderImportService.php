@@ -99,10 +99,39 @@ class FourSellerOrderImportService
         'fba_order_id' => 64,
     ];
 
+    private const SPOOL_DIR = 'app/fourseller_uploads';
+
     /**
+     * Whole file in one go (used by the artisan command).
+     *
      * @return array{batch: string, total: int, created: int, updated: int, skipped: int, errors: array<int, string>}
      */
     public function import(string $path, ?string $extension = null): array
+    {
+        $prep = $this->prepare($path, $extension);
+        $result = [
+            'batch' => $prep['token'], 'total' => $prep['total'] + $prep['skipped'],
+            'created' => 0, 'updated' => 0, 'skipped' => $prep['skipped'], 'errors' => $prep['errors'],
+        ];
+
+        $offset = 0;
+        do {
+            $chunk = $this->processChunk($prep['token'], $offset, 500);
+            $result['created'] += $chunk['created'];
+            $result['updated'] += $chunk['updated'];
+            $offset = $chunk['next_offset'];
+        } while (! $chunk['done']);
+
+        return $result;
+    }
+
+    /**
+     * Step 1 of a chunked upload: parse + clean the file once and spool the valid rows to disk
+     * (one JSON line per row) so each chunk request only has to read its own slice.
+     *
+     * @return array{token: string, total: int, skipped: int, errors: array<int, string>}
+     */
+    public function prepare(string $path, ?string $extension = null): array
     {
         $rows = $this->readRows($path, $extension ?? strtolower(pathinfo($path, PATHINFO_EXTENSION)));
 
@@ -113,29 +142,72 @@ class FourSellerOrderImportService
             throw new \InvalidArgumentException('Missing the "Order Number" column. Use the 4Seller order export format (see the template).');
         }
 
-        $batch = (string) Str::uuid();
-        $result = ['batch' => $batch, 'total' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => []];
+        $dir = storage_path(self::SPOOL_DIR);
+        if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
+            throw new \RuntimeException('Cannot create the upload spool folder.');
+        }
 
-        DB::transaction(function () use ($rows, $map, $batch, &$result) {
-            foreach ($rows as $i => $row) {
-                if ($this->isBlankRow($row)) {
-                    continue;
-                }
-                $result['total']++;
-                $line = $i + 2; // + header, 1-based
+        $token = (string) Str::uuid();
+        $out = fopen($this->spoolPath($token), 'wb');
+        $total = 0;
+        $skipped = 0;
+        $errors = [];
 
-                $data = [];
-                foreach ($map as $index => $column) {
-                    if ($column === null) {
-                        continue;
-                    }
+        foreach ($rows as $i => $row) {
+            if ($this->isBlankRow($row)) {
+                continue;
+            }
+
+            $data = [];
+            foreach ($map as $index => $column) {
+                if ($column !== null) {
                     $data[$column] = $this->castValue($column, $row[$index] ?? null);
                 }
+            }
 
-                if (($data['order_number'] ?? null) === null) {
-                    $result['skipped']++;
-                    $result['errors'][] = "Row {$line}: empty Order Number";
+            if (($data['order_number'] ?? null) === null) {
+                $skipped++;
+                if (count($errors) < 20) {
+                    $errors[] = 'Row '.($i + 2).': empty Order Number';
+                }
 
+                continue;
+            }
+
+            fwrite($out, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)."\n");
+            $total++;
+        }
+        fclose($out);
+
+        return ['token' => $token, 'total' => $total, 'skipped' => $skipped, 'errors' => $errors];
+    }
+
+    /**
+     * Step 2: save rows [offset, offset + limit) of a prepared upload.
+     *
+     * @return array{created: int, updated: int, processed: int, next_offset: int, done: bool}
+     */
+    public function processChunk(string $token, int $offset, int $limit = 200): array
+    {
+        $path = $this->spoolPath($token);
+        if (! is_file($path)) {
+            throw new \RuntimeException('Upload session expired. Please upload the file again.');
+        }
+
+        $file = new \SplFileObject($path, 'r');
+        $file->setFlags(\SplFileObject::DROP_NEW_LINE | \SplFileObject::SKIP_EMPTY | \SplFileObject::READ_AHEAD);
+        $file->seek($offset);
+
+        $created = 0;
+        $updated = 0;
+        $processed = 0;
+
+        DB::transaction(function () use ($file, $limit, $token, &$created, &$updated, &$processed) {
+            while ($processed < $limit && $file->valid()) {
+                $line = $file->current();
+                $file->next();
+                $data = is_string($line) && $line !== '' ? json_decode($line, true) : null;
+                if (! is_array($data)) {
                     continue;
                 }
 
@@ -148,13 +220,34 @@ class FourSellerOrderImportService
                     strtolower((string) ($data['variant_name'] ?? '')),
                 ]));
 
-                $data['upload_batch'] = $batch;
+                $data['upload_batch'] = $token;
                 $model = FourSellerOrder::updateOrCreate(['row_hash' => $hash], $data);
-                $model->wasRecentlyCreated ? $result['created']++ : $result['updated']++;
+                $model->wasRecentlyCreated ? $created++ : $updated++;
+                $processed++;
             }
         });
 
-        return $result;
+        $done = ! $file->valid();
+        if ($done) {
+            @unlink($path);
+        }
+
+        return [
+            'created' => $created,
+            'updated' => $updated,
+            'processed' => $processed,
+            'next_offset' => $offset + $processed,
+            'done' => $done,
+        ];
+    }
+
+    private function spoolPath(string $token): string
+    {
+        if (! preg_match('/^[a-f0-9\-]{36}$/', $token)) {
+            throw new \InvalidArgumentException('Invalid upload token.');
+        }
+
+        return storage_path(self::SPOOL_DIR.'/'.$token.'.jsonl');
     }
 
     /** Header row + (optionally) a sample row, tab separated, exactly like the 4Seller export. */

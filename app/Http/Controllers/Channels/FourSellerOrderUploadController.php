@@ -28,22 +28,39 @@ class FourSellerOrderUploadController extends Controller
         ]);
     }
 
-    public function store(Request $request, FourSellerOrderImportService $service)
+    /** Step 1: receive the file, validate + spool it, tell the browser how many rows to send through. */
+    public function prepare(Request $request, FourSellerOrderImportService $service)
     {
         $request->validate(['file' => ['required', 'file', 'max:51200']]);
 
         $file = $request->file('file');
         $ext = strtolower($file->getClientOriginalExtension());
         if (! in_array($ext, ['txt', 'tsv', 'csv', 'xlsx', 'xls'], true)) {
-            return back()->withErrors(['file' => 'Upload a .txt, .tsv, .csv or .xlsx file.']);
+            return response()->json(['message' => 'Upload a .txt, .tsv, .csv or .xlsx file.'], 422);
         }
 
         try {
-            $result = $service->import($file->getRealPath(), $ext);
-        } catch (\Throwable $e) {
-            return back()->withErrors(['file' => $e->getMessage()]);
-        }
+            @set_time_limit(300);
 
-        return back()->with('import_result', $result);
+            return response()->json($service->prepare($file->getRealPath(), $ext));
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    /** Step 2 (repeated): save the next slice of rows. */
+    public function chunk(Request $request, FourSellerOrderImportService $service)
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string', 'size:36'],
+            'offset' => ['required', 'integer', 'min:0'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:500'],
+        ]);
+
+        try {
+            return response()->json($service->processChunk($data['token'], (int) $data['offset'], (int) ($data['limit'] ?? 200)));
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
     }
 }
