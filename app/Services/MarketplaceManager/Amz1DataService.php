@@ -945,7 +945,12 @@ class Amz1DataService
             $asin = strtoupper($a[1]);
         }
         $out = [];
-        if (preg_match_all("/'([A-Za-z0-9_]+)'\s*\(\s*Merchant\s*:\s*'([^']*)'\s*\)\s*,?\s*Amazon\s*:\s*\(\s*'([^']*)'/i", $message, $hits, PREG_SET_ORDER) > 0) {
+        // Amazon words it a few ways: "(Merchant:'X') Amazon: ('Y')", "(Merchant:'X')/ Amazon:('Y')", "(Merchant:'X'), Amazon ('Y')".
+        $hits = [];
+        if (preg_match_all("/'([A-Za-z0-9_]+)'\s*\(\s*Merchant\s*:?\s*'([^']*)'\s*\)[^A-Za-z0-9']{0,8}Amazon\s*:?\s*\(\s*'([^']*)'/i", $message, $hits, PREG_SET_ORDER) < 1) {
+            preg_match_all("/'([A-Za-z0-9_]+)'\s*\([^()]*?Merchant[^']*'([^']*)'[^()]*?\)[^()]*?Amazon[^']*'([^']*)'/is", $message, $hits, PREG_SET_ORDER);
+        }
+        if ($hits !== []) {
             foreach ($hits as $hit) {
                 $key = strtolower($hit[1]);
                 // Amazon calls the barcode standard_product_id; the listing attribute that carries it is the product ID.
