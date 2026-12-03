@@ -23,6 +23,8 @@
         #veeqo-billing-table { border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; background:#fff; }
         #veeqo-billing-table .tabulator-header { background:linear-gradient(135deg,#2c6ed5 0%,#1a56b7 100%) !important; }
         #veeqo-billing-table .tabulator-col { background:transparent !important; color:#fff !important; border-right:1px solid rgba(255,255,255,.15); }
+        /* Frozen header cells must be opaque, or scrolled columns show through them. */
+        #veeqo-billing-table .tabulator-col.tabulator-frozen { background:#2262c6 !important; z-index:5; }
         #veeqo-billing-table .tabulator-col-title { font-size:11px; font-weight:700; text-transform:uppercase; white-space:normal; }
         #veeqo-billing-table .tabulator-header-filter input { border:none; border-radius:4px; padding:3px 5px; font-size:11px; color:#333; }
         #veeqo-billing-table .tabulator-cell { font-size:12.5px; color:#334155; }
