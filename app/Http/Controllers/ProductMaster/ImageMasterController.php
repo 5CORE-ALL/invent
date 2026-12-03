@@ -278,7 +278,23 @@ class ImageMasterController extends Controller
             'main_by_marketplace'    => 'nullable|array',
             'main_by_marketplace.*'  => 'integer|min:0|max:'.self::PM_MAX_IMAGES,
             'dry_run'                => 'nullable|boolean',
+            'source'                 => 'nullable|string|in:manual,auto',
         ]);
+
+        // An automatic push is only taken while the user's Auto Push switch is ON (kept on the server, so a second
+        // browser or an old open tab with the switch still ON cannot fill the queue).
+        $source = ($validated['source'] ?? 'manual') === 'auto' ? 'auto' : 'manual';
+        if ($source === 'auto' && empty($validated['dry_run'])) {
+            $autoUser = $request->user();
+            if (! $autoUser || ! app(ImageMasterPushJobStore::class)->autoPushEnabled((int) $autoUser->id)) {
+                return response()->json([
+                    'success' => false,
+                    'queued' => false,
+                    'skipped' => true,
+                    'message' => 'Auto Push is OFF, so this automatic push was not queued. Use Push to send it by hand.',
+                ], 409);
+            }
+        }
 
         $sku     = $this->normalizeSku($validated['sku']);
         $mode    = $validated['mode'] ?? 'replace';   // 'replace' | 'add'
@@ -352,7 +368,7 @@ class ImageMasterController extends Controller
             'id' => (int) $user->id,
             'name' => (string) ($user->name ?? ''),
             'email' => (string) ($user->email ?? ''),
-        ] : null, $waitInQueue);
+        ] : null, $waitInQueue, $source);
         $queuePosition = 0;
         if ($waitInQueue) {
             $queuePosition = $pushStore->enqueue($job);
@@ -627,6 +643,33 @@ class ImageMasterController extends Controller
         }
 
         return response()->json($payload);
+    }
+
+    /** GET /image-master/auto-push: is Auto Push ON for this user? (the server is the source of truth) */
+    public function autoPushState(Request $request, ImageMasterPushJobStore $store)
+    {
+        $user = $request->user();
+
+        return response()->json(['enabled' => $user ? $store->autoPushEnabled((int) $user->id) : false]);
+    }
+
+    /**
+     * POST /image-master/auto-push  { enabled }
+     * Switching it OFF also takes this user's waiting automatic pushes out of the queue.
+     */
+    public function setAutoPush(Request $request, ImageMasterPushJobStore $store)
+    {
+        $data = $request->validate(['enabled' => 'required|boolean']);
+        $user = $request->user();
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'Not signed in.'], 401);
+        }
+        $on = (bool) $data['enabled'];
+        $store->setAutoPush((int) $user->id, $on);
+        $removed = $on ? 0 : $store->removeQueuedAutoFor((int) $user->id);
+        Log::info('ImageMaster Auto Push switched', ['user' => $user->email, 'enabled' => $on, 'removed_waiting' => $removed]);
+
+        return response()->json(['success' => true, 'enabled' => $on, 'removed' => $removed]);
     }
 
     /** POST /image-master/push/cancel  { id }: takes a waiting SKU out of the push queue. */

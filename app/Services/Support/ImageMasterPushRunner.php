@@ -107,6 +107,7 @@ class ImageMasterPushRunner
                 return $state;
             });
 
+            $startedAt = microtime(true);
             $ok = false;
             $message = "{$mp}: failed";
             $result = ['success' => false, 'message' => $message, 'metrics_saved' => false];
@@ -129,6 +130,15 @@ class ImageMasterPushRunner
                     'marketplace' => $mp,
                     'error' => $e->getMessage(),
                 ]);
+            }
+
+            // Say how long this marketplace took, so a slow one is visible (a SKU should take minutes, not an hour).
+            $seconds = (int) round(microtime(true) - $startedAt);
+            if ($seconds >= 20) {
+                $message .= " (took {$seconds}s)";
+            }
+            if ($seconds >= 120) {
+                Log::warning('ImageMasterPushRunner slow marketplace push', ['sku' => $sku, 'marketplace' => $mp, 'seconds' => $seconds, 'ok' => $ok]);
             }
 
             ImageMasterPushHistory::record(

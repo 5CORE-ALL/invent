@@ -25,7 +25,7 @@ class ImageMasterPushJobStore
     /**
      * @param  array{id: int|null, name: string|null, email: string|null}|null  $user
      */
-    public function create(string $sku, string $mode, array $tasks, ?array $mainByMarketplace = null, ?array $user = null, bool $queued = false): array
+    public function create(string $sku, string $mode, array $tasks, ?array $mainByMarketplace = null, ?array $user = null, bool $queued = false, string $source = 'manual'): array
     {
         $normalized = [];
         foreach ($tasks as $task) {
@@ -48,6 +48,8 @@ class ImageMasterPushJobStore
             'mode' => $mode === 'add' ? 'add' : 'replace',
             'main_by_marketplace' => $mainByMarketplace ?? [],
             'user' => $user,
+            // 'auto' = sent by the Auto Push switch, 'manual' = someone pressed Push.
+            'source' => $source === 'auto' ? 'auto' : 'manual',
             'status' => $queued ? 'queued' : 'running',
             'tasks' => $normalized,
             'total' => count($normalized),
@@ -186,7 +188,9 @@ class ImageMasterPushJobStore
             $list = is_array($list) ? $list : [];
             $list = array_values(array_filter($list, fn ($j) => (string) ($j['id'] ?? '') !== $id));
             $list[] = $state;
-            file_put_contents($this->recentPath(), json_encode(array_slice($list, -80), JSON_UNESCAPED_SLASHES));
+            // Enough for a big bulk push: a page that polls late must still find every finished SKU
+            // (with 80 kept, the older ones showed "Push status lost").
+            file_put_contents($this->recentPath(), json_encode(array_slice($list, -600), JSON_UNESCAPED_SLASHES));
 
             return true;
         });
@@ -228,10 +232,70 @@ class ImageMasterPushJobStore
                 'status' => 'queued',
                 'total' => $job['total'] ?? 0,
                 'queue_position' => $position + 1,
+                'source' => $job['source'] ?? 'manual',
+                'user' => $job['user'] ?? null,
             ];
         }
 
         return $out;
+    }
+
+    // ---- Auto Push switch: kept on the server per user, so every browser agrees and the server can refuse an auto push ----
+
+    private function autoPushPath(): string
+    {
+        return storage_path('app/image-master-push/auto-push.json');
+    }
+
+    /** @return array<string, bool> */
+    private function autoPushMap(): array
+    {
+        $json = is_file($this->autoPushPath()) ? file_get_contents($this->autoPushPath()) : '';
+        $map = is_string($json) && $json !== '' ? json_decode($json, true) : [];
+
+        return is_array($map) ? $map : [];
+    }
+
+    /** Off unless the user switched it on. */
+    public function autoPushEnabled(int $userId): bool
+    {
+        return $userId > 0 && ! empty($this->autoPushMap()[(string) $userId]);
+    }
+
+    public function setAutoPush(int $userId, bool $on): void
+    {
+        if ($userId <= 0) {
+            return;
+        }
+        $this->withQueueLock(function () use ($userId, $on) {
+            $map = $this->autoPushMap();
+            if ($on) {
+                $map[(string) $userId] = true;
+            } else {
+                unset($map[(string) $userId]);
+            }
+            $this->ensureDirectory();
+            file_put_contents($this->autoPushPath(), json_encode($map));
+
+            return true;
+        });
+    }
+
+    /** Takes this user's waiting automatic pushes out of the queue (Auto Push was switched off). @return int how many */
+    public function removeQueuedAutoFor(int $userId): int
+    {
+        return (int) $this->withQueueLock(function () use ($userId) {
+            $list = $this->queueList();
+            $kept = array_values(array_filter($list, static fn ($j) => ! (
+                ($j['source'] ?? 'manual') === 'auto' && (int) ($j['user']['id'] ?? 0) === $userId
+            )));
+            $removed = count($list) - count($kept);
+            if ($removed > 0) {
+                $this->writeQueue($kept);
+            }
+
+            return $removed;
+        });
     }
 
     public function update(callable $callback): array

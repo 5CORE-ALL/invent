@@ -964,7 +964,11 @@ document.addEventListener('DOMContentLoaded', () => {
             actions = `<button type="button" class="btn-close" style="font-size:9px;" data-pq-act="dismiss" data-id="${esc(t.id)}" aria-label="Dismiss"></button>`;
         }
         extra = pushTaskLinesHtml(st, status);
-        return `<div style="padding:6px 10px;border-top:1px solid #e2e8f0;"><div style="display:flex;align-items:center;gap:6px;">${icon}<b style="flex:0 1 auto;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(t.sku)}">${esc(t.sku)}</b><span class="text-muted" style="flex:1;">${text}</span>${actions}</div>${extra}</div>`;
+        // Who started it, and whether it came from the Auto Push switch (the queue is shared by everyone).
+        const byName = st.user && (st.user.name || st.user.email) ? String(st.user.name || st.user.email) : '';
+        const tag = (st.source === 'auto' || t.auto ? ' <span class="badge bg-info text-dark" style="font-size:9px;">auto</span>' : '')
+            + (byName ? ` <span class="text-muted" style="font-size:10px;" title="Started by ${esc(byName)}">${esc(byName.split(' ')[0])}</span>` : '');
+        return `<div style="padding:6px 10px;border-top:1px solid #e2e8f0;"><div style="display:flex;align-items:center;gap:6px;">${icon}<b style="flex:0 1 auto;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(t.sku)}">${esc(t.sku)}</b>${tag}<span class="text-muted" style="flex:1;">${text}</span>${actions}</div>${extra}</div>`;
     }
 
     /** One line per marketplace of a push: updated / waiting for the marketplace / failed, with the reason. */
@@ -1064,10 +1068,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function trackPushJob(id, sku, onDone, state) {
+    function trackPushJob(id, sku, onDone, state, auto) {
         if (!id) return;
         if (!pushTrack.has(id)) {
-            pushTrack.set(id, { id: String(id), sku: String(sku || ''), state: state || { status: 'queued' }, api: null, onDone, done: false });
+            pushTrack.set(id, { id: String(id), sku: String(sku || ''), state: state || { status: 'queued' }, api: null, onDone, done: false, auto: !!auto || (state && state.source === 'auto') });
         }
         renderPushQueue();
         if (!pushTrackTimer) pushTrackTimer = setInterval(pollPushQueue, 2500);
@@ -1112,7 +1116,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!res.ok || !j.job || !j.job.id) {
             throw new Error(j.message || `HTTP ${res.status}`);
         }
-        trackPushJob(j.job.id, payload.sku, opts.onDone || defaultPushDone(payload.sku, !!opts.quiet), j.job);
+        trackPushJob(j.job.id, payload.sku, opts.onDone || defaultPushDone(payload.sku, !!opts.quiet), j.job, !!opts.auto);
 
         return j;
     }
@@ -3770,8 +3774,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ── Auto Push: when ON, a SKU whose images were edited / replaced / added / reordered is pushed right after it is saved ──
     const AUTO_PUSH_KEY = 'im_auto_push_v1';
+    // The switch lives on the server (per user), so every browser and tab agrees. It stays OFF until the server says ON,
+    // and the server refuses an automatic push while it is OFF, so nothing is pushed by itself unless it is switched on here.
     let autoPushOn = false;
-    try { autoPushOn = localStorage.getItem(AUTO_PUSH_KEY) === '1'; } catch (_) {}
+    try { localStorage.removeItem(AUTO_PUSH_KEY); } catch (_) {} // the old per-browser value is no longer used
+    fetch('/image-master/auto-push', { headers: { 'Accept': 'application/json' } })
+        .then(r => r.json()).then(j => { autoPushOn = !!(j && j.enabled); syncAutoPushUi(); }).catch(() => {});
     let autoPushChain = Promise.resolve();
     const autoPushTargets = () => {
         const base = ENABLED_MARKETPLACES;
@@ -3792,10 +3800,29 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!n) { toast('No marketplaces have API credentials configured.', false); this.checked = false; return; }
             if (!window.confirm(`Turn Auto Push ON?\n\nFrom now on, whenever a product's images are edited, replaced, added, removed or re-ordered and saved, that product is pushed (replace mode) to ${n} configured marketplace(s) automatically. Unchanged products are never pushed.\n\neBay 3 has a different listing structure, so please verify its images.`)) { this.checked = false; return; }
         }
-        autoPushOn = this.checked;
-        try { localStorage.setItem(AUTO_PUSH_KEY, autoPushOn ? '1' : '0'); } catch (_) {}
-        syncAutoPushUi();
-        toast(autoPushOn ? 'Auto Push is ON' : 'Auto Push is OFF');
+        const want = this.checked;
+        const sw = this;
+        sw.disabled = true;
+        fetch('/image-master/auto-push', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+            body: JSON.stringify({ enabled: want }),
+        }).then(async r => {
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok || !j.success) throw new Error(j.message || `HTTP ${r.status}`);
+            autoPushOn = !!j.enabled;
+            if (!autoPushOn) {
+                // Automatic pushes still waiting were taken out of the server queue: drop them from the panel too.
+                [...pushTrack.values()].forEach(t => { if (t.auto && !t.done && (t.state?.status || 'queued') === 'queued') pushTrack.delete(t.id); });
+                renderPushQueue();
+            }
+            syncAutoPushUi();
+            toast(autoPushOn ? 'Auto Push is ON' : ('Auto Push is OFF' + (j.removed ? ` — ${j.removed} waiting automatic push(es) removed from the queue` : '')));
+        }).catch(e => {
+            autoPushOn = !want;
+            syncAutoPushUi();
+            toast('Could not change Auto Push: ' + (e.message || 'failed'), false);
+        }).finally(() => { sw.disabled = false; });
     });
     syncAutoPushUi();
 
@@ -3813,9 +3840,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const mps = autoPushTargets();
         if (!mps.length) { toast('Auto Push skipped: no marketplaces have API credentials configured.', false); return; }
         try {
+            if (!autoPushOn) return; // switched OFF while this one was waiting its turn
             await enqueueImagePush(
-                { sku, mode: 'replace', updates: mps.map(mp => ({ marketplace: mp, images: urls })), main_by_marketplace: mainByMarketplacePayloadFromRow(row) },
+                { sku, mode: 'replace', source: 'auto', updates: mps.map(mp => ({ marketplace: mp, images: urls })), main_by_marketplace: mainByMarketplacePayloadFromRow(row) },
                 {
+                    auto: true,
                     onDone: (api) => {
                         const failed = Number(api?.total_failed ?? 0);
                         const ok = Number(api?.total_success ?? 0);
@@ -3826,6 +3855,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             );
         } catch (e) {
+            // The server says Auto Push is OFF for this user: show the switch as OFF too.
+            if (/Auto Push is OFF/i.test(e.message || '')) { autoPushOn = false; syncAutoPushUi(); }
             toast(e.message || 'Auto Push failed', false);
         }
     }
