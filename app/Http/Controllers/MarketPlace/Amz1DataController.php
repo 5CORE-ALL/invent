@@ -1710,6 +1710,19 @@ class Amz1DataController extends Ebay1DataController
             $this->pulledMemo = null;
         }
 
+        // The fields the new product type requires: known values go in the box already (the page asks for the rest).
+        $missing = [];
+        foreach ((array) ($result['missing'] ?? []) as $field) {
+            $default = '';
+            if (($field['key'] ?? '') === 'part_number') {
+                $default = $sku;
+            } elseif (($field['key'] ?? '') === 'externally_assigned_product_identifier') {
+                $default = (string) (ProductUpc::forSkus([$sku])[$sku]['upc'] ?? '');
+            }
+            $missing[] = $field + ['default' => $default];
+        }
+        $result['missing'] = $missing;
+
         return response()->json(['success' => $result['ok']] + $result, $result['ok'] || $result['issues'] !== [] ? 200 : 422);
     }
 

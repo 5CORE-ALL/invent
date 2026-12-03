@@ -1318,6 +1318,10 @@
                     } else if (json.success) {
                         ptChecked = type;
                         ptResult('<div class="text-success fw-bold">' + esc(text) + '</div>' + ptIssuesHtml(json.issues) + '<div class="mt-1">Press "Change on Amazon" to apply it.</div>');
+                    } else if (Array.isArray(json.missing) && json.missing.length) {
+                        // Amazon needs values the listing does not have yet: ask for them in the same dialog as Move category.
+                        document.getElementById('e1dPtModal').hidden = true;
+                        openReqModal([{ sku: String(ptRow.sku), message: text, missing: json.missing }], { id: type, path: type });
                     } else {
                         ptResult('<div class="text-danger fw-bold">' + esc(text) + '</div>' + ptIssuesHtml(json.issues));
                     }
