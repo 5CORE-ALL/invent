@@ -218,6 +218,7 @@ class Amz1DataController extends Ebay1DataController
             }
         }
 
+        $stored = Amz1DataService::storedTitles();
         $out = $byKey;
         foreach (ListingCountsEngine::productSkus() as $productSku) {
             $key = $this->skuKey((string) $productSku);
@@ -232,7 +233,8 @@ class Amz1DataController extends Ebay1DataController
                     $reportRow = $report[$norm];
                 }
             }
-            if ($metric === null && $reportRow === null) {
+            $storedTitle = $stored[Amz1DataService::titleKey((string) $productSku)] ?? '';
+            if ($metric === null && $reportRow === null && $storedTitle === '') {
                 continue;
             }
             $metric ??= ['sku' => $productSku, 'item_id' => '', 'ebay_link' => '', 'ebay_title' => '', 'ebay_price' => null, 'ebay_stock' => null,
@@ -250,6 +252,9 @@ class Amz1DataController extends Ebay1DataController
                 if (($metric['ebay_price'] ?? null) === null && isset($reportRow->your_price) && is_numeric($reportRow->your_price)) {
                     $metric['ebay_price'] = $reportRow->your_price;
                 }
+            }
+            if (trim((string) ($metric['ebay_title'] ?? '')) === '' && $storedTitle !== '') {
+                $metric['ebay_title'] = $storedTitle;
             }
             $out[$key] = $metric;
         }

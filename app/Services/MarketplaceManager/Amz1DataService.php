@@ -1215,6 +1215,59 @@ class Amz1DataService
         if (Schema::hasTable($sheet) && Schema::hasColumn($sheet, 'amazon_title')) {
             DB::table($sheet)->where('sku', $sku)->update(['amazon_title' => $title]);
         }
+        // A SKU the listings report and the datasheet have no row for would lose the title above: keep it here too.
+        try {
+            self::ensureTitlesTable();
+            $key = self::titleKey($sku);
+            if ($key !== '') {
+                $now = now();
+                $has = DB::table(self::TITLES_TABLE)->where('sku_key', $key)->exists();
+                if ($has) {
+                    DB::table(self::TITLES_TABLE)->where('sku_key', $key)->update(['title' => $title, 'fetched_at' => $now, 'updated_at' => $now]);
+                } else {
+                    DB::table(self::TITLES_TABLE)->insert(['sku_key' => $key, 'sku' => $sku, 'title' => $title, 'fetched_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
+                }
+            }
+        } catch (\Throwable) {
+            // the two copies above are the main ones
+        }
+    }
+
+    /** Titles read from Amazon for the Amazon title column (a copy that does not depend on the report or datasheet rows). */
+    public const TITLES_TABLE = 'amz_data_titles';
+
+    public static function titleKey(string $sku): string
+    {
+        return strtoupper(trim(str_replace("\u{00a0}", ' ', $sku)));
+    }
+
+    public static function ensureTitlesTable(): void
+    {
+        if (Schema::hasTable(self::TITLES_TABLE)) {
+            return;
+        }
+        Schema::create(self::TITLES_TABLE, function ($t) {
+            $t->id();
+            $t->string('sku_key', 191)->unique();
+            $t->string('sku', 191);
+            $t->text('title');
+            $t->timestamp('fetched_at')->nullable();
+            $t->timestamps();
+        });
+    }
+
+    /** @return array<string, string> SKU key => title */
+    public static function storedTitles(): array
+    {
+        try {
+            if (! Schema::hasTable(self::TITLES_TABLE)) {
+                return [];
+            }
+
+            return DB::table(self::TITLES_TABLE)->pluck('title', 'sku_key')->map(fn ($t) => (string) $t)->all();
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     /**

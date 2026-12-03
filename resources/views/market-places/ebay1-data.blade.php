@@ -2194,43 +2194,57 @@
             let titlesRunning = false;
             async function runFetchTitles() {
                 if (titlesRunning) return;
-                const todo = rows.filter(function (row) {
-                    return E1_ID_RE.test(String(row.item_id || '').trim()) && !isParentRow(row);
-                });
+                // Every SKU is sent (also the ones whose ASIN this table does not hold yet): the server finds the live listing itself.
+                const todo = rows.filter(function (row) { return !isParentRow(row) && String(row.sku || '').trim() !== ''; });
                 if (!todo.length) {
-                    rowToast('Nothing to fetch: no SKU with a live Amazon listing (ASIN).', false);
+                    rowToast('Nothing to fetch.', false);
                     return;
                 }
-                if (!window.confirm('Fetch the Amazon title of all ' + todo.length + ' listed SKUs from Amazon?\n\nIt only reads the titles Amazon shows (20 listings per request); nothing is changed on Amazon.')) return;
+                if (!window.confirm('Fetch the Amazon title of all ' + todo.length + ' SKUs from Amazon?\n\nIt only reads the titles Amazon shows (20 listings per request); nothing is changed on Amazon. SKUs without a live Amazon listing are skipped.')) return;
                 const btn = document.getElementById('e1dFetchTitles');
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                 titlesRunning = true;
                 if (btn) btn.disabled = true;
-                let ok = 0, missing = 0, bad = 0;
+                let ok = 0, missing = 0, bad = 0, noListing = 0, failedInARow = 0;
                 const problems = [];
-                const size = 60;
+                const size = 40;
                 for (let i = 0; i < todo.length; i += size) {
                     const part = todo.slice(i, i + size).map(function (row) { return row.sku; });
                     jobShow('Fetching Amazon titles… ' + Math.min(i + size, todo.length) + ' / ' + todo.length, todo.length, ok, bad, true, problems);
-                    try {
-                        const res = await fetch(E1_BASE + '/fetch-titles', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
-                            body: JSON.stringify({ skus: part }),
-                        });
-                        const json = await res.json().catch(function () { return {}; });
-                        if (!res.ok || json.success === false) throw new Error(json.message || ('HTTP ' + res.status));
-                        ok += json.fetched || 0;
-                        (json.not_found || []).forEach(function (s) { missing++; problems.push(s + ': Amazon returned no title' + (json.message ? ' (' + json.message + ')' : '')); });
-                    } catch (e) {
+                    let done = false;
+                    let lastErr = '';
+                    for (let attempt = 0; attempt < 3 && !done; attempt++) {
+                        try {
+                            if (attempt > 0) await new Promise(function (r) { setTimeout(r, 4000 * attempt); });
+                            const res = await fetch(E1_BASE + '/fetch-titles', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                                body: JSON.stringify({ skus: part }),
+                            });
+                            const json = await res.json().catch(function () { return {}; });
+                            if (!res.ok || json.success === false) throw new Error(json.message || ('HTTP ' + res.status));
+                            ok += json.fetched || 0;
+                            noListing += (json.no_listing || []).length;
+                            (json.not_found || []).forEach(function (s) { missing++; problems.push(s + ': Amazon returned no title' + (json.message ? ' (' + json.message + ')' : '')); });
+                            done = true;
+                        } catch (e) {
+                            lastErr = e.message || 'failed';
+                        }
+                    }
+                    if (done) {
+                        failedInARow = 0;
+                    } else {
                         bad += part.length;
-                        problems.push('Stopped: ' + (e.message || 'failed'));
-                        break;
+                        failedInARow++;
+                        problems.push(part[0] + ' … ' + part[part.length - 1] + ': ' + lastErr);
+                        if (failedInARow >= 3) { problems.push('Stopped after 3 failed batches in a row.'); break; }
                     }
                 }
                 titlesRunning = false;
                 if (btn) btn.disabled = false;
-                jobShow('Amazon titles fetched: ' + ok + ' of ' + todo.length + (missing ? ', ' + missing + ' without a title on Amazon' : ''), todo.length, ok, bad + missing, false, problems);
+                jobShow('Amazon titles fetched: ' + ok + ' of ' + todo.length
+                    + (noListing ? ', ' + noListing + ' without a live Amazon listing' : '')
+                    + (missing ? ', ' + missing + ' without a title on Amazon' : ''), todo.length, ok, bad + missing, false, problems);
                 await loadData();
             }
 
