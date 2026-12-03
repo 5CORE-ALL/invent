@@ -1,0 +1,186 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\AlibabaMetric;
+use App\Services\AlibabaApiService;
+use App\Services\MarketplaceManager\AlibabaInventorySyncService;
+use App\Services\MarketplaceManager\MarketplaceListingQtyMatchService;
+use App\Services\MarketplaceManager\MarketplaceListingStockResolver;
+use App\Services\MarketplaceManager\MarketplaceLiveInventoryRules;
+use Illuminate\Console\Command;
+
+/**
+ * Proves Shopify -> Alibaba inventory sync with a handful of SKUs:
+ * read Alibaba stock, push the Shopify qty, read Alibaba stock again, compare.
+ */
+class AlibabaTestInventorySync extends Command
+{
+    protected $signature = 'alibaba:test-inventory-sync
+        {--count=5 : How many SKUs to test}
+        {--sku=* : Test these SKUs instead of picking (repeat the option or comma separate)}
+        {--dry-run : Only read, do not push}';
+
+    protected $description = 'Push Shopify qty to Alibaba for a few SKUs and verify Alibaba now holds that qty';
+
+    public function handle(AlibabaApiService $api, AlibabaInventorySyncService $sync): int
+    {
+        $skus = $this->pickSkus();
+        if ($skus === []) {
+            $this->error('No linked SKUs found (alibaba_metrics has no sku + product_id rows).');
+
+            return self::FAILURE;
+        }
+
+        $dry = (bool) $this->option('dry-run');
+        $this->info('Testing '.count($skus).' SKU(s)'.($dry ? ' (dry run, read only)' : '').': '.implode(', ', $skus));
+        $this->line('');
+
+        $shopifyMap = MarketplaceListingStockResolver::liveSkuShopifyQtyMapForSkus($skus);
+        $rows = [];
+        $pass = 0;
+
+        foreach ($skus as $sku) {
+            $metric = AlibabaMetric::query()->where('sku', $sku)->whereNotNull('product_id')->first();
+            $productId = (string) ($metric->product_id ?? '');
+            $shopify = MarketplaceListingStockResolver::qtyFromMap($shopifyMap, $sku);
+            $expected = $shopify === null ? null : MarketplaceLiveInventoryRules::expectedMarketplaceQty($shopify, 'alibaba');
+
+            $this->line("== {$sku} (Alibaba product {$productId})");
+            $this->line('   Shopify qty now      : '.($shopify === null ? 'unknown' : $shopify));
+            $this->line('   expected on Alibaba  : '.($expected === null ? 'unknown' : $expected));
+
+            $before = $this->read($api, $productId, $sku);
+            $this->line('   Alibaba before       : '.$this->fmt($before));
+
+            $pushMsg = 'not pushed (dry run)';
+            if (! $dry) {
+                $pushMsg = $this->push($sync, $sku);
+            }
+            $this->line('   push result          : '.$pushMsg);
+
+            sleep(2);
+            $after = $this->read($api, $productId, $sku);
+            $this->line('   Alibaba after        : '.$this->fmt($after));
+
+            if (! $after['ok']) {
+                $verdict = 'FAIL (could not read Alibaba: '.mb_substr($after['error'], 0, 120).')';
+            } elseif ($expected === null) {
+                $verdict = 'UNKNOWN (no Shopify qty)';
+            } elseif ((int) $after['qty'] === $expected) {
+                $verdict = 'PASS';
+                $pass++;
+            } else {
+                $verdict = 'FAIL (Alibaba has '.$after['qty'].', expected '.$expected.')';
+            }
+            $this->line('   verdict              : '.$verdict);
+            $this->line('');
+
+            $rows[] = [$sku, $shopify ?? '?', $expected ?? '?', $before['ok'] ? $before['qty'] : 'err', $after['ok'] ? $after['qty'] : 'err', $verdict];
+            sleep(2);
+        }
+
+        $this->table(['SKU', 'Shopify', 'Expected', 'Alibaba before', 'Alibaba after', 'Result'], $rows);
+        $this->line("Passed {$pass} of ".count($skus).'.');
+
+        return $pass === count($skus) ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function pickSkus(): array
+    {
+        $given = [];
+        foreach ((array) $this->option('sku') as $chunk) {
+            foreach (explode(',', (string) $chunk) as $s) {
+                $s = trim($s);
+                if ($s !== '') {
+                    $given[] = $s;
+                }
+            }
+        }
+        if ($given !== []) {
+            return array_values(array_unique($given));
+        }
+
+        $count = max(1, min(20, (int) $this->option('count')));
+        $picked = [];
+
+        // SKUs that are out of step first: those prove a real change reaches Alibaba.
+        try {
+            $mismatch = app(MarketplaceListingQtyMatchService::class)->activeMismatchSkus('alibaba', false);
+            foreach ($mismatch as $sku) {
+                $linked = AlibabaMetric::query()->where('sku', $sku)->whereNotNull('product_id')
+                    ->where('product_id', '!=', '')->whereColumn('sku', '!=', 'product_id')->exists();
+                if ($linked) {
+                    $picked[] = (string) $sku;
+                }
+                if (count($picked) >= max(1, intdiv($count + 1, 2))) {
+                    break;
+                }
+            }
+        } catch (\Throwable $e) {
+            $this->warn('Could not read the mismatch list: '.$e->getMessage());
+        }
+
+        if (count($picked) < $count) {
+            $more = AlibabaMetric::query()
+                ->whereNotNull('sku')->whereNotNull('product_id')
+                ->where('sku', '!=', '')->where('product_id', '!=', '')
+                ->whereColumn('sku', '!=', 'product_id')
+                ->whereNotIn('sku', $picked ?: [''])
+                ->inRandomOrder()->limit($count - count($picked))->pluck('sku')->all();
+            foreach ($more as $sku) {
+                $picked[] = (string) $sku;
+            }
+        }
+
+        return array_slice(array_values(array_unique($picked)), 0, $count);
+    }
+
+    /**
+     * @return array{ok: bool, qty: ?int, slots: array, error: string, rate_limited: bool}
+     */
+    private function read(AlibabaApiService $api, string $productId, string $sku): array
+    {
+        $res = ['ok' => false, 'qty' => null, 'slots' => [], 'error' => 'no product id', 'rate_limited' => false];
+        for ($i = 0; $i < 4; $i++) {
+            $res = $api->readSkuStock($productId, $sku);
+            if (! $res['rate_limited']) {
+                break;
+            }
+            sleep(2);
+        }
+
+        return $res;
+    }
+
+    private function push(AlibabaInventorySyncService $sync, string $sku): string
+    {
+        $res = [];
+        for ($i = 0; $i < 4; $i++) {
+            $res = $sync->syncSkusFromShopify([$sku], null, true);
+            if (empty($res['rate_limited'])) {
+                break;
+            }
+            $this->line('   (Alibaba rate limit, waiting and retrying '.($i + 1).'/3)');
+            sleep(3);
+        }
+
+        return json_encode($res, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: 'no result';
+    }
+
+    /**
+     * @param  array{ok: bool, qty: ?int, slots: array, error: string}  $r
+     */
+    private function fmt(array $r): string
+    {
+        if (! $r['ok']) {
+            return 'READ FAILED: '.mb_substr($r['error'], 0, 160);
+        }
+        $slots = array_map(static fn ($s) => $s['code'].'='.$s['qty'], $r['slots']);
+
+        return $r['qty'].($slots !== [] ? '  ['.implode(', ', $slots).']' : '');
+    }
+}

@@ -534,6 +534,54 @@ class AlibabaApiService extends AliExpressApiService
     }
 
     /**
+     * Read the stock Alibaba holds right now for one SKU (read only).
+     *
+     * @return array{ok: bool, qty: ?int, slots: list<array{code: string, qty: int}>, error: string, rate_limited: bool}
+     */
+    public function readSkuStock(string $productId, string $skuCode): array
+    {
+        $fail = static fn (string $error, bool $limited = false): array => [
+            'ok' => false, 'qty' => null, 'slots' => [], 'error' => $error, 'rate_limited' => $limited,
+        ];
+
+        $this->useIcbuRest();
+        $resolved = $this->icbuInventoryItems($productId, [['sku_code' => $skuCode, 'inventory' => 0]]);
+        if (! empty($resolved['rate_limited'])) {
+            return $fail((string) ($resolved['error'] ?? 'Alibaba is busy.'), true);
+        }
+        if (! empty($resolved['auth'])) {
+            return $fail((string) ($resolved['error'] ?? 'Alibaba auth failed.'));
+        }
+        if (($resolved['items'] ?? []) === []) {
+            return $fail((string) ($resolved['error'] ?? 'SKU not found on the Alibaba product.'));
+        }
+
+        $skuId = (string) $resolved['items'][0]['skuId'];
+        $nodes = is_array($resolved['nodes'] ?? null) ? $resolved['nodes'] : [];
+        $slots = [];
+        foreach ($nodes as $node) {
+            $id = $this->icbuNumericId($node['skuId'] ?? $node['sku_id'] ?? null) ?? (count($nodes) === 1 ? '-1' : null);
+            if ($id === $skuId) {
+                $slots = $this->icbuInventorySlots($node);
+                break;
+            }
+        }
+        $slots = $this->icbuSlotsOrNodeStock($slots, $this->icbuNodeForSkuId($nodes, $skuId));
+        if ($slots === []) {
+            $lookup = $resolved['lookup'] ?? $this->icbuSkuIdsFromInventory($productId);
+            $slots = $this->icbuInventorySlotsFromLookup(is_array($lookup['raw'] ?? null) ? $lookup['raw'] : [], $skuId);
+        }
+
+        return [
+            'ok' => true,
+            'qty' => array_sum(array_column($slots, 'qty')),
+            'slots' => $slots,
+            'error' => '',
+            'rate_limited' => false,
+        ];
+    }
+
+    /**
      * @param  list<array{sku_code: string, inventory: int}>  $rows
      * @return array{items: list<array<string, mixed>>, missing: list<string>, error: string, auth: bool}
      */
