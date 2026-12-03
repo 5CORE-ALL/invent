@@ -280,7 +280,7 @@
             </li>
 
             @php
-                $ofNavOpen = request()->routeIs('order.fulfillment') || request()->routeIs('order.fulfillment.delivered') || request()->routeIs('order.fulfillment.transit') || request()->routeIs('order.fulfillment.scan-pending') || request()->routeIs('order.fulfillment.unpaid') || request()->routeIs('order.fulfillment.pending') || request()->routeIs('order.fulfillment.create-orders') || request()->routeIs('veeqo.billing') || request()->routeIs('veeqo.chargebacks');
+                $ofNavOpen = request()->routeIs('order.fulfillment') || request()->routeIs('order.fulfillment.delivered') || request()->routeIs('order.fulfillment.transit') || request()->routeIs('order.fulfillment.scan-pending') || request()->routeIs('order.fulfillment.unpaid') || request()->routeIs('order.fulfillment.pending') || request()->routeIs('order.fulfillment.create-orders') || request()->routeIs('veeqo.chargebacks');
             @endphp
             <li class="side-nav-item">
                 <a data-bs-toggle="collapse" href="#orderFulfillmentNav" aria-expanded="{{ $ofNavOpen ? 'true' : 'false' }}"
@@ -313,10 +313,29 @@
                             <a href="{{ route('order.fulfillment.create-orders') }}" class="{{ request()->routeIs('order.fulfillment.create-orders') ? 'active' : '' }}">Create Orders <span class="badge rounded-pill of-nav-count" data-of-count="create_orders"></span></a>
                         </li>
                         <li>
+                            <a href="{{ route('veeqo.chargebacks') }}" class="{{ request()->routeIs('veeqo.chargebacks') ? 'active' : '' }}">Shipping Chargebacks</a>
+                        </li>
+                    </ul>
+                </div>
+            </li>
+
+            @php
+                $labelSpentOpen = request()->routeIs('veeqo.billing') || request()->routeIs('fourseller.orders.upload');
+            @endphp
+            <li class="side-nav-item">
+                <a data-bs-toggle="collapse" href="#labelSpentNav" aria-expanded="{{ $labelSpentOpen ? 'true' : 'false' }}"
+                    aria-controls="labelSpentNav" class="side-nav-link">
+                    <i class="ri-price-tag-3-line"></i>
+                    <span>Label Spent</span>
+                    <span class="menu-arrow"></span>
+                </a>
+                <div class="collapse {{ $labelSpentOpen ? 'show' : '' }}" id="labelSpentNav">
+                    <ul class="side-nav-second-level">
+                        <li>
                             <a href="{{ route('veeqo.billing') }}" class="{{ request()->routeIs('veeqo.billing') ? 'active' : '' }}">Shipping Received vs Spent</a>
                         </li>
                         <li>
-                            <a href="{{ route('veeqo.chargebacks') }}" class="{{ request()->routeIs('veeqo.chargebacks') ? 'active' : '' }}">Shipping Chargebacks</a>
+                            <a href="{{ route('fourseller.orders.upload') }}" class="{{ request()->routeIs('fourseller.orders.upload') ? 'active' : '' }}">4Seller Orders Upload</a>
                         </li>
                     </ul>
                 </div>
