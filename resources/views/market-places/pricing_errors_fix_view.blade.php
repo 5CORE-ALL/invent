@@ -477,6 +477,10 @@
         .pef-toolbar-row .btn:not(.pef-target-box .btn) { padding-left: 7px !important; padding-right: 7px !important; }
         .pef-toolbar-row .badge { padding-left: 6px !important; padding-right: 6px !important; display: inline-flex; align-items: center; }
         .pef-toolbar-row .form-check { margin-left: 2px; }
+        /* Parent search: icon + input joined (no gap / double rounded corners), wider; shrinks when the row is tight */
+        .pef-toolbar-row .input-group > .input-group-text { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+        .pef-toolbar-row .input-group > .form-control { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
+        #pef-sku-search { flex-shrink: 1 !important; min-width: 70px; }
         #pef-inv-filter, #pef-l30-filter { width: 56px !important; }
         #pef-price-filter { width: 64px !important; }
         #pef-channel-filter-btn { min-width: 110px; max-width: 150px; }
@@ -808,7 +812,7 @@
 
                     {{-- Line 2: search + targets + cache/actions --}}
                     <div class="pef-toolbar-row">
-                        <div class="input-group input-group-sm" style="width:130px;">
+                        <div class="input-group input-group-sm" style="width:220px;">
                             <span class="input-group-text" title="Quick Search Parent"><i class="fas fa-search"></i></span>
                             <input type="text" id="pef-parent-search" class="form-control"
                                 list="pef-parent-datalist"
@@ -818,7 +822,7 @@
                             <datalist id="pef-parent-datalist"></datalist>
                         </div>
                         <input type="text" id="pef-sku-search" class="form-control form-control-sm"
-                            placeholder="SKU…" style="width:90px;" autocomplete="off">
+                            placeholder="SKU…" style="width:140px;" autocomplete="off">
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="pef-clear-search-btn"
                             title="Clear Parent / SKU search">Clear</button>
                         <span class="small text-muted" id="pef-parent-match-hint"></span>
