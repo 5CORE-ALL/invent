@@ -10498,6 +10498,12 @@ class CvrMasterController extends Controller
 
         $msg = (string) ($first['message'] ?? $first['LongMessage'] ?? $first['ShortMessage'] ?? $fallback);
         $code = (string) ($first['code'] ?? $first['ErrorCode'] ?? '');
+        // eBay took the listing down (e.g. #21920397 "removed for violating Electronic equipment policy"): no price can be set.
+        if ($code === '21920397' || preg_match('/listing has been removed for violating/i', $msg)) {
+            $why = trim((string) preg_replace('/^.*removed for violating\s*/i', '', $msg), " .");
+            return 'eBay REMOVED this listing' . ($why !== '' ? ' for violating the ' . $why : ' for a policy violation')
+                . ', so the price can\'t be pushed. Open the listing in eBay Seller Hub to fix or relist it, then push again.';
+        }
         if ($code !== '' && ! str_contains($msg, $code)) {
             $msg = '[eBay #'.$code.'] '.$msg;
         }
