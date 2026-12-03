@@ -340,7 +340,9 @@ class TopDawgApiService
     ): array {
         $this->assertConfigured();
 
-        $body = $this->buildPushPriceBody($sku, $price, $tdid, $bodyShape);
+        // TopDawg keys on its own product code; use the one stored for this SKU (case / spacing / punctuation differences).
+        $codeSku = in_array($bodyShape, ['pc_sku', 'pc_array_sku'], true) ? ($this->resolveProductCode($sku) ?? $sku) : $sku;
+        $body = $this->buildPushPriceBody($codeSku, $price, $tdid, $bodyShape);
         $url = $this->topDawgUrl($endpoint, $body);
 
         $send = function () use ($url, $body, $method) {
@@ -557,6 +559,22 @@ class TopDawgApiService
                 if ($canonical !== '') {
                     return $canonical;
                 }
+            }
+        }
+
+        // Last resort: same code ignoring spaces / punctuation ("MS 080 WH 2 PCS" vs "MS 080 WH 2PCS").
+        // Only when exactly ONE TopDawg product matches, so a price can never go to a look-alike product.
+        $strip = static fn (string $s): string => strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $s) ?? '');
+        $want = $strip($sku);
+        if ($want !== '') {
+            try {
+                $expr = 'UPPER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(sku, " ", ""), "-", ""), "+", ""), ".", ""), "_", ""), "/", ""), "(", ""), ")", ""), CHAR(34), ""))';
+                $codes = TopDawgProduct::query()->whereRaw($expr . ' = ?', [$want])->limit(2)->pluck('sku')->map(fn ($c) => trim((string) $c))->filter()->unique()->values()->all();
+                if (count($codes) === 1) {
+                    return $codes[0];
+                }
+            } catch (\Throwable $e) {
+                // ignore: fall through to the SKU as typed
             }
         }
 
