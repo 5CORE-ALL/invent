@@ -30,6 +30,10 @@
         .fs-table tbody tr:nth-child(odd) td { background:#f4f8fc; }
         .fs-table tbody tr:hover td { background:#e0edff; }
         .fs-table .num { text-align:right; font-variant-numeric:tabular-nums; }
+        .fs-pager { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; margin-top:.5rem; }
+        .fs-pager .pagination { margin:0; }
+        .fs-perpage label { display:flex; align-items:center; gap:.4rem; margin:0; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
+        .fs-perpage select { height:28px; font-size:.78rem; padding-top:.1rem; padding-bottom:.1rem; }
         .fs-chip { display:inline-block; padding:1px 8px; border-radius:999px; font-size:10.5px; font-weight:700; background:#e2e8f0; color:#334155; }
         .fs-chip.shipped { background:#dcfce7; color:#166534; }
         .fs-chip.cancelled, .fs-chip.canceled { background:#fee2e2; color:#991b1b; }
@@ -69,6 +73,7 @@
                         @endforeach
                     </select>
                 </label>
+                <input type="hidden" name="per_page" value="{{ $perPage }}">
                 <button type="submit" class="btn btn-sm btn-primary">Filter</button>
                 <a href="{{ route('fourseller.orders.upload') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
             </form>
@@ -135,6 +140,27 @@
                 @endforelse
             </tbody>
         </table>
+    </div>
+
+    <div class="fs-pager">
+        <div class="small text-muted">
+            @if ($recent->total() > 0)
+                Showing {{ number_format($recent->firstItem()) }}-{{ number_format($recent->lastItem()) }} of {{ number_format($recent->total()) }} rows
+            @endif
+        </div>
+        <div>{{ $recent->onEachSide(1)->links('pagination::bootstrap-5') }}</div>
+        <form method="GET" class="fs-perpage mb-0">
+            @foreach (['from', 'to', 'shop', 'status'] as $k)
+                @if (! empty($filters[$k]))<input type="hidden" name="{{ $k }}" value="{{ $filters[$k] }}">@endif
+            @endforeach
+            <label>Rows per page
+                <select name="per_page" class="form-select form-select-sm" style="width:80px;" onchange="this.form.submit()">
+                    @foreach ($perPageOptions as $n)
+                        <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
+                    @endforeach
+                </select>
+            </label>
+        </form>
     </div>
 @endsection
 

@@ -10,8 +10,14 @@ use Illuminate\Support\Facades\DB;
 
 class FourSellerOrderUploadController extends Controller
 {
+    private const PER_PAGE_OPTIONS = [50, 100, 250, 500, 1000];
+
     public function index(Request $request)
     {
+        $perPage = (int) $request->query('per_page', 100);
+        if (! in_array($perPage, self::PER_PAGE_OPTIONS, true)) {
+            $perPage = 100;
+        }
         $from = $this->dateOrNull($request->query('from'));
         $to = $this->dateOrNull($request->query('to'));
         $shop = trim((string) $request->query('shop', ''));
@@ -56,10 +62,12 @@ class FourSellerOrderUploadController extends Controller
             'filters' => compact('from', 'to', 'shop', 'status'),
             'shops' => FourSellerOrder::whereNotNull('shop_name')->distinct()->orderBy('shop_name')->pluck('shop_name'),
             'statuses' => FourSellerOrder::whereNotNull('platform_order_status')->distinct()->orderBy('platform_order_status')->pluck('platform_order_status'),
-            'recent' => $filtered()->orderByDesc('id')->limit(50)->get([
+            'perPage' => $perPage,
+            'perPageOptions' => self::PER_PAGE_OPTIONS,
+            'recent' => $filtered()->orderByDesc('id')->paginate($perPage, [
                 'platform', 'shop_name', 'order_number', 'platform_order_status', 'shop_sku',
                 'quantity', 'order_total', 'currency', 'tracking_no', 'create_time',
-            ]),
+            ])->withQueryString(),
         ]);
     }
 
