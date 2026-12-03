@@ -4082,6 +4082,7 @@ class GoogleShoppingCampaignsController extends Controller
             'bgt_dil',
             'bgt_acos_lt',
             'sbgt',
+            'lt_spend',
             'lt_sales',
             'lt_acos',
         ];
@@ -4130,7 +4131,7 @@ class GoogleShoppingCampaignsController extends Controller
     }
 
     /**
-     * LT Sales / LT ACOS columns (Google Shopping grid only): all-time GA4 sales and the all-time
+     * LT Spend / LT Sales / LT ACOS columns (Google Shopping grid only): all-time ad spend, all-time GA4 sales and the all-time
      * ACOS % (whole-dollar Spend ÷ Sales, same formula as the BGT Vs ACOS LT rule).
      *
      * @param  array<string, mixed>  $arr
@@ -4141,8 +4142,10 @@ class GoogleShoppingCampaignsController extends Controller
             return;
         }
         $cid = $arr['campaign_id'] ?? null;
+        $spend = GoogleShoppingAcosLifetime::spendForCampaign($cid);
         $sales = GoogleShoppingAcosLifetime::salesForCampaign($cid);
         $acos = GoogleShoppingAcosLifetime::forCampaign($cid);
+        $arr['lt_spend'] = $spend !== null ? round($spend, 2) : null;
         $arr['lt_sales'] = $sales !== null ? round($sales, 2) : null;
         $arr['lt_acos'] = $acos !== null ? round($acos, 1) : null;
     }
@@ -4966,6 +4969,7 @@ class GoogleShoppingCampaignsController extends Controller
             'sales_lt',
             'acos_l30',
             'acos_lt',
+            'lt_spend',
             'lt_sales',
             'lt_acos',
             'price',

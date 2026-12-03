@@ -55,6 +55,17 @@ final class GoogleShoppingAcosLifetime
         return self::stats()[$key]['acos'] ?? null;
     }
 
+    /** Lifetime (all-time) ad spend $ for a campaign, or null when the campaign has no daily rows. */
+    public static function spendForCampaign(mixed $campaignId): ?float
+    {
+        $key = trim((string) $campaignId);
+        if ($key === '') {
+            return null;
+        }
+
+        return self::stats()[$key]['spend'] ?? null;
+    }
+
     /** Lifetime (all-time) GA4 sales $ for a campaign, or null when the campaign has no daily rows. */
     public static function salesForCampaign(mixed $campaignId): ?float
     {
