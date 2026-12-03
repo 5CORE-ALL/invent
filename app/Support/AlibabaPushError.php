@@ -154,6 +154,8 @@ class AlibabaPushError
             'was not found on the Alibaba listing',
             'Alibaba SKU id is missing',
             'SKU prices could not be read',
+            // FOB/sourcing listing: one price, no SKUs; the API cannot change it, a person must (AlibabaApiService::skuPriceXml).
+            'FOB/sourcing listing',
             // AlibabaSprcDilAutoPushService::extremeChangeReason: the listing needs a person, not another retry.
             'not pushed, check the listing',
         ] as $needle) {
