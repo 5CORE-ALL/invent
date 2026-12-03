@@ -1174,6 +1174,9 @@
                     n.missing.forEach(function (f, fi) {
                         const id = 'e1dReq_' + ni + '_' + fi;
                         const personal = f.key === 'part_number' || f.key === 'externally_assigned_product_identifier';
+                        // A value typed in an earlier round stays in the box (Amazon may ask for it again after a conflict).
+                        const kept = choice.given && choice.given[n.sku] && choice.given[n.sku][f.key];
+                        if (kept) f = Object.assign({}, f, { default: kept });
                         let control;
                         if (f.options && f.options.length) {
                             control = '<select class="form-select form-select-sm" id="' + id + '" data-sku="' + esc(n.sku) + '" data-key="' + esc(f.key) + '" data-personal="' + (personal ? '1' : '0') + '">'
@@ -1215,6 +1218,10 @@
                         (bySku[el.dataset.sku] = bySku[el.dataset.sku] || {})[el.dataset.key] = v;
                     });
                     if (empty) { msg.innerHTML = '<span class="text-danger">Fill in every field (' + empty + ' empty).</span>'; return; }
+                    // Everything entered so far is sent every time: Amazon reports its requirements in rounds, and a value
+                    // left out of a later round would bring the earlier complaint (for example the product ID) back.
+                    choice.given = choice.given || {};
+                    Object.keys(bySku).forEach(function (s) { choice.given[s] = Object.assign({}, choice.given[s] || {}, bySku[s]); });
                     go.disabled = true;
                     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                     const again = [];
@@ -1228,7 +1235,7 @@
                             const res = await fetch('{{ $ebayCfg['base'] }}/change-category', {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
-                                body: JSON.stringify({ skus: [sku], category_id: choice.id, category_path: choice.path, fields: bySku[sku] }),
+                                body: JSON.stringify({ skus: [sku], category_id: choice.id, category_path: choice.path, fields: choice.given[sku] }),
                             });
                             const json = await res.json().catch(function () { return {}; });
                             const r = (json.results || [])[0];
