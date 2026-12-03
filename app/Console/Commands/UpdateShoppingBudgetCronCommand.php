@@ -294,7 +294,8 @@ class UpdateShoppingBudgetCronCommand extends Command
                     $rawRule,
                     $inv,
                     isset($skuMetrics['dil']) && is_numeric($skuMetrics['dil']) ? (float) $skuMetrics['dil'] : null,
-                    GoogleShoppingAcosLifetime::forCampaign($campaignId)
+                    GoogleShoppingAcosLifetime::forCampaign($campaignId),
+                    (float) $totalSpend
                 );
 
                 $skipCounters['total_campaigns_processed']++;

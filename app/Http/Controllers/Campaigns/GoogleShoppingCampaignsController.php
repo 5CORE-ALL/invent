@@ -4463,7 +4463,7 @@ class GoogleShoppingCampaignsController extends Controller
             GoogleShoppingBgtDilRule::resolvedRule(),
             GoogleShoppingBgtAcosLtRule::resolvedRule(),
         ]));
-        $key = 'gads_sbgt_dist_v3:'.$this->channelKey().':'.$this->rawGridRowsCacheVersion().':'.sha1((string) json_encode($this->rawGridDateBoundaries())).':'.$rulesFingerprint;
+        $key = 'gads_sbgt_dist_v4:'.$this->channelKey().':'.$this->rawGridRowsCacheVersion().':'.sha1((string) json_encode($this->rawGridDateBoundaries())).':'.$rulesFingerprint;
 
         return Cache::remember($key, now()->addSeconds(60), function () use ($rawRule, $invResolver, $bgtResolver) {
             $empty = Request::create('/', 'GET');
@@ -4490,9 +4490,11 @@ class GoogleShoppingCampaignsController extends Controller
                         }
                         $cap = isset($arr['sbgt_cap']) && is_numeric($arr['sbgt_cap']) ? (int) $arr['sbgt_cap'] : null;
                         $forced = ! empty($arr['sbgt_forced_zero']);
-                        $pk = $ak.'|'.$rest.'|'.($cap ?? 'n').'|'.($forced ? 1 : 0);
+                        // BGT Vs LT ACOS gave 0 with L30 spend under $30: the ad keeps running, SBGT is at least $1.
+                        $floor = ! empty($arr['sbgt_acos_lt_floor']);
+                        $pk = $ak.'|'.$rest.'|'.($cap ?? 'n').'|'.($forced ? 1 : 0).'|'.($floor ? 1 : 0);
                         if (! isset($partsCounts[$pk])) {
-                            $partsCounts[$pk] = ['acos' => (float) $ak, 'rest' => $rest, 'cap' => $cap, 'forced' => $forced, 'count' => 0];
+                            $partsCounts[$pk] = ['acos' => (float) $ak, 'rest' => $rest, 'cap' => $cap, 'forced' => $forced, 'floor' => $floor, 'count' => 0];
                         }
                         $partsCounts[$pk]['count']++;
                     }

@@ -96,10 +96,29 @@ final class GoogleShoppingBgtParts
         $cfg = ($rawRule ?? GoogleShoppingCampaignsRawRule::resolvedRule())['sbgt'] ?? [];
         // Set by the pause rules below (INV = 0 / price below / Dil above); the BGT Rules Sum card needs it to rebuild SBGT live.
         $arr['sbgt_forced_zero'] = false;
+        $arr['sbgt_acos_lt_floor'] = false;
+        self::applyAcosLtZeroRule($arr, $hitAcosLt['bgt']);
         self::applyPriceCap($arr, $price, (float) ($cfg['max_pct_of_price'] ?? 10.0));
         self::applyInventoryGate($arr, $inv, (bool) ($cfg['pause_if_inv_zero'] ?? true));
         self::applyPricePause($arr, $price, (float) ($cfg['pause_price_below'] ?? 20.0));
         self::applyDilPause($arr, $dil, (float) ($cfg['pause_dil_above'] ?? 50.0));
+    }
+
+    /**
+     * BGT Vs LT ACOS gave BGT 0: pause the ad only when its L30 spend is at least $30 (SBGT 0 — Google cannot push
+     * a $0 budget, so the campaign is paused); with less L30 spend the ad keeps running (SBGT at least $1).
+     */
+    public static function applyAcosLtZeroRule(array &$arr, ?int $hitBgt): void
+    {
+        $spend = isset($arr['spend']) && is_numeric($arr['spend']) ? (float) $arr['spend'] : null;
+        $decision = GoogleShoppingBgtAcosLtRule::zeroBlockDecision($hitBgt, $spend);
+        if ($decision === 'pause') {
+            $arr['sbgt'] = 0;
+            $arr['sbgt_forced_zero'] = true;
+        } elseif ($decision === 'run' && isset($arr['sbgt']) && is_numeric($arr['sbgt']) && (int) $arr['sbgt'] < 1) {
+            $arr['sbgt'] = 1;
+            $arr['sbgt_acos_lt_floor'] = true;
+        }
     }
 
     /**
@@ -175,12 +194,16 @@ final class GoogleShoppingBgtParts
         ?array $rawRule = null,
         ?float $inv = null,
         ?float $dil = null,
-        ?float $acosLt = null
+        ?float $acosLt = null,
+        ?float $spendL30 = null
     ): int {
         $row = [
             'acos_l30' => $acos,
             'cvr_l30' => $cvrL30,
         ];
+        if ($spendL30 !== null) {
+            $row['spend'] = $spendL30;
+        }
         if ($inv !== null) {
             $row['inventory'] = $inv;
         }
