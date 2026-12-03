@@ -722,6 +722,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/veeqo-billing/summary', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'summary'])->name('veeqo.billing.summary');
     Route::get('/veeqo-billing/shipment/{shipmentId}', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'show'])->name('veeqo.billing.show')->whereNumber('shipmentId');
     Route::post('/veeqo-billing/sync', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'syncNow'])->name('veeqo.billing.sync');
+    Route::post('/veeqo-billing/auto-sync', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'autoSync'])->name('veeqo.billing.auto-sync');
     Route::get('/veeqo-chargebacks', [\App\Http\Controllers\Channels\VeeqoChargebackController::class, 'index'])->name('veeqo.chargebacks');
     Route::get('/veeqo-chargebacks/data', [\App\Http\Controllers\Channels\VeeqoChargebackController::class, 'data'])->name('veeqo.chargebacks.data');
     Route::get('/veeqo-chargebacks/summary', [\App\Http\Controllers\Channels\VeeqoChargebackController::class, 'summary'])->name('veeqo.chargebacks.summary');

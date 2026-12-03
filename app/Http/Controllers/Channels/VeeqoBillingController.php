@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\VeeqoBillingShipment;
 use App\Services\Veeqo\OrderSkuLookup;
 use App\Services\Veeqo\VeeqoBillingSync;
+use App\Support\BackgroundArtisan;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -165,6 +167,26 @@ class VeeqoBillingController extends Controller
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Called by the page on load and every few minutes. Starts the incremental sync in the background
+     * (at most once per 5 minutes across all open tabs) so nobody has to click "Sync now".
+     */
+    public function autoSync()
+    {
+        $last = app(VeeqoBillingSync::class)->status()['last_incremental_at'] ?? null;
+        $fresh = $last && Carbon::parse($last)->gt(now()->subMinutes(5));
+        if ($fresh || ! Cache::add('veeqo_billing_auto_sync_started', 1, 300)) {
+            return response()->json(['started' => false, 'last_incremental_at' => $last]);
+        }
+        if (Cache::get('veeqo_billing_sync_now')) {
+            return response()->json(['started' => false, 'last_incremental_at' => $last]);
+        }
+
+        BackgroundArtisan::start('veeqo:sync-billing', 'veeqo-billing.log');
+
+        return response()->json(['started' => true, 'last_incremental_at' => $last]);
     }
 
     private function filtered(Request $request): Builder

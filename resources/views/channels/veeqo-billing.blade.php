@@ -344,6 +344,30 @@
                 }
             }
 
+            // Auto sync: ask the server to start a background sync (it decides if one is due),
+            // then wait for "last sync" to move and reload the table quietly.
+            let lastSyncSeen = null;
+            async function autoSync() {
+                try {
+                    const res = await fetch('{{ route('veeqo.billing.auto-sync') }}', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                    });
+                    const json = await res.json();
+                    lastSyncSeen = json.last_incremental_at || null;
+                    if (!json.started) return;
+                    for (let i = 0; i < 24; i++) {
+                        await new Promise(r => setTimeout(r, 10000));
+                        const s = await (await fetch('{{ route('veeqo.billing.summary') }}?' + qs(params()), { headers: { Accept: 'application/json' } })).json();
+                        const now = (s.sync || {}).last_incremental_at || null;
+                        if (now && now !== lastSyncSeen) {
+                            refresh();
+                            return;
+                        }
+                    }
+                } catch (e) { /* silent; the scheduler still syncs hourly */ }
+            }
+
             async function syncNow(btn) {
                 btn.disabled = true;
                 const html = btn.innerHTML;
@@ -390,6 +414,9 @@
                 }).catch(function () {
                     buildTable();
                 });
+
+                autoSync();
+                setInterval(function () { if (!document.hidden) autoSync(); }, 5 * 60 * 1000);
             });
         })();
     </script>

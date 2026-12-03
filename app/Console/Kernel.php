@@ -277,7 +277,7 @@ class Kernel extends ConsoleKernel
 
         // Veeqo Billing: orders updated since the last run (label charges per shipment).
         $schedule->command('veeqo:sync-billing')
-            ->hourlyAt(25)
+            ->everyFifteenMinutes()
             ->withoutOverlapping(120)
             ->runInBackground()
             ->name('veeqo-sync-billing')
