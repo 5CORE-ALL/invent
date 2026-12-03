@@ -111,6 +111,20 @@ return [
             'local_domain' => env('MAIL_EHLO_DOMAIN'),
         ],
 
+        // Quotations Container can also send as purchase@5core.com.
+        // Needs QUOTE_MAIL_PURCHASE_PASSWORD (a Google app password for that mailbox) in .env.
+        // Without it, that From address is still offered and goes out through the quotes mailer.
+        'quotes_purchase' => [
+            'transport' => 'smtp',
+            'host' => env('QUOTE_MAIL_HOST', 'smtp.gmail.com'),
+            'port' => env('QUOTE_MAIL_PORT', 587),
+            'encryption' => env('QUOTE_MAIL_ENCRYPTION', 'tls'),
+            'username' => env('QUOTE_MAIL_PURCHASE_USERNAME', 'purchase@5core.com'),
+            'password' => env('QUOTE_MAIL_PURCHASE_PASSWORD'),
+            'timeout' => env('MAIL_TIMEOUT', 15),
+            'local_domain' => env('MAIL_EHLO_DOMAIN'),
+        ],
+
         // Per-user mailboxes (quotes_<key>) are added below from .env, see the top of this file.
 
         'ses' => [

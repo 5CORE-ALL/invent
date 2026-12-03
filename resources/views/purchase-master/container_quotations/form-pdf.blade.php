@@ -72,7 +72,7 @@
         Please submit your quotation online &mdash; it reaches us instantly:<br>
         <a href="{{ $url }}">{{ $url }}</a>
     </div>
-    <div class="foot">Sent by 5Core &middot; sourcing1@5core.com</div>
+    <div class="foot">Sent by 5Core &middot; {{ $fromEmail ?? 'sourcing1@5core.com' }}</div>
 </div>
 </body>
 </html>

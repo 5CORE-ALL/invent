@@ -34,6 +34,10 @@ class ContainerQuoteRequestController extends Controller
 
     private const SENDER_NAME = '5Core Sourcing';
 
+    private const PURCHASE_EMAIL = 'purchase@5core.com';
+
+    private const PURCHASE_NAME = '5Core Purchase';
+
     private const DEFAULT_SUBJECT = 'Quotation request - {container} ({loading_port} to {discharge_port})';
 
     private const DEFAULT_BODY = "Dear {forwarder},\n\n"
@@ -220,6 +224,7 @@ class ContainerQuoteRequestController extends Controller
         $data = $request->validate([
             'container' => 'required|string|max:255',
             'forwarder_id' => 'nullable|integer',
+            'sender' => 'nullable|string|max:40',
         ]);
 
         $container = trim($data['container']);
@@ -239,10 +244,12 @@ class ContainerQuoteRequestController extends Controller
             : str_replace('PERSONALLINKPERSONALLINK', '[personal-link-created-on-send]', route('container.quote.form', 'PERSONALLINKPERSONALLINK'));
 
         $mail = $this->renderMail($fwdName, $container, $this->containerDetails($container), $this->mailText(), $url);
+        $from = $this->resolveSender($data['sender'] ?? null);
 
         return response()->json([
             'success' => true,
-            'from' => $this->sender()['name'].' <'.$this->sender()['email'].'>',
+            'from' => $from['name'].' <'.$from['email'].'>',
+            'sender_key' => $from['key'],
             'to' => $emails ? implode(', ', $emails) : '',
             'forwarder' => $fwdName,
             'subject' => $mail['subject'],
@@ -262,6 +269,7 @@ class ContainerQuoteRequestController extends Controller
             'container_number' => 'required|string|max:255',
             'forwarder_ids' => 'required|array|min:1|max:50',
             'forwarder_ids.*' => 'integer',
+            'sender' => 'nullable|string|max:40',
         ]);
 
         $container = trim($data['container_number']);
@@ -277,12 +285,12 @@ class ContainerQuoteRequestController extends Controller
             ], 422);
         }
 
-        $sender = $this->sender();
+        $sender = $this->resolveSender($data['sender'] ?? null);
         $mailer = $sender['mailer'];
         if (str_starts_with($mailer, 'quotes') && trim((string) config('mail.mailers.'.$mailer.'.password')) === '') {
             return response()->json([
                 'success' => false,
-                'message' => 'The sourcing1@5core.com mailbox is not connected yet: QUOTE_MAIL_PASSWORD is missing in .env.',
+                'message' => 'The '.$sender['email'].' mailbox is not connected yet: its mail password is missing in .env.',
             ], 422);
         }
 
@@ -700,6 +708,98 @@ class ContainerQuoteRequestController extends Controller
     }
 
     /**
+     * Mailboxes the Quotations Container page can send from.
+     * sourcing1, every connected personal mailbox, and always purchase@5core.com.
+     *
+     * @return array<string, array{key: string, mailer: string, email: string, name: string, reply_to: string}>
+     */
+    public function senderOptions(): array
+    {
+        $has = fn (string $mailer): bool => $mailer !== '' && trim((string) config('mail.mailers.'.$mailer.'.password')) !== '';
+        $out = [];
+
+        $quotes = (string) config('mail.quote_mailer', 'quotes');
+        $out['sourcing'] = [
+            'key' => 'sourcing',
+            'mailer' => $quotes,
+            'email' => (string) config('mail.mailers.'.$quotes.'.username', self::SENDER_EMAIL),
+            'name' => self::SENDER_NAME,
+            'reply_to' => (string) config('mail.mailers.'.$quotes.'.username', self::SENDER_EMAIL),
+        ];
+
+        foreach ((array) config('mail.quote_senders', []) as $key => $def) {
+            $mailer = (string) ($def['mailer'] ?? '');
+            $email = (string) ($def['from_email'] ?? '');
+            if ($email === '' || ! $has($mailer) || strcasecmp($email, self::PURCHASE_EMAIL) === 0) {
+                continue;
+            }
+            $out[(string) $key] = [
+                'key' => (string) $key,
+                'mailer' => $mailer,
+                'email' => $email,
+                'name' => (string) ($def['from_name'] ?? self::SENDER_NAME),
+                'reply_to' => $email,
+            ];
+        }
+
+        $purchaseReady = $has('quotes_purchase');
+        $out['purchase'] = [
+            'key' => 'purchase',
+            'mailer' => $purchaseReady ? 'quotes_purchase' : $quotes,
+            'email' => self::PURCHASE_EMAIL,
+            'name' => $this->purchaseSenderName(),
+            'reply_to' => self::PURCHASE_EMAIL,
+        ];
+
+        return $out;
+    }
+
+    /** Dropdown default: purchase@5core.com when that user is logged in, otherwise their usual mailbox. */
+    public function defaultSenderKey(): string
+    {
+        $userEmail = mb_strtolower(trim((string) (Auth::user()->email ?? '')));
+        if ($userEmail === self::PURCHASE_EMAIL) {
+            return 'purchase';
+        }
+
+        $current = mb_strtolower($this->sender()['email']);
+        foreach ($this->senderOptions() as $opt) {
+            if ($opt['key'] !== 'purchase' && mb_strtolower($opt['email']) === $current) {
+                return $opt['key'];
+            }
+        }
+
+        return 'sourcing';
+    }
+
+    /**
+     * Mailbox chosen in the Send / Draft popup. Unknown keys fall back to the page default.
+     *
+     * @return array{key: string, mailer: string, email: string, name: string, reply_to: string}
+     */
+    private function resolveSender(?string $key): array
+    {
+        $options = $this->senderOptions();
+        $key = trim((string) $key);
+        if ($key !== '' && isset($options[$key])) {
+            return $options[$key];
+        }
+
+        return $options[$this->defaultSenderKey()] ?? $options['sourcing'];
+    }
+
+    private function purchaseSenderName(): string
+    {
+        try {
+            $name = \App\Models\User::query()->whereRaw('LOWER(email) = ?', [self::PURCHASE_EMAIL])->value('name');
+        } catch (\Throwable $e) {
+            $name = null;
+        }
+
+        return trim((string) $name) !== '' ? trim((string) $name) : self::PURCHASE_NAME;
+    }
+
+    /**
      * Mailbox the quote request goes out from: the logged-in user's own mailbox when one is
      * configured and connected (config mail.quote_senders, e.g. Candy), otherwise sourcing1@5core.com.
      *
@@ -759,6 +859,7 @@ class ContainerQuoteRequestController extends Controller
                 'url' => $url,
                 'logo' => $logo,
                 'date' => now()->format('d M Y'),
+                'fromEmail' => $sender['email'],
             ])->setPaper('a4')->output();
             $html .= '<br><br><small>Attached: quotation form (PDF) with the container details filled in.</small>';
         } catch (\Throwable $e) {
@@ -768,6 +869,9 @@ class ContainerQuoteRequestController extends Controller
 
         Mail::mailer($sender['mailer'])->html($html, function ($m) use ($sender, $toEmails, $toName, $subject, $pdf, $filename) {
             $m->from($sender['email'], $sender['name'])->subject($subject);
+            if (! empty($sender['reply_to'])) {
+                $m->replyTo($sender['reply_to'], $sender['name']);
+            }
             if ($pdf !== null) {
                 $m->attachData($pdf, $filename, ['mime' => 'application/pdf']);
             }

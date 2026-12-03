@@ -67,10 +67,13 @@ class ContainerQuotationController extends Controller
                 }
             });
 
-        // Mailbox the logged-in user's quote requests go out from (shown in the Send popup).
-        $senderEmail = $canEdit ? app(ContainerQuoteRequestController::class)->sender()['email'] : 'sourcing1@5core.com';
+        // Mailboxes the Send popup can use. purchase@5core.com is always one of them.
+        $quoteMail = app(ContainerQuoteRequestController::class);
+        $senderOptions = array_values($quoteMail->senderOptions());
+        $senderKey = $quoteMail->defaultSenderKey();
+        $senderEmail = collect($senderOptions)->firstWhere('key', $senderKey)['email'] ?? 'sourcing1@5core.com';
 
-        return view('purchase-master.container_quotations.index', compact('forwarders', 'suppliers', 'canEdit', 'supplierDefaults', 'senderEmail', 'shippingLines'));
+        return view('purchase-master.container_quotations.index', compact('forwarders', 'suppliers', 'canEdit', 'supplierDefaults', 'senderEmail', 'senderOptions', 'senderKey', 'shippingLines'));
     }
 
     /**

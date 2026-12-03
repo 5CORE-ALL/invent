@@ -23,10 +23,17 @@
         .qc-qr-btn.filled { background: #2563eb; border-color: #2563eb; color: #fff; }
         .qc-qr-btn.filled:hover { background: #1d4ed8; border-color: #1d4ed8; }
         .qc-qr-btn .qc-qr-count { font-weight: 600; margin-left: 4px; opacity: .9; }
+        .qc-gmail-fabs {
+            position: fixed; top: 78px; right: 22px; z-index: 1040; display: flex; flex-direction: column; gap: 10px;
+        }
         .qc-gmail-fab {
-            position: fixed; top: 78px; right: 22px; z-index: 1040; width: 48px; height: 48px; border-radius: 50%;
+            position: relative; width: 48px; height: 48px; border-radius: 50%;
             background: #fff; border: 1px solid #e3ebf0; display: flex; align-items: center; justify-content: center;
             box-shadow: 0 8px 22px -6px rgba(15, 42, 61, .45); transition: transform .15s ease, box-shadow .15s ease;
+        }
+        .qc-gmail-tag {
+            position: absolute; right: -2px; bottom: -2px; min-width: 16px; height: 16px; padding: 0 3px;
+            border-radius: 8px; background: #0f2a3d; color: #fff; font-size: 9px; font-weight: 800; line-height: 16px; text-align: center;
         }
         .qc-gmail-fab:hover { transform: translateY(-2px) scale(1.06); box-shadow: 0 12px 26px -6px rgba(15, 42, 61, .55); }
         .qc-l-dot {
@@ -168,17 +175,31 @@
         }    </style>
 @endsection
 @section('content')
-    {{-- Floating Gmail shortcut: opens the sourcing1@5core.com inbox (where forwarder replies arrive) --}}
-    <a href="https://mail.google.com/mail/?authuser=sourcing1@5core.com" target="_blank" rel="noopener"
-       class="qc-gmail-fab" title="Open Gmail — sourcing1@5core.com" aria-label="Open Gmail (sourcing1@5core.com)">
-        <svg viewBox="0 0 48 48" width="26" height="26" aria-hidden="true">
-            <path fill="#4caf50" d="M45 16.2l-5 2.75-5 4.75V40h7c1.66 0 3-1.34 3-3V16.2z"/>
-            <path fill="#1e88e5" d="M3 16.2l3.61 1.96L13 23.7V40H6c-1.66 0-3-1.34-3-3V16.2z"/>
-            <polygon fill="#e53935" points="35,11.2 24,19.45 13,11.2 12,17 13,23.7 24,31.95 35,23.7 36,17"/>
-            <path fill="#c62828" d="M3 12.3v3.9l10 7.5V11.2L9.88 8.87C8.44 7.8 6.67 7.47 5.2 7.9 3.9 8.26 3 9.38 3 12.3z"/>
-            <path fill="#fbc02d" d="M45 12.3v3.9l-10 7.5V11.2l3.12-2.33c1.44-1.07 3.21-1.4 4.68-.97C44.1 8.26 45 9.38 45 12.3z"/>
-        </svg>
-    </a>
+    {{-- Floating Gmail shortcuts: inboxes where forwarder replies arrive --}}
+    <div class="qc-gmail-fabs">
+        <a href="https://mail.google.com/mail/?authuser=sourcing1@5core.com" target="_blank" rel="noopener"
+           class="qc-gmail-fab" title="Open Gmail — sourcing1@5core.com" aria-label="Open Gmail (sourcing1@5core.com)">
+            <svg viewBox="0 0 48 48" width="26" height="26" aria-hidden="true">
+                <path fill="#4caf50" d="M45 16.2l-5 2.75-5 4.75V40h7c1.66 0 3-1.34 3-3V16.2z"/>
+                <path fill="#1e88e5" d="M3 16.2l3.61 1.96L13 23.7V40H6c-1.66 0-3-1.34-3-3V16.2z"/>
+                <polygon fill="#e53935" points="35,11.2 24,19.45 13,11.2 12,17 13,23.7 24,31.95 35,23.7 36,17"/>
+                <path fill="#c62828" d="M3 12.3v3.9l10 7.5V11.2L9.88 8.87C8.44 7.8 6.67 7.47 5.2 7.9 3.9 8.26 3 9.38 3 12.3z"/>
+                <path fill="#fbc02d" d="M45 12.3v3.9l-10 7.5V11.2l3.12-2.33c1.44-1.07 3.21-1.4 4.68-.97C44.1 8.26 45 9.38 45 12.3z"/>
+            </svg>
+            <span class="qc-gmail-tag">S</span>
+        </a>
+        <a href="https://mail.google.com/mail/?authuser=purchase@5core.com" target="_blank" rel="noopener"
+           class="qc-gmail-fab" title="Open Gmail — purchase@5core.com" aria-label="Open Gmail (purchase@5core.com)">
+            <svg viewBox="0 0 48 48" width="26" height="26" aria-hidden="true">
+                <path fill="#4caf50" d="M45 16.2l-5 2.75-5 4.75V40h7c1.66 0 3-1.34 3-3V16.2z"/>
+                <path fill="#1e88e5" d="M3 16.2l3.61 1.96L13 23.7V40H6c-1.66 0-3-1.34-3-3V16.2z"/>
+                <polygon fill="#e53935" points="35,11.2 24,19.45 13,11.2 12,17 13,23.7 24,31.95 35,23.7 36,17"/>
+                <path fill="#c62828" d="M3 12.3v3.9l10 7.5V11.2L9.88 8.87C8.44 7.8 6.67 7.47 5.2 7.9 3.9 8.26 3 9.38 3 12.3z"/>
+                <path fill="#fbc02d" d="M45 12.3v3.9l-10 7.5V11.2l3.12-2.33c1.44-1.07 3.21-1.4 4.68-.97C44.1 8.26 45 9.38 45 12.3z"/>
+            </svg>
+            <span class="qc-gmail-tag">P</span>
+        </a>
+    </div>
     <div class="qz-page">
     <div class="qz-hero">
         <div class="qz-hero-inner">
@@ -427,7 +448,15 @@
                 <div class="modal-body">
                     <div class="alert alert-warning py-2 d-none" id="sendNoQ">Fill in the Q details for this container before sending.</div>
                     <div class="alert alert-danger py-2 d-none" id="sendError"></div>
-                    <div class="small text-muted mb-2">Each ticked forwarder gets a separate email from <b>{{ $senderEmail }}</b> with their own personal form link.</div>
+                    <div class="small text-muted mb-2 d-flex align-items-center gap-2 flex-wrap">
+                        Each ticked forwarder gets a separate email from
+                        <select id="sendFrom" class="form-select form-select-sm" style="width:auto;max-width:340px;" title="Mailbox this email is sent from">
+                            @foreach ($senderOptions as $opt)
+                                <option value="{{ $opt['key'] }}" @selected($opt['key'] === $senderKey)>{{ $opt['name'] }} &lt;{{ $opt['email'] }}&gt;</option>
+                            @endforeach
+                        </select>
+                        with their own personal form link.
+                    </div>
                     <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
                         <select id="sendTypeFilter" class="form-select form-select-sm" style="width: 180px;" title="Filter by type">
                             <option value="Supplier">Supplier</option>
@@ -523,7 +552,14 @@
                         <select id="draftWho" class="form-select form-select-sm ms-auto d-none" style="max-width: 280px;"></select>
                     </div>
                     <div class="border rounded px-3 py-2 small">
-                        <div><span class="text-muted">From:</span> <span id="dfFrom"></span></div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                            <span class="text-muted">From:</span>
+                            <select id="draftFrom" class="form-select form-select-sm" style="width:auto;max-width:340px;" title="Mailbox this email is sent from">
+                                @foreach ($senderOptions as $opt)
+                                    <option value="{{ $opt['key'] }}" @selected($opt['key'] === $senderKey)>{{ $opt['name'] }} &lt;{{ $opt['email'] }}&gt;</option>
+                                @endforeach
+                            </select>
+                        </div>
                         <div><span class="text-muted">To:</span> <span id="dfTo"></span></div>
                         <div><span class="text-muted">Subject:</span> <b id="dfSubject"></b></div>
                         <div><span class="text-muted">Attachment:</span> <i class="fas fa-file-pdf text-danger"></i> <span id="dfAttach"></span></div>
@@ -1708,7 +1744,7 @@
                 pvWho.classList.toggle('d-none', ids.length < 2);
                 const seq = ++pvSeq;
                 try {
-                    const j = await api(urls.preview + '?container=' + encodeURIComponent(sendRow.container_number) + '&forwarder_id=' + encodeURIComponent(pvWho.value));
+                    const j = await api(urls.preview + '?container=' + encodeURIComponent(sendRow.container_number) + '&forwarder_id=' + encodeURIComponent(pvWho.value) + '&sender=' + encodeURIComponent(document.getElementById('sendFrom').value));
                     if (seq !== pvSeq) return;
                     document.getElementById('pvFrom').textContent = j.from;
                     document.getElementById('pvTo').innerHTML = j.to ? esc(j.to) : '<span class="text-danger">No email address saved for ' + esc(j.forwarder) + '</span>';
@@ -1721,6 +1757,11 @@
                 }
             }
             pvWho.addEventListener('change', function () { sendPreviewLoad(); });
+            document.getElementById('sendFrom').addEventListener('change', function () {
+                const draftFrom = document.getElementById('draftFrom');
+                if (draftFrom) draftFrom.value = this.value;
+                sendPreviewLoad();
+            });
             function sendRender() {
                 const q = document.getElementById('sendSearch').value.toLowerCase().trim();
                 const rows = sendRows.filter(r => !q || (r.name + ' ' + (r.company || '') + ' ' + (r.email || '')).toLowerCase().indexOf(q) !== -1);
@@ -1821,10 +1862,11 @@
                 showMsg(sendErr, '');
                 sendResults.innerHTML = '';
                 if (!ids.length) { showMsg(sendErr, 'Select at least one forwarder.'); return; }
-                if (!confirm('Send a separate email to ' + ids.length + ' forwarder' + (ids.length === 1 ? '' : 's') + '?')) return;
+                const fromLabel = (document.getElementById('sendFrom').selectedOptions[0] || {}).textContent || '';
+                if (!confirm('Send a separate email' + (fromLabel ? ' from ' + fromLabel.trim() : '') + ' to ' + ids.length + ' forwarder' + (ids.length === 1 ? '' : 's') + '?')) return;
                 btn.disabled = true;
                 try {
-                    const j = await api(urls.send, 'POST', { container_number: sendRow.container_number, forwarder_ids: ids });
+                    const j = await api(urls.send, 'POST', { container_number: sendRow.container_number, forwarder_ids: ids, sender: document.getElementById('sendFrom').value });
                     sendResults.innerHTML = j.results.map(r =>
                         '<div class="small ' + (r.ok ? 'text-success' : 'text-danger') + '">' +
                         (r.ok ? '<i class="fas fa-check-circle me-1"></i>Sent to ' : '<i class="fas fa-times-circle me-1"></i>') +
@@ -1849,9 +1891,9 @@
                 showMsg(draftErr, '');
                 try {
                     const j = await api(urls.preview + '?container=' + encodeURIComponent(draftRow.container_number) +
-                        (draftWho.value ? '&forwarder_id=' + encodeURIComponent(draftWho.value) : ''));
+                        (draftWho.value ? '&forwarder_id=' + encodeURIComponent(draftWho.value) : '') +
+                        '&sender=' + encodeURIComponent(document.getElementById('draftFrom').value));
                     if (seq !== draftSeq) return;
-                    document.getElementById('dfFrom').textContent = j.from;
                     document.getElementById('dfTo').innerHTML = j.to ? esc(j.to) : '<span class="text-muted">— (choose forwarders with the Forwarder button)</span>';
                     document.getElementById('dfSubject').textContent = j.subject;
                     document.getElementById('dfAttach').textContent = j.attachment;
@@ -1877,8 +1919,15 @@
                 draftLoad();
             }
             draftWho.addEventListener('change', draftLoad);
+            document.getElementById('draftFrom').addEventListener('change', function () {
+                const sendFrom = document.getElementById('sendFrom');
+                if (sendFrom) sendFrom.value = this.value;
+                draftLoad();
+            });
             document.getElementById('draftToSend').addEventListener('click', function () {
                 const row = draftRow;
+                const sendFrom = document.getElementById('sendFrom');
+                if (sendFrom) sendFrom.value = document.getElementById('draftFrom').value;
                 draftModalEl.addEventListener('hidden.bs.modal', function () { openSendModal(row); }, { once: true });
                 bootstrap.Modal.getOrCreateInstance(draftModalEl).hide();
             });
