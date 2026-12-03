@@ -13,15 +13,23 @@ use Illuminate\Support\Facades\DB;
  */
 final class GoogleShoppingAcosLifetime
 {
-    private const CACHE_KEY = 'google_shopping_acos_lt_by_campaign_v1';
+    private const CACHE_KEY = 'google_shopping_acos_lt_by_campaign_v2';
 
-    /** @var array<string, float>|null */
+    /** @var array<string, array{acos: float, sales: float, spend: float}>|null */
     private static ?array $memo = null;
 
     /**
      * @return array<string, float>  campaign_id => lifetime ACOS %
      */
     public static function byCampaignId(): array
+    {
+        return array_map(static fn (array $r): float => $r['acos'], self::stats());
+    }
+
+    /**
+     * @return array<string, array{acos: float, sales: float, spend: float}>  campaign_id => lifetime totals
+     */
+    public static function stats(): array
     {
         if (self::$memo !== null) {
             return self::$memo;
@@ -44,7 +52,18 @@ final class GoogleShoppingAcosLifetime
             return null;
         }
 
-        return self::byCampaignId()[$key] ?? null;
+        return self::stats()[$key]['acos'] ?? null;
+    }
+
+    /** Lifetime (all-time) GA4 sales $ for a campaign, or null when the campaign has no daily rows. */
+    public static function salesForCampaign(mixed $campaignId): ?float
+    {
+        $key = trim((string) $campaignId);
+        if ($key === '') {
+            return null;
+        }
+
+        return self::stats()[$key]['sales'] ?? null;
     }
 
     public static function forget(): void
@@ -65,7 +84,7 @@ final class GoogleShoppingAcosLifetime
     }
 
     /**
-     * @return array<string, float>
+     * @return array<string, array{acos: float, sales: float, spend: float}>
      */
     private static function load(): array
     {
@@ -79,7 +98,11 @@ final class GoogleShoppingAcosLifetime
             ->groupBy('campaign_id')
             ->get();
         foreach ($rows as $row) {
-            $out[(string) $row->campaign_id] = self::acosFrom((float) $row->spend_lt, (float) $row->sales_lt);
+            $out[(string) $row->campaign_id] = [
+                'acos' => self::acosFrom((float) $row->spend_lt, (float) $row->sales_lt),
+                'sales' => (float) $row->sales_lt,
+                'spend' => (float) $row->spend_lt,
+            ];
         }
 
         return $out;

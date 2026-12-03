@@ -4082,6 +4082,8 @@ class GoogleShoppingCampaignsController extends Controller
             'bgt_dil',
             'bgt_acos_lt',
             'sbgt',
+            'lt_sales',
+            'lt_acos',
         ];
 
         // YouTube Sales / ACOS are finalized in PHP (transaction $ or Shopify
@@ -4122,8 +4124,27 @@ class GoogleShoppingCampaignsController extends Controller
         $this->attachInventoryFields($arr, $invResolver);
         $this->attachShoppingBgtParts($arr, $bgtResolver, $rawRule);
         $this->applyRowChannelOverrides($arr);
+        $this->attachLifetimeSalesAcos($arr);
 
         return $arr;
+    }
+
+    /**
+     * LT Sales / LT ACOS columns (Google Shopping grid only): all-time GA4 sales and the all-time
+     * ACOS % (whole-dollar Spend ÷ Sales, same formula as the BGT Vs ACOS LT rule).
+     *
+     * @param  array<string, mixed>  $arr
+     */
+    protected function attachLifetimeSalesAcos(array &$arr): void
+    {
+        if ($this->channelKey() !== 'shopping') {
+            return;
+        }
+        $cid = $arr['campaign_id'] ?? null;
+        $sales = GoogleShoppingAcosLifetime::salesForCampaign($cid);
+        $acos = GoogleShoppingAcosLifetime::forCampaign($cid);
+        $arr['lt_sales'] = $sales !== null ? round($sales, 2) : null;
+        $arr['lt_acos'] = $acos !== null ? round($acos, 1) : null;
     }
 
     /**
@@ -4945,6 +4966,8 @@ class GoogleShoppingCampaignsController extends Controller
             'sales_lt',
             'acos_l30',
             'acos_lt',
+            'lt_sales',
+            'lt_acos',
             'price',
             'cvr_l30',
             'cvr_lt',

@@ -3764,6 +3764,8 @@
                         ad_sold_L30: true,
                         ad_sales_L30: true,
                         acos_l30: true,
+                        lt_sales: true,
+                        lt_acos: true,
                         price: true,
                         cvr_l30: true,
                         ub7: true,
@@ -3784,7 +3786,7 @@
                     var numericSortDesc = {
                         inventory: true, dil: true, spend: true, l7_spend: true, l2_spend: true, l1_spend: true,
                         metrics_clicks: true, ctr_l30: true, cpc_L30: true, cpc_L7: true, cpc_L2: true, cpc_L1: true,
-                        ad_sold_L30: true, ad_sales_L30: true, acos_l30: true, price: true, cvr_l30: true,
+                        ad_sold_L30: true, ad_sales_L30: true, acos_l30: true, lt_sales: true, lt_acos: true, price: true, cvr_l30: true,
                         ub7: true, ub2: true, ub1: true, bgt: true, bgt_acos: true, views_l30: true, views_l7: true,
                         bgt_views: true, bgt_cvr: true, bgt_prc: true, bgt_dil: true, bgt_acos_lt: true, sbgt: true, sbid: true
                     };
@@ -3993,6 +3995,26 @@
                                 col.formatter = moneyFormatter;
                                 col.minWidth = Math.max(col.minWidth || 0, 70);
                             }
+                        }
+                        if (col.field === 'lt_sales') {
+                            col.title = 'LT Sales';
+                            col.headerTooltip = 'Lifetime (all-time) GA4 sales of this campaign — every daily row, not just L30.';
+                            col.formatter = function(c) {
+                                var v = parseFloat(c.getValue());
+                                if (!isFinite(v)) return '—';
+                                return '$' + Math.round(v).toLocaleString();
+                            };
+                            col.minWidth = Math.max(col.minWidth || 0, 77);
+                        }
+                        if (col.field === 'lt_acos') {
+                            col.title = 'LT Acos';
+                            col.headerTooltip = 'Lifetime (all-time) ACOS % = whole-dollar Spend ÷ Sales of this campaign. Same value the BGT ACOS LT rule uses.';
+                            col.formatter = function(c) {
+                                var v = parseFloat(c.getValue());
+                                if (!isFinite(v)) return '—';
+                                return acosFormatter(c);
+                            };
+                            col.minWidth = Math.max(col.minWidth || 0, 64);
                         }
                         if (col.field === 'metrics_clicks') {
                             col.title = 'Click';
