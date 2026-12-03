@@ -343,12 +343,22 @@ class TopDawgApiService
         $body = $this->buildPushPriceBody($sku, $price, $tdid, $bodyShape);
         $url = $this->topDawgUrl($endpoint, $body);
 
-        $request = Http::withHeaders($this->headers())->timeout(45);
-        $response = match (strtoupper($method)) {
-            'PUT'   => $request->put($url, $body),
-            'PATCH' => $request->patch($url, $body),
-            default => $request->post($url, $body),
+        $send = function () use ($url, $body, $method) {
+            $this->waitForUpdateSlot();
+            $request = Http::withHeaders($this->headers())->timeout(45);
+
+            return match (strtoupper($method)) {
+                'PUT'   => $request->put($url, $body),
+                'PATCH' => $request->patch($url, $body),
+                default => $request->post($url, $body),
+            };
         };
+        $response = $send();
+        // 'Request throttled ... Limit : 5 calls per 10 seconds': wait the window out and try once more.
+        if (! $response->successful() && stripos($response->body(), 'throttled') !== false) {
+            sleep(11);
+            $response = $send();
+        }
 
         $payload = $response->json();
         if ($payload === null) {
@@ -375,6 +385,24 @@ class TopDawgApiService
             'request'  => $body,
             'response' => $payload,
         ];
+    }
+
+    /**
+     * TopDawg allows 5 SupplierProduct/update calls per 10 seconds. Spread pushes at least 3 s apart (across all
+     * PHP processes, via a short cache key) so bulk pushes and hourly retries stop tripping the limit.
+     */
+    protected function waitForUpdateSlot(): void
+    {
+        try {
+            for ($i = 0; $i < 60; $i++) { // waits at most about 15 s, then goes ahead anyway
+                if (\Illuminate\Support\Facades\Cache::add('topdawg_update_slot', 1, 3)) {
+                    return;
+                }
+                usleep(250000);
+            }
+        } catch (\Throwable $e) {
+            // cache unavailable: push without pacing
+        }
     }
 
     /**

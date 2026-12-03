@@ -312,7 +312,8 @@ class PricePushPendingService
             }
             // "Daily API limit … Retry after N seconds": the marketplace refused for a known time, not because the push is wrong.
             // That try does not count against MAX_ATTEMPTS (the hourly retry pauses that marketplace until the limit resets).
-            $rateLimited = ! $ok && self::rateLimitSeconds($message) !== null;
+            // A pure throttle ("5 calls per 10 seconds") is the marketplace being busy, never a reason to give up on the SKU.
+            $rateLimited = ! $ok && (self::rateLimitSeconds($message) !== null || stripos($message, 'throttled') !== false);
             $row->attempts = $rateLimited ? max(1, (int) $row->attempts) : (int) $row->attempts + 1;
             if ($ok) {
                 $row->status = 'pushed';

@@ -11217,6 +11217,31 @@ class CvrMasterController extends Controller
     }
 
     /**
+     * TopDawg answers with raw JSON like {"errors":["Request throttled. ..."],"code":400}; turn it into a sentence
+     * that tells the user what is wrong.
+     */
+    private function friendlyTopDawgError(string $raw, string $sku): string
+    {
+        $text = $raw;
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded) && isset($decoded['errors'])) {
+            $text = is_array($decoded['errors']) ? implode(' ', array_map('strval', $decoded['errors'])) : (string) $decoded['errors'];
+        }
+
+        if (stripos($text, 'throttled') !== false) {
+            return 'TopDawg is busy (it allows only 5 price updates per 10 seconds). Not a problem with the SKU or price; it will be retried automatically.';
+        }
+        if (preg_match('/product code.*not found/i', $text)) {
+            return 'NOT LISTED on TopDawg: product code "' . $sku . '" was not found on TopDawg, so the price can\'t be pushed. Create or link the product on TopDawg first, then push again.';
+        }
+        if (stripos($text, 'product code format is invalid') !== false) {
+            return 'TopDawg does not accept the product code "' . $sku . '" (invalid format, often special characters such as quotes, "+" or ".") so the price can\'t be pushed. Fix the product code on TopDawg to match, then push again.';
+        }
+
+        return $raw;
+    }
+
+    /**
      * Push price to TopDawg via TopDawgApiService::pushPrice (same as /topdawg-pricing).
      */
     private function pushToTopDawg($sku, $price)
@@ -11253,6 +11278,7 @@ class CvrMasterController extends Controller
             $errMsg = is_array($result['response'] ?? null)
                 ? ($result['response']['message'] ?? ($result['response']['error'] ?? json_encode($result['response'])))
                 : (string) ($result['response'] ?? 'Failed to push price to TopDawg');
+            $errMsg = $this->friendlyTopDawgError($errMsg, (string) $sku);
 
             return response()->json([
                 'success' => false,
