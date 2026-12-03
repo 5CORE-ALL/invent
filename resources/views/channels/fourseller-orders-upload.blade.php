@@ -2,14 +2,15 @@
 
 @section('css')
     <style>
-        .fs-badges { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:.5rem; }
+        .fs-badges { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:.35rem; }
         .fs-badge { display:inline-flex; align-items:baseline; gap:.4rem; border-radius:999px; padding:.15rem .65rem; background:#f8fafc; border:1px solid #e2e8f0; }
         .fs-badge .fs-k { font-size:.64rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
         .fs-badge .fs-v { font-size:.86rem; font-weight:700; color:#0f172a; }
         .fs-badge.fs-money .fs-v { color:#15803d; }
         .fs-badge.fs-loss .fs-v { color:#b91c1c; }
-        .fs-filters { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
+        .fs-filters { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; }
         .fs-filters label { display:flex; align-items:center; gap:.3rem; margin:0; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
+        .fs-filters input[type=date] { width:128px; }
         .fs-filters input, .fs-filters select { height:28px; font-size:.78rem; padding-top:.1rem; padding-bottom:.1rem; }
     </style>
 @endsection
@@ -20,15 +21,38 @@
             <div class="alert alert-danger py-1 px-2 mb-2 small">{{ $errors->first() }}</div>
         @endif
 
-        <div class="card mb-2">
+        <div class="card mb-1">
             <div class="card-body py-2 px-3">
-                <form id="fsUploadForm" class="d-flex flex-wrap align-items-center gap-2">
-                    <strong class="me-2">4Seller Orders Upload</strong>
-                    <input type="file" id="fsFile" class="form-control form-control-sm w-auto" style="min-width: 260px;" accept=".txt,.tsv,.csv,.xlsx,.xls" required>
-                    <button type="submit" id="fsBtn" class="btn btn-sm btn-primary">Upload</button>
-                    <a href="{{ route('fourseller.orders.upload.template') }}" class="btn btn-sm btn-outline-secondary">Download format</a>
-                    <span class="text-muted small ms-auto">.txt .tsv .csv .xlsx &middot; re-uploads update, never duplicate</span>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <form id="fsUploadForm" class="d-flex flex-wrap align-items-center gap-2 mb-0" title=".txt .tsv .csv .xlsx - re-uploads update, never duplicate">
+                        <strong class="me-1">4Seller Upload</strong>
+                        <input type="file" id="fsFile" class="form-control form-control-sm w-auto" style="width: 200px;" accept=".txt,.tsv,.csv,.xlsx,.xls" required>
+                        <button type="submit" id="fsBtn" class="btn btn-sm btn-primary">Upload</button>
+                        <a href="{{ route('fourseller.orders.upload.template') }}" class="btn btn-sm btn-outline-secondary" title="Download the upload format">Format</a>
+                    </form>
+                <form method="GET" class="fs-filters border-start ps-3 mb-0">
+                    <label>From <input type="date" name="from" value="{{ $filters['from'] }}" class="form-control form-control-sm"></label>
+                    <label>To <input type="date" name="to" value="{{ $filters['to'] }}" class="form-control form-control-sm"></label>
+                    <label>Shop
+                        <select name="shop" class="form-select form-select-sm" style="width:110px;">
+                            <option value="">All</option>
+                            @foreach ($shops as $s)
+                                <option value="{{ $s }}" @selected($filters['shop'] === $s)>{{ $s }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>Status
+                        <select name="status" class="form-select form-select-sm" style="width:100px;">
+                            <option value="">All</option>
+                            @foreach ($statuses as $s)
+                                <option value="{{ $s }}" @selected($filters['status'] === $s)>{{ $s }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+                    <a href="{{ route('fourseller.orders.upload') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
                 </form>
+                </div>
                 <div id="fsProgressWrap" class="mt-1 d-none">
                     <div class="d-flex align-items-center gap-2">
                         <div class="progress flex-grow-1" style="height: 14px;">
@@ -59,29 +83,6 @@
             {!! $badge('Tax', $m($t->tax), 'fs-money') !!}
             {!! $badge('Discount', $m($t->discount), 'fs-money') !!}
         </div>
-
-        <form method="GET" class="fs-filters">
-            <label>From <input type="date" name="from" value="{{ $filters['from'] }}" class="form-control form-control-sm"></label>
-            <label>To <input type="date" name="to" value="{{ $filters['to'] }}" class="form-control form-control-sm"></label>
-            <label>Shop
-                <select name="shop" class="form-select form-select-sm" style="width:130px;">
-                    <option value="">All</option>
-                    @foreach ($shops as $s)
-                        <option value="{{ $s }}" @selected($filters['shop'] === $s)>{{ $s }}</option>
-                    @endforeach
-                </select>
-            </label>
-            <label>Status
-                <select name="status" class="form-select form-select-sm" style="width:120px;">
-                    <option value="">All</option>
-                    @foreach ($statuses as $s)
-                        <option value="{{ $s }}" @selected($filters['status'] === $s)>{{ $s }}</option>
-                    @endforeach
-                </select>
-            </label>
-            <button type="submit" class="btn btn-sm btn-primary">Filter</button>
-            <a href="{{ route('fourseller.orders.upload') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
-        </form>
 
         <div class="small fw-semibold mb-1">Latest rows ({{ number_format($rows) }} shown of {{ number_format($total) }} total)</div>
         <div class="table-responsive">
