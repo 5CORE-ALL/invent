@@ -286,6 +286,99 @@ class DilVsSbidApplyService
     }
 
     /**
+     * Read-only: why the auto-push would (or would not) move one listing's C Bid to its S Bid. Pushes nothing.
+     * Each ad row gets a verdict, so "S Bid 10 but C Bid 7" is explained without reading logs.
+     *
+     * @param  class-string  $metricClass
+     * @return array<string, mixed>
+     */
+    public function explainDilSbid(string $ruleKey, string $adsTable, string $metricClass, string $listingId): array
+    {
+        $listingId = trim($listingId);
+        $stored = DilVsSbidRule::load($ruleKey);
+        $pmtAccount = $ruleKey === DilVsSbidRule::KEY_EBAY1 ? 'ebay1' : ($ruleKey === DilVsSbidRule::KEY_EBAY2 ? 'ebay2' : null);
+        $out = [
+            'listing_id' => $listingId,
+            'dil_vs_sbid_on' => ! empty($stored['enabled']),
+            'pmt_on' => $pmtAccount !== null && PmtCategoryBidRule::isOn($pmtAccount),
+            'ads' => [],
+        ];
+
+        $metricsByListing = $metricClass::where('item_id', $listingId)->get()->groupBy(fn ($m) => (string) $m->item_id);
+        $ads = DB::table($adsTable)->where('listing_id', $listingId)->get();
+        $skus = $this->skusForListings([$listingId], $metricsByListing, $ads->groupBy(fn ($a) => (string) $a->listing_id));
+        $shopifyMap = $this->shopifyBySku($skus);
+        $tables = $stored['tables'];
+        $npftMap = DilVsSbidRule::usesNpft($tables) ? EbayStdNpftLookup::forSkus($skus) : [];
+        $gpftMap = DilVsSbidRule::usesGpft($tables) ? $this->gpftBySku($metricsByListing) : [];
+
+        foreach ($ads as $ad) {
+            $rolled = $this->rolledListingInputs($listingId, $ad, $metricsByListing, $shopifyMap, $npftMap, $gpftMap);
+            $wanted = $this->listingDecision(
+                true,
+                $ad,
+                $rolled['metric'],
+                $rolled['shopify'],
+                $stored['slabs'],
+                $stored['cvr'],
+                $tables,
+                $stored['cap'] ?? DilVsSbidRule::defaultCap(),
+                $stored['views_over'] ?? DilVsSbidRule::defaultViewOver(),
+                $rolled['npftMap'],
+                DilVsSbidRule::usesEsBidCeiling($ruleKey),
+                $rolled['gpftMap']
+            );
+            $local = isset($ad->bid_percentage) && is_numeric($ad->bid_percentage) ? (float) $ad->bid_percentage : null;
+            $status = strtoupper(trim((string) ($ad->campaign_status ?? '')));
+            $funding = (string) ($ad->funding_strategy ?? '');
+            $campaign = trim((string) ($ad->campaign_id ?? ''));
+
+            // First blocker wins; the order is the order the auto-push checks them.
+            if (! $out['dil_vs_sbid_on']) {
+                $verdict = 'NOT PUSHED: the Dil vs SBid switch is Off for this account (the grid still shows an S BID).';
+            } elseif ($out['pmt_on']) {
+                $verdict = 'NOT PUSHED BY Dil vs SBid: Ads Rule PMT is On and owns the bids (see ebay:pmt-check).';
+            } elseif ($campaign === '' || $funding !== 'COST_PER_SALE') {
+                $verdict = 'NOT PUSHED: this ad row is not in a COST_PER_SALE campaign (campaign_id / funding_strategy).';
+            } elseif ($status !== 'RUNNING') {
+                $verdict = 'NOT PUSHED: campaign_status is "'.$status.'", the auto-push only touches RUNNING ads (the daily campaign sync refreshes it).';
+            } elseif ($wanted['skip'] !== null) {
+                $verdict = 'NOT PUSHED: no S Bid on the server - '.$wanted['skip'];
+            } elseif ($wanted['off']) {
+                $verdict = 'NOT PUSHED: INV 0, a COST_PER_SALE ad cannot be paused.';
+            } elseif (EbayCampaignAdLiveBid::matches($local, (float) $wanted['formatted'])) {
+                $verdict = 'IN SYNC: stored C Bid already equals the S Bid (the morning / evening run verifies it against eBay).';
+            } else {
+                $verdict = 'WILL PUSH on the next sweep (every 30 min, 24/7): stored C Bid differs from the S Bid.';
+            }
+
+            $out['ads'][] = [
+                'campaign_id' => $campaign,
+                'campaign_status' => $status,
+                'funding_strategy' => $funding,
+                'stored_c_bid' => $local,
+                'es_bid' => $ad->suggested_bid ?? null,
+                'server_s_bid' => $wanted['formatted'],
+                'server_s_bid_label' => $wanted['label'],
+                'inputs' => [
+                    'sku' => $rolled['metric']->sku ?? '',
+                    'inv' => $rolled['shopify']->inv ?? null,
+                    'ov_l30' => $rolled['shopify']->quantity ?? null,
+                    'views' => $rolled['metric']->views ?? null,
+                    'ebay_l30' => $rolled['metric']->ebay_l30 ?? null,
+                    'l7_views' => $rolled['metric']->l7_views ?? null,
+                ],
+                'verdict' => $verdict,
+            ];
+        }
+        if ($ads->isEmpty()) {
+            $out['verdict'] = 'NOT PUSHED: no row for this listing id in '.$adsTable.' (not in any campaign locally).';
+        }
+
+        return $out;
+    }
+
+    /**
      * Ads Rule PMT (eBay 1): push the per-category rule bid, or pause the ad (INV 0), for every RUNNING
      * COST_PER_SALE ad. With $onlyLocalMismatch only ads whose stored C Bid differs are touched.
      *

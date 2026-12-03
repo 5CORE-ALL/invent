@@ -60,6 +60,8 @@ class SyncEbay2CampaignListings extends Command
         $inserted = 0;
         $updated  = 0;
         $skipped  = 0;
+        $liveCampaignIds = [];
+        $seenAds = [];
 
         foreach ($campaigns as $campaign) {
             $campaignId     = $campaign['campaignId']     ?? null;
@@ -73,6 +75,18 @@ class SyncEbay2CampaignListings extends Command
 
             // Fetch ALL ads in this campaign (paginated)
             $ads = $this->fetchAllAds($token, $campaignId);
+
+            // What eBay really has in this campaign (only when every page came back ok): feeds the stale-row retirement below.
+            $liveCampaignIds[] = (string) $campaignId;
+            if ($this->adsFetchOk) {
+                $seenAds[(string) $campaignId] = [];
+                foreach ($ads as $liveAd) {
+                    $liveListing = (string) ($liveAd['listingId'] ?? '');
+                    if ($liveListing !== '') {
+                        $seenAds[(string) $campaignId][$liveListing] = true;
+                    }
+                }
+            }
 
             if (empty($ads)) {
                 $this->line('   → No ads.');
@@ -146,6 +160,10 @@ class SyncEbay2CampaignListings extends Command
         }
 
         if (!$dryRun) {
+            $retired = \App\Support\Marketplace\EbayCampaignAdsStaleRetire::retire('ebay2_campaign_ads', $seenAds, $liveCampaignIds, $this->campaignsOk);
+            if ($retired > 0) {
+                $this->info("🧹 Retired {$retired} ad row(s) eBay no longer has (set to ".\App\Support\Marketplace\EbayCampaignAdsStaleRetire::STATUS.').');
+            }
             $remapped = EbayCampaignEndedListingRemap::remapEndedRows('ebay2_campaign_ads', Ebay2Metric::class);
             if ($remapped > 0) {
                 $this->info("🔄 Remapped {$remapped} ENDED campaign-ad row(s) to a newer live listing id.");
@@ -482,11 +500,18 @@ class SyncEbay2CampaignListings extends Command
         return $inserted;
     }
 
+    /** False when the campaign list was not fetched completely this run (stale-row retirement then stays off). */
+    private bool $campaignsOk = true;
+
+    /** False when the ads of the campaign fetched last were not fetched completely. */
+    private bool $adsFetchOk = true;
+
     private function fetchAllCampaigns(string $token): array
     {
         $all    = [];
         $offset = 0;
         $limit  = 200;
+        $this->campaignsOk = true;
 
         do {
             $resp  = Http::withToken($token)
@@ -494,6 +519,10 @@ class SyncEbay2CampaignListings extends Command
                     'limit'  => $limit,
                     'offset' => $offset,
                 ]);
+            if (! $resp->successful()) {
+                $this->campaignsOk = false;
+                break;
+            }
             $data  = $resp->json();
             $batch = $data['campaigns'] ?? [];
             $total = (int)($data['total'] ?? 0);
@@ -509,6 +538,7 @@ class SyncEbay2CampaignListings extends Command
         $all    = [];
         $offset = 0;
         $limit  = 200;
+        $this->adsFetchOk = true;
 
         do {
             $resp  = Http::withToken($token)
@@ -516,6 +546,10 @@ class SyncEbay2CampaignListings extends Command
                     'limit'  => $limit,
                     'offset' => $offset,
                 ]);
+            if (! $resp->successful()) {
+                $this->adsFetchOk = false;
+                break;
+            }
             $data  = $resp->json();
             $batch = $data['ads'] ?? [];
             $total = (int)($data['total'] ?? 0);

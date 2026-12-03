@@ -787,14 +787,19 @@ class Kernel extends ConsoleKernel
                 ->runInBackground()
                 ->appendOutputTo($log));
         }
+        // The mismatch sweep runs 24/7 on purpose (NOT wrapped in $ist()). The S Bid depends on inputs that change
+        // around the clock: eBay price (GPFT %, re-priced every 10 min by ebay:push-blue-prices), Std Price (Std NPFT %),
+        // inventory (Dil), LP / ship. Only inventory / metrics jobs spawn a push themselves, so a price or Std Price
+        // change at night used to leave C Bid behind S Bid until 09:00 IST. The sweep is cheap: it compares the stored
+        // C Bid with the wanted bid locally and only calls eBay for the listings that differ.
         foreach (['ebay1', 'ebay2'] as $account) { // eBay 3: Dil vs SBid retired, Ads Rule PMT replaced it
-            $ist($schedule->command('ebay:dil-sbid-auto-push '.$account.' --mismatch')
+            $schedule->command('ebay:dil-sbid-auto-push '.$account.' --mismatch')
                 ->everyThirtyMinutes()
                 ->timezone('Asia/Kolkata')
                 ->name($account.'-dil-sbid-onchange')
                 ->withoutOverlapping(90)
                 ->runInBackground()
-                ->appendOutputTo($log));
+                ->appendOutputTo($log);
         }
 
         // Ads Rule PMT (eBay 1, 2, 3) autopush. The command skips every account whose switch is off.
@@ -819,13 +824,15 @@ class Kernel extends ConsoleKernel
                 ->runInBackground()
                 ->appendOutputTo($log));
         }
-        $ist($schedule->command('ebay:pmt-rule-auto-push --mismatch')
+        // 24/7 like the Dil vs SBid sweep above (NOT wrapped in $ist()): the PMT bid follows inventory / sold / category and
+        // the old S Bid fallback follows price, all of which change at night too.
+        $schedule->command('ebay:pmt-rule-auto-push --mismatch')
             ->everyThirtyMinutes()
             ->timezone('Asia/Kolkata')
             ->name('ebay-pmt-rule-onchange')
             ->withoutOverlapping(90)
             ->runInBackground()
-            ->appendOutputTo($log));
+            ->appendOutputTo($log);
 
         // eBay 3 per-SKU Price / Dil snapshots for /ebay3-tabulator-view Sprc Dil history
         $ist($schedule->command('ebay3:collect-metrics')

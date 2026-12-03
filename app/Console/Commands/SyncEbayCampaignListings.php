@@ -57,6 +57,8 @@ class SyncEbayCampaignListings extends Command
         $inserted = 0;
         $updated  = 0;
         $skipped  = 0;
+        $liveCampaignIds = [];
+        $seenAds = [];
 
         // ── Step 1: Fetch ALL campaigns and their ads (skipped in --eligible-only / --bids-only) ──
         if (!$eligibleOnly && !$bidsOnly) {
@@ -78,6 +80,18 @@ class SyncEbayCampaignListings extends Command
 
             // Fetch ALL ads in this campaign (paginated)
             $ads = $this->fetchAllAds($token, $campaignId);
+
+            // What eBay really has in this campaign (only when every page came back ok): feeds the stale-row retirement below.
+            $liveCampaignIds[] = (string) $campaignId;
+            if ($this->adsFetchOk) {
+                $seenAds[(string) $campaignId] = [];
+                foreach ($ads as $liveAd) {
+                    $liveListing = (string) ($liveAd['listingId'] ?? '');
+                    if ($liveListing !== '') {
+                        $seenAds[(string) $campaignId][$liveListing] = true;
+                    }
+                }
+            }
 
             if (empty($ads)) {
                 $this->line('   → No ads.');
@@ -153,6 +167,13 @@ class SyncEbayCampaignListings extends Command
                 $inserted += $chunkStats['ins'];
                 $updated += $chunkStats['upd'];
                 $skipped += $chunkStats['skip'];
+            }
+        }
+        // Step 1 ran: drop the ad rows eBay no longer has (ads that left a campaign kept status RUNNING forever).
+        if (!$dryRun) {
+            $retired = \App\Support\Marketplace\EbayCampaignAdsStaleRetire::retire('ebay_campaign_ads', $seenAds, $liveCampaignIds, $this->campaignsOk);
+            if ($retired > 0) {
+                $this->info("🧹 Retired {$retired} ad row(s) eBay no longer has (set to ".\App\Support\Marketplace\EbayCampaignAdsStaleRetire::STATUS.').');
             }
         }
         } // end Step 1 (!$eligibleOnly)
@@ -392,13 +413,19 @@ class SyncEbayCampaignListings extends Command
     private function verifyDilVsSbid(): void
     {
         $this->line('');
-        $this->info('Dil vs SBid verify — push listings whose live C Bid still differs.');
-        $result = app(DilVsSbidApplyService::class)->applyChanged(
-            DilVsSbidRule::KEY_EBAY1,
-            'ebay_campaign_ads',
-            EbayMetric::class,
-            EbayApiService::class
-        );
+        // While Ads Rule PMT is on it owns the eBay 1 bids and applyChanged() refuses to run, so this verify pushed
+        // nothing and a bid that changed with the sync (ES Bid, status) waited for the next sweep.
+        $pmtOn = \App\Support\PmtCategoryBidRule::isOn('ebay1');
+        $this->info(($pmtOn ? 'Ads Rule PMT' : 'Dil vs SBid').' verify — push listings whose live C Bid still differs.');
+        $service = app(DilVsSbidApplyService::class);
+        $result = $pmtOn
+            ? $service->applyPmtChanged('ebay1', true)
+            : $service->applyChanged(
+                DilVsSbidRule::KEY_EBAY1,
+                'ebay_campaign_ads',
+                EbayMetric::class,
+                EbayApiService::class
+            );
         if (! empty($result['error'])) {
             $this->warn('Dil vs SBid verify: '.$result['error']);
 
@@ -413,11 +440,18 @@ class SyncEbayCampaignListings extends Command
         ));
     }
 
+    /** False when the campaign list was not fetched completely this run (stale-row retirement then stays off). */
+    private bool $campaignsOk = true;
+
+    /** False when the ads of the campaign fetched last were not fetched completely. */
+    private bool $adsFetchOk = true;
+
     private function fetchAllCampaigns(string $token): array
     {
         $all    = [];
         $offset = 0;
         $limit  = 200;
+        $this->campaignsOk = true;
 
         do {
             $resp  = Http::withToken($token)
@@ -425,6 +459,10 @@ class SyncEbayCampaignListings extends Command
                     'limit'  => $limit,
                     'offset' => $offset,
                 ]);
+            if (! $resp->successful()) {
+                $this->campaignsOk = false;
+                break;
+            }
             $data  = $resp->json();
             $batch = $data['campaigns'] ?? [];
             $total = (int)($data['total'] ?? 0);
@@ -440,6 +478,7 @@ class SyncEbayCampaignListings extends Command
         $all    = [];
         $offset = 0;
         $limit  = 200;
+        $this->adsFetchOk = true;
 
         do {
             $resp  = Http::withToken($token)
@@ -447,6 +486,10 @@ class SyncEbayCampaignListings extends Command
                     'limit'  => $limit,
                     'offset' => $offset,
                 ]);
+            if (! $resp->successful()) {
+                $this->adsFetchOk = false;
+                break;
+            }
             $data  = $resp->json();
             $batch = $data['ads'] ?? [];
             $total = (int)($data['total'] ?? 0);

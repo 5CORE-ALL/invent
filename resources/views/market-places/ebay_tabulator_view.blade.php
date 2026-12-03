@@ -2670,12 +2670,30 @@
             return Math.round(Number(n) * 100) / 100;
         }
 
-        /** Running COST_PER_SALE row with Dil vs SBid on and a real S Bid. Otherwise null. */
+        /** Ads Rule PMT switch for this page (eBay 1). While it is on, the server pushes the PMT bid, never the Dil vs SBid S BID. */
+        function ebayTabPmtOn() {
+            return typeof window.ebayPmtRuleOn === 'function' && !!window.ebayPmtRuleOn();
+        }
+
+        /** PMT rule bid of a row ({ bid, rule, ... }) while Ads Rule PMT is on and the rule gives a real bid. Otherwise null. */
+        function ebayTabPmtBid(row) {
+            if (!ebayTabPmtOn() || typeof window.ebayPmtRuleBid !== 'function') return null;
+            const r = window.ebayPmtRuleBid(row);
+            return (r && !r.pause && r.bid !== null && Number(r.bid) > 0) ? r : null;
+        }
+
+        /** Running COST_PER_SALE row with a bid that is pushed: the PMT bid while Ads Rule PMT is on, else the Dil vs SBid S Bid. Otherwise null. */
         function ebayTabSbidResult(row) {
-            if (!row || typeof dilSbidEnabled === 'undefined' || !dilSbidEnabled) return null;
+            if (!row) return null;
             if (typeof ebayIsParentRowData === 'function' && ebayIsParentRowData(row)) return null;
             if (String(row.ca_funding_strategy || '') !== 'COST_PER_SALE') return null;
             if (String(row.ca_campaign_status || '').trim().toUpperCase() !== 'RUNNING') return null;
+            if (ebayTabPmtOn()) {
+                // Ads Rule PMT owns the bids: the S BID column (Dil vs SBid) is not what gets pushed.
+                const p = ebayTabPmtBid(row);
+                return p ? { bid: Number(p.bid), pmt: true, rule: p.rule } : null;
+            }
+            if (typeof dilSbidEnabled === 'undefined' || !dilSbidEnabled) return null;
             const res = getCombinedSbid(row);
             if (!res || res.skip || res.off || !(res.bid > 0)) return null;
             return res;
@@ -2689,10 +2707,11 @@
             const liveOk = isFinite(live) && live > 0;
             const want = Number(res.bid).toFixed(1);
             const liveText = liveOk ? live.toFixed(1) + '%' : 'empty';
+            const label = res.pmt ? 'PMT bid (Ads Rule PMT)' : 'S Bid';
             if (liveOk && Math.round(Number(live) * 10) / 10 === Math.round(Number(res.bid) * 10) / 10) {
-                return { color: 'green', tip: 'Updated — C Bid matches S Bid ' + want + '%' };
+                return { color: 'green', tip: 'Updated — C Bid matches ' + label + ' ' + want + '%' };
             }
-            return { color: 'yellow', tip: 'Pending — S Bid ' + want + '% does not match C Bid ' + liveText };
+            return { color: 'yellow', tip: 'Pending — ' + label + ' ' + want + '% does not match C Bid ' + liveText };
         }
 
         /** Same alert as /ebay/campaign-ads: red only after a failed push. A pending gap stays the yellow dot. */
@@ -2701,6 +2720,18 @@
             if (!sync || sync.color !== 'red') return '';
             return 'S Bid: ' + sync.tip;
         }
+
+        /** Ads Rule PMT loaded / switched / saved: repaint the C BID dots and the S BID cell (they show the PMT bid while it is on). */
+        window.ebayPmtAfterChange = function () {
+            try {
+                const t = window.table;
+                if (!t || typeof t.getColumn !== 'function') return;
+                ['ca_bid_percentage', 'ca_suggested_bid'].forEach(function (field) {
+                    const col = t.getColumn(field);
+                    if (col) col.getCells().forEach(function (c) { c.reformat(); });
+                });
+            } catch (e) { /* table not built yet: the formatters read the rule when they render */ }
+        };
 
         // Play / Pause parent navigation (same as product-master)
         let productUniqueParents = [];
@@ -6125,7 +6156,7 @@
                         field: "ca_suggested_bid",
                         hozAlign: "center",
                         width: 90,
-                        headerTooltip: "Sum of the Dil, Views, CVR, eBay Sold and Std NPFT % S Bids (Dil vs SBid), then CVR up / down, then L30 View up / down, then the Min / Max cap. Hover a value for the breakdown. When there is no S Bid the cell shows the reason; hover it for details.",
+                        headerTooltip: "Sum of the Dil, Views, CVR, eBay Sold and Std NPFT % S Bids (Dil vs SBid), then CVR up / down, then L30 View up / down, then the Min / Max cap. Hover a value for the breakdown. When there is no S Bid the cell shows the reason; hover it for details. While Ads Rule PMT is on, the PMT bid (blue, tagged PMT) is what is pushed; the struck-through Dil vs SBid number is not.",
                         sorter: function(a, b, aRow, bRow) {
                             return getCombinedSbid(aRow.getData()).bid - getCombinedSbid(bRow.getData()).bid;
                         },
@@ -6145,6 +6176,22 @@
                                     pmtSteps: (typeof window.ebayPmtRuleOn === 'function' && window.ebayPmtRuleOn() && sbidPmt) ? sbidPmt.steps : []
                                 });
                             };
+                            // Ads Rule PMT is on: the server pushes the PMT bid and never this Dil vs SBid number, so show what is pushed.
+                            const pmtPushed = ebayTabPmtBid(sbidRow);
+                            if (pmtPushed) {
+                                const dilTxt = (res && !res.skip && !res.off && res.bid > 0) ? Number(res.bid).toFixed(1) + '%' : '';
+                                const pmtTip = ebayBidTipAttrs({
+                                    src: 'Ads Rule PMT is ON, so its bid is what gets pushed to eBay. The Dil vs SBid S BID is not pushed while PMT is on.',
+                                    data: (sbidPmt && sbidPmt.data) || [],
+                                    steps: (sbidPmt && sbidPmt.steps) || [],
+                                    result: 'Pushed: PMT bid ' + Number(pmtPushed.bid).toFixed(1) + '%' + (dilTxt ? ' (Dil vs SBid ' + dilTxt + ' is not used)' : ''),
+                                    pushed: ebayBidPushedText(sbidRow),
+                                    pmtSteps: []
+                                });
+                                return `<span ${pmtTip} style="color:#0d6efd; font-weight:700;">${Number(pmtPushed.bid).toFixed(1)}%</span>`
+                                    + `<span style="font-size:9px; font-weight:700; color:#0d6efd; margin-left:3px;">PMT</span>`
+                                    + (dilTxt ? `<div style="font-size:9px; color:#94a3b8; text-decoration:line-through;" title="Dil vs SBid result. Not pushed while Ads Rule PMT is on.">${dilTxt}</div>` : '');
+                            }
                             if (res && res.off) {
                                 return `<span class="fw-bold" style="color:#842029;" ${tipAttrs(res.title || 'Paused slab')}>OFF</span>`;
                             }

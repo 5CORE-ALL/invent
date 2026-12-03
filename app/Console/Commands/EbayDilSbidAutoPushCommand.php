@@ -117,5 +117,20 @@ class EbayDilSbidAutoPushCommand extends Command
             (int) ($result['failed'] ?? 0),
             (int) ($result['skipped'] ?? 0)
         ));
+
+        // Why listings were not pushed: only counts were logged before, so a listing that sat at the wrong C Bid left no trace.
+        $reasons = [];
+        foreach ($result['results'] ?? [] as $row) {
+            $status = strtolower((string) ($row['status'] ?? ''));
+            if (! in_array($status, ['failed', 'skipped'], true)) {
+                continue;
+            }
+            $why = mb_substr((string) preg_replace('/\d{6,}/', 'N', (string) ($row['reason'] ?? 'unknown')), 0, 200);
+            $reasons[$status.': '.$why] = ($reasons[$status.': '.$why] ?? 0) + 1;
+        }
+        arsort($reasons);
+        foreach (array_slice($reasons, 0, 8, true) as $why => $n) {
+            $this->line(sprintf('  %s x%d', $why, $n));
+        }
     }
 }
