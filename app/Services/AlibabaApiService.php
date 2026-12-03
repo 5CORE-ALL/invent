@@ -2955,7 +2955,12 @@ class AlibabaApiService extends AliExpressApiService
         ];
         foreach ($candidates as $message) {
             if (is_string($message) && trim($message) !== '') {
-                return trim($message);
+                $message = trim($message);
+                if (stripos($message, 'PRODUCT_IN_AUDITING') !== false || stripos($message, 'under review') !== false) {
+                    return 'Alibaba is still reviewing an earlier change to this listing (under review), so it refused this one. It clears by itself once Alibaba finishes the review; the push is retried automatically. (' . $message . ')';
+                }
+
+                return $message;
             }
         }
 
