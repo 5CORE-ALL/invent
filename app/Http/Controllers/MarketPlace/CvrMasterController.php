@@ -10437,7 +10437,7 @@ class CvrMasterController extends Controller
                 $this->savePricePushStatus($sku, 'ebay2', 'error', $price);
                 return response()->json([
                     'success' => false,
-                    'message' => "Not listed on eBay 2: no eBay Item ID is stored for SKU \"$sku\" (the listing is missing or not synced). Create the listing on eBay 2 or sync eBay 2 listings, then push the price again.",
+                    'message' => "NOT LISTED on eBay 2: \"$sku\" has no live listing on eBay 2, so the price can't be pushed. Create the listing on eBay 2 first, then push again.",
                 ], 404);
             }
 

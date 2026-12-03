@@ -799,7 +799,7 @@ class NeweggPricingController extends Controller
                 $norm = $this->normalizeSkuKey($sku);
                 $spn = $spnByExact[$exact] ?? $spnByNorm[$norm] ?? null;
                 if (!$spn) {
-                    $errors[] = ['sku' => $sku, 'success' => false, 'error' => 'Not listed on Newegg: no Newegg listing (Seller Part Number) matches SKU "' . $sku . '". Create the listing on Newegg first, then push the price again.'];
+                    $errors[] = ['sku' => $sku, 'success' => false, 'error' => 'NOT LISTED on Newegg: "' . $sku . '" has no live listing on Newegg, so the price can\'t be pushed. Create the listing on Newegg first, then push again.'];
                     continue;
                 }
                 $item = ['seller_part_number' => $spn, 'price' => round($price, 2), 'currency' => 'USD'];
