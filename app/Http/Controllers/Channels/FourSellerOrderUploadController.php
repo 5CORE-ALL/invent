@@ -6,18 +6,68 @@ use App\Http\Controllers\Controller;
 use App\Models\FourSellerOrder;
 use App\Services\FourSellerOrderImportService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class FourSellerOrderUploadController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $from = $this->dateOrNull($request->query('from'));
+        $to = $this->dateOrNull($request->query('to'));
+        $shop = trim((string) $request->query('shop', ''));
+        $status = trim((string) $request->query('status', ''));
+
+        $filtered = function () use ($from, $to, $shop, $status) {
+            $q = FourSellerOrder::query();
+            if ($from) {
+                $q->where('create_time', '>=', $from.' 00:00:00');
+            }
+            if ($to) {
+                $q->where('create_time', '<=', $to.' 23:59:59');
+            }
+            if ($shop !== '') {
+                $q->where('shop_name', $shop);
+            }
+            if ($status !== '') {
+                $q->where('platform_order_status', $status);
+            }
+
+            return $q;
+        };
+
+        // Money columns repeat on every line of an order, so take them once per order.
+        $perOrder = $filtered()
+            ->selectRaw('platform, shop_name, order_number, SUM(quantity) AS units,
+                MAX(subtotal) AS subtotal, MAX(total_shipping_fee) AS ship_rec, MAX(total_tax) AS tax,
+                MAX(total_discount) AS discount, MAX(order_total) AS order_total,
+                MAX(logistics_shipping_fee) AS ship_spent')
+            ->groupBy('platform', 'shop_name', 'order_number');
+
+        $t = DB::query()->fromSub($perOrder, 'o')->selectRaw('COUNT(*) AS orders,
+            COALESCE(SUM(units),0) AS units, COALESCE(SUM(subtotal),0) AS subtotal,
+            COALESCE(SUM(ship_rec),0) AS ship_rec, COALESCE(SUM(ship_spent),0) AS ship_spent,
+            COALESCE(SUM(tax),0) AS tax, COALESCE(SUM(discount),0) AS discount,
+            COALESCE(SUM(order_total),0) AS order_total')->first();
+
         return view('channels.fourseller-orders-upload', [
             'total' => FourSellerOrder::count(),
-            'recent' => FourSellerOrder::orderByDesc('id')->limit(50)->get([
+            'totals' => $t,
+            'rows' => $filtered()->count(),
+            'filters' => compact('from', 'to', 'shop', 'status'),
+            'shops' => FourSellerOrder::whereNotNull('shop_name')->distinct()->orderBy('shop_name')->pluck('shop_name'),
+            'statuses' => FourSellerOrder::whereNotNull('platform_order_status')->distinct()->orderBy('platform_order_status')->pluck('platform_order_status'),
+            'recent' => $filtered()->orderByDesc('id')->limit(50)->get([
                 'platform', 'shop_name', 'order_number', 'platform_order_status', 'shop_sku',
                 'quantity', 'order_total', 'currency', 'tracking_no', 'create_time',
             ]),
         ]);
+    }
+
+    private function dateOrNull(mixed $v): ?string
+    {
+        $v = trim((string) $v);
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
     }
 
     public function template(FourSellerOrderImportService $service)

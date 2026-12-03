@@ -1,5 +1,19 @@
 @extends('layouts.vertical', ['title' => '4Seller Orders Upload'])
 
+@section('css')
+    <style>
+        .fs-badges { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:.5rem; }
+        .fs-badge { display:inline-flex; align-items:baseline; gap:.4rem; border-radius:999px; padding:.15rem .65rem; background:#f8fafc; border:1px solid #e2e8f0; }
+        .fs-badge .fs-k { font-size:.64rem; font-weight:700; text-transform:uppercase; color:#64748b; letter-spacing:.03em; }
+        .fs-badge .fs-v { font-size:.86rem; font-weight:700; color:#0f172a; }
+        .fs-badge.fs-money .fs-v { color:#15803d; }
+        .fs-badge.fs-loss .fs-v { color:#b91c1c; }
+        .fs-filters { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
+        .fs-filters label { display:flex; align-items:center; gap:.3rem; margin:0; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; white-space:nowrap; }
+        .fs-filters input, .fs-filters select { height:28px; font-size:.78rem; padding-top:.1rem; padding-bottom:.1rem; }
+    </style>
+@endsection
+
 @section('content')
     <div class="container-fluid py-2">
         @if ($errors->any())
@@ -27,7 +41,49 @@
             </div>
         </div>
 
-        <div class="small fw-semibold mb-1">Latest rows ({{ number_format($total) }} total)</div>
+        @php
+            $t = $totals;
+            $m = fn ($n) => '$'.number_format((float) $n, 2);
+            $diff = (float) $t->ship_rec - (float) $t->ship_spent;
+            $badge = fn ($k, $val, $cls = '', $tip = '') => '<div class="fs-badge '.$cls.'"'.($tip ? ' title="'.e($tip).'"' : '').'><span class="fs-k">'.e($k).'</span><span class="fs-v">'.$val.'</span></div>';
+        @endphp
+        <div class="fs-badges">
+            {!! $badge('Orders', number_format($t->orders)) !!}
+            {!! $badge('Rows', number_format($rows), '', 'Order lines uploaded') !!}
+            {!! $badge('Units', number_format($t->units)) !!}
+            {!! $badge('Order total', $m($t->order_total), 'fs-money') !!}
+            {!! $badge('Subtotal', $m($t->subtotal), 'fs-money') !!}
+            {!! $badge('Ship rec', $m($t->ship_rec), 'fs-money', 'Shipping the buyer paid (once per order).') !!}
+            {!! $badge('Ship spent', $m($t->ship_spent), 'fs-money', 'Logistics shipping fee (once per order).') !!}
+            {!! $badge('Diff', $m($diff), $diff < 0 ? 'fs-loss' : 'fs-money', 'Ship rec minus ship spent.') !!}
+            {!! $badge('Tax', $m($t->tax), 'fs-money') !!}
+            {!! $badge('Discount', $m($t->discount), 'fs-money') !!}
+        </div>
+
+        <form method="GET" class="fs-filters">
+            <label>From <input type="date" name="from" value="{{ $filters['from'] }}" class="form-control form-control-sm"></label>
+            <label>To <input type="date" name="to" value="{{ $filters['to'] }}" class="form-control form-control-sm"></label>
+            <label>Shop
+                <select name="shop" class="form-select form-select-sm" style="width:130px;">
+                    <option value="">All</option>
+                    @foreach ($shops as $s)
+                        <option value="{{ $s }}" @selected($filters['shop'] === $s)>{{ $s }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label>Status
+                <select name="status" class="form-select form-select-sm" style="width:120px;">
+                    <option value="">All</option>
+                    @foreach ($statuses as $s)
+                        <option value="{{ $s }}" @selected($filters['status'] === $s)>{{ $s }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+            <a href="{{ route('fourseller.orders.upload') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+        </form>
+
+        <div class="small fw-semibold mb-1">Latest rows ({{ number_format($rows) }} shown of {{ number_format($total) }} total)</div>
         <div class="table-responsive">
             <table class="table table-sm table-striped mb-0" style="font-size: 12px;">
                 <thead>
