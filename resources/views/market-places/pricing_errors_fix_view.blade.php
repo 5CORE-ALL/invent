@@ -472,6 +472,25 @@
             line-height: 1;
         }
         .pef-toolbar-spacer { flex: 1 1 auto; min-width: 4px; }
+        /* Compact toolbar: both rows must fit the screen width (no clipped / scrolled controls) */
+        .pef-toolbar-row { gap: 3px; }
+        .pef-toolbar-row .btn:not(.pef-target-box .btn) { padding-left: 7px !important; padding-right: 7px !important; }
+        .pef-toolbar-row .badge { padding-left: 6px !important; padding-right: 6px !important; display: inline-flex; align-items: center; }
+        .pef-toolbar-row .form-check { margin-left: 2px; }
+        #pef-inv-filter, #pef-l30-filter { width: 56px !important; }
+        #pef-price-filter { width: 64px !important; }
+        #pef-channel-filter-btn { min-width: 110px; max-width: 150px; }
+        #pef-channel-filter-label { max-width: 105px; }
+        #pef-skip-mp-call-limit-wrap { margin-left: 2px !important; padding: 0 6px !important; height: var(--pef-ctrl-h); }
+        /* Narrower screens: icon-only buttons, drop the channel-count badge, then the filter captions */
+        @media (max-width: 1600px) {
+            .pef-toolbar-row .pef-btn-txt { display: none; }
+            #pef-channels-badge { display: none !important; }
+        }
+        @media (max-width: 1350px) {
+            .pef-toolbar-row label.pef-lbl { display: none; }
+            #pef-rows-badge { display: none !important; }
+        }
         /* Parent bodies must not clip Dil%/GPFT%/GROI%/Prc Mode menus */
         .card:has(.pef-toolbar) { overflow: visible; }
         .card-body:has(.pef-toolbar) {
@@ -641,7 +660,6 @@
                         <span class="badge text-bg-secondary" id="pef-channels-badge">Channels: 0</span>
                         <span class="badge text-bg-danger" id="pef-error-badge" style="display:none;">Channel errors: 0</span>
 
-                        <label class="pef-lbl">Channel</label>
                         <div class="dropdown">
                             <button class="btn btn-sm btn-light dropdown-toggle border" type="button"
                                 id="pef-channel-filter-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside"
@@ -738,7 +756,7 @@
 
                         <button type="button" class="btn btn-sm btn-outline-primary" id="pef-dil-vs-prmt-btn"
                             title="Dil% slabs vs PRMT% rules — edit and apply as PRMT %">
-                            <i class="fas fa-sliders-h"></i> Dil vs PRMT
+                            <i class="fas fa-sliders-h"></i><span class="pef-btn-txt"> Dil vs PRMT</span>
                         </button>
                         <button type="button" class="btn btn-sm" id="pef-zero-sold-btn"
                             style="background:#e83e8c;border-color:#e83e8c;color:#fff;"
@@ -790,7 +808,7 @@
 
                     {{-- Line 2: search + targets + cache/actions --}}
                     <div class="pef-toolbar-row">
-                        <div class="input-group input-group-sm" style="width:160px;">
+                        <div class="input-group input-group-sm" style="width:130px;">
                             <span class="input-group-text" title="Quick Search Parent"><i class="fas fa-search"></i></span>
                             <input type="text" id="pef-parent-search" class="form-control"
                                 list="pef-parent-datalist"
@@ -800,7 +818,7 @@
                             <datalist id="pef-parent-datalist"></datalist>
                         </div>
                         <input type="text" id="pef-sku-search" class="form-control form-control-sm"
-                            placeholder="SKU…" style="width:110px;" autocomplete="off">
+                            placeholder="SKU…" style="width:90px;" autocomplete="off">
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="pef-clear-search-btn"
                             title="Clear Parent / SKU search">Clear</button>
                         <span class="small text-muted" id="pef-parent-match-hint"></span>
@@ -829,7 +847,7 @@
                         <div class="btn-group">
                             <button type="button" id="pef-price-pct-btn" class="btn btn-sm btn-primary dropdown-toggle"
                                 data-bs-toggle="dropdown" aria-expanded="false" title="Decrease / Increase / Same Price">
-                                <i class="fas fa-percent"></i> Prc Mode
+                                <i class="fas fa-percent"></i><span class="pef-btn-txt"> Prc Mode</span>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end" id="pef-price-pct-dropdown">
                                 <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
@@ -844,12 +862,12 @@
 
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="pef-reload-btn"
                             title="Reload from pre-calculated table (instant)">
-                            <i class="fas fa-sync-alt"></i> Reload
+                            <i class="fas fa-sync-alt"></i><span class="pef-btn-txt"> Reload</span>
                         </button>
                         <span class="small text-muted d-none" id="pef-pull-hint"></span>
                         <button type="button" class="btn btn-sm btn-success" id="pef-std-to-sprice-btn" disabled
                             title="Set SPRICE from STD PRC on selected rows. Doba −25%. TopDawg/Faire/SB2B = (STD × marketplace%) − Ship. Purchase = (STD × 1.15) − Ship. Others = STD.">
-                            <i class="fas fa-arrow-right"></i> Add STD price to Sprice (<span id="pef-std-to-sprice-count">0</span>)
+                            <i class="fas fa-arrow-right"></i> STD &rarr; Sprice (<span id="pef-std-to-sprice-count">0</span>)
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-danger" id="pef-clear-sprice-btn" disabled
                             title="Clear SPRICE on selected rows (same as /price-increase Clear SPRICE)">
@@ -863,7 +881,7 @@
                             id="pef-skip-mp-call-limit-wrap"
                             title="When eBay #518 / call usage limit hits: skip that marketplace, push other channels, then retry after ~5 min when quota revives">
                             <input type="checkbox" id="pef-skip-mp-call-limit" class="form-check-input m-0" checked>
-                            <span>Skip MP on call limit → retry later</span>
+                            <span>Skip MP on limit</span>
                         </label>
                         <button type="button" class="btn btn-sm btn-outline-danger" id="pef-push-cancel-btn"
                             style="display:none;" title="Cancel background push">
@@ -1543,7 +1561,7 @@
             rowsToProcess,
             'STD → SPRICE',
             $('#pef-std-to-sprice-btn'),
-            '<i class="fas fa-arrow-right"></i> Add STD price to Sprice (<span id="pef-std-to-sprice-count">' + rowsToProcess.length + '</span>)'
+            '<i class="fas fa-arrow-right"></i> STD &rarr; Sprice (<span id="pef-std-to-sprice-count">' + rowsToProcess.length + '</span>)'
         );
     }
 
