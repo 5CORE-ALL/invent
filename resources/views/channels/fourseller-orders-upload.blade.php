@@ -1,40 +1,35 @@
 @extends('layouts.vertical', ['title' => '4Seller Orders Upload'])
 
 @section('content')
-    <div class="container-fluid py-3">
-        <h4 class="mb-3">4Seller Orders Upload</h4>
-
+    <div class="container-fluid py-2">
         @if ($errors->any())
-            <div class="alert alert-danger">{{ $errors->first() }}</div>
+            <div class="alert alert-danger py-1 px-2 mb-2 small">{{ $errors->first() }}</div>
         @endif
 
-
-        <div class="card mb-4">
-            <div class="card-body">
-                <form id="fsUploadForm" class="row g-2 align-items-end">
-                    <div class="col-md-6">
-                        <label class="form-label">4Seller order export (.txt, .tsv, .csv, .xlsx)</label>
-                        <input type="file" id="fsFile" class="form-control" accept=".txt,.tsv,.csv,.xlsx,.xls" required>
-                    </div>
-                    <div class="col-auto">
-                        <button type="submit" id="fsBtn" class="btn btn-primary">Upload</button>
-                        <a href="{{ route('fourseller.orders.upload.template') }}" class="btn btn-outline-secondary">Download format</a>
-                    </div>
+        <div class="card mb-2">
+            <div class="card-body py-2 px-3">
+                <form id="fsUploadForm" class="d-flex flex-wrap align-items-center gap-2">
+                    <strong class="me-2">4Seller Orders Upload</strong>
+                    <input type="file" id="fsFile" class="form-control form-control-sm w-auto" style="min-width: 260px;" accept=".txt,.tsv,.csv,.xlsx,.xls" required>
+                    <button type="submit" id="fsBtn" class="btn btn-sm btn-primary">Upload</button>
+                    <a href="{{ route('fourseller.orders.upload.template') }}" class="btn btn-sm btn-outline-secondary">Download format</a>
+                    <span class="text-muted small ms-auto">.txt .tsv .csv .xlsx &middot; re-uploads update, never duplicate</span>
                 </form>
-                <div id="fsProgressWrap" class="mt-3 d-none">
-                    <div class="progress" style="height: 22px;">
-                        <div id="fsBar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%">0%</div>
+                <div id="fsProgressWrap" class="mt-1 d-none">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="progress flex-grow-1" style="height: 14px;">
+                            <div id="fsBar" class="progress-bar progress-bar-striped progress-bar-animated small" role="progressbar" style="width: 0%">0%</div>
+                        </div>
+                        <span id="fsStatus" class="small text-muted text-nowrap"></span>
                     </div>
-                    <div id="fsStatus" class="small mt-1 text-muted"></div>
                 </div>
-                <div id="fsResult" class="mt-2"></div>
-                <div class="text-muted small mt-2">Re-uploading the same orders updates them; nothing is duplicated.</div>
+                <div id="fsResult"></div>
             </div>
         </div>
 
-        <h6>Latest rows ({{ number_format($total) }} total)</h6>
+        <div class="small fw-semibold mb-1">Latest rows ({{ number_format($total) }} total)</div>
         <div class="table-responsive">
-            <table class="table table-sm table-striped">
+            <table class="table table-sm table-striped mb-0" style="font-size: 12px;">
                 <thead>
                     <tr>
                         <th>Platform</th><th>Shop</th><th>Order</th><th>Status</th><th>SKU</th>
@@ -85,7 +80,7 @@
             function fail(msg) {
                 bar.classList.remove('progress-bar-animated');
                 bar.classList.add('bg-danger');
-                result.innerHTML = '<div class="alert alert-danger mb-0"></div>';
+                result.innerHTML = '<div class="alert alert-danger py-1 px-2 mt-1 mb-0 small"></div>';
                 result.firstChild.textContent = msg;
                 btn.disabled = false;
             }
@@ -142,7 +137,7 @@
                     bar.classList.remove('progress-bar-animated');
                     bar.classList.add('bg-success');
                     const box = document.createElement('div');
-                    box.className = 'alert alert-success mb-0';
+                    box.className = 'alert alert-success py-1 px-2 mt-1 mb-0 small';
                     box.textContent = 'Done: ' + prep.total + ' rows imported (' + created + ' new, ' + updated +
                         ' updated), ' + prep.skipped + ' skipped.';
                     (prep.errors || []).forEach(function (m) {
