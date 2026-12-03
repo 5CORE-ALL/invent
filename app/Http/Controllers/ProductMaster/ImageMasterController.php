@@ -249,7 +249,8 @@ class ImageMasterController extends Controller
             if (! $getItem) {
                 return ['success' => false, 'images' => [], 'item_id' => (string) $itemId, 'message' => 'GetItem failed.', 'status' => 502];
             }
-            $urls = EbayTradingReviseItem::extractPictureUrlsFromGetItem($getItem);
+            // A variation listing keeps its pictures per variation; read the ones of this SKU.
+            $urls = EbayTradingReviseItem::liveImageUrlsForSku($getItem, (string) ($row->sku ?? $sku));
 
             return [
                 'success' => true,
@@ -578,6 +579,15 @@ class ImageMasterController extends Controller
                     return ['state' => 'unchecked', 'note' => 'Not verified: could not read the live eBay listing back ('.($live['message'] ?? 'unknown error').').'];
                 }
                 $c = count($live['images'] ?? []);
+                if ($c === 0) {
+                    // eBay can take a moment to show a new picture set: read it once more before calling it a failure.
+                    sleep(4);
+                    $again = $this->fetchEbayGallery($sku, $mp);
+                    if ($again['success'] ?? false) {
+                        $live = $again;
+                        $c = count($live['images'] ?? []);
+                    }
+                }
                 $item = ($live['item_id'] ?? '') !== '' ? ' (item '.$live['item_id'].')' : '';
                 if ($c === 0) {
                     return ['state' => 'fail', 'note' => "eBay accepted the push but the live listing{$item} shows no pictures, so nothing changed."];

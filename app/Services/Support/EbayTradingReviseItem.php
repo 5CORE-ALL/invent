@@ -924,6 +924,52 @@ final class EbayTradingReviseItem
     }
 
     /**
+     * The pictures the live listing shows for one SKU. A multi-variation listing keeps its pictures per variation
+     * (Variations.Pictures), not in PictureDetails, so the picture set of the SKU's own variation value is read.
+     *
+     * @param  array<string, mixed>  $getItemResponse
+     * @return list<string>
+     */
+    public static function liveImageUrlsForSku(array $getItemResponse, string $sku): array
+    {
+        $urls = self::extractPictureUrlsFromGetItem($getItemResponse);
+        $item = self::itemFromGetItem($getItemResponse);
+        if (! self::listingHasVariations($item)) {
+            return $urls;
+        }
+        $state = self::extractVariationPictureState($item);
+        $variation = trim($sku) !== '' ? self::findVariationForSku($item, $sku) : null;
+        if ($variation !== null) {
+            $specifics = EbayLiveListingMapper::nameValueMap($variation['VariationSpecifics']['NameValueList'] ?? null);
+            $value = '';
+            foreach ($specifics as $aspect => $v) {
+                if ($state['name'] !== '' && strcasecmp((string) $aspect, $state['name']) === 0) {
+                    $value = trim((string) $v);
+                    break;
+                }
+            }
+            if ($value !== '') {
+                foreach ($state['sets'] as $set) {
+                    if (strcasecmp($set['value'], $value) === 0 && $set['urls'] !== []) {
+                        return $set['urls'];
+                    }
+                }
+            }
+        }
+        if ($urls !== []) {
+            return $urls;
+        }
+        // Not the SKU's own set, but the listing does show pictures (the first set).
+        foreach ($state['sets'] as $set) {
+            if ($set['urls'] !== [] && $variation === null) {
+                return $set['urls'];
+            }
+        }
+
+        return [];
+    }
+
+    /**
      * True when GetItem contains at least one Variations.Variation node.
      *
      * @param  array<string, mixed>  $getItemResponse
