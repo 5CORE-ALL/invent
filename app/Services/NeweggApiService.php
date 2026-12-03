@@ -1503,7 +1503,8 @@ class NeweggApiService
         $info = $itemNumber !== null && $itemNumber !== ''
             ? ['NeweggItemNumber' => $itemNumber]
             : ['SellerPartNumber' => $spn];
-        $info['VolumeActivation'] = 'true';
+        // Newegg's XSD enumeration is case-sensitive: "True" / "False" (lowercase 'true' → CE003).
+        $info['VolumeActivation'] = 'True';
         $info['DiscountSetting'] = ['Tier' => array_map(fn ($t) => [
             'Priority' => (string) $t['Priority'],
             'Quantity' => (string) $t['Quantity'],
