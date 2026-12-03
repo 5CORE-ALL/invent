@@ -2504,7 +2504,7 @@ class AlibabaApiService extends AliExpressApiService
             $productType = strtolower(trim((string) ($product['productType'] ?? $product['product_type'] ?? '')));
             if ($priceType === 'fob_price' || $productType === 'sourcing') {
                 // A sourcing listing has one FOB price and no SKUs, so there is no SKU price for the API to change.
-                throw new \InvalidArgumentException('Price not pushed: this Alibaba listing is a FOB/sourcing listing (one FOB price, no SKUs) and Alibaba does not accept a price update through the API for it. Change the price on Alibaba directly, or relist it as a wholesale listing with SKUs.');
+                throw new \InvalidArgumentException('Price not pushed: this Alibaba listing is a FOB/sourcing listing (one FOB price, no SKUs) and the API cannot change its price. Change the price on Alibaba directly, or relist it as a wholesale listing with SKUs.');
             }
             throw new \InvalidArgumentException('Alibaba SKU prices could not be read for this listing.');
         }

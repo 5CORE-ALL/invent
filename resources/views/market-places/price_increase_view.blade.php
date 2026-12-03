@@ -11178,7 +11178,7 @@
                         + '<td class="text-end">$' + Number(r.price).toFixed(2) + '</td>'
                         + '<td class="text-center">' + (r.attempts || 0) + (r.status === 'failed' ? ' <span class="badge bg-dark">gave up</span>' : '') + '</td>'
                         + '<td class="text-nowrap" title="' + chpushEsc(r.last_attempt_at || '') + '">' + ovl30HistoryDateLabel(r.last_attempt_at) + '</td>'
-                        + '<td class="text-danger small">' + chpushEsc(String(r.error || 'Not pushed').slice(0, 220)) + '</td>'
+                        + '<td class="text-danger small">' + chpushEsc(String(r.error || 'Not pushed').slice(0, 400)) + '</td>'
                         + '<td><button type="button" class="btn btn-sm btn-outline-danger pi-pending-retry" data-id="' + r.id + '"><i class="fas fa-redo"></i></button></td></tr>';
                 }).join(''));
             }
