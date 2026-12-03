@@ -759,7 +759,7 @@
                                     ['y_spend', 'Y SPEND',     'Y Spend',         'faas-stat-badge--spend', 'Yesterday spend = ad spend of the campaigns on the last completed US day.'],
                                 ]],
                                 ['tag' => 'L30', 'items' => [
-                                    ['l30_bgt',  'DAILY BGT',  'L30 Daily BGT',  'faas-stat-badge--acos',  'Average daily budget over the last 30 days.'],
+                                    ['l30_bgt',  'DAILY BGT',  'L30 Daily BGT',  'faas-stat-badge--acos',  'Average daily budget over the last 30 days (enabled campaigns only).'],
                                     ['l30_util', 'UTIL',       'L30 Utilization','faas-stat-badge--sold', 'L30 utilization = 30-day spend ÷ 30-day budget.'],
                                     ['l30_bid',  'AVG BID',    'L30 Avg Bid',    'faas-stat-badge--impr',  'L30 avg bid = 30-day spend ÷ clicks (avg CPC).'],
                                     ['l30_cvr',  'CVR%',       'L30 CVR%',       'faas-stat-badge--cvr',   'L30 CVR% = 30-day sold ÷ clicks.'],
@@ -806,28 +806,28 @@
                                         {{-- L30 CLICKS: sum of the visible rows' L30 clicks (updateMetricBadges()); opens the clicks history chart. --}}
                                         <span id="faasClicksBadge" data-metric="clicks" data-label="L30 Clicks"
                                 class="faas-stat-badge faas-stat-badge--impr badge-chart-link"
-                                            title="L30 clicks of the campaigns shown. Click for trend.">CLICKS:<span id="faasClicksValue">0</span></span>
+                                            title="L30 clicks of enabled (active) campaigns only. Click for trend.">CLICKS:<span id="faasClicksValue">0</span></span>
                                         {{-- L30 SOLD: units sold over 30 days, all campaigns incl. Paused / Removed (updateMetricBadges()); opens the sold history chart. --}}
                                         <span id="faasL30SoldBadge" data-metric="sold" data-label="L30 Sold"
                                 class="faas-stat-badge faas-stat-badge--clk badge-chart-link"
-                                            title="L30 sold of all campaigns, Paused and Removed included (ignores the Sts filter). Click for trend.">SOLD:<span id="faasL30SoldValue">0</span></span>
+                                            title="L30 sold of enabled (active) campaigns only (ignores the Sts filter). Click for trend.">SOLD:<span id="faasL30SoldValue">0</span></span>
                                         {{-- L30 SALES: 30-day sales, all campaigns incl. Paused / Removed (updateMetricBadges()); opens the sales history chart. --}}
                                         <span id="faasL30SalesBadge" data-metric="sales" data-label="L30 Sales"
                                 class="faas-stat-badge faas-stat-badge--spend badge-chart-link"
-                                            title="L30 sales of all campaigns, Paused and Removed included (ignores the Sts filter). Click for trend.">SALES:<span id="faasL30SalesValue">$0</span></span>
+                                            title="L30 sales of enabled (active) campaigns only (ignores the Sts filter). Click for trend.">SALES:<span id="faasL30SalesValue">$0</span></span>
                                         {{-- L30 SPEND: 30-day spend, all campaigns incl. Paused / Removed (updateMetricBadges()); opens the spend history chart. --}}
                                         <span id="faasL30SpendBadge" data-metric="spend" data-label="L30 Spend"
                                             class="faas-stat-badge faas-stat-badge--spend badge-chart-link"
-                                            title="L30 spend of all campaigns, Paused and Removed included (ignores the Sts filter). Click for trend.">SPEND:<span id="faasL30SpendValue">0</span></span>
+                                            title="L30 spend of enabled (active) campaigns only (ignores the Sts filter). Click for trend.">SPEND:<span id="faasL30SpendValue">0</span></span>
                                         {{-- TOTAL BGT: the daily budgets summed over the last 30 days, ALL campaigns (Active / Paused / Removed …).
                                              A KPI tile (filled by gacKpiPaint()): dot + colour = trend vs the prior day; click for history. --}}
                                         <span id="gacKpi_l30_bgt_total" data-metric="l30_bgt_total" data-label="L30 Total BGT" data-kpi="l30_bgt_total"
                                             class="faas-stat-badge gac-trend-none badge-chart-link"
-                                            title="Daily budgets summed over the last 30 days, all campaigns (Active, Paused, Removed …). Click for history."><i class="summary-trend-dot none" data-kpi-dot="l30_bgt_total" title="Click for history"></i>TOTAL BGT:<span class="gac-kpi-val">—</span></span>
+                                            title="Daily budgets summed over the last 30 days, enabled (active) campaigns only. Click for history."><i class="summary-trend-dot none" data-kpi-dot="l30_bgt_total" title="Click for history"></i>TOTAL BGT:<span class="gac-kpi-val">—</span></span>
                                         {{-- N TGT < 50: campaigns with fewer than 50 negative keywords (N Target column, includes the M ones). Click = show only those campaigns (same as the N Tgt "< 50" filter). --}}
                                         <span id="gacNTargetBadge" data-label="N Target &lt; 50" role="button" tabindex="0"
                                             class="faas-stat-badge gac-fix-badge"
-                                            title="Campaigns with fewer than 50 negative keywords (N Target). Click to show only those campaigns.">N TGT &lt; 50:<span id="gacNTargetValue">—</span></span>
+                                            title="Enabled (active) campaigns with fewer than 50 negative keywords (N Target). Click to show only those campaigns.">N TGT &lt; 50:<span id="gacNTargetValue">—</span></span>
                                     @endif
                                 </div>
                             </div>
@@ -1615,6 +1615,7 @@
             let gacRawSpendL30All = null;
             let gacRawSalesL30All = null;
             let gacRawSoldL30All = null;
+            let gacRawClicksL30All = null;
             let gacRawAvgCvr = 0;
             // Current average ACOS (%) — mirrors the toolbar ACOS badge
             // (ΣSpend / ΣSales over the loaded rows). Refreshed by
@@ -2745,6 +2746,7 @@
                     gacRawSpendL30All = null;
                     gacRawSalesL30All = null;
                     gacRawSoldL30All = null;
+                    gacRawClicksL30All = null;
                     return;
                 }
                 var s = response.summary;
@@ -2766,7 +2768,7 @@
                     var ntCamps = Number(s.n_target_campaigns) || 0;
                     var ntBadge = document.getElementById('gacNTargetBadge');
                     ntEl.textContent = ntLow.toLocaleString();
-                    if (ntBadge) ntBadge.title = ntLow.toLocaleString() + ' of ' + ntCamps.toLocaleString() + ' campaign(s) shown have fewer than 50 negative keywords (N Target), '
+                    if (ntBadge) ntBadge.title = ntLow.toLocaleString() + ' of ' + ntCamps.toLocaleString() + ' enabled campaign(s) have fewer than 50 negative keywords (N Target), '
                         + ntMissing.toLocaleString() + ' of them have none (M). Click to show only those campaigns' + (ntBadge.classList.contains('is-on') ? ' (filter is ON — click to show all).' : '.');
                 }
                 var needEl = document.getElementById('gacAdsNeededValue');
@@ -2791,6 +2793,7 @@
                 gacRawSpendL30All = gacAllNum(s.spend_l30_all);
                 gacRawSalesL30All = gacAllNum(s.sales_l30_all);
                 gacRawSoldL30All = gacAllNum(s.sold_l30_all);
+                gacRawClicksL30All = gacAllNum(s.clicks_l30_all);
                 gacRawAvgCtr = Number.isFinite(Number(s.avg_ctr)) ? Number(s.avg_ctr) : 0;
                 gacRawAvgCvr = Number.isFinite(Number(s.avg_cvr)) ? Number(s.avg_cvr) : 0;
                 if (spiEl) {
@@ -4981,10 +4984,10 @@
                     salesSum += gacRawNumber(row.ad_sales_L30);
                 });
 
-                // Spend / Sold / Sales badges = L30 of every campaign (Paused + Removed included), independent of the Sts filter.
+                // Spend / Clicks / Sold / Sales badges = L30 of ENABLED (active) campaigns only (Paused / Removed excluded), independent of the Sts filter.
                 // ACOS and CVR below keep using the visible rows so they stay ratios of the same set.
                 spendEl.textContent = gacRawWholeMoney(gacRawSpendL30All !== null ? gacRawSpendL30All : spendSum);
-                clicksEl.textContent = Math.round(clicksSum).toLocaleString();
+                clicksEl.textContent = Math.round(gacRawClicksL30All !== null ? gacRawClicksL30All : clicksSum).toLocaleString();
                 soldEl.textContent = Math.round(gacRawSoldL30All !== null ? gacRawSoldL30All : soldSum).toLocaleString();
                 salesEl.textContent = gacRawWholeMoney(gacRawSalesL30All !== null ? gacRawSalesL30All : salesSum);
 
@@ -5129,13 +5132,15 @@
                     gacKpiPaint(null, null);
                     return;
                 }
-                var sig = ids.join(',');
+                var enabledSig = gacRawVisibleCampaignIds(true).join(',');
+                var sig = ids.join(',') + '|' + enabledSig;
                 // Same rows re-render a lot (sort, scroll, column toggles) — only refetch after 60s or when the rows change.
                 if (sig === gacKpiLastSig && Date.now() - gacKpiLastAt < 60000) return;
                 gacKpiLastSig = sig;
                 gacKpiLastAt = Date.now();
                 var seq = ++gacKpiAjaxSeq;
-                fetch(gacRawBadgeKpisUrl + '?' + new URLSearchParams({ campaign_ids: sig }).toString(), {
+                // campaign_ids = visible rows (Yesterday); enabled_ids = the ENABLED subset (L30 block).
+                fetch(gacRawBadgeKpisUrl + '?' + new URLSearchParams({ campaign_ids: ids.join(','), enabled_ids: enabledSig }).toString(), {
                     credentials: 'same-origin',
                     headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                 })
@@ -5169,12 +5174,14 @@
                 return Math.round(n).toLocaleString();
             }
 
-            function gacRawVisibleCampaignIds() {
+            function gacRawVisibleCampaignIds(enabledOnly) {
                 if (!table) return [];
                 var seen = {};
                 var out = [];
                 try {
                     (table.getData('active') || []).forEach(function(row) {
+                        // enabledOnly: the L30 block counts ENABLED (active) campaigns only.
+                        if (enabledOnly && String((row && row.campaign_status) || '').trim().toUpperCase() !== 'ENABLED') return;
                         var raw = row && row.campaign_id != null ? String(row.campaign_id) : '';
                         var id = raw.replace(/\D/g, '');
                         if (id && !seen[id]) {
@@ -5223,7 +5230,8 @@
                 var params = new URLSearchParams({ metric: metric, days: String(days) });
                 // Green util history is a persisted channel-level daily count (not scoped to visible rows).
                 if (!isGreenUtil) {
-                    var ids = gacRawVisibleCampaignIds();
+                    // Yesterday / Projected keep the visible rows; every L30 tile uses ENABLED campaigns only.
+                    var ids = gacRawVisibleCampaignIds(!/^(y|p)_/.test(metric));
                     if (ids.length) {
                         params.set('campaign_ids', ids.join(','));
                     }

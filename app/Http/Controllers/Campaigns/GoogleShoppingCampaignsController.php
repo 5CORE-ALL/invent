@@ -2897,10 +2897,9 @@ class GoogleShoppingCampaignsController extends Controller
 
     /**
      * KPI badges that always cover EVERY campaign (Active, Paused, Removed …), whatever rows the grid is showing.
-     * l30_bgt_total = the daily budgets summed over the last 30 days.
+     * (l30_* badges are NOT here: they cover ENABLED campaigns only, see badgeKpis() / badgeHistoryKpi().)
      */
     public const KPI_ALL_CAMPAIGN_METRICS = [
-        'l30_bgt_total',
         // The whole Projected block uses every campaign, so its ratios (util / bid / cvr / ACOS) are
         // computed from the same totals as the Spend / Sales / Clicks / Sold tiles beside them.
         'p_bgt', 'p_util', 'p_bid', 'p_cvr', 'p_acos', 'p_clicks', 'p_sold', 'p_sales', 'p_spend', 'p_bgt_total',
@@ -2916,10 +2915,10 @@ class GoogleShoppingCampaignsController extends Controller
     /**
      * @return array<string, true>  campaign_id => true (digits only, max 1000)
      */
-    protected function parseBadgeCampaignIds(Request $request): array
+    protected function parseBadgeCampaignIds(Request $request, string $param = 'campaign_ids'): array
     {
         $campaignIds = [];
-        foreach (explode(',', (string) $request->input('campaign_ids', '')) as $id) {
+        foreach (explode(',', (string) $request->input($param, '')) as $id) {
             $d = preg_replace('/\D/', '', trim($id));
             if ($d !== '' && strlen($d) <= 32) {
                 $campaignIds[$d] = true;
@@ -3080,12 +3079,20 @@ class GoogleShoppingCampaignsController extends Controller
         $daily = $this->dailyKpiTotals($end->copy()->subDays(30), $end, $cids);
         // All-campaign totals (no campaign filter) for the badges that ignore the grid's rows / Sts filter.
         $dailyAll = $cids === [] ? $daily : $this->dailyKpiTotals($end->copy()->subDays(30), $end);
+        // L30 block: ENABLED campaigns only (the grid sends the enabled subset of the visible rows as enabled_ids).
+        $dailyEnabled = $daily;
+        if ($request->has('enabled_ids')) {
+            $eids = array_keys($this->parseBadgeCampaignIds($request, 'enabled_ids'));
+            $dailyEnabled = $eids === [] ? [] : $this->dailyKpiTotals($end->copy()->subDays(30), $end, $eids);
+        }
 
         $values = [];
         $prev = [];
         foreach (self::KPI_BADGE_METRICS as $metric) {
             $len = $this->kpiWindowLength($metric);
-            $src = in_array($metric, self::KPI_ALL_CAMPAIGN_METRICS, true) ? $dailyAll : $daily;
+            $src = in_array($metric, self::KPI_ALL_CAMPAIGN_METRICS, true)
+                ? $dailyAll
+                : (str_starts_with($metric, 'l30_') ? $dailyEnabled : $daily);
             $values[$metric] = $this->kpiValueFromWindow($metric, $this->sumKpiWindow($src, $end, $len));
             $prev[$metric] = $this->kpiValueFromWindow($metric, $this->sumKpiWindow($src, $prevEnd, $len));
         }
@@ -3099,7 +3106,8 @@ class GoogleShoppingCampaignsController extends Controller
             }
             $kind = substr($metric, (int) strpos($metric, '_') + 1);
             $src = in_array($metric, self::KPI_ALL_CAMPAIGN_METRICS, true) ? $dailyAll : $daily;
-            $l30 = $this->sumKpiWindow($src, $end, 30);
+            $l30src = in_array($metric, self::KPI_ALL_CAMPAIGN_METRICS, true) ? $dailyAll : $dailyEnabled;
+            $l30 = $this->sumKpiWindow($l30src, $end, 30);
             $cur = $this->kpiValueFromWindow($metric, $this->sumKpiWindow($src, $end, $this->kpiWindowLength($metric)), false);
             if (str_starts_with($metric, 'y_') && in_array($kind, ['clicks', 'sold', 'sales', 'spend'], true)) {
                 // One day vs the L30 per-day average.
@@ -4291,18 +4299,18 @@ class GoogleShoppingCampaignsController extends Controller
     }
 
     /**
-     * L30 Spend / Sales / Sold for the toolbar badges, counting every campaign status
-     * (Enabled, Paused and Removed). All other grid filters (search, UB%, ACOS, CTR/CVR, INV)
-     * still apply; only the status filter is ignored.
+     * L30 Spend / Sales / Sold / Clicks for the toolbar badges, counting ENABLED (active) campaigns only.
+     * All other grid filters (search, UB%, ACOS, CTR/CVR, INV) still apply; only the status filter is ignored
+     * (Paused / Removed campaigns are always left out).
      *
      * @param  \Illuminate\Support\Collection<int, mixed>  $collection  rows for the current filters
      * @param  \Closure(string): ?int  $invResolver
-     * @return array{spend_l30_all: float, sales_l30_all: float, sold_l30_all: float}
+     * @return array{spend_l30_all: float, sales_l30_all: float, sold_l30_all: float, clicks_l30_all: float}
      */
     private function rawGridL30TotalsAllStatuses(Request $request, $collection, string $invFilter, \Closure $invResolver): array
     {
         $rows = $collection;
-        if ($this->normalizeStatFilter($request->input('filter_stat')) !== 'all') {
+        if (! in_array($this->normalizeStatFilter($request->input('filter_stat')), ['all', 'ENABLED'], true)) {
             $allStatus = $request->duplicate();
             $allStatus->merge(['filter_stat' => 'all']);
             $query = $this->buildRawGridBaseQuery();
@@ -4316,17 +4324,23 @@ class GoogleShoppingCampaignsController extends Controller
         $spend = 0.0;
         $sales = 0.0;
         $sold = 0.0;
+        $clicks = 0.0;
         foreach ($rows as $row) {
             $arr = self::rawGridRowToArray($row);
+            if (strtoupper(trim((string) ($arr['campaign_status'] ?? ''))) !== 'ENABLED') {
+                continue;
+            }
             $spend += (float) ($arr['spend'] ?? 0);
             $sales += $this->adjustChannelRowSales($arr, (float) ($arr['sales_l30_agg'] ?? 0));
             $sold += (float) ($arr['sold_l30_agg'] ?? $arr['sum_ga4_actual_sold'] ?? 0);
+            $clicks += (float) ($arr['clicks_sum_30'] ?? 0);
         }
 
         return [
             'spend_l30_all' => round($spend, 2),
             'sales_l30_all' => round($sales, 2),
             'sold_l30_all' => round($sold, 2),
+            'clicks_l30_all' => round($clicks, 2),
         ];
     }
 
@@ -5002,6 +5016,11 @@ class GoogleShoppingCampaignsController extends Controller
         }
         $ids = [];
         foreach ($collection as $row) {
+            // N TGT < 50 badge counts ENABLED (active) campaigns only.
+            $status = (string) (is_object($row) ? ($row->campaign_status ?? '') : ($row['campaign_status'] ?? ''));
+            if (strtoupper(trim($status)) !== 'ENABLED') {
+                continue;
+            }
             $ids[] = (string) (is_object($row) ? ($row->campaign_id ?? '') : ($row['campaign_id'] ?? ''));
         }
         $counts = $this->negativeTargetCountsForPage($ids);
