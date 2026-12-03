@@ -771,7 +771,7 @@
                                     ['y_sales', 'Y SALES',     'Y Sales',         'faas-stat-badge--spend', 'Yesterday sales = sales of the campaigns on the last completed US day.'],
                                     ['y_spend', 'Y SPEND',     'Y Spend',         'faas-stat-badge--spend', 'Yesterday spend = ad spend of the campaigns on the last completed US day.'],
                                 ]],
-                                ['tag' => 'L30', 'items' => [
+                                ['tag' => 'L30', 'title' => 'L30 Enabled', 'items' => [
                                     ['l30_bgt',  'DAILY BGT',  'L30 Daily BGT',  'faas-stat-badge--acos',  'Average daily budget over the last 30 days (enabled campaigns only).'],
                                     ['l30_util', 'UTIL',       'L30 Utilization','faas-stat-badge--sold', 'L30 utilization = 30-day spend ÷ 30-day budget.'],
                                     ['l30_bid',  'AVG BID',    'L30 Avg Bid',    'faas-stat-badge--impr',  'L30 avg bid = 30-day spend ÷ clicks (avg CPC).'],
