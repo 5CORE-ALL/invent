@@ -264,6 +264,10 @@
         .e1d-modal-box .btn-light { background: #f1f5f9; border-color: #f1f5f9; color: #475569; }
         .e1d-modal-box .btn-light:hover { background: #e2e8f0; }
         .e1d-chip { padding: 3px 6px 3px 12px; }
+        /* Edit Column: the column list must not take the whole panel, step 2 (the data boxes) has to stay visible. */
+        #e1dEditModal .e1d-modal-box > * { flex-shrink: 0; }
+        #e1dEditModal .e1d-modal-box > .e1d-addlist { flex: 0 0 auto; height: 30vh; min-height: 120px; max-height: 30vh; }
+        #e1dEditModal .e1d-editfields { min-height: 90px; max-height: none; overflow-y: visible; }
     </style>
 @endsection
 
