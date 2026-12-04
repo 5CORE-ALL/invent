@@ -111,6 +111,7 @@
 
 @include('campaign.partials.ebay-report-history', ['historyUrl' => url('/ebay2/listing-report-history')])
 
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('css')
