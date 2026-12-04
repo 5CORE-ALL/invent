@@ -25,14 +25,14 @@ class PricePushPendingService
     public const MANUAL_ONLY_MARKETPLACES = ['temu', 'temu2'];
     private const EXTRA_KEYS = ['self_pick_price', 'goods_id', 'sku_id', 'product_id'];
 
-    public const TASK_ASSIGNEE_NAME = 'Shreya';
+    public const TASK_ASSIGNEE_NAME = 'Sneha';
     public const TASK_ASSIGNOR_EMAIL = 'president@5core.com';
     public const TASK_GROUP = 'Listing Not Found';
 
     /**
      * Rows that count for the red alert on /price-increase, its Hist-column counters and the alert e-mail.
      * AliExpress is left out, and so is every row whose SKU is "not listed" on the channel (that one goes to
-     * the listing task for Shreya instead, see createListingTask()) and every row stopped by a daily API limit
+     * the listing task for Sneha instead, see createListingTask()) and every row stopped by a daily API limit
      * (429 "Retry after N seconds" — retried automatically once the limit resets).
      */
     public static function isAlertable($row): bool
@@ -108,7 +108,7 @@ class PricePushPendingService
         );
     }
 
-    /** The listing-task assignee (active user "Shreya"). */
+    /** The listing-task assignee (active user "Sneha"). */
     private function listingTaskUser(): ?User
     {
         $key = strtolower(self::TASK_ASSIGNEE_NAME);
@@ -127,7 +127,7 @@ class PricePushPendingService
 
     /**
      * One task per SKU + channel (not repeated for 7 days, even after it is closed — the hourly retry keeps failing
-     * the same way until the listing exists). Assigned to Shreya; assignor = president@5core.com.
+     * the same way until the listing exists). Assigned to Sneha; assignor = president@5core.com.
      */
     private function createListingTask(PricePushPending $row, string $message, ?string $by): void
     {

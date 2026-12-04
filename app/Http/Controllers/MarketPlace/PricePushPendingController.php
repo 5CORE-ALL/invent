@@ -160,7 +160,7 @@ class PricePushPendingController extends Controller
             fn ($s) => strtoupper(trim((string) $s)),
             array_merge((array) $request->query('skus', []), $request->filled('sku') ? [$request->query('sku')] : [])
         ));
-        // AliExpress and "not listed" rows are not part of the alert (the not-listed ones become a task for Shreya)
+        // AliExpress and "not listed" rows are not part of the alert (the not-listed ones become a task for Sneha)
         $rows = PricePushPendingService::alertableOutstanding($only ? array_values(array_unique($only)) : null)->take(300)->values();
 
         $actions = $svc->actionsFor($rows);
