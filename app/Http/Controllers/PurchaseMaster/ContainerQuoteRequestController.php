@@ -208,6 +208,7 @@ class ContainerQuoteRequestController extends Controller
             'container_number' => $container,
             'details' => $this->containerDetails($container),
             'requests' => $this->requestRows($container, true),
+            'manual_quotes' => app(ContainerQuotationController::class)->manualQuoteRows($container),
         ]);
     }
 

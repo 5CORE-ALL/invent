@@ -13,9 +13,16 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class ContainerQuotationController extends Controller
 {
+    /** Private folder (storage/app) for screenshots attached to manually entered quotes. */
+    private const SHOT_DIR = 'container-quote-screenshots';
+
+    private const SHOT_NAME_REGEX = '/^[A-Za-z0-9]{20,64}\.(png|jpe?g|gif|webp)$/i';
+
     private const FIELDS = [
         'supplier', 'container_size', 'pickup_address', 'loading_port', 'via_port', 'discharge_port',
         'gross_weight',
@@ -297,6 +304,8 @@ class ContainerQuotationController extends Controller
             'quotes.*.document_charges' => 'nullable|numeric|min:0',
             'quotes.*.freight' => 'nullable|numeric|min:0',
             'quotes.*.total' => 'nullable|numeric|min:0',
+            'quotes.*.mail_text' => 'nullable|string|max:20000',
+            'quotes.*.screenshot_path' => ['nullable', 'string', 'max:100', 'regex:'.self::SHOT_NAME_REGEX],
         ]);
 
         $container = trim($data['container_number']);
@@ -309,6 +318,14 @@ class ContainerQuotationController extends Controller
         // Approved quotes are locked: they are never edited, replaced or deleted from this table.
         $approvedIds = Schema::hasColumn('container_quote_received', 'approved_at')
             ? ContainerQuoteReceived::where('container_number', $container)->whereNotNull('approved_at')->pluck('id')->all()
+            : [];
+        // Mail text + screenshot only exist once the migration has run.
+        $hasExtra = Schema::hasColumn('container_quote_received', 'screenshot_path')
+            && Schema::hasColumn('container_quote_received', 'mail_text');
+        $oldShots = $hasExtra
+            ? ContainerQuoteReceived::where('container_number', $container)
+                ->when($approvedIds, fn ($qb) => $qb->whereNotIn('id', $approvedIds))
+                ->whereNotNull('screenshot_path')->pluck('screenshot_path')->all()
             : [];
         $rows = [];
         foreach (($data['quotes'] ?? []) as $i => $q) {
@@ -339,7 +356,7 @@ class ContainerQuotationController extends Controller
                     'message' => 'Row '.($i + 1).': Total must include all charges (at least Pickup + Document Charges + Freight).',
                 ], 422);
             }
-            $rows[] = [
+            $row = [
                 'container_number' => $container,
                 'request_id' => $reqId,
                 'source' => $reqId ? 'forwarder' : 'internal',
@@ -354,6 +371,17 @@ class ContainerQuotationController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ];
+            if ($hasExtra) {
+                // Only manual quotes (no forwarder form link) carry a pasted mail text / screenshot.
+                $mailText = $reqId ? '' : trim((string) ($q['mail_text'] ?? ''));
+                $shot = $reqId ? '' : trim((string) ($q['screenshot_path'] ?? ''));
+                if ($shot !== '' && ! Storage::disk('local')->exists(self::SHOT_DIR.'/'.$shot)) {
+                    $shot = '';
+                }
+                $row['mail_text'] = $mailText === '' ? null : $mailText;
+                $row['screenshot_path'] = $shot === '' ? null : $shot;
+            }
+            $rows[] = $row;
         }
 
         DB::transaction(function () use ($container, $rows, $approvedIds) {
@@ -365,6 +393,14 @@ class ContainerQuotationController extends Controller
             }
         });
 
+        // Screenshots of removed / replaced quotes are no longer referenced: delete the files.
+        $keptShots = array_filter(array_column($rows, 'screenshot_path'));
+        foreach (array_diff($oldShots, $keptShots) as $gone) {
+            if (preg_match(self::SHOT_NAME_REGEX, (string) $gone)) {
+                Storage::disk('local')->delete(self::SHOT_DIR.'/'.$gone);
+            }
+        }
+
         return response()->json([
             'success' => true,
             'container_number' => $container,
@@ -372,6 +408,62 @@ class ContainerQuotationController extends Controller
                 ContainerQuoteReceived::where('container_number', $container)->orderBy('id')->get()
             ),
         ]);
+    }
+
+    /** Upload one screenshot for a manual quote; the returned name is sent back with the quote on Save. */
+    public function uploadScreenshot(Request $request): JsonResponse
+    {
+        if (! $this->canFill()) {
+            return $this->forbidden();
+        }
+        if (! Schema::hasColumn('container_quote_received', 'screenshot_path')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Screenshots are not set up on the server yet — run: php artisan migrate',
+            ], 500);
+        }
+
+        $request->validate(['screenshot' => 'required|file|mimes:png,jpg,jpeg,gif,webp|max:8192']);
+
+        $file = $request->file('screenshot');
+        $ext = strtolower((string) ($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'png'));
+        $ext = $ext === 'jpeg' ? 'jpg' : $ext;
+        $name = Str::random(40).'.'.$ext;
+        $file->storeAs(self::SHOT_DIR, $name, 'local');
+
+        return response()->json(['success' => true, 'path' => $name]);
+    }
+
+    /** Show the screenshot saved on a quote (login required, files are not public). */
+    public function screenshot(int $id)
+    {
+        if (! $this->canFill()) {
+            abort(403);
+        }
+
+        $quote = ContainerQuoteReceived::find($id);
+        $name = (string) ($quote->screenshot_path ?? '');
+        if ($name === '' || ! preg_match(self::SHOT_NAME_REGEX, $name)) {
+            abort(404);
+        }
+        $full = Storage::disk('local')->path(self::SHOT_DIR.'/'.$name);
+        if (! is_file($full)) {
+            abort(404);
+        }
+
+        return response()->file($full, ['Cache-Control' => 'private, max-age=3600']);
+    }
+
+    /**
+     * Quotes entered by hand for one container (no forwarder form link behind them).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function manualQuoteRows(string $container): array
+    {
+        return $this->quoteRows(
+            ContainerQuoteReceived::where('container_number', $container)->whereNull('request_id')->orderBy('id')->get()
+        );
     }
 
     /** The quotation forms may only be filled in by 5Core team members (@5core.com). */
@@ -406,6 +498,11 @@ class ContainerQuotationController extends Controller
             'approved_at' => $this->approvedAtLabel($r->approved_at ?? null),
             'request_id' => $r->request_id,
             'source' => $r->source,
+            'manual' => empty($r->request_id),
+            'mail_text' => $r->mail_text ?? null,
+            'screenshot_path' => $r->screenshot_path ?? null,
+            'screenshot_url' => ! empty($r->screenshot_path) ? route('container.quotations.quotes.screenshot', $r->id) : null,
+            'updated_by' => $r->updated_by ?? null,
             'forwarder' => $r->forwarder,
             'shipping_line' => $r->shipping_line,
             'est_dt_sail' => $r->est_dt_sail ? substr((string) $r->est_dt_sail, 0, 10) : null,

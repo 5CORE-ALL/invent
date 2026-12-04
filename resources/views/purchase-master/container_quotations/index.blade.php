@@ -23,6 +23,11 @@
         .qc-qr-btn.filled { background: #2563eb; border-color: #2563eb; color: #fff; }
         .qc-qr-btn.filled:hover { background: #1d4ed8; border-color: #1d4ed8; }
         .qc-qr-btn .qc-qr-count { font-weight: 600; margin-left: 4px; opacity: .9; }
+        .qr-shot-img { height: 34px; max-width: 64px; object-fit: cover; border: 1px solid #cbd5e1; border-radius: 4px; display: block; }
+        .qr-manual-badge { font-size: .65rem; letter-spacing: .02em; }
+        #qfModal .qf-extra-row > td { text-align: left !important; background: #fffbeb; border-top: 0; }
+        #qfModal .qf-extra-text { white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow: auto; font-size: .78rem; }
+        #qfModal .qf-extra-img { max-height: 90px; max-width: 160px; object-fit: cover; border: 1px solid #cbd5e1; border-radius: 4px; }
         .qc-gmail-fabs {
             position: fixed; top: 78px; right: 22px; z-index: 1040; display: flex; flex-direction: column; gap: 10px;
         }
@@ -354,6 +359,8 @@
                                     <th>Document Charges ($)</th>
                                     <th>Freight ($)</th>
                                     <th>Total ($)</th>
+                                    <th style="min-width:150px;">Screenshot</th>
+                                    <th style="min-width:230px;">Mail text</th>
                                     <th style="width:40px;"></th>
                                 </tr>
                             </thead>
@@ -375,6 +382,7 @@
                         <i class="fas fa-plus me-1"></i> Add forwarder quote
                     </button>
                     <span class="text-muted small ms-2">All fields are mandatory. Total ($) is incl. of all charges. The cheapest total is highlighted.</span>
+                    <div class="text-muted small mt-2"><span class="badge bg-warning text-dark">Manual</span> quotes you enter here can also carry a screenshot (use <b>Attach</b>, or click in the row and press <b>Ctrl+V</b> to paste one) and the text of the forwarder's mail. Both are optional.</div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
@@ -1149,6 +1157,48 @@
                 });
                 qrEmpty.classList.toggle('d-none', rows.length > 0);
             }
+            // Screenshot of a manual quote: tr.dataset.shot holds the uploaded file name that is saved with the quote.
+            const qrShotUploadUrl = @json(route('container.quotations.quotes.screenshot.upload'));
+            function qrShotSet(tr, path, url) {
+                tr.dataset.shot = path || '';
+                const view = tr.querySelector('.qr-shot-view');
+                const img = tr.querySelector('.qr-shot-img');
+                const del = tr.querySelector('.qr-shot-del');
+                if (!view) return;
+                const has = !!(path && url);
+                view.classList.toggle('d-none', !has);
+                del.classList.toggle('d-none', !has || tr.dataset.approved === '1');
+                if (has) { img.src = url; view.href = url; } else { img.removeAttribute('src'); view.removeAttribute('href'); }
+            }
+            async function qrShotUpload(tr, file) {
+                const msg = tr.querySelector('.qr-shot-msg');
+                const say = function (text, bad) { msg.textContent = text; msg.className = 'small qr-shot-msg ' + (bad ? 'text-danger' : 'text-muted'); };
+                if (!file || String(file.type || '').indexOf('image/') !== 0) { say('Please choose an image file.', true); return; }
+                if (file.size > 8 * 1024 * 1024) { say('Image is larger than 8 MB.', true); return; }
+                say('Uploading…', false);
+                qrSave.disabled = true;
+                try {
+                    const fd = new FormData();
+                    fd.append('screenshot', file, file.name || 'screenshot.png');
+                    const res = await fetch(qrShotUploadUrl, {
+                        method: 'POST',
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
+                        body: fd,
+                    });
+                    const json = await res.json().catch(() => ({}));
+                    if (!res.ok || !json.success) {
+                        let m = json.message || 'Upload failed.';
+                        if (json.errors) m = Object.values(json.errors).flat().join(' ');
+                        throw new Error(m);
+                    }
+                    qrShotSet(tr, json.path, URL.createObjectURL(file));
+                    say('', false);
+                } catch (err) {
+                    say(err.message || 'Upload failed.', true);
+                } finally {
+                    qrSave.disabled = false;
+                }
+            }
             function qrAddRow(q) {
                 q = q || {};
                 const tr = document.createElement('tr');
@@ -1160,12 +1210,33 @@
                     '<td><input type="number" step="0.01" min="0" class="form-control form-control-sm qr-document"></td>' +
                     '<td><input type="number" step="0.01" min="0" class="form-control form-control-sm qr-freight" required></td>' +
                     '<td><input type="number" step="0.01" min="0" class="form-control form-control-sm fw-bold qr-total" placeholder="Incl. all charges" required></td>' +
+                    '<td class="qr-shot-cell"></td>' +
+                    '<td class="qr-mail-cell"></td>' +
                     '<td><button type="button" class="btn btn-sm btn-link text-danger p-0 qr-del" title="Remove"><i class="fas fa-trash-alt"></i></button></td>';
                 tr.dataset.requestId = q.request_id || '';
                 tr.dataset.quoteId = q.id || '';
+                tr.dataset.shot = '';
                 if (q.request_id) {
                     tr.querySelector('.qr-forwarder').closest('td').insertAdjacentHTML('beforeend',
                         '<div class="small text-muted">via forwarder form</div>');
+                    tr.querySelector('.qr-shot-cell').innerHTML = '<span class="text-muted">—</span>';
+                    tr.querySelector('.qr-mail-cell').innerHTML = '<span class="text-muted">—</span>';
+                } else {
+                    // Manual quote (typed in by us): yellow "Manual" badge + optional screenshot and mail text.
+                    tr.dataset.manual = '1';
+                    tr.querySelector('.qr-forwarder').closest('td').insertAdjacentHTML('beforeend',
+                        '<span class="badge bg-warning text-dark qr-manual-badge mt-1">Manual</span>');
+                    tr.querySelector('.qr-shot-cell').innerHTML =
+                        '<div class="d-flex align-items-center gap-1">' +
+                            '<label class="btn btn-sm btn-outline-secondary mb-0 qr-shot-pick" title="Attach a screenshot (or click in this row and press Ctrl+V to paste one)">' +
+                                '<i class="fas fa-paperclip"></i> Attach<input type="file" accept="image/*" class="d-none qr-shot-file"></label>' +
+                            '<a class="qr-shot-view d-none" target="_blank" rel="noopener" title="Open full size"><img class="qr-shot-img" alt="Screenshot"></a>' +
+                            '<button type="button" class="btn btn-sm btn-link text-danger p-0 qr-shot-del d-none" title="Remove screenshot"><i class="fas fa-times"></i></button>' +
+                        '</div><div class="small qr-shot-msg"></div>';
+                    tr.querySelector('.qr-mail-cell').innerHTML =
+                        '<textarea class="form-control form-control-sm qr-mail" rows="2" maxlength="20000" placeholder="Paste the text of the mail here (optional)"></textarea>';
+                    tr.querySelector('.qr-mail').value = q.mail_text ?? '';
+                    qrShotSet(tr, q.screenshot_path || '', q.screenshot_url || '');
                 }
                 // Forwarder dropdown (names from the Suppliers page); keep a saved name even if it is no longer in the list.
                 const fwSel = tr.querySelector('.qr-forwarder');
@@ -1189,7 +1260,8 @@
                     // approved quotes are locked: no editing, no deleting
                     tr.dataset.approved = '1';
                     tr.classList.add('table-success');
-                    tr.querySelectorAll('input, select').forEach(el => { el.disabled = true; });
+                    tr.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
+                    tr.querySelectorAll('.qr-shot-pick, .qr-shot-del').forEach(el => el.classList.add('d-none'));
                     tr.querySelector('.qr-del').outerHTML = '<i class="fas fa-lock text-success" title="Approved by ' + esc(q.approved_by || '') + ' — ' + esc(dayOf(q.approved_at, true)) + ' — locked"></i>';
                 }
                 qrBody.appendChild(tr);
@@ -1232,6 +1304,28 @@
                 }
                 qrRecalc();
             });
+            qrBody.addEventListener('change', function (e) {
+                const f = e.target.closest('.qr-shot-file');
+                if (!f) return;
+                const tr = f.closest('tr');
+                const file = f.files && f.files[0];
+                f.value = '';
+                if (tr && file) qrShotUpload(tr, file);
+            });
+            qrBody.addEventListener('click', function (e) {
+                const sd = e.target.closest('.qr-shot-del');
+                if (sd) { qrShotSet(sd.closest('tr'), '', ''); return; }
+            });
+            // Ctrl+V with the cursor inside a manual row pastes a copied screenshot straight into that row.
+            qrModalEl.addEventListener('paste', function (e) {
+                const items = (e.clipboardData && e.clipboardData.items) ? [...e.clipboardData.items] : [];
+                const img = items.find(i => String(i.type).indexOf('image/') === 0);
+                if (!img) return;
+                const tr = e.target.closest ? e.target.closest('#qrBody tr') : null;
+                if (!tr || !tr.querySelector('.qr-shot-file') || tr.dataset.approved === '1') return;
+                e.preventDefault();
+                qrShotUpload(tr, img.getAsFile());
+            });
             qrBody.addEventListener('click', function (e) {
                 const del = e.target.closest('.qr-del');
                 if (!del) return;
@@ -1254,6 +1348,8 @@
                     document_charges: tr.querySelector('.qr-document').value,
                     freight: tr.querySelector('.qr-freight').value,
                     total: tr.querySelector('.qr-total').value,
+                    mail_text: tr.querySelector('.qr-mail') ? tr.querySelector('.qr-mail').value : '',
+                    screenshot_path: tr.dataset.shot || '',
                 }));
                 // All fields are mandatory.
                 const invalid = [...qrBody.querySelectorAll('input')].find(i => !i.checkValidity());
@@ -1429,6 +1525,7 @@
                 const reqBody = document.getElementById('qfRequests');
                 qBox.innerHTML = '<div class="col-12 text-muted">Loading…</div>';
                 reqBody.innerHTML = '';
+                qfManual = [];
                 bootstrap.Modal.getOrCreateInstance(qfModalEl).show();
                 try {
                     const j = await api(urls.formData + '?container=' + encodeURIComponent(row.container_number));
@@ -1444,13 +1541,26 @@
                         '<input class="form-control qf-locked" disabled value="' + esc(f[1] || '') + '"></div>').join('') +
                         '<div class="col-12"><label class="form-label small fw-semibold">Address</label>' +
                         '<textarea class="form-control qf-locked" rows="1" style="resize:none;" title="' + esc(d.pickup_address || '') + '" disabled>' + esc(d.pickup_address || '') + '</textarea></div>';
+                    qfManual = j.manual_quotes || [];
                     renderRequestRows(j.requests);
                 } catch (err) {
                     qBox.innerHTML = '<div class="col-12 text-danger">' + esc(err.message) + '</div>';
                 }
             }
+            // Quotes entered by hand (yellow "Manual") are listed together with the requests sent to forwarders.
+            let qfManual = [];
+            function manualAsRequest(q) {
+                return {
+                    manual: true, id: 'm' + q.id, forwarder: q.forwarder, email: '', sent_at: null, submitted_at: null, last_error: null,
+                    shipping_line: q.shipping_line, est_dt_sail: q.est_dt_sail, pickup_charges: q.pickup_charges,
+                    document_charges: q.document_charges, freight: q.freight, total: q.total, quote_id: q.id,
+                    approved_by: q.approved_by, approved_at: q.approved_at, changed: false, url: null,
+                    mail_text: q.mail_text, screenshot_url: q.screenshot_url, updated_by: q.updated_by,
+                };
+            }
             function renderRequestRows(reqs) {
                 const reqBody = document.getElementById('qfRequests');
+                reqs = (reqs || []).concat((qfManual || []).map(manualAsRequest));
                 if (!reqs.length) {
                     reqBody.innerHTML = '<tr><td colspan="13" class="text-muted">Nothing sent yet — use the Send button.</td></tr>';
                     return;
@@ -1484,7 +1594,9 @@
                     const rank = hasTotal(r)
                         ? '<span class="badge ' + (isL1 ? 'bg-success' : 'bg-secondary') + '">L' + (++rankNo) + '</span>'
                         : '<span class="text-muted">—</span>';
-                    const status = r.submitted_at
+                    const status = r.manual
+                        ? '<span class="badge bg-warning text-dark">Manual</span>' + (r.updated_by ? '<div class="small text-muted">' + esc(r.updated_by) + '</div>' : '')
+                        : r.submitted_at
                         ? '<span class="badge bg-success">Submitted</span><div class="small text-muted" title="' + esc(r.submitted_at) + '">' + esc(dayOf(r.submitted_at)) + '</div>'
                         : (r.last_error ? '<span class="badge bg-danger" title="' + esc(r.last_error) + '">Send failed</span>'
                             : '<span class="badge bg-warning text-dark">Awaiting quote</span>');
@@ -1504,12 +1616,22 @@
                         : '<td class="text-center"><input type="checkbox" class="form-check-input qf-approve" data-quote="' + (r.quote_id || '') + '" data-forwarder="' + esc(r.forwarder) + '" data-total="' + (r.total ?? '') + '"' +
                             (!canEdit || !r.quote_id || anyApproved ? ' disabled' : '') +
                             ' title="' + (!r.quote_id ? 'No quote received from this forwarder yet' : (anyApproved ? 'Another quote is already approved' : 'Tick to approve this quote (cannot be undone)')) + '"></td>';
+                    // Manual quote: its screenshot and the pasted mail text show right under the row.
+                    const extraRow = (r.manual && (r.mail_text || r.screenshot_url))
+                        ? '<tr class="qf-extra-row"><td colspan="13"><div class="d-flex gap-3 align-items-start flex-wrap">' +
+                          (r.screenshot_url ? '<a href="' + esc(r.screenshot_url) + '" target="_blank" rel="noopener" title="Open screenshot full size"><img class="qf-extra-img" src="' + esc(r.screenshot_url) + '" alt="Screenshot"></a>' : '') +
+                          (r.mail_text ? '<div class="flex-fill"><div class="small fw-semibold text-muted">Mail text</div><div class="qf-extra-text">' + esc(r.mail_text) + '</div></div>' : '') +
+                          '</div></td></tr>'
+                        : '';
+                    const linkCell = r.manual
+                        ? '<td><span class="text-muted">—</span></td>'
+                        : '<td><button type="button" class="btn btn-sm btn-outline-secondary qf-copy" data-url="' + esc(r.url || '') + '" title="Copy the forwarder\'s form link"><i class="fas fa-link"></i></button></td>';
                     return '<tr' + (r.approved_at ? ' class="qf-approved"' : (isL1 ? ' class="table-success"' : (r.changed ? ' class="table-danger"' : ''))) + '><td>' + rank + '</td><td>' + esc(r.forwarder) + '</td><td>' + (String(r.email || '').trim() ? '<span class="qc-addr-dot" title="' + esc(r.email) + '"></span><button type="button" class="qc-copy-btn" data-copy="' + esc(r.email) + '" title="Copy email"><i class="far fa-copy"></i></button>' : '<span class="text-muted">—</span>') + '</td>' +
                         '<td class="small text-nowrap">' + (r.sent_at ? '<span title="' + esc(r.sent_at) + '">' + esc(dayOf(r.sent_at)) + '</span>' : '—') + '</td><td>' + status + '</td>' +
                         '<td>' + (r.shipping_line ? esc(r.shipping_line) : '—') + '</td>' +
                         '<td class="text-nowrap">' + (r.est_dt_sail ? esc(fmtDate(r.est_dt_sail)) : '—') + '</td>' +
                         amt(r, 'pickup_charges') + amt(r, 'document_charges') + amt(r, 'freight') + amt(r, 'total', 'fw-bold') +
-                        '<td><button type="button" class="btn btn-sm btn-outline-secondary qf-copy" data-url="' + esc(r.url || '') + '" title="Copy the forwarder\'s form link"><i class="fas fa-link"></i></button></td>' + apprCell + '</tr>' + alertRow;
+                        linkCell + apprCell + '</tr>' + alertRow + extraRow;
                 }).join('');
             }
             // Open / close toggle for the "Requests sent for this container" list
@@ -1567,6 +1689,7 @@
                     if (!res.ok || !json.success) throw new Error(json.message || 'Could not approve.');
                     table.updateData([{ container_number: json.container_number, quotes: json.quotes, requests: json.requests }]);
                     approvedToBottom();
+                    qfManual = (json.quotes || []).filter(q => q.manual);
                     renderRequestRows(json.requests);
                 } catch (err) {
                     cb.checked = false;

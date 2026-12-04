@@ -19,6 +19,8 @@ class ContainerQuoteReceived extends Model
         'document_charges',
         'freight',
         'total',
+        'mail_text',
+        'screenshot_path',
         'updated_by',
         'approved_by',
         'approved_at',
