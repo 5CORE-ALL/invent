@@ -21,7 +21,8 @@ class SyncFacebookLandingPages extends Command
     protected $signature = 'facebook:sync-landing-pages
                             {--ad-account= : Meta ad account id (default: services.meta.sheet_ad_account_id)}
                             {--overwrite : Also replace URLs that were typed in manually}
-                            {--dry-run : Print what would be saved, change nothing}';
+                            {--dry-run : Print what would be saved, change nothing}
+                            {--probe : Only test which /ads requests Meta accepts (diagnostics)}';
 
     protected $description = 'Pull each campaign\'s Website URL (landing page) from its Meta ad creatives';
 
@@ -49,6 +50,10 @@ class SyncFacebookLandingPages extends Command
             $this->error('META_ACCESS_TOKEN is not configured.');
 
             return 1;
+        }
+
+        if ($this->option('probe')) {
+            return $this->probe($baseUrl, $acct, $token);
         }
 
         // Step 1 — every ad: its campaign, status and creative id (light request).
@@ -145,6 +150,29 @@ class SyncFacebookLandingPages extends Command
             . "{$saved} campaign landing page(s); {$kept} manual value(s) kept; "
             . count($found) . ' campaign(s) had at least one ad with a URL.');
         Log::info('facebook:sync-landing-pages done', compact('adsSeen', 'adsNoUrl', 'saved', 'kept'));
+
+        return 0;
+    }
+
+    /** Diagnostics: show which /ads field/limit combinations Meta accepts. */
+    private function probe(string $baseUrl, string $acct, string $token): int
+    {
+        foreach ([
+            ['campaign_id,effective_status', 200],
+            ['campaign_id,effective_status,creative{id}', 5],
+            ['campaign_id,effective_status,creative{id}', 25],
+            ['campaign_id,effective_status,creative{id}', 100],
+            ['campaign_id,effective_status,creative', 25],
+            ['campaign_id,effective_status,adcreatives{id}', 25],
+            ['campaign_id,effective_status,creative{object_story_spec}', 25],
+        ] as [$fields, $limit]) {
+            $r = Http::timeout(120)->get("{$baseUrl}/{$acct}/ads", [
+                'access_token' => $token, 'fields' => $fields, 'limit' => $limit,
+            ]);
+            $this->line(str_pad($fields, 62) . " limit {$limit}: " . ($r->successful()
+                ? 'ok (' . count((array) $r->json('data')) . ' rows, next page: ' . ($r->json('paging.next') ? 'yes' : 'no') . ')'
+                : 'ERROR ' . ($r->json('error.message') ?? $r->status())));
+        }
 
         return 0;
     }
