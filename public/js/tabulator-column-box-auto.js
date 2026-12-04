@@ -101,7 +101,7 @@
         var top = t.getColumns(true);      // structured: column groups keep their sub-columns
         var nested = top.some(function (c) { return subColumns(c).length > 0; });
         if (!nested) {
-            return { groups: [{ key: 'all', label: 'Columns' }], map: {}, fallback: 'all', noOrder: false };
+            return { groups: [{ key: 'all', label: 'Basic' }], map: {}, fallback: 'all', noOrder: false };
         }
         var groups = [];
         var map = {};
