@@ -51,58 +51,64 @@ class SyncFacebookLandingPages extends Command
             return 1;
         }
 
-        // campaign_id => [active => [url => count], other => [url => count]]
-        $found     = [];
-        $adsSeen   = 0;
-        $adsNoUrl  = 0;
-        $pages     = 0;
-        $url       = "{$baseUrl}/{$acct}/ads";
-
-        // Some creative sub-fields are rejected for certain tokens/apps with
-        // "(#200) Provide valid app ID", which fails the whole request. Probe each one
-        // on a tiny request and only ask for the ones this token is allowed to read.
-        $creativeFields = $this->workingCreativeFields($baseUrl, $acct, $token);
-        if ($creativeFields === []) {
-            $this->error('Meta rejected every creative field for this token — cannot read the Website URL.');
-
-            return 1;
-        }
-        $this->line('Reading creative fields: ' . implode(', ', $creativeFields));
-
-        $params    = [
+        // Step 1 — every ad: its campaign, status and creative id (light request).
+        $ads   = [];   // [campaign_id, active(bool), creative_id]
+        $pages = 0;
+        $url   = "{$baseUrl}/{$acct}/ads";
+        $params = [
             'access_token' => $token,
-            'fields'       => 'campaign_id,effective_status,creative{' . implode(',', $creativeFields) . '}',
-            'limit'        => 100,
+            'fields'       => 'campaign_id,effective_status,creative{id}',
+            'limit'        => 200,
         ];
-
         do {
             $response = Http::timeout(120)->get($url, $params);
             if (! $response->successful()) {
                 $msg = $response->json('error.message') ?? $response->body();
-                Log::error('facebook:sync-landing-pages failed', ['body' => $response->body()]);
-                $this->error("Meta API error: {$msg}");
+                Log::error('facebook:sync-landing-pages ads list failed', ['body' => $response->body()]);
+                $this->error("Meta API error (ads list): {$msg}");
 
                 return 1;
             }
-
             foreach ($response->json('data') ?? [] as $ad) {
                 $cid = trim((string) ($ad['campaign_id'] ?? ''));
-                if ($cid === '') {
+                $crt = trim((string) ($ad['creative']['id'] ?? ''));
+                if ($cid === '' || $crt === '') {
                     continue;
                 }
-                $adsSeen++;
-                $landing = $this->extractUrl((array) ($ad['creative'] ?? []));
-                if ($landing === null) {
-                    $adsNoUrl++;
-                    continue;
-                }
-                $bucket = strtoupper((string) ($ad['effective_status'] ?? '')) === 'ACTIVE' ? 'active' : 'other';
-                $found[$cid][$bucket][$landing] = ($found[$cid][$bucket][$landing] ?? 0) + 1;
+                $ads[] = [$cid, strtoupper((string) ($ad['effective_status'] ?? '')) === 'ACTIVE', $crt];
             }
-
             $url    = $response->json('paging.next');
             $params = [];   // the next URL already carries every parameter
         } while ($url && ++$pages < 200);
+
+        // Step 2 — read the creatives in small batches. A batch Meta rejects
+        // ("(#200) Provide valid app ID" on some creatives) is split in half until
+        // the single bad creative is isolated and skipped; the rest still load.
+        $creativeIds = array_values(array_unique(array_column($ads, 2)));
+        $this->info(count($ads) . ' ad(s), ' . count($creativeIds) . ' creative(s) in ' . $acct . '.');
+        $urlByCreative = [];
+        $badCreatives  = [];
+        foreach (array_chunk($creativeIds, 25) as $chunk) {
+            $this->readCreatives($baseUrl, $token, $chunk, $urlByCreative, $badCreatives);
+        }
+        if ($badCreatives !== []) {
+            $this->warn(count($badCreatives) . ' creative(s) were rejected by Meta and skipped: '
+                . implode(', ', array_slice($badCreatives, 0, 10)) . (count($badCreatives) > 10 ? ' …' : ''));
+        }
+
+        // campaign_id => [active => [url => count], other => [url => count]]
+        $found    = [];
+        $adsSeen  = count($ads);
+        $adsNoUrl = 0;
+        foreach ($ads as [$cid, $isActive, $crt]) {
+            $landing = $urlByCreative[$crt] ?? null;
+            if ($landing === null) {
+                $adsNoUrl++;
+                continue;
+            }
+            $bucket = $isActive ? 'active' : 'other';
+            $found[$cid][$bucket][$landing] = ($found[$cid][$bucket][$landing] ?? 0) + 1;
+        }
 
         $this->info("Read {$adsSeen} ad(s) from {$acct}; {$adsNoUrl} had no website URL in the creative.");
 
@@ -144,26 +150,41 @@ class SyncFacebookLandingPages extends Command
     }
 
     /**
-     * @return list<string>  creative sub-fields Meta accepts for this token
+     * Fetch a batch of creatives by id; on an API error split the batch and retry
+     * so a single bad creative cannot fail the whole run.
+     *
+     * @param  list<string>  $ids
+     * @param  array<string, string>  $urlByCreative
+     * @param  list<string>  $bad
      */
-    private function workingCreativeFields(string $baseUrl, string $acct, string $token): array
+    private function readCreatives(string $baseUrl, string $token, array $ids, array &$urlByCreative, array &$bad): void
     {
-        $ok = [];
-        foreach (['object_story_spec', 'object_url', 'asset_feed_spec', 'template_url_spec'] as $field) {
-            $r = Http::timeout(60)->get("{$baseUrl}/{$acct}/ads", [
-                'access_token' => $token,
-                'fields'       => "campaign_id,creative{{$field}}",
-                'limit'        => 5,
-            ]);
-            if ($r->successful()) {
-                $ok[] = $field;
-                $this->line("  creative.{$field}: ok");
-            } else {
-                $this->warn("  creative.{$field}: rejected — " . ($r->json('error.message') ?? $r->status()));
+        $r = Http::timeout(120)->get($baseUrl . '/', [
+            'access_token' => $token,
+            'ids'          => implode(',', $ids),
+            'fields'       => 'object_story_spec,object_url,asset_feed_spec,template_url_spec',
+        ]);
+
+        if ($r->successful()) {
+            foreach ((array) $r->json() as $id => $creative) {
+                $landing = $this->extractUrl((array) $creative);
+                if ($landing !== null) {
+                    $urlByCreative[(string) $id] = $landing;
+                }
             }
+
+            return;
         }
 
-        return $ok;
+        if (count($ids) === 1) {
+            $bad[] = $ids[0] . ' (' . ($r->json('error.message') ?? $r->status()) . ')';
+
+            return;
+        }
+
+        $half = intdiv(count($ids), 2);
+        $this->readCreatives($baseUrl, $token, array_slice($ids, 0, $half), $urlByCreative, $bad);
+        $this->readCreatives($baseUrl, $token, array_slice($ids, $half), $urlByCreative, $bad);
     }
 
     /**
