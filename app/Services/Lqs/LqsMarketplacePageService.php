@@ -135,6 +135,11 @@ class LqsMarketplacePageService
             if ($lqs === null && isset($yoast['seo_score']) && is_numeric($yoast['seo_score'])) {
                 $lqs = round(((float) $yoast['seo_score']) / 10, 1);
             }
+            // 0-10 pages must never carry a 0-100 value (e.g. a sheet filled with percentages: 54, 66, 71).
+            // It would otherwise inflate the page average and the LQS Master score.
+            if ($lqs !== null && ! \App\Support\Lqs\LqsScale::isPercent($slug) && $lqs > 10) {
+                $lqs = \App\Support\Lqs\LqsScale::toTenScale((float) $lqs);
+            }
             $rating = $this->firstNullableNumber($score->rating ?? null, $api['rating'] ?? null);
             $reviews = $this->firstNullableInt($score->reviews ?? null, $api['reviews'] ?? null);
             $marketplaceUrl = $this->listingUrl($channel['listing_url'] ?? null, $listingId);

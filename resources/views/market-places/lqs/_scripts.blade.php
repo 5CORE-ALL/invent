@@ -330,7 +330,8 @@
                 const inv    = parseFloat(row.inv)      || 0;
                 const l30    = parseFloat(row.l30)      || 0;
                 const sess   = parseFloat(row.sessions) || 0;
-                const lqs    = parseInt(row.lqs, 10);
+                // parseFloat, not parseInt: Shopify (Yoast/10) and sheet scores are decimals like 7.8.
+                const lqs    = parseFloat(row.lqs);
                 const rating = parseFloat(row.rating)   || 0;
 
                 totalInv      += inv;
@@ -340,9 +341,10 @@
                 totalSessions += sess;
 
                 if (inv > 0) { dilSum += (l30 / inv) * 100; dilCount++; }
-                if (lqs && !isNaN(lqs)) { lqsSum += lqs; lqsCount++; }
+                const hasLqs = !isNaN(lqs) && lqs > 0;
+                if (hasLqs) { lqsSum += lqs; lqsCount++; }
                 if (rating > 0) { ratingSum += rating; ratingCount++; }
-                if (lqs && !isNaN(lqs) && lqs > 0 && lqs < 9) { lqsBelow9Count++; }
+                if (hasLqs && lqs < (lqsPercent ? 90 : 9)) { lqsBelow9Count++; }
             });
 
             const avgDil    = dilCount    > 0 ? dilSum    / dilCount    : 0;
@@ -647,7 +649,7 @@
                             else if (lqs >= 6) color = '#3591dc';
                             else if (lqs >= 4) color = '#ffc107';
                             else               color = '#dc3545';
-                            return `<span style="color:${color};font-weight:700;font-size:13px;">${parseInt(lqs, 10)}</span>`;
+                            return `<span style="color:${color};font-weight:700;font-size:13px;">${Number.isInteger(lqs) ? lqs : lqs.toFixed(1)}</span>`;
                         }
                     },
                     ...(lqsHasYoast ? [
