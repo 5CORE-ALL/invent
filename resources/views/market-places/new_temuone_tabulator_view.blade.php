@@ -257,6 +257,7 @@
         .nto-parent-row.tabulator-selectable:hover .tabulator-cell {
             background-color: #fffbe0 !important;
         }
+        @include('partials.temuone-big-sale', ['bsPart' => 'css'])
         @include('partials.channel-std-prc-vs-dil', ['channelStdPrcPart' => 'css', 'channelPromoChannel' => 'newtemuone'])
         @include('partials.ebay-sprc-dil', [
             'ebaySprcDilPart' => 'css',
@@ -582,6 +583,8 @@
                         'ebaySprcDilClampToNearest' => true,
                         'ebaySprcDilIndependentSwitches' => false,
                     ])
+                    @include('partials.temuone-lightning-prmt', ['tlPart' => 'button'])
+                    @include('partials.temuone-big-sale', ['bsPart' => 'button'])
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
                             id="columnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside"
@@ -783,6 +786,8 @@
         </div>
     </div>
     @include('partials.channel-std-prc-vs-dil', ['channelStdPrcPart' => 'modals', 'channelPromoChannel' => 'newtemuone'])
+    @include('partials.temuone-lightning-prmt', ['tlPart' => 'modal'])
+    @include('partials.temuone-big-sale', ['bsPart' => 'modal', 'bigSaleToday' => $bigSaleToday ?? null])
     @include('partials.ebay-sprc-dil', [
         'ebaySprcDilPart' => 'modals',
         'ebaySprcDilChannel' => 'temu',
@@ -981,6 +986,8 @@
 
 @section('script-bottom')
     @include('partials.lazy-chart-js')
+    @include('partials.temuone-lightning-prmt', ['tlPart' => 'script'])
+    @include('partials.temuone-big-sale', ['bsPart' => 'script', 'bigSaleToday' => $bigSaleToday ?? null])
 <script>
     let table = null;
     let newTemuoneEditLinksRow = null;
@@ -3586,7 +3593,7 @@
             return 'basics';
         }
         if (
-            /^(_push|cvr_percent|cvr_30|cvr_45|cpn_pct|base_price|r_price|t_price|temu_price|standard_price|lmp_raw|lmp|sprc_dil|sprice|s_recovery|stemu_price|s_profit|temu_price_12|disc_amt|price_after_disc|ship_disc|promo_base_prc|lp|temu_ship|gpft_dollar|pm_discount|age_discount|dil_discount|lmp_discount|moq_m_discount|buss_discount|pricing_discount|roi_discount|zero_sold_discount|cvr_discount|review_discount|sum_discount|sum_discount_amt|profit_percent|roi_percent|npft_percent|nroi_percent|sgprft_percent|sgroi_percent|snpft_percent|snroi_percent)$/i.test(f) ||
+            /^(_push|cvr_percent|cvr_30|cvr_45|cpn_pct|base_price|r_price|t_price|temu_price|standard_price|lmp_raw|lmp|sprc_dil|sprice|s_recovery|stemu_price|s_profit|temu_price_12|disc_amt|price_after_disc|ship_disc|promo_base_prc|lp|temu_ship|gpft_dollar|pm_discount|age_discount|dil_discount|lmp_discount|moq_m_discount|buss_discount|pricing_discount|roi_discount|zero_sold_discount|cvr_discount|review_discount|sum_discount|sum_discount_amt|profit_percent|roi_percent|npft_percent|nroi_percent|sgprft_percent|sgroi_percent|snpft_percent|snroi_percent|bs_discount|bs_gpft|bs_groi|bs_npft|bs_nroi|bs_status)$/i.test(f) ||
             /\b(cvr|cpn|price|prc|gpft|gprft|groi|npft|nroi|lmp|sprc\s*dil|s\s*prc|s\s*profit|s\s*r\s*prc|sgprft|sgroi|snpft|snroi)\b/i.test(tl)
         ) {
             return 'pricing';
@@ -3793,6 +3800,9 @@
                     v = n == null ? '' : Math.round(n);
                 } else if (field === 'snpft_percent') {
                     const n = temuSnpftPercent(row);
+                    v = n == null ? '' : Math.round(n);
+                } else if (/^bs_(gpft|groi|npft|nroi)$/.test(field)) {
+                    const n = ntoBsMetricValue(row, field.slice(3));
                     v = n == null ? '' : Math.round(n);
                 } else if (field === 'promo_base_prc') {
                     const amt = ntoRowPromoBasePrc(row);
@@ -4819,6 +4829,13 @@
                         return temuPercentCell(value, 'roi', tip);
                     }
                 },
+                // Big Sale: discount %, the four margins the SKU keeps after it, and whether it is running.
+                ntoBsDiscountColumn(),
+                ntoBsMetricColumn('gpft'),
+                ntoBsMetricColumn('groi'),
+                ntoBsMetricColumn('npft'),
+                ntoBsMetricColumn('nroi'),
+                ntoBsStatusColumn(),
                 {
                     title: 'LMP',
                     field: 'lmp_raw',
@@ -5093,7 +5110,12 @@
             } catch (e) { /* ignore */ }
         });
 
+        table.on('rowSelectionChanged', function() {
+            if (typeof window.ntoBigSaleSelectionChanged === 'function') window.ntoBigSaleSelectionChanged();
+        });
+
         table.on('dataLoaded', function() {
+            if (typeof window.ntoBigSaleRefreshButton === 'function') window.ntoBigSaleRefreshButton();
             temuClearCapMemo();
             applyFilters();
             window._ntoReloadPushQueued = false;

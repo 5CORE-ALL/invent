@@ -9,6 +9,7 @@ use App\Models\ChannelTabulatorColumnSetting;
 use App\Models\Ebay2Metric;
 use App\Models\Ebay3Metric;
 use App\Models\EbayMetric;
+use App\Models\NewTemuoneBigSaleDiscount;
 use App\Models\Temu2Metric;
 use App\Models\Temu2Pricing;
 use App\Models\Temu3Metric;
@@ -51,6 +52,7 @@ class NewTemuoneController extends Controller
         return view('market-places.new_temuone_tabulator_view', [
             'temuMargin' => TemuShopifySalesService::temuMarginDecimal(),
             'temuAds' => $this->temuChannelAdsSummary(),
+            'bigSaleToday' => Carbon::today()->toDateString(),
             // Auto push switch (saved per channel). Defaults to OFF until someone turns it on.
             'newtemuonePageReloadPushEnabled' => ChannelPromoPricingController::isPageReloadPushEnabled('newtemuone'),
             'newtemuonePushSpriceLive' => ChannelPushSpriceRunner::livePushAllowed(),
@@ -146,9 +148,9 @@ class NewTemuoneController extends Controller
     public function dataJson()
     {
         try {
-            $rows = $this->attachMarketplaceLinks($this->attachMarketplaceIds(
+            $rows = $this->attachBigSale($this->attachMarketplaceLinks($this->attachMarketplaceIds(
                 $this->attachEbaySprices($this->attachMarketplacePrices($this->persistSuggestedCatalog()['rows']))
-            ));
+            )));
 
             return response()->json(array_merge($rows, $this->parentSummaryRows($rows)));
         } catch (\Exception $e) {
@@ -156,6 +158,99 @@ class NewTemuoneController extends Controller
 
             return response()->json(['error' => 'Failed to fetch data'], 500);
         }
+    }
+
+    /**
+     * Big Sale discount of each SKU (bs_discount, bs_start, bs_end, bs_active, bs_status). Rows without one are untouched.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    public function attachBigSale(array $rows): array
+    {
+        try {
+            $bySku = [];
+            foreach (NewTemuoneBigSaleDiscount::query()->get() as $rec) {
+                $bySku[strtolower($rec->sku)] = $rec->toRowFields();
+            }
+        } catch (\Throwable $e) {
+            // Table not migrated yet — the page works without the Big Sale columns filled.
+            return $rows;
+        }
+        if (! $bySku) {
+            return $rows;
+        }
+        foreach ($rows as &$row) {
+            $key = strtolower(trim((string) ($row['(Child) sku'] ?? $row['sku'] ?? '')));
+            if ($key !== '' && isset($bySku[$key])) {
+                $row = array_merge($row, $bySku[$key]);
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * Save + apply a Big Sale discount on the given SKUs for a period (inserts or replaces each SKU's discount).
+     */
+    public function saveBigSale(Request $request)
+    {
+        $data = $request->validate([
+            'skus' => 'required|array|min:1|max:5000',
+            'skus.*' => 'required|string|max:191',
+            'discount_pct' => 'required|numeric|min:0.01|max:95',
+            'start_date' => 'required|date_format:Y-m-d',
+            'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date',
+        ]);
+
+        $user = optional($request->user())->name;
+        $now = now();
+        $skus = array_values(array_unique(array_map('trim', $data['skus'])));
+        foreach ($skus as $sku) {
+            NewTemuoneBigSaleDiscount::updateOrCreate(
+                ['sku' => $sku],
+                [
+                    'discount_pct' => round((float) $data['discount_pct'], 2),
+                    'start_date' => $data['start_date'],
+                    'end_date' => $data['end_date'],
+                    'is_active' => true,
+                    'applied_by' => $user,
+                    'applied_at' => $now,
+                ]
+            );
+        }
+
+        return response()->json(['success' => true, 'saved' => count($skus), 'items' => $this->bigSaleItems($skus)]);
+    }
+
+    /** Switch the Big Sale discount of the given SKUs off (the record and its period are kept). */
+    public function deactivateBigSale(Request $request)
+    {
+        $data = $request->validate([
+            'skus' => 'required|array|min:1|max:5000',
+            'skus.*' => 'required|string|max:191',
+        ]);
+        $skus = array_values(array_unique(array_map('trim', $data['skus'])));
+        $stopped = 0;
+        foreach (array_chunk($skus, 500) as $chunk) {
+            $stopped += NewTemuoneBigSaleDiscount::whereIn('sku', $chunk)->update(['is_active' => false]);
+        }
+
+        return response()->json(['success' => true, 'stopped' => $stopped, 'items' => $this->bigSaleItems($skus)]);
+    }
+
+    /** @param list<string> $skus */
+    private function bigSaleItems(array $skus): array
+    {
+        $items = [];
+        foreach (array_chunk($skus, 500) as $chunk) {
+            foreach (NewTemuoneBigSaleDiscount::whereIn('sku', $chunk)->get() as $rec) {
+                $items[] = ['sku' => $rec->sku] + $rec->toRowFields();
+            }
+        }
+
+        return $items;
     }
 
     /**

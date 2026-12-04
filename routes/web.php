@@ -5926,6 +5926,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/new-temuone-save-links', [NewTemuoneController::class, 'saveLinks'])->name('newtemuone.save.links');
     Route::post('/new-temuone-save-sprice', [NewTemuoneController::class, 'saveSprice'])->name('newtemuone.save.sprice');
     Route::post('/new-temuone-save-promo-base', [NewTemuoneController::class, 'savePromoBase'])->name('newtemuone.save.promo-base');
+    Route::post('/new-temuone-big-sale/save', [NewTemuoneController::class, 'saveBigSale'])->name('newtemuone.big-sale.save');
+    Route::post('/new-temuone-big-sale/deactivate', [NewTemuoneController::class, 'deactivateBigSale'])->name('newtemuone.big-sale.deactivate');
 
     // Temu 1 Raw Data — every Temu 1 API table, all columns as stored
     Route::get('/temu1-raw-data', [Temu1RawDataController::class, 'index'])->name('temu1.raw.data');
