@@ -22,6 +22,7 @@ class SyncFacebookLandingPages extends Command
                             {--ad-account= : Meta ad account id (default: services.meta.sheet_ad_account_id)}
                             {--overwrite : Also replace URLs that were typed in manually}
                             {--dry-run : Print what would be saved, change nothing}
+                            {--guess-missing : After the sync, fill still-empty campaigns by product keywords in their name (saved as source=guess)}
                             {--probe : Only test which /ads requests Meta accepts (diagnostics)}';
 
     protected $description = 'Pull each campaign\'s Website URL (landing page) from its Meta ad creatives';
@@ -179,7 +180,76 @@ class SyncFacebookLandingPages extends Command
             . count($found) . ' campaign(s) had at least one ad with a URL.');
         Log::info('facebook:sync-landing-pages done', compact('adsSeen', 'adsNoUrl', 'saved', 'kept'));
 
+        if ($this->option('guess-missing')) {
+            $this->guessMissing($acct);
+        }
+
         return 0;
+    }
+
+    /**
+     * Product keyword (in the campaign name) => collection page already used by other
+     * campaigns. First match wins, so specific phrases come before general ones.
+     */
+    private const NAME_RULES = [
+        '/music\s*schools?/i'                      => '/pages/music-school-partner-2',
+        '/dropship/i'                              => '/pages/dropshipping',
+        '/wholesale/i'                             => '/pages/wholesale',
+        '/wire?less\s*mic|wirles\s*mic/i'          => '/collections/wireless-microphone',
+        '/instru(mental)?\s*mic|congo/i'           => '/collections/instrumental-microphone',
+        '/drum\s*mic/i'                            => '/collections/drum-mic-kits',
+        '/dy[a-z]*nm?[a-z]*\s*mic/i'               => '/collections/dynamic-microphone',
+        '/mic\s*st(a)?nd/i'                        => '/collections/mic-stand-2',
+        '/mixers?/i'                               => '/collections/audio-mixer-mx-l',
+        '/speaker\s*stands?|spk\s*stnd/i'         => '/collections/speaker-stand',
+        '/car\s*audio/i'                           => '/collections/passive-speaker',
+        '/guitar\s*accessor|^GA\s/i'              => '/collections/guitar-accessories',
+        '/guitar\s*stools?/i'                      => '/collections/guitar-stools',
+        '/guitar\s*stands?|gitr\s*snd|\bGSS\b|\bGSH\b/i' => '/collections/guitar-stand',
+        '/keyboard|kybrd|piano\s*bench|pin\s*bnch|\bKS\s*2X/i' => '/collections/keyboard-bench',
+        '/drum\s*throne|^(parent\s+)?DS\b/i'      => '/collections/drum-stools',
+        '/drum\s*setup/i'                          => '/collections/drum-collection',
+    ];
+
+    /** Fill campaigns that still have no landing page from the keyword rules above. */
+    private function guessMissing(string $acct): void
+    {
+        $accId = DB::table('meta_ad_accounts')->where('meta_id', $acct)->value('id');
+        if (! $accId) {
+            $this->warn("Ad account {$acct} is not in meta_ad_accounts — no guesses made.");
+
+            return;
+        }
+
+        $have = DB::table('facebook_campaign_landing_pages')->pluck('campaign_id')->flip()->all();
+        $made = 0;
+        $skipped = [];
+        foreach (DB::table('meta_campaigns')->where('ad_account_id', $accId)->orderByDesc('synced_at')->get(['meta_id', 'name'])->unique('meta_id') as $c) {
+            $cid = (string) $c->meta_id;
+            if (isset($have[$cid])) {
+                continue;
+            }
+            $guess = null;
+            foreach (self::NAME_RULES as $re => $path) {
+                if (preg_match($re, (string) $c->name)) {
+                    $guess = 'https://www.5core.com' . $path;
+                    break;
+                }
+            }
+            if ($guess === null) {
+                $skipped[] = $c->name;
+                continue;
+            }
+            $this->line("  guess {$cid}  {$guess}   <- {$c->name}");
+            if (! $this->option('dry-run')) {
+                DB::table('facebook_campaign_landing_pages')->updateOrInsert(
+                    ['campaign_id' => $cid],
+                    ['url' => $guess, 'source' => 'guess', 'updated_at' => now()]
+                );
+            }
+            $made++;
+        }
+        $this->info("Guessed {$made} landing page(s) from campaign names; " . count($skipped) . ' left blank (no clear product in the name).');
     }
 
     /** GET with backoff — Meta answers "User request limit reached" when the account is busy. */
