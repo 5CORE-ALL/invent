@@ -77,7 +77,7 @@ class SyncFacebookLandingPages extends Command
                 // /ads hides archived ads by default — ask for every status.
                 'effective_status' => json_encode([
                     'ACTIVE', 'PAUSED', 'ARCHIVED', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED', 'IN_PROCESS',
-                    'PENDING_REVIEW', 'DISAPPROVED', 'PREAPPROVED', 'PENDING_BILLING_INFO', 'WITH_ISSUES',
+                    'PENDING_REVIEW', 'DISAPPROVED', 'PREAPPROVED', 'PENDING_BILLING_INFO', 'WITH_ISSUES', 'DELETED',
                 ]),
             ];
             if ($after) {
