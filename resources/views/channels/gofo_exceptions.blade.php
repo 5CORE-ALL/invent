@@ -4,6 +4,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
+    @include('partials.tabulator-column-box-css')
     <style>
         .ge-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
         .ge-toolbar .ge-search { max-width: 300px; }
@@ -78,6 +79,16 @@
                         <button type="button" class="btn btn-primary btn-sm" id="ge-add"><i class="fas fa-plus me-1"></i> Add exception</button>
                         <button type="button" class="btn btn-success btn-sm" id="ge-import-open"><i class="fab fa-google-drive me-1"></i> Upload Google Sheet</button>
                         <a class="btn btn-outline-secondary btn-sm" id="ge-export" href="{{ route('gofo.exceptions.export') }}"><i class="fas fa-file-export me-1"></i> Export all columns</a>
+                        <div class="dropdown d-inline-block">
+                            <button class="btn btn-sm btn-outline-dark" type="button"
+                                id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false"
+                                data-bs-auto-close="outside" title="Columns" aria-label="Columns">
+                                <i class="fas fa-columns" style="color: #000;"></i>
+                            </button>
+                            <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown">
+                                <!-- Populated dynamically: Mail / Order / Others + your own headers -->
+                            </ul>
+                        </div>
                         <input type="search" id="ge-search" class="form-control form-control-sm ge-search" placeholder="Search tracking, order, SKU, notes…">
                         <span class="ge-chip">Rows <b id="ge-count">0</b></span>
                         <span class="ge-chip loss">Total loss <b id="ge-total">$0.00</b></span>
@@ -458,6 +469,105 @@
             if (MANUAL_FIELDS.indexOf(f) !== -1) col.getElement().classList.add('ge-manual');
         });
     });
+    /* ------------------------------------------------------------ columns box */
+    // Same Columns box as /amazon-tabulator-view. Unticking a column hides it and saves it at once
+    // (channel_tabulator_column_settings, per user); column order is saved with the same key.
+    // Column names are exactly the table's own titles. The delete (trash) column is not listed.
+    const COLUMN_VISIBILITY_URL = '/tabulator-column-visibility';
+    const COLUMN_VISIBILITY_CHANNEL = 'gofo_exceptions_user_{{ auth()->id() ?? 'guest' }}';
+    let savedColumnVisibility = {};
+
+    function fetchColumnVisibility() {
+        return fetch(COLUMN_VISIBILITY_URL + '?channel=' + encodeURIComponent(COLUMN_VISIBILITY_CHANNEL), {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (map) {
+                savedColumnVisibility = (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
+                return savedColumnVisibility;
+            })
+            .catch(function () {
+                savedColumnVisibility = {};
+                return {};
+            });
+    }
+
+    function applyColumnVisibility() {
+        if (!Object.keys(savedColumnVisibility || {}).length) return;
+        table.getColumns().forEach(function (col) {
+            const field = col.getDefinition().field;
+            if (!field || field === 'id') return;
+            if (savedColumnVisibility[field] === false) col.hide();
+            else if (savedColumnVisibility[field] === true) col.show();
+        });
+    }
+
+    function saveColumnVisibility() {
+        const visibility = {};
+        table.getColumns().forEach(function (col) {
+            const field = col.getDefinition().field;
+            if (field && field !== 'id') visibility[field] = col.isVisible();
+        });
+        savedColumnVisibility = visibility;
+        return fetch(COLUMN_VISIBILITY_URL, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, 'Accept': 'application/json' },
+            body: JSON.stringify({ channel: COLUMN_VISIBILITY_CHANNEL, visibility: visibility }),
+        }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json().catch(function () { return {}; });
+        });
+    }
+
+    let columnVisibilitySaveTimer = null;
+    function columnSaveFailed() { toast('Failed to save column settings.', 'err'); }
+    function queueColumnVisibilitySave() {
+        clearTimeout(columnVisibilitySaveTimer);
+        columnVisibilitySaveTimer = setTimeout(function () {
+            saveColumnVisibility().catch(columnSaveFailed);
+        }, 300);
+    }
+
+@include('partials.tabulator-column-box-js')
+
+    const COLUMN_MENU_GROUPS = [
+        { id: 'mail', label: 'Mail', fields: ['mail_date', 'tracking_number', 'resp_dept', 'mail_response', 'cc_action', 'files_count'] },
+        { id: 'order', label: 'Order', fields: ['order_id', 'sku', 'quantity', 'sku_image', 'loss_amount'] },
+        { id: 'others', label: 'Others', fields: [] },
+    ];
+    const COLUMN_FIELD_GROUP = {};
+    COLUMN_MENU_GROUPS.forEach(function (group) {
+        group.fields.forEach(function (field) { COLUMN_FIELD_GROUP[field] = group.id; });
+    });
+
+    const columnBox = createTabulatorColumnBox({
+        getTable: function () { return table; },
+        menuId: 'column-dropdown-menu',
+        toggleId: 'columnVisibilityDropdown',
+        channel: COLUMN_VISIBILITY_CHANNEL,
+        orderUrl: '/tabulator-column-order',
+        storageKey: COLUMN_VISIBILITY_CHANNEL,
+        baseGroups: COLUMN_MENU_GROUPS.map(function (group) { return { key: group.id, label: group.label }; }),
+        classify: function (field) { return COLUMN_FIELD_GROUP[field] || 'others'; },
+        isExcluded: function (field) { return field === 'id'; },
+        onVisibilityChange: queueColumnVisibilitySave,
+        saveVisibilityNow: function () {
+            clearTimeout(columnVisibilitySaveTimer);
+            saveColumnVisibility().catch(columnSaveFailed);
+        }
+    });
+
+    table.on('tableBuilt', function () {
+        fetchColumnVisibility().then(function () {
+            applyColumnVisibility();
+            return columnBox.loadOrder();
+        }).then(function () {
+            columnBox.build();
+        });
+    });
+
     table.on('dataLoaded', refreshStats);
     table.on('dataProcessed', refreshStats);
     table.on('renderComplete', refreshStats);
