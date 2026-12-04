@@ -8,7 +8,8 @@ use Illuminate\Console\Command;
 class SyncLqsShopifySeoCommand extends Command
 {
     protected $signature = 'lqs:sync-shopify-seo
-                            {--local : Score from shopify_catalog_products only, skip live Shopify}';
+                            {--local : Score from shopify_catalog_products only, skip live Shopify}
+                            {--no-moves : Do not record red-to-green moves (use after a scoring formula change)}';
 
     protected $description = 'Pull Shopify/Yoast listing fields and score SEO + readability for LQS Shopify.';
 
@@ -18,6 +19,10 @@ class SyncLqsShopifySeoCommand extends Command
         $this->info($live
             ? 'Syncing Yoast/Shopify product SEO fields…'
             : 'Scoring local Shopify catalog products…');
+
+        if ($this->option('no-moves')) {
+            $service->withoutRatingMoves();
+        }
 
         try {
             $result = $service->sync($live);

@@ -13,8 +13,19 @@ class LqsShopifySeoService
     /** False when a live Shopify fetch stopped early (rate limit / API error). */
     private bool $liveFetchComplete = true;
 
+    /** When false, re-scoring does not write red -> green rows to the Action Taken graph. */
+    private bool $recordMoves = true;
+
     public function __construct(protected LqsShopifySeoScorer $scorer)
     {
+    }
+
+    /** Use after changing the scoring formula so the score jump is not shown as listing improvements. */
+    public function withoutRatingMoves(): static
+    {
+        $this->recordMoves = false;
+
+        return $this;
     }
 
     /**
@@ -151,8 +162,10 @@ class LqsShopifySeoService
             $keyphrase = trim((string) ($product['keyphrase'] ?? ''));
         }
 
-        $seoTitle = trim((string) ($yoast['title'] ?? $product['seo_title'] ?? ''));
-        $seoDescription = trim((string) ($yoast['description'] ?? $product['seo_description'] ?? ''));
+        // Yoast stores unset fields as "" or as a template like "%%shopify_seo_title%%". `??` keeps both,
+        // so the placeholder was scored as the real SEO title and Shopify's own SEO fields were never used.
+        $seoTitle = $this->firstRealSeoValue($yoast['title'] ?? null, $product['seo_title'] ?? null);
+        $seoDescription = $this->firstRealSeoValue($yoast['description'] ?? null, $product['seo_description'] ?? null);
         $scored = $this->scorer->score([
             'title' => $product['title'] ?? '',
             'seo_title' => $seoTitle,
@@ -184,7 +197,22 @@ class LqsShopifySeoService
             ]
         );
 
-        LqsShopifyRatingMoves::record($before, $scored, $product);
+        if ($this->recordMoves) {
+            LqsShopifyRatingMoves::record($before, $scored, $product);
+        }
+    }
+
+    /** First non-empty value that is not an unresolved Yoast template such as %%shopify_seo_title%%. */
+    private function firstRealSeoValue(mixed ...$values): string
+    {
+        foreach ($values as $value) {
+            $text = trim((string) $value);
+            if ($text !== '' && ! str_contains($text, '%%')) {
+                return $text;
+            }
+        }
+
+        return '';
     }
 
     /**
