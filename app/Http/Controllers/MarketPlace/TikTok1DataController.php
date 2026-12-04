@@ -295,6 +295,8 @@ class TikTok1DataController extends Ebay1DataController
      */
     protected function withChannelColumns(array $specifics, string $category, ?array $live): array
     {
+        $removed = $this->removedKeys($category);
+        $specifics = $this->withoutRemoved($specifics, $removed);
         $id = (int) ($live['category_id'] ?? 0);
         if ($id <= 0 && $category !== '') {
             $id = $this->categoryIdForPath($category);
@@ -317,12 +319,107 @@ class TikTok1DataController extends Ebay1DataController
             $have[$this->aspectKey((string) $name)] = true;
         }
         foreach ($this->columnsMemo[$id] as $name) {
-            if (! isset($have[$this->aspectKey($name)])) {
+            $nameKey = $this->aspectKey($name);
+            if (! isset($have[$nameKey]) && ! isset($removed[$nameKey])) {
                 $specifics[$name] = '';
             }
         }
 
         return $specifics;
+    }
+
+    // ---- Columns deleted from a category tab: TikTok still defines them, so they must stay off the tab ----
+
+    /** @var array<string, array<string, true>> category hash => keys of the columns deleted from that tab */
+    private array $removedMemo = [];
+
+    private ?bool $removedTableReady = null;
+
+    /** The table of deleted columns is created the first time it is needed (a deploy is git pull, not always migrate). */
+    private function removedTable(): ?string
+    {
+        $table = $this->t('removed_columns');
+        if ($this->removedTableReady === null) {
+            try {
+                if (! Schema::hasTable($table)) {
+                    Schema::create($table, function (\Illuminate\Database\Schema\Blueprint $blueprint) {
+                        $blueprint->id();
+                        $blueprint->char('category_hash', 40);
+                        $blueprint->string('category', 500)->nullable();
+                        $blueprint->string('name', 191);
+                        $blueprint->string('name_key', 191);
+                        $blueprint->unsignedBigInteger('removed_by')->nullable();
+                        $blueprint->timestamps();
+                        $blueprint->unique(['category_hash', 'name_key']);
+                    });
+                }
+                $this->removedTableReady = Schema::hasTable($table);
+            } catch (\Throwable $e) {
+                Log::warning('TikTokData: could not create the deleted columns table', ['error' => $e->getMessage()]);
+                $this->removedTableReady = false;
+            }
+        }
+
+        return $this->removedTableReady ? $table : null;
+    }
+
+    /** @return array<string, true> */
+    private function removedKeys(string $category): array
+    {
+        $hash = $this->categoryHash($category);
+        if (! isset($this->removedMemo[$hash])) {
+            $this->removedMemo[$hash] = [];
+            $table = $this->removedTable();
+            if ($table !== null) {
+                foreach (DB::table($table)->where('category_hash', $hash)->pluck('name_key') as $key) {
+                    $this->removedMemo[$hash][(string) $key] = true;
+                }
+            }
+        }
+
+        return $this->removedMemo[$hash];
+    }
+
+    /**
+     * @param  array<string, mixed>  $specifics
+     * @param  array<string, true>  $removed
+     * @return array<string, mixed>
+     */
+    private function withoutRemoved(array $specifics, array $removed): array
+    {
+        if ($removed === []) {
+            return $specifics;
+        }
+        foreach (array_keys($specifics) as $name) {
+            if (isset($removed[$this->aspectKey((string) $name)])) {
+                unset($specifics[$name]);
+            }
+        }
+
+        return $specifics;
+    }
+
+    /** A column added again by hand is wanted on the tab again. */
+    public function addColumn(Request $request)
+    {
+        $table = $this->removedTable();
+        if ($table !== null) {
+            $category = trim((string) $request->input('category', ''));
+            $keys = [];
+            foreach (array_merge((array) $request->input('names', []), $request->filled('name') ? [$request->input('name')] : []) as $candidate) {
+                $key = $this->aspectKey(trim((string) $candidate));
+                if ($key !== '') {
+                    $keys[] = $key;
+                }
+            }
+            if ($keys !== []) {
+                $hash = $this->categoryHash($category);
+                DB::table($table)->where('category_hash', $hash)->whereIn('name_key', $keys)->delete();
+                unset($this->removedMemo[$hash]);
+            }
+        }
+
+        return parent::addColumn($request);
     }
 
     protected function rowsExtra(): array
@@ -827,6 +924,27 @@ class TikTok1DataController extends Ebay1DataController
                 DB::table($this->t('column_sources'))->where('category_hash', $hash)->whereIn('column_key', $wantedKeys)->delete();
             }
             \Illuminate\Support\Facades\Cache::forget($this->cacheKey('column_options'));
+        }
+
+        // Remember the deletion for the tab: TikTok still defines the attribute for the category, and every SKU of the
+        // tab (not only the ones sent here) must stop showing it.
+        if (array_key_exists('category', $validated) && ($removedTable = $this->removedTable()) !== null) {
+            $category = trim((string) $validated['category']);
+            $hash = $this->categoryHash($category);
+            foreach ($names as $nameKey => $name) {
+                if (! DB::table($removedTable)->where('category_hash', $hash)->where('name_key', $nameKey)->exists()) {
+                    DB::table($removedTable)->insert([
+                        'category_hash' => $hash,
+                        'category' => mb_substr($category, 0, 500),
+                        'name' => $name,
+                        'name_key' => $nameKey,
+                        'removed_by' => $request->user()?->id,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
+            unset($this->removedMemo[$hash]);
         }
 
         $results = [];
