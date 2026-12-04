@@ -57,9 +57,21 @@ class SyncFacebookLandingPages extends Command
         $adsNoUrl  = 0;
         $pages     = 0;
         $url       = "{$baseUrl}/{$acct}/ads";
+
+        // Some creative sub-fields are rejected for certain tokens/apps with
+        // "(#200) Provide valid app ID", which fails the whole request. Probe each one
+        // on a tiny request and only ask for the ones this token is allowed to read.
+        $creativeFields = $this->workingCreativeFields($baseUrl, $acct, $token);
+        if ($creativeFields === []) {
+            $this->error('Meta rejected every creative field for this token — cannot read the Website URL.');
+
+            return 1;
+        }
+        $this->line('Reading creative fields: ' . implode(', ', $creativeFields));
+
         $params    = [
             'access_token' => $token,
-            'fields'       => 'campaign_id,effective_status,creative{object_url,object_story_spec,asset_feed_spec,template_url_spec}',
+            'fields'       => 'campaign_id,effective_status,creative{' . implode(',', $creativeFields) . '}',
             'limit'        => 100,
         ];
 
@@ -129,6 +141,29 @@ class SyncFacebookLandingPages extends Command
         Log::info('facebook:sync-landing-pages done', compact('adsSeen', 'adsNoUrl', 'saved', 'kept'));
 
         return 0;
+    }
+
+    /**
+     * @return list<string>  creative sub-fields Meta accepts for this token
+     */
+    private function workingCreativeFields(string $baseUrl, string $acct, string $token): array
+    {
+        $ok = [];
+        foreach (['object_story_spec', 'object_url', 'asset_feed_spec', 'template_url_spec'] as $field) {
+            $r = Http::timeout(60)->get("{$baseUrl}/{$acct}/ads", [
+                'access_token' => $token,
+                'fields'       => "campaign_id,creative{{$field}}",
+                'limit'        => 5,
+            ]);
+            if ($r->successful()) {
+                $ok[] = $field;
+                $this->line("  creative.{$field}: ok");
+            } else {
+                $this->warn("  creative.{$field}: rejected — " . ($r->json('error.message') ?? $r->status()));
+            }
+        }
+
+        return $ok;
     }
 
     /**
