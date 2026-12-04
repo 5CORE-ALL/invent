@@ -78,7 +78,10 @@
         // A page can name its own toolbar row: <div data-tcb-toolbar> (first visible one wins).
         var marked = document.querySelectorAll('[data-tcb-toolbar]');
         for (var mi = 0; mi < marked.length; mi++) {
-            if (visible(marked[mi]) && !host.contains(marked[mi])) return marked[mi];
+            var m = marked[mi];
+            // display:contents rows have no box of their own: judge them by their first child.
+            var shown = visible(m) || (getComputedStyle(m).display === 'contents' && visible(m.firstElementChild));
+            if (shown && !host.contains(m)) return m;
         }
         var el = host, prev = null;
         for (var level = 0; level < 3 && el && el !== document.body; level++) {
@@ -229,7 +232,8 @@
             row.appendChild(btn);
             // On a line of its own below the last item = no room on the row: use its own row instead.
             var wrapped = lastVisible && btn.getBoundingClientRect().top >= lastVisible.getBoundingClientRect().bottom - 1;
-            if (wrapped) {
+            // A row the page named itself (data-tcb-toolbar) always keeps the button, even when it wraps.
+            if (wrapped && !row.hasAttribute('data-tcb-toolbar')) {
                 row.removeChild(btn);
                 btn.removeAttribute('style');
             } else {

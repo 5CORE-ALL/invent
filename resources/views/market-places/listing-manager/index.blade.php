@@ -45,13 +45,13 @@
         .lm-header .btn-lc { padding: .18rem .5rem; font-size: .74rem; white-space: nowrap; }
         .lm-header .lm-page-tab { padding: .22rem .6rem; white-space: nowrap; }
         .lm-header .lm-filters {
-            display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem;
-            padding: 0; border: 0; background: transparent; flex: 1 1 100%; flex-wrap: wrap;
+            /* No box of its own: search, filters and stats flow on the same two rows as the tabs and buttons. */
+            display: contents;
         }
         .lm-header .lm-filters.d-none { display: none; }
         .lm-header .lm-filters .form-control,
-        .lm-header .lm-filters .form-select { width: auto; flex: 0 1 220px; min-width: 130px; height: 28px; min-height: 28px; }
-        .lm-header .lm-filters #lm-product-type { flex: 0 0 140px; min-width: 130px; }
+        .lm-header .lm-filters .form-select { width: auto; flex: 0 1 150px; min-width: 110px; height: 28px; min-height: 28px; }
+        .lm-header .lm-filters #lm-product-type { flex: 0 0 130px; min-width: 120px; }
         .lm-header .lm-filters .btn-lc,
         .lm-header .lm-filters .dropdown { flex-shrink: 0; }
         .lm-header .lm-stats { flex-wrap: nowrap; flex-shrink: 0; }
