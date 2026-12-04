@@ -1060,7 +1060,7 @@ class FacebookAllAdsSheetController extends Controller
      * @return array<string, array{sales: float, orders: int, sessions: int}>|null
      *         null when Shopify can't be reached (caller leaves cells blank).
      */
-    private function liveShopifyCampaignStats(int $days = 30): ?array
+    public function liveShopifyCampaignStats(int $days = 30): ?array
     {
         try {
             $res = app(ShopifyMarketingReportService::class)->campaignPerformance($days, 'meta');
@@ -1186,7 +1186,7 @@ class FacebookAllAdsSheetController extends Controller
      * @param  list<string>  $cids  Meta campaign ids on the sheet
      * @return array<string, array{spend: float, impr: int, clk: int, status: ?string}>|null
      */
-    private function liveMetaCampaignStats(array $cids): ?array
+    public function liveMetaCampaignStats(array $cids): ?array
     {
         try {
             if (! $cids

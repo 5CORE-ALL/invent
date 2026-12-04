@@ -2770,6 +2770,52 @@ class ShopifyAdsMasterController extends Controller
             }
         }
 
+        // /facebook-all-ads-sheet is API-only: Spend / Clicks / Status come from the
+        // synced Meta API tables and Sales / Orders from live Shopify; the manual
+        // Spend / Sales uploads are no longer maintained. Apply the same overlays
+        // here, otherwise this page keeps reading the stale (or missing) uploaded
+        // batch and Facebook / Instagram Spend shows 0.
+        try {
+            $sheet     = app(\App\Http\Controllers\FacebookAllAdsSheetController::class);
+            $liveCids  = array_values(array_filter(
+                array_map('strval', array_keys($baseCids)),
+                fn ($c) => preg_match('/^\d{6,}$/', $c) === 1
+            ));
+
+            $liveMeta = $liveCids ? $sheet->liveMetaCampaignStats($liveCids) : null;
+            if ($liveMeta !== null) {
+                foreach ($liveMeta as $cid => $lm) {
+                    $cid = (string) $cid;
+                    if (! isset($baseCids[$cid])) {
+                        continue;
+                    }
+                    $spendByCid[$cid] = [
+                        // round() per-campaign mirrors the sheet's usd_int formatter.
+                        'spend'  => round((float) $lm['spend']),
+                        'clicks' => (float) $lm['clk'],
+                    ];
+                    if (($lm['status'] ?? null) === 'active') {
+                        $activeCids[$cid] = true;
+                    } else {
+                        unset($activeCids[$cid]);
+                    }
+                }
+            }
+
+            $liveShopify = $liveCids ? $sheet->liveShopifyCampaignStats(30) : null;
+            if ($liveShopify !== null) {
+                foreach ($liveCids as $cid) {
+                    $ls = $liveShopify[$cid] ?? ['sales' => 0.0, 'orders' => 0];
+                    $salesByCid[$cid] = [
+                        'sold'  => (float) $ls['orders'],
+                        'sales' => round((float) $ls['sales']),
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('ShopifyAdsMaster live Meta/Shopify overlay failed: ' . $e->getMessage());
+        }
+
         return $this->cachedFbContext = [
             'baseCids'   => $baseCids,
             'nameToCid'  => $nameToCid,
