@@ -6182,6 +6182,11 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/forecast-analysis/available-pct-history', [ForecastAnalysisController::class, 'getAvailablePctHistory'])->name('forecast.analysis.available.pct.history');
     Route::get('/forecast.analysis/get-r2s-data-for-export', action: [ForecastAnalysisController::class, 'getR2sDataForExport'])->name('forecast.analysis.get.r2s.export');
 
+    // Pictures uploaded on /customer-care/all-issues (Image 1 / Image 2), by SKU, for the QC team.
+    Route::get('/forecast-analysis/damage-images/counts', [\App\Http\Controllers\CustomerCare\DamageImagesController::class, 'counts'])->name('forecast.analysis.damage.images.counts');
+    Route::get('/forecast-analysis/damage-images/pdf', [\App\Http\Controllers\CustomerCare\DamageImagesController::class, 'pdf'])->name('forecast.analysis.damage.images.pdf');
+    Route::get('/forecast-analysis/damage-images', [\App\Http\Controllers\CustomerCare\DamageImagesController::class, 'show'])->name('forecast.analysis.damage.images');
+
     // Forecast Analysis archive / restore (server-side enforces president@5core.com only).
     Route::post('/forecast.analysis/archive', [ForecastAnalysisController::class, 'archiveRows'])->name('forecast.analysis.archive');
     Route::post('/forecast.analysis/delete-sku', [ForecastAnalysisController::class, 'deleteSku'])->name('forecast.analysis.delete.sku');

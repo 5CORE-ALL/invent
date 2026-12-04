@@ -1613,6 +1613,8 @@
         </div>
     </div>
 
+    @include('partials.damage-images', ['part' => 'modal'])
+
 @endsection
 
 @section('script')
@@ -1626,6 +1628,9 @@
     </script>
     <script>
         @include('partials.qc-issue-column')
+    </script>
+    <script>
+        @include('partials.damage-images', ['part' => 'script'])
     </script>
     <script>
         // PKG / QC icon columns (same behaviour as /to-order-analysis).
@@ -5004,6 +5009,7 @@
                     }
                 },
                 ...(window.FcPq ? window.FcPq.columns() : []),
+                ...(window.DamageImages ? [window.DamageImages.column()] : []),
                 {
                     // Exec — reads/writes the same to_order_analysis.exec column used by
                     // the MFRG In Progress page and the /update-link "Exec" save path,
@@ -5679,6 +5685,7 @@
         table.on("dataLoaded", function() { updateTopRowCounter(); });
         if (window.FcPq) window.FcPq.attach(table);
         if (window.QcIssueCol) window.QcIssueCol.attach(table);
+        if (window.DamageImages) window.DamageImages.attach(table);
         table.on("dataFiltered", function() {
             pruneForecastSelectionToActive();
             updateTopRowCounter();
