@@ -209,6 +209,7 @@
         .ml-genz .ml-hero { padding: 10px 14px; }
         .ml-genz #ml-refresh-all-btn { flex-shrink: 0; border-radius: 999px; padding: 3px 12px; font-size: .78rem; white-space: nowrap; }
         /* Same look as the other Tabulator pages: plain badges, buttons, search and table. */
+        #ml-refresh-all-btn, #ml-refresh-all-details { white-space: nowrap; flex-shrink: 0; }
         .ml-search-wrap { display: flex; align-items: center; gap: 8px; flex: 0 1 260px; min-width: 140px; }
         .ml-stat { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; cursor: default; font-weight: 700; font-size: 0.72rem; padding: 0.28rem 0.5rem; white-space: nowrap; }
         .ml-stat-text { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
