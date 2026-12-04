@@ -5,6 +5,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
+    @include('partials.tabulator-column-box-css')
 
     <style>
         html, body {
@@ -861,44 +862,6 @@
             background: linear-gradient(135deg, #0f766e, #0d9488);
             color: #fff;
         }
-        #column-dropdown-list {
-            max-height: none;
-            overflow: visible;
-            display: flex;
-            flex-direction: row;
-            align-items: flex-start;
-            gap: 0;
-        }
-        #column-dropdown-list .amm-col-group {
-            padding: 0.35rem 0.55rem 0.5rem;
-            border-bottom: 0;
-            border-right: 1px solid #e5e7eb;
-            min-width: 132px;
-        }
-        #column-dropdown-list .amm-col-group:last-child { border-right: 0; border-bottom: 0; }
-        #column-dropdown-list .amm-col-group-head {
-            display: flex;
-            align-items: center;
-            gap: 0.35rem;
-            margin: 0 0 0.2rem;
-            padding: 0.2rem 0.15rem;
-            font-size: 0.72rem;
-            font-weight: 800;
-            letter-spacing: 0.03em;
-            text-transform: uppercase;
-            color: #1e293b;
-            cursor: pointer;
-            white-space: nowrap;
-        }
-        #column-dropdown-list .amm-col-group-items {
-            display: flex;
-            flex-direction: column;
-            gap: 0;
-        }
-        #column-dropdown-list .amm-col-group-items label {
-            min-width: 0;
-        }
-
         #ammInvModal .amm-inv-pies {
             display: flex;
             gap: 10px;
@@ -1108,14 +1071,6 @@
             .tabulator .tabulator-header .tabulator-col {
                 height: 52px !important;
             }
-            #column-dropdown-menu {
-                min-width: 0 !important;
-                max-width: calc(100vw - 16px) !important;
-            }
-            #column-dropdown-list {
-                max-height: 70vh;
-                overflow: auto;
-            }
             #summary-stats {
                 grid-template-columns: 1fr;
             }
@@ -1187,13 +1142,9 @@
                             data-bs-auto-close="outside" title="Columns" aria-label="Columns">
                             <i class="fas fa-columns" style="color: #000;"></i>
                         </button>
-                        <div class="dropdown-menu p-0" id="column-dropdown-menu"
-                            aria-labelledby="columnVisibilityDropdown"
-                            style="max-height:none; overflow:visible; min-width:0; width:max-content; max-width:calc(100vw - 24px);">
-                            <div id="column-dropdown-list" class="mb-0 px-2 py-1">
-                                <!-- Populated dynamically -->
-                            </div>
-                        </div>
+                        <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown">
+                            <!-- Populated dynamically: Basic / Today / Yesterday / L30 ... + your own headers -->
+                        </ul>
                     </div>
 
                     <button id="addChannelBtn" class="btn btn-sm btn-outline-dark" data-bs-toggle="modal"
@@ -8125,7 +8076,6 @@
                 });
             }
 
-            // Build Column Visibility Dropdown — grouped, with a header checkbox per group.
             const COLUMN_MENU_GROUPS = [
                 { id: 'basic', label: 'Basic', fields: ['logo', 'Channel ', 'type', 'executive', 'brand_authorisation', 'variation_single'] },
                 { id: 'today', label: 'Today', fields: ['Today Sales', 'T Orders', 'T CVR', 'T Views', 'T Ads%', 'T GPFT%', 'T GROI%', 'T NPFT%', 'T NROI%'] },
@@ -8137,96 +8087,12 @@
                 { id: 'others', label: 'Others', fields: [] },
             ];
 
-            function columnMenuLabel(text) {
-                return String(text || '')
-                    .replace(/&/g, '&amp;')
-                    .replace(/</g, '&lt;')
-                    .replace(/"/g, '&quot;');
-            }
+            const COLUMN_FIELD_GROUP = {};
+            COLUMN_MENU_GROUPS.forEach(function(group) {
+                group.fields.forEach(function(field) { COLUMN_FIELD_GROUP[field] = group.id; });
+            });
 
-            function syncColumnGroupHeader(groupId) {
-                const menu = document.getElementById('column-dropdown-list');
-                if (!menu) return;
-                const head = menu.querySelector('input[data-group-toggle="' + groupId + '"]');
-                const boxes = menu.querySelectorAll('input[data-field][data-group="' + groupId + '"]');
-                if (!head || !boxes.length) return;
-                let checked = 0;
-                boxes.forEach(function(box) { if (box.checked) checked += 1; });
-                head.checked = checked === boxes.length;
-                head.indeterminate = checked > 0 && checked < boxes.length;
-            }
-
-            function buildColumnDropdown() {
-                const menu = document.getElementById("column-dropdown-list");
-                if (!menu || !table) return;
-
-                const byField = {};
-                table.getColumns().forEach(col => {
-                    const def = col.getDefinition();
-                    const field = def.field;
-                    if (!field) return;
-                    if (PERMANENTLY_HIDDEN_FIELDS.indexOf(field) !== -1) return;
-                    if (COLUMNS_MENU_EXCLUDED_FIELDS.indexOf(field) !== -1) return;
-                    byField[field] = {
-                        field: field,
-                        visible: col.isVisible(),
-                        label: def.title || field,
-                        hover: def.menuTitle || def.title || field,
-                    };
-                });
-
-                const claimed = {};
-                const sections = COLUMN_MENU_GROUPS.map(function(group) {
-                    const items = [];
-                    group.fields.forEach(function(field) {
-                        if (!byField[field] || claimed[field]) return;
-                        claimed[field] = true;
-                        items.push(byField[field]);
-                    });
-                    return { id: group.id, label: group.label, items: items };
-                });
-                const others = sections.find(function(section) { return section.id === 'others'; });
-                Object.keys(byField).forEach(function(field) {
-                    if (claimed[field] || !others) return;
-                    others.items.push(byField[field]);
-                });
-
-                menu.innerHTML = '';
-                sections.forEach(function(section) {
-                    if (!section.items.length) return;
-                    const wrap = document.createElement('div');
-                    wrap.className = 'amm-col-group';
-                    const checkedCount = section.items.filter(function(item) { return item.visible; }).length;
-                    const allOn = checkedCount === section.items.length;
-                    const someOn = checkedCount > 0 && !allOn;
-                    wrap.innerHTML =
-                        '<label class="amm-col-group-head">'
-                        + '<input type="checkbox" data-group-toggle="' + section.id + '"' + (allOn ? ' checked' : '') + '>'
-                        + columnMenuLabel(section.label)
-                        + '</label>'
-                        + '<div class="amm-col-group-items">'
-                        + section.items.map(function(item) {
-                            return '<label class="dropdown-item py-1 px-2 text-truncate" style="white-space:nowrap;" title="'
-                                + columnMenuLabel(item.hover) + '">'
-                                + '<input type="checkbox" data-group="' + section.id + '" data-field="'
-                                + columnMenuLabel(item.field) + '"' + (item.visible ? ' checked' : '') + '> '
-                                + columnMenuLabel(item.label)
-                                + '</label>';
-                        }).join('')
-                        + '</div>';
-                    menu.appendChild(wrap);
-                    const head = wrap.querySelector('input[data-group-toggle]');
-                    if (head) head.indeterminate = someOn;
-                });
-            }
-
-            function applyColumnMenuToggle(field, show) {
-                const col = table.getColumn(field);
-                if (!col) return;
-                if (show) col.show();
-                else col.hide();
-            }
-
+            let columnVisibilitySaveTimer = null;
             function queueColumnVisibilitySave() {
                 clearTimeout(columnVisibilitySaveTimer);
                 columnVisibilitySaveTimer = setTimeout(function() {
@@ -8238,35 +8104,49 @@
                 }, 300);
             }
 
-            // Autosave column visibility whenever a checkbox is toggled.
-            let columnVisibilitySaveTimer = null;
-            document.getElementById("column-dropdown-menu").addEventListener("change", function(e) {
-                if (!e.target || e.target.type !== 'checkbox') return;
-                const groupToggle = e.target.getAttribute('data-group-toggle');
-                if (groupToggle) {
-                    const show = e.target.checked;
-                    e.target.indeterminate = false;
-                    document.querySelectorAll('#column-dropdown-list input[data-field][data-group="' + groupToggle + '"]').forEach(function(box) {
-                        box.checked = show;
-                        applyColumnMenuToggle(box.getAttribute('data-field'), show);
-                    });
+            // Columns box (same as /amazon-tabulator-view): headers, search & add, drag, rename, Save & Close.
+            // Unticking a column hides it and saves it at once; column order is saved with the same per-user key.
+@include('partials.tabulator-column-box-js')
+
+            const columnBox = createTabulatorColumnBox({
+                getTable: function() { return table; },
+                menuId: 'column-dropdown-menu',
+                toggleId: 'columnVisibilityDropdown',
+                channel: COLUMN_VISIBILITY_CHANNEL,
+                orderUrl: '/tabulator-column-order',
+                storageKey: COLUMN_VISIBILITY_CHANNEL,
+                baseGroups: COLUMN_MENU_GROUPS.map(function(group) { return { key: group.id, label: group.label }; }),
+                classify: function(field) { return COLUMN_FIELD_GROUP[field] || 'others'; },
+                isExcluded: function(field) {
+                    return PERMANENTLY_HIDDEN_FIELDS.indexOf(field) !== -1 || COLUMNS_MENU_EXCLUDED_FIELDS.indexOf(field) !== -1;
+                },
+                onVisibilityChange: function() {
                     fitAmmColumnsToData();
                     queueColumnVisibilitySave();
-                    return;
-                }
-                const field = e.target.getAttribute('data-field');
-                if (!field) return;
-                applyColumnMenuToggle(field, e.target.checked);
-                syncColumnGroupHeader(e.target.getAttribute('data-group'));
-                fitAmmColumnsToData();
-                queueColumnVisibilitySave();
+                },
+                saveVisibilityNow: function() {
+                    fitAmmColumnsToData();
+                    clearTimeout(columnVisibilitySaveTimer);
+                    saveColumnVisibility().catch(function() {
+                        if (typeof showToast === 'function') showToast('error', 'Failed to save column settings.');
+                    });
+                },
+                onLayoutChange: function() { fitAmmColumnsToData(); }
             });
 
-            // Table built event — load saved column visibility, apply it, then build the menu.
+            // Rebuilt after every data load, but never while the box is open (it would reset what you are doing).
+            function buildColumnDropdown() {
+                if (columnBox.isOpen()) return;
+                columnBox.build();
+            }
+
+            // Table built event — load saved column visibility + order, apply them, then build the box.
             table.on('tableBuilt', function() {
-                fetchColumnVisibility().then(() => {
+                fetchColumnVisibility().then(function() {
                     applyColumnVisibility();
-                    buildColumnDropdown();
+                    return columnBox.loadOrder();
+                }).then(function() {
+                    columnBox.build();
                 });
             });
 
