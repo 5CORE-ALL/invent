@@ -81,12 +81,10 @@ use App\Http\Controllers\Channels\ChannelMasterController;
 use App\Http\Controllers\Channels\OrderFulfillmentController;
 use App\Http\Controllers\Channels\SalesCancelledOrderController;
 use App\Http\Controllers\Channels\SalesLossOrderController;
-use App\Http\Controllers\Channels\ChannelMovementAnalysisController;
 use App\Http\Controllers\Channels\ChannelPromotionMasterController;
 use App\Http\Controllers\Channels\ChannelwiseController;
 use App\Http\Controllers\Channels\ExpensesController;
 use App\Http\Controllers\Channels\HealthController;
-use App\Http\Controllers\Channels\NewMarketplaceController;
 use App\Http\Controllers\Channels\OpportunityController;
 use App\Http\Controllers\Channels\ReturnController;
 use App\Http\Controllers\Channels\SetupAccountChannelController;
@@ -3701,26 +3699,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // Multi-SKU Stock Balance
     Route::get('/stock-balance-multi-sku', [StockBalanceController::class, 'multiSkuView'])->name('stock.balance.multi.sku');
     Route::post('/stock-balance-multi-sku-data', [StockBalanceController::class, 'getMultiSkuInventoryData']);
-
-    // channel Movement Analysis
-    Route::get('/channel-movement-analysis', [ChannelMovementAnalysisController::class, 'index'])->name('channel.movement.analysis');
-    Route::get('/channel-analysis/{channel}', [ChannelMovementAnalysisController::class, 'show'])->name('channel.show');
-    Route::post('/channel-analysis/update', [ChannelMovementAnalysisController::class, 'updateField'])->name('channel.updateField');
-    Route::get('/channels/get-monthly-data/{channel}', [ChannelMovementAnalysisController::class, 'getMonthlyData'])->name('channels.getMonthlyData');
-
-    // New Marketplaces
-    Route::get('/new-marketplaces-dashboard', [NewMarketplaceController::class, 'index'])->name('new.marketplaces.dashboard');
-    Route::get('/channels/fetch', [NewMarketplaceController::class, 'getChannelsFromGoogleSheet'])->name('channels.fetch');
-    Route::post('/new-marketplaces-store', [NewMarketplaceController::class, 'store'])->name('new.marketplaces.store');
-    Route::get('/new-marketplaces-by-status', [NewMarketplaceController::class, 'getMarketplacesByStatus'])->name('new.marketplaces.byStatus');
-    Route::post('/new-marketplaces/import', [NewMarketplaceController::class, 'import'])->name('new-marketplaces.import');
-    Route::get('/new-marketplaces/export', [NewMarketplaceController::class, 'export'])->name('new-marketplaces.export');
-    Route::get('/edit-new-marketplaces/{id}', [NewMarketplaceController::class, 'edit']);
-    Route::get('/new-marketplaces/{id}', [NewMarketplaceController::class, 'show']);
-    Route::post('/new-marketplaces/{id}', [NewMarketplaceController::class, 'update']);
-    Route::post('/marketplaces-update-status', [NewMarketplaceController::class, 'updateStatus'])->name('marketplaces.updateStatus');
-
-    // Route::post('/new-marketplaces/update/{id}', [NewMarketplaceController::class, 'update']);
 
     // Warehouse
     Route::get('/list_all_warehouses', [WarehouseController::class, 'index'])->name('list_all_warehouses');

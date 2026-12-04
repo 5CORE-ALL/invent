@@ -548,26 +548,6 @@
                             </div>
                         </li>
 
-                        <li class="side-nav-item">
-                            <a data-bs-toggle="collapse" href="#movementAnalysisMenu" aria-expanded="false"
-                                aria-controls="movementAnalysisMenu">
-                                <span>Movement Analysis</span>
-                                <span class="menu-arrow"></span>
-                            </a>
-                            <div class="collapse" id="movementAnalysisMenu">
-                                <ul class="side-nav-third-level">
-                                    <li>
-                                        <a href="{{ route('channel.movement.analysis') }}" target="_blank">Sales
-                                            and Analysis</a>
-                                    </li>
-                                </ul>
-                            </div>
-                        </li>
-
-                        <li>
-                            <a href="{{ route('new.marketplaces.dashboard') }}">New Marketplaces</a>
-                        </li>
-
                         <li>
                             <a href="{{ route('promotion.master') }}">Promotion Master</a>
                         </li>

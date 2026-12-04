@@ -176,7 +176,6 @@ return [
 
     'expenses.*' => 'sidebar_finance',
     'marketplace.percentage' => 'marketplace',
-    'new.marketplaces.*' => 'marketplace',
     'shopify' => 'sidebar_shopify',
     'traffic.*' => 'sidebar_channel',
 ];
