@@ -21,6 +21,7 @@ use App\Services\BestBuyApiService;
 use App\Services\MacysApiService;
 use App\Services\ReverbApiService;
 use App\Services\ShopifyApiService;
+use App\Services\MarketplaceManager\DirectStoreListingPublishService;
 use App\Services\ShopifyB5CApiService;
 use App\Services\ShopifyPLSApiService;
 use App\Services\ShopifyPlsTokenService;
@@ -526,6 +527,9 @@ class ImageMasterController extends Controller
         $saved = false;
         if ($remoteOk) {
             $saved = $this->saveImageMetricsToTable($mp, $sku, $urlsForMetrics);
+            if ($mp === 'b5cb2b') {
+                $saved = true; // the B2B store keeps the images itself; there is no local metrics table
+            }
             if (in_array($mp, ['shopify_main', 'shopify_pls', 'shopify_b5c'], true)) {
                 $saved = $this->saveShopifyCatalogImages($sku, $mp, $urlsForMetrics) || $saved;
             }
@@ -1022,7 +1026,7 @@ class ImageMasterController extends Controller
                     }
                 }
                 $matchedIds = [];
-                foreach ($registry->channels() as $ch) {
+                foreach ($registry->channels(true) as $ch) {
                     $cands = array_merge([$norm($ch['label']), $norm($ch['key'])], $extra[$ch['key']] ?? []);
                     foreach ($cands as $cand) {
                         if (isset($byName[$cand])) {
@@ -2044,6 +2048,8 @@ class ImageMasterController extends Controller
                     return app(TemuApiService::class)->updateImages($sku, $imageUrls);
                 case 'temu2':
                     return app(Temu2ApiService::class)->updateImages($sku, $imageUrls);
+                case 'temu3':
+                    return app(\App\Services\Temu3ApiService::class)->updateImages($sku, $imageUrls);
                 case 'wayfair':
                     return app(WayfairApiService::class)->updateImages($sku, $imageUrls);
                 case 'bestbuy':
@@ -2054,6 +2060,9 @@ class ImageMasterController extends Controller
                     return app(ShopifyPLSApiService::class)->updateImages($sku, $imageUrls, $mode);
                 case 'shopify_b5c':
                     return app(ShopifyB5CApiService::class)->updateImages($sku, $imageUrls, $mode);
+                case 'b5cb2b':
+                    // Business 5 Core (B2B) store: upsert the listing by SKU with the new image_urls.
+                    return app(DirectStoreListingPublishService::class)->updateB2bListing($sku, ['image_urls' => array_values($imageUrls)], 90);
                 case 'macy':
                     return app(MacysApiService::class)->updateImages($sku, $imageUrls);
                 case 'reverb':
@@ -2180,6 +2189,8 @@ class ImageMasterController extends Controller
             'shopify_main', 'shopify_pls', 'shopify_b5c' => 20,
             // Doba API docs (Add New Products): SKU "images" = no more than 20 image ids.
             'doba' => 20,
+            // B2B store listings are published with at most 10 pictures (DirectStoreListingPublishService).
+            'b5cb2b' => 10,
             default => 12,
         };
     }

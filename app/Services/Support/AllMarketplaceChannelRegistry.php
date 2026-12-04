@@ -10,7 +10,20 @@ class AllMarketplaceChannelRegistry
     /**
      * @return list<array{key: string, label: string, short: string, cls: string, group: string, bullet: bool, description: bool, image: bool, video: bool}>
      */
-    public function channels(): array
+    public function channels(bool $withImageOnly = false): array
+    {
+        return array_values(array_filter(
+            $this->allChannels(),
+            static fn (array $ch) => $withImageOnly || empty($ch['image_only'])
+        ));
+    }
+
+    /**
+     * Channels flagged image_only exist for Image Master alone (no bullet/description/video/title push).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function allChannels(): array
     {
         return [
             ['key' => 'amazon', 'label' => 'Amazon', 'short' => 'A', 'cls' => 'btn-amazon', 'group' => 'marketplaces', 'bullet' => true, 'description' => true, 'image' => true, 'video' => true],
@@ -42,7 +55,8 @@ class AllMarketplaceChannelRegistry
             ['key' => 'mercari_woship', 'label' => 'Mercari w/o Ship', 'short' => 'Mo', 'cls' => 'btn-mercari', 'group' => 'marketplaces', 'bullet' => false, 'description' => false, 'image' => false, 'video' => false],
             ['key' => 'fb_marketplace', 'label' => 'FB Marketplace', 'short' => 'FB', 'cls' => 'btn-fb', 'group' => 'marketplaces', 'bullet' => false, 'description' => false, 'image' => false, 'video' => false],
             ['key' => 'fb_shop', 'label' => 'FB Shop', 'short' => 'FS', 'cls' => 'btn-fb', 'group' => 'marketplaces', 'bullet' => false, 'description' => false, 'image' => false, 'video' => false],
-            ['key' => 'shopify_b5c', 'label' => 'Business 5Core', 'short' => 'B5C', 'cls' => 'btn-shopify-b5c', 'group' => 'shopify', 'bullet' => true, 'description' => true, 'image' => true, 'video' => true],
+            ['key' => 'shopify_b5c', 'label' => 'Business 5Core', 'short' => 'B5C', 'cls' => 'btn-shopify-b5c', 'group' => 'shopify', 'bullet' => true, 'description' => true, 'image' => false, 'video' => true],
+            ['key' => 'b5cb2b', 'label' => 'Business 5 Core (B2B)', 'short' => 'B5B', 'cls' => 'btn-shopify-b5c', 'group' => 'shopify', 'bullet' => false, 'description' => false, 'image' => true, 'video' => false, 'image_only' => true],
             ['key' => 'topdawg', 'label' => 'TopDawg', 'short' => 'TD', 'cls' => 'btn-topdawg', 'group' => 'marketplaces', 'bullet' => true, 'description' => true, 'image' => true, 'video' => true],
             ['key' => 'shopify_main', 'label' => 'Shopify B2C', 'short' => 'SM', 'cls' => 'btn-shopify', 'group' => 'shopify', 'bullet' => true, 'description' => true, 'image' => true, 'video' => true],
             ['key' => 'shopify_b2b', 'label' => 'Shopify B2B', 'short' => 'B2B', 'cls' => 'btn-shopify-b2b', 'group' => 'shopify', 'bullet' => false, 'description' => false, 'image' => false, 'video' => false],
@@ -107,7 +121,7 @@ class AllMarketplaceChannelRegistry
         };
 
         $enabled = [];
-        foreach ($this->channels() as $ch) {
+        foreach ($this->channels($master === 'image') as $ch) {
             if ($ch[$flag] ?? false) {
                 $enabled[] = $ch['key'];
             }
@@ -121,7 +135,7 @@ class AllMarketplaceChannelRegistry
      */
     public function jsConfig(string $master): array
     {
-        $channels = $this->channels();
+        $channels = $this->channels($master === 'image');
         $flag = match ($master) {
             'bullet' => 'bullet',
             'description' => 'description',

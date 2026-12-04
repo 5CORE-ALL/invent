@@ -212,7 +212,7 @@
         .mpg-chip.untested { background:#fef3c7; color:#92400e; border-color:#fcd34d; }
         .mpg-chip.noapi { background:#e2e8f0; color:#475569; border-color:#cbd5e1; }
         .mpg-note { font-size:11.5px; color:#64748b; margin-left:auto; display:inline-flex; align-items:center; gap:8px; }
-        .mpg-wrap { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; align-items:start; }
+        .mpg-wrap { display:grid; grid-template-columns:repeat(var(--mpg-cols, 4), minmax(0,1fr)); gap:12px; align-items:start; }
         @media (max-width: 1150px) { .mpg-wrap { grid-template-columns:repeat(2, minmax(0,1fr)); } }
         @media (max-width: 640px) { .mpg-wrap { grid-template-columns:minmax(0,1fr); } }
         .mpg-loading { grid-column:1 / -1; padding:40px 0; text-align:center; color:#64748b; font-weight:600; }
@@ -239,6 +239,7 @@
         .mpg-lbl { display:flex; align-items:center; gap:6px; font-weight:700; font-size:12.5px; color:#1e293b; }
         .mpg-sub { font-size:11px; color:#64748b; line-height:1.3; }
         .mpg-err { font-size:11px; color:#b91c1c; line-height:1.3; word-break:break-word; }
+        .mpg-warn { font-size:11px; color:#b45309; background:#fffbeb; border-radius:4px; padding:2px 5px; margin-top:2px; line-height:1.3; word-break:break-word; }
         .mpg-stats { font-size:10.5px; color:#475569; margin-top:1px; }
         .mpg-ok { color:#15803d; font-weight:700; }
         .mpg-bad { color:#b91c1c; font-weight:700; }
@@ -820,7 +821,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const PM_MAX_IMAGES = 20;
     const MP_IMAGE_LIMITS = {
         ebay: 12, ebay2: 12, ebay3: 12, amazon: 9, temu: 12, temu2: 12, wayfair: 12, bestbuy: 12, macy: 12, reverb: 25,
-        doba: 20, walmart: 12, faire: 12, shein: 12, aliexpress: 12,
+        doba: 20, b5cb2b: 10, walmart: 12, faire: 12, shein: 12, aliexpress: 12,
         shopify_main: 20, shopify_pls: 20,
     };
     const EBAY3_WARN = 'eBay3 has different listing structure. Please verify images before pushing.';
@@ -1853,18 +1854,28 @@ document.addEventListener('DOMContentLoaded', () => {
         return mpPushTileState(mp, { label: LABELS[mp], implemented: ENABLED_MARKETPLACES.includes(mp) });
     }
 
+    const MP_PINNED_WORKING = ['ebay3', 'temu2', 'temu3', 'b5cb2b'];
+
     function mpStatus(mp) {
         const st = mpItemState(mp);
         if (st.disabled) return { key: 'noapi', st };
         const h = mpHealth[mp];
+        // A failed push for one SKU is usually a problem with that listing (wrong picture host, missing mapping…),
+        // not with the marketplace API. So a marketplace is Working as soon as it pushed successfully lately;
+        // that SKU's own failure is shown as a warning on the card instead of moving the marketplace to Failed.
+        const skuFail = (h && h.sku_last && !h.sku_last.success) ? h.sku_last : null;
+        const lastFail = skuFail || (h && h.last && !h.last.success ? h.last : null);
+        if (h && h.ok > 0) return { key: 'ok', h, warn: skuFail, st };
+        // Marketplaces the owner has confirmed work stay in Working even before a push confirms it.
+        if (MP_PINNED_WORKING.includes(mp)) return { key: 'ok', h, warn: lastFail, pinned: true, st };
         if (h && h.sku_last) return { key: h.sku_last.success ? 'ok' : 'fail', basis: 'sku', res: h.sku_last, h, st };
         if (h && h.last) return { key: h.last.success ? 'ok' : 'fail', basis: 'mp', res: h.last, h, st };
         return { key: 'untested', st };
     }
 
     const MP_COLS = [
-        { key: 'ok', title: 'Working', icon: 'fa-circle-check', hint: 'The last push succeeded' },
-        { key: 'fail', title: 'Failed', icon: 'fa-circle-xmark', hint: 'The last push failed' },
+        { key: 'ok', title: 'Working', icon: 'fa-circle-check', hint: 'The API pushed images successfully' },
+        { key: 'fail', title: 'Failed', icon: 'fa-circle-xmark', hint: 'No successful push yet, only failures' },
         { key: 'untested', title: 'Not tested yet', icon: 'fa-circle-question', hint: 'No push recorded yet' },
         { key: 'noapi', title: 'No API', icon: 'fa-ban', hint: 'API not set up, cannot push' },
     ];
@@ -1876,7 +1887,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const who = res ? (s.basis === 'sku' ? 'This SKU' : 'SKU ' + esc(res.sku || '')) : '';
         let sub = '';
         if (s.key === 'ok') {
-            sub = `<div class="mpg-sub"><i class="fas fa-check text-success"></i> ${who} · ${esc(fmtHistoryDate(res.at))}</div>`;
+            const okAt = h && h.last_ok_at ? ` · last OK ${esc(fmtHistoryDate(h.last_ok_at, false))}` : '';
+            sub = `<div class="mpg-sub"><i class="fas fa-check text-success"></i> ${s.pinned && !okAt ? 'Marked as working' : 'API working'}${okAt}</div>`;
+            if (s.warn) {
+                const wm = String(s.warn.message || 'Failed');
+                sub += `<div class="mpg-warn" title="${esc(wm)}"><i class="fas fa-triangle-exclamation"></i> Last push of ${s.warn.sku && s.warn.sku !== mpPickerSku ? 'SKU ' + esc(s.warn.sku) : 'this SKU'} failed: ${esc(wm.length > 110 ? wm.slice(0, 110) + '…' : wm)}</div>`;
+            }
         } else if (s.key === 'fail') {
             const msg = String(res.message || 'Failed');
             sub = `<div class="mpg-err" title="${esc(msg)}"><i class="fas fa-triangle-exclamation"></i> ${esc(msg.length > 150 ? msg.slice(0, 150) + '…' : msg)}</div>
@@ -1918,7 +1934,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const scope = mpPickerBulk ? 'all products' : 'this SKU, else all products';
             sum.innerHTML = loading
                 ? '<span class="mpg-note"><i class="fas fa-spinner fa-spin"></i> Checking how the pushes went…</span>'
-                : `${MP_COLS.map(c => `<span class="mpg-chip ${c.key}"><i class="fas ${c.icon}"></i> ${c.title} ${buckets[c.key].length}</span>`).join('')}
+                : `${MP_COLS.filter(c => buckets[c.key].length > 0).map(c => `<span class="mpg-chip ${c.key}"><i class="fas ${c.icon}"></i> ${c.title} ${buckets[c.key].length}</span>`).join('')}
                    <span class="mpg-note">${mpHealthState === 'error' ? '<span class="mpg-bad">Could not load the push results.</span>' : `From the push history (${esc(scope)}, last ${mpHealthDays} days).`}
                    <button type="button" class="btn btn-sm btn-outline-secondary py-0" id="mpgRefresh" title="Reload the push results"><i class="fas fa-rotate"></i></button></span>`;
         }
@@ -1926,7 +1942,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (loading) {
             wrap.innerHTML = '<div class="mpg-loading"><i class="fas fa-spinner fa-spin me-2"></i>Loading marketplaces…</div>';
         } else {
-            wrap.innerHTML = MP_COLS.map(c => `
+            // Columns with nothing in them are left out (no empty "Not tested yet" / "No API" boxes).
+            const shownCols = MP_COLS.filter(c => buckets[c.key].length > 0);
+            wrap.style.setProperty('--mpg-cols', Math.max(1, shownCols.length));
+            wrap.innerHTML = shownCols.map(c => `
                 <div class="mpg-col ${c.key}" data-col="${c.key}">
                     <div class="mpg-head" title="${esc(c.hint)}">
                         ${c.key === 'noapi' ? '' : `<input type="checkbox" class="form-check-input mpg-group-chk m-0" data-col="${c.key}" title="Select all in ${esc(c.title)}" aria-label="Select all in ${esc(c.title)}">`}
