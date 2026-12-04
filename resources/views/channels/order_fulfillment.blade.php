@@ -5,6 +5,11 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
+    @include('partials.tabulator-column-box-css')
+    <style>
+        /* The toolbar is its own stacking context; lift it above the top bar while the Columns box is open. */
+        #of-toolbar:has(#column-dropdown-menu.show) { z-index: 2100; }
+    </style>
     <style>
         #order-fulfillment-table.tabulator .tabulator-col .tabulator-col-sorter {
             display: none !important;
@@ -269,6 +274,16 @@
             <div class="card shadow-sm">
                 <div class="card-body py-2">
                     <div id="of-toolbar" class="mb-2">
+                        <div class="dropdown d-inline-block flex-shrink-0">
+                            <button class="btn btn-sm btn-outline-dark" type="button"
+                                id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false"
+                                data-bs-auto-close="outside" title="Columns" aria-label="Columns">
+                                <i class="fas fa-columns" style="color: #000;"></i>
+                            </button>
+                            <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown">
+                                <!-- Populated dynamically: Order / Product / Shipping / Others + your own headers -->
+                            </ul>
+                        </div>
                         @if(!empty($ofCreateOrders))
                             <button type="button" class="btn btn-sm btn-primary" id="of-create-order-btn"><i class="fas fa-plus me-1" aria-hidden="true"></i>Create order</button>
                         @endif
@@ -1386,6 +1401,114 @@
     const statusUrl = @json(route('order.fulfillment.tracking.status'));
     let trackingLookupRunning = false;
     let trackingFailCount = 0;
+
+    /* ---- Columns box (same as /amazon-tabulator-view) ----
+       Unticking a column hides it and saves it at once (channel_tabulator_column_settings, per user and per
+       Order Fulfillment page); column order is saved with the same key. Column names are exactly the table's own titles.
+       Columns that only exist on some pages (PDF, Order Amt / Amount) and the Edit column are not listed or saved. */
+    const COLUMN_VISIBILITY_URL = '/tabulator-column-visibility';
+    const COLUMN_VISIBILITY_CHANNEL = 'order_fulfillment_' + pageKey + '_user_{{ auth()->id() ?? 'guest' }}';
+    let savedColumnVisibility = {};
+
+    function isColumnBoxExcluded(field) {
+        if (field === 'id') return true;                                // Edit (actions) column
+        if (field === 'pdf_name') return !scanPendingOnly;              // PDF: Scan Pending only
+        if (field === 'order_amt') return createOrdersPage;             // Order Amt: not on Create orders
+        if (field === 'amount') return !createOrdersPage;               // Amount: Create orders only
+        return false;
+    }
+
+    function fetchColumnVisibility() {
+        return fetch(COLUMN_VISIBILITY_URL + '?channel=' + encodeURIComponent(COLUMN_VISIBILITY_CHANNEL), {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (map) {
+                savedColumnVisibility = (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
+                return savedColumnVisibility;
+            })
+            .catch(function () {
+                savedColumnVisibility = {};
+                return {};
+            });
+    }
+
+    function applyColumnVisibility() {
+        if (!Object.keys(savedColumnVisibility || {}).length) return;
+        table.getColumns().forEach(function (col) {
+            const field = col.getDefinition().field;
+            if (!field || isColumnBoxExcluded(field)) return;
+            if (savedColumnVisibility[field] === false) col.hide();
+            else if (savedColumnVisibility[field] === true) col.show();
+        });
+    }
+
+    function saveColumnVisibility() {
+        const visibility = {};
+        table.getColumns().forEach(function (col) {
+            const field = col.getDefinition().field;
+            if (field && !isColumnBoxExcluded(field)) visibility[field] = col.isVisible();
+        });
+        savedColumnVisibility = visibility;
+        return fetch(COLUMN_VISIBILITY_URL, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken(), 'Accept': 'application/json' },
+            body: JSON.stringify({ channel: COLUMN_VISIBILITY_CHANNEL, visibility: visibility }),
+        }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json().catch(function () { return {}; });
+        });
+    }
+
+    let columnVisibilitySaveTimer = null;
+    function columnSaveFailed(err) { console.error('Failed to save column settings.', err); }
+    function queueColumnVisibilitySave() {
+        clearTimeout(columnVisibilitySaveTimer);
+        columnVisibilitySaveTimer = setTimeout(function () {
+            saveColumnVisibility().catch(columnSaveFailed);
+        }, 300);
+    }
+
+@include('partials.tabulator-column-box-js')
+
+    const COLUMN_MENU_GROUPS = [
+        { id: 'order', label: 'Order', fields: ['channel', 'order_id', 'order_date', 'paid_label', 'order_amt', 'amount', 'status'] },
+        { id: 'product', label: 'Product', fields: ['sku', 'inv'] },
+        { id: 'shipping', label: 'Shipping', fields: ['tracking', 'carrier', 'pdf_name', 'tracking_status'] },
+        { id: 'others', label: 'Others', fields: [] },
+    ];
+    const COLUMN_FIELD_GROUP = {};
+    COLUMN_MENU_GROUPS.forEach(function (group) {
+        group.fields.forEach(function (field) { COLUMN_FIELD_GROUP[field] = group.id; });
+    });
+
+    const columnBox = createTabulatorColumnBox({
+        getTable: function () { return table; },
+        menuId: 'column-dropdown-menu',
+        toggleId: 'columnVisibilityDropdown',
+        channel: COLUMN_VISIBILITY_CHANNEL,
+        orderUrl: '/tabulator-column-order',
+        storageKey: COLUMN_VISIBILITY_CHANNEL,
+        baseGroups: COLUMN_MENU_GROUPS.map(function (group) { return { key: group.id, label: group.label }; }),
+        classify: function (field) { return COLUMN_FIELD_GROUP[field] || 'others'; },
+        isExcluded: isColumnBoxExcluded,
+        onVisibilityChange: queueColumnVisibilitySave,
+        saveVisibilityNow: function () {
+            clearTimeout(columnVisibilitySaveTimer);
+            saveColumnVisibility().catch(columnSaveFailed);
+        }
+    });
+
+    table.on('tableBuilt', function () {
+        fetchColumnVisibility().then(function () {
+            applyColumnVisibility();
+            return columnBox.loadOrder();
+        }).then(function () {
+            columnBox.build();
+        });
+    });
 
     function csrfToken() {
         return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
