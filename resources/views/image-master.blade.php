@@ -1050,7 +1050,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const api = j.jobs ? j.jobs[t.id] : null;
                 if (!api || !api.job) {
                     t.missing = (t.missing || 0) + 1;
-                    if (t.missing >= 4) {
+                    if (t.missing >= 8) {
                         finishPushTrack(t, { success: false, job: { status: 'failed', last_message: 'Push status lost (the server no longer knows this push).', ok_count: 0, fail_count: 0, messages: [] }, results: {}, total_success: 0, total_failed: 1 });
                     }
                     return;

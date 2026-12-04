@@ -647,6 +647,11 @@ class ImageMasterController extends Controller
             $jobs = [];
             foreach (array_slice($ids, 0, 60) as $id) {
                 $found = $store->find($id);
+                if (! $found) {
+                    // The job file no longer holds this push (overwritten or cleared). What it did is still in the push
+                    // history, so show that instead of "Push status lost".
+                    $found = \App\Services\Support\ImageMasterPushHistory::jobState($id);
+                }
                 $jobs[$id] = $found ? $store->toApiResponse($found) : null;
             }
             $payload['jobs'] = $jobs;

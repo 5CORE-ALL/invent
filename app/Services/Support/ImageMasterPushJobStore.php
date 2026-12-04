@@ -13,11 +13,31 @@ class ImageMasterPushJobStore
             return $this->defaultState();
         }
 
-        $json = file_get_contents($path);
-        $state = is_string($json) ? json_decode($json, true) : null;
+        // Read under a shared lock: update() rewrites this file in place, and a read in the middle of that
+        // returns half a file (no id), which made a running push look unknown ("Push status lost").
+        $json = '';
+        $handle = @fopen($path, 'r');
+        if ($handle) {
+            flock($handle, LOCK_SH);
+            $json = (string) stream_get_contents($handle);
+            flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+        $state = $json !== '' ? json_decode($json, true) : null;
 
         return is_array($state) ? array_merge($this->defaultState(), $state) : $this->defaultState();
     }
+
+    /** Writes a file in one step (temporary file, then rename), so a reader never sees half of it. */
+    private function writeAtomic(string $path, string $contents): void
+    {
+        $tmp = $path.'.'.getmypid().'.tmp';
+        if (@file_put_contents($tmp, $contents) === false || ! @rename($tmp, $path)) {
+            @unlink($tmp);
+            file_put_contents($path, $contents, LOCK_EX);
+        }
+    }
+
 
     /**
      * @param  list<array{marketplace: string, images: list<string>}>  $tasks
@@ -71,7 +91,13 @@ class ImageMasterPushJobStore
 
         // A queued job is kept in the queue file; only the running job lives in job.json.
         if (! $queued) {
-            $this->save($state);
+            // The job that was in job.json (finished) is kept in the recent list first, so its page can still read it.
+            $this->withQueueLock(function () use ($state) {
+                $this->archiveFinishedCurrentLocked();
+                $this->save($state);
+
+                return true;
+            });
         }
 
         return $state;
@@ -107,7 +133,7 @@ class ImageMasterPushJobStore
 
     private function writeQueue(array $list): void
     {
-        file_put_contents($this->queuePath(), json_encode(array_values($list), JSON_UNESCAPED_SLASHES));
+        $this->writeAtomic($this->queuePath(), json_encode(array_values($list), JSON_UNESCAPED_SLASHES));
     }
 
     public function hasQueued(): bool
@@ -149,6 +175,7 @@ class ImageMasterPushJobStore
                 'ok' => true,
                 'message' => 'Image push started.',
             ]]);
+            $this->archiveFinishedCurrentLocked();
             $this->save($state);
 
             return $state;
@@ -173,6 +200,19 @@ class ImageMasterPushJobStore
     /** Keeps the answer of a finished job for a while, so its page can still read the result. */
     public function archive(array $state): void
     {
+        if ((string) ($state['id'] ?? '') === '') {
+            return;
+        }
+        $this->withQueueLock(function () use ($state) {
+            $this->archiveLocked($state);
+
+            return true;
+        });
+    }
+
+    /** archive() for a caller that already holds the queue lock. */
+    private function archiveLocked(array $state): void
+    {
         $id = (string) ($state['id'] ?? '');
         if ($id === '') {
             return;
@@ -182,22 +222,40 @@ class ImageMasterPushJobStore
             // The image lists are large and no longer needed.
             $state['tasks'][$i]['images'] = [];
         }
-        $this->withQueueLock(function () use ($state, $id) {
-            $json = is_file($this->recentPath()) ? file_get_contents($this->recentPath()) : '';
-            $list = is_string($json) && $json !== '' ? json_decode($json, true) : [];
-            $list = is_array($list) ? $list : [];
-            $list = array_values(array_filter($list, fn ($j) => (string) ($j['id'] ?? '') !== $id));
-            $list[] = $state;
-            // Enough for a big bulk push: a page that polls late must still find every finished SKU
-            // (with 80 kept, the older ones showed "Push status lost").
-            file_put_contents($this->recentPath(), json_encode(array_slice($list, -600), JSON_UNESCAPED_SLASHES));
+        $json = is_file($this->recentPath()) ? file_get_contents($this->recentPath()) : '';
+        $list = is_string($json) && $json !== '' ? json_decode($json, true) : [];
+        $list = is_array($list) ? $list : [];
+        $list = array_values(array_filter($list, fn ($j) => (string) ($j['id'] ?? '') !== $id));
+        $list[] = $state;
+        // Enough for a big bulk push: a page that polls late must still find every finished SKU
+        // (with 80 kept, the older ones showed "Push status lost").
+        $this->writeAtomic($this->recentPath(), json_encode(array_slice($list, -600), JSON_UNESCAPED_SLASHES));
+    }
 
-            return true;
-        });
+    /** A finished job still in job.json is kept in the recent list before another job takes its place (queue lock held). */
+    private function archiveFinishedCurrentLocked(): void
+    {
+        $current = $this->load();
+        if (($current['id'] ?? null) !== null && in_array($current['status'] ?? '', ['completed', 'failed', 'stopped'], true)) {
+            $this->archiveLocked($current);
+        }
     }
 
     /** The state of one job by id: the running one, a waiting one, or a finished one. @return array<string, mixed>|null */
-    public function find(string $id): ?array
+    public function find(string $id, bool $retry = true): ?array
+    {
+        $found = $this->findOnce($id);
+        if ($found === null && $retry) {
+            // A job moving from the queue to job.json (or into the recent list) is briefly in neither: look once more.
+            usleep(200000);
+            $found = $this->findOnce($id);
+        }
+
+        return $found;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function findOnce(string $id): ?array
     {
         $current = $this->load();
         if ((string) ($current['id'] ?? '') === $id) {

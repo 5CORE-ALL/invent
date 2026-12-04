@@ -129,6 +129,59 @@ class ImageMasterPushHistory
         return $out;
     }
 
+    /**
+     * The result of a finished push rebuilt from its history rows, for a push whose job file is gone
+     * (queue cleared, file overwritten). Null when the history holds nothing for this id.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function jobState(string $jobId): ?array
+    {
+        $jobId = trim($jobId);
+        if ($jobId === '' || ! self::tableExists()) {
+            return null;
+        }
+        try {
+            $rows = DB::table(self::TABLE)->where('job_id', $jobId)->orderBy('id')->get();
+        } catch (\Throwable $e) {
+            Log::warning('ImageMasterPushHistory jobState failed', ['job_id' => $jobId, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+        if ($rows->isEmpty()) {
+            return null;
+        }
+
+        $tasks = [];
+        $results = [];
+        $ok = $fail = 0;
+        foreach ($rows as $r) {
+            $success = (bool) $r->success;
+            $success ? $ok++ : $fail++;
+            $result = ['success' => $success, 'message' => (string) ($r->message ?? '')];
+            $results[(string) $r->marketplace] = $result;
+            $tasks[] = ['marketplace' => (string) $r->marketplace, 'images' => [], 'status' => $success ? 'done' : 'failed', 'result' => $result];
+        }
+        $first = $rows->first();
+
+        return [
+            'id' => $jobId,
+            'sku' => (string) $first->sku,
+            'mode' => (string) ($first->mode ?? 'replace'),
+            'status' => 'completed',
+            'tasks' => $tasks,
+            'total' => count($tasks),
+            'current_index' => count($tasks),
+            'ok_count' => $ok,
+            'fail_count' => $fail,
+            'metrics_fail_count' => 0,
+            'results' => $results,
+            'last_message' => 'Completed: '.$ok.' ok, '.$fail.' failed.',
+            'messages' => [],
+            'user' => ['id' => $first->user_id, 'name' => $first->user_name, 'email' => $first->user_email],
+        ];
+    }
+
     private static function tableExists(): bool
     {
         if (self::$tableExists === null) {
