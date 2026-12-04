@@ -63,10 +63,10 @@ class SyncFacebookLandingPages extends Command
         $params = [
             'access_token' => $token,
             'fields'       => 'campaign_id,effective_status,creative{id}',
-            'limit'        => 200,
+            'limit'        => 100,
         ];
         do {
-            $response = Http::timeout(120)->get($url, $params);
+            $response = $this->getWithRetry($url, $params);
             if (! $response->successful()) {
                 $msg = $response->json('error.message') ?? $response->body();
                 Log::error('facebook:sync-landing-pages ads list failed', ['body' => $response->body()]);
@@ -154,6 +154,28 @@ class SyncFacebookLandingPages extends Command
         return 0;
     }
 
+    /** GET with backoff — Meta answers "User request limit reached" when the account is busy. */
+    private function getWithRetry(string $url, array $params, int $attempts = 5): \Illuminate\Http\Client\Response
+    {
+        $r = null;
+        for ($i = 1; $i <= $attempts; $i++) {
+            $r = Http::timeout(120)->get($url, $params);
+            if ($r->successful()) {
+                return $r;
+            }
+            $msg = (string) ($r->json('error.message') ?? '');
+            // Rate limit / transient errors are worth waiting for; (#200) on one bad creative is not.
+            if ($i < $attempts && (stripos($msg, 'limit') !== false || stripos($msg, 'try again') !== false || $r->serverError())) {
+                $this->warn("  Meta busy ({$msg}) — waiting " . (10 * $i) . 's, retry ' . ($i + 1) . "/{$attempts}");
+                sleep(10 * $i);
+                continue;
+            }
+            break;
+        }
+
+        return $r;
+    }
+
     /** Diagnostics: show which /ads field/limit combinations Meta accepts. */
     private function probe(string $baseUrl, string $acct, string $token): int
     {
@@ -187,11 +209,11 @@ class SyncFacebookLandingPages extends Command
      */
     private function readCreatives(string $baseUrl, string $token, array $ids, array &$urlByCreative, array &$bad): void
     {
-        $r = Http::timeout(120)->get($baseUrl . '/', [
+        $r = $this->getWithRetry($baseUrl . '/', [
             'access_token' => $token,
             'ids'          => implode(',', $ids),
             'fields'       => 'object_story_spec,object_url,asset_feed_spec,template_url_spec',
-        ]);
+        ], count($ids) === 1 ? 1 : 3);
 
         if ($r->successful()) {
             foreach ((array) $r->json() as $id => $creative) {
