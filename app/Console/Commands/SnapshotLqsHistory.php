@@ -32,7 +32,7 @@ class SnapshotLqsHistory extends Command
         if ($want('amz')) {
             try {
                 $response = app(LqsMasterController::class)->getLqsAmzData(Request::create('/lqs-amz-data', 'GET'));
-                $count = count((array) ($response->getData(true)['data'] ?? []));
+                $count = count((array) $response->getData(true));
                 $this->line("amz: {$count} rows");
             } catch (\Throwable $e) {
                 $failed++;
