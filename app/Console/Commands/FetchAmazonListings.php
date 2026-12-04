@@ -466,6 +466,22 @@ class FetchAmazonListings extends Command
                 
                 try {
                     $amazonSheet->update($updateData);
+
+                    // Several SKUs can share one ASIN (e.g. "CS 06 2W 4PCS" and "CS 06 2W 2PAIR").
+                    // The report is per ASIN, so only the first row used to get sessions and the
+                    // siblings stayed NULL (page showed Views 0 while Sold was > 0). Traffic
+                    // (sessions / buy box) is ASIN-level, so copy it to the siblings. Units are
+                    // NOT copied: they would double count in sheet totals.
+                    $siblingData = ["sessions_{$key}" => $sessions];
+                    if (isset($updateData['buy_box_percentage'])) {
+                        $siblingData['buy_box_percentage'] = $updateData['buy_box_percentage'];
+                    }
+                    if ($key === 'l1') {
+                        $siblingData['sessions_l1'] = intval($sessions);
+                    }
+                    AmazonDatasheet::where('asin', $asin)
+                        ->where('id', '!=', $amazonSheet->id)
+                        ->update($siblingData);
                 } catch (\Throwable $e) {
                     // One bad row must not abort the rest of the window.
                     Log::error("Sales & Traffic update failed for $key / $asin: " . $e->getMessage());
