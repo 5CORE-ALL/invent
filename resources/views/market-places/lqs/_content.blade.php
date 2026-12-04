@@ -165,23 +165,27 @@
                     @endif
 
                     <div id="lqs-pulse" data-url="{{ $lqsPage['routes']['pulse'] ?? '' }}">
-                        <div class="lqs-pulse-shine"></div>
                         <div class="lqs-pulse-head">
-                            <div>
-                                <div class="lqs-pulse-kicker">Action Taken</div>
-                                <div class="lqs-pulse-title">Optimized.</div>
-                            </div>
-                            <div class="lqs-pulse-stats">
-                                <div><span id="lqs-pulse-today">0</span><small>Today</small></div>
-                                <div><span id="lqs-pulse-avg">0</span><small>Daily avg</small></div>
-                            </div>
-                            <div class="lqs-pulse-ranges">
-                                <button type="button" data-days="14">14d</button>
-                                <button type="button" class="on" data-days="30">30d</button>
-                                <button type="button" data-days="60">60d</button>
+                            <h6><i class="fas fa-chart-area me-1"></i> Action Taken – Rolling <span id="lqs-pulse-range-label">L30</span></h6>
+                            <div class="lqs-pulse-head-right">
+                                <span class="lqs-pulse-chip">Today <b id="lqs-pulse-today">0</b></span>
+                                <span class="lqs-pulse-chip">Daily avg <b id="lqs-pulse-avg">0</b></span>
+                                <select id="lqs-pulse-range" class="form-select form-select-sm bg-white" style="width:110px;height:26px;font-size:11px;padding:1px 8px;">
+                                    <option value="7">7 Days</option>
+                                    <option value="14">14 Days</option>
+                                    <option value="30" selected>30 Days</option>
+                                    <option value="60">60 Days</option>
+                                </select>
                             </div>
                         </div>
-                        <div class="lqs-pulse-canvas"><canvas id="lqsPulseChart"></canvas></div>
+                        <div class="lqs-pulse-body">
+                            <div class="lqs-pulse-canvas"><canvas id="lqsPulseChart"></canvas></div>
+                            <div class="lqs-pulse-ref">
+                                <div><small style="color:#dc3545;">Highest</small><b id="lqs-pulse-highest" style="color:#dc3545;">–</b></div>
+                                <div class="mid"><small style="color:#6c757d;">Median</small><b id="lqs-pulse-median" style="color:#6c757d;">–</b></div>
+                                <div><small style="color:#198754;">Lowest</small><b id="lqs-pulse-lowest" style="color:#198754;">–</b></div>
+                            </div>
+                        </div>
                     </div>
 
                     <div id="amz-lqs-table"></div>

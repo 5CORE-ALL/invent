@@ -273,19 +273,17 @@
         }
         .amz-copy-sku:hover, .amz-copy-sku.is-copied { color: #0d6efd; }
         .amz-copy-sku i { pointer-events: none; }
-        #lqs-pulse { position: relative; margin: 0 0 14px; padding: 14px 16px 8px; border-radius: 18px; color: #f8fafc; background: #0b1020; overflow: hidden; box-shadow: 0 10px 30px rgba(15,23,42,.18); }
-        #lqs-pulse::before { content: ''; position: absolute; inset: 0; padding: 1px; border-radius: 18px; background: linear-gradient(120deg,#f472b6,#a78bfa,#22d3ee); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
-        #lqs-pulse .lqs-pulse-shine { position: absolute; top: 0; bottom: 0; width: 28%; background: linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent); left: 0; will-change: transform; animation: lqsPulseShine 7s linear infinite; pointer-events: none; }
-        #lqs-pulse .lqs-pulse-head { position: relative; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-        #lqs-pulse .lqs-pulse-kicker { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: #c4b5fd; font-weight: 700; }
-        #lqs-pulse .lqs-pulse-title { font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
-        #lqs-pulse .lqs-pulse-stats { display: flex; gap: 14px; margin-left: auto; }
-        #lqs-pulse .lqs-pulse-stats div { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
-        #lqs-pulse .lqs-pulse-stats span { font-size: 22px; font-weight: 800; background: linear-gradient(90deg,#f9a8d4,#c4b5fd,#67e8f9); -webkit-background-clip: text; background-clip: text; color: transparent; }
-        #lqs-pulse .lqs-pulse-stats small { margin-top: 3px; font-size: 10px; color: #94a3b8; letter-spacing: .04em; text-transform: uppercase; }
-        #lqs-pulse .lqs-pulse-ranges { display: flex; gap: 6px; }
-        #lqs-pulse .lqs-pulse-ranges button { border: 0; background: rgba(255,255,255,.08); color: #cbd5e1; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 4px 10px; cursor: pointer; }
-        #lqs-pulse .lqs-pulse-ranges button.on { background: #fff; color: #0b1020; }
-        #lqs-pulse .lqs-pulse-canvas { position: relative; height: 148px; margin-top: 6px; }
-        @keyframes lqsPulseShine { from { transform: translateX(-120%); } to { transform: translateX(400%); } }
+        #lqs-pulse { position: relative; margin: 0 0 14px; border: 1px solid #dee2e6; border-radius: 6px; background: #fff; overflow: hidden; }
+        #lqs-pulse .lqs-pulse-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 12px; background: #0dcaf0; color: #fff; }
+        #lqs-pulse .lqs-pulse-head h6 { margin: 0; font-size: 13px; font-weight: 600; color: #fff; }
+        #lqs-pulse .lqs-pulse-head-right { display: flex; align-items: center; gap: 8px; }
+        #lqs-pulse .lqs-pulse-chip { font-size: 11px; font-weight: 600; background: rgba(255,255,255,.22); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+        #lqs-pulse .lqs-pulse-chip b { font-weight: 800; margin-left: 2px; }
+        #lqs-pulse .lqs-pulse-body { display: flex; align-items: stretch; height: 20vh; min-height: 150px; padding: 8px; }
+        #lqs-pulse .lqs-pulse-canvas { position: relative; flex: 1; min-width: 0; }
+        #lqs-pulse .lqs-pulse-ref { width: 100px; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 6px 8px; border-left: 1px solid #e9ecef; background: #f8f9fa; border-radius: 0 4px 4px 0; }
+        #lqs-pulse .lqs-pulse-ref > div { text-align: center; }
+        #lqs-pulse .lqs-pulse-ref .mid { border-top: 1px dashed #adb5bd; border-bottom: 1px dashed #adb5bd; padding: 4px 0; }
+        #lqs-pulse .lqs-pulse-ref small { display: block; font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 1px; }
+        #lqs-pulse .lqs-pulse-ref b { font-size: 13px; font-weight: 700; }
     </style>
