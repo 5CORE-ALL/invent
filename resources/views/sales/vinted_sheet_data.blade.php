@@ -80,6 +80,12 @@
         new bootstrap.Toast(t).show();
         t.addEventListener('hidden.bs.toast', function() { t.remove(); });
     }
+    function confFormatter(cell) {
+        var v = String(cell.getValue() == null ? '' : cell.getValue());
+        if (v === 'Yes') return '<span style="background:#d1e7dd;color:#0f5132;padding:1px 8px;border-radius:4px;font-weight:600;">Yes</span>';
+        if (v === 'No') return '<span style="background:#f8d7da;color:#842029;padding:1px 8px;border-radius:4px;font-weight:600;">No</span>';
+        return '<span style="color:#adb5bd;">—</span>';
+    }
     $(document).ready(function() {
         $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
         table = new Tabulator("#vinted-table", {
@@ -126,12 +132,40 @@
                 { title: "PFT %", field: "pft_each_pct", width: 80, hozAlign: "center", formatter: function(c) { var v = c.getValue(); return (v != null ? parseFloat(v).toFixed(1) : '0') + '%'; }},
                 { title: "T PFT", field: "t_pft", width: 90, hozAlign: "center", formatter: "money", formatterParams: { symbol: "$", precision: 2 } },
                 { title: "ROI %", field: "roi", width: 80, hozAlign: "center", formatter: function(c) { var v = c.getValue(); return (v != null ? parseFloat(v).toFixed(0) : '0') + '%'; }},
+                {
+                    title: "Pmt Recd Conf", field: "pmt_recd_conf", width: 120,
+                    editor: "list", editorParams: { values: ["Yes", "No"], clearable: true, autocomplete: false },
+                    headerTooltip: "Payment received confirmation. Double-click to choose Yes / No (clear it to unset).",
+                    formatter: confFormatter
+                },
+                {
+                    title: "Delivery Conf", field: "delivery_conf", width: 120,
+                    editor: "list", editorParams: { values: ["Yes", "No"], clearable: true, autocomplete: false },
+                    headerTooltip: "Delivery confirmation. Double-click to choose Yes / No (clear it to unset).",
+                    formatter: confFormatter
+                },
             ],
             dataLoaded: function() { updateSummary(); },
             ajaxError: function(e) { showToast("Error loading data", "error"); }
         });
         table.on('cellEdited', function(cell) {
-            if (cell.getField() !== 'sku') return;
+            var f = cell.getField();
+            if (f === 'pmt_recd_conf' || f === 'delivery_conf') {
+                var crow = cell.getRow();
+                var val = cell.getValue();
+                val = (val === 'Yes' || val === 'No') ? val : '';
+                $.post("{{ route('vinted.sheet.save.confirmation') }}", { id: crow.getData().id, field: f, value: val })
+                    .done(function(res) {
+                        cell.setValue(res.value, true);
+                        showToast('Saved.', 'success');
+                    })
+                    .fail(function(xhr) {
+                        cell.restoreOldValue();
+                        showToast((xhr.responseJSON && xhr.responseJSON.message) || 'Could not save', 'error');
+                    });
+                return;
+            }
+            if (f !== 'sku') return;
             var row = cell.getRow();
             var data = row.getData();
             $.post("{{ route('vinted.sheet.save.sku') }}", { id: data.id, sku: cell.getValue() })

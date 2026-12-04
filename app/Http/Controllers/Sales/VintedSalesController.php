@@ -65,6 +65,8 @@ class VintedSalesController extends Controller
                     'sku' => $row->sku_code ?? '',
                     'sku_source' => $row->sku_source ?? null, // null = exact, 'guess', 'manual'
                     'sku_in_pm' => $skuKey !== '' && $pmBySku->has($skuKey),
+                    'pmt_recd_conf' => (string) ($row->pmt_recd_conf ?? ''),
+                    'delivery_conf' => (string) ($row->delivery_conf ?? ''),
                     'quantity' => $quantity,
                     'price' => round($unitPrice, 2),
                     'sale_amount' => round($saleAmount, 2),
@@ -151,6 +153,38 @@ class VintedSalesController extends Controller
             'message' => $sku === ''
                 ? 'SKU cleared; the next Shopify sync fills it again.'
                 : ($matched === null ? 'Saved, but this SKU is not in Product Master.' : 'SKU saved.'),
+        ]);
+    }
+
+    /**
+     * Edit "Pmt Recd Conf" or "Delivery Conf" of one sheet row (Yes / No, empty clears it).
+     */
+    public function saveConfirmation(Request $request)
+    {
+        $data = $request->validate([
+            'id' => 'required|integer',
+            'field' => 'required|string|in:pmt_recd_conf,delivery_conf',
+            'value' => 'nullable|string|in:Yes,No',
+        ]);
+
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('vinted_sales_data', $data['field'])) {
+            return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (the confirmation columns are missing).'], 503);
+        }
+
+        $row = VintedSalesData::find((int) $data['id']);
+        if (! $row) {
+            return response()->json(['success' => false, 'message' => 'Row not found'], 404);
+        }
+
+        $value = ($data['value'] ?? '') === '' ? null : $data['value'];
+        $row->{$data['field']} = $value;
+        $row->save();
+
+        return response()->json([
+            'success' => true,
+            'field' => $data['field'],
+            'value' => $value ?? '',
+            'message' => 'Saved.',
         ]);
     }
 

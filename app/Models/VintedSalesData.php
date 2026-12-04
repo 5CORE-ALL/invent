@@ -20,6 +20,8 @@ class VintedSalesData extends Model
         'vinted_fee',
         'sku_code',
         'sku_source',
+        'pmt_recd_conf',
+        'delivery_conf',
         'source',
         'shopify_order_id',
         'shopify_line_item_id',
