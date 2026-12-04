@@ -70,6 +70,32 @@
         document.head.appendChild(l);
     }
 
+    function visible(x) {
+        return x && x.nodeType === 1 && !/^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(x.tagName) && x.offsetParent !== null;
+    }
+    /** The flex row of filters / badges / buttons directly above the table, or null. */
+    function findToolbarRow(host) {
+        var el = host, prev = null;
+        for (var level = 0; level < 3 && el && el !== document.body; level++) {
+            var p = el.previousElementSibling;
+            while (p && !visible(p)) p = p.previousElementSibling;
+            if (p) { prev = p; break; }
+            el = el.parentNode;
+        }
+        if (!prev || prev.offsetHeight > 140 || prev.querySelector('.tabulator')) return null;
+        var queue = [prev], seen = 0;
+        while (queue.length && seen++ < 40) {
+            var n = queue.shift();
+            var cs = getComputedStyle(n);
+            var kids = Array.prototype.filter.call(n.children, visible);
+            var isRow = cs.display.indexOf('flex') !== -1 && cs.flexDirection.indexOf('column') === -1;
+            var hasCols = kids.some(function (k) { return /(^|\s)col(-|\s|$)/.test(k.className || ''); });
+            if (isRow && !hasCols && kids.length >= 2 && n.querySelector('button, input, select, a.btn')) return n;
+            kids.forEach(function (k) { queue.push(k); });
+        }
+        return null;
+    }
+
     /** Headers for the box: the table's own column groups when it has them, otherwise one header. */
     function describeColumns(t) {
         var top = t.getColumns(true);      // structured: column groups keep their sub-columns
@@ -154,16 +180,34 @@
         btn.setAttribute('aria-label', 'Columns');
         btn.setAttribute('aria-expanded', 'false');
         btn.innerHTML = '<i class="fas fa-columns" style="color:#000;"></i> Columns';
-        bar.appendChild(btn);
 
-        // Put the bar above the table (above its container when the table sits in a flex / grid row).
+        // Put the button on the toolbar row right above the table (filters, badges ...) to save space.
+        // If there is no such row, or the button would push the row onto a second line, it gets its own row above the table.
         var host = el;
         for (var i = 0; i < 4 && host.parentNode && host.parentNode !== document.body; i++) {
             var d = getComputedStyle(host.parentNode).display;
             if (d.indexOf('flex') === -1 && d.indexOf('grid') === -1) break;
             host = host.parentNode;
         }
-        host.parentNode.insertBefore(bar, host);
+        var row = findToolbarRow(host);
+        var inline = false;
+        if (row) {
+            var h0 = row.offsetHeight;
+            btn.style.marginLeft = 'auto';
+            btn.style.whiteSpace = 'nowrap';
+            btn.style.flex = '0 0 auto';
+            row.appendChild(btn);
+            if (row.offsetHeight > h0 + 4) {              // it wrapped: not enough room, use its own row
+                row.removeChild(btn);
+                btn.style.marginLeft = btn.style.whiteSpace = btn.style.flex = '';
+            } else {
+                inline = true;
+            }
+        }
+        if (!inline) {
+            bar.appendChild(btn);
+            host.parentNode.insertBefore(bar, host);
+        }
 
         function setOpen(open) {
             menu.classList.toggle('show', open);
