@@ -717,7 +717,7 @@
             <button type="button" class="btn-lc btn-lc-primary" id="lm-import-amazon-btn"><i class="fas fa-cloud-download-alt me-1"></i>Import from Amz</button>
             <button type="button" class="btn-lc btn-lc-primary" id="lm-import-shopify-btn"><i class="fas fa-cloud-download-alt me-1"></i>Import from Shopify</button>
         </div>
-        <div class="lm-filters" id="lm-header-filters-products">
+        <div class="lm-filters" id="lm-header-filters-products" data-tcb-toolbar>
             <input type="text" id="lm-q-name" class="form-control" placeholder="Search products">
             <input type="text" id="lm-q-sku" class="form-control" placeholder="Search SKUs">
             <select id="lm-product-type" class="form-select"><option value="all">Collection / Type</option></select>

@@ -75,6 +75,11 @@
     }
     /** The flex row of filters / badges / buttons directly above the table, or null. */
     function findToolbarRow(host) {
+        // A page can name its own toolbar row: <div data-tcb-toolbar> (first visible one wins).
+        var marked = document.querySelectorAll('[data-tcb-toolbar]');
+        for (var mi = 0; mi < marked.length; mi++) {
+            if (visible(marked[mi]) && !host.contains(marked[mi])) return marked[mi];
+        }
         var el = host, prev = null;
         for (var level = 0; level < 3 && el && el !== document.body; level++) {
             var p = el.previousElementSibling;
