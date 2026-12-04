@@ -44,7 +44,7 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
     private const ACTION_KEEP_DAYS = 30;
 
     /** Cache of the /price-increase table rows (LMP, SPRICE $, INV, L30, Dil%) — filled whenever that table is built. */
-    private const PI_ROWS_CACHE_KEY = 'slo_price_increase_rows_v2';
+    private const PI_ROWS_CACHE_KEY = 'slo_price_increase_rows_v3';
 
     /** Per SKU and day: orders / units / amount-weighted NROI% and NPFT% (for the sibling rows of the loss modal). */
     private const SKU_DAYS_CACHE_KEY = 'slo_sku_days_v1';
@@ -587,11 +587,14 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
         $map = [];
         foreach ($rows as $row) {
             $row = (array) $row;
-            if (! empty($row['is_parent_summary'])) {
+            // The "PARENT xyz" summary row of a family is kept too (flagged is_parent) so the modal can show the
+            // parent's own INV / L30 / Dil% / LMP next to its siblings.
+            $isParent = ! empty($row['is_parent_summary']);
+            $sku = trim((string) ($row['sku'] ?? ''));
+            if ($sku === '' || (! $isParent && stripos($sku, 'PARENT') === 0)) {
                 continue;
             }
-            $sku = trim((string) ($row['sku'] ?? ''));
-            if ($sku === '' || stripos($sku, 'PARENT') === 0) {
+            if ($isParent && trim((string) ($row['parent'] ?? '')) === '') {
                 continue;
             }
             $lmp = [];
@@ -610,7 +613,7 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
                 'image' => trim((string) ($row['image_path'] ?? $row['sku_image'] ?? '')),
                 'inv' => max(0, $inv),
                 'l30' => max(0, $l30),
-                'dil' => is_numeric($row['dil_percent'] ?? null) ? round((float) $row['dil_percent'], 1) : ($inv > 0 ? round($l30 / $inv * 100, 1) : 0),
+                'dil' => (! $isParent && is_numeric($row['dil_percent'] ?? null)) ? round((float) $row['dil_percent'], 1) : ($inv > 0 ? round($l30 / $inv * 100, 1) : 0),
                 'lmp' => $lmp,
                 'box_sprice' => $num($row['box_sprice'] ?? null),
                 'amazon_sprice' => $num($row['amazon_sprice'] ?? null),
@@ -619,6 +622,7 @@ class SalesLossOrderController extends SalesOrderFulfillmentController
                 'ship' => is_numeric($row['amazon_ship'] ?? null) ? round((float) $row['amazon_ship'], 2) : 0.0,
                 'ads' => is_numeric($ads) ? round((float) $ads, 2) : (is_numeric($row['amazon_ad'] ?? null) ? round((float) $row['amazon_ad'], 2) : 0.0),
                 'margin' => $amazonMargin,
+                'is_parent' => $isParent,
             ];
         }
 

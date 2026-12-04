@@ -654,12 +654,17 @@
         .lossx-img { width: 44px; height: 44px; object-fit: cover; border-radius: 12px; background: #fff; display: block; }
         .lossx-img.is-missing { display: grid; place-items: center; background: rgba(255,255,255,.08); color: rgba(255,255,255,.4); }
         .lossx-imgbox .lossx-rank { position: absolute; left: -5px; top: -5px; width: 20px; height: 20px; border-radius: 7px; font-size: .62rem; border: 2px solid #0d0e1c; }
-        .lossx-item.is-sib { background: rgba(147,197,253,.16); border: 1px solid rgba(147,197,253,.38); border-left: 3px solid #7dd3fc; }
-        .lossx-item.is-sib:hover { border-color: rgba(147,197,253,.65); border-left-color: #bae6fd; }
-        .lossx-item.is-sib .lossx-sku { color: #f0f9ff; }
+        .lossx-item.is-sib { background: rgba(134,239,172,.18); border: 1px solid rgba(134,239,172,.42); border-left: 3px solid #86efac; }
+        .lossx-item.is-sib:hover { border-color: rgba(134,239,172,.7); border-left-color: #bbf7d0; }
+        .lossx-item.is-sib .lossx-sku { color: #f0fdf4; }
+        /* the parent row of a family: same block, gold tint so it stands apart from the green siblings */
+        .lossx-item.is-sib.is-parent { background: rgba(253,224,71,.14); border-color: rgba(253,224,71,.42); border-left-color: #fde047; }
+        .lossx-item.is-sib.is-parent:hover { border-color: rgba(253,224,71,.7); border-left-color: #fef08a; }
+        .lossx-item.is-sib.is-parent .lossx-sku { color: #fefce8; }
+        .lossx-parenttag { background: rgba(253,224,71,.18) !important; color: #fde047 !important; }
         .lossx-item.is-sib .lossx-row { cursor: default; padding-top: 5px; padding-bottom: 5px; }
         .lossx-item.is-sib .lossx-img, .lossx-item.is-sib .lossx-imgbox { width: 36px; height: 36px; }
-        .lossx-sibtag { font-size: .58rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 99px; background: rgba(125,211,252,.16); color: #7dd3fc; margin-left: 6px; vertical-align: middle; }
+        .lossx-sibtag { font-size: .58rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 99px; background: rgba(134,239,172,.2); color: #86efac; margin-left: 6px; vertical-align: middle; }
         .lossx-fam-gap { height: 6px; }
         .lossx-lmp-wrap { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
         .lossx-lmp { font-size: .7rem; font-weight: 700; padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
@@ -678,7 +683,7 @@
         .lossx-copy:hover, .lossx-copy:focus-visible { opacity: 1; outline: none; }
         .lossx-copy.is-done { opacity: 1; color: #4ade80; }
         .lossx-fam:not(.has-open) .lossx-item.is-sib { display: none; }
-        .lossx-tag.lossx-sibcount { background: rgba(125,211,252,.16); color: #7dd3fc; }
+        .lossx-tag.lossx-sibcount { background: rgba(134,239,172,.2); color: #86efac; }
         .lossx-abadges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; position: relative; z-index: 1; }
         .lossx-abadge { border: 2px solid transparent; border-radius: 99px; padding: 5px 14px; font-size: .78rem; font-weight: 800; color: #fff; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: transform .12s, box-shadow .12s; }
         .lossx-abadge b { background: rgba(0,0,0,.28); border-radius: 99px; padding: 0 8px; font-variant-numeric: tabular-nums; }
@@ -2126,7 +2131,8 @@
     const FAMILY_PAGE = 40;  // families (loss SKU + its siblings) drawn at a time
 
     const piRows = new Map();     // SKU (UPPER) -> row from /price-increase (incl. siblings)
-    const piByParent = new Map(); // PARENT (UPPER) -> [rows]
+    const piByParent = new Map(); // PARENT (UPPER) -> [rows]  (real SKUs only)
+    const parentRowOf = new Map(); // PARENT (UPPER) -> the "PARENT xyz" summary row of that family
     const piAsked = new Set();    // SKUs already asked from the server
     const typed = {};             // SKU (UPPER) -> price typed in SPRICE $ and not pushed yet
     const pushing = {};           // SKU (UPPER) -> { startedAt, price } while its push is being prepared
@@ -2162,9 +2168,11 @@
 
     function indexParents() {
         piByParent.clear();
+        parentRowOf.clear();
         piRows.forEach(function (r) {
             const p = skuKey(r.parent);
             if (!p) return;
+            if (r.is_parent) { parentRowOf.set(p, r); return; }   // the parent is shown on its own row, never counted as a sibling
             if (!piByParent.has(p)) piByParent.set(p, []);
             piByParent.get(p).push(r);
         });
@@ -2594,6 +2602,40 @@
             '</div><div class="lossx-histbox"></div></div>';
     }
 
+    /**
+     * The parent of an open family: its own INV / L30 / Dil% / LMP from /price-increase (the "PARENT xyz" row),
+     * and the orders / units / NROI% / NPRFT% / loss of the whole family (every SKU under that parent) in the period.
+     */
+    function parentItemHtml(parentKey, p) {
+        const pr = parentRowOf.get(parentKey);
+        if (!pr) return '';
+        const kids = piByParent.get(parentKey) || [];
+        const o = { orders: 0, units: 0, worst: null, nroi: null, npft: null, loss: 0 };
+        let w = 0, nr = 0, np = 0;
+        kids.forEach(function (r) {
+            const days = r.days || {};
+            Object.keys(days).forEach(function (d) {
+                if (d < p.from || d > p.to) return;
+                const a = days[d];
+                o.orders += a[0]; o.units += a[1]; w += a[2]; nr += a[3]; np += a[4]; o.loss += a[5];
+            });
+        });
+        if (w > 0) { o.nroi = nr / w; o.npft = np / w; }
+        const withImg = kids.find(function (r) { return r.image; });
+        const view = Object.assign({}, pr, { image: pr.image || (withImg ? withImg.image : '') });
+        return '<div class="lossx-item is-sib is-parent" data-key="' + esc(skuKey(pr.sku)) + '">' +
+            '<div class="lossx-row">' +
+                imgHtml(view, 0) +
+                '<div style="min-width:0"><div class="lossx-sku" title="Parent summary: orders, units, NROI%, NPRFT% and loss are for all ' + kids.length + ' SKUs of this parent">' +
+                    esc(pr.sku) + copyBtn(pr.sku, 'SKU') + '<span class="lossx-sibtag lossx-parenttag">parent · ' + kids.length + ' SKUs</span></div></div>' +
+                numCells(o) +
+                invCells(pr) +
+                '<div>' + lmpHtml(pr) + '</div>' +
+                '<div class="lossx-dim" title="A parent has no price of its own; set SPRICE on its SKUs">parent</div>' +
+                '<div></div>' +
+            '</div></div>';
+    }
+
     /** Loss SKUs grouped by parent: the family = its loss SKUs first, then every other SKU of that parent. */
     function buildFamilies(groups) {
         const fams = [];
@@ -2678,6 +2720,7 @@
             const cur = flat[player.idx];
             openRows.add(skuKey(cur.g.sku));
             let one = lossItemHtml(cur.g, player.idx + 1, piRows.get(skuKey(cur.g.sku)), cur.fam.sibs.length);
+            if (cur.fam.parent) one += parentItemHtml(cur.fam.parent, p);
             cur.fam.sibs.forEach(function (r) { one += sibItemHtml(r, p); });
             list.innerHTML = '<div class="lossx-grid">' + COLHEAD + '<div class="lossx-fam has-open">' + one + '</div></div>';
             playerSync();
@@ -2690,6 +2733,7 @@
         const body = slice.map(function (fam) {
             let h = '';
             fam.losses.forEach(function (g) { h += lossItemHtml(g, ++rank, piRows.get(skuKey(g.sku)), fam.sibs.length); });
+            if (fam.parent) h += parentItemHtml(fam.parent, p);
             fam.sibs.forEach(function (r) { h += sibItemHtml(r, p); });
             const anyOpen = fam.losses.some(function (g) { return openRows.has(skuKey(g.sku)); });
             return '<div class="lossx-fam' + (anyOpen ? ' has-open' : '') + '">' + h + '</div><div class="lossx-fam-gap"></div>';
