@@ -7766,6 +7766,16 @@
                     }
                 }
 
+                // Keep the S-metrics together in a fixed order (SGROI, SGPFT, SNROI, SNPFT), even when a
+                // saved per-user order has them scattered. They land where the left-most of the four was.
+                const sMetricOrder = ['SGROI', 'SGPFT', 'SROI', 'Spft%'];
+                const sMetricPresent = sMetricOrder.filter(function(f) { return valid.indexOf(f) !== -1; });
+                if (sMetricPresent.length > 1) {
+                    const sAnchor = Math.min.apply(null, sMetricPresent.map(function(f) { return valid.indexOf(f); }));
+                    sMetricPresent.forEach(function(f) { valid.splice(valid.indexOf(f), 1); });
+                    Array.prototype.splice.apply(valid, [sAnchor, 0].concat(sMetricPresent));
+                }
+
                 const shipIdx = valid.indexOf('Ship_productmaster');
                 if (shipIdx !== -1) {
                     valid.splice(shipIdx, 1);
