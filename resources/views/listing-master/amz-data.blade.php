@@ -681,6 +681,7 @@
             <div id="amz-video-modal-embed"></div>
         </div>
     </div>
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script')

@@ -364,6 +364,7 @@
   </div>
 </div>
 
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @if ($errors->any())

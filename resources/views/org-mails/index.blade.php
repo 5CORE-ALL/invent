@@ -110,6 +110,7 @@
         </div>
         <p class="om-note">A mailbox that was never added as a user here will not show. Opening one uses the Google account already signed in on this browser; otherwise Google asks you to sign in. Nothing is stored and no password is used.</p>
     </div>
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script')

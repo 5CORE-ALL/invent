@@ -251,6 +251,7 @@
     {{-- The Add / Edit modal now lives in the shared partial
          resources/views/layouts/shared/dar-modal.blade.php (included from the
          layout) so it can also be opened from the topbar on every page. --}}
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script-after-vite')

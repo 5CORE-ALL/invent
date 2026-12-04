@@ -247,6 +247,7 @@
     </div>
 </div>
 @endif
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script')

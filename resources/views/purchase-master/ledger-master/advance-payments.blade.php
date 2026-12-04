@@ -449,6 +449,7 @@
     <img src="" style="height:150px;" id="preview-popup-img">
 </div>
 
+@include('partials.tabulator-column-box-auto')
 @endsection
 @section('script')
 @include('purchase-master.partials.po-stage')

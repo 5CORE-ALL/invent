@@ -326,6 +326,7 @@
 </div>
 
 @include('purchase-master.partials.arrived-po-olink-edit')
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script')

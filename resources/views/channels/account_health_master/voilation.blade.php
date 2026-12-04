@@ -176,6 +176,7 @@
             </div>
         </div>
     </div>
+@include('partials.tabulator-column-box-auto')
 @endsection
 @section('script')
     <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>

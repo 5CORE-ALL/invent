@@ -204,6 +204,7 @@
         <div class="vp-d-body" id="vp-d-body"></div>
         <div class="vp-d-foot" id="vp-d-foot"></div>
     </aside>
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script')

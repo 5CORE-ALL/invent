@@ -1,0 +1,265 @@
+/*
+ * Auto Columns box for Tabulator pages (same box as /amazon-tabulator-view).
+ *
+ * Finds the page's main Tabulator table, adds a "Columns" button above it and opens the full-width Columns box.
+ *  - Unticking a column hides it and saves it at once (channel_tabulator_column_settings, per user and per page).
+ *  - Column order / your own headers are saved too (flat tables; tables with nested column groups keep their order).
+ *  - Column names are exactly the table's own titles; nested column groups become the box's headers.
+ *  - Does nothing when the page already has its own Columns menu, and never throws into the page.
+ *
+ * Needs: public/js/tabulator-column-box.js (createTabulatorColumnBox) loaded first, and window.TCB_USER.
+ */
+(function () {
+    'use strict';
+    if (window.__tcbAuto) return;
+    window.__tcbAuto = true;
+
+    var VIS_URL = '/tabulator-column-visibility';
+    var ORDER_URL = '/tabulator-column-order';
+    var USER = String(window.TCB_USER || 'guest');
+    var ATTACHED = false;
+
+    function plain(v) {
+        return String(v == null ? '' : v).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    function csrf() {
+        var m = document.querySelector('meta[name="csrf-token"]');
+        return m ? m.getAttribute('content') : '';
+    }
+    function hash(str) {
+        var h = 5381;
+        for (var i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0;
+        return h.toString(36);
+    }
+    /** One saved layout per page: the URL path (numbers in the path become "n"), plus the user. */
+    function channelKey() {
+        var p = location.pathname.replace(/\/\d+(?=\/|$)/g, '/n').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'home';
+        if (p.length > 80) p = p.slice(0, 64) + '_' + hash(p);
+        return 'pg_' + p + '_u' + USER.replace(/[^a-zA-Z0-9]/g, '');
+    }
+
+    function subColumns(c) {
+        try { return c.getSubColumns ? c.getSubColumns() : []; } catch (e) { return []; }
+    }
+    function leafColumns(t) {
+        var out = [];
+        var walk = function (c) {
+            var subs = subColumns(c);
+            if (subs && subs.length) subs.forEach(walk); else out.push(c);
+        };
+        t.getColumns().forEach(walk);
+        return out;
+    }
+    function findTable(el) {
+        try {
+            if (window.Tabulator && typeof Tabulator.findTable === 'function') {
+                var r = Tabulator.findTable(el);
+                if (r && r[0]) return r[0];
+            }
+        } catch (e) { /* fall through */ }
+        return el.tabulator || null;
+    }
+    function ownMenuExists() {
+        return !!document.querySelector('#columnVisibilityDropdown, #column-dropdown-menu, .col-vis-toolbar, [data-tcb-managed]');
+    }
+    function ensureFontAwesome() {
+        if (document.querySelector('link[href*="font-awesome"], link[href*="fontawesome"], link[href*="/fa-"]')) return;
+        var l = document.createElement('link');
+        l.rel = 'stylesheet';
+        l.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css';
+        document.head.appendChild(l);
+    }
+
+    /** Headers for the box: the table's own column groups when it has them, otherwise one header. */
+    function describeColumns(t) {
+        var top = t.getColumns(true);      // structured: column groups keep their sub-columns
+        var nested = top.some(function (c) { return subColumns(c).length > 0; });
+        if (!nested) {
+            return { groups: [{ key: 'all', label: 'Columns' }], map: {}, fallback: 'all', noOrder: false };
+        }
+        var groups = [];
+        var map = {};
+        var hasGeneral = false;
+        top.forEach(function (c, i) {
+            var subs = subColumns(c);
+            if (subs.length) {
+                var key = 'g' + i;
+                groups.push({ key: key, label: (plain(c.getDefinition().title) || ('Group ' + (i + 1))).slice(0, 30) });
+                var walk = function (x) {
+                    var s = subColumns(x);
+                    if (s.length) s.forEach(walk);
+                    else if (x.getField()) map[x.getField()] = key;
+                };
+                subs.forEach(walk);
+            } else if (c.getField()) {
+                map[c.getField()] = 'general';
+                hasGeneral = true;
+            }
+        });
+        if (hasGeneral) groups.unshift({ key: 'general', label: 'General' });
+        return { groups: groups, map: map, fallback: groups[0].key, noOrder: true };
+    }
+
+    function attach(el, t) {
+        if (ATTACHED || el.__tcbDone) return;
+        if (typeof createTabulatorColumnBox !== 'function') return;
+        if (ownMenuExists()) { ATTACHED = true; return; }
+        el.__tcbDone = true;
+        ATTACHED = true;
+        ensureFontAwesome();
+
+        var channel = channelKey();
+        var info = describeColumns(t);
+
+        // Columns that show nothing readable in the header (icons, checkboxes, action buttons) are not listed.
+        var readable = {};
+        leafColumns(t).forEach(function (c) {
+            var d = c.getDefinition();
+            if (d.field && (plain(d.title) || plain(d.menuTitle))) readable[d.field] = true;
+        });
+        var excluded = function (field) { return !readable[field]; };
+
+        var saveTimer = null;
+        function saveVisibility() {
+            var visibility = {};
+            leafColumns(t).forEach(function (c) {
+                var f = c.getField();
+                if (f && !excluded(f)) visibility[f] = c.isVisible();
+            });
+            return fetch(VIS_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf() },
+                body: JSON.stringify({ channel: channel, visibility: visibility })
+            }).catch(function (err) { console.error('Failed to save column settings.', err); });
+        }
+        function queueSave() {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(saveVisibility, 300);
+        }
+
+        // The panel lives on <body> so no page container can clip it or put it under the top bar.
+        var menu = document.createElement('ul');
+        menu.className = 'dropdown-menu';
+        menu.id = 'column-dropdown-menu';
+        document.body.appendChild(menu);
+
+        var bar = document.createElement('div');
+        bar.className = 'tcb-auto-bar';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-sm btn-outline-dark';
+        btn.id = 'columnVisibilityDropdown';
+        btn.title = 'Columns';
+        btn.setAttribute('aria-label', 'Columns');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.innerHTML = '<i class="fas fa-columns" style="color:#000;"></i> Columns';
+        bar.appendChild(btn);
+
+        // Put the bar above the table (above its container when the table sits in a flex / grid row).
+        var host = el;
+        for (var i = 0; i < 4 && host.parentNode && host.parentNode !== document.body; i++) {
+            var d = getComputedStyle(host.parentNode).display;
+            if (d.indexOf('flex') === -1 && d.indexOf('grid') === -1) break;
+            host = host.parentNode;
+        }
+        host.parentNode.insertBefore(bar, host);
+
+        function setOpen(open) {
+            menu.classList.toggle('show', open);
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+
+        var box = createTabulatorColumnBox({
+            getTable: function () { return t; },
+            menuId: 'column-dropdown-menu',
+            toggleId: 'columnVisibilityDropdown',
+            channel: channel,
+            orderUrl: ORDER_URL,
+            storageKey: channel,
+            baseGroups: info.groups,
+            classify: function (field) { return info.map[field] || info.fallback; },
+            isExcluded: excluded,
+            noOrder: info.noOrder,
+            onVisibilityChange: queueSave,
+            saveVisibilityNow: function () { clearTimeout(saveTimer); saveVisibility(); },
+            closeBox: function () { setOpen(false); }
+        });
+
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            if (menu.classList.contains('show')) { setOpen(false); return; }
+            try { box.build(); } catch (err) { console.error(err); }   // always in step with the table
+            setOpen(true);
+        });
+        document.addEventListener('mousedown', function (e) {
+            if (!menu.classList.contains('show')) return;
+            if (menu.contains(e.target) || btn.contains(e.target)) return;
+            setOpen(false);
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && menu.classList.contains('show')) setOpen(false);
+        });
+
+        // Saved layout from the server: shown / hidden, then order.
+        fetch(VIS_URL + '?channel=' + encodeURIComponent(channel), {
+            credentials: 'same-origin', headers: { 'Accept': 'application/json' }
+        }).then(function (r) { return r.json(); }).then(function (saved) {
+            if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
+            leafColumns(t).forEach(function (c) {
+                var f = c.getField();
+                if (!f || excluded(f) || !Object.prototype.hasOwnProperty.call(saved, f)) return;
+                if (saved[f]) c.show(); else c.hide();
+            });
+        }).catch(function () { /* nothing saved yet */ })
+            .then(function () { return box.loadOrder(); })
+            .then(function () { box.build(); })
+            .catch(function (err) { console.error(err); });
+    }
+
+    function usableColumns(t) {
+        try {
+            return leafColumns(t).filter(function (c) { return !!c.getField(); }).length;
+        } catch (e) { return 0; }
+    }
+
+    /** The main table: the visible, non-modal Tabulator with the most columns. */
+    function scan() {
+        if (ATTACHED) return true;
+        if (ownMenuExists()) { ATTACHED = true; return true; }
+        var best = null;
+        var els = document.querySelectorAll('.tabulator');
+        for (var i = 0; i < els.length; i++) {
+            var el = els[i];
+            if (el.__tcbDone || el.__tcbWait || el.closest('.modal') || el.offsetParent === null) continue;
+            var t = findTable(el);
+            if (!t) continue;
+            var n = usableColumns(t);
+            if (n < 2) continue;
+            if (!best || n > best.n) best = { el: el, t: t, n: n };
+        }
+        if (!best) return false;
+        var go = function () { try { attach(best.el, best.t); } catch (err) { console.error(err); } };
+        if (best.t.initialized === false && typeof best.t.on === 'function') {
+            best.el.__tcbWait = true;   // do not queue it twice
+            best.t.on('tableBuilt', go);
+        } else {
+            go();
+        }
+        return true;
+    }
+
+    function start() {
+        var tries = 0;
+        var timer = setInterval(function () {
+            tries++;
+            var done = false;
+            try { done = scan(); } catch (err) { done = false; }
+            if (done || tries > 120) clearInterval(timer);   // up to ~2 minutes (tables in tabs / loaded late)
+        }, 1000);
+        try { scan(); } catch (err) { /* ignore */ }
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+})();

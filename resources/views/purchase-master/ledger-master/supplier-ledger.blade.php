@@ -162,6 +162,7 @@
         style="display:none; position:absolute; z-index:99999; border:1px solid #ccc; background:#fff; padding:5px; box-shadow: 0 0 10px rgba(0,0,0,0.2);">
         <img src="" style="height:150px;" id="preview-popup-img">
     </div>
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script')

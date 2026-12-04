@@ -3088,4 +3088,5 @@
         });
     </script>
     </div>
+@include('partials.tabulator-column-box-auto')
 @endsection

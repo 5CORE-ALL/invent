@@ -544,4 +544,5 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
+@include('partials.tabulator-column-box-auto')
 @endsection
