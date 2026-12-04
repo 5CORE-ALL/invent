@@ -192,14 +192,29 @@
         var row = findToolbarRow(host);
         var inline = false;
         if (row) {
-            var h0 = row.offsetHeight;
+            // Look like the buttons already on the row (this keeps compact toolbars compact).
+            var rowBtns = row.querySelectorAll('button, a.btn');
+            var ref = rowBtns.length ? rowBtns[rowBtns.length - 1] : null;
+            if (ref) {
+                var rcs = getComputedStyle(ref);
+                btn.style.padding = rcs.padding;
+                btn.style.fontSize = rcs.fontSize;
+                btn.style.lineHeight = rcs.lineHeight;
+                btn.style.height = ref.offsetHeight + 'px';
+            }
             btn.style.marginLeft = 'auto';
             btn.style.whiteSpace = 'nowrap';
             btn.style.flex = '0 0 auto';
+            var lastVisible = null;
+            for (var k = row.children.length - 1; k >= 0; k--) {
+                if (visible(row.children[k])) { lastVisible = row.children[k]; break; }
+            }
             row.appendChild(btn);
-            if (row.offsetHeight > h0 + 4) {              // it wrapped: not enough room, use its own row
+            // On a line of its own below the last item = no room on the row: use its own row instead.
+            var wrapped = lastVisible && btn.getBoundingClientRect().top >= lastVisible.getBoundingClientRect().bottom - 1;
+            if (wrapped) {
                 row.removeChild(btn);
-                btn.style.marginLeft = btn.style.whiteSpace = btn.style.flex = '';
+                btn.removeAttribute('style');
             } else {
                 inline = true;
             }
