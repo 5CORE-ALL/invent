@@ -23,6 +23,7 @@ class SyncFacebookLandingPages extends Command
                             {--overwrite : Also replace URLs that were typed in manually}
                             {--dry-run : Print what would be saved, change nothing}
                             {--guess-missing : After the sync, fill still-empty campaigns by product keywords in their name (saved as source=guess)}
+                            {--audit : Only list saved landing pages that disagree with the product named in the campaign}
                             {--probe : Only test which /ads requests Meta accepts (diagnostics)}';
 
     protected $description = 'Pull each campaign\'s Website URL (landing page) from its Meta ad creatives';
@@ -51,6 +52,10 @@ class SyncFacebookLandingPages extends Command
             $this->error('META_ACCESS_TOKEN is not configured.');
 
             return 1;
+        }
+
+        if ($this->option('audit')) {
+            return $this->audit($acct);
         }
 
         if ($this->option('probe')) {
@@ -250,6 +255,47 @@ class SyncFacebookLandingPages extends Command
             $made++;
         }
         $this->info("Guessed {$made} landing page(s) from campaign names; " . count($skipped) . ' left blank (no clear product in the name).');
+    }
+
+    /** Report saved URLs whose page does not match the product written in the campaign name. */
+    private function audit(string $acct): int
+    {
+        $accId = DB::table('meta_ad_accounts')->where('meta_id', $acct)->value('id');
+        $saved = DB::table('facebook_campaign_landing_pages')->get(['campaign_id', 'url', 'source'])->keyBy('campaign_id');
+        $mismatch = 0;
+        $home = 0;
+        $checked = 0;
+        foreach (DB::table('meta_campaigns')->where('ad_account_id', $accId)->orderByDesc('synced_at')->get(['meta_id', 'name', 'effective_status'])->unique('meta_id') as $c) {
+            $row = $saved[(string) $c->meta_id] ?? null;
+            if (! $row) {
+                continue;
+            }
+            $path = rtrim((string) parse_url($row->url, PHP_URL_PATH), '/');
+            if ($path === '') {
+                $home++;
+                $this->line("  HOME     [{$row->source}] {$c->meta_id}  {$c->name}  ({$c->effective_status})");
+                continue;
+            }
+            $expected = null;
+            foreach (self::NAME_RULES as $re => $p) {
+                if (preg_match($re, (string) $c->name)) {
+                    $expected = $p;
+                    break;
+                }
+            }
+            if ($expected === null) {
+                continue;
+            }
+            $checked++;
+            // same family = same first slug words (drum-stools vs drum-throne-backrest still differ on purpose)
+            if (rtrim($path, '/') !== $expected && rtrim($path, '-2') !== $expected) {
+                $mismatch++;
+                $this->line("  DIFFERS  [{$row->source}] {$c->meta_id}  {$c->name}  ({$c->effective_status})\n             saved: {$path}   name suggests: {$expected}");
+            }
+        }
+        $this->info("Checked {$checked} campaign(s) against their name: {$mismatch} differ; {$home} point at the home page.");
+
+        return 0;
     }
 
     /** GET with backoff — Meta answers "User request limit reached" when the account is busy. */
