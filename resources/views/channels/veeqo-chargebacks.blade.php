@@ -470,6 +470,21 @@
             let savedColumnVisibility = null;
             let savedColumnVisibilityPromise = null;
 
+            // Headers in the box: each column goes under the header that matches its name.
+            const COLUMN_MENU_GROUPS = [
+                { id: 'basic', label: 'Basic', fields: ['posted_at', 'order_number', 'total_amount', 'reason', 'source', 'v_channel', 'description', 'direction', 'transaction_status', 'currency', 'item_types',
+                    'ups_invoicenumber', 'ups_invoicedate', 'ups_accountnumber', 'ups_trackingnumber', 'ups_adjustment', 'ups_pickuprecordnumber'] },
+                { id: 'charges', label: 'Charges', fields: ['customer_charge', 'carrier_charge', 'v_label_cost',
+                    'ups_publishedcharge', 'ups_incentives', 'ups_netamountdue'] },
+                { id: 'carrier', label: 'Carrier', fields: ['carrier', 'service', 'ups_servicetype', 'ups_zone', 'ups_originaladdress', 'ups_correctedaddress'] },
+                { id: 'veeqo', label: 'Veeqo', fields: ['v_shipped_at', 'v_tracking', 'v_carrier', 'v_service', 'v_labels', 'v_weight', 'v_status'] },
+                { id: 'transaction', label: 'Transaction', fields: ['payment_method', 'amazon_order_id', 'settlement_id', 'financial_event_group_id', 'marketplace_name', 'transaction_type', 'transaction_id',
+                    'ups_referencenumber1', 'ups_referencenumber2', 'ups_referencenumber3', 'ups_referencenumber4', 'ups_referencenumber5'] },
+                { id: 'others', label: 'Others', fields: [] },
+            ];
+            const COLUMN_FIELD_GROUP = {};
+            COLUMN_MENU_GROUPS.forEach(function (g) { g.fields.forEach(function (f) { COLUMN_FIELD_GROUP[f] = g.id; }); });
+
             function leafColumns() {
                 return table ? table.getColumns() : [];
             }
@@ -541,8 +556,12 @@
                 toggleId: 'columnVisibilityDropdown',
                 channel: COLUMN_VISIBILITY_CHANNEL,
                 storageKey: COLUMN_VISIBILITY_CHANNEL,
-                baseGroups: [{ key: 'all', label: 'Columns' }],
-                classify: function () { return 'all'; },
+                baseGroups: COLUMN_MENU_GROUPS.map(function (g) { return { key: g.id, label: g.label }; }),
+                classify: function (field) {
+                    if (COLUMN_FIELD_GROUP[field]) return COLUMN_FIELD_GROUP[field];
+                    if (field.indexOf('c_') === 0) return 'charges';   // charge components (fuel, delivery area, ...)
+                    return 'others';
+                },
                 isExcluded: function (field) { return COLUMN_NOT_LISTED.indexOf(field) !== -1; },
                 noOrder: true,
                 onVisibilityChange: queueColumnVisibilitySave,
