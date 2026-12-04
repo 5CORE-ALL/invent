@@ -66,19 +66,19 @@ abstract class IssueBoardControllerBase extends Controller
             'parent' => 'nullable|string|max:255',
             'marketplace_1' => 'nullable|string|max:255',
             'marketplace_2' => 'nullable|string|max:255',
-            'what_happened' => 'nullable|string|max:100',
-            'issue' => 'nullable|string|max:255',
-            'issue_remark' => 'nullable|string|max:255',
-            'action_1' => 'nullable|string|max:255',
-            'action_1_remark' => 'nullable|string|max:255',
-            'replacement_tracking' => 'nullable|string|max:50',
-            'c_action_1' => 'nullable|string|max:255',
-            'c_action_1_remark' => 'nullable|string|max:255',
-            'close_note' => 'nullable|string|max:255',
+            'what_happened' => 'nullable|string|max:60000',
+            'issue' => 'nullable|string|max:60000',
+            'issue_remark' => 'nullable|string|max:60000',
+            'action_1' => 'nullable|string|max:60000',
+            'action_1_remark' => 'nullable|string|max:60000',
+            'replacement_tracking' => 'nullable|string|max:60000',
+            'c_action_1' => 'nullable|string|max:60000',
+            'c_action_1_remark' => 'nullable|string|max:60000',
+            'close_note' => 'nullable|string|max:60000',
             'issue_date' => 'nullable|string|max:100',
             'department' => 'required|array|min:1',
             'department.*' => 'required|string|max:100',
-            'department_other_note' => 'nullable|string|max:255',
+            'department_other_note' => 'nullable|string|max:60000',
         ]);
 
         // Merge page-specific extra field validation
@@ -196,7 +196,7 @@ abstract class IssueBoardControllerBase extends Controller
     {
         $validated = $request->validate([
             'field_type' => 'required|string',
-            'option_value' => 'required|string|max:255',
+            'option_value' => 'required|string|max:60000',
         ]);
 
         $fieldType = $this->normalizeFieldType((string) $validated['field_type']);
@@ -231,7 +231,7 @@ abstract class IssueBoardControllerBase extends Controller
     {
         $validated = $request->validate([
             'field_type' => 'required|string',
-            'option_value' => 'required|string|max:255',
+            'option_value' => 'required|string|max:60000',
         ]);
 
         $fieldType = $this->normalizeFieldType((string) $validated['field_type']);

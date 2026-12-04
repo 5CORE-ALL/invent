@@ -1215,7 +1215,7 @@
                                                 Replacement Tracking ID
                                             </label>
                                             <input type="text" class="form-control" id="hold_issue_replacement_tracking_40"
-                                                maxlength="40" placeholder="Up to 40 chars">
+                                                placeholder="Tracking ID">
                                         </div>
                                         <div class="col-12">
                                             <div class="form-check">
@@ -1267,14 +1267,14 @@
                             <div class="col-md-6">
                                 <label for="hold_issue_tracking_number" class="form-label">Tracking ID</label>
                                 <input type="text" class="form-control" id="hold_issue_tracking_number"
-                                    name="tracking_number" maxlength="50"
+                                    name="tracking_number"
                                     placeholder="Tracking ID sent to Carrier and Claim" autocomplete="off">
                             </div>
 
                             <div class="col-md-6">
                                 <label for="hold_issue_issue_link" class="form-label">Link</label>
                                 <input type="text" class="form-control" id="hold_issue_issue_link" name="issue_link"
-                                    maxlength="500" placeholder="https://… or paste any reference URL" autocomplete="off"
+                                    placeholder="https://… or paste any reference URL" autocomplete="off"
                                     inputmode="url">
                             </div>
 
@@ -1392,10 +1392,10 @@
                                     Other — Responsible Dept Notes <span class="text-danger">*</span>
                                 </label>
                                 <textarea class="form-control" id="hold_issue_department_other_note"
-                                    name="department_other_note" rows="2" maxlength="255"
+                                    name="department_other_note" rows="2"
                                     placeholder="Describe the special case / responsible dept..."></textarea>
                                 <div class="form-text text-end small">
-                                    <span id="departmentOtherNoteCharCount">0</span> / 255
+                                    <span id="departmentOtherNoteCharCount">0</span> characters
                                 </div>
                             </div>
 
@@ -3905,7 +3905,7 @@
                     '</div>' +
                     '<div class="col-md-5">' +
                     '<label class="form-label small mb-1">Replacement Tracking ID</label>' +
-                    '<input type="text" class="form-control repl-extra-tracking" maxlength="40" placeholder="Up to 40 chars" value="' + escAttr(tracking) + '">' +
+                    '<input type="text" class="form-control repl-extra-tracking" placeholder="Tracking ID" value="' + escAttr(tracking) + '">' +
                     '</div>' +
                     '<div class="col-12">' +
                     '<div class="form-check">' +
@@ -3957,11 +3957,6 @@
                     if (qty === '' || isNaN(Number(qty)) || Number(qty) < 0) {
                         showAlert('Quantity sending is required on every extra SKU row.');
                         rowEl.querySelector('.repl-extra-qty')?.focus();
-                        return null;
-                    }
-                    if (tracking.length > 40) {
-                        showAlert('Replacement Tracking ID must be at most 40 characters.');
-                        rowEl.querySelector('.repl-extra-tracking')?.focus();
                         return null;
                     }
                     if (outgoingNeeded && !warehouseId) {
@@ -5116,12 +5111,6 @@
                     departmentOtherNoteInput?.focus();
                     return;
                 }
-                if (deptOtherNoteVal.length > 255) {
-                    showAlert('Responsible Dept notes must be at most 255 characters.');
-                    departmentOtherNoteInput?.focus();
-                    return;
-                }
-
                 // Action sub-section validation + payload assembly.
                 const actionVal = action1Input.value.trim();
                 const subKey = actionSubsectionKey(actionVal);
@@ -5166,11 +5155,6 @@
                             document.getElementById('hold_issue_replacement_qty_sending').focus();
                             return;
                         }
-                    }
-                    if (rtrk.length > 40) {
-                        showAlert('Replacement Tracking ID must be at most 40 characters.');
-                        document.getElementById('hold_issue_replacement_tracking_40').focus();
-                        return;
                     }
                     replacementSku = rsku;
                     replacementQtySending = rqty;

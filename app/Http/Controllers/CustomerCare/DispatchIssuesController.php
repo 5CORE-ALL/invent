@@ -158,24 +158,23 @@ class DispatchIssuesController extends IssueBoardControllerBase
     protected function extraValidationRules(): array
     {
         return [
-            'order_number'           => 'required|string|max:255',
+            'order_number'           => 'required|string|max:60000',
             'refund_amount'          => 'nullable|numeric|min:0',
             'total_loss'             => 'nullable|numeric',
-            'tracking_number'        => 'nullable|string|max:50',
-            'issue_link'             => 'nullable|string|max:500',
+            'tracking_number'        => 'nullable|string|max:60000',
+            'issue_link'             => 'nullable|string|max:60000',
             // Action sub-fields (see all_issues modal)
             'refund_type'            => 'nullable|in:partial,full',
-            'replacement_sku'        => 'nullable|string|max:128',
+            'replacement_sku'        => 'nullable|string|max:60000',
             'replacement_qty_sending' => 'nullable|numeric|min:0',
             'outgoing_needed'        => 'nullable|boolean',
             'outgoing_warehouse_id'  => 'nullable|integer|exists:warehouses,id',
-            // Replacement / Alternate Sent tracking input is capped at 40 chars in the UI;
-            // we reuse `replacement_tracking` (varchar 50 in DB) but enforce 40 here.
-            'replacement_tracking'   => 'nullable|string|max:40',
+            // Replacement / Alternate Sent tracking: no length limit (TEXT column).
+            'replacement_tracking'   => 'nullable|string|max:60000',
             'replacement_extra_lines'                          => 'nullable|array|max:15',
-            'replacement_extra_lines.*.sku'                    => 'nullable|string|max:128',
+            'replacement_extra_lines.*.sku'                    => 'nullable|string|max:60000',
             'replacement_extra_lines.*.qty'                    => 'nullable|numeric|min:0',
-            'replacement_extra_lines.*.tracking'               => 'nullable|string|max:40',
+            'replacement_extra_lines.*.tracking'               => 'nullable|string|max:60000',
             'replacement_extra_lines.*.outgoing_needed'        => 'nullable',
             'replacement_extra_lines.*.outgoing_warehouse_id'  => 'nullable|integer',
             'replacement_extra_lines.*.outgoing_processed_at'  => 'nullable|string|max:40',
@@ -186,7 +185,7 @@ class DispatchIssuesController extends IssueBoardControllerBase
             // case-normalization in buildExtraPayload().
             'issue_carrier'          => 'nullable|string|max:20',
             // Issue? sub-fields (driven by what_happened)
-            'wrong_sent_sku'         => 'nullable|string|max:128',
+            'wrong_sent_sku'         => 'nullable|string|max:60000',
             'issue_notes'            => 'nullable|string|max:60000',
             'qty_mismatch_type'      => 'nullable|in:less,more',
             'qty_sent'               => 'nullable|numeric|min:0',
@@ -200,9 +199,9 @@ class DispatchIssuesController extends IssueBoardControllerBase
             // "Why it happened" dropdown shown inside the Wrong Item Sent panel.
             // Built-in options + custom user-added options stored in
             // customer_care_issue_dropdown_options under field_type='wrong_sent_reason'.
-            'wrong_sent_reason'                => 'nullable|string|max:64',
+            'wrong_sent_reason'                => 'nullable|string|max:60000',
             // Required when Responsible Dept includes "Other".
-            'department_other_note'            => 'nullable|string|max:255',
+            'department_other_note'            => 'nullable|string|max:60000',
         ];
     }
 
@@ -908,7 +907,7 @@ class DispatchIssuesController extends IssueBoardControllerBase
         if (! Schema::hasColumn($this->issuesTable(), 'claimable_remark')) {
             return response()->json(['message' => 'Not available.'], 503);
         }
-        $validated = $request->validate(['claimable_remark' => 'nullable|string|max:600']);
+        $validated = $request->validate(['claimable_remark' => 'nullable|string|max:60000']);
         $value = self::clampToMaxWords($validated['claimable_remark'] ?? null, 50);
 
         $updated = DB::table($this->issuesTable())
@@ -1568,7 +1567,7 @@ class DispatchIssuesController extends IssueBoardControllerBase
                     ->where(function ($q) {
                         $q->whereNull('tracking_number')->orWhere('tracking_number', '');
                     })
-                    ->update(['tracking_number' => mb_substr($tn, 0, 50)]);
+                    ->update(['tracking_number' => $tn]);
             }
         }
 
@@ -2218,25 +2217,25 @@ class DispatchIssuesController extends IssueBoardControllerBase
     private function storeMultiSku(Request $request, array $skusPayload): JsonResponse
     {
         $request->validate([
-            'issue'              => 'nullable|string|max:255',
-            'order_number'       => 'required|string|max:255',
+            'issue'              => 'nullable|string|max:60000',
+            'order_number'       => 'required|string|max:60000',
             'refund_amount'      => 'nullable|numeric|min:0',
             'total_loss'         => 'nullable|numeric',
             'marketplace_1'      => 'nullable|string|max:255',
             'marketplace_2'      => 'nullable|string|max:255',
-            'what_happened'      => 'nullable|string|max:100',
-            'issue_remark'       => 'nullable|string|max:255',
-            'action_1'           => 'nullable|string|max:255',
-            'action_1_remark'      => 'nullable|string|max:255',
-            'replacement_tracking' => 'nullable|string|max:50',
-            'tracking_number'    => 'nullable|string|max:50',
-            'issue_link'         => 'nullable|string|max:500',
-            'c_action_1'         => 'nullable|string|max:255',
-            'c_action_1_remark'  => 'nullable|string|max:255',
+            'what_happened'      => 'nullable|string|max:60000',
+            'issue_remark'       => 'nullable|string|max:60000',
+            'action_1'           => 'nullable|string|max:60000',
+            'action_1_remark'      => 'nullable|string|max:60000',
+            'replacement_tracking' => 'nullable|string|max:60000',
+            'tracking_number'    => 'nullable|string|max:60000',
+            'issue_link'         => 'nullable|string|max:60000',
+            'c_action_1'         => 'nullable|string|max:60000',
+            'c_action_1_remark'  => 'nullable|string|max:60000',
             'issue_date'         => 'nullable|string|max:100',
             'department'             => 'required|array|min:1',
             'department.*'           => 'required|string|max:100',
-            'department_other_note'  => 'nullable|string|max:255',
+            'department_other_note'  => 'nullable|string|max:60000',
         ]);
 
         $this->validateIssueAttachments($request);
@@ -3137,9 +3136,6 @@ class DispatchIssuesController extends IssueBoardControllerBase
                 continue;
             }
             $tracking = trim((string) ($line['tracking'] ?? ''));
-            if (strlen($tracking) > 40) {
-                $tracking = substr($tracking, 0, 40);
-            }
             $neededRaw = $line['outgoing_needed'] ?? false;
             $needed = $neededRaw === true
                 || $neededRaw === 1
