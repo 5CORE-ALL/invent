@@ -271,7 +271,8 @@ class SyncFacebookLandingPages extends Command
         foreach ($candidates as $c) {
             $c = trim((string) $c);
             if ($c !== '' && preg_match('#^https?://#i', $c)) {
-                return $c;
+                // Ads Manager shows the Website URL without ?utm… (those sit under "Tracking").
+                return preg_replace('/[?#].*$/', '', $c);
             }
         }
 
