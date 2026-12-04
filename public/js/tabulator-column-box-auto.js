@@ -194,13 +194,25 @@
         if (row) {
             // Look like the buttons already on the row (this keeps compact toolbars compact).
             var rowBtns = row.querySelectorAll('button, a.btn');
-            var ref = rowBtns.length ? rowBtns[rowBtns.length - 1] : null;
+            var ref = null;
+            for (var ri = rowBtns.length - 1; ri >= 0; ri--) {
+                var rb = rowBtns[ri];
+                // Skip link-style buttons (no border, zero padding): copying them squashes the icon.
+                if (rb.classList.contains('btn-link') || !rb.offsetHeight) continue;
+                if (parseFloat(getComputedStyle(rb).paddingLeft) < 4) continue;
+                ref = rb; break;
+            }
             if (ref) {
                 var rcs = getComputedStyle(ref);
                 btn.style.padding = rcs.padding;
                 btn.style.fontSize = rcs.fontSize;
                 btn.style.lineHeight = rcs.lineHeight;
                 btn.style.height = ref.offsetHeight + 'px';
+                btn.style.minWidth = ref.offsetHeight + 'px';
+            } else {
+                btn.style.padding = '0 .5rem';
+                btn.style.height = '30px';
+                btn.style.minWidth = '34px';
             }
             btn.style.marginLeft = 'auto';
             btn.style.whiteSpace = 'nowrap';
