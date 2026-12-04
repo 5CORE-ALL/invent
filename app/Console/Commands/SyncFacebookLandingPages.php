@@ -68,6 +68,11 @@ class SyncFacebookLandingPages extends Command
                 'access_token' => $token,
                 'fields'       => 'campaign_id,effective_status,creative{id}',
                 'limit'        => 100,
+                // /ads hides archived ads by default — ask for every status.
+                'effective_status' => json_encode([
+                    'ACTIVE', 'PAUSED', 'ARCHIVED', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED', 'IN_PROCESS',
+                    'PENDING_REVIEW', 'DISAPPROVED', 'PREAPPROVED', 'PENDING_BILLING_INFO', 'WITH_ISSUES',
+                ]),
             ];
             if ($after) {
                 $params['after'] = $after;
