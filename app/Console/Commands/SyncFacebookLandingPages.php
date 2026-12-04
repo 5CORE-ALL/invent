@@ -104,9 +104,26 @@ class SyncFacebookLandingPages extends Command
         $this->info(count($ads) . ' ad(s), ' . count($creativeIds) . ' creative(s) in ' . $acct . '.');
         $urlByCreative = [];
         $badCreatives  = [];
+        $storyByCreative = [];
         foreach (array_chunk($creativeIds, 25) as $chunk) {
-            $this->readCreatives($baseUrl, $token, $chunk, $urlByCreative, $badCreatives);
+            $this->readCreatives($baseUrl, $token, $chunk, $urlByCreative, $badCreatives, $storyByCreative);
         }
+
+        // Fallback — ads built from an existing Page post carry no URL in the creative;
+        // the destination is on the post's attachment ("unshimmed_url" = the real link).
+        $fromPost = 0;
+        $storyIds = array_values(array_unique($storyByCreative));
+        $urlByStory = [];
+        foreach (array_chunk($storyIds, 25) as $chunk) {
+            $this->readPosts($baseUrl, $token, $chunk, $urlByStory);
+        }
+        foreach ($storyByCreative as $crt => $story) {
+            if (isset($urlByStory[$story])) {
+                $urlByCreative[$crt] = $urlByStory[$story];
+                $fromPost++;
+            }
+        }
+        $this->info("Post fallback: " . count($storyByCreative) . " creative(s) without a URL, {$fromPost} resolved from their post.");
         if ($badCreatives !== []) {
             $this->warn(count($badCreatives) . ' creative(s) were rejected by Meta and skipped: '
                 . implode(', ', array_slice($badCreatives, 0, 10)) . (count($badCreatives) > 10 ? ' …' : ''));
@@ -211,6 +228,49 @@ class SyncFacebookLandingPages extends Command
     }
 
     /**
+     * Destination link of Page posts (bisects on error like readCreatives).
+     *
+     * @param  list<string>  $ids
+     * @param  array<string, string>  $urlByStory
+     */
+    private function readPosts(string $baseUrl, string $token, array $ids, array &$urlByStory): void
+    {
+        $r = $this->getWithRetry($baseUrl . '/', [
+            'access_token' => $token,
+            'ids'          => implode(',', $ids),
+            'fields'       => 'attachments{unshimmed_url,url,subattachments{unshimmed_url,url}}',
+        ], count($ids) === 1 ? 1 : 3);
+
+        if ($r->successful()) {
+            foreach ((array) $r->json() as $id => $post) {
+                $att = (array) ($post['attachments']['data'][0] ?? []);
+                $candidates = [$att['unshimmed_url'] ?? null];
+                foreach ((array) ($att['subattachments']['data'] ?? []) as $sub) {
+                    $candidates[] = $sub['unshimmed_url'] ?? null;
+                }
+                $candidates[] = $att['url'] ?? null;
+                foreach ($candidates as $c) {
+                    $c = trim((string) $c);
+                    // skip facebook.com permalinks — only an external website counts
+                    if ($c !== '' && preg_match('#^https?://#i', $c) && ! preg_match('#^https?://([a-z0-9-]+\.)?(facebook|instagram|fb)\.com#i', $c)) {
+                        $urlByStory[(string) $id] = preg_replace('/[?#].*$/', '', $c);
+                        break;
+                    }
+                }
+            }
+
+            return;
+        }
+
+        if (count($ids) === 1) {
+            return;   // post not readable with this token — leave the campaign blank
+        }
+        $half = intdiv(count($ids), 2);
+        $this->readPosts($baseUrl, $token, array_slice($ids, 0, $half), $urlByStory);
+        $this->readPosts($baseUrl, $token, array_slice($ids, $half), $urlByStory);
+    }
+
+    /**
      * Fetch a batch of creatives by id; on an API error split the batch and retry
      * so a single bad creative cannot fail the whole run.
      *
@@ -218,12 +278,12 @@ class SyncFacebookLandingPages extends Command
      * @param  array<string, string>  $urlByCreative
      * @param  list<string>  $bad
      */
-    private function readCreatives(string $baseUrl, string $token, array $ids, array &$urlByCreative, array &$bad): void
+    private function readCreatives(string $baseUrl, string $token, array $ids, array &$urlByCreative, array &$bad, array &$storyByCreative = []): void
     {
         $r = $this->getWithRetry($baseUrl . '/', [
             'access_token' => $token,
             'ids'          => implode(',', $ids),
-            'fields'       => 'object_story_spec,object_url,asset_feed_spec,template_url_spec',
+            'fields'       => 'object_story_spec,object_url,asset_feed_spec,template_url_spec,effective_object_story_id',
         ], count($ids) === 1 ? 1 : 3);
 
         if ($r->successful()) {
@@ -231,6 +291,8 @@ class SyncFacebookLandingPages extends Command
                 $landing = $this->extractUrl((array) $creative);
                 if ($landing !== null) {
                     $urlByCreative[(string) $id] = $landing;
+                } elseif (! empty($creative['effective_object_story_id'])) {
+                    $storyByCreative[(string) $id] = (string) $creative['effective_object_story_id'];
                 }
             }
 
@@ -244,8 +306,8 @@ class SyncFacebookLandingPages extends Command
         }
 
         $half = intdiv(count($ids), 2);
-        $this->readCreatives($baseUrl, $token, array_slice($ids, 0, $half), $urlByCreative, $bad);
-        $this->readCreatives($baseUrl, $token, array_slice($ids, $half), $urlByCreative, $bad);
+        $this->readCreatives($baseUrl, $token, array_slice($ids, 0, $half), $urlByCreative, $bad, $storyByCreative);
+        $this->readCreatives($baseUrl, $token, array_slice($ids, $half), $urlByCreative, $bad, $storyByCreative);
     }
 
     /**
