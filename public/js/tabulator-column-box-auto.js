@@ -179,7 +179,7 @@
         btn.title = 'Columns';
         btn.setAttribute('aria-label', 'Columns');
         btn.setAttribute('aria-expanded', 'false');
-        btn.innerHTML = '<i class="fas fa-columns" style="color:#000;"></i> Columns';
+        btn.innerHTML = '<i class="fas fa-columns" style="color:#000;"></i>';   // icon only; the name shows on hover
 
         // Put the button on the toolbar row right above the table (filters, badges ...) to save space.
         // If there is no such row, or the button would push the row onto a second line, it gets its own row above the table.

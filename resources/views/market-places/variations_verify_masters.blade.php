@@ -94,7 +94,7 @@
             border-radius: 8px;
             padding: 6px 8px;
         }
-        .vvm-sbadge { font-weight: 700; font-size: 0.74rem; padding: 0.3rem 0.55rem; }
+        .vvm-sbadge { font-weight: 700; font-size: 0.72rem; padding: 0.28rem 0.5rem; white-space: nowrap; }
         #vvm-filter-bar .form-control-sm, #vvm-filter-bar .form-select-sm { height: 28px; min-height: 28px; font-size: 0.78rem; }
         #vvm-filter-bar .vvm-filter-label {
             display: block;
@@ -121,6 +121,7 @@
                 <div class="card-body py-2">
                     <div id="vvm-filter-bar" class="mb-2">
                         <div class="d-flex flex-wrap align-items-center gap-2">
+                            <div class="d-flex flex-nowrap align-items-center gap-1 vvm-badges">
                             <span class="badge bg-success vvm-sbadge" id="vvm-req-badge" title="Channels marked REQ">
                                 REQ: <span id="vvm-req-count">0</span>
                             </span>
@@ -133,14 +134,13 @@
                             <span class="badge bg-danger vvm-sbadge" id="vvm-mismatch-badge" title="Mismatch sum for channels in current filter">
                                 MISMATCH: <span id="vvm-mismatch-total">{{ number_format(\App\Http\Controllers\MarketPlace\VariationsVerifyMasterController::totalMismatchCountForSidebar()) }}</span>
                             </span>
+                            </div>
                             <select id="vvm-nr-filter" class="form-select form-select-sm" style="width:110px;" title="REQ / N-REQ">
                                 <option value="all">All</option>
                                 <option value="REQ" selected>REQ</option>
                                 <option value="N-REQ">N-REQ</option>
                             </select>
-                            <input type="text" id="vvm-search" class="form-control form-control-sm flex-grow-1" style="min-width:160px; width:auto; flex:1 1 160px;" placeholder="Search by Channel..." title="Search">
-                            <button type="button" class="btn btn-sm btn-primary" id="vvm-filter-apply">Apply</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="vvm-filter-clear">Clear</button>
+                            <input type="text" id="vvm-search" class="form-control form-control-sm" style="width:180px; min-width:120px; flex:0 1 180px;" placeholder="Search by Channel..." title="Search (filters as you type)">
                         </div>
                     </div>
                     <div id="variations-verify-masters-table" style="height: calc(100vh - 250px);"></div>
@@ -383,20 +383,9 @@
         });
     });
 
-    $('#vvm-filter-apply').on('click', applyFilters);
+    // Filters apply live: the select on change, the search box as you type.
     $('#vvm-nr-filter').on('change', applyFilters);
-    $('#vvm-search').on('keyup', function (e) {
-        if (e.key === 'Enter') {
-            applyFilters();
-            return;
-        }
-        applyFilters();
-    });
-    $('#vvm-filter-clear').on('click', function () {
-        $('#vvm-nr-filter').val('REQ');
-        $('#vvm-search').val('');
-        applyFilters();
-    });
+    $('#vvm-search').on('input', applyFilters);
 })();
 </script>
 @endsection
