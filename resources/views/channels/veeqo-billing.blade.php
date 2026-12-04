@@ -3,6 +3,7 @@
 @section('css')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
+    @include('partials.tabulator-column-box-css')
     <style>
         .vb-card { border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 2px 12px rgba(44,110,213,.06); }
         .vb-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
@@ -30,11 +31,6 @@
         #veeqo-billing-table .tabulator-cell { font-size:12.5px; color:#334155; }
         #veeqo-billing-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #veeqo-billing-table .tabulator-row:hover { background:#e8f0fe !important; }
-        #vb-col-dropdown { max-height:70vh; overflow-y:auto; width:min(860px, 94vw); padding:.6rem .8rem; }
-        #vb-col-dropdown.show { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:.2rem 1rem; }
-        @media (max-width: 760px) { #vb-col-dropdown.show { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
-        #vb-col-dropdown .vb-col-group-title { font-size:.68rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:#1e3a8a; border-bottom:2px solid #dbeafe; padding-bottom:3px; margin-bottom:4px; }
-        #vb-col-dropdown label { display:flex; gap:.4rem; align-items:center; font-size:.8rem; padding:2px 0; margin:0; white-space:nowrap; cursor:pointer; }
         #vbRaw { white-space:pre-wrap; word-break:break-word; font-family:ui-monospace,Consolas,monospace; font-size:12px; max-height:65vh; overflow:auto; }
     </style>
 @endsection
@@ -55,10 +51,10 @@
                         <div class="vb-badges" id="vbBadges"></div>
                         <div class="vb-actions">
                             <div class="dropdown">
-                                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Columns">
+                                <button class="btn btn-sm btn-outline-primary" type="button" id="columnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Columns">
                                     <i class="fas fa-columns"></i>
                                 </button>
-                                <div class="dropdown-menu dropdown-menu-end" id="vb-col-dropdown"></div>
+                                <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown"></ul>
                             </div>
                             <button type="button" class="btn btn-sm btn-primary" id="vbExport" title="Export page" aria-label="Export page"><i class="fas fa-download"></i></button>
                             <button type="button" class="btn btn-sm btn-success" id="vbSync"><i class="fas fa-sync"></i> Sync now</button>
@@ -166,7 +162,6 @@
 
             function columns() {
                 const charges = chargeIds.map(id => moneyCol(label(id), 'charge_' + id));
-                const hiddenSet = new Set(hiddenCols());
                 return [
                     {
                         title: '', field: '_view', width: 44, headerSort: false, hozAlign: 'center', frozen: true,
@@ -233,17 +228,20 @@
                 ].map(function (c) {
                     // Hidden columns are applied in the definition (not hide() after build) so the frozen
                     // left columns measure their header and body together.
-                    if (c.field && c.field !== '_view' && hiddenSet.has(c.field)) c.visible = false;
+                    if (c.field && c.field !== '_view' && (savedColumnVisibility || {})[c.field] === false) c.visible = false;
                     return c;
                 });
             }
 
-            function hiddenCols() {
-                try { return JSON.parse(localStorage.getItem(COL_KEY) || '[]'); } catch (_) { return []; }
-            }
+            /* ---- Columns box (same as /amazon-tabulator-view) ----
+               Unticking a column hides it and saves it at once (channel_tabulator_column_settings, per user).
+               Headers keep this page's names; column names are exactly the table's own titles. */
+            const COLUMN_VISIBILITY_URL = '/tabulator-column-visibility';
+            const COLUMN_VISIBILITY_CHANNEL = 'veeqo_billing_user_{{ auth()->id() ?? 'guest' }}';
+            let savedColumnVisibility = null;
+            let savedColumnVisibilityPromise = null;
 
-            // Column picker layout: one dropdown column per group. Fields not listed (and charge_* columns) are
-            // placed by rule below; anything else falls into "Other".
+            // Headers in the box (names as before). Fields not listed (and charge_* columns) are placed by rule below.
             const PICKER_GROUPS = [
                 ['Basic', ['shipment_created_at', 'order_number', 'channel_name', 'channel_type', 'warehouse_name',
                     'order_status', 'skus', 'line_item_count', 'shipped_by', 'order_created_at', 'order_shipped_at',
@@ -259,46 +257,85 @@
                 ['Other', []],
             ];
 
-            function pickerGroupOf(field) {
-                if (String(field).indexOf('charge_') === 0) return 1; // per-charge amounts sit with Money
+            const COLUMN_GROUP_KEYS = ['basic', 'money', 'carrier', 'other'];
+            function columnGroupKey(field) {
+                if (String(field).indexOf('charge_') === 0) return 'money'; // per-charge amounts sit with Money
                 for (let i = 0; i < PICKER_GROUPS.length - 1; i++) {
-                    if (PICKER_GROUPS[i][1].indexOf(field) !== -1) return i;
+                    if (PICKER_GROUPS[i][1].indexOf(field) !== -1) return COLUMN_GROUP_KEYS[i];
                 }
-                return PICKER_GROUPS.length - 1;
+                return 'other';
             }
 
-            function buildColumnPicker() {
-                const menu = document.getElementById('vb-col-dropdown');
-                if (!menu || !table) return;
-                const hidden = new Set(hiddenCols());
-                menu.innerHTML = '';
-                const holders = PICKER_GROUPS.map(function (g) {
-                    const box = document.createElement('div');
-                    const h = document.createElement('div');
-                    h.className = 'vb-col-group-title';
-                    h.textContent = g[0];
-                    box.appendChild(h);
-                    menu.appendChild(box);
-                    return box;
-                });
-                table.getColumns().forEach(function (c) {
-                    const def = c.getDefinition();
-                    if (!def.field || def.field === '_view') return;
-                    const row = document.createElement('label');
-                    const cb = document.createElement('input');
-                    cb.type = 'checkbox';
-                    cb.checked = !hidden.has(def.field);
-                    cb.addEventListener('change', function () {
-                        const now = new Set(hiddenCols());
-                        if (cb.checked) { c.show(); now.delete(def.field); } else { c.hide(); now.add(def.field); }
-                        localStorage.setItem(COL_KEY, JSON.stringify(Array.from(now)));
-                        table.redraw(true); // re-measure header + frozen columns
+            function fetchColumnVisibility() {
+                if (savedColumnVisibilityPromise) return savedColumnVisibilityPromise;
+                savedColumnVisibilityPromise = fetch(COLUMN_VISIBILITY_URL + '?channel=' + encodeURIComponent(COLUMN_VISIBILITY_CHANNEL), {
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' }
+                    })
+                    .then(function (r) { return r.json(); })
+                    .then(function (map) {
+                        savedColumnVisibility = (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
+                        if (!Object.keys(savedColumnVisibility).length) {
+                            // First time on the server: keep what this browser had hidden before.
+                            try {
+                                (JSON.parse(localStorage.getItem(COL_KEY) || '[]') || []).forEach(function (f) { savedColumnVisibility[f] = false; });
+                            } catch (_) {}
+                        }
+                        return savedColumnVisibility;
+                    })
+                    .catch(function () {
+                        savedColumnVisibility = {};
+                        return savedColumnVisibility;
                     });
-                    row.appendChild(cb);
-                    row.appendChild(document.createTextNode(def.title));
-                    holders[pickerGroupOf(def.field)].appendChild(row);
+                return savedColumnVisibilityPromise;
+            }
+
+            function saveColumnVisibility() {
+                const visibility = Object.assign({}, savedColumnVisibility || {});
+                if (table) {
+                    table.getColumns().forEach(function (c) {
+                        const field = c.getDefinition().field;
+                        if (field && field !== '_view') visibility[field] = c.isVisible();
+                    });
+                }
+                savedColumnVisibility = visibility;
+                return fetch(COLUMN_VISIBILITY_URL, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    body: JSON.stringify({ channel: COLUMN_VISIBILITY_CHANNEL, visibility: visibility }),
+                }).then(function (r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json().catch(function () { return {}; });
                 });
             }
+
+            let columnVisibilitySaveTimer = null;
+            function columnSaveFailed(err) { console.error('Failed to save column settings.', err); }
+            function queueColumnVisibilitySave() {
+                if (table) table.redraw(true); // re-measure header + frozen columns
+                clearTimeout(columnVisibilitySaveTimer);
+                columnVisibilitySaveTimer = setTimeout(function () { saveColumnVisibility().catch(columnSaveFailed); }, 300);
+            }
+
+            @include('partials.tabulator-column-box-js')
+
+            const columnBox = createTabulatorColumnBox({
+                getTable: function () { return table; },
+                menuId: 'column-dropdown-menu',
+                toggleId: 'columnVisibilityDropdown',
+                channel: COLUMN_VISIBILITY_CHANNEL,
+                storageKey: COLUMN_VISIBILITY_CHANNEL,
+                baseGroups: PICKER_GROUPS.map(function (g, i) { return { key: COLUMN_GROUP_KEYS[i], label: g[0] }; }),
+                classify: columnGroupKey,
+                isExcluded: function (field) { return field === '_view'; },
+                noOrder: true,
+                onVisibilityChange: queueColumnVisibilitySave,
+                saveVisibilityNow: function () {
+                    clearTimeout(columnVisibilitySaveTimer);
+                    saveColumnVisibility().catch(columnSaveFailed);
+                }
+            });
 
             function buildTable() {
                 if (table) table.destroy();
@@ -321,7 +358,7 @@
                     columns: columns(),
                 });
                 table.on('tableBuilt', function () {
-                    buildColumnPicker();
+                    columnBox.build();
                     table.redraw(true);
                 });
             }
@@ -456,8 +493,9 @@
                     if (table) table.download('csv', 'veeqo_billing_page.csv');
                 });
 
-                loadSummary(false).then(function (json) {
-                    chargeIds = json.charge_ids || [];
+                // Saved column visibility is loaded first so hidden columns are part of the first table build.
+                Promise.all([loadSummary(false), fetchColumnVisibility()]).then(function (res) {
+                    chargeIds = (res[0] && res[0].charge_ids) || [];
                     buildTable();
                 }).catch(function () {
                     buildTable();
