@@ -180,6 +180,7 @@
         </div>
     </div>
     <div id="csp-toast"></div>
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script')
