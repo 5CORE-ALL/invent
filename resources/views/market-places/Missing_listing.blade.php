@@ -38,7 +38,6 @@
             color: #0d6efd;
             text-decoration: underline;
         }
-        #stat-missing-listing.badge,
         .badge-ml-stat {
             font-size: 1.35rem !important;
             line-height: 1.35;
@@ -209,20 +208,13 @@
         }
         .ml-genz .ml-hero { padding: 10px 14px; }
         .ml-genz #ml-refresh-all-btn { flex-shrink: 0; border-radius: 999px; padding: 3px 12px; font-size: .78rem; white-space: nowrap; }
-        .ml-stat {
-            position: relative; display: inline-flex; align-items: center; gap: 8px;
-            padding: 3px 10px 3px 12px; border-radius: 999px; color: #fff; cursor: default; flex-shrink: 0;
-            box-shadow: 0 8px 16px -10px var(--ml-glow, rgba(124, 58, 237, .6));
-            background: var(--ml-bg);
-        }
-        .ml-stat:hover { filter: brightness(1.06); }
-        .ml-stat--a { --ml-bg: linear-gradient(135deg, #ff3d81 0%, #ff8a3d 100%); --ml-glow: rgba(255, 61, 129, .65); }
-        .ml-stat--b { --ml-bg: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%); --ml-glow: rgba(124, 58, 237, .65); }
-        .ml-stat-text { display: inline-flex; align-items: baseline; gap: 6px; line-height: 1.1; white-space: nowrap; }
-        .ml-stat-label { font-size: .66rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; opacity: .95; }
-        .ml-stat-num { font-size: .95rem; font-weight: 800; letter-spacing: -.01em; }
+        /* Same badge look as the other Tabulator pages: plain Bootstrap badges. */
+        .ml-stat { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; cursor: default; font-weight: 700; font-size: 0.72rem; padding: 0.28rem 0.5rem; white-space: nowrap; }
+        .ml-stat-text { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+        .ml-stat-label { font-weight: 700; }
+        .ml-stat-num { font-weight: 700; }
         .ml-dot {
-            width: 11px; height: 11px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
+            width: 9px; height: 9px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
             background: #fff; box-shadow: 0 0 0 0 rgba(255, 255, 255, .7); animation: ml-pulse 1.8s infinite;
         }
         .ml-dot:hover { transform: scale(1.35); }
@@ -295,14 +287,14 @@
         <div class="card shadow-sm">
             <div class="card-body ml-hero">
                 <div class="d-flex align-items-center flex-nowrap gap-2" style="overflow-x:auto;">
-                    <div class="ml-stat ml-stat--a ml-mode-badge" id="stat-missing-listing" data-metric="missing_l" title="Missing L = 0: every REQ SKU not listed, including the ones with 0 inventory. Same count as the Missing L = 0 badge on each listing page.">
+                    <div class="badge bg-danger ml-stat ml-mode-badge" id="stat-missing-listing" data-metric="missing_l" title="Missing L = 0: every REQ SKU not listed, including the ones with 0 inventory. Same count as the Missing L = 0 badge on each listing page.">
                         <span class="ml-stat-text">
                             <span class="ml-stat-label">Missing L = 0</span>
                             <span class="ml-stat-num" id="total-missing-listing">{{ number_format(\App\Support\Marketplace\ListingChannelCounts::totalMissingL(true)) }}</span>
                         </span>
                         <button type="button" class="ml-dot ml-overall-chart-dot" data-metric="missing_l" title="Show graph" aria-label="Show Missing L = 0 graph"></button>
                     </div>
-                    <div class="ml-stat ml-stat--b ml-mode-badge is-active" id="stat-missing-listing-inv" data-metric="missing_l_inv" title="Missing L > 0: REQ SKUs not listed that have inventory (INV above 0). Same count as the sidebar and the Missing L > 0 badge on each listing page.">
+                    <div class="badge bg-primary ml-stat ml-mode-badge is-active" id="stat-missing-listing-inv" data-metric="missing_l_inv" title="Missing L > 0: REQ SKUs not listed that have inventory (INV above 0). Same count as the sidebar and the Missing L > 0 badge on each listing page.">
                         <span class="ml-stat-text">
                             <span class="ml-stat-label">Missing L &gt; 0</span>
                             <span class="ml-stat-num" id="total-missing-listing-inv">{{ number_format(\App\Support\Marketplace\ListingChannelCounts::totalMissingLInv(true)) }}</span>
