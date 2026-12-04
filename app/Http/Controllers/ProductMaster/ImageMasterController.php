@@ -1057,6 +1057,22 @@ class ImageMasterController extends Controller
         return response()->json(['success' => true, 'channels' => $out, 'others' => $others]);
     }
 
+    /**
+     * GET /image-master/marketplace-health?sku=
+     * Which marketplaces really work for image pushes (from the push history): per marketplace the counts of the
+     * last 60 days, its newest result / success / failure with the message, and this SKU's own newest result.
+     */
+    public function marketplaceHealth(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $sku = trim((string) $request->query('sku', ''));
+
+        return response()->json([
+            'success' => true,
+            'days' => 60,
+            'health' => (object) \App\Services\Support\ImageMasterPushHistory::marketplaceHealth($sku !== '' ? $sku : null, 60),
+        ]);
+    }
+
     private const FLAG_DEFAULT_TYPES = ['Missing', 'Wrong details', 'Need improvement'];
 
     /** Error types for flagged images: the defaults plus any added from the editor (stored once, shared by everyone). */

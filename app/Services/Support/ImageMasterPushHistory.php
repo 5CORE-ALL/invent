@@ -130,6 +130,85 @@ class ImageMasterPushHistory
     }
 
     /**
+     * How every marketplace's image push has really gone (from the push history, last $days days):
+     * counts, the newest result (any SKU), the newest success / failure with its message, and, when a SKU is
+     * given, that SKU's own newest result per marketplace.
+     *
+     * @return array<string, array{ok: int, fail: int, last: array<string, mixed>|null, last_ok_at: string|null, last_fail: array<string, mixed>|null, sku_last: array<string, mixed>|null}>
+     */
+    public static function marketplaceHealth(?string $sku = null, int $days = 60): array
+    {
+        if (! self::tableExists()) {
+            return [];
+        }
+        $since = now()->subDays(max(1, $days))->toDateTimeString();
+        $out = [];
+        $row = static fn ($r): array => [
+            'success' => (bool) $r->success,
+            'at' => (string) $r->pushed_at,
+            'sku' => (string) $r->sku,
+            'message' => mb_substr((string) ($r->message ?? ''), 0, 300),
+        ];
+        $ensure = static function (string $mp) use (&$out): void {
+            $out[$mp] ??= ['ok' => 0, 'fail' => 0, 'last' => null, 'last_ok_at' => null, 'last_fail' => null, 'sku_last' => null];
+        };
+
+        try {
+            $counts = DB::table(self::TABLE)->where('pushed_at', '>=', $since)
+                ->groupBy('marketplace')
+                ->selectRaw('marketplace, SUM(success = 1) as ok_n, SUM(success = 0) as fail_n')
+                ->get();
+            foreach ($counts as $c) {
+                $mp = (string) $c->marketplace;
+                $ensure($mp);
+                $out[$mp]['ok'] = (int) $c->ok_n;
+                $out[$mp]['fail'] = (int) $c->fail_n;
+            }
+
+            $newest = static function (?string $onlySku, ?int $success) use ($since): \Illuminate\Support\Collection {
+                $q = DB::table(self::TABLE)->where('pushed_at', '>=', $since);
+                if ($onlySku !== null) {
+                    $q->where('sku', $onlySku);
+                }
+                if ($success !== null) {
+                    $q->where('success', $success);
+                }
+                $ids = $q->groupBy('marketplace')->selectRaw('MAX(id) as id')->pluck('id')->all();
+
+                return $ids === [] ? collect() : DB::table(self::TABLE)->whereIn('id', $ids)->get();
+            };
+
+            foreach ($newest(null, null) as $r) {
+                $ensure((string) $r->marketplace);
+                $out[(string) $r->marketplace]['last'] = $row($r);
+            }
+            foreach ($newest(null, 1) as $r) {
+                $ensure((string) $r->marketplace);
+                $out[(string) $r->marketplace]['last_ok_at'] = (string) $r->pushed_at;
+            }
+            foreach ($newest(null, 0) as $r) {
+                $ensure((string) $r->marketplace);
+                $out[(string) $r->marketplace]['last_fail'] = $row($r);
+            }
+            $sku = trim((string) $sku);
+            if ($sku !== '') {
+                // No date limit for the SKU's own result: its newest push counts however old it is.
+                $ids = DB::table(self::TABLE)->where('sku', $sku)->groupBy('marketplace')->selectRaw('MAX(id) as id')->pluck('id')->all();
+                if ($ids !== []) {
+                    foreach (DB::table(self::TABLE)->whereIn('id', $ids)->get() as $r) {
+                        $ensure((string) $r->marketplace);
+                        $out[(string) $r->marketplace]['sku_last'] = $row($r);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('ImageMasterPushHistory marketplaceHealth failed', ['error' => $e->getMessage()]);
+        }
+
+        return $out;
+    }
+
+    /**
      * The result of a finished push rebuilt from its history rows, for a push whose job file is gone
      * (queue cleared, file overwritten). Null when the history holds nothing for this id.
      *

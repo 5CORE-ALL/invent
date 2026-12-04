@@ -204,23 +204,46 @@
         .im-icon-expand:hover .im-icon-expand-text, .im-icon-expand:focus-visible .im-icon-expand-text { max-width:140px; opacity:1; margin-left:6px; }
         .im-col-hidden { display:none!important; }
         .im-mp-open { width:30px; height:30px; padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; }
-        .mpg-wrap { display:flex; gap:12px; align-items:flex-start; overflow-x:auto; padding-bottom:6px; }
-        .mpg-col { flex:0 0 210px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc; }
-        .mpg-col.mpg-over { border-color:#6366f1; box-shadow:0 0 0 2px rgba(99,102,241,.2); }
-        .mpg-head { display:flex; align-items:center; gap:6px; padding:8px; border-bottom:1px solid #e2e8f0; background:linear-gradient(135deg,#2c6ed5 0%,#1a56b7 100%); color:#fff; border-radius:9px 9px 0 0; }
-        .mpg-head .mpg-name-input { flex:1; min-width:0; background:transparent; border:1px solid transparent; color:#fff; font-size:11px; font-weight:700; text-transform:uppercase; padding:1px 4px; border-radius:4px; }
-        .mpg-head .mpg-name-input:focus { background:rgba(255,255,255,.18); border-color:rgba(255,255,255,.6); outline:none; }
-        .mpg-head .mpg-count { font-size:10px; opacity:.85; white-space:nowrap; }
-        .mpg-head .mpg-del { background:none; border:none; color:#fff; opacity:.75; padding:0 2px; cursor:pointer; font-size:12px; }
-        .mpg-head .mpg-del:hover { opacity:1; }
-        .mpg-list { min-height:56px; padding:8px; display:flex; flex-direction:column; gap:5px; }
-        .mpg-list:empty::after { content:'Drop marketplaces here'; color:#94a3b8; font-size:11px; text-align:center; padding:14px 0; }
-        .mpg-item { display:flex; align-items:center; gap:6px; background:#fff; border:1px solid #e2e8f0; border-radius:6px; padding:4px 6px; cursor:grab; font-size:11px; margin:0; }
-        .mpg-item.dragging { opacity:.4; }
-        .mpg-item.disabled { opacity:.55; cursor:grab; }
-        .mpg-item .marketplace-btn { width:26px; height:22px; font-size:9px; cursor:inherit; flex-shrink:0; }
-        .mpg-item .mpg-lbl { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; color:#334155; }
-        .mpg-add-bar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+        /* Marketplaces picker: Working / Failed / Not tested yet / No API */
+        .mpg-summary { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+        .mpg-chip { display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; font-size:12px; font-weight:700; border:1px solid transparent; }
+        .mpg-chip.ok { background:#dcfce7; color:#166534; border-color:#86efac; }
+        .mpg-chip.fail { background:#fee2e2; color:#991b1b; border-color:#fca5a5; }
+        .mpg-chip.untested { background:#fef3c7; color:#92400e; border-color:#fcd34d; }
+        .mpg-chip.noapi { background:#e2e8f0; color:#475569; border-color:#cbd5e1; }
+        .mpg-note { font-size:11.5px; color:#64748b; margin-left:auto; display:inline-flex; align-items:center; gap:8px; }
+        .mpg-wrap { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; align-items:start; }
+        @media (max-width: 1150px) { .mpg-wrap { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+        @media (max-width: 640px) { .mpg-wrap { grid-template-columns:minmax(0,1fr); } }
+        .mpg-loading { grid-column:1 / -1; padding:40px 0; text-align:center; color:#64748b; font-weight:600; }
+        .mpg-col { border:1px solid #e2e8f0; border-top-width:4px; border-radius:12px; background:#fff; overflow:hidden; box-shadow:0 1px 3px rgba(15,23,42,.06); }
+        .mpg-col.ok { border-top-color:#22c55e; }
+        .mpg-col.fail { border-top-color:#ef4444; }
+        .mpg-col.untested { border-top-color:#f59e0b; }
+        .mpg-col.noapi { border-top-color:#94a3b8; }
+        .mpg-head { display:flex; align-items:center; gap:8px; padding:10px 12px; font-weight:800; font-size:13px; border-bottom:1px solid #eef2f7; }
+        .mpg-col.ok .mpg-head { background:#f0fdf4; color:#166534; }
+        .mpg-col.fail .mpg-head { background:#fef2f2; color:#991b1b; }
+        .mpg-col.untested .mpg-head { background:#fffbeb; color:#92400e; }
+        .mpg-col.noapi .mpg-head { background:#f1f5f9; color:#475569; }
+        .mpg-head .mpg-count { margin-left:auto; min-width:24px; text-align:center; padding:1px 8px; border-radius:999px; background:rgba(15,23,42,.08); font-size:11px; }
+        .mpg-list { padding:8px; display:flex; flex-direction:column; gap:6px; max-height:56vh; overflow-y:auto; }
+        .mpg-list:empty::after { content:'None'; color:#94a3b8; font-size:12px; text-align:center; padding:16px 0; }
+        .mpg-item { display:flex; align-items:flex-start; gap:8px; background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:7px 8px; cursor:pointer; margin:0; transition:border-color .12s, background .12s; }
+        .mpg-item:hover { border-color:#94a3b8; background:#f8fafc; }
+        .mpg-item.sel { border-color:#6366f1; background:#eef2ff; }
+        .mpg-item.disabled { opacity:.65; cursor:default; }
+        .mpg-item.disabled:hover { border-color:#e2e8f0; background:#fff; }
+        .mpg-item .marketplace-btn { width:30px; height:24px; font-size:9px; cursor:inherit; flex-shrink:0; }
+        .mpg-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
+        .mpg-lbl { display:flex; align-items:center; gap:6px; font-weight:700; font-size:12.5px; color:#1e293b; }
+        .mpg-sub { font-size:11px; color:#64748b; line-height:1.3; }
+        .mpg-err { font-size:11px; color:#b91c1c; line-height:1.3; word-break:break-word; }
+        .mpg-stats { font-size:10.5px; color:#475569; margin-top:1px; }
+        .mpg-ok { color:#15803d; font-weight:700; }
+        .mpg-bad { color:#b91c1c; font-weight:700; }
+        .mpg-muted { color:#94a3b8; }
+        .mpg-chipbox { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border:1px solid #e2e8f0; border-radius:999px; background:#f8fafc; color:#64748b; font-size:11.5px; font-weight:600; }
         #im-master-table thead th[data-sort] { cursor:pointer; user-select:none; white-space:nowrap; }
         #im-master-table thead th[data-sort]:hover { filter:brightness(1.12); }
         #autoPushWrap.on { border-color:#16a34a !important; background:#f0fdf4 !important; }
@@ -623,12 +646,7 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="mpg-add-bar mb-3">
-                        <input type="text" id="mpgNewName" class="form-control form-control-sm" style="max-width:220px;" placeholder="New column name">
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="mpgAddBtn"><i class="fas fa-plus me-1"></i>Add column</button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="mpgResetBtn" title="Restore default groups">Reset layout</button>
-                        <span class="text-muted small ms-auto">Drag marketplaces between columns to regroup. Green dot = already pushed.</span>
-                    </div>
+                    <div class="mpg-summary mb-3" id="mpgSummary"></div>
                     <div id="mpgWrap" class="mpg-wrap"></div>
                     <div id="mpgOthers" class="mt-3"></div>
                 </div>
@@ -1820,38 +1838,66 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
 
-    // ── MP picker modal: grouped marketplaces, drag & drop regroup, checkboxes ──
-    const MPG_KEY = 'im_mp_groups_v2';
-    function defaultMpGroups() {
-        return [
-            { id: 'gChannels', name: 'Market Places', mps: [...(GROUPS.gChannels || []), ...(GROUPS.gShopify || [])] },
-        ];
-    }
-    function normalizeMpGroups(gs) {
-        const seen = new Set();
-        let out = (Array.isArray(gs) ? gs : []).filter(g => g && g.id).map(g => ({
-            id: String(g.id), name: String(g.name || 'Group'),
-            mps: (Array.isArray(g.mps) ? g.mps : []).filter(mp => {
-                if (!ENABLED_MARKETPLACES.includes(mp) || seen.has(mp)) return false;
-                seen.add(mp); return true;
-            }),
-        }));
-        if (!out.length) out = defaultMpGroups().map(g => ({ ...g, mps: g.mps.filter(mp => { if (!ENABLED_MARKETPLACES.includes(mp) || seen.has(mp)) return false; seen.add(mp); return true; }) }));
-        ENABLED_MARKETPLACES.forEach(mp => { if (!seen.has(mp)) { out[0].mps.push(mp); seen.add(mp); } });
-        return out;
-    }
-    function loadMpGroups() {
-        try { return normalizeMpGroups(JSON.parse(localStorage.getItem(MPG_KEY) || 'null')); }
-        catch (_) { return normalizeMpGroups(null); }
-    }
-    let mpGroups = loadMpGroups();
+    // ── MP picker modal: marketplaces split by how their image push really went (push history) ──
+    // Working = the newest push for this SKU (else the newest for that marketplace) succeeded; Failed = it failed;
+    // Not tested yet = no push recorded; No API = the API is not set up, so nothing can be pushed.
     let mpPickerSku = '';
+    let mpPickerBulk = false;
     const mpPickerSelected = new Set();
-    let mpDragMp = null;
-    const saveMpGroups = () => { try { localStorage.setItem(MPG_KEY, JSON.stringify(mpGroups)); } catch (_) {} };
+    let mpHealth = {};
+    let mpHealthDays = 60;
+    let mpHealthState = 'idle';   // idle | loading | done | error
+    let mpHealthToken = 0;
 
     function mpItemState(mp) {
         return mpPushTileState(mp, { label: LABELS[mp], implemented: ENABLED_MARKETPLACES.includes(mp) });
+    }
+
+    function mpStatus(mp) {
+        const st = mpItemState(mp);
+        if (st.disabled) return { key: 'noapi', st };
+        const h = mpHealth[mp];
+        if (h && h.sku_last) return { key: h.sku_last.success ? 'ok' : 'fail', basis: 'sku', res: h.sku_last, h, st };
+        if (h && h.last) return { key: h.last.success ? 'ok' : 'fail', basis: 'mp', res: h.last, h, st };
+        return { key: 'untested', st };
+    }
+
+    const MP_COLS = [
+        { key: 'ok', title: 'Working', icon: 'fa-circle-check', hint: 'The last push succeeded' },
+        { key: 'fail', title: 'Failed', icon: 'fa-circle-xmark', hint: 'The last push failed' },
+        { key: 'untested', title: 'Not tested yet', icon: 'fa-circle-question', hint: 'No push recorded yet' },
+        { key: 'noapi', title: 'No API', icon: 'fa-ban', hint: 'API not set up, cannot push' },
+    ];
+
+    function mpItemHtml(mp, s, im) {
+        const pushedLive = hasPushedImages(im[mp] || '');
+        const res = s.res || null;
+        const h = s.h || null;
+        const who = res ? (s.basis === 'sku' ? 'This SKU' : 'SKU ' + esc(res.sku || '')) : '';
+        let sub = '';
+        if (s.key === 'ok') {
+            sub = `<div class="mpg-sub"><i class="fas fa-check text-success"></i> ${who} · ${esc(fmtHistoryDate(res.at))}</div>`;
+        } else if (s.key === 'fail') {
+            const msg = String(res.message || 'Failed');
+            sub = `<div class="mpg-err" title="${esc(msg)}"><i class="fas fa-triangle-exclamation"></i> ${esc(msg.length > 150 ? msg.slice(0, 150) + '…' : msg)}</div>
+                   <div class="mpg-sub">${who} · ${esc(fmtHistoryDate(res.at))}</div>`;
+        } else if (s.key === 'untested') {
+            sub = '<div class="mpg-sub">No push recorded yet. Select it to test.</div>';
+        } else {
+            sub = `<div class="mpg-sub">${esc(s.st.title || 'API not configured')}</div>`;
+        }
+        const stats = h && (h.ok || h.fail)
+            ? `<div class="mpg-stats">Last ${mpHealthDays} days: <span class="mpg-ok">${h.ok} ok</span> · <span class="${h.fail ? 'mpg-bad' : 'mpg-muted'}">${h.fail} failed</span>${h.last_ok_at && s.key === 'fail' ? ` · last OK ${esc(fmtHistoryDate(h.last_ok_at, false))}` : ''}</div>`
+            : '';
+        const dis = s.key === 'noapi';
+        return `<label class="mpg-item ${dis ? 'disabled' : ''} ${mpPickerSelected.has(mp) && !dis ? 'sel' : ''}" data-mp="${esc(mp)}" title="${esc(s.st.title || '')}">
+            <input type="checkbox" class="form-check-input mpg-chk m-0 mt-1" data-mp="${esc(mp)}" ${dis ? 'disabled' : ''} ${mpPickerSelected.has(mp) && !dis ? 'checked' : ''}>
+            <span class="marketplace-btn ${MP_TILE[mp] || 'btn-secondary'}">${esc(MP_SHORT[mp] || mp)}</span>
+            <span class="mpg-body">
+                <span class="mpg-lbl">${esc(cmName(mp))}${pushedLive ? '<span class="bp-mp-dot pushed" title="Images already live there"></span>' : ''}</span>
+                ${sub}${stats}
+            </span>
+        </label>`;
     }
 
     function renderMpPicker() {
@@ -1859,153 +1905,112 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!wrap) return;
         const row = bySku.get(String(mpPickerSku)) || {};
         const im = row.image_master || {};
-        wrap.innerHTML = mpGroups.map(g => `
-            <div class="mpg-col" data-gid="${esc(g.id)}">
-                <div class="mpg-head">
-                    <input type="checkbox" class="form-check-input mpg-group-chk m-0" data-gid="${esc(g.id)}" title="Select all in this column" aria-label="Select all in ${esc(g.name)}">
-                    <input type="text" class="mpg-name-input" data-gid="${esc(g.id)}" value="${esc(g.name)}" title="Rename column">
-                    <span class="mpg-count">${g.mps.length}</span>
-                    ${mpGroups.length > 1 ? `<button type="button" class="mpg-del" data-gid="${esc(g.id)}" title="Delete column (marketplaces move to the first other column)"><i class="fas fa-times"></i></button>` : ''}
-                </div>
-                <div class="mpg-list" data-gid="${esc(g.id)}">
-                    ${g.mps.map(mp => {
-                        const st = mpItemState(mp);
-                        const pushed = hasPushedImages(im[mp] || '');
-                        return `<label class="mpg-item ${st.disabled ? 'disabled' : ''}" draggable="true" data-mp="${esc(mp)}" title="${esc(st.title || '')}">
-                            <input type="checkbox" class="form-check-input mpg-chk m-0" data-mp="${esc(mp)}" ${st.disabled ? 'disabled' : ''} ${mpPickerSelected.has(mp) && !st.disabled ? 'checked' : ''}>
-                            <span class="marketplace-btn ${MP_TILE[mp] || 'btn-secondary'}">${esc(MP_SHORT[mp] || mp)}</span>
-                            <span class="mpg-lbl">${esc(cmName(mp))}</span>
-                            <span class="bp-mp-dot ${pushed ? 'pushed' : ''}"></span>
-                        </label>`;
-                    }).join('')}
-                </div>
-            </div>`).join('');
+        const loading = mpHealthState === 'loading' || mpHealthState === 'idle';
+        const buckets = { ok: [], fail: [], untested: [], noapi: [] };
+        ENABLED_MARKETPLACES.forEach(mp => {
+            const s = mpStatus(mp);
+            buckets[s.key].push({ mp, s });
+        });
+        Object.values(buckets).forEach(list => list.sort((a, b) => cmName(a.mp).localeCompare(cmName(b.mp))));
+
+        const sum = document.getElementById('mpgSummary');
+        if (sum) {
+            const scope = mpPickerBulk ? 'all products' : 'this SKU, else all products';
+            sum.innerHTML = loading
+                ? '<span class="mpg-note"><i class="fas fa-spinner fa-spin"></i> Checking how the pushes went…</span>'
+                : `${MP_COLS.map(c => `<span class="mpg-chip ${c.key}"><i class="fas ${c.icon}"></i> ${c.title} ${buckets[c.key].length}</span>`).join('')}
+                   <span class="mpg-note">${mpHealthState === 'error' ? '<span class="mpg-bad">Could not load the push results.</span>' : `From the push history (${esc(scope)}, last ${mpHealthDays} days).`}
+                   <button type="button" class="btn btn-sm btn-outline-secondary py-0" id="mpgRefresh" title="Reload the push results"><i class="fas fa-rotate"></i></button></span>`;
+        }
+
+        if (loading) {
+            wrap.innerHTML = '<div class="mpg-loading"><i class="fas fa-spinner fa-spin me-2"></i>Loading marketplaces…</div>';
+        } else {
+            wrap.innerHTML = MP_COLS.map(c => `
+                <div class="mpg-col ${c.key}" data-col="${c.key}">
+                    <div class="mpg-head" title="${esc(c.hint)}">
+                        ${c.key === 'noapi' ? '' : `<input type="checkbox" class="form-check-input mpg-group-chk m-0" data-col="${c.key}" title="Select all in ${esc(c.title)}" aria-label="Select all in ${esc(c.title)}">`}
+                        <i class="fas ${c.icon}"></i><span>${c.title}</span>
+                        <span class="mpg-count">${buckets[c.key].length}</span>
+                    </div>
+                    <div class="mpg-list">${buckets[c.key].map(x => mpItemHtml(x.mp, x.s, im)).join('')}</div>
+                </div>`).join('');
+        }
+
         const oth = document.getElementById('mpgOthers');
         if (oth) {
             oth.innerHTML = cmOthers.length
                 ? `<div class="small fw-semibold text-muted mb-2">Other channels in Channel Master (image push not available)</div>
-                   <div class="d-flex flex-wrap gap-2">${cmOthers.map(c => `<span class="mpg-item disabled" style="cursor:default;min-width:180px;">
-                        <input type="checkbox" class="form-check-input m-0" disabled>
-                        ${c.logo ? `<img src="${esc(c.logo)}" alt="" style="width:26px;height:22px;object-fit:contain;" onerror="this.style.display='none'">` : ''}
-                        <span class="mpg-lbl">${esc(c.channel)}</span></span>`).join('')}</div>`
+                   <div class="d-flex flex-wrap gap-2">${cmOthers.map(c => `<span class="mpg-chipbox">
+                        ${c.logo ? `<img src="${esc(c.logo)}" alt="" style="width:22px;height:18px;object-fit:contain;" onerror="this.style.display='none'">` : ''}
+                        <span>${esc(c.channel)}</span></span>`).join('')}</div>`
                 : '';
         }
         refreshMpPickerChecks();
     }
 
     function refreshMpPickerChecks() {
-        mpGroups.forEach(g => {
-            const chk = document.querySelector(`.mpg-group-chk[data-gid="${CSS.escape(g.id)}"]`);
-            if (!chk) return;
-            const sel = g.mps.filter(mp => !mpItemState(mp).disabled);
-            const n = sel.filter(mp => mpPickerSelected.has(mp)).length;
-            chk.checked = sel.length > 0 && n === sel.length;
-            chk.indeterminate = n > 0 && n < sel.length;
-            chk.disabled = sel.length === 0;
+        document.querySelectorAll('#mpgWrap .mpg-group-chk').forEach(chk => {
+            const key = chk.dataset.col;
+            const mps = ENABLED_MARKETPLACES.filter(mp => mpStatus(mp).key === key);
+            const n = mps.filter(mp => mpPickerSelected.has(mp)).length;
+            chk.checked = mps.length > 0 && n === mps.length;
+            chk.indeterminate = n > 0 && n < mps.length;
+            chk.disabled = mps.length === 0;
+        });
+        document.querySelectorAll('#mpgWrap .mpg-item').forEach(el => {
+            el.classList.toggle('sel', mpPickerSelected.has(el.dataset.mp) && !el.classList.contains('disabled'));
         });
         const c = document.getElementById('mpgSelCount');
         if (c) c.textContent = mpPickerSelected.size + ' selected';
     }
 
-    let mpPickerBulk = false;
+    function loadMpHealth() {
+        const token = ++mpHealthToken;
+        mpHealthState = 'loading';
+        renderMpPicker();
+        const sku = mpPickerBulk ? '' : mpPickerSku;
+        fetch('/image-master/marketplace-health?sku=' + encodeURIComponent(sku), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(r => r.json())
+            .then(j => {
+                if (token !== mpHealthToken) return;
+                mpHealth = (j && j.health && typeof j.health === 'object' && !Array.isArray(j.health)) ? j.health : {};
+                mpHealthDays = (j && j.days) || 60;
+                mpHealthState = 'done';
+            })
+            .catch(() => { if (token === mpHealthToken) { mpHealth = {}; mpHealthState = 'error'; } })
+            .finally(() => { if (token === mpHealthToken) renderMpPicker(); });
+    }
+
     function openMpPicker(sku, bulk = false) {
         mpPickerBulk = !!bulk;
         mpPickerSku = bulk ? '' : String(sku);
         mpPickerSelected.clear();
         document.getElementById('mpPickerSku').textContent = bulk ? (selectedSkus.size + ' selected product(s)') : sku;
-        renderMpPicker();
+        mpHealth = {};
         bootstrap.Modal.getOrCreateInstance(document.getElementById('mpPickerModal')).show();
-    }
-
-    function moveMpTo(mp, gid, beforeMp) {
-        mpGroups.forEach(g => { g.mps = g.mps.filter(x => x !== mp); });
-        const target = mpGroups.find(g => g.id === gid);
-        if (!target) return;
-        const idx = beforeMp ? target.mps.indexOf(beforeMp) : -1;
-        if (idx >= 0) target.mps.splice(idx, 0, mp); else target.mps.push(mp);
-        saveMpGroups();
-        renderMpPicker();
+        loadMpHealth();
     }
 
     (function bindMpPicker() {
         const wrap = document.getElementById('mpgWrap');
-        if (!wrap) return;
+        const modal = document.getElementById('mpPickerModal');
+        if (!wrap || !modal) return;
         wrap.addEventListener('change', (e) => {
             const t = e.target;
             if (t.classList.contains('mpg-chk')) {
                 if (t.checked) mpPickerSelected.add(t.dataset.mp); else mpPickerSelected.delete(t.dataset.mp);
                 refreshMpPickerChecks();
             } else if (t.classList.contains('mpg-group-chk')) {
-                const g = mpGroups.find(x => x.id === t.dataset.gid);
-                if (!g) return;
-                g.mps.filter(mp => !mpItemState(mp).disabled).forEach(mp => {
+                ENABLED_MARKETPLACES.filter(mp => mpStatus(mp).key === t.dataset.col).forEach(mp => {
                     if (t.checked) mpPickerSelected.add(mp); else mpPickerSelected.delete(mp);
                 });
-                renderMpPicker();
-            } else if (t.classList.contains('mpg-name-input')) {
-                const g = mpGroups.find(x => x.id === t.dataset.gid);
-                if (g) { g.name = t.value.trim() || g.name; saveMpGroups(); }
+                wrap.querySelectorAll('.mpg-chk').forEach(c => { if (!c.disabled) c.checked = mpPickerSelected.has(c.dataset.mp); });
+                refreshMpPickerChecks();
             }
         });
-        wrap.addEventListener('click', (e) => {
-            const del = e.target.closest('.mpg-del');
-            if (!del) return;
-            const idx = mpGroups.findIndex(g => g.id === del.dataset.gid);
-            if (idx < 0 || mpGroups.length < 2) return;
-            const [removed] = mpGroups.splice(idx, 1);
-            if (removed.mps.length) mpGroups[0].mps.push(...removed.mps);
-            saveMpGroups();
-            renderMpPicker();
-        });
-        wrap.addEventListener('dragstart', (e) => {
-            const item = e.target.closest('.mpg-item');
-            if (!item) return;
-            mpDragMp = item.dataset.mp;
-            item.classList.add('dragging');
-            e.dataTransfer.effectAllowed = 'move';
-            try { e.dataTransfer.setData('text/plain', mpDragMp); } catch (_) {}
-        });
-        wrap.addEventListener('dragend', () => {
-            mpDragMp = null;
-            wrap.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
-            wrap.querySelectorAll('.mpg-over').forEach(el => el.classList.remove('mpg-over'));
-        });
-        wrap.addEventListener('dragover', (e) => {
-            if (!mpDragMp) return;
-            const col = e.target.closest('.mpg-col');
-            if (!col) return;
-            e.preventDefault();
-            wrap.querySelectorAll('.mpg-over').forEach(el => { if (el !== col) el.classList.remove('mpg-over'); });
-            col.classList.add('mpg-over');
-        });
-        wrap.addEventListener('drop', (e) => {
-            if (!mpDragMp) return;
-            const col = e.target.closest('.mpg-col');
-            if (!col) return;
-            e.preventDefault();
-            const list = col.querySelector('.mpg-list');
-            const items = [...list.querySelectorAll('.mpg-item')].filter(el => el.dataset.mp !== mpDragMp);
-            const before = items.find(el => { const r = el.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
-            moveMpTo(mpDragMp, col.dataset.gid, before ? before.dataset.mp : null);
-            mpDragMp = null;
-        });
-
-        document.getElementById('mpgAddBtn')?.addEventListener('click', () => {
-            const inp = document.getElementById('mpgNewName');
-            const name = (inp.value || '').trim();
-            if (!name) { toast('Enter a column name first.', false); inp.focus(); return; }
-            mpGroups.push({ id: 'g' + Date.now().toString(36), name, mps: [] });
-            inp.value = '';
-            saveMpGroups();
-            renderMpPicker();
-        });
-        document.getElementById('mpgNewName')?.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') { e.preventDefault(); document.getElementById('mpgAddBtn').click(); }
-        });
-        document.getElementById('mpgResetBtn')?.addEventListener('click', () => {
-            mpGroups = normalizeMpGroups(null);
-            saveMpGroups();
-            renderMpPicker();
+        modal.addEventListener('click', (e) => {
+            if (e.target.closest('#mpgRefresh')) loadMpHealth();
         });
         document.getElementById('mpgPushBtn')?.addEventListener('click', () => pushFromMpPicker());
     })();
