@@ -3481,13 +3481,88 @@ class FacebookAllAdsSheetController extends Controller
         }
 
         $map = $this->tagsForCampaigns($cids);
+        $landing = $this->landingPagesForCampaigns($cids);
         foreach ($rows as &$row) {
             $cid = trim((string) ($row['_campaign_id'] ?? ''));
             $row['tags'] = $map[$cid] ?? [];
+            $row['landing_page'] = $landing[$cid] ?? '';
         }
         unset($row);
 
         return $rows;
+    }
+
+    /**
+     * @param  list<string>  $cids
+     * @return array<string, string>  campaign_id => landing page URL
+     */
+    private function landingPagesForCampaigns(array $cids): array
+    {
+        $cids = array_values(array_unique(array_filter(
+            $cids,
+            fn ($cid) => is_string($cid) && $cid !== ''
+        )));
+        if ($cids === [] || ! Schema::hasTable('facebook_campaign_landing_pages')) {
+            return [];
+        }
+
+        $map = [];
+        foreach (array_chunk($cids, 1000) as $chunk) {
+            $rows = DB::table('facebook_campaign_landing_pages')
+                ->whereIn('campaign_id', $chunk)
+                ->get(['campaign_id', 'url']);
+            foreach ($rows as $r) {
+                $map[(string) $r->campaign_id] = (string) $r->url;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Save the Landing page URL for one campaign. Keyed by Meta campaign id
+     * (like tags) so a sheet sync that replaces rows does not drop it.
+     * An empty value clears it.
+     */
+    public function updateLandingPage(Request $request)
+    {
+        $data = $request->validate([
+            'campaign_id'  => ['required', 'string', 'max:64'],
+            'landing_page' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $cid = trim($data['campaign_id']);
+        if (! preg_match('/^\d{6,}$/', $cid)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This row has no campaign id, so a landing page cannot be saved on it.',
+            ], 422);
+        }
+
+        $url = trim((string) ($data['landing_page'] ?? ''));
+        if ($url === '') {
+            DB::table('facebook_campaign_landing_pages')->where('campaign_id', $cid)->delete();
+        } else {
+            if (! preg_match('#^https?://#i', $url)) {
+                $url = 'https://' . $url;
+            }
+            if (! filter_var($url, FILTER_VALIDATE_URL)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Enter a valid URL.',
+                ], 422);
+            }
+            DB::table('facebook_campaign_landing_pages')->updateOrInsert(
+                ['campaign_id' => $cid],
+                ['url' => $url, 'updated_at' => now(), 'created_at' => now()]
+            );
+        }
+
+        return response()->json([
+            'success'      => true,
+            'campaign_id'  => $cid,
+            'landing_page' => $url,
+        ]);
     }
 
     /**

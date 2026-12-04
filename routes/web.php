@@ -5108,6 +5108,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/facebook-all-ads-sheet/b2b-b2c-options', [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'storeB2bB2cOption'])->name('facebook.all.ads.sheet.b2b.b2c.store');
     Route::get('/facebook-all-ads-sheet/tags',             [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'sheetTags'])->name('facebook.all.ads.sheet.tags');
     Route::post('/facebook-all-ads-sheet/tags',            [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'storeSheetTag'])->name('facebook.all.ads.sheet.tags.store');
+    Route::post('/facebook-all-ads-sheet/landing-page',    [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'updateLandingPage'])->name('facebook.all.ads.sheet.landing.page');
     Route::post('/facebook-all-ads-sheet/tags/assign',     [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'assignSheetTags'])->name('facebook.all.ads.sheet.tags.assign');
     Route::post('/facebook-all-ads-sheet/tags/{id}',       [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'updateSheetTag'])->whereNumber('id')->name('facebook.all.ads.sheet.tags.update');
     Route::post('/facebook-all-ads-sheet/tags/{id}/delete',[\App\Http\Controllers\FacebookAllAdsSheetController::class, 'destroySheetTag'])->whereNumber('id')->name('facebook.all.ads.sheet.tags.delete');

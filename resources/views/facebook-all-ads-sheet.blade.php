@@ -1788,6 +1788,40 @@
                 alert('Failed to save Creator: ' + err.message);
             });
         }
+        function onLandingPageEdited(cell) {
+            const row    = cell.getRow();
+            const cid    = rowCampaignId(row.getData());
+            const value  = (cell.getValue() || '').toString().trim();
+            const oldVal = cell.getOldValue() || '';
+            if (!cid) return;
+
+            const fd = new FormData();
+            fd.append('campaign_id',  cid);
+            fd.append('landing_page', value);
+            fd.append('_token',       csrfToken);
+
+            fetch('/facebook-all-ads-sheet/landing-page', {
+                method:      'POST',
+                credentials: 'same-origin',
+                headers:     { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                body:        fd,
+            })
+            .then(async r => {
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok || !data.success) throw new Error(data.message || `HTTP ${r.status}`);
+                return data;
+            })
+            .then(data => {
+                // Show the normalised URL and sync every row of this campaign.
+                (tabulator ? tabulator.getRows() : []).forEach(r => {
+                    if (rowCampaignId(r.getData()) === String(cid)) r.update({ landing_page: data.landing_page || '' });
+                });
+            })
+            .catch(err => {
+                row.update({ landing_page: oldVal });
+                alert('Failed to save Landing page: ' + err.message);
+            });
+        }
         const CH_COLORS = {
             'FB':    { bg: '#e0e7ff', fg: '#3730a3' },  // indigo  → Facebook
             'Insta': { bg: '#fce7f3', fg: '#9d174d' },  // pink    → Instagram
@@ -2953,6 +2987,37 @@
                         else cols.push(cidCol);
                     }
 
+                    // Landing page — editable URL per campaign, placed right after
+                    // Campaign name. Saved by campaign id (see onLandingPageEdited).
+                    {
+                        const lpCol = {
+                            title:        'Landing page',
+                            field:        'landing_page',
+                            width:        170,
+                            minWidth:     100,
+                            headerFilter: false,
+                            editable:     function (cell) {
+                                const d = cell.getRow().getData() || {};
+                                return !d._unattributed && /^\d{6,}$/.test(rowCampaignId(d));
+                            },
+                            editor:       'input',
+                            cellEdited:   onLandingPageEdited,
+                            formatter:    function (cell) {
+                                const v = (cell.getValue() ?? '').toString().trim();
+                                if (!v) return '<span style="color:#9ca3af;">—</span>';
+                                const esc = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                                if (!/^https?:\/\//i.test(v)) return esc(v);
+                                const shown = v.replace(/^https?:\/\/(www\.)?/i, '');
+                                return '<a href="' + esc(v) + '" target="_blank" rel="noopener noreferrer"'
+                                     + ' title="' + esc(v) + '" style="color:#2563eb;"'
+                                     + ' onclick="event.stopPropagation();">' + esc(shown) + '</a>';
+                            },
+                        };
+                        const lpNameIdx = cols.findIndex(c => c.field === 'Campaign name');
+                        if (lpNameIdx >= 0) cols.splice(lpNameIdx + 1, 0, lpCol);
+                        else cols.push(lpCol);
+                    }
+
                     if (tabulator) {
                         tabulator.destroy();
                     }
@@ -3532,7 +3597,7 @@
         // lands in "Other"; users can still drag a column to another group header
         // (remembered in this browser, like on the Amazon analytics page).
         const FAAS_COLVIS_GROUPS = {
-            basic: new Set(['ch', 'ad_type', 'b2b_b2c', 'creator', 'tags', 'Campaign name', 'CAMPAIGN ID', 'Link', 'Status',
+            basic: new Set(['ch', 'ad_type', 'b2b_b2c', 'creator', 'tags', 'Campaign name', 'landing_page', 'CAMPAIGN ID', 'Link', 'Status',
                             '_action', 'Audit Req', 'History']),
             advertisement: new Set(['Acos', 'Sbgt', 'IMPR', 'CLK', 'CTR', 'SPEND', 'SALES', 'SOLD', 'CVR',
                                     'CPS', 'Sessions', 'Shopify Sales', 'Shopify Sold']),
