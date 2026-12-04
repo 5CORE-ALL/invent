@@ -5,6 +5,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
+    @include('partials.tabulator-column-box-css')
     <style>
         .sco-channel-name {
             font-weight: 600;
@@ -310,6 +311,16 @@
                             </span>
                         </div>
                         <div id="sco-toolbar-row2">
+                            <div class="dropdown d-inline-block">
+                                <button class="btn btn-sm btn-outline-dark" type="button"
+                                    id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false"
+                                    data-bs-auto-close="outside" title="Columns" aria-label="Columns">
+                                    <i class="fas fa-columns" style="color: #000;"></i>
+                                </button>
+                                <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown">
+                                    <!-- Populated dynamically: Order / Product / Others + your own headers -->
+                                </ul>
+                            </div>
                             <div class="sco-filter-field">
                                 <label class="visually-hidden" for="sco-date-from">From</label>
                                 <input type="date" id="sco-date-from" class="form-control form-control-sm" style="width:122px;" title="From date" value="{{ $scoDateFrom ?? '' }}">
@@ -914,6 +925,107 @@
         if (!ok) {
             scoApplyLatestFirstSort(table);
         }
+    });
+
+    /* ---- Columns box (same as /amazon-tabulator-view) ----
+       Unticking a column hides it and saves it at once (channel_tabulator_column_settings, per user);
+       column order is saved with the same key. Column names are exactly the table's own titles. */
+    const COLUMN_VISIBILITY_URL = '/tabulator-column-visibility';
+    const COLUMN_VISIBILITY_CHANNEL = 'cancelled_orders_user_{{ auth()->id() ?? 'guest' }}';
+    let savedColumnVisibility = {};
+
+    function fetchColumnVisibility() {
+        return fetch(COLUMN_VISIBILITY_URL + '?channel=' + encodeURIComponent(COLUMN_VISIBILITY_CHANNEL), {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (map) {
+                savedColumnVisibility = (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
+                return savedColumnVisibility;
+            })
+            .catch(function () {
+                savedColumnVisibility = {};
+                return {};
+            });
+    }
+
+    function applyColumnVisibility() {
+        if (!Object.keys(savedColumnVisibility || {}).length) return;
+        table.getColumns().forEach(function (col) {
+            const field = col.getDefinition().field;
+            if (!field) return;
+            if (savedColumnVisibility[field] === false) col.hide();
+            else if (savedColumnVisibility[field] === true) col.show();
+        });
+    }
+
+    function saveColumnVisibility() {
+        const visibility = {};
+        table.getColumns().forEach(function (col) {
+            const field = col.getDefinition().field;
+            if (field) visibility[field] = col.isVisible();
+        });
+        savedColumnVisibility = visibility;
+        return fetch(COLUMN_VISIBILITY_URL, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': ((document.querySelector('meta[name="csrf-token"]') || {}).content || ''),
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ channel: COLUMN_VISIBILITY_CHANNEL, visibility: visibility }),
+        }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json().catch(function () { return {}; });
+        });
+    }
+
+    let columnVisibilitySaveTimer = null;
+    function columnSaveFailed(err) { console.error('Failed to save column settings.', err); }
+    function queueColumnVisibilitySave() {
+        clearTimeout(columnVisibilitySaveTimer);
+        columnVisibilitySaveTimer = setTimeout(function () {
+            saveColumnVisibility().catch(columnSaveFailed);
+        }, 300);
+    }
+
+@include('partials.tabulator-column-box-js')
+
+    const COLUMN_MENU_GROUPS = [
+        { id: 'order', label: 'Order', fields: ['channel_label', 'order_id', 'order_date', 'status_label', 'tracking_number'] },
+        { id: 'product', label: 'Product', fields: ['sku', 'display_title', 'quantity', 'amount'] },
+        { id: 'others', label: 'Others', fields: [] },
+    ];
+    const COLUMN_FIELD_GROUP = {};
+    COLUMN_MENU_GROUPS.forEach(function (group) {
+        group.fields.forEach(function (field) { COLUMN_FIELD_GROUP[field] = group.id; });
+    });
+
+    const columnBox = createTabulatorColumnBox({
+        getTable: function () { return table; },
+        menuId: 'column-dropdown-menu',
+        toggleId: 'columnVisibilityDropdown',
+        channel: COLUMN_VISIBILITY_CHANNEL,
+        orderUrl: '/tabulator-column-order',
+        storageKey: COLUMN_VISIBILITY_CHANNEL,
+        baseGroups: COLUMN_MENU_GROUPS.map(function (group) { return { key: group.id, label: group.label }; }),
+        classify: function (field) { return COLUMN_FIELD_GROUP[field] || 'others'; },
+        onVisibilityChange: queueColumnVisibilitySave,
+        saveVisibilityNow: function () {
+            clearTimeout(columnVisibilitySaveTimer);
+            saveColumnVisibility().catch(columnSaveFailed);
+        }
+    });
+
+    table.on('tableBuilt', function () {
+        fetchColumnVisibility().then(function () {
+            applyColumnVisibility();
+            return columnBox.loadOrder();
+        }).then(function () {
+            columnBox.build();
+        });
     });
 
     let searchTimer = null;
