@@ -779,6 +779,18 @@ class LqsMasterController extends Controller
 
             [$reviewsByAsin, $reviewsBySku] = $this->amazonReviewIndexes();
 
+            // Amazon API scores (lqs:sync-amazon, 0-100) win over Jungle Scout. Jungle Scout is only the
+            // fallback for SKUs that have not been scored from the live listing yet.
+            $apiScoresBySku = [];
+            if (Schema::hasTable('lqs_marketplace_scores')) {
+                foreach (LqsMarketplaceScore::query()
+                    ->where('marketplace', 'amz')
+                    ->whereNotNull('lqs')->where('lqs', '>', 0)
+                    ->get(['sku', 'lqs', 'audit_suggestions', 'updated_at']) as $apiScore) {
+                    $apiScoresBySku[$normalizeSku($apiScore->sku)] = $apiScore;
+                }
+            }
+
             $rows = [];
             foreach ($productMastersBySku->keys() as $normalizedSku) {
                 $productMaster = $productMastersBySku->get($normalizedSku);
@@ -836,6 +848,16 @@ class LqsMasterController extends Controller
                     }
                 }
 
+                $lqsSource = $lqs !== null ? 'jungle_scout' : null;
+                $lqsTip    = null;
+                $apiScore  = $asin !== '' ? ($apiScoresBySku[$normalizedSku] ?? null) : null;
+                if ($apiScore !== null) {
+                    $lqs       = round(((float) $apiScore->lqs) / 10, 1);
+                    $lqsSource = 'amazon_api';
+                    $lqsTip    = trim((string) ($apiScore->audit_suggestions ?? ''));
+                    $lqsTip    = $lqsTip === '' ? null : mb_substr($lqsTip, 0, 400);
+                }
+
                 $savedReview = ($asin !== '' ? ($reviewsByAsin[$asin] ?? null) : null)
                     ?? ($reviewsBySku[$normalizedSku] ?? null);
                 if ($savedReview) {
@@ -875,6 +897,8 @@ class LqsMasterController extends Controller
                     'reviews'            => $reviews,
                     'cvr'                => $cvr,
                     'lqs'                => $lqs,
+                    'lqs_source'         => $lqsSource,
+                    'lqs_tip'            => $lqsTip,
                     'has_action'         => $hasAction,
                     'latest_action_text' => $hasAction ? $latestAction->action : null,
                     'latest_action_user' => $hasAction ? ($latestAction->user->name ?? 'Unknown') : null,
@@ -1012,6 +1036,75 @@ class LqsMasterController extends Controller
         } catch (\Exception $e) {
             \Log::error('LQS Amz snapshot failed: ' . $e->getMessage());
         }
+    }
+
+    /** Page button: score every Amazon listing from the live Listings API in a background process. */
+    public function startAmzApiSync(\App\Services\Lqs\AmazonLqsApiSyncService $sync)
+    {
+        if (! $sync->isConfigured()) {
+            return response()->json(['success' => false, 'message' => 'Amazon SP-API credentials are not configured.'], 422);
+        }
+        if ($this->activeAmzApiSync()) {
+            return response()->json(['success' => true, 'already_running' => true, 'message' => 'Amazon LQS sync is already running.']);
+        }
+
+        try {
+            // Not PHP_BINARY: under php-fpm/Apache that is the web binary, not the CLI.
+            $php = (new \Symfony\Component\Process\PhpExecutableFinder())->find(false) ?: 'php';
+            $cmd = escapeshellarg($php).' '.escapeshellarg(base_path('artisan')).' lqs:sync-amazon';
+
+            \Illuminate\Support\Facades\Cache::put(\App\Services\Lqs\AmazonLqsApiSyncService::STATUS_KEY, [
+                'running' => true, 'total' => null, 'done' => 0, 'failed' => 0,
+                'started_at' => now()->toDateTimeString(), 'finished_at' => null,
+                'message' => 'Starting…', 'updated_at' => time(),
+            ], 600);
+
+            if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
+                pclose(popen('start /B '.$cmd, 'r'));
+            } else {
+                exec($cmd.' > /dev/null 2>&1 &');
+            }
+
+            return response()->json([
+                'success' => true,
+                'already_running' => false,
+                'message' => 'Scoring Amazon listings from the live API. This takes a few minutes; reload the table when it finishes.',
+            ]);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Cache::forget(\App\Services\Lqs\AmazonLqsApiSyncService::STATUS_KEY);
+            \Log::error('Amazon LQS API sync failed to start: '.$e->getMessage());
+
+            return response()->json(['success' => false, 'message' => 'Could not start the sync: '.$e->getMessage()], 500);
+        }
+    }
+
+    /** Progress for the page button (polled while a sync runs). */
+    public function amzApiSyncStatus(\App\Services\Lqs\AmazonLqsApiSyncService $sync)
+    {
+        $status = \Illuminate\Support\Facades\Cache::get(\App\Services\Lqs\AmazonLqsApiSyncService::STATUS_KEY);
+        $active = $this->activeAmzApiSync();
+
+        return response()->json([
+            'success' => true,
+            'running' => (bool) $active,
+            'total' => $active['total'] ?? ($status['total'] ?? null),
+            'done' => $active['done'] ?? ($status['done'] ?? 0),
+            'failed' => $active['failed'] ?? ($status['failed'] ?? 0),
+            'message' => is_array($status) ? ($status['message'] ?? null) : null,
+            'finished_at' => is_array($status) ? ($status['finished_at'] ?? null) : null,
+            'scored' => LqsMarketplaceScore::query()->where('marketplace', 'amz')->whereNotNull('lqs')->where('lqs', '>', 0)->count(),
+        ]);
+    }
+
+    /** A run counts as active only while it keeps updating (a crashed run must not block the button forever). */
+    private function activeAmzApiSync(): ?array
+    {
+        $status = \Illuminate\Support\Facades\Cache::get(\App\Services\Lqs\AmazonLqsApiSyncService::STATUS_KEY);
+        if (! is_array($status) || empty($status['running'])) {
+            return null;
+        }
+
+        return (time() - (int) ($status['updated_at'] ?? 0)) <= 300 ? $status : null;
     }
 
     /** Rolling Action Taken history for LQS Amz. */

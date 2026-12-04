@@ -31,17 +31,20 @@ class LqsLastUpdated
         }
     }
 
-    /** Amazon pages (/lqs-amz, /lqs-data): latest Jungle Scout product data refresh. */
+    /** Amazon pages (/lqs-amz, /lqs-data): newest of the Amazon API LQS sync and the Jungle Scout refresh. */
     public static function amazon(): ?Carbon
     {
         try {
-            if (! Schema::hasTable('junglescout_product_data')) {
-                return null;
+            $times = [];
+            if (Schema::hasTable('junglescout_product_data')) {
+                $times[] = JungleScoutProductData::query()->max('updated_at');
             }
+            if (Schema::hasTable('lqs_marketplace_scores')) {
+                $times[] = LqsMarketplaceScore::query()->where('marketplace', 'amz')->max('updated_at');
+            }
+            $times = array_filter($times);
 
-            $value = JungleScoutProductData::query()->max('updated_at');
-
-            return $value ? Carbon::parse($value) : null;
+            return $times === [] ? null : Carbon::parse(max($times));
         } catch (\Throwable $e) {
             report($e);
 

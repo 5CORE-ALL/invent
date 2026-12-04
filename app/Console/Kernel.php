@@ -420,6 +420,13 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->name('lqs-sync-shein')
             ->appendOutputTo($log);
+        // Amazon LQS from the live Listings Items API (one call per SKU, ~5/sec).
+        $schedule->command('lqs:sync-amazon')
+            ->dailyAt('05:40')
+            ->withoutOverlapping(120)
+            ->runInBackground()
+            ->name('lqs-sync-amazon')
+            ->appendOutputTo($log);
         // TopDawg LQS from the synced TopDawg products (topdawg_products); no API calls (25k/day limit).
         $schedule->command('lqs:sync-topdawg')
             ->dailyAt('05:45')

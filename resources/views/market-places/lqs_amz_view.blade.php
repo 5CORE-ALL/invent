@@ -285,7 +285,7 @@
                               data-metric="avg_dil" style="color:#111;cursor:pointer;"
                               title="Dilution % · Click for trend">DIL: 0%</span>
                         <span class="badge bg-success amz-badge-chart" id="amz-avg-lqs-badge"
-                              data-metric="avg_lqs" style="cursor:pointer;" title="Jungle Scout LQS, same 0–10 number. Click for trend">LQS: –</span>
+                              data-metric="avg_lqs" style="cursor:pointer;" title="Average LQS on a 0–10 scale. Scored from the live Amazon listing; Jungle Scout is used only where a listing has not been scored yet. Click for trend">LQS: –</span>
                         <span class="badge bg-secondary amz-badge-chart" id="amz-avg-rating-badge"
                               data-metric="avg_rating" style="cursor:pointer;" title="Click for trend">Rating: –</span>
                         <span class="badge amz-badge-chart" id="amz-lqs-below9-badge"
@@ -295,6 +295,11 @@
                         <span class="badge" id="amz-cvr-badge"
                               style="background:#146eb4;color:#fff;cursor:pointer;" title="CVR = Total Sold ÷ Total Sessions × 100 · Click for trend">CVR: –</span>
                         @include('partials.lqs-last-updated-badge', ['lqsLastUpdated' => $lqsLastUpdated ?? null])
+                        <span class="badge" id="amz-api-sync-badge"
+                              style="background:#146eb4;color:#fff;cursor:pointer;user-select:none;"
+                              title="Score every listing from the live Amazon API (title, bullets, images, attributes, Amazon issues)">
+                            <i class="fab fa-amazon" id="amz-api-sync-icon"></i> Sync LQS
+                        </span>
                         <span class="badge" id="amz-js-refresh-badge"
                               style="background:#198754;color:#fff;cursor:pointer;user-select:none;"
                               title="Pull latest LQS data from Jungle Scout API">
@@ -961,19 +966,24 @@
                         field: 'lqs',
                         sorter: 'number',
                         hozAlign: 'center',
-                        width: 55,
-                        headerTooltip: 'Jungle Scout listing quality score, 0–10.',
+                        width: 62,
+                        headerTooltip: 'Listing quality score, 0–10. Scored from the live Amazon listing (title, bullets, images, attributes, Amazon issues). Jungle Scout is the fallback where a listing has not been scored yet.',
                         formatter: function(cell) {
                             const d   = cell.getRow().getData();
                             if (d.is_parent) return '';
-                            const lqs = parseInt(cell.getValue(), 10);
+                            const lqs = parseFloat(cell.getValue());
                             if (!lqs || isNaN(lqs)) return '<span style="color:#adb5bd;">–</span>';
                             let color = '#6c757d';
                             if (lqs >= 8)      color = '#28a745';
                             else if (lqs >= 6) color = '#3591dc';
                             else if (lqs >= 4) color = '#ffc107';
                             else               color = '#dc3545';
-                            return `<span style="color:${color};font-weight:700;font-size:13px;">${lqs}</span>`;
+                            const label = Number.isInteger(lqs) ? lqs : lqs.toFixed(1);
+                            const src   = d.lqs_source === 'amazon_api' ? 'Amazon listing API' : 'Jungle Scout (not yet scored from the API)';
+                            const tip   = ('Source: ' + src + (d.lqs_tip ? '\n\nTo improve:\n' + d.lqs_tip : ''))
+                                .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                            const mark  = d.lqs_source === 'amazon_api' ? '' : '<sup style="color:#adb5bd;">js</sup>';
+                            return `<span title="${tip}" style="color:${color};font-weight:700;font-size:13px;">${label}</span>${mark}`;
                         }
                     },
                     {
@@ -1249,6 +1259,49 @@
                 $('#amzCvrChartTitle').text('LQS Amz – CVR (Rolling L32)');
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('amzCvrChartModal')).show();
                 amzLoadCvrChart();
+            });
+
+            // ── Amazon API LQS sync badge ──────────────────────────────
+            let amzApiSyncTimer = null;
+            function amzApiSyncPoll() {
+                $.getJSON('{{ route("lqs.amz.api.sync.status") }}', function(res) {
+                    const $badge = $('#amz-api-sync-badge');
+                    if (res.running) {
+                        const done = (res.done || 0) + (res.failed || 0);
+                        $badge.html('<i class="fab fa-amazon fa-beat"></i> ' + done + (res.total ? '/' + res.total : '') + '…');
+                        return;
+                    }
+                    clearInterval(amzApiSyncTimer);
+                    amzApiSyncTimer = null;
+                    $badge.data('running', false).css({ opacity: '1', cursor: 'pointer' })
+                          .html('<i class="fab fa-amazon"></i> Sync LQS');
+                    amzTable.setData('{{ route("lqs.amz.data") }}');
+                    amzNotify(res.message || 'Amazon LQS sync finished.', res.failed ? 'warning' : 'success');
+                });
+            }
+            $('#amz-api-sync-badge').on('click', function() {
+                const $badge = $(this);
+                if ($badge.data('running')) return;
+                $badge.data('running', true).css({ opacity: '0.7', cursor: 'not-allowed' });
+                $.ajax({
+                    url: '{{ route("lqs.amz.api.sync") }}',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    success: function(res) {
+                        if (res.success) {
+                            amzNotify(res.message || 'Amazon LQS sync started.', 'success');
+                            amzApiSyncTimer = setInterval(amzApiSyncPoll, 5000);
+                            setTimeout(amzApiSyncPoll, 1500);
+                        } else {
+                            $badge.data('running', false).css({ opacity: '1', cursor: 'pointer' });
+                            amzNotify(res.message || 'Could not start the sync.', 'error');
+                        }
+                    },
+                    error: function(xhr) {
+                        $badge.data('running', false).css({ opacity: '1', cursor: 'pointer' });
+                        amzNotify((xhr.responseJSON && xhr.responseJSON.message) || 'Could not start the sync.', 'error');
+                    }
+                });
             });
 
             // ── Jungle Scout Refresh badge ─────────────────────────────

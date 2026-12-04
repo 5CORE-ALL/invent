@@ -3543,6 +3543,150 @@ class AmazonSpApiService
     }
 
     /**
+     * One Listings Items call that returns everything the LQS Amazon scorer needs: title, bullets, description,
+     * images, search terms, attribute count, package dimensions/weight, buyable state, stock and Amazon's own
+     * listing issues (ERROR / WARNING). Retries on throttling (429) and 5xx.
+     *
+     * @return array{success: bool, status: ?int, message: ?string, listing: array<string, mixed>}
+     */
+    public function getListingForQuality(string $sellerSku): array
+    {
+        $fail = static fn (?int $status, string $message): array => [
+            'success' => false, 'status' => $status, 'message' => $message, 'listing' => [],
+        ];
+
+        try {
+            $sellerSku = $this->normalizeListingsSellerSku($sellerSku);
+            $sellerId = config('services.amazon_sp.seller_id');
+            $marketplaceId = $this->marketplaceId ?? config('services.amazon_sp.marketplace_id');
+            if ($sellerSku === '' || empty($sellerId) || empty($marketplaceId)) {
+                return $fail(null, 'Missing seller SKU, AMAZON_SELLER_ID or marketplace id.');
+            }
+
+            $url = $this->endpoint.'/listings/2021-08-01/items/'.$sellerId.'/'.rawurlencode($sellerSku)
+                .'?marketplaceIds='.$marketplaceId
+                .'&includedData=attributes,summaries,issues,fulfillmentAvailability';
+
+            $response = null;
+            for ($attempt = 1; $attempt <= 4; $attempt++) {
+                $accessToken = $this->getAccessToken($attempt > 1 && ($response?->status() === 401));
+                if (! $accessToken) {
+                    return $fail(null, 'Could not obtain an Amazon access token.');
+                }
+                $response = Http::withoutVerifying()->timeout(30)->withHeaders([
+                    'x-amz-access-token' => $accessToken,
+                    'Content-Type' => 'application/json',
+                ])->get($url);
+
+                $status = $response->status();
+                if ($status === 429 || $status >= 500 || $status === 401) {
+                    sleep($attempt * 2);
+
+                    continue;
+                }
+                break;
+            }
+
+            if ($response === null || $response->status() !== 200) {
+                $body = $response?->json();
+
+                return $fail($response?->status(), (string) ($body['errors'][0]['message'] ?? 'Listings Items API error.'));
+            }
+
+            $body = (array) $response->json();
+            $attrs = is_array($body['attributes'] ?? null) ? $body['attributes'] : [];
+            $summary = is_array($body['summaries'][0] ?? null) ? $body['summaries'][0] : [];
+
+            $first = static function ($key) use ($attrs) {
+                $v = $attrs[$key][0]['value'] ?? null;
+
+                return is_scalar($v) ? trim((string) $v) : '';
+            };
+
+            $bullets = [];
+            foreach ((array) ($attrs['bullet_point'] ?? []) as $item) {
+                $v = is_array($item) ? ($item['value'] ?? '') : $item;
+                if (is_string($v) && trim($v) !== '') {
+                    $bullets[] = trim($v);
+                }
+            }
+
+            $images = [];
+            foreach (array_merge(['main_product_image_locator'], array_map(fn ($i) => 'other_product_image_locator_'.$i, range(1, 8))) as $key) {
+                $url1 = $attrs[$key][0]['media_location'] ?? null;
+                if (is_string($url1) && trim($url1) !== '') {
+                    $images[] = trim($url1);
+                }
+            }
+            if ($images === [] && ! empty($summary['mainImage']['link'])) {
+                $images[] = (string) $summary['mainImage']['link'];
+            }
+
+            $dim = static function ($key) use ($attrs): bool {
+                $d = $attrs[$key][0] ?? null;
+
+                return is_array($d)
+                    && (float) ($d['length']['value'] ?? 0) > 0
+                    && (float) ($d['width']['value'] ?? 0) > 0
+                    && (float) ($d['height']['value'] ?? 0) > 0;
+            };
+            $weight = static function ($key) use ($attrs): bool {
+                return (float) ($attrs[$key][0]['value'] ?? 0) > 0;
+            };
+
+            $filledAttrs = 0;
+            foreach ($attrs as $value) {
+                if (is_array($value) && $value !== []) {
+                    $filledAttrs++;
+                }
+            }
+
+            $issues = [];
+            foreach ((array) ($body['issues'] ?? []) as $issue) {
+                if (! is_array($issue)) {
+                    continue;
+                }
+                $issues[] = [
+                    'severity' => strtoupper((string) ($issue['severity'] ?? '')),
+                    'message' => trim((string) ($issue['message'] ?? '')),
+                    'code' => (string) ($issue['code'] ?? ''),
+                ];
+            }
+
+            $statuses = array_map('strtoupper', array_map('strval', (array) ($summary['status'] ?? [])));
+            $quantity = $body['fulfillmentAvailability'][0]['quantity'] ?? null;
+
+            return [
+                'success' => true,
+                'status' => 200,
+                'message' => null,
+                'listing' => [
+                    'title' => $first('item_name') !== '' ? $first('item_name') : trim((string) ($summary['itemName'] ?? '')),
+                    'description' => $first('product_description'),
+                    'bullets' => $bullets,
+                    'images' => array_values(array_unique($images)),
+                    'search_terms' => $first('generic_keyword'),
+                    'brand' => $first('brand'),
+                    'attribute_count' => $filledAttrs,
+                    'has_dimensions' => $dim('item_package_dimensions') || $dim('item_dimensions'),
+                    'has_weight' => $weight('item_package_weight') || $weight('item_weight'),
+                    'buyable' => in_array('BUYABLE', $statuses, true),
+                    'discoverable' => in_array('DISCOVERABLE', $statuses, true),
+                    'statuses' => $statuses,
+                    'stock' => is_numeric($quantity) ? (int) $quantity : null,
+                    'issues' => $issues,
+                    'asin' => (string) ($summary['asin'] ?? ''),
+                    'product_type' => (string) ($summary['productType'] ?? ''),
+                ],
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('Amazon Listings Item (quality): exception', ['sku' => $sellerSku, 'error' => $e->getMessage()]);
+
+            return $fail(null, $e->getMessage());
+        }
+    }
+
+    /**
      * Map Amazon condition type code to display value.
      */
     public static function mapConditionType(?string $code): ?string
