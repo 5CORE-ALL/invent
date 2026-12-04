@@ -106,11 +106,13 @@
         #amz-toolbar .badge,
         #amz-toolbar #lqs-last-updated-badge {
             flex: 0 0 auto;
-            font-size: 12px !important;
+            font-size: 14px !important;
             font-weight: 700;
-            padding: .25rem .4rem !important;
+            padding: .4rem .7rem !important;
+            line-height: 1.2;
             white-space: nowrap;
         }
+        #amz-toolbar .badge i { font-size: 14px; }
 
         /* Amazon orange accent */
         .btn-amz-orange { background: #ff9900; border-color: #e88e00; color: #fff; }
