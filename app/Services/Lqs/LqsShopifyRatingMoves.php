@@ -80,7 +80,8 @@ class LqsShopifyRatingMoves
         $start = now()->startOfDay()->subDays($days - 1);
         $marketplace = strtolower(trim($marketplace));
 
-        $moves = Schema::hasTable(self::TABLE)
+        // Rating moves are recorded from Shopify's Yoast scores only; other pages must not show them.
+        $moves = ($marketplace === 'shopify' && Schema::hasTable(self::TABLE))
             ? DB::table(self::TABLE)->where('created_at', '>=', $start)->get(['sku', 'kind', 'created_at'])
             : collect();
 
@@ -125,10 +126,10 @@ class LqsShopifyRatingMoves
             ];
         }
 
-        $recent = DB::table(self::TABLE)
+        $recent = ($marketplace !== 'shopify' ? collect() : DB::table(self::TABLE)
             ->orderByDesc('id')
             ->limit(12)
-            ->get()
+            ->get())
             ->map(fn ($row) => [
                 'sku' => (string) ($row->sku ?: 'product '.$row->shopify_product_id),
                 'kind' => $row->kind === 'readability' ? 'Readability' : 'SEO',
@@ -140,7 +141,7 @@ class LqsShopifyRatingMoves
             'days' => array_values($byDay),
             'recent' => $recent,
             'totals' => [
-                'red_to_green' => (int) DB::table(self::TABLE)->count(),
+                'red_to_green' => $marketplace === 'shopify' ? (int) DB::table(self::TABLE)->count() : 0,
                 'red_to_green_window' => $moves->count(),
                 'actions_window' => $actions->count(),
             ],

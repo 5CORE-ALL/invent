@@ -1460,7 +1460,7 @@
 
             function amzBadgeFmt(v) {
                 const n = Number(v) || 0;
-                if (amzMetric === 'avg_lqs')           return n.toFixed(1);
+                if (amzMetric === 'avg_lqs')           return lqsPercent ? Math.round(n) + '%' : n.toFixed(1);
                 if (amzMetric === 'avg_dil')           return Math.round(n) + '%';
                 if (amzMetric === 'avg_rating')        return n.toFixed(1) + ' ★';
                 if (amzMetric === 'lqs_below_9_count') return Math.round(n) + ' SKUs';

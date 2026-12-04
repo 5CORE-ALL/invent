@@ -427,6 +427,13 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->name('lqs-sync-amazon')
             ->appendOutputTo($log);
+        // One LQS history point per day for every LQS graph, after the morning syncs have finished.
+        $schedule->command('lqs:snapshot')
+            ->dailyAt('23:30')
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->name('lqs-snapshot-history')
+            ->appendOutputTo($log);
         // TopDawg LQS from the synced TopDawg products (topdawg_products); no API calls (25k/day limit).
         $schedule->command('lqs:sync-topdawg')
             ->dailyAt('05:45')
