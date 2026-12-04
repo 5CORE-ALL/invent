@@ -5,7 +5,17 @@
             if (pulseRoot && pulseRoot.dataset.url && window.Chart) {
                 let pulseChart = null;
                 let pulseDays = 30;
-                const pulseFmt = function (v) { return (Number(v) || 0).toLocaleString(); };
+                // When nobody has logged an action in the range the line would be flat at 0, so the same graph
+                // shows the daily average LQS instead (the Active Channel / LQS Master series).
+                const lqsUrl = pulseRoot.dataset.lqsUrl || '';
+                const lqsIsPercent = pulseRoot.dataset.lqsPercent === '1';
+                let pulseLqsMode = false;
+                const countFmt = function (v) { return (Number(v) || 0).toLocaleString(); };
+                const lqsFmt = function (v) {
+                    const n = Number(v) || 0;
+                    return lqsIsPercent ? Math.round(n) + '%' : n.toFixed(1);
+                };
+                const pulseFmt = function (v) { return pulseLqsMode ? lqsFmt(v) : countFmt(v); };
                 const pulseArrow = function (diff) { return diff > 0 ? '▲' : (diff < 0 ? '▼' : '▬'); };
                 const pulseSet = function (id, text) {
                     const el = document.getElementById(id);
@@ -28,11 +38,15 @@
                     const yMax = dataMax + Math.max(span * 0.25, 1);
 
                     pulseSet('lqs-pulse-today', pulseFmt(values.length ? values[values.length - 1] : 0));
-                    pulseSet('lqs-pulse-avg', pulseFmt(values.length ? Math.round(total / values.length) : 0));
+                    pulseSet('lqs-pulse-avg', pulseLqsMode ? pulseFmt(values.length ? total / values.length : 0) : pulseFmt(values.length ? Math.round(total / values.length) : 0));
+                    const titleEl = pulseRoot.querySelector('.lqs-pulse-head h6');
+                    if (titleEl) {
+                        titleEl.innerHTML = '<i class="fas fa-chart-area me-1"></i> ' + (pulseLqsMode ? 'LQS (daily avg)' : 'Action Taken')
+                            + ' – Rolling <span id="lqs-pulse-range-label">L' + pulseDays + '</span>';
+                    }
                     pulseSet('lqs-pulse-highest', pulseFmt(dataMax));
-                    pulseSet('lqs-pulse-median', pulseFmt(Math.round(median * 10) / 10));
+                    pulseSet('lqs-pulse-median', pulseLqsMode ? pulseFmt(median) : pulseFmt(Math.round(median * 10) / 10));
                     pulseSet('lqs-pulse-lowest', pulseFmt(dataMin));
-                    pulseSet('lqs-pulse-range-label', 'L' + pulseDays);
 
                     const canvas = document.getElementById('lqsPulseChart');
                     if (!canvas) return;
@@ -83,7 +97,7 @@
                     const emptyNote = {
                         id: 'lqsPulseEmptyNote',
                         afterDraw: function (chart) {
-                            if (total > 0) return;
+                            if (pulseLqsMode || total > 0) return;
                             const c = chart.ctx;
                             const a = chart.chartArea;
                             c.save();
@@ -101,7 +115,7 @@
                         data: {
                             labels: labels,
                             datasets: [{
-                                label: 'Actions',
+                                label: pulseLqsMode ? 'LQS' : 'Actions',
                                 data: values,
                                 backgroundColor: 'rgba(108,117,125,0.08)',
                                 borderColor: '#adb5bd',
@@ -130,7 +144,7 @@
                                         title: function (items) { return (rows[items[0].dataIndex] || {}).date || ''; },
                                         label: function (item) {
                                             const i = item.dataIndex;
-                                            const parts = ['Actions: ' + pulseFmt(item.raw)];
+                                            const parts = [(pulseLqsMode ? 'LQS: ' : 'Actions: ') + pulseFmt(item.raw)];
                                             if (i > 0) {
                                                 const diff = item.raw - values[i - 1];
                                                 parts.push('vs Yesterday: ' + pulseArrow(diff) + ' ' + pulseFmt(Math.abs(diff)));
@@ -156,7 +170,14 @@
                                 y: {
                                     min: yMin,
                                     max: yMax,
-                                    ticks: { font: { size: 9 }, precision: 0, callback: function (v) { return (Number.isInteger(v) && v >= 0) ? pulseFmt(v) : ''; } }
+                                    ticks: {
+                                        font: { size: 9 },
+                                        precision: pulseLqsMode ? undefined : 0,
+                                        callback: function (v) {
+                                            if (pulseLqsMode) return pulseFmt(v);
+                                            return (Number.isInteger(v) && v >= 0) ? pulseFmt(v) : '';
+                                        }
+                                    }
                                 },
                                 x: {
                                     ticks: {
@@ -172,12 +193,35 @@
                     });
                 };
 
+                const getJson = function (url) {
+                    return fetch(url, { headers: { Accept: 'application/json' } }).then(function (res) { return res.json(); });
+                };
                 window.lqsReloadPulse = function () {
                     const select = document.getElementById('lqs-pulse-range');
                     if (select) select.value = String(pulseDays);
-                    fetch(pulseRoot.dataset.url + '?days=' + pulseDays, { headers: { Accept: 'application/json' } })
-                        .then(function (res) { return res.json(); })
-                        .then(function (json) { drawPulse(Array.isArray(json.days) ? json.days : []); })
+                    getJson(pulseRoot.dataset.url + '?days=' + pulseDays)
+                        .then(function (json) {
+                            const rows = Array.isArray(json.days) ? json.days : [];
+                            const anyAction = rows.some(function (r) { return Number(r.actions) > 0; });
+                            if (anyAction || !lqsUrl) {
+                                pulseLqsMode = false;
+                                drawPulse(rows);
+                                return null;
+                            }
+                            return getJson(lqsUrl + '?metric=avg_lqs&days=' + pulseDays).then(function (res) {
+                                const series = (res && res.success && Array.isArray(res.data)) ? res.data : [];
+                                const real = series.filter(function (d) { return Number(d.value) > 0; });
+                                if (!real.length) {
+                                    pulseLqsMode = false;
+                                    drawPulse(rows);
+                                    return;
+                                }
+                                pulseLqsMode = true;
+                                drawPulse(real.map(function (d) {
+                                    return { label: d.date, date: d.date, actions: Number(d.value), details: [], more: 0 };
+                                }));
+                            });
+                        })
                         .catch(function () {});
                 };
                 const pulseSelect = document.getElementById('lqs-pulse-range');

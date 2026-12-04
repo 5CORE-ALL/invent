@@ -307,7 +307,7 @@
                         </span>
                     </div>
 
-                    <div id="lqs-pulse" data-url="{{ route('lqs.amz.rating.pulse') }}">
+                    <div id="lqs-pulse" data-url="{{ route('lqs.amz.rating.pulse') }}" data-lqs-url="{{ route('lqs.amz.badge.chart') }}" data-lqs-percent="0">
                         <div class="lqs-pulse-head">
                             <h6><i class="fas fa-chart-area me-1"></i> Action Taken – Rolling <span id="lqs-pulse-range-label">L30</span></h6>
                             <div class="lqs-pulse-head-right">

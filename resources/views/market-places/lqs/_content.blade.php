@@ -164,7 +164,7 @@
                     </div>
                     @endif
 
-                    <div id="lqs-pulse" data-url="{{ $lqsPage['routes']['pulse'] ?? '' }}">
+                    <div id="lqs-pulse" data-url="{{ $lqsPage['routes']['pulse'] ?? '' }}" data-lqs-url="{{ $lqsPage['routes']['badge'] ?? '' }}" data-lqs-percent="{{ !empty($lqsPage['lqs_percent']) ? 1 : 0 }}">
                         <div class="lqs-pulse-head">
                             <h6><i class="fas fa-chart-area me-1"></i> Action Taken – Rolling <span id="lqs-pulse-range-label">L30</span></h6>
                             <div class="lqs-pulse-head-right">
