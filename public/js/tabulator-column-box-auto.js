@@ -222,7 +222,8 @@
                 btn.style.height = '30px';
                 btn.style.minWidth = '34px';
             }
-            btn.style.marginLeft = 'auto';
+            // Toolbars the page named itself keep the button right after the last item; others push it to the right edge.
+            btn.style.marginLeft = row.hasAttribute('data-tcb-toolbar') ? '0' : 'auto';
             btn.style.whiteSpace = 'nowrap';
             btn.style.flex = '0 0 auto';
             var lastVisible = null;
