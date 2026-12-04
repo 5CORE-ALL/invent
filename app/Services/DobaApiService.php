@@ -1858,7 +1858,7 @@ class DobaApiService
             $images = array_slice(
                 array_values(array_unique(array_filter(array_map('trim', $images), fn ($v) => $v !== ''))),
                 0,
-                12
+                20 // Doba API docs: a SKU takes no more than 20 images
             );
             if (trim($identifier) === '' || $images === []) {
                 return ['success' => false, 'message' => 'SKU (or item_id) and at least one image URL are required.'];

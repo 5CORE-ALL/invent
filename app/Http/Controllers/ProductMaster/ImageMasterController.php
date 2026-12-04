@@ -2162,6 +2162,8 @@ class ImageMasterController extends Controller
             'amazon' => 9,
             'reverb' => 25,
             'shopify_main', 'shopify_pls', 'shopify_b5c' => 20,
+            // Doba API docs (Add New Products): SKU "images" = no more than 20 image ids.
+            'doba' => 20,
             default => 12,
         };
     }

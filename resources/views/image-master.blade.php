@@ -802,7 +802,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const PM_MAX_IMAGES = 20;
     const MP_IMAGE_LIMITS = {
         ebay: 12, ebay2: 12, ebay3: 12, amazon: 9, temu: 12, temu2: 12, wayfair: 12, bestbuy: 12, macy: 12, reverb: 25,
-        doba: 12, walmart: 12, faire: 12, shein: 12, aliexpress: 12,
+        doba: 20, walmart: 12, faire: 12, shein: 12, aliexpress: 12,
         shopify_main: 20, shopify_pls: 20,
     };
     const EBAY3_WARN = 'eBay3 has different listing structure. Please verify images before pushing.';
