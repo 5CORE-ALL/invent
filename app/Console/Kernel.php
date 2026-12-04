@@ -3025,6 +3025,15 @@ class Kernel extends ConsoleKernel
         // (after meta-ads:sync at 19:00), so no manual Campaign upload is needed.
         $retryFiveTimesUntil('facebook:sync-sheet-campaigns', 'facebook-sheet-campaigns-sync', '19:15');
 
+        // Landing page (ad Website URL) of every campaign for /facebook-all-ads-sheet.
+        $ist($schedule->command('facebook:sync-landing-pages')
+            ->dailyAt('19:30')
+            ->timezone('Asia/Kolkata')
+            ->name('facebook-landing-pages-sync')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->appendOutputTo($log));
+
         // Daily self-check: sheet vs live Meta API (name, status, spend, impr, clicks).
         // Any drift is written to the log as "facebook:verify-meta-match mismatches".
         $ist($schedule->command('facebook:verify-meta-match')

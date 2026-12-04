@@ -17,6 +17,9 @@ return new class extends Migration
                 $table->id();
                 $table->string('campaign_id', 64)->unique();
                 $table->text('url');
+                // 'auto' = pulled from the Meta ad creatives, 'manual' = typed in the sheet
+                // (a manual value is never overwritten by the auto sync).
+                $table->string('source', 16)->default('manual');
                 $table->timestamps();
             });
         }

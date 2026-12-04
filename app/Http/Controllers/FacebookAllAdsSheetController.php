@@ -3554,7 +3554,7 @@ class FacebookAllAdsSheetController extends Controller
             }
             DB::table('facebook_campaign_landing_pages')->updateOrInsert(
                 ['campaign_id' => $cid],
-                ['url' => $url, 'updated_at' => now(), 'created_at' => now()]
+                ['url' => $url, 'source' => 'manual', 'updated_at' => now()]
             );
         }
 
