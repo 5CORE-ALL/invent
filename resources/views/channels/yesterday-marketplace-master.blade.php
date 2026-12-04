@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
+    @include('partials.tabulator-column-box-css')
 
     <style>
         body {
@@ -194,13 +195,9 @@
                             data-bs-auto-close="outside" title="Columns" aria-label="Columns">
                             <i class="fas fa-columns" style="color: #000;"></i>
                         </button>
-                        <div class="dropdown-menu p-0" id="column-dropdown-menu"
-                            aria-labelledby="columnVisibilityDropdown"
-                            style="max-height:none; overflow:visible; min-width:420px; width:max-content;">
-                            <ul id="column-dropdown-list" class="list-unstyled mb-0 px-2 py-1"
-                                style="display:grid; grid-template-columns:repeat(3, minmax(120px, 1fr)); gap:0 0.25rem; max-height:360px; overflow-y:auto;">
-                            </ul>
-                        </div>
+                        <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown">
+                            <!-- Populated dynamically: Basic / Yesterday / Advertisement / Others + your own headers -->
+                        </ul>
                     </div>
 
                     <a href="{{ route('l7.marketplace.master') }}" class="btn btn-sm btn-outline-dark"
@@ -1091,48 +1088,64 @@
                 });
             }
 
-            function buildColumnDropdown() {
-                const menu = document.getElementById('column-dropdown-list');
-                if (!menu || !table) return;
-                menu.innerHTML = '';
-                table.getColumns().forEach(col => {
-                    const def = col.getDefinition();
-                    const field = def.field;
-                    if (!field) return;
-                    const isVisible = col.isVisible();
-                    const li = document.createElement('li');
-                    li.style.minWidth = '0';
-                    li.innerHTML =
-                        `<label class="dropdown-item py-1 px-2 text-truncate" style="white-space:nowrap;" title="${def.title}"><input type="checkbox" ${isVisible ? 'checked' : ''} data-field="${field}"> ${def.title}</label>`;
-                    menu.appendChild(li);
-                });
+            let columnVisibilitySaveTimer = null;
+            function queueColumnVisibilitySave() {
+                clearTimeout(columnVisibilitySaveTimer);
+                columnVisibilitySaveTimer = setTimeout(function() {
+                    saveColumnVisibility().catch(function() {
+                        if (typeof showToast === 'function') {
+                            showToast('error', 'Failed to save column settings.');
+                        }
+                    });
+                }, 300);
             }
 
-            let columnVisibilitySaveTimer = null;
-            const columnDropdownMenu = document.getElementById('column-dropdown-menu');
-            if (columnDropdownMenu) {
-                columnDropdownMenu.addEventListener('change', function(e) {
-                    if (e.target.type !== 'checkbox') return;
-                    const field = e.target.getAttribute('data-field');
-                    const col = table.getColumn(field);
-                    if (!col) return;
-                    if (e.target.checked) col.show();
-                    else col.hide();
+            // Columns box (same as /amazon-tabulator-view): headers, search & add, drag, rename, Save & Close.
+            // Unticking a column hides it and saves it at once; column order is saved with the same per-user key.
+            // Column names are exactly the table's own titles.
+@include('partials.tabulator-column-box-js')
+
+            const COLUMN_MENU_GROUPS = [
+                { id: 'basic', label: 'Basic', fields: ['logo', 'Channel ', 'alias'] },
+                { id: 'yesterday', label: 'Yesterday', fields: ['Y Sales', 'L30 Orders', 'Qty', 'Total Views', 'CVR', 'Gprofit%', 'G Roi', 'N PFT', 'N ROI'] },
+                { id: 'ads', label: 'Advertisement', fields: ['Ads%', 'Total Ad Spend'] },
+                { id: 'others', label: 'Others', fields: [] },
+            ];
+            const COLUMN_FIELD_GROUP = {};
+            COLUMN_MENU_GROUPS.forEach(function(group) {
+                group.fields.forEach(function(field) { COLUMN_FIELD_GROUP[field] = group.id; });
+            });
+
+            const columnBox = createTabulatorColumnBox({
+                getTable: function() { return table; },
+                menuId: 'column-dropdown-menu',
+                toggleId: 'columnVisibilityDropdown',
+                channel: COLUMN_VISIBILITY_CHANNEL,
+                orderUrl: '/tabulator-column-order',
+                storageKey: COLUMN_VISIBILITY_CHANNEL,
+                baseGroups: COLUMN_MENU_GROUPS.map(function(group) { return { key: group.id, label: group.label }; }),
+                classify: function(field) { return COLUMN_FIELD_GROUP[field] || 'others'; },
+                onVisibilityChange: queueColumnVisibilitySave,
+                saveVisibilityNow: function() {
                     clearTimeout(columnVisibilitySaveTimer);
-                    columnVisibilitySaveTimer = setTimeout(function() {
-                        saveColumnVisibility().catch(function() {
-                            if (typeof showToast === 'function') {
-                                showToast('error', 'Failed to save column settings.');
-                            }
-                        });
-                    }, 300);
-                });
+                    saveColumnVisibility().catch(function() {
+                        if (typeof showToast === 'function') showToast('error', 'Failed to save column settings.');
+                    });
+                }
+            });
+
+            // Rebuilt after every data load, but never while the box is open (it would reset what you are doing).
+            function buildColumnDropdown() {
+                if (columnBox.isOpen()) return;
+                columnBox.build();
             }
 
             table.on('tableBuilt', function() {
-                fetchColumnVisibility().then(() => {
+                fetchColumnVisibility().then(function() {
                     applyColumnVisibility();
-                    buildColumnDropdown();
+                    return columnBox.loadOrder();
+                }).then(function() {
+                    columnBox.build();
                 });
             });
 

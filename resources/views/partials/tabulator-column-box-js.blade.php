@@ -74,10 +74,16 @@ function createTabulatorColumnBox(opts) {
         const g = loadGroups().filter(function(x) { return x.key === key; })[0];
         return g ? g.label : key;
     }
+    function plainText(v) {
+        return String(v == null ? '' : v).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    /** Column name exactly as the table header shows it (never renamed). menuTitle is only used when the title has no text. */
     function titleOf(def) {
-        const raw = def && (def.menuTitle || def.title) != null ? (def.menuTitle || def.title) : '';
-        const t = String(raw).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-        return t || String(def.field).trim();
+        return plainText(def && def.title) || plainText(def && def.menuTitle) || String(def.field).trim();
+    }
+    /** Hover text: the longer menuTitle when the column has one. */
+    function hoverOf(def) {
+        return plainText(def && def.menuTitle) || titleOf(def);
     }
     function classifyField(field, def) {
         const k = opts.classify ? opts.classify(field, def) : '';
@@ -352,7 +358,16 @@ function createTabulatorColumnBox(opts) {
         menu.innerHTML = '';
         const cats = lsLoad('cats', {});
         const extras = lsLoad('extra', {});
-        const visKeys = allKeys();
+        // Built-in headers that have no column at all stay out of the box (as before); your own headers always show.
+        const used = {};
+        t.getColumns().forEach(function(col) {
+            const def = col.getDefinition();
+            const field = def.field;
+            if (!field || (opts.isExcluded && opts.isExcluded(field))) return;
+            used[allKeys().indexOf(cats[field]) !== -1 ? cats[field] : classifyField(field, def)] = true;
+            (Array.isArray(extras[field]) ? extras[field] : []).forEach(function(c) { used[c] = true; });
+        });
+        const visKeys = allKeys().filter(function(k) { return isCustom(k) || used[k] || opts.showEmptyGroups; });
         const lists = {};
         const groupEls = {};
 
@@ -444,7 +459,7 @@ function createTabulatorColumnBox(opts) {
                 checkbox.checked = isVisible;
                 label.appendChild(checkbox);
                 label.appendChild(document.createTextNode(' ' + title));
-                label.title = title + ' (drag to another header)';
+                label.title = hoverOf(def) + ' (drag to another header)';
                 li.appendChild(label);
 
                 const xBtn = document.createElement('button');
