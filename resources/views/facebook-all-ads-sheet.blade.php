@@ -351,12 +351,13 @@
         #facebook-all-ads-table .tabulator-col-title { white-space: normal; font-size: 12px; }
         #facebook-all-ads-table .tabulator-cell { padding: 4px 4px; font-size: 12px; }
         #facebook-all-ads-table .tabulator-cell[tabulator-field="landing_page"] { text-align: left; }
+        #facebook-all-ads-table .faas-media-strip { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 2px 0; }
         #facebook-all-ads-table .faas-media-thumb { position: relative; display: inline-block; width: 36px; height: 36px; cursor: pointer; vertical-align: middle; }
         #facebook-all-ads-table .faas-media-thumb img { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; border: 1px solid #e5e7eb; display: block; }
         #facebook-all-ads-table .faas-media-badge { position: absolute; right: -3px; bottom: -3px; min-width: 16px; height: 16px; padding: 0 3px;
             border-radius: 8px; background: #111827; color: #fff; font-size: 9px; line-height: 16px; text-align: center; }
         #facebook-all-ads-table .faas-media-badge .fa-play { font-size: 7px; margin-left: 1px; }
-        #facebook-all-ads-table .tabulator-cell[tabulator-field="media"] { padding: 2px; }
+        #facebook-all-ads-table .tabulator-cell[tabulator-field="media"] { padding: 2px 4px; white-space: normal; }
         #facebook-all-ads-table .tabulator-col .tabulator-col-content { padding: 4px 4px; }
 
         /* Campaign name → green dot + hover popup */
@@ -1795,12 +1796,19 @@
                 alert('Failed to save Creator: ' + err.message);
             });
         }
-        // "Video" / "Carousel (4)" / "Image" + the picture URL — used by exports.
+        // Media items of a campaign (falls back to the single thumbnail for older rows).
+        function faasMediaItems(m) {
+            if (!m || typeof m !== 'object') return [];
+            if (Array.isArray(m.items) && m.items.length) return m.items;
+            return (m.thumb || m.full) ? [{ type: m.type === 'video' ? 'video' : 'image', thumb: m.thumb, full: m.full, video_id: m.video_id }] : [];
+        }
+        // "Video 3 pic(s)" text + every URL, used by exports.
         function faasMediaText(m) {
-            if (!m || typeof m !== 'object') return '';
-            const label = m.type === 'video' ? 'Video' : (m.type === 'carousel' ? 'Carousel (' + m.count + ')' : 'Image');
-            const url = (m.type === 'video' && m.video_id) ? 'https://www.facebook.com/watch/?v=' + m.video_id : (m.full || m.thumb || '');
-            return url ? label + ' ' + url : label;
+            const items = faasMediaItems(m);
+            if (!items.length) return '';
+            return items.map(it => (it.type === 'video' && it.video_id)
+                ? 'Video https://www.facebook.com/watch/?v=' + it.video_id
+                : 'Image ' + (it.full || it.thumb || '')).join(' | ');
         }
         function onLandingPageEdited(cell) {
             const row    = cell.getRow();
@@ -3042,40 +3050,43 @@
                         const mediaCol = {
                             title:          'Media',
                             field:          'media',
-                            width:          74,
+                            width:          210,
                             minWidth:       60,
-                            hozAlign:       'center',
+                            hozAlign:       'left',
                             headerHozAlign: 'center',
                             headerFilter:   false,
                             headerSort:     true,
                             sorter:         function (a, b) {
-                                const ta = (a && a.type) || '', tb = (b && b.type) || '';
-                                return ta.localeCompare(tb);
+                                return faasMediaItems(a).length - faasMediaItems(b).length;   // most media first when descending
                             },
                             accessorDownload: function (v) { return faasMediaText(v); },
                             formatter:      function (cell) {
                                 const m = cell.getValue();
-                                if (!m || (!m.thumb && !m.full)) return '<span style="color:#9ca3af;">—</span>';
+                                if (!m) return '<span style="color:#9ca3af;">—</span>';
+                                const items = faasMediaItems(m);
+                                if (!items.length) return '<span style="color:#9ca3af;">—</span>';
                                 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-                                const label = m.type === 'video' ? 'Video' : (m.type === 'carousel' ? 'Carousel (' + m.count + ')' : 'Image');
-                                let badge = '';
-                                if (m.type === 'video') {
-                                    badge = '<span class="faas-media-badge"><i class="fas fa-play"></i></span>';
-                                } else if (m.type === 'carousel') {
-                                    badge = '<span class="faas-media-badge faas-media-count">' + esc(m.count) + '</span>';
-                                }
-                                return '<span class="faas-media-thumb" title="' + esc(label) + '">'
-                                     + '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(m.thumb || m.full) + '" alt="' + esc(label) + '"'
-                                     + ' onerror="this.replaceWith(Object.assign(document.createElement(\'i\'),{className:\'fas fa-image\',style:\'color:#9ca3af\'}))">'
-                                     + badge + '</span>';
+                                // Every picture / video of the campaign, wrapped inside the cell.
+                                return '<span class="faas-media-strip">' + items.map((it, i) => {
+                                    const label = it.type === 'video' ? 'Video' : 'Image';
+                                    const badge = it.type === 'video' ? '<span class="faas-media-badge"><i class="fas fa-play"></i></span>' : '';
+                                    return '<span class="faas-media-thumb" data-i="' + i + '" title="' + label + ' ' + (i + 1) + ' of ' + items.length + '">'
+                                         + '<img loading="lazy" referrerpolicy="no-referrer" data-i="' + i + '" src="' + esc(it.thumb || it.full) + '" alt="' + label + '"'
+                                         + ' onerror="this.replaceWith(Object.assign(document.createElement(\'i\'),{className:\'fas fa-image\',style:\'color:#9ca3af\'}))">'
+                                         + badge + '</span>';
+                                }).join('') + '</span>';
                             },
                             cellClick:      function (e, cell) {
                                 const m = cell.getValue();
                                 if (!m) return;
                                 e.stopPropagation();
-                                const url = (m.type === 'video' && m.video_id)
-                                    ? 'https://www.facebook.com/watch/?v=' + encodeURIComponent(m.video_id)
-                                    : (m.full || m.thumb);
+                                const items = faasMediaItems(m);
+                                const holder = e.target.closest ? e.target.closest('[data-i]') : null;
+                                const it = items[holder ? parseInt(holder.dataset.i, 10) : 0] || items[0];
+                                if (!it) return;
+                                const url = (it.type === 'video' && it.video_id)
+                                    ? 'https://www.facebook.com/watch/?v=' + encodeURIComponent(it.video_id)
+                                    : (it.full || it.thumb);
                                 if (url) window.open(url, '_blank', 'noopener');
                             },
                         };

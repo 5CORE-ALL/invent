@@ -151,7 +151,7 @@ class SyncFacebookLandingPages extends Command
 
         $this->info("Read {$adsSeen} ad(s) from {$acct}; {$adsNoUrl} had no website URL in the creative.");
 
-        $this->syncMedia($baseUrl, $token, $ads, $creativeIds);
+        $this->syncMedia($baseUrl, $token, $ads, $creativeIds, $acct);
 
         $manual = $this->option('overwrite')
             ? []
@@ -260,50 +260,85 @@ class SyncFacebookLandingPages extends Command
     }
 
     /**
-     * Media column: one creative per campaign (an ACTIVE ad's if there is one) with its
-     * thumbnail, type (image / video / carousel) and how many media items it holds.
+     * Media column: every picture / video of the campaign's ads (carousel cards, multi-image
+     * and multi-video ads included), small thumbnails only, capped per campaign.
      *
      * @param  list<array{0: string, 1: bool, 2: string}>  $ads
      * @param  list<string>  $creativeIds
      */
-    private function syncMedia(string $baseUrl, string $token, array $ads, array $creativeIds): void
+    private function syncMedia(string $baseUrl, string $token, array $ads, array $creativeIds, string $acct): void
     {
         if (! Schema::hasTable('facebook_campaign_media')) {
             $this->warn('Table facebook_campaign_media is missing — run the migration to fill the Media column.');
 
             return;
         }
+        $hasItems = Schema::hasColumn('facebook_campaign_media', 'items');
 
         $info = [];
         $bad  = [];
         foreach (array_chunk($creativeIds, 25) as $chunk) {
             $this->readMedia($baseUrl, $token, $chunk, $info, $bad);
         }
+        $this->resolveMediaThumbs($baseUrl, $token, $acct, $info);
 
-        // Prefer an ACTIVE ad's creative; otherwise the first ad of the campaign.
-        $pick = [];
+        // Per campaign: ACTIVE ads first, each distinct creative once, items de-duplicated.
+        $byCampaign = [];
         foreach ($ads as [$cid, $isActive, $crt]) {
-            if (! isset($info[$crt])) {
-                continue;
-            }
-            if (! isset($pick[$cid]) || ($isActive && ! $pick[$cid][0])) {
-                $pick[$cid] = [$isActive, $crt];
+            if (isset($info[$crt])) {
+                $byCampaign[$cid][] = [$isActive, $crt];
             }
         }
 
         $saved = 0;
-        foreach ($pick as $cid => [, $crt]) {
+        $multi = 0;
+        $types = [];
+        foreach ($byCampaign as $cid => $list) {
+            usort($list, fn ($a, $b) => (int) $b[0] <=> (int) $a[0]);
+            $first = $info[$list[0][1]];
+            $items = [];
+            $seen  = [];
+            $used  = [];
+            foreach ($list as [, $crt]) {
+                if (isset($used[$crt])) {
+                    continue;
+                }
+                $used[$crt] = true;
+                foreach ($info[$crt]['items'] as $it) {
+                    $key = $it['video_id'] ?: $it['thumb'];
+                    if ($key === null || isset($seen[$key]) || count($items) >= 12) {
+                        continue;
+                    }
+                    $seen[$key] = true;
+                    $items[] = $it;
+                }
+            }
+            if ($items === []) {
+                continue;
+            }
+            $types[$first['media_type']] = ($types[$first['media_type']] ?? 0) + 1;
+            if (count($items) > 1) {
+                $multi++;
+            }
             if (! $this->option('dry-run')) {
-                DB::table('facebook_campaign_media')->updateOrInsert(
-                    ['campaign_id' => (string) $cid],
-                    $info[$crt] + ['creative_id' => $crt, 'updated_at' => now()]
-                );
+                $row = [
+                    'creative_id'   => $list[0][1],
+                    'media_type'    => $first['media_type'],
+                    'thumbnail_url' => $items[0]['thumb'],
+                    'image_url'     => $items[0]['full'],
+                    'video_id'      => $items[0]['video_id'],
+                    'media_count'   => count($items),
+                    'updated_at'    => now(),
+                ];
+                if ($hasItems) {
+                    $row['items'] = json_encode($items);
+                }
+                DB::table('facebook_campaign_media')->updateOrInsert(['campaign_id' => (string) $cid], $row);
             }
             $saved++;
         }
-        $types = array_count_values(array_map(fn ($p) => $info[$p[1]]['media_type'], $pick));
         $this->info(($this->option('dry-run') ? '[dry-run] would save ' : 'Saved ')
-            . "media for {$saved} campaign(s) " . json_encode($types)
+            . "media for {$saved} campaign(s) ({$multi} with several items) " . json_encode($types)
             . (count($bad) ? '; ' . count($bad) . ' creative(s) unreadable' : '') . '.');
     }
 
@@ -330,33 +365,35 @@ class SyncFacebookLandingPages extends Command
                 $vid    = (array) ($spec['video_data'] ?? []);
                 $feed   = (array) ($c['asset_feed_spec'] ?? []);
                 $kids   = (array) ($link['child_attachments'] ?? []);
-                $videoId = (string) ($c['video_id'] ?? $vid['video_id'] ?? ($feed['videos'][0]['video_id'] ?? ''));
-                $nVideos = count((array) ($feed['videos'] ?? []));
-                $nImages = count((array) ($feed['images'] ?? []));
+                $videoId = (string) ($c['video_id'] ?? $vid['video_id'] ?? '');
 
-                if (count($kids) > 1) {
-                    $type  = 'carousel';
-                    $count = count($kids);
-                } elseif ($videoId !== '' || strtoupper((string) ($c['object_type'] ?? '')) === 'VIDEO') {
-                    $type  = 'video';
-                    $count = max(1, $nVideos + $nImages);
-                } else {
-                    $type  = 'image';
-                    $count = max(1, $nImages + $nVideos);
-                }
-
-                $thumb = $c['thumbnail_url'] ?? $vid['image_url'] ?? $link['picture'] ?? $c['image_url'] ?? ($kids[0]['picture'] ?? null);
-                $full  = $c['image_url'] ?? $link['picture'] ?? $vid['image_url'] ?? ($kids[0]['picture'] ?? null) ?? $thumb;
-                if (! $thumb && ! $videoId) {
-                    continue;
-                }
-                $info[(string) $id] = [
-                    'media_type'    => $type,
-                    'thumbnail_url' => $thumb,
-                    'image_url'     => $full,
-                    'video_id'      => $videoId !== '' ? $videoId : null,
-                    'media_count'   => min(65535, $count),
+                $items = [];
+                $mk = fn (string $type, ?string $thumb, ?string $full = null, ?string $video = null, ?string $hash = null) => [
+                    'type' => $type, 'thumb' => $thumb, 'full' => $full ?: $thumb, 'video_id' => $video ?: null, 'hash' => $hash ?: null,
                 ];
+
+                if (count($kids) > 1) {                       // carousel cards
+                    $type = 'carousel';
+                    foreach ($kids as $k) {
+                        $kv = (string) ($k['video_id'] ?? '');
+                        $items[] = $mk($kv !== '' ? 'video' : 'image', $k['picture'] ?? null, $k['picture'] ?? null, $kv, $k['image_hash'] ?? null);
+                    }
+                } elseif ((array) ($feed['images'] ?? []) !== [] || (array) ($feed['videos'] ?? []) !== []) {   // multi-media ad
+                    foreach ((array) ($feed['videos'] ?? []) as $v) {
+                        $items[] = $mk('video', $v['thumbnail_url'] ?? null, $v['thumbnail_url'] ?? null, (string) ($v['video_id'] ?? ''));
+                    }
+                    foreach ((array) ($feed['images'] ?? []) as $im) {
+                        $items[] = $mk('image', $im['url'] ?? null, $im['url'] ?? null, null, $im['hash'] ?? null);
+                    }
+                    $type = count($items) > 1 ? 'carousel' : ($videoId !== '' || ($items[0]['type'] ?? '') === 'video' ? 'video' : 'image');
+                } else {                                      // single image / video
+                    $isVideo = $videoId !== '' || strtoupper((string) ($c['object_type'] ?? '')) === 'VIDEO';
+                    $type    = $isVideo ? 'video' : 'image';
+                    $thumb   = $c['thumbnail_url'] ?? $vid['image_url'] ?? $link['picture'] ?? $c['image_url'] ?? null;
+                    $items[] = $mk($type, $thumb, $c['image_url'] ?? $link['picture'] ?? $vid['image_url'] ?? $thumb, $videoId, $link['image_hash'] ?? null);
+                }
+
+                $info[(string) $id] = ['media_type' => $type, 'items' => $items];
             }
 
             return;
@@ -370,6 +407,71 @@ class SyncFacebookLandingPages extends Command
         $half = intdiv(count($ids), 2);
         $this->readMedia($baseUrl, $token, array_slice($ids, 0, $half), $info, $bad);
         $this->readMedia($baseUrl, $token, array_slice($ids, $half), $info, $bad);
+    }
+
+    /**
+     * Small (≈128px) pictures for items that only carry an image hash or a video id, so a
+     * row with 10 cards stays light. Fills thumb/full in place and drops items with no picture.
+     *
+     * @param  array<string, array<string, mixed>>  $info
+     */
+    private function resolveMediaThumbs(string $baseUrl, string $token, string $acct, array &$info): void
+    {
+        $hashes = [];
+        $videos = [];
+        foreach ($info as $row) {
+            foreach ($row['items'] as $it) {
+                if ($it['hash']) {
+                    $hashes[$it['hash']] = true;
+                }
+                if ($it['video_id'] && ! $it['thumb']) {
+                    $videos[$it['video_id']] = true;
+                }
+            }
+        }
+
+        $byHash = [];
+        foreach (array_chunk(array_keys($hashes), 50) as $chunk) {
+            $r = $this->getWithRetry("{$baseUrl}/{$acct}/adimages", [
+                'access_token' => $token,
+                'hashes'       => json_encode($chunk),
+                'fields'       => 'hash,url_128,url',
+                'limit'        => 100,
+            ], 2);
+            foreach ($r->successful() ? (array) $r->json('data') : [] as $im) {
+                $byHash[(string) ($im['hash'] ?? '')] = $im;
+            }
+        }
+
+        $byVideo = [];
+        foreach (array_chunk(array_keys($videos), 25) as $chunk) {
+            $r = $this->getWithRetry($baseUrl . '/', ['access_token' => $token, 'ids' => implode(',', $chunk), 'fields' => 'picture'], 2);
+            if ($r->successful()) {
+                foreach ((array) $r->json() as $vid => $v) {
+                    $byVideo[(string) $vid] = $v['picture'] ?? null;
+                }
+            }
+        }
+
+        foreach ($info as $id => $row) {
+            $out = [];
+            foreach ($row['items'] as $it) {
+                if ($it['hash'] && isset($byHash[$it['hash']])) {
+                    $im = $byHash[$it['hash']];
+                    $it['thumb'] = $im['url_128'] ?? $im['url'] ?? $it['thumb'];
+                    $it['full']  = $im['url'] ?? $it['full'] ?? $it['thumb'];
+                }
+                if ($it['video_id'] && ! $it['thumb']) {
+                    $it['thumb'] = $byVideo[$it['video_id']] ?? null;
+                    $it['full']  = $it['full'] ?: $it['thumb'];
+                }
+                if ($it['thumb'] || $it['video_id']) {
+                    unset($it['hash']);
+                    $out[] = $it;
+                }
+            }
+            $info[$id]['items'] = $out;
+        }
     }
 
     /** Report saved URLs whose page does not match the product written in the campaign name. */

@@ -3517,6 +3517,8 @@ class FacebookAllAdsSheetController extends Controller
                     'full'     => $m->image_url ?: $m->thumbnail_url,
                     'video_id' => $m->video_id,
                     'count'    => (int) $m->media_count,
+                    // every picture / video of the campaign (carousel cards, multi-media ads, several ads)
+                    'items'    => ! empty($m->items ?? null) ? (json_decode((string) $m->items, true) ?: []) : [],
                 ];
             }
         }
