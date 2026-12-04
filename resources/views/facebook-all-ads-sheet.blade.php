@@ -350,6 +350,7 @@
         #facebook-all-ads-table .tabulator-tableholder { overflow-x: auto !important; }
         #facebook-all-ads-table .tabulator-col-title { white-space: normal; font-size: 12px; }
         #facebook-all-ads-table .tabulator-cell { padding: 4px 4px; font-size: 12px; }
+        #facebook-all-ads-table .tabulator-cell[tabulator-field="landing_page"] { text-align: left; }
         #facebook-all-ads-table .tabulator-col .tabulator-col-content { padding: 4px 4px; }
 
         /* Campaign name → green dot + hover popup */
@@ -2993,8 +2994,10 @@
                         const lpCol = {
                             title:        'Landing page',
                             field:        'landing_page',
-                            width:        170,
-                            minWidth:     100,
+                            width:        260,
+                            minWidth:     120,
+                            hozAlign:     'left',
+                            headerHozAlign: 'left',
                             headerFilter: false,
                             editable:     function (cell) {
                                 const d = cell.getRow().getData() || {};
@@ -3006,10 +3009,14 @@
                                 const v = (cell.getValue() ?? '').toString().trim();
                                 if (!v) return '<span style="color:#9ca3af;">—</span>';
                                 const esc = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-                                if (!/^https?:\/\//i.test(v)) return esc(v);
+                                // One line, left aligned, "…" when the column is narrower than the URL
+                                // (full URL on hover / in the editor).
+                                const clip = 'display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;'
+                                           + 'white-space:nowrap;text-align:left;';
+                                if (!/^https?:\/\//i.test(v)) return '<span style="' + clip + '" title="' + esc(v) + '">' + esc(v) + '</span>';
                                 const shown = v.replace(/^https?:\/\/(www\.)?/i, '');
                                 return '<a href="' + esc(v) + '" target="_blank" rel="noopener noreferrer"'
-                                     + ' title="' + esc(v) + '" style="color:#2563eb;"'
+                                     + ' title="' + esc(v) + '" style="color:#2563eb;font-weight:400;' + clip + '"'
                                      + ' onclick="event.stopPropagation();">' + esc(shown) + '</a>';
                             },
                         };
