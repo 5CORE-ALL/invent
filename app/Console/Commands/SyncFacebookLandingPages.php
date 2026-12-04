@@ -58,14 +58,20 @@ class SyncFacebookLandingPages extends Command
 
         // Step 1 — every ad: its campaign, status and creative id (light request).
         $ads   = [];   // [campaign_id, active(bool), creative_id]
-        $pages = 0;
-        $url   = "{$baseUrl}/{$acct}/ads";
-        $params = [
-            'access_token' => $token,
-            'fields'       => 'campaign_id,effective_status,creative{id}',
-            'limit'        => 100,
-        ];
+        $pages  = 0;
+        $url    = "{$baseUrl}/{$acct}/ads";
+        $after  = null;
         do {
+            // Paginate with the `after` cursor on the same request (Meta's ready-made
+            // paging.next link is rejected with "(#200) Provide valid app ID" here).
+            $params = [
+                'access_token' => $token,
+                'fields'       => 'campaign_id,effective_status,creative{id}',
+                'limit'        => 100,
+            ];
+            if ($after) {
+                $params['after'] = $after;
+            }
             $response = $this->getWithRetry($url, $params);
             if (! $response->successful()) {
                 $msg = $response->json('error.message') ?? $response->body();
@@ -83,9 +89,8 @@ class SyncFacebookLandingPages extends Command
                 }
                 $ads[] = [$cid, strtoupper((string) ($ad['effective_status'] ?? '')) === 'ACTIVE', $crt];
             }
-            $url    = $response->json('paging.next');
-            $params = [];   // the next URL already carries every parameter
-        } while ($url && ++$pages < 200);
+            $after = $response->json('paging.next') ? $response->json('paging.cursors.after') : null;
+        } while ($after && ++$pages < 500);
 
         // Step 2 — read the creatives in small batches. A batch Meta rejects
         // ("(#200) Provide valid app ID" on some creatives) is split in half until
