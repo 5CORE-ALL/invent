@@ -896,8 +896,11 @@
                     { title: 'QR', field: 'requests', width: 84, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                       formatter: function (cell) {
                           const reqs = cell.getValue() || [];
-                          const done = reqs.filter(r => r.submitted_at).length;
-                          const label = reqs.length ? ' ' + done + '/' + reqs.length : '';
+                          // Manual quotes count too: each one is a quote that is in, and one more row in the total.
+                          const manualN = (cell.getData().quotes || []).filter(q => q && q.manual).length;
+                          const done = reqs.filter(r => r.submitted_at).length + manualN;
+                          const total = reqs.length + manualN;
+                          const label = total ? ' ' + done + '/' + total : '';
                           const changed = reqs.some(r => r.changed);
                           // Red until 5 quotes are in (e.g. 0/5 .. 4/5); green once there are 5 or more.
                           const cls = (done >= 5 ? ' filled' : ' low') + (changed ? ' changed' : '');
@@ -1010,6 +1013,13 @@
             table.on('tableBuilt', approvedToBottom);
             table.on('dataLoaded', approvedToBottom);
 
+            // Re-draw one container's row (the QR / Count / L1 cells all depend on its quotes + requests).
+            function reformatContainer(cn) {
+                try {
+                    const r = table.getRows().find(x => x.getData().container_number === cn);
+                    if (r) r.reformat();
+                } catch (e) { /* table not ready yet */ }
+            }
             function refreshCount() {
                 let n = 0, quoteCount = 0, rankedCount = 0;
                 try {
@@ -1378,6 +1388,7 @@
                         throw new Error(msg);
                     }
                     table.updateData([{ container_number: json.container_number, quotes: json.quotes }]);
+                    reformatContainer(json.container_number);
                     approvedToBottom();
                     // Newly typed shipping lines become dropdown choices straight away (and stay for next time via the DB).
                     const slList = document.getElementById('qcShippingLineList');
@@ -1448,6 +1459,7 @@
                     const json = await res.json().catch(() => ({}));
                     if (!res.ok || !json.success) throw new Error(json.message || 'Could not approve.');
                     table.updateData([{ container_number: json.container_number, quotes: json.quotes }]);
+                    reformatContainer(json.container_number);
                     approvedToBottom();
                     if (lRow) { lRow.quotes = json.quotes; renderLModal(lRow); }
                 } catch (err) {
@@ -1688,6 +1700,7 @@
                     const json = await res.json().catch(() => ({}));
                     if (!res.ok || !json.success) throw new Error(json.message || 'Could not approve.');
                     table.updateData([{ container_number: json.container_number, quotes: json.quotes, requests: json.requests }]);
+                    reformatContainer(json.container_number);
                     approvedToBottom();
                     qfManual = (json.quotes || []).filter(q => q.manual);
                     renderRequestRows(json.requests);
