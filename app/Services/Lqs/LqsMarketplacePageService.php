@@ -236,10 +236,15 @@ class LqsMarketplacePageService
             ->where('date', '<=', $today)
             ->orderBy('date')
             ->get()
-            ->map(fn ($row) => [
-                'date' => $row->date->format('d M'),
-                'value' => (float) ($row->{$metric} ?? 0),
-            ]);
+            ->map(function ($row) use ($metric, $slug) {
+                $value = (float) ($row->{$metric} ?? 0);
+                // Early rows were saved from the 0-10 sheet; API-scored pages are 0-100 now, so put them on one scale.
+                if ($metric === 'avg_lqs' && $value > 0 && $value <= 10 && \App\Support\Lqs\LqsScale::isPercent($slug)) {
+                    $value *= 10;
+                }
+
+                return ['date' => $row->date->format('d M'), 'value' => $value];
+            });
 
         if ($data->isEmpty()) {
             $data = collect([['date' => $today, 'value' => 0]]);

@@ -22,8 +22,10 @@
                     const mid = Math.floor(sorted.length / 2);
                     const median = !sorted.length ? 0 : (sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2);
                     const span = dataMax - dataMin || 1;
-                    const yMin = Math.max(0, dataMin - span * 0.1);
-                    const yMax = dataMax === 0 ? 1 : dataMax + span * 0.1;
+                    // Keep the line off the axis edge: with zero actions the old 0..1 range drew the line on the
+                    // bottom border where it was clipped, so the graph looked empty.
+                    const yMin = dataMin - Math.max(span * 0.15, 0.5);
+                    const yMax = dataMax + Math.max(span * 0.25, 1);
 
                     pulseSet('lqs-pulse-today', pulseFmt(values.length ? values[values.length - 1] : 0));
                     pulseSet('lqs-pulse-avg', pulseFmt(values.length ? Math.round(total / values.length) : 0));
@@ -78,6 +80,22 @@
                         }
                     };
 
+                    const emptyNote = {
+                        id: 'lqsPulseEmptyNote',
+                        afterDraw: function (chart) {
+                            if (total > 0) return;
+                            const c = chart.ctx;
+                            const a = chart.chartArea;
+                            c.save();
+                            c.font = '12px Inter, system-ui, sans-serif';
+                            c.fillStyle = '#6c757d';
+                            c.textAlign = 'center';
+                            c.textBaseline = 'middle';
+                            c.fillText('No actions recorded in this range', (a.left + a.right) / 2, a.top + (a.bottom - a.top) * 0.28);
+                            c.restore();
+                        }
+                    };
+
                     pulseChart = new Chart(canvas.getContext('2d'), {
                         type: 'line',
                         data: {
@@ -97,7 +115,7 @@
                                 pointBorderWidth: 1.5
                             }]
                         },
-                        plugins: [medianLine, valueLabels],
+                        plugins: [medianLine, valueLabels, emptyNote],
                         options: {
                             responsive: true,
                             maintainAspectRatio: false,
@@ -138,7 +156,7 @@
                                 y: {
                                     min: yMin,
                                     max: yMax,
-                                    ticks: { font: { size: 9 }, precision: 0, callback: function (v) { return Number.isInteger(v) ? pulseFmt(v) : ''; } }
+                                    ticks: { font: { size: 9 }, precision: 0, callback: function (v) { return (Number.isInteger(v) && v >= 0) ? pulseFmt(v) : ''; } }
                                 },
                                 x: {
                                     ticks: {
