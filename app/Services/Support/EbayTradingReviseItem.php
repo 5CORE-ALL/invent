@@ -743,7 +743,7 @@ final class EbayTradingReviseItem
      * @param  list<array{value: string, urls: list<string>}>  $sets
      * @return list<array{value: string, urls: list<string>}>
      */
-    private static function rehostVariationSets(array $sets, string $endpoint, string $devId, string $appId, string $certId, string $authToken): array
+    private static function rehostVariationSets(array $sets, string $endpoint, string $devId, string $appId, string $certId, string $authToken, ?array &$failed = null): array
     {
         foreach ($sets as $setIndex => $set) {
             $urls = is_array($set['urls'] ?? null) ? array_values($set['urls']) : [];
@@ -757,12 +757,112 @@ final class EbayTradingReviseItem
                     $urls[$urlIndex] = (string) $copy['url'];
                 } else {
                     Log::warning('eBay EPS upload failed (sibling variation picture)', ['url' => $url, 'error' => $copy['message'] ?? '']);
+                    if ($failed !== null) {
+                        $failed[] = $url.' ('.trim((string) ($copy['message'] ?? 'upload failed')).')';
+                    }
                 }
             }
             $sets[$setIndex]['urls'] = $urls;
         }
 
         return $sets;
+    }
+
+    /**
+     * Copy every self-hosted picture of a list (the listing's own gallery) onto eBay's host. A picture that cannot
+     * be copied is left out of the result and reported in $failed, because one self-hosted picture is enough for eBay
+     * to refuse the whole call with error 20004.
+     *
+     * @param  list<string>  $urls
+     * @param  list<string>|null  $failed
+     * @return list<string>
+     */
+    private static function rehostPictureList(array $urls, string $endpoint, string $devId, string $appId, string $certId, string $authToken, ?array &$failed = null): array
+    {
+        $out = [];
+        foreach ($urls as $url) {
+            $url = trim((string) $url);
+            if ($url === '') {
+                continue;
+            }
+            if (self::isEbayHostedPicture($url)) {
+                $out[] = $url;
+
+                continue;
+            }
+            $copy = self::uploadImageToEps($endpoint, $devId, $appId, $certId, $authToken, $url, 'gal_'.substr(md5($url), 0, 10));
+            if (($copy['success'] ?? false) && ! empty($copy['url'])) {
+                $out[] = (string) $copy['url'];
+            } else {
+                Log::warning('eBay EPS upload failed (listing gallery picture)', ['url' => $url, 'error' => $copy['message'] ?? '']);
+                if ($failed !== null) {
+                    $failed[] = $url.' ('.trim((string) ($copy['message'] ?? 'upload failed')).')';
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Second attempt after error 20004 on a variation picture push. eBay wants every picture of the listing on one
+     * host: the gallery (PictureDetails) AND all variation pictures. The first attempt only fixed the variation sets,
+     * so a self-hosted gallery still caused the error. The listing is read again and everything is copied onto eBay's
+     * host and sent in one call.
+     *
+     * @param  list<array{value: string, urls: list<string>}>  $sets  variation sets already merged with the new pictures
+     * @return array{success: bool, message: string}|null  Null when the listing could not be read or nothing is self-hosted.
+     */
+    private static function retryVariationPicturesWithEverythingRehosted(string $endpoint, string $compatLevel, string $devId, string $appId, string $certId, string $siteId, string $authToken, string $itemId, string $variationName, array $sets, ?array &$failed = null): ?array
+    {
+        $getItem = self::fetchItemForPictures($endpoint, $compatLevel, $devId, $appId, $certId, $siteId, $authToken, $itemId);
+        $gallery = $getItem !== null ? self::extractPictureUrlsFromGetItem($getItem) : [];
+        $item = $getItem !== null ? self::itemFromGetItem($getItem) : [];
+        $galleryUrl = '';
+        $pd = is_array($item['PictureDetails'] ?? null) ? $item['PictureDetails'] : [];
+        if (is_string($pd['GalleryURL'] ?? null)) {
+            $galleryUrl = trim($pd['GalleryURL']);
+        }
+        if ($galleryUrl !== '' && ! in_array($galleryUrl, $gallery, true) && $gallery === []) {
+            $gallery = [$galleryUrl];
+        }
+
+        $selfHostedGallery = false;
+        foreach ($gallery as $url) {
+            if (! self::isEbayHostedPicture((string) $url)) {
+                $selfHostedGallery = true;
+            }
+        }
+
+        // Variation sets: also anything still self-hosted in what is being sent.
+        $sets = self::rehostVariationSets($sets, $endpoint, $devId, $appId, $certId, $authToken, $failed);
+        $stillSelfHosted = false;
+        foreach ($sets as $set) {
+            foreach ((array) ($set['urls'] ?? []) as $url) {
+                if (trim((string) $url) !== '' && ! self::isEbayHostedPicture((string) $url)) {
+                    $stillSelfHosted = true;
+                }
+            }
+        }
+        if (! $selfHostedGallery && ! $stillSelfHosted) {
+            return null;
+        }
+
+        $newGallery = $selfHostedGallery ? self::rehostPictureList($gallery, $endpoint, $devId, $appId, $certId, $authToken, $failed) : $gallery;
+        // A set picture that could not be copied is dropped from the call, otherwise the call can never succeed.
+        foreach ($sets as $i => $set) {
+            $sets[$i]['urls'] = array_values(array_filter((array) ($set['urls'] ?? []), static fn ($u) => self::isEbayHostedPicture((string) $u)));
+        }
+
+        $build = function (string $callName) use ($authToken, $itemId, $variationName, $sets, $newGallery): string {
+            return self::buildReviseVariationPicturesRequestXml($authToken, $itemId, $variationName, $sets, $callName, $newGallery);
+        };
+        $result = self::postTradingCall($endpoint, $compatLevel, $devId, $appId, $certId, $siteId, $itemId, $build('ReviseFixedPriceItem'), 'ReviseFixedPriceItem', 'variation pictures (whole listing on eBay host)');
+        if (! ($result['success'] ?? false) && self::isWrongListingTypeError((string) ($result['message'] ?? ''))) {
+            $result = self::postTradingCall($endpoint, $compatLevel, $devId, $appId, $certId, $siteId, $itemId, $build('ReviseItem'), 'ReviseItem', 'variation pictures (whole listing on eBay host)');
+        }
+
+        return $result;
     }
 
     /**
@@ -835,7 +935,12 @@ final class EbayTradingReviseItem
             return null;
         }
 
-        $sets = self::rehostVariationSets($state['sets'], $endpoint, $devId, $appId, $certId, $authToken);
+        $failedCopies = [];
+        $sets = self::rehostVariationSets($state['sets'], $endpoint, $devId, $appId, $certId, $authToken, $failedCopies);
+        // A picture that could not be copied would keep the mixture (and the error) alive, so it is left out of the call.
+        foreach ($sets as $i => $set) {
+            $sets[$i]['urls'] = array_values(array_filter((array) ($set['urls'] ?? []), static fn ($u) => self::isEbayHostedPicture((string) $u)));
+        }
         $build = function (string $root) use ($authToken, $itemId, $epsUrls, $state, $sets): string {
             $xml = new \SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><'.$root.' xmlns="urn:ebay:apis:eBLBaseComponents"/>');
             $xml->addChild('RequesterCredentials')->addChild('eBayAuthToken', self::escapeXmlElementText($authToken));
@@ -874,7 +979,10 @@ final class EbayTradingReviseItem
             $result = self::postTradingCall($endpoint, $compatLevel, $devId, $appId, $certId, $siteId, $itemId, $build('ReviseItemRequest'), 'ReviseItem', 'pictures (variation pictures re-hosted)');
         }
         if ($result['success'] ?? false) {
-            $result['message'] = 'eBay pictures updated (the listing\'s variation pictures were copied onto eBay\'s host so the gallery is not mixed).';
+            $result['message'] = 'eBay pictures updated (the listing\'s variation pictures were copied onto eBay\'s host so the gallery is not mixed).'
+                .($failedCopies !== [] ? ' '.count($failedCopies).' variation picture(s) could not be copied and were left out: '.implode(' | ', array_slice($failedCopies, 0, 3)) : '');
+        } elseif ($failedCopies !== []) {
+            $result['message'] = rtrim((string) ($result['message'] ?? '')).' | Variation pictures that could not be copied onto eBay\'s host: '.implode(' | ', array_slice($failedCopies, 0, 3));
         }
 
         return $result;
@@ -1194,7 +1302,8 @@ final class EbayTradingReviseItem
         }
         // Sibling sets are re-sent with this call. Any self-hosted sibling picture would mix with the eBay-hosted
         // ones and eBay answers error 20004, so copy those onto eBay's host first.
-        $sets = self::rehostVariationSets($sets, $endpoint, $devId, $appId, $certId, $authToken);
+        $rehostFailed = [];
+        $sets = self::rehostVariationSets($sets, $endpoint, $devId, $appId, $certId, $authToken, $rehostFailed);
         $sets = self::mergeVariationPictureSets($sets, $plan['variation_value'], $epsUrls);
         $xmlBody = self::buildReviseVariationPicturesRequestXml(
             $authToken,
@@ -1238,8 +1347,34 @@ final class EbayTradingReviseItem
             );
         }
 
+        // Error 20004 (mixture of self-hosted and eBay-hosted pictures): the rest of the listing still holds
+        // self-hosted pictures, most often the listing's own gallery. Copy them all onto eBay's host and send once more.
+        $rehostNote = '';
+        if (! ($result['success'] ?? false) && self::isMixedPictureHostError((string) ($result['message'] ?? ''))) {
+            $retryFailed = [];
+            $retry = self::retryVariationPicturesWithEverythingRehosted(
+                $endpoint, $compatLevel, $devId, $appId, $certId, $siteId, $authToken, $plan['item_id'], $plan['name'], $sets, $retryFailed
+            );
+            if ($retry !== null) {
+                if (($retry['success'] ?? false) && $retryFailed !== []) {
+                    $rehostNote = ' The listing had '.count($retryFailed).' picture(s) that could not be copied onto eBay\'s host and were left out: '.implode(' | ', array_slice($retryFailed, 0, 3));
+                }
+                $result = $retry;
+            }
+            if (! ($result['success'] ?? false)) {
+                $why = array_values(array_unique(array_merge($rehostFailed, $retryFailed ?? [])));
+                if ($why !== []) {
+                    $result['message'] = rtrim((string) ($result['message'] ?? ''))
+                        .' | Pictures of this listing that could not be copied onto eBay\'s host: '.implode(' | ', array_slice($why, 0, 3));
+                } elseif ($retry === null) {
+                    $result['message'] = rtrim((string) ($result['message'] ?? ''))
+                        .' | Every picture eBay reports for this listing already looks eBay-hosted; check the listing\'s pictures on eBay (item '.$plan['item_id'].').';
+                }
+            }
+        }
+
         if ($result['success'] ?? false) {
-            $result['message'] = 'Updated '.$sku.' variation image ('.$plan['name'].': '.$plan['variation_value'].'). Parent and sibling pictures were not replaced.';
+            $result['message'] = 'Updated '.$sku.' variation image ('.$plan['name'].': '.$plan['variation_value'].'). Parent and sibling pictures were not replaced.'.$rehostNote;
             if ($epsErrors) {
                 $result['message'] .= ' Note: '.count($epsErrors).' image(s) could not be uploaded.';
             }
@@ -1262,6 +1397,7 @@ final class EbayTradingReviseItem
         string $variationSpecificName,
         array $sets,
         string $callName = 'ReviseFixedPriceItem',
+        array $galleryUrls = [],
     ): string {
         $root = $callName === 'ReviseItem' ? 'ReviseItemRequest' : 'ReviseFixedPriceItemRequest';
         $xml = new \SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><'.$root.' xmlns="urn:ebay:apis:eBLBaseComponents"/>');
@@ -1271,6 +1407,16 @@ final class EbayTradingReviseItem
         $xml->addChild('WarningLevel', 'High');
         $itemNode = $xml->addChild('Item');
         $itemNode->addChild('ItemID', self::escapeXmlElementText($itemId));
+        // Only used when the listing's own gallery has to be re-sent on eBay's host (error 20004 retry).
+        $galleryUrls = array_values(array_filter(array_map(static fn ($u) => trim((string) $u), $galleryUrls), static fn ($u) => $u !== ''));
+        if ($galleryUrls !== []) {
+            $pd = $itemNode->addChild('PictureDetails');
+            $pd->addChild('GalleryType', 'Gallery');
+            $pd->addChild('GalleryURL', self::escapeXmlElementText($galleryUrls[0]));
+            foreach (array_slice($galleryUrls, 0, 12) as $galleryPicture) {
+                $pd->addChild('PictureURL', self::escapeXmlElementText($galleryPicture));
+            }
+        }
         $variations = $itemNode->addChild('Variations');
         $pictures = $variations->addChild('Pictures');
         $pictures->addChild('VariationSpecificName', self::escapeXmlElementText($variationSpecificName));
