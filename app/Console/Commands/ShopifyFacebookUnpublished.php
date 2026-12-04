@@ -28,7 +28,7 @@ class ShopifyFacebookUnpublished extends Command
 
         $gql = function (string $query, array $vars = []) use ($store, $tok, $ver) {
             return Http::timeout(90)->withHeaders(['X-Shopify-Access-Token' => $tok])
-                ->post("https://{$store}/admin/api/{$ver}/graphql.json", ['query' => $query, 'variables' => $vars])->json();
+                ->post("https://{$store}/admin/api/{$ver}/graphql.json", $vars ? ['query' => $query, 'variables' => $vars] : ['query' => $query])->json();
         };
 
         $pubId = trim((string) $this->option('channel'));
