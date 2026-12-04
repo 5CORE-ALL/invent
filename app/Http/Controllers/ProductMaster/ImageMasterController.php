@@ -621,6 +621,55 @@ class ImageMasterController extends Controller
     {
         $job = $store->load();
 
+        // The worker died while a push was running (server restart, deploy, crash): the runner holds a lock while it
+        // works, so "running" with a free lock and no progress for over a minute means nobody is processing it.
+        // Continue the push from where it stopped instead of waiting 15 minutes and then stopping it.
+        if ($store->isActive($job) && $store->isStale($job, 75)
+            && ! app(\App\Services\Support\ImageMasterPushRunner::class)->isRunning()) {
+            $resume = false;
+            $skipped = false;
+            $store->update(function (array $state) use (&$resume, &$skipped) {
+                // Another status call may have handled it a moment ago.
+                if (($state['status'] ?? '') !== 'running' || ! $this->jobIsStale($state, 75)) {
+                    return $state;
+                }
+                $resumes = (int) ($state['resumes'] ?? 0);
+                if ($resumes < 2) {
+                    $state['resumes'] = $resumes + 1;
+                    $resume = true;
+
+                    return $state;
+                }
+                // The same marketplace stopped the worker again and again: mark it failed and go on with the next one.
+                $index = (int) ($state['current_index'] ?? 0);
+                if (isset($state['tasks'][$index]) && is_array($state['tasks'][$index])) {
+                    $message = (string) ($state['tasks'][$index]['marketplace'] ?? '').': the push worker stopped three times while pushing this marketplace (too slow or too big). Push it again alone.';
+                    $state['tasks'][$index]['status'] = 'failed';
+                    $state['tasks'][$index]['result'] = ['success' => false, 'message' => $message];
+                    $state['fail_count'] = (int) ($state['fail_count'] ?? 0) + 1;
+                    $state['current_index'] = $index + 1;
+                    $state['resumes'] = 0;
+                    $state['last_message'] = $message;
+                    $skipped = true;
+                }
+                $resume = true;
+
+                return $state;
+            });
+            if ($resume) {
+                $store->appendMessage($skipped
+                    ? 'The push worker stopped again on the same marketplace; it is marked failed and the push goes on.'
+                    : 'The push worker stopped (restart or crash). Continuing this push from where it stopped.', false);
+                $this->releaseUniqueJobLock(RunImageMasterPushJob::class, 'image-master-push');
+                try {
+                    $this->dispatchImageMasterPushJob();
+                } catch (\Throwable $e) {
+                    Log::warning('ImageMaster push resume failed', ['error' => $e->getMessage()]);
+                }
+                $job = $store->load();
+            }
+        }
+
         // A job stuck on "running" (worker killed/crashed, no update for 15+ min) would make every open
         // Image Master page show the progress spinner and poll forever. Close it out so the page can finish loading.
         if ($store->isStale($job, 900)) {
@@ -634,6 +683,8 @@ class ImageMasterController extends Controller
         // Nothing is running but SKUs are waiting (the runner stopped between two jobs): start the next one.
         if (! $store->isActive($job) && $store->hasQueued() && ! app(\App\Services\Support\ImageMasterPushRunner::class)->isRunning()) {
             try {
+                // A worker that was killed leaves its "unique job" lock behind, which makes a new dispatch a silent no-op.
+                $this->releaseUniqueJobLock(RunImageMasterPushJob::class, 'image-master-push');
                 $this->dispatchImageMasterPushJob();
             } catch (\Throwable $e) {
                 Log::warning('ImageMaster push queue restart failed', ['error' => $e->getMessage()]);
@@ -2965,6 +3016,20 @@ class ImageMasterController extends Controller
      * dispatches. The lock is normally released only when a job finishes through the queue, so
      * clearing a stuck job's store leaves it held — this clears it explicitly.
      */
+    /** True when a "running" job state has not been updated for more than $seconds. */
+    private function jobIsStale(array $state, int $seconds): bool
+    {
+        $updatedAt = $state['updated_at'] ?? null;
+        if (! is_string($updatedAt) || $updatedAt === '') {
+            return true;
+        }
+        try {
+            return abs(now()->diffInSeconds(\Illuminate\Support\Carbon::parse($updatedAt))) > $seconds;
+        } catch (\Throwable) {
+            return true;
+        }
+    }
+
     private function releaseUniqueJobLock(string $jobClass, string $uniqueId): void
     {
         try {
