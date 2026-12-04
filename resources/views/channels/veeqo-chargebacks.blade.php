@@ -666,6 +666,10 @@
                 vcStatus: [['', 'All statuses']],
             };
 
+            const SHOPIFY_DEFAULT_REASON = 'Shipping label price adjustment';
+            let reasonAutoSet = false;          // the Reason was filled in by choosing Shopify (not typed by the user)
+            let suppressReasonDefault = false;  // an import shows everything it brought, so no default then
+
             function setOptions(id, values) {
                 const sel = document.getElementById(id);
                 const current = sel.value;
@@ -1022,7 +1026,9 @@
                         typesDirty = false;
                         renderTypeMenu();
                         source.value = src;
+                        suppressReasonDefault = true;
                         source.dispatchEvent(new Event('change'));
+                        suppressReasonDefault = false;
                     }
                 } catch (err) {
                     out.className = 'small mt-2 fw-semibold text-danger';
@@ -1101,7 +1107,21 @@
                     if (typesDirty) { typesDirty = false; refresh(); }
                 });
                 ['vcFrom', 'vcTo', 'vcReason', 'vcDirection', 'vcStatus'].forEach(id => document.getElementById(id).addEventListener('change', refresh));
+                document.getElementById('vcReason').addEventListener('change', function () { reasonAutoSet = false; });
                 document.getElementById('vcSource').addEventListener('change', function () {
+                    // Choosing Shopify filters the Reason to "Shipping label price adjustment" (still changeable);
+                    // leaving Shopify takes that default away again unless it was changed by hand.
+                    const reasonEl = document.getElementById('vcReason');
+                    if (this.value === 'shopify_csv') {
+                        if (!suppressReasonDefault && reasonEl.value === '') {
+                            setOptions('vcReason', [SHOPIFY_DEFAULT_REASON]);
+                            reasonEl.value = SHOPIFY_DEFAULT_REASON;
+                            reasonAutoSet = true;
+                        }
+                    } else if (reasonAutoSet) {
+                        if (reasonEl.value === SHOPIFY_DEFAULT_REASON) reasonEl.value = '';
+                        reasonAutoSet = false;
+                    }
                     alignTypesToSource();
                     updateEmptyText();
                     // UPS has its own sheet columns, and its credits (negative Net Amount Due) belong in the sheet too.
