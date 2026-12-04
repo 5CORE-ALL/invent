@@ -3,6 +3,7 @@
 @section('css')
     <link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.min.css') }}?v=6.4.0">
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
+    @include('partials.tabulator-column-box-css')
     <style>
         .vc-card { border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 2px 12px rgba(44,110,213,.06); }
         .vc-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:.5rem; }
@@ -61,8 +62,6 @@
         #veeqo-chargebacks-table .tabulator-row .tabulator-cell.tabulator-frozen { background:#fff; z-index:5; }
         #veeqo-chargebacks-table .tabulator-row:nth-child(even) .tabulator-cell.tabulator-frozen { background:#f8fafc; }
         #veeqo-chargebacks-table .tabulator-row:hover .tabulator-cell.tabulator-frozen { background:#e8f0fe; }
-        #vc-col-dropdown { max-height:70vh; overflow-y:auto; min-width:280px; padding:.5rem .75rem; }
-        #vc-col-dropdown label { display:flex; gap:.4rem; align-items:center; font-size:.8rem; padding:2px 0; }
         .btn-sku-report { background:linear-gradient(135deg,#7c3aed 0%,#db2777 55%,#f97316 100%); color:#fff; border:none; font-weight:600; box-shadow:0 3px 10px rgba(219,39,119,.35); }
         .btn-sku-report:hover { color:#fff; filter:brightness(1.08); transform:translateY(-1px); }
         #vcSkuModal .modal-content { border:none; border-radius:0; overflow:hidden; background:#f8fafc; }
@@ -209,10 +208,10 @@
                         </label>
                         <div class="vc-actions">
                             <div class="dropdown">
-                                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Columns">
+                                <button class="btn btn-sm btn-outline-primary" type="button" id="columnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Columns">
                                     <i class="fas fa-columns"></i>
                                 </button>
-                                <div class="dropdown-menu" id="vc-col-dropdown"></div>
+                                <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown"></ul>
                             </div>
                             <button type="button" class="btn btn-sm btn-sku-report" id="vcSkuReport" title="Chargebacks per SKU for the last 12 months"><i class="fas fa-chart-bar"></i><span class="vc-bt"> Report SKU wise</span></button>
                             <button type="button" class="btn btn-sm btn-sku-report" id="vcParentReport" title="Chargebacks per parent for the last 12 months"><i class="fas fa-layer-group"></i><span class="vc-bt"> Report Parent wise</span></button>
@@ -461,31 +460,104 @@
                 ];
             }
 
-            function hiddenCols() {
-                try { return JSON.parse(localStorage.getItem(COL_KEY) || '[]'); } catch (_) { return []; }
+            /* ---- Columns box (same as /amazon-tabulator-view) ----
+               Unticking a column hides it and saves it at once (channel_tabulator_column_settings, per user).
+               The default view and the UPS data sheet have different columns, so they share one saved list
+               (a column is only ever in one of them). Column names are exactly the table's own titles. */
+            const COLUMN_VISIBILITY_URL = '/tabulator-column-visibility';
+            const COLUMN_VISIBILITY_CHANNEL = 'veeqo_chargebacks_user_{{ auth()->id() ?? 'guest' }}';
+            const COLUMN_NOT_LISTED = ['_view', 'sku'];   // eye button + SKU are always shown
+            let savedColumnVisibility = null;
+            let savedColumnVisibilityPromise = null;
+
+            function leafColumns() {
+                return table ? table.getColumns() : [];
             }
 
-            function buildColumnPicker() {
-                const menu = document.getElementById('vc-col-dropdown');
-                if (!menu || !table) return;
-                const hidden = new Set(hiddenCols());
-                menu.innerHTML = '';
-                table.getColumns().forEach(function (c) {
-                    const def = c.getDefinition();
-                    if (!def.field || def.field === '_view' || def.field === 'sku') return;
-                    if (hidden.has(def.field)) c.hide();
-                    const row = document.createElement('label');
-                    const cb = document.createElement('input');
-                    cb.type = 'checkbox';
-                    cb.checked = !hidden.has(def.field);
-                    cb.addEventListener('change', function () {
-                        const now = new Set(hiddenCols());
-                        if (cb.checked) { c.show(); now.delete(def.field); } else { c.hide(); now.add(def.field); }
-                        localStorage.setItem(COL_KEY, JSON.stringify(Array.from(now)));
+            function fetchColumnVisibility() {
+                if (savedColumnVisibilityPromise) return savedColumnVisibilityPromise;
+                savedColumnVisibilityPromise = fetch(COLUMN_VISIBILITY_URL + '?channel=' + encodeURIComponent(COLUMN_VISIBILITY_CHANNEL), {
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' }
+                    })
+                    .then(function (r) { return r.json(); })
+                    .then(function (map) {
+                        savedColumnVisibility = (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
+                        if (!Object.keys(savedColumnVisibility).length) {
+                            // First time on the server: keep what this browser had hidden before.
+                            try {
+                                (JSON.parse(localStorage.getItem(COL_KEY) || '[]') || []).forEach(function (f) { savedColumnVisibility[f] = false; });
+                            } catch (_) {}
+                        }
+                        return savedColumnVisibility;
+                    })
+                    .catch(function () {
+                        savedColumnVisibility = {};
+                        return savedColumnVisibility;
                     });
-                    row.appendChild(cb);
-                    row.appendChild(document.createTextNode(def.title));
-                    menu.appendChild(row);
+                return savedColumnVisibilityPromise;
+            }
+
+            function applyColumnVisibility() {
+                const saved = savedColumnVisibility || {};
+                leafColumns().forEach(function (c) {
+                    const field = c.getDefinition().field;
+                    if (!field || COLUMN_NOT_LISTED.indexOf(field) !== -1) return;
+                    if (saved[field] === false) c.hide();
+                    else if (saved[field] === true) c.show();
+                });
+            }
+
+            function saveColumnVisibility() {
+                const visibility = Object.assign({}, savedColumnVisibility || {});   // keep the other view's columns
+                leafColumns().forEach(function (c) {
+                    const field = c.getDefinition().field;
+                    if (field && COLUMN_NOT_LISTED.indexOf(field) === -1) visibility[field] = c.isVisible();
+                });
+                savedColumnVisibility = visibility;
+                return fetch(COLUMN_VISIBILITY_URL, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    body: JSON.stringify({ channel: COLUMN_VISIBILITY_CHANNEL, visibility: visibility }),
+                }).then(function (r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json().catch(function () { return {}; });
+                });
+            }
+
+            let columnVisibilitySaveTimer = null;
+            function columnSaveFailed(err) { console.error('Failed to save column settings.', err); }
+            function queueColumnVisibilitySave() {
+                clearTimeout(columnVisibilitySaveTimer);
+                columnVisibilitySaveTimer = setTimeout(function () { saveColumnVisibility().catch(columnSaveFailed); }, 300);
+            }
+
+            @include('partials.tabulator-column-box-js')
+
+            const columnBox = createTabulatorColumnBox({
+                getTable: function () { return table; },
+                menuId: 'column-dropdown-menu',
+                toggleId: 'columnVisibilityDropdown',
+                channel: COLUMN_VISIBILITY_CHANNEL,
+                storageKey: COLUMN_VISIBILITY_CHANNEL,
+                baseGroups: [{ key: 'all', label: 'Columns' }],
+                classify: function () { return 'all'; },
+                isExcluded: function (field) { return COLUMN_NOT_LISTED.indexOf(field) !== -1; },
+                noOrder: true,
+                onVisibilityChange: queueColumnVisibilitySave,
+                saveVisibilityNow: function () {
+                    clearTimeout(columnVisibilitySaveTimer);
+                    saveColumnVisibility().catch(columnSaveFailed);
+                }
+            });
+
+            function onTableBuilt() {
+                const built = table;
+                fetchColumnVisibility().then(function () {
+                    if (built !== table) return;   // the table was rebuilt meanwhile
+                    applyColumnVisibility();
+                    columnBox.build();
                 });
             }
 
@@ -507,7 +579,7 @@
                     ajaxResponse: (url, p, response) => response,
                     columns: columns(),
                 });
-                table.on('tableBuilt', buildColumnPicker);
+                table.on('tableBuilt', onTableBuilt);
                 table.on('dataLoadError', function () {
                     showLoadError('{{ route('veeqo.chargebacks.data') }}?' + qs(Object.assign(params(), { page: 1, size: 100 })));
                 });
