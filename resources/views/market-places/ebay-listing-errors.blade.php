@@ -93,6 +93,7 @@
         </div>
     </div>
     <div id="ele-toast"></div>
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script')

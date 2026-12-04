@@ -258,6 +258,7 @@
     </div>
     @include('partials.channel-pef-promo', ['channelPromoPart' => 'modals', 'channelPromoChannel' => 'instagram'])
     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'modals', 'ebaySprcDilChannel' => 'instagram'])
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script-bottom')

@@ -412,6 +412,7 @@
             <div class="card-body" id="lmp-ov-preview-body" style="white-space: pre-wrap;"></div>
         </div>
     </div>
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script')

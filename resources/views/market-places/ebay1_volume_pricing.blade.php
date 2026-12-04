@@ -189,6 +189,7 @@
         </div>
     </div>
     @include('partials.ebay-zero-sold-coupon', ['ebayZeroSoldPart' => 'modal', 'ebayZeroSoldChannel' => 'ebay1'])
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script')

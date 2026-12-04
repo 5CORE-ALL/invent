@@ -97,6 +97,7 @@
         </div>
     </div>
     <div id="ne-img-preview"><img src="" alt="preview"></div>
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script-bottom')
