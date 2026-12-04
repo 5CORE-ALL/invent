@@ -151,6 +151,8 @@ class SyncFacebookLandingPages extends Command
 
         $this->info("Read {$adsSeen} ad(s) from {$acct}; {$adsNoUrl} had no website URL in the creative.");
 
+        $this->syncMedia($baseUrl, $token, $ads, $creativeIds);
+
         $manual = $this->option('overwrite')
             ? []
             : DB::table('facebook_campaign_landing_pages')->where('source', 'manual')->pluck('campaign_id')->flip()->all();
@@ -255,6 +257,119 @@ class SyncFacebookLandingPages extends Command
             $made++;
         }
         $this->info("Guessed {$made} landing page(s) from campaign names; " . count($skipped) . ' left blank (no clear product in the name).');
+    }
+
+    /**
+     * Media column: one creative per campaign (an ACTIVE ad's if there is one) with its
+     * thumbnail, type (image / video / carousel) and how many media items it holds.
+     *
+     * @param  list<array{0: string, 1: bool, 2: string}>  $ads
+     * @param  list<string>  $creativeIds
+     */
+    private function syncMedia(string $baseUrl, string $token, array $ads, array $creativeIds): void
+    {
+        if (! Schema::hasTable('facebook_campaign_media')) {
+            $this->warn('Table facebook_campaign_media is missing — run the migration to fill the Media column.');
+
+            return;
+        }
+
+        $info = [];
+        $bad  = [];
+        foreach (array_chunk($creativeIds, 25) as $chunk) {
+            $this->readMedia($baseUrl, $token, $chunk, $info, $bad);
+        }
+
+        // Prefer an ACTIVE ad's creative; otherwise the first ad of the campaign.
+        $pick = [];
+        foreach ($ads as [$cid, $isActive, $crt]) {
+            if (! isset($info[$crt])) {
+                continue;
+            }
+            if (! isset($pick[$cid]) || ($isActive && ! $pick[$cid][0])) {
+                $pick[$cid] = [$isActive, $crt];
+            }
+        }
+
+        $saved = 0;
+        foreach ($pick as $cid => [, $crt]) {
+            if (! $this->option('dry-run')) {
+                DB::table('facebook_campaign_media')->updateOrInsert(
+                    ['campaign_id' => (string) $cid],
+                    $info[$crt] + ['creative_id' => $crt, 'updated_at' => now()]
+                );
+            }
+            $saved++;
+        }
+        $types = array_count_values(array_map(fn ($p) => $info[$p[1]]['media_type'], $pick));
+        $this->info(($this->option('dry-run') ? '[dry-run] would save ' : 'Saved ')
+            . "media for {$saved} campaign(s) " . json_encode($types)
+            . (count($bad) ? '; ' . count($bad) . ' creative(s) unreadable' : '') . '.');
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @param  array<string, array<string, mixed>>  $info
+     * @param  list<string>  $bad
+     */
+    private function readMedia(string $baseUrl, string $token, array $ids, array &$info, array &$bad): void
+    {
+        $r = $this->getWithRetry($baseUrl . '/', [
+            'access_token'     => $token,
+            'ids'              => implode(',', $ids),
+            'fields'           => 'thumbnail_url,image_url,video_id,object_type,object_story_spec,asset_feed_spec',
+            'thumbnail_width'  => 240,
+            'thumbnail_height' => 240,
+        ], count($ids) === 1 ? 1 : 3);
+
+        if ($r->successful()) {
+            foreach ((array) $r->json() as $id => $c) {
+                $c      = (array) $c;
+                $spec   = (array) ($c['object_story_spec'] ?? []);
+                $link   = (array) ($spec['link_data'] ?? []);
+                $vid    = (array) ($spec['video_data'] ?? []);
+                $feed   = (array) ($c['asset_feed_spec'] ?? []);
+                $kids   = (array) ($link['child_attachments'] ?? []);
+                $videoId = (string) ($c['video_id'] ?? $vid['video_id'] ?? ($feed['videos'][0]['video_id'] ?? ''));
+                $nVideos = count((array) ($feed['videos'] ?? []));
+                $nImages = count((array) ($feed['images'] ?? []));
+
+                if (count($kids) > 1) {
+                    $type  = 'carousel';
+                    $count = count($kids);
+                } elseif ($videoId !== '' || strtoupper((string) ($c['object_type'] ?? '')) === 'VIDEO') {
+                    $type  = 'video';
+                    $count = max(1, $nVideos + $nImages);
+                } else {
+                    $type  = 'image';
+                    $count = max(1, $nImages + $nVideos);
+                }
+
+                $thumb = $c['thumbnail_url'] ?? $vid['image_url'] ?? $link['picture'] ?? $c['image_url'] ?? ($kids[0]['picture'] ?? null);
+                $full  = $c['image_url'] ?? $link['picture'] ?? $vid['image_url'] ?? ($kids[0]['picture'] ?? null) ?? $thumb;
+                if (! $thumb && ! $videoId) {
+                    continue;
+                }
+                $info[(string) $id] = [
+                    'media_type'    => $type,
+                    'thumbnail_url' => $thumb,
+                    'image_url'     => $full,
+                    'video_id'      => $videoId !== '' ? $videoId : null,
+                    'media_count'   => min(65535, $count),
+                ];
+            }
+
+            return;
+        }
+
+        if (count($ids) === 1) {
+            $bad[] = $ids[0];
+
+            return;
+        }
+        $half = intdiv(count($ids), 2);
+        $this->readMedia($baseUrl, $token, array_slice($ids, 0, $half), $info, $bad);
+        $this->readMedia($baseUrl, $token, array_slice($ids, $half), $info, $bad);
     }
 
     /** Report saved URLs whose page does not match the product written in the campaign name. */

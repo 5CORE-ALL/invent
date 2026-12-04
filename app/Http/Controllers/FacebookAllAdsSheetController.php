@@ -3482,14 +3482,46 @@ class FacebookAllAdsSheetController extends Controller
 
         $map = $this->tagsForCampaigns($cids);
         $landing = $this->landingPagesForCampaigns($cids);
+        $media   = $this->mediaForCampaigns($cids);
         foreach ($rows as &$row) {
             $cid = trim((string) ($row['_campaign_id'] ?? ''));
             $row['tags'] = $map[$cid] ?? [];
             $row['landing_page'] = $landing[$cid] ?? '';
+            $row['media'] = $media[$cid] ?? null;
         }
         unset($row);
 
         return $rows;
+    }
+
+    /**
+     * @param  list<string>  $cids
+     * @return array<string, array{type: string, thumb: ?string, full: ?string, video_id: ?string, count: int}>
+     */
+    private function mediaForCampaigns(array $cids): array
+    {
+        $cids = array_values(array_unique(array_filter(
+            $cids,
+            fn ($cid) => is_string($cid) && $cid !== ''
+        )));
+        if ($cids === [] || ! Schema::hasTable('facebook_campaign_media')) {
+            return [];
+        }
+
+        $map = [];
+        foreach (array_chunk($cids, 1000) as $chunk) {
+            foreach (DB::table('facebook_campaign_media')->whereIn('campaign_id', $chunk)->get() as $m) {
+                $map[(string) $m->campaign_id] = [
+                    'type'     => (string) $m->media_type,
+                    'thumb'    => $m->thumbnail_url,
+                    'full'     => $m->image_url ?: $m->thumbnail_url,
+                    'video_id' => $m->video_id,
+                    'count'    => (int) $m->media_count,
+                ];
+            }
+        }
+
+        return $map;
     }
 
     /**

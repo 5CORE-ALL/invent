@@ -351,6 +351,12 @@
         #facebook-all-ads-table .tabulator-col-title { white-space: normal; font-size: 12px; }
         #facebook-all-ads-table .tabulator-cell { padding: 4px 4px; font-size: 12px; }
         #facebook-all-ads-table .tabulator-cell[tabulator-field="landing_page"] { text-align: left; }
+        #facebook-all-ads-table .faas-media-thumb { position: relative; display: inline-block; width: 36px; height: 36px; cursor: pointer; vertical-align: middle; }
+        #facebook-all-ads-table .faas-media-thumb img { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; border: 1px solid #e5e7eb; display: block; }
+        #facebook-all-ads-table .faas-media-badge { position: absolute; right: -3px; bottom: -3px; min-width: 16px; height: 16px; padding: 0 3px;
+            border-radius: 8px; background: #111827; color: #fff; font-size: 9px; line-height: 16px; text-align: center; }
+        #facebook-all-ads-table .faas-media-badge .fa-play { font-size: 7px; margin-left: 1px; }
+        #facebook-all-ads-table .tabulator-cell[tabulator-field="media"] { padding: 2px; }
         #facebook-all-ads-table .tabulator-col .tabulator-col-content { padding: 4px 4px; }
 
         /* Campaign name → green dot + hover popup */
@@ -1789,6 +1795,13 @@
                 alert('Failed to save Creator: ' + err.message);
             });
         }
+        // "Video" / "Carousel (4)" / "Image" + the picture URL — used by exports.
+        function faasMediaText(m) {
+            if (!m || typeof m !== 'object') return '';
+            const label = m.type === 'video' ? 'Video' : (m.type === 'carousel' ? 'Carousel (' + m.count + ')' : 'Image');
+            const url = (m.type === 'video' && m.video_id) ? 'https://www.facebook.com/watch/?v=' + m.video_id : (m.full || m.thumb || '');
+            return url ? label + ' ' + url : label;
+        }
         function onLandingPageEdited(cell) {
             const row    = cell.getRow();
             const cid    = rowCampaignId(row.getData());
@@ -3023,6 +3036,52 @@
                         const lpNameIdx = cols.findIndex(c => c.field === 'Campaign name');
                         if (lpNameIdx >= 0) cols.splice(lpNameIdx + 1, 0, lpCol);
                         else cols.push(lpCol);
+
+                        // Media — thumbnail of the campaign's ad creative (from the Meta API).
+                        // Play badge = video, number badge = carousel cards. Click opens it.
+                        const mediaCol = {
+                            title:          'Media',
+                            field:          'media',
+                            width:          74,
+                            minWidth:       60,
+                            hozAlign:       'center',
+                            headerHozAlign: 'center',
+                            headerFilter:   false,
+                            headerSort:     true,
+                            sorter:         function (a, b) {
+                                const ta = (a && a.type) || '', tb = (b && b.type) || '';
+                                return ta.localeCompare(tb);
+                            },
+                            accessorDownload: function (v) { return faasMediaText(v); },
+                            formatter:      function (cell) {
+                                const m = cell.getValue();
+                                if (!m || (!m.thumb && !m.full)) return '<span style="color:#9ca3af;">—</span>';
+                                const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                                const label = m.type === 'video' ? 'Video' : (m.type === 'carousel' ? 'Carousel (' + m.count + ')' : 'Image');
+                                let badge = '';
+                                if (m.type === 'video') {
+                                    badge = '<span class="faas-media-badge"><i class="fas fa-play"></i></span>';
+                                } else if (m.type === 'carousel') {
+                                    badge = '<span class="faas-media-badge faas-media-count">' + esc(m.count) + '</span>';
+                                }
+                                return '<span class="faas-media-thumb" title="' + esc(label) + '">'
+                                     + '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(m.thumb || m.full) + '" alt="' + esc(label) + '"'
+                                     + ' onerror="this.replaceWith(Object.assign(document.createElement(\'i\'),{className:\'fas fa-image\',style:\'color:#9ca3af\'}))">'
+                                     + badge + '</span>';
+                            },
+                            cellClick:      function (e, cell) {
+                                const m = cell.getValue();
+                                if (!m) return;
+                                e.stopPropagation();
+                                const url = (m.type === 'video' && m.video_id)
+                                    ? 'https://www.facebook.com/watch/?v=' + encodeURIComponent(m.video_id)
+                                    : (m.full || m.thumb);
+                                if (url) window.open(url, '_blank', 'noopener');
+                            },
+                        };
+                        const lpIdx = cols.findIndex(c => c.field === 'landing_page');
+                        if (lpIdx >= 0) cols.splice(lpIdx + 1, 0, mediaCol);
+                        else cols.push(mediaCol);
                     }
 
                     if (tabulator) {
@@ -3604,7 +3663,7 @@
         // lands in "Other"; users can still drag a column to another group header
         // (remembered in this browser, like on the Amazon analytics page).
         const FAAS_COLVIS_GROUPS = {
-            basic: new Set(['ch', 'ad_type', 'b2b_b2c', 'creator', 'tags', 'Campaign name', 'landing_page', 'CAMPAIGN ID', 'Link', 'Status',
+            basic: new Set(['ch', 'ad_type', 'b2b_b2c', 'creator', 'tags', 'Campaign name', 'landing_page', 'media', 'CAMPAIGN ID', 'Link', 'Status',
                             '_action', 'Audit Req', 'History']),
             advertisement: new Set(['Acos', 'Sbgt', 'IMPR', 'CLK', 'CTR', 'SPEND', 'SALES', 'SOLD', 'CVR',
                                     'CPS', 'Sessions', 'Shopify Sales', 'Shopify Sold']),
@@ -5731,6 +5790,9 @@
         }
 
         function faasExportCellValue(row, field) {
+            if (field === 'media') {
+                return faasMediaText(row.media);
+            }
             if (field === 'tags') {
                 return Array.isArray(row.tags) ? row.tags.join(', ') : '';
             }
