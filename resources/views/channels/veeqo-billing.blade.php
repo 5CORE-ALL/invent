@@ -30,8 +30,11 @@
         #veeqo-billing-table .tabulator-cell { font-size:12.5px; color:#334155; }
         #veeqo-billing-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #veeqo-billing-table .tabulator-row:hover { background:#e8f0fe !important; }
-        #vb-col-dropdown { max-height:70vh; overflow-y:auto; min-width:280px; padding:.5rem .75rem; }
-        #vb-col-dropdown label { display:flex; gap:.4rem; align-items:center; font-size:.8rem; padding:2px 0; }
+        #vb-col-dropdown { max-height:70vh; overflow-y:auto; width:min(860px, 94vw); padding:.6rem .8rem; }
+        #vb-col-dropdown.show { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:.2rem 1rem; }
+        @media (max-width: 760px) { #vb-col-dropdown.show { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+        #vb-col-dropdown .vb-col-group-title { font-size:.68rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:#1e3a8a; border-bottom:2px solid #dbeafe; padding-bottom:3px; margin-bottom:4px; }
+        #vb-col-dropdown label { display:flex; gap:.4rem; align-items:center; font-size:.8rem; padding:2px 0; margin:0; white-space:nowrap; cursor:pointer; }
         #vbRaw { white-space:pre-wrap; word-break:break-word; font-family:ui-monospace,Consolas,monospace; font-size:12px; max-height:65vh; overflow:auto; }
     </style>
 @endsection
@@ -55,9 +58,9 @@
                                 <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Columns">
                                     <i class="fas fa-columns"></i>
                                 </button>
-                                <div class="dropdown-menu" id="vb-col-dropdown"></div>
+                                <div class="dropdown-menu dropdown-menu-end" id="vb-col-dropdown"></div>
                             </div>
-                            <button type="button" class="btn btn-sm btn-primary" id="vbExport"><i class="fas fa-download"></i> Export page</button>
+                            <button type="button" class="btn btn-sm btn-primary" id="vbExport" title="Export page" aria-label="Export page"><i class="fas fa-download"></i></button>
                             <button type="button" class="btn btn-sm btn-success" id="vbSync"><i class="fas fa-sync"></i> Sync now</button>
                         </div>
                     </div>
@@ -239,11 +242,45 @@
                 try { return JSON.parse(localStorage.getItem(COL_KEY) || '[]'); } catch (_) { return []; }
             }
 
+            // Column picker layout: one dropdown column per group. Fields not listed (and charge_* columns) are
+            // placed by rule below; anything else falls into "Other".
+            const PICKER_GROUPS = [
+                ['Basic', ['shipment_created_at', 'order_number', 'channel_name', 'channel_type', 'warehouse_name',
+                    'order_status', 'skus', 'line_item_count', 'shipped_by', 'order_created_at', 'order_shipped_at',
+                    'outbound_shipment_date', 'delivery_method']],
+                ['Money', ['order_delivery_cost', 'total_cost', 'ship_diff', 'label_cost', 'surcharge_total',
+                    'carrier_fee_total', 'label_currency', 'insured_value', 'order_total_price', 'order_subtotal_price',
+                    'order_currency']],
+                ['Carrier & Tracking', ['sub_carrier_id', 'service_name', 'short_service_name', 'service_carrier_name',
+                    'service_type', 'carrier_name', 'carrier_slug', 'provider_type', 'carrier_id', 'tracking_number',
+                    'tracking_status', 'tracking_billed', 'tracking_cancelled', 'tracking_used', 'in_transit_at',
+                    'delivered_at', 'cancelled_at', 'returned_to_sender_at', 'shipment_weight', 'allocation_weight',
+                    'weight_unit', 'has_return_label']],
+                ['Other', []],
+            ];
+
+            function pickerGroupOf(field) {
+                if (String(field).indexOf('charge_') === 0) return 1; // per-charge amounts sit with Money
+                for (let i = 0; i < PICKER_GROUPS.length - 1; i++) {
+                    if (PICKER_GROUPS[i][1].indexOf(field) !== -1) return i;
+                }
+                return PICKER_GROUPS.length - 1;
+            }
+
             function buildColumnPicker() {
                 const menu = document.getElementById('vb-col-dropdown');
                 if (!menu || !table) return;
                 const hidden = new Set(hiddenCols());
                 menu.innerHTML = '';
+                const holders = PICKER_GROUPS.map(function (g) {
+                    const box = document.createElement('div');
+                    const h = document.createElement('div');
+                    h.className = 'vb-col-group-title';
+                    h.textContent = g[0];
+                    box.appendChild(h);
+                    menu.appendChild(box);
+                    return box;
+                });
                 table.getColumns().forEach(function (c) {
                     const def = c.getDefinition();
                     if (!def.field || def.field === '_view') return;
@@ -259,7 +296,7 @@
                     });
                     row.appendChild(cb);
                     row.appendChild(document.createTextNode(def.title));
-                    menu.appendChild(row);
+                    holders[pickerGroupOf(def.field)].appendChild(row);
                 });
             }
 
