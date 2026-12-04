@@ -40,12 +40,18 @@
             border-radius: 8px;
             padding: 6px 8px;
             display: flex;
-            flex-wrap: nowrap;
-            overflow-x: auto;
-            align-items: center;
+            flex-direction: column;
+            align-items: stretch;
             gap: 6px;
             position: relative;
             z-index: 30;
+        }
+        /* Two rows: badges / buttons on top, filters and search below (each row wraps instead of scrolling sideways). */
+        #of-toolbar .of-toolbar-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
         }
         #of-toolbar .of-summary-badge {
             font-size: 0.74rem !important;
@@ -274,6 +280,7 @@
             <div class="card shadow-sm">
                 <div class="card-body py-2">
                     <div id="of-toolbar" class="mb-2">
+                        <div class="of-toolbar-row" id="of-toolbar-row1">
                         <div class="dropdown d-inline-block flex-shrink-0">
                             <button class="btn btn-sm btn-outline-dark" type="button"
                                 id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false"
@@ -308,6 +315,8 @@
                             <span class="badge of-summary-badge" style="background:#f8d7da; color:#b02a37;" title="Rows with a tracking number and no carrier scan, over 36 hours after the order time"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> Alerts: <span id="of-alert-count">0</span></span>
                             <button type="button" class="badge of-summary-badge" id="of-days-badge" style="background:#dc3545; color:#fff; border:0; cursor:pointer;" title="Alert rows grouped by how many days old the order is">Days</button>
                         @endif
+                        </div>
+                        <div class="of-toolbar-row" id="of-toolbar-row2">
                         <input type="date" id="of-date-from" class="form-control form-control-sm" style="width:122px;" value="{{ $ofDateFrom ?? '' }}" min="{{ $ofDateEarliest ?? '2026-09-15' }}" title="From date">
                         <input type="date" id="of-date-to" class="form-control form-control-sm" style="width:122px;" value="{{ $ofDateTo ?? '' }}" min="{{ $ofDateEarliest ?? '2026-09-15' }}" title="To date">
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="of-apply-dates">Apply</button>
@@ -339,8 +348,9 @@
                         @if(!empty($ofCreateOrders))Orders entered by hand for marketplaces without an API. They also appear on the Orders page under the marketplace name. A new order shows <strong>Order Created</strong>; use <i class="fas fa-check-circle" aria-hidden="true"></i> Fulfill once the label is bought — the tracking number is fetched from Veeqo / 4Seller at that moment and the status becomes Fulfilled.@elseif(!empty($ofDeliveredOnly))Orders from 15 Sep 2026 whose marketplace status or carrier tracking status is Delivered. The date filter defaults to the last 30 days.@elseif(!empty($ofTransitOnly))Orders from 15 Sep 2026 that are shipped or in transit and not yet delivered. The date filter defaults to the last 30 days.@elseif(!empty($ofScanPendingOnly))Orders from 15 Sep 2026 that have a tracking number and no carrier scan yet. The date filter defaults to the last 30 days.@elseif(!empty($ofUnpaidOnly))Unpaid orders from 15 Sep 2026. The date filter defaults to the last 30 days.@elseif(!empty($ofPendingOnly))Orders from 15 Sep 2026 that are still waiting to ship. Search matches channel, order id, SKU, status, carrier, and tracking. Use Status to show one marketplace status. The date filter defaults to the last 30 days.@else Orders from 15 Sep 2026. The date filter defaults to the last 30 days. Search matches channel, order id, SKU, status, carrier, and tracking. Carrier and tracking status come from the tracking number (USPS, GOFO, FedEx, UPS).@endif
                         @php $ofHelp = trim(preg_replace('/\s+/', ' ', strip_tags(ob_get_clean()))); @endphp
                         <i class="fas fa-circle-info text-muted flex-shrink-0" style="cursor: help;" title="{{ $ofHelp }}"></i>
+                        </div>
                     </div>
-                    <div id="order-fulfillment-table" style="height: calc(100vh - 240px);"></div>
+                    <div id="order-fulfillment-table" style="height: calc(100vh - 280px);"></div>
                 </div>
             </div>
         </div>
