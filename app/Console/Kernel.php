@@ -1426,6 +1426,17 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // Measured Today margins (T GPFT% / T GROI% / T NPFT% / T NROI%) from today's real orders.
+        // 24/7 like the Today Sales overlay (which is live around the clock); only saves a small
+        // cache entry keyed by the Eastern date, so it never touches the saved badge history.
+        $schedule->command('channel:refresh-today-profit')
+            ->everyFifteenMinutes()
+            ->timezone('America/Los_Angeles')
+            ->name('channel-refresh-today-profit')
+            ->withoutOverlapping(self::HF_MUTEX_EVERY_FIVE)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // T Spend for T Ads% (Amazon): today's SP + SB spend so far, pulled 10 min before each
         // Today refresh (:50/:05/:20/:35) so the refresh always sees a fresh figure.
         // Window 8:50 AM–8:59 PM Pacific feeds the 9:00 AM … 8:45 PM refreshes.

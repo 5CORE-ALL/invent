@@ -20,6 +20,10 @@ class AllMarketplaceMasterTodayBadgesTest extends TestCase
                 'Gprofit%' => '30%',
                 'N PFT' => '20%',
                 'Ads%' => '10%',
+                // Measured from today's own orders: 25% gross profit, COGS 40% of sales.
+                'T Profit Measured' => true,
+                'T GP %' => 25.0,
+                'T COGS %' => 40.0,
             ],
             [
                 'Channel ' => 'Ebay',
@@ -39,11 +43,12 @@ class AllMarketplaceMasterTodayBadgesTest extends TestCase
         $this->assertSame(1000.0, $out['today_sales']);
         $this->assertSame(10, $out['t_orders']);
         $this->assertSame(500, $out['t_views']);
-        $this->assertSame(20.0, $out['t_npft_pct']);
+        // gross 250, spend 100 (10% ads) -> net 150 on 1000 sales = 15% (not the L30 20%)
+        $this->assertSame(15.0, $out['t_npft_pct']);
         $this->assertSame(10.0, $out['t_ads_pct']);
-        // today COGS = 4000 * (1000 / 10000) = 400
-        $this->assertSame(75.0, $out['t_groi_pct']);
-        $this->assertSame(50.0, $out['t_nroi_pct']);
+        // today COGS = 1000 * 40% = 400 (measured, not L30 COGS pro-rated)
+        $this->assertSame(62.5, $out['t_groi_pct']);
+        $this->assertSame(37.5, $out['t_nroi_pct']);
 
         $agg = AllMarketplaceMasterBadgeAggregator::aggregate($rows);
         foreach (AllMarketplaceMasterBadgeAggregator::TODAY_BADGE_FIELDS as $field) {
@@ -82,6 +87,25 @@ class AllMarketplaceMasterTodayBadgesTest extends TestCase
         foreach (AllMarketplaceMasterBadgeAggregator::PROJECTED_BADGE_FIELDS as $field) {
             $this->assertSame($out[$field], $agg[$field]);
         }
+    }
+
+    public function test_today_profit_is_not_a_copy_of_l30_when_not_measured(): void
+    {
+        $out = AllMarketplaceMasterBadgeAggregator::todayMetrics([
+            [
+                'Channel ' => 'Shein',
+                'Today Sales' => 500,
+                'L30 Sales' => 5000,
+                'cogs' => 2000,
+                'Gprofit%' => '24%',
+                'N PFT' => '24%',
+            ],
+        ]);
+
+        $this->assertSame(500.0, $out['today_sales']);
+        $this->assertSame(0.0, $out['t_npft_pct']);
+        $this->assertSame(0.0, $out['t_groi_pct']);
+        $this->assertSame(0.0, $out['t_nroi_pct']);
     }
 
     public function test_today_block_metrics_are_zero_without_sales(): void

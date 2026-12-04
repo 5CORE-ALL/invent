@@ -1165,13 +1165,13 @@
                         <span class="badge bg-info fs-6 p-2 badge-chart-link" data-metric="t_orders" style="color: black; font-weight: bold; cursor:pointer;" title="T Orders = Σ (L30 Orders × Today Sales ÷ L30 Sales). Same pace as Today Sales. 0 when Today Sales is 0.">
                             <span class="summary-trend-dot none" data-metric="t_orders" title="Vs L30 daily average"></span>Orders: <span id="total-t-orders">0</span>
                         </span>
-                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_npft_pct" style="background-color: #17a2b8; color: white; font-weight: bold; cursor:pointer;" title="T Nprft% = Σ (Today Sales × NPFT%) ÷ Σ Today Sales.">
+                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_npft_pct" style="background-color: #17a2b8; color: white; font-weight: bold; cursor:pointer;" title="T Nprft% = Σ (today gross PFT − today ad spend) ÷ Σ Today Sales, over channels whose profit is measured from today's own orders.">
                             <span class="summary-trend-dot none" data-metric="t_npft" title="Vs L30 NPFT%"></span>Nprft%: <span id="avg-t-npft">0.0%</span>
                         </span>
-                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_groi_pct" style="background-color: #dc3545; color: white; font-weight: bold; cursor:pointer;" title="TGroi% = Σ (Today Sales × GPFT%) ÷ Σ today COGS. Today COGS = L30 COGS × (Today Sales ÷ L30 Sales).">
+                        <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_groi_pct" style="background-color: #dc3545; color: white; font-weight: bold; cursor:pointer;" title="TGroi% = Σ today gross PFT ÷ Σ today COGS, both measured from today's own orders.">
                             <span class="summary-trend-dot none" data-metric="t_groi" title="Vs L30 G ROI%"></span>Groi%: <span id="avg-t-groi">0.0%</span>
                         </span>
-                        <span class="badge bg-primary fs-6 p-2 badge-chart-link" data-metric="t_nroi_pct" style="color: white; font-weight: bold; cursor:pointer;" title="TNROI% = Σ (Today Sales × NPFT%) ÷ Σ today COGS.">
+                        <span class="badge bg-primary fs-6 p-2 badge-chart-link" data-metric="t_nroi_pct" style="color: white; font-weight: bold; cursor:pointer;" title="TNROI% = Σ (today gross PFT − today ad spend) ÷ Σ today COGS, measured from today's own orders.">
                             <span class="summary-trend-dot none" data-metric="t_nroi" title="Vs L30 NROI%"></span>NROI%: <span id="avg-t-nroi">0.0%</span>
                         </span>
                         <span class="badge fs-6 p-2 badge-chart-link" data-metric="t_ads_pct" style="background-color: #d63384; color: white; font-weight: bold; cursor:pointer;" title="T Ads% = Σ (Today Sales × ad rate) ÷ Σ Today Sales. Rate = latest measured day’s Ads% where the channel has a daily ad report, else L30 Ads%.">
@@ -2393,9 +2393,15 @@
         }
         function todayPartsFromRow(row) {
             const sales = parseNumber(row['Today Sales'] || 0);
-            if (sales <= 0) return { sales: 0, gross: 0, net: 0, cogs: 0, spend: 0, views: 0, orders: 0 };
-            const gp = parseNumber(row['Gprofit%'] || 0);
-            const npft = parseNumber(row['N PFT'] || 0);
+            if (sales <= 0) return { sales: 0, measured: false, psales: 0, gross: 0, net: 0, cogs: 0, spend: 0, views: 0, orders: 0 };
+            // Today profit is measured from today's own orders (channel:refresh-today-profit):
+            // T GP % = gross profit ÷ sales, T COGS % = COGS ÷ sales, both applied to Today Sales.
+            // Channels with no order-level profit source are not measured and show "—" — Today
+            // profit must never fall back to the channel's L30 Gprofit% / N PFT (that made every
+            // T GPFT / T NPFT identical to L30).
+            const measured = row['T Profit Measured'] === true;
+            const gp = measured ? parseNumber(row['T GP %'] || 0) : 0;
+            const tCogsPct = measured ? parseNumber(row['T COGS %'] || 0) : 0;
             // Ad platforms do not report today live, so today's spend uses the latest measured day's
             // Ads% where the channel has a real daily ad source, else the channel's L30 Ads%.
             const measuredRate = measuredYAdsRateFromRow(row);
@@ -2403,24 +2409,26 @@
                 ? measuredRate
                 : parseNumber(row['Ads%'] != null ? row['Ads%'] : (row['TACOS'] || 0));
             const l30 = parseNumber(row['L30 Sales'] || 0);
-            const cogsL30 = parseNumber(row['cogs'] || 0);
             const views = parseNumber(row['Total Views'] || 0);
             const l30Orders = parseNumber(row['L30 Orders'] || 0);
-            const cogs = (l30 > 0 && cogsL30 > 0)
-                ? cogsL30 * (sales / l30)
-                : sales * Math.max(0, 1 - gp / 100);
+            const cogs = measured ? sales * tCogsPct / 100 : 0;
             const todayViews = (l30 > 0 && views > 0) ? views * (sales / l30) : 0;
             const todayOrders = (l30 > 0 && l30Orders > 0) ? l30Orders * (sales / l30) : 0;
             // T Spend: Amazon's real spend so far today (amazon:pull-today-ad-spend) when available,
             // so T Ads% = T Spend ÷ T (Today) Sales. Other channels apply their ad rate to Today Sales.
             const tSpend = (row['T Ads Measured'] === true) ? parseNumber(row['T Ad Spend'] || 0) : 0;
+            const spend = tSpend > 0 ? tSpend : sales * ads / 100;
             return {
                 sales: sales,
-                gross: sales * gp / 100,
-                // With real T Spend, net = gross − T Spend (so T NPFT / T NROI use the same spend as T Ads%).
-                net: tSpend > 0 ? (sales * gp / 100) - tSpend : sales * npft / 100,
+                measured: measured,
+                // Today Sales that has a measured margin: the denominator of T GPFT% / T NPFT%.
+                psales: measured ? sales : 0,
+                gross: measured ? sales * gp / 100 : 0,
+                // net = measured gross − T Spend (real for Amazon, else Today Sales × the ad rate),
+                // so T NPFT / T NROI use the same spend as T Ads%.
+                net: measured ? (sales * gp / 100) - spend : 0,
                 cogs: cogs,
-                spend: tSpend > 0 ? tSpend : sales * ads / 100,
+                spend: spend,
                 views: todayViews,
                 orders: todayOrders
             };
@@ -2430,7 +2438,7 @@
         //   T GROI% = gross ÷ today COGS    T NROI% = net ÷ today COGS
         function tProfitPctFromRow(row, kind) {
             const p = todayPartsFromRow(row);
-            if (p.sales <= 0) return null;
+            if (p.sales <= 0 || !p.measured) return null;
             switch (kind) {
                 case 'gpft': return (p.gross / p.sales) * 100;
                 case 'npft': return (p.net / p.sales) * 100;
@@ -2440,7 +2448,7 @@
             return null;
         }
         function tProfitPctColumn(title, field, kind, metric, tooltip) {
-            const fmtEmpty = '<span style="color:#adb5bd;font-weight:600;" title="No sales yet today (Eastern)">—</span>';
+            const fmtEmpty = '<span style="color:#adb5bd;font-weight:600;" title="No sales yet today (Eastern), or no order-level profit source for this channel (Today profit is measured from today\'s orders, never copied from L30)">—</span>';
             return {
                 title: title,
                 field: field,
@@ -2462,7 +2470,7 @@
                     let num = 0, den = 0;
                     data.forEach(function(row) {
                         const p = todayPartsFromRow(row);
-                        if (p.sales <= 0) return;
+                        if (p.sales <= 0 || !p.measured) return;
                         if (kind === 'gpft') { num += p.gross; den += p.sales; }
                         else if (kind === 'npft') { num += p.net; den += p.sales; }
                         else if (kind === 'groi') { num += p.gross; den += p.cogs; }
@@ -4620,13 +4628,13 @@
                         }
                     },
                     tProfitPctColumn("T GPFT%", "T GPFT%", 'gpft', 't_gpft_pct',
-                        "Today GPFT% = today gross PFT $ ÷ Today Sales (the channel's Gprofit% applied to Today Sales). Blank when Today Sales is 0."),
+                        "Today GPFT% = gross PFT $ measured from today's own orders (price after marketplace fee − LP − shipping) ÷ their sales. Refreshed every 15 min. Blank when Today Sales is 0 or the channel has no order-level profit source."),
                     tProfitPctColumn("T GROI%", "T GROI%", 'groi', 't_groi_pct',
-                        "Today GROI% = today gross PFT $ ÷ today COGS. Today COGS = L30 COGS × (Today Sales ÷ L30 Sales). Blank when Today Sales is 0."),
+                        "Today GROI% = gross PFT $ ÷ COGS (LP × qty), both measured from today's own orders. Blank when Today Sales is 0 or the channel has no order-level profit source."),
                     tProfitPctColumn("T NPFT%", "T NPFT%", 'npft', 't_npft_pct',
-                        "Today NPFT% = (today gross PFT $ − today ad spend) ÷ Today Sales. Amazon uses its real T Spend; other channels use their L30 NPFT%. Blank when Today Sales is 0."),
+                        "Today NPFT% = (measured today gross PFT $ − today ad spend) ÷ Today Sales. Ad spend: Amazon's real T Spend, else Today Sales × the latest measured Ads% (or L30 Ads%). Blank when Today Sales is 0 or the channel has no order-level profit source."),
                     tProfitPctColumn("T NROI%", "T NROI%", 'nroi', 't_nroi_pct',
-                        "Today NROI% = (today gross PFT $ − today ad spend) ÷ today COGS. Amazon uses its real T Spend; other channels use their L30 NPFT%. Blank when Today Sales is 0."),
+                        "Today NROI% = (measured today gross PFT $ − today ad spend) ÷ today COGS. Ad spend as in T NPFT%. Blank when Today Sales is 0 or the channel has no order-level profit source."),
                     {
                         title: "L7 Sales",
                         field: "L7 Sales",
@@ -7197,6 +7205,7 @@
                 let totalYAdSpend = 0;
                 let totalYAdSales = 0;
                 let totalTodaySales = 0;
+                let totalTodayProfitSales = 0;
                 let totalTodayGross = 0;
                 let totalTodayNet = 0;
                 let totalTodayCogs = 0;
@@ -7272,6 +7281,7 @@
                     totalYPctSales += yMeasured ? yMeasured.sales : ySales;
                     totalTodaySales += todaySales;
                     const todayParts = todayPartsFromRow(row);
+                    totalTodayProfitSales += todayParts.psales;
                     totalTodayGross += todayParts.gross;
                     totalTodayNet += todayParts.net;
                     totalTodayCogs += todayParts.cogs;
@@ -7423,7 +7433,7 @@
                     prefetchAllBadgeChartDot('today_sales', val);
                 })();
                 (function() {
-                    const npft = totalTodaySales > 0 ? (totalTodayNet / totalTodaySales) * 100 : 0;
+                    const npft = totalTodayProfitSales > 0 ? (totalTodayNet / totalTodayProfitSales) * 100 : 0;
                     const groi = totalTodayCogs > 0 ? (totalTodayGross / totalTodayCogs) * 100 : 0;
                     const nroi = totalTodayCogs > 0 ? (totalTodayNet / totalTodayCogs) * 100 : 0;
                     const ads = totalTodaySales > 0 ? (totalTodayAdSpend / totalTodaySales) * 100 : 0;

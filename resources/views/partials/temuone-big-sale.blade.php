@@ -13,15 +13,16 @@
         #bsd-open-btn.is-inactive { background: #dc3545; border-color: #dc3545; }
         #bsd-open-btn.is-none { background: #6c757d; border-color: #6c757d; }
         #bsd-open-btn .bsd-count { font-weight: 700; }
-        .bsd-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 1050; }
+        /* Docked to the right edge, full height. No dimming and click-through, so the grid stays usable (tick rows) while it is open. */
+        .bsd-overlay { position: fixed; inset: 0; background: transparent; pointer-events: none; z-index: 1050; }
         .bsd-panel {
-            position: fixed; top: 7vh; left: 50%; transform: translateX(-50%);
-            width: min(940px, 95vw); max-height: 86vh; display: flex; flex-direction: column;
-            background: #fff; border-radius: 8px; box-shadow: 0 12px 40px rgba(15, 23, 42, .35);
+            position: fixed; top: 0; right: 0; bottom: 0; left: auto;
+            width: min(780px, 96vw); height: 100vh; display: flex; flex-direction: column;
+            background: #fff; border-radius: 0; box-shadow: -8px 0 30px rgba(15, 23, 42, .3);
             z-index: 1055; overflow: hidden;
         }
         .bsd-panel.is-min {
-            top: auto; bottom: 12px; right: 12px; left: auto; transform: none; width: 330px; max-height: none;
+            top: auto; bottom: 12px; right: 12px; left: auto; width: 330px; height: auto; border-radius: 8px;
         }
         .bsd-panel.is-min .bsd-body, .bsd-panel.is-min .bsd-foot { display: none; }
         .bsd-head {
@@ -35,13 +36,13 @@
             line-height: 1; cursor: pointer;
         }
         .bsd-head .bsd-hbtn:hover { background: rgba(255, 255, 255, .35); }
-        .bsd-body { padding: 10px 12px; overflow-y: auto; flex: 1 1 auto; }
+        .bsd-body { padding: 10px 12px; overflow: hidden; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
         .bsd-foot { padding: 8px 12px; border-top: 1px solid #dee2e6; display: flex; gap: 8px; align-items: center; flex: 0 0 auto; }
         .bsd-foot .bsd-spacer { flex: 1 1 auto; }
         .bsd-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
         .bsd-fields label { font-size: 12px; font-weight: 600; margin-bottom: 2px; display: block; }
         .bsd-fields .form-control { height: 31px; font-size: 13px; }
-        .bsd-preview-wrap { max-height: 38vh; overflow: auto; border: 1px solid #dee2e6; border-radius: 4px; }
+        .bsd-preview-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid #dee2e6; border-radius: 4px; }
         .bsd-preview { width: 100%; font-size: 12px; margin: 0; }
         .bsd-preview th { position: sticky; top: 0; background: #f1f3f5; z-index: 1; white-space: nowrap; }
         .bsd-preview td, .bsd-preview th { padding: 3px 8px; text-align: right; white-space: nowrap; }
@@ -292,7 +293,7 @@
             const d = r.getData() || {};
             const c = calc(d, pct);
             if (c && c.profit < 0) neg++;
-            if (i >= 300) return;
+            if (i >= 2000) return;
             const has = parseFloat(d.bs_discount) > 0;
             const now = has ? (STATUS_META[d.bs_status] ? STATUS_META[d.bs_status].label + ' ' + d.bs_discount + '%' : d.bs_discount + '%') : '';
             const cellHtml = (v) => '<td style="color:' + pctColor(v) + ';font-weight:700;">' + fmtPct(v) + '</td>';
@@ -302,7 +303,7 @@
                 + cellHtml(c && c.gpft) + cellHtml(c && c.groi) + cellHtml(c && c.npft) + cellHtml(c && c.nroi)
                 + '<td class="text-muted">' + esc(now) + '</td></tr>');
         });
-        if (rows.length > 300) html.push('<tr><td colspan="8" class="text-muted text-center">… and ' + (rows.length - 300) + ' more (all are saved)</td></tr>');
+        if (rows.length > 2000) html.push('<tr><td colspan="8" class="text-muted text-center">… and ' + (rows.length - 2000) + ' more (all are saved)</td></tr>');
         tb.innerHTML = html.join('');
         const negEl = document.getElementById('bsd-neg-count');
         negEl.classList.toggle('d-none', neg === 0);

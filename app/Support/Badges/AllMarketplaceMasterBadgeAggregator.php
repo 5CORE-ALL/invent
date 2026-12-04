@@ -292,6 +292,7 @@ class AllMarketplaceMasterBadgeAggregator
     public static function todayMetrics(array $rows): array
     {
         $totalSales = 0.0;
+        $totalProfitSales = 0.0;
         $totalGross = 0.0;
         $totalNet = 0.0;
         $totalCogs = 0.0;
@@ -310,25 +311,28 @@ class AllMarketplaceMasterBadgeAggregator
                 continue;
             }
 
-            $gp = self::rowNumber($row, 'Gprofit%');
-            $npft = self::rowNumber($row, 'N PFT');
             $ads = self::rowNumber($row, 'Ads%', 'TACOS');
             // Today Ads%: latest measured day's rate when the channel has a real daily ad source.
             $adsRate = \App\Support\Marketplace\AmmColumnHistory::measuredAdsRate($row) ?? $ads;
             $l30 = self::rowNumber($row, 'L30 Sales');
-            $cogsL30 = self::rowNumber($row, 'cogs');
             $views = self::rowNumber($row, 'Total Views');
             $l30Orders = self::rowNumber($row, 'L30 Orders');
 
-            $totalCogs += ($l30 > 0 && $cogsL30 > 0)
-                ? $cogsL30 * ($sales / $l30)
-                : $sales * max(0.0, 1 - $gp / 100);
-            $totalGross += $sales * $gp / 100;
             // Real T Spend (Amazon) when pulled, else Today Sales × the channel's ad rate.
             $tSpend = \App\Support\Marketplace\AmmColumnHistory::measuredTodaySpend($row);
-            // With real T Spend, net = gross − T Spend (matches the T NPFT% / T NROI% columns).
-            $totalNet += $tSpend !== null ? ($sales * $gp / 100) - $tSpend : $sales * $npft / 100;
-            $totalSpend += $tSpend ?? ($sales * $adsRate / 100);
+            $spend = $tSpend ?? ($sales * $adsRate / 100);
+            $totalSpend += $spend;
+            // Profit / COGS only for channels whose margin was measured from today's own orders
+            // (T GP % / T COGS % from channel:refresh-today-profit). The rest have no Today profit
+            // source; they are left out of both the numerator and the denominator instead of
+            // repeating the channel's L30 percentages.
+            if (! empty($row['T Profit Measured'])) {
+                $gross = $sales * self::rowNumber($row, 'T GP %') / 100;
+                $totalProfitSales += $sales;
+                $totalGross += $gross;
+                $totalCogs += $sales * self::rowNumber($row, 'T COGS %') / 100;
+                $totalNet += $gross - $spend;
+            }
             $totalViews += ($l30 > 0 && $views > 0) ? $views * ($sales / $l30) : 0.0;
             $totalOrders += ($l30 > 0 && $l30Orders > 0) ? $l30Orders * ($sales / $l30) : 0.0;
         }
@@ -336,7 +340,7 @@ class AllMarketplaceMasterBadgeAggregator
         return [
             'today_sales' => round($totalSales, 2),
             't_orders' => (int) round($totalOrders),
-            't_npft_pct' => $totalSales > 0 ? round(($totalNet / $totalSales) * 100, 2) : 0.0,
+            't_npft_pct' => $totalProfitSales > 0 ? round(($totalNet / $totalProfitSales) * 100, 2) : 0.0,
             't_groi_pct' => $totalCogs > 0 ? round(($totalGross / $totalCogs) * 100, 2) : 0.0,
             't_nroi_pct' => $totalCogs > 0 ? round(($totalNet / $totalCogs) * 100, 2) : 0.0,
             't_ads_pct' => $totalSales > 0 ? round(($totalSpend / $totalSales) * 100, 2) : 0.0,

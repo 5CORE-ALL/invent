@@ -57,6 +57,7 @@ use App\Support\Marketplace\ChannelMetricDotTrendStore;
 use App\Support\Marketplace\ChartDatePad;
 use App\Support\Marketplace\EbayListingEnded;
 use App\Support\Marketplace\EbayTwoListingCounts;
+use App\Services\Support\ChannelTodayProfitService;
 use App\Services\Support\ChannelTodaySalesService;
 use App\Services\Support\YesterdayMarketplaceMetricsService;
 use App\Models\AliexpressListingStatus;
@@ -9248,6 +9249,14 @@ class ChannelMasterController extends Controller
             // Saved rows are served as-is (channel:calculate-data already computed and stored them);
             // no per-request live overlay queries.
             $formattedData = $this->scaleReverbViewsForAllMarketplaceMaster($formattedData);
+
+            // Measured Today margins (T GPFT/GROI/NPFT/NROI) from today's real orders
+            // (channel:refresh-today-profit, every 15 min). One cache read for the whole grid.
+            // Without this the page used the L30 percentages for Today. Channels with no
+            // order-level profit source stay unmeasured and show "—".
+            foreach ($formattedData as $i => $fdRow) {
+                $formattedData[$i] = ChannelTodayProfitService::applyToRow($fdRow);
+            }
 
             if (! $section && ! $paginate) {
                 \App\Support\Badges\AllMarketplaceMasterBadgeCalculator::syncNmapFromChannelRows($formattedData);
