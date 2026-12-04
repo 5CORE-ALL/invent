@@ -2685,96 +2685,22 @@ class ShopifyAdsMasterController extends Controller
             return $this->cachedFbContext = $empty;
         }
 
-        // Same base-type priority as getMergedView: campaign > spend > sales.
-        $baseType = null;
-        foreach (['campaign', 'spend', 'sales'] as $t) {
-            if (isset($latestBatches[$t])) {
-                $baseType = $t;
-                break;
-            }
-        }
-        if ($baseType === null) {
+        // API-only, same as /facebook-all-ads-sheet: the campaign list is the one built
+        // from the Meta API (facebook:sync-sheet-campaigns); the old Spend / Sales
+        // uploads are never read. Spend / Clicks / Status come from meta_insights_daily
+        // and Sales / Orders from live Shopify (below).
+        if (! isset($latestBatches['campaign'])) {
             return $this->cachedFbContext = $empty;
         }
 
-        [$baseCids, $nameToCid] = $this->facebookBuildBaseCids($latestBatches[$baseType]);
-
-        // Digit-only campaign ids grouped by length, to repair ids that Excel
-        // rounded into scientific notation ("1.2025517862028E+17").
-        $cidsByLength = [];
-        foreach (array_keys($baseCids) as $baseCid) {
-            $baseCid = (string) $baseCid;
-            if (ctype_digit($baseCid)) {
-                $cidsByLength[strlen($baseCid)][] = $baseCid;
-            }
-        }
+        [$baseCids, $nameToCid] = $this->facebookBuildBaseCids($latestBatches['campaign']);
 
         $spendByCid = [];
         $activeCids = [];
-        if (isset($latestBatches['spend'])) {
-            $rows = FacebookAllAdsSheet::query()
-                ->where('import_batch_id', $latestBatches['spend'])
-                ->get(['row_data']);
-
-            foreach ($rows as $row) {
-                $rd  = array_filter((array) ($row->row_data ?? []), fn ($_, $k) => ! str_starts_with($k, '__'), ARRAY_FILTER_USE_BOTH);
-                $cid = $this->facebookFindCampaignId($rd) ?? $this->facebookNameLookup($rd, $nameToCid);
-                if ($cid !== null && $cid !== '' && ! isset($baseCids[$cid])) {
-                    $cid = $this->facebookResolveRoundedCid($cid, $cidsByLength, $nameToCid, $rd['Campaign name'] ?? null);
-                }
-                if ($cid === null || $cid === '' || ! isset($baseCids[$cid])) {
-                    continue;
-                }
-                $spendByCid[$cid] ??= ['spend' => 0.0, 'clicks' => 0.0];
-                // round() per-campaign mirrors applyFormatter('usd_int') in getMergedView.
-                $spendByCid[$cid]['spend']  += round($this->parseMetricValue($rd['Amount spent (USD)'] ?? null));
-                $spendByCid[$cid]['clicks'] += $this->parseMetricValue($rd['Clicks (all)'] ?? null);
-
-                // "Campaign delivery" = Active marks a live campaign (Meta Spend export).
-                $delivery = trim((string) ($rd['Campaign delivery'] ?? ''));
-                if (strcasecmp($delivery, 'Active') === 0) {
-                    $activeCids[$cid] = true;
-                }
-            }
-        }
-
         $salesByCid = [];
-        if (isset($latestBatches['sales'])) {
-            $rows = FacebookAllAdsSheet::query()
-                ->where('import_batch_id', $latestBatches['sales'])
-                ->get(['row_data']);
 
-            foreach ($rows as $row) {
-                $rd  = array_filter((array) ($row->row_data ?? []), fn ($_, $k) => ! str_starts_with($k, '__'), ARRAY_FILTER_USE_BOTH);
-                $cid = $this->facebookFindCampaignId($rd) ?? $this->facebookNameLookup($rd, $nameToCid);
-                if ($cid !== null && $cid !== '' && ! isset($baseCids[$cid])) {
-                    $cid = $this->facebookResolveRoundedCid($cid, $cidsByLength, $nameToCid, $rd['Campaign name'] ?? null);
-                    // "Marketing campaign" is often the campaign name (utm_campaign), not its id.
-                    if (! ctype_digit($cid) && isset($nameToCid[mb_strtolower(trim($cid))])) {
-                        $cid = $nameToCid[mb_strtolower(trim($cid))];
-                    }
-                }
-                if ($cid === null || $cid === '' || ! isset($baseCids[$cid])) {
-                    continue;
-                }
-                $salesByCid[$cid] ??= ['sold' => 0.0, 'sales' => 0.0];
-                // New Shopify export headers first, legacy ones as fallback
-                // (same order as MERGED_COLUMNS on the Facebook sheet).
-                $salesByCid[$cid]['sold']  += $this->parseMetricValue(
-                    $this->facebookFirstFilled($rd, ['Orders (last non-direct click)', 'Orders'])
-                );
-                // round() per-campaign mirrors applyFormatter('int') in getMergedView.
-                $salesByCid[$cid]['sales'] += round($this->parseMetricValue(
-                    $this->facebookFirstFilled($rd, ['Total sales (last non-direct click)', 'Sales'])
-                ));
-            }
-        }
-
-        // /facebook-all-ads-sheet is API-only: Spend / Clicks / Status come from the
-        // synced Meta API tables and Sales / Orders from live Shopify; the manual
-        // Spend / Sales uploads are no longer maintained. Apply the same overlays
-        // here, otherwise this page keeps reading the stale (or missing) uploaded
-        // batch and Facebook / Instagram Spend shows 0.
+        // Live data: Spend / Clicks / Status from the synced Meta API tables, Sales /
+        // Orders from live Shopify (same sources and rounding as the sheet).
         try {
             $sheet     = app(\App\Http\Controllers\FacebookAllAdsSheetController::class);
             $liveCids  = array_values(array_filter(
@@ -3033,84 +2959,6 @@ class ShopifyAdsMasterController extends Controller
         }
 
         return null;
-    }
-
-    /**
-     * First non-empty value among the given row keys.
-     *
-     * @param  array<string, mixed>  $rowData
-     * @param  list<string>          $keys
-     */
-    private function facebookFirstFilled(array $rowData, array $keys): mixed
-    {
-        foreach ($keys as $key) {
-            if (array_key_exists($key, $rowData) && $rowData[$key] !== null && trim((string) $rowData[$key]) !== '') {
-                return $rowData[$key];
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Map a scientific-notation id ("1.2025517862028E+17", what Excel makes of a
-     * long Meta id) back to the one Campaign-list id with the same length and
-     * leading digits. Returns the input unchanged when it can't be resolved.
-     *
-     * @param  array<int, list<string>>  $idsByLength
-     * @param  array<string, string>     $nameToCid
-     */
-    private function facebookResolveRoundedCid(string $cid, array $idsByLength, array $nameToCid = [], mixed $name = null): string
-    {
-        $cid = trim($cid);
-        if (preg_match('/^(\d+)(?:\.(\d+))?e\+?(\d+)$/i', $cid, $m)) {
-            $length = (int) $m[3] + strlen($m[1]);
-            $prefix = rtrim($m[1] . ($m[2] ?? ''), '0');
-        } elseif (ctype_digit($cid) && strlen($cid) >= 16) {
-            // Excel keeps 15 significant digits (...480496 became ...480000).
-            $length = strlen($cid);
-            $prefix = substr($cid, 0, 15);
-        } else {
-            return $cid;
-        }
-        if ($prefix === '' || ! isset($idsByLength[$length])) {
-            return $cid;
-        }
-
-        $matches = array_values(array_filter(
-            $idsByLength[$length],
-            fn ($id) => str_starts_with($id, $prefix)
-        ));
-        if (count($matches) === 1) {
-            return $matches[0];
-        }
-        if (count($matches) > 1 && is_string($name) && trim($name) !== '') {
-            $byName = $nameToCid[mb_strtolower(trim($name))] ?? null;
-            if ($byName !== null && in_array($byName, $matches, true)) {
-                return $byName;
-            }
-        }
-
-        return $cid;
-    }
-
-    /**
-     * Fallback: resolve CID via campaign name when the row has no Campaign ID column.
-     * Mirrors the name-lookup block inside getMergedView().
-     *
-     * @param  array<string,string>  $nameToCid
-     */
-    private function facebookNameLookup(array $rowData, array $nameToCid): ?string
-    {
-        if (empty($nameToCid)) {
-            return null;
-        }
-        $name = $rowData['Campaign name'] ?? null;
-        if (! is_string($name) || trim($name) === '') {
-            return null;
-        }
-
-        return $nameToCid[mb_strtolower(trim($name))] ?? null;
     }
 
     /**
