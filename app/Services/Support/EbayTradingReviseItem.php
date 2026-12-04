@@ -337,10 +337,15 @@ final class EbayTradingReviseItem
         string $imageUrl,
         string $pictureName = 'image',
         ?string $localFile = null,
+        bool $forceCopy = false,
     ): array {
-        // Already an eBay-hosted URL — no need to re-upload
-        if (preg_match('#^https?://(i|p)\.ebayimg\.com/#i', $imageUrl)) {
+        // Already an eBay-hosted URL — no need to re-upload (unless a fresh copy is wanted: see $forceCopy)
+        if (! $forceCopy && preg_match('#^https?://(i|p)\.ebayimg\.com/#i', $imageUrl)) {
             return ['success' => true, 'url' => $imageUrl, 'message' => 'Already eBay-hosted.'];
+        }
+        if ($forceCopy) {
+            // The copy is made from the largest size eBay's picture host has.
+            $imageUrl = self::fullSizeEbayPictureUrl($imageUrl);
         }
 
         // Read image binary: local file or remote URL
@@ -813,7 +818,7 @@ final class EbayTradingReviseItem
      * @param  list<array{value: string, urls: list<string>}>  $sets  variation sets already merged with the new pictures
      * @return array{success: bool, message: string}|null  Null when the listing could not be read or nothing is self-hosted.
      */
-    private static function retryVariationPicturesWithEverythingRehosted(string $endpoint, string $compatLevel, string $devId, string $appId, string $certId, string $siteId, string $authToken, string $itemId, string $variationName, array $sets, ?array &$failed = null): ?array
+    private static function retryVariationPicturesWithEverythingRehosted(string $endpoint, string $compatLevel, string $devId, string $appId, string $certId, string $siteId, string $authToken, string $itemId, string $variationName, array $sets, ?array &$failed = null, array $freshUrls = []): ?array
     {
         $getItem = self::fetchItemForPictures($endpoint, $compatLevel, $devId, $appId, $certId, $siteId, $authToken, $itemId);
         $gallery = $getItem !== null ? self::extractPictureUrlsFromGetItem($getItem) : [];
@@ -844,14 +849,40 @@ final class EbayTradingReviseItem
                 }
             }
         }
+        $forced = false;
         if (! $selfHostedGallery && ! $stillSelfHosted) {
-            return null;
-        }
+            // Every address looks like eBay's host, yet eBay still sees a mixture: a picture that was once added from
+            // another site keeps an ebayimg address but stays a "self hosted" picture in eBay's records. Upload a fresh
+            // copy of every picture of the listing (all but the ones just uploaded), which makes them all eBay-hosted.
+            $forced = true;
+            $newGallery = [];
+            foreach ($gallery as $url) {
+                $copy = self::uploadImageToEps($endpoint, $devId, $appId, $certId, $authToken, (string) $url, 'gal_'.substr(md5((string) $url), 0, 10), null, true);
+                $newGallery[] = ($copy['success'] ?? false) && ! empty($copy['url']) ? (string) $copy['url'] : (string) $url;
+            }
+            foreach ($sets as $i => $set) {
+                $urls = [];
+                foreach ((array) ($set['urls'] ?? []) as $url) {
+                    $url = trim((string) $url);
+                    if ($url === '') {
+                        continue;
+                    }
+                    if (in_array($url, $freshUrls, true)) {
+                        $urls[] = $url;
 
-        $newGallery = $selfHostedGallery ? self::rehostPictureList($gallery, $endpoint, $devId, $appId, $certId, $authToken, $failed) : $gallery;
-        // A set picture that could not be copied is dropped from the call, otherwise the call can never succeed.
-        foreach ($sets as $i => $set) {
-            $sets[$i]['urls'] = array_values(array_filter((array) ($set['urls'] ?? []), static fn ($u) => self::isEbayHostedPicture((string) $u)));
+                        continue;
+                    }
+                    $copy = self::uploadImageToEps($endpoint, $devId, $appId, $certId, $authToken, $url, 'sib_'.substr(md5($url), 0, 10), null, true);
+                    $urls[] = ($copy['success'] ?? false) && ! empty($copy['url']) ? (string) $copy['url'] : $url;
+                }
+                $sets[$i]['urls'] = $urls;
+            }
+        } else {
+            $newGallery = $selfHostedGallery ? self::rehostPictureList($gallery, $endpoint, $devId, $appId, $certId, $authToken, $failed) : $gallery;
+            // A set picture that could not be copied is dropped from the call, otherwise the call can never succeed.
+            foreach ($sets as $i => $set) {
+                $sets[$i]['urls'] = array_values(array_filter((array) ($set['urls'] ?? []), static fn ($u) => self::isEbayHostedPicture((string) $u)));
+            }
         }
 
         $build = function (string $callName) use ($authToken, $itemId, $variationName, $sets, $newGallery): string {
@@ -931,15 +962,34 @@ final class EbayTradingReviseItem
                 }
             }
         }
-        if (! $selfHosted) {
-            return null;
-        }
-
         $failedCopies = [];
-        $sets = self::rehostVariationSets($state['sets'], $endpoint, $devId, $appId, $certId, $authToken, $failedCopies);
-        // A picture that could not be copied would keep the mixture (and the error) alive, so it is left out of the call.
-        foreach ($sets as $i => $set) {
-            $sets[$i]['urls'] = array_values(array_filter((array) ($set['urls'] ?? []), static fn ($u) => self::isEbayHostedPicture((string) $u)));
+        if (! $selfHosted) {
+            // Every address looks like eBay's host but eBay still sees a mixture (a picture once added from another site
+            // keeps an ebayimg address). Upload a fresh copy of each variation picture so they are all eBay-hosted.
+            $sets = $state['sets'];
+            foreach ($sets as $i => $set) {
+                $urls = [];
+                foreach ((array) ($set['urls'] ?? []) as $url) {
+                    $url = trim((string) $url);
+                    if ($url === '') {
+                        continue;
+                    }
+                    if (in_array($url, $epsUrls, true)) {
+                        $urls[] = $url;
+
+                        continue;
+                    }
+                    $copy = self::uploadImageToEps($endpoint, $devId, $appId, $certId, $authToken, $url, 'sib_'.substr(md5($url), 0, 10), null, true);
+                    $urls[] = ($copy['success'] ?? false) && ! empty($copy['url']) ? (string) $copy['url'] : $url;
+                }
+                $sets[$i]['urls'] = $urls;
+            }
+        } else {
+            $sets = self::rehostVariationSets($state['sets'], $endpoint, $devId, $appId, $certId, $authToken, $failedCopies);
+            // A picture that could not be copied would keep the mixture (and the error) alive, so it is left out of the call.
+            foreach ($sets as $i => $set) {
+                $sets[$i]['urls'] = array_values(array_filter((array) ($set['urls'] ?? []), static fn ($u) => self::isEbayHostedPicture((string) $u)));
+            }
         }
         $build = function (string $root) use ($authToken, $itemId, $epsUrls, $state, $sets): string {
             $xml = new \SimpleXMLElement('<?xml version="1.0" encoding="utf-8"?><'.$root.' xmlns="urn:ebay:apis:eBLBaseComponents"/>');
@@ -1353,7 +1403,7 @@ final class EbayTradingReviseItem
         if (! ($result['success'] ?? false) && self::isMixedPictureHostError((string) ($result['message'] ?? ''))) {
             $retryFailed = [];
             $retry = self::retryVariationPicturesWithEverythingRehosted(
-                $endpoint, $compatLevel, $devId, $appId, $certId, $siteId, $authToken, $plan['item_id'], $plan['name'], $sets, $retryFailed
+                $endpoint, $compatLevel, $devId, $appId, $certId, $siteId, $authToken, $plan['item_id'], $plan['name'], $sets, $retryFailed, $epsUrls
             );
             if ($retry !== null) {
                 if (($retry['success'] ?? false) && $retryFailed !== []) {
