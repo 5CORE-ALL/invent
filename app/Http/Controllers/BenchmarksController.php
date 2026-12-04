@@ -18,6 +18,8 @@ class BenchmarksController extends Controller
             'accountLabel' => ExcelImport::ACCOUNTS[$account],
             'dataUrl' => $account === 'ebay1' ? route('benchmarks.data') : route('benchmarks.'.$account.'.data'),
             'excelUrl' => $account === 'ebay1' ? route('excel.index') : route('excel.'.$account.'.index'),
+            // Saved column on/off + order for the Columns box (channel_tabulator_column_settings), one per account.
+            'columnChannel' => $account === 'ebay1' ? 'benchmarks_tabulator' : 'benchmarks_'.$account.'_tabulator',
         ]);
     }
 
