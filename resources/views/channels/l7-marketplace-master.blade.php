@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
+    @include('partials.tabulator-column-box-css')
 
     <style>
         body {
@@ -188,6 +189,17 @@
                 <div class="d-flex align-items-center flex-wrap gap-2">
                     <input type="text" id="channel-search" class="form-control form-control-sm"
                         placeholder="Search Channel..." style="width: 150px; display: inline-block;">
+
+                    <div class="dropdown d-inline-block">
+                        <button class="btn btn-sm btn-outline-dark" type="button"
+                            id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false"
+                            data-bs-auto-close="outside" title="Columns" aria-label="Columns">
+                            <i class="fas fa-columns" style="color: #000;"></i>
+                        </button>
+                        <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown">
+                            <!-- Populated dynamically: Basic / L7 / Advertisement / Others + your own headers -->
+                        </ul>
+                    </div>
 
                     <a href="{{ route('yesterday.marketplace.master') }}" class="btn btn-sm btn-outline-dark"
                         title="Open Active Channel Yesterday">
@@ -1017,6 +1029,131 @@
                         }
                     }
                 ]
+            });
+
+            const COLUMN_VISIBILITY_URL = '/tabulator-column-visibility';
+            const COLUMN_VISIBILITY_CHANNEL = 'l7_marketplace_master_user_{{ auth()->id() ?? 'guest' }}';
+            const columnCsrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            let savedColumnVisibility = {};
+
+            function fetchColumnVisibility() {
+                return fetch(`${COLUMN_VISIBILITY_URL}?channel=${encodeURIComponent(COLUMN_VISIBILITY_CHANNEL)}`, {
+                        credentials: 'same-origin'
+                    })
+                    .then(r => r.json())
+                    .then(map => {
+                        savedColumnVisibility = (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
+                        return savedColumnVisibility;
+                    })
+                    .catch(() => {
+                        savedColumnVisibility = {};
+                        return {};
+                    });
+            }
+
+            function applyColumnVisibility() {
+                if (!table) return;
+                if (savedColumnVisibility && Object.keys(savedColumnVisibility).length) {
+                    table.getColumns().forEach(col => {
+                        const def = col.getDefinition();
+                        if (!def.field) return;
+                        if (savedColumnVisibility[def.field] === false) col.hide();
+                        else if (savedColumnVisibility[def.field] === true) col.show();
+                    });
+                }
+            }
+
+            function saveColumnVisibility() {
+                if (!table) return Promise.resolve();
+                const visibility = {};
+                table.getColumns().forEach(col => {
+                    const def = col.getDefinition();
+                    if (def.field) visibility[def.field] = col.isVisible();
+                });
+                savedColumnVisibility = visibility;
+                return fetch(COLUMN_VISIBILITY_URL, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': columnCsrfToken,
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        channel: COLUMN_VISIBILITY_CHANNEL,
+                        visibility: visibility,
+                    }),
+                }).then(r => {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json().catch(() => ({}));
+                });
+            }
+
+            let columnVisibilitySaveTimer = null;
+            function queueColumnVisibilitySave() {
+                clearTimeout(columnVisibilitySaveTimer);
+                columnVisibilitySaveTimer = setTimeout(function() {
+                    saveColumnVisibility().catch(function() {
+                        if (typeof showToast === 'function') {
+                            showToast('error', 'Failed to save column settings.');
+                        }
+                    });
+                }, 300);
+            }
+
+            // Columns box (same as /amazon-tabulator-view): headers, search & add, drag, rename, Save & Close.
+            // Unticking a column hides it and saves it at once; column order is saved with the same per-user key.
+            // Column names are exactly the table's own titles.
+@include('partials.tabulator-column-box-js')
+
+            const COLUMN_MENU_GROUPS = [
+                { id: 'basic', label: 'Basic', fields: ['logo', 'Channel ', 'alias'] },
+                { id: 'l7', label: 'L7', fields: ['Y Sales', 'L30 Orders', 'Qty', 'Total Views', 'CVR', 'Gprofit%', 'G Roi', 'N PFT', 'N ROI'] },
+                { id: 'ads', label: 'Advertisement', fields: ['Ads%', 'Total Ad Spend'] },
+                { id: 'others', label: 'Others', fields: [] },
+            ];
+            const COLUMN_FIELD_GROUP = {};
+            COLUMN_MENU_GROUPS.forEach(function(group) {
+                group.fields.forEach(function(field) { COLUMN_FIELD_GROUP[field] = group.id; });
+            });
+
+            const columnBox = createTabulatorColumnBox({
+                getTable: function() { return table; },
+                menuId: 'column-dropdown-menu',
+                toggleId: 'columnVisibilityDropdown',
+                channel: COLUMN_VISIBILITY_CHANNEL,
+                orderUrl: '/tabulator-column-order',
+                storageKey: COLUMN_VISIBILITY_CHANNEL,
+                baseGroups: COLUMN_MENU_GROUPS.map(function(group) { return { key: group.id, label: group.label }; }),
+                classify: function(field) { return COLUMN_FIELD_GROUP[field] || 'others'; },
+                onVisibilityChange: queueColumnVisibilitySave,
+                saveVisibilityNow: function() {
+                    clearTimeout(columnVisibilitySaveTimer);
+                    saveColumnVisibility().catch(function() {
+                        if (typeof showToast === 'function') showToast('error', 'Failed to save column settings.');
+                    });
+                }
+            });
+
+            // Rebuilt after every data load, but never while the box is open (it would reset what you are doing).
+            function buildColumnDropdown() {
+                if (columnBox.isOpen()) return;
+                columnBox.build();
+            }
+
+            table.on('tableBuilt', function() {
+                fetchColumnVisibility().then(function() {
+                    applyColumnVisibility();
+                    return columnBox.loadOrder();
+                }).then(function() {
+                    columnBox.build();
+                });
+            });
+
+            table.on('dataLoaded', function() {
+                setTimeout(function() {
+                    buildColumnDropdown();
+                }, 100);
             });
 
             $(document).on('click', '.metric-chart-icon', function(e) {
