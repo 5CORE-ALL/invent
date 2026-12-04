@@ -70,7 +70,8 @@ class SyncFacebookLandingPages extends Command
             if (! $response->successful()) {
                 $msg = $response->json('error.message') ?? $response->body();
                 Log::error('facebook:sync-landing-pages ads list failed', ['body' => $response->body()]);
-                $this->error("Meta API error (ads list): {$msg}");
+                $this->error("Meta API error (ads list, page " . ($pages + 1) . ', ' . count($ads) . ' ads so far): ' . $msg);
+                $this->line('  ' . substr((string) $response->body(), 0, 400));
 
                 return 1;
             }
@@ -165,7 +166,7 @@ class SyncFacebookLandingPages extends Command
             }
             $msg = (string) ($r->json('error.message') ?? '');
             // Rate limit / transient errors are worth waiting for; (#200) on one bad creative is not.
-            if ($i < $attempts && (stripos($msg, 'limit') !== false || stripos($msg, 'try again') !== false || $r->serverError())) {
+            if ($i < $attempts && (stripos($msg, 'limit') !== false || stripos($msg, 'valid app ID') !== false || stripos($msg, 'try again') !== false || $r->serverError())) {
                 $this->warn("  Meta busy ({$msg}) — waiting " . (10 * $i) . 's, retry ' . ($i + 1) . "/{$attempts}");
                 sleep(10 * $i);
                 continue;
