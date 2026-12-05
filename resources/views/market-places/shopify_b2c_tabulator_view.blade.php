@@ -256,10 +256,11 @@
             align-items: center;
             justify-content: center;
         }
-        /* Badges above filters (Amazon order: -1) */
+        /* Badges above filters; compact left-packed pills, same look as /macys-pricing
+           (12px text, .25rem .4rem padding, .35rem gap, natural width, no stretching). */
         .shopify-b2c-page #summary-stats {
             order: -1;
-            padding: 0.5rem 0.7rem !important;
+            padding: 0 !important;
             margin-top: 0 !important;
             margin-bottom: 0.5rem !important;
         }
@@ -267,15 +268,14 @@
             display: flex;
             flex-wrap: wrap;
             align-items: center;
-            gap: 4px !important;
+            justify-content: flex-start;
+            gap: .35rem !important;
         }
-        /* Pack badges left → right and let EVERY row (including the last) stretch edge to edge: no empty space. */
         .shopify-b2c-page #summary-stats .summary-badges-row .badge {
-            font-size: 0.85rem !important;
-            padding: 0.3rem 0.45rem !important;
+            font-size: 12px !important;
+            padding: .25rem .4rem !important;
             white-space: nowrap;
-            flex: 1 1 auto;
-            justify-content: center;
+            flex: 0 0 auto;
             margin: 0 !important;
         }
         .shopify-b2c-page #summary-stats .summary-trend-dot {
