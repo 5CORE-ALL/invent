@@ -60,6 +60,18 @@ class TiktokDashboardController extends Controller
                 $row['time_posted'] = $v->time_posted;
                 $row['authorization_type'] = $v->authorization_type;
             }
+            // TikTok post IDs are snowflakes: the top bits are the Unix time the video was created.
+            if (empty($row['time_posted']) && preg_match('/^\d{15,25}$/', (string) $row['item_id'])) {
+                $ts = ((int) $row['item_id']) >> 32;
+                if ($ts > 1500000000 && $ts < 2200000000) {
+                    $row['time_posted'] = gmdate('Y-m-d H:i', $ts).' UTC';
+                }
+            }
+            // Creatives in GMV Max are videos; AUTHORIZATION_NEEDED is TikTok's own delivery status.
+            $row['content_type'] = $row['content_type'] ?: 'Video';
+            if (empty($row['authorization_type']) && ($row['status'] ?? '') === 'AUTHORIZATION_NEEDED') {
+                $row['authorization_type'] = 'Needed';
+            }
             $c = $campaigns[(string) $row['campaign_id']] ?? null;
             $row['campaign_name'] = $c['campaign_name'] ?? null;
             $row['campaign_status'] = $c['status'] ?? null;

@@ -62,15 +62,13 @@
         </div>
     </div>
     <div class="modal fade" id="tt-video-modal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered" style="max-width:380px;">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header py-2">
                     <h6 class="modal-title" id="tt-video-modal-title">Creative</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body p-0" style="height:640px;">
-                    <iframe id="tt-video-frame" src="about:blank" style="width:100%;height:100%;border:0;" allow="autoplay; fullscreen" allowfullscreen></iframe>
-                </div>
+                <div class="modal-body" id="tt-video-detail"></div>
             </div>
         </div>
     </div>
@@ -124,13 +122,47 @@
             icon.setAttribute('data-bs-original-title', tip);
         }
 
-        $(document).on('click', '.tt-play', function() {
-            const id = $(this).data('id');
+        function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function(m) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; }); }
+        function detailRows(pairs) {
+            return pairs.map(function(p) {
+                const empty = (p[1] == null || p[1] === '');
+                return '<tr><th class="text-muted fw-normal" style="width:42%;">' + esc(p[0]) + '</th><td class="fw-semibold">' + (empty ? '<span class="text-muted">&mdash;</span>' : esc(p[1])) + '</td></tr>';
+            }).join('');
+        }
+        $(document).on('click', '.tt-detail', function() {
+            const id = String($(this).data('id'));
+            const rows = crTable ? crTable.getData() : [];
+            const d = rows.filter(function(r) { return String(r.item_id) === id; });
+            if (!d.length) { return; }
+            // the same video can sit under more than one campaign: show every campaign it belongs to
+            const r = d[0];
+            const m2 = function(v) { return (v == null || v === '') ? null : money(v); };
+            const n2 = function(v) { return (v == null || v === '') ? null : Number(v).toLocaleString('en-US'); };
+            const p2 = function(v) { return (v == null || v === '') ? null : Number(v).toFixed(2) + '%'; };
+            const acos = Number(r.gross_revenue) > 0 ? (Number(r.cost) / Number(r.gross_revenue) * 100).toFixed(2) + '%' : null;
+            let html = '<h6 class="mb-1">Creative</h6><table class="table table-sm mb-3"><tbody>' + detailRows([
+                ['Video ID', r.item_id], ['Video title', r.title], ['TikTok account', r.tt_account],
+                ['Time posted', r.time_posted], ['Type', r.content_type], ['Delivery status', r.status],
+                ['Authorization', r.authorization_type]
+            ]) + '</tbody></table>';
+            d.forEach(function(x) {
+                html += '<h6 class="mb-1">Campaign' + (d.length > 1 ? ' ' + esc(x.campaign_id) : '') + '</h6><table class="table table-sm mb-3"><tbody>' + detailRows([
+                    ['Campaign name', x.campaign_name], ['Campaign ID', x.campaign_id], ['Campaign status', x.campaign_status]
+                ]) + '</tbody></table>';
+                html += '<div class="row"><div class="col-md-6"><h6 class="mb-1">Performance (' + esc(range) + ')</h6><table class="table table-sm mb-3"><tbody>' + detailRows([
+                    ['Cost', m2(x.cost)], ['SKU orders', n2(x.sku_orders)], ['Cost per order', m2(x.cost_per_order)],
+                    ['Gross revenue', m2(x.gross_revenue)], ['ROI', x.roi == null ? null : Number(x.roi).toFixed(2)],
+                    ['ACOS', (Number(x.gross_revenue) > 0 ? (Number(x.cost) / Number(x.gross_revenue) * 100).toFixed(2) + '%' : null)],
+                    ['Impressions', n2(x.impressions)], ['Clicks', n2(x.clicks)], ['Click rate', p2(x.click_rate)], ['Conversion rate', p2(x.conversion_rate)]
+                ]) + '</tbody></table></div><div class="col-md-6"><h6 class="mb-1">Video view rates</h6><table class="table table-sm mb-3"><tbody>' + detailRows([
+                    ['2-second', p2(x.view_rate_2s)], ['6-second', p2(x.view_rate_6s)], ['25%', p2(x.view_rate_25)],
+                    ['50%', p2(x.view_rate_50)], ['75%', p2(x.view_rate_75)], ['100%', p2(x.view_rate_100)]
+                ]) + '</tbody></table></div></div>';
+            });
             $('#tt-video-modal-title').text('Video ' + id);
-            $('#tt-video-frame').attr('src', 'https://www.tiktok.com/embed/v2/' + id);
+            $('#tt-video-detail').html(html);
             bootstrap.Modal.getOrCreateInstance(document.getElementById('tt-video-modal')).show();
         });
-        $('#tt-video-modal').on('hidden.bs.modal', function() { $('#tt-video-frame').attr('src', 'about:blank'); });
 
         function pctCell(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2) + '%'; }
         function statusDot(c) {
@@ -165,18 +197,18 @@
                 initialSort: [{ column: 'cost', dir: 'desc' }],
                 placeholder: 'No creative data yet — it is uploaded by the GitHub "TikTok GMV Max creatives sync" job.',
                 columns: [
-                    { title: 'Video', field: 'item_id', width: 70, headerSort: false, hozAlign: 'center', headerHozAlign: 'center',
+                    { title: 'Details', field: 'item_id', width: 80, headerSort: false, hozAlign: 'center', headerHozAlign: 'center',
                       formatter: function(c) {
                           const id = String(c.getValue() || '');
-                          if (!/^\d{5,25}$/.test(id)) { return ''; }
-                          return '<button type="button" class="btn btn-sm btn-outline-danger tt-play" data-id="' + id + '" title="Play video"><i class="fas fa-play"></i></button>';
+                          if (!id) { return ''; }
+                          return '<button type="button" class="btn btn-sm btn-outline-primary tt-detail" data-id="' + id.replace(/[^0-9]/g, '') + '" title="Show this video\'s data"><i class="fas fa-eye"></i></button>';
                       } },
                     { title: 'Video ID', field: 'item_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Video title', field: 'title', minWidth: 260, sorter: 'string', tooltip: true, hozAlign: 'left', headerHozAlign: 'center' },
                     { title: 'TikTok account', field: 'tt_account', width: 150, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Campaign ID', field: 'campaign_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Campaign name', field: 'campaign_name', minWidth: 200, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
-                    { title: 'Time posted', field: 'time_posted', width: 150, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
+                    { title: 'Time posted (UTC)', field: 'time_posted', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Authorization', field: 'authorization_type', width: 130, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Type', field: 'content_type', width: 100, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Status', field: 'status', width: 80, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center', formatter: statusDot },
