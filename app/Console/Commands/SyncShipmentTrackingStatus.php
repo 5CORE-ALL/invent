@@ -754,6 +754,7 @@ class SyncShipmentTrackingStatus extends Command
             ->whereNotIn('shipment_status', [
                 ShipmentTrackingService::STATUS_DELIVERED,
                 ShipmentTrackingService::STATUS_LOST,
+                ShipmentTrackingService::STATUS_CANCELLED,
                 ShipmentTrackingService::STATUS_EXPIRED,
             ])
             ->where(function ($q) use ($refreshCutoff) {

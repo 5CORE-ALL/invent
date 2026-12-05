@@ -772,6 +772,16 @@
                         </div>
                         <div class="orders-hold-row orders-hold-toolbar">
                             <span class="small fw-semibold text-nowrap">{{ $recordsTitle ?? 'Orders On Hold (CC Action) Records' }}</span>
+                            <div class="input-group input-group-sm" style="width: 280px;">
+                                <span class="input-group-text" id="orders-hold-general-search-icon">
+                                    <i class="bi bi-search"></i>
+                                </span>
+                                <input type="search" id="orders-hold-general-search" class="form-control"
+                                    placeholder="Search anything (order #, channel, issue, tracking, notes…)"
+                                    aria-label="Search all columns" aria-describedby="orders-hold-general-search-icon"
+                                    title="Type one or more words. Every word must appear somewhere in the row (any column)."
+                                    autocomplete="off">
+                            </div>
                             <div class="input-group input-group-sm" style="width: 140px;">
                                 <span class="input-group-text" id="orders-hold-sku-search-icon">
                                     <i class="bi bi-search"></i>
@@ -1666,6 +1676,42 @@
                 return String(r?.parent || '').toLowerCase().includes(activeParentQuery);
             }
 
+            // General search: every word typed must appear somewhere in the row (any column, any
+            // text the row carries: order numbers, channels, issue / root-cause text and remarks, CC action
+            // and its history, tracking, notes, departments, who created it, linked SKUs ...).
+            let activeGeneralTokens = [];
+
+            function rowSearchBlob(r) {
+                const parts = [
+                    r?.id, r?.sku, r?.parent, r?.order_number, r?.shopify_order_number,
+                    r?.order_date, r?.order_date_display, r?.qty, r?.order_qty,
+                    r?.marketplace_1, r?.marketplace_2, r?.m_link,
+                    r?.what_happened, r?.issue, r?.issue_remark,
+                    r?.action_1, r?.action_1_remark, ccActionValue(r),
+                    r?.replacement_tracking, r?.c_action_1, r?.c_action_1_remark, r?.close_note,
+                    rowDepartments(r).join(' '), r?.created_by, r?.created_at, r?.created_at_raw,
+                ];
+                const lbl = r?.label || {};
+                if (lbl.alternate_upgrade_done) parts.push('alternate upgrade done');
+                if (lbl.stock_adjustment_done) parts.push('stock adjustment done');
+                if (lbl.refunded) parts.push('refunded');
+                if (lbl.label_voided) parts.push('label voided');
+                const opt = r?.options || {};
+                (opt.variant_skus || []).forEach(v => parts.push(typeof v === 'object' ? Object.values(v || {}).join(' ') : v));
+                (opt.upgrade_skus || []).forEach(v => parts.push(typeof v === 'object' ? Object.values(v || {}).join(' ') : v));
+                if (opt.no_options) parts.push('no options');
+                (Array.isArray(r?.cc_action_history) ? r.cc_action_history : []).forEach(h => {
+                    parts.push(h?.value, h?.by, h?.at);
+                });
+                return parts.filter(p => p !== null && p !== undefined && p !== '').join(' \n ').toLowerCase();
+            }
+
+            function rowMatchesGeneralQuery(r) {
+                if (!activeGeneralTokens.length) return true;
+                const blob = rowSearchBlob(r);
+                return activeGeneralTokens.every(t => blob.includes(t));
+            }
+
             // Date range filter on Order Date (falls back to Created date). Bounds are
             // inclusive 'YYYY-MM-DD' strings so plain string comparison works.
             let activeDateRange = { from: '', to: '' };
@@ -1780,6 +1826,7 @@
                 if (activeDeptFilter) rows = rows.filter(rowMatchesActiveDeptFilter);
                 if (activeSkuQuery) rows = rows.filter(rowMatchesSkuQuery);
                 if (activeParentQuery) rows = rows.filter(rowMatchesParentQuery);
+                if (activeGeneralTokens.length) rows = rows.filter(rowMatchesGeneralQuery);
                 if (activeRootCauseFilter) rows = rows.filter(rowMatchesRootCauseFilter);
                 if (includeDate && (activeDateRange.from || activeDateRange.to)) rows = rows.filter(rowMatchesDateRange);
                 if (includePending !== false && activeRootCausePending) rows = rows.filter(rowRootCausePending);
@@ -2033,7 +2080,15 @@
                     if (emptyRow) emptyRow.classList.remove('d-none');
                     tableBody.innerHTML = emptyRow ? emptyRow.outerHTML : '';
                     const e = document.getElementById('hold_issue_empty_row');
-                    if (e) e.classList.remove('d-none');
+                    if (e) {
+                        e.classList.remove('d-none');
+                        const cell = e.querySelector('td');
+                        if (cell) {
+                            cell.textContent = (activeGeneralTokens.length && (activeDateRange.from || activeDateRange.to))
+                                ? 'No match in the selected dates. Set the date filter to "All dates" to search older orders too.'
+                                : 'No records found.';
+                        }
+                    }
                     updateTotalCount(0);
                     return;
                 }
@@ -3082,16 +3137,20 @@
             (function setupOrdersHoldSearch() {
                 const skuInput = document.getElementById('orders-hold-sku-search');
                 const parentInput = document.getElementById('orders-hold-parent-search');
+                const generalInput = document.getElementById('orders-hold-general-search');
                 let searchTimer = null;
                 const apply = () => {
                     const sku = String(skuInput?.value || '').trim().toLowerCase();
                     const parent = String(parentInput?.value || '').trim().toLowerCase();
-                    if (sku === activeSkuQuery && parent === activeParentQuery) return;
+                    const tokens = String(generalInput?.value || '').toLowerCase().split(/\s+/).filter(Boolean);
+                    if (sku === activeSkuQuery && parent === activeParentQuery
+                        && tokens.join(' ') === activeGeneralTokens.join(' ')) return;
                     activeSkuQuery = sku;
                     activeParentQuery = parent;
+                    activeGeneralTokens = tokens;
                     renderRows();
                 };
-                [skuInput, parentInput].forEach(input => {
+                [generalInput, skuInput, parentInput].forEach(input => {
                     if (!input) return;
                     input.addEventListener('input', () => {
                     if (searchTimer) clearTimeout(searchTimer);

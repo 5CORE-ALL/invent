@@ -39,6 +39,9 @@ class ShipmentTrackingService
 
     public const STATUS_PRESHIPMENT = 'Preshipment';
 
+    /** Set by hand in the tracking window (the order / label was cancelled). Never overwritten by the carrier check. */
+    public const STATUS_CANCELLED = 'Cancelled';
+
     /** shipment_status_detail when Scan Pending was saved with Select status (blank). */
     public const DETAIL_MANUAL_BLANK = 'Cleared manually on Scan Pending';
 
