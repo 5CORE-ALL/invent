@@ -116,11 +116,14 @@
             const v = c.getValue();
             if (v == null || v === '') { return ''; }
             const u = String(v).toUpperCase();
+            // TikTok creative_delivery_status: DELIVERING, IN_QUEUE, NOT_DELIVERYING (sic), UNAVAILABLE, AUTHORIZATION_NEEDED
             let color = '#ffc107';
-            if (u.indexOf('NOT_DELIVERING') !== -1 || u.indexOf('DISABLE') !== -1 || u.indexOf('PAUSE') !== -1 || u.indexOf('DELETE') !== -1 || u.indexOf('EXCLUDE') !== -1) {
+            if (u.indexOf('NOT_') === 0 || u.indexOf('DISABLE') !== -1 || u.indexOf('PAUSE') !== -1 || u.indexOf('DELETE') !== -1 || u.indexOf('EXCLUDE') !== -1) {
                 color = '#dc3545';
-            } else if (u.indexOf('DELIVERING') !== -1 || u.indexOf('ENABLE') !== -1 || u.indexOf('ACTIVE') !== -1) {
+            } else if (u === 'DELIVERING' || u.indexOf('ENABLE') !== -1 || u.indexOf('ACTIVE') !== -1) {
                 color = '#28a745';
+            } else if (u === 'UNAVAILABLE') {
+                color = '#6c757d';
             }
             return '<span title="' + String(v).replace(/[<>"&]/g, '') + '" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + color + ';"></span>';
         }
