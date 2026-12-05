@@ -190,20 +190,18 @@
     </div>
     @include('partials.ebay-zero-sold-coupon', ['ebayZeroSoldPart' => 'modal', 'ebayZeroSoldChannel' => 'ebay1'])
 <script>
-    // Columns box headers: Basic, one per volume tier (named after its columns), everything else under Other.
+    // Columns box headers: Basic, Price (price, profit and ROI), Discounts (age / dil / volume buys), Other.
     window.TCB_CONFIG = {
         groups: [
             { key: 'basic', label: 'Basic' },
-            { key: 'buy2', label: 'Buy 2' },
-            { key: 'buy3', label: 'Buy 3' },
-            { key: 'buy4', label: 'Buy 4' },
+            { key: 'price', label: 'Price' },
+            { key: 'discounts', label: 'Discounts' },
             { key: 'other', label: 'Other' }
         ],
         classify: function (field) {
             if (field === 'Parent' || field === 'image_path' || field === '(Child) sku' || field === 'eBay_item_id') return 'basic';
-            if (field === 'buy2' || field === 'npft2') return 'buy2';
-            if (field === 'buy3' || field === 'npft3') return 'buy3';
-            if (field === 'buy4' || field === 'npft4') return 'buy4';
+            if (['eBay Price', 'GPFT%', 'ROI%', 'PFT %', 'lmp_price', 'SPRICE'].indexOf(field) !== -1) return 'price';
+            if (['age_discount', 'dil_discount', 'buy2', 'npft2', 'buy3', 'npft3', 'buy4', 'npft4'].indexOf(field) !== -1) return 'discounts';
             return 'other';
         }
     };
