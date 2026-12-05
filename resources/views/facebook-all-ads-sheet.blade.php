@@ -348,7 +348,7 @@
            Tabulator pages), so it scrolls sideways when the columns are wider
            than the card instead of clipping Sbgt / Audit Req / History. */
         #facebook-all-ads-table .tabulator-tableholder { overflow-x: auto !important; }
-        #facebook-all-ads-table .tabulator-col-title { white-space: normal; font-size: 11px; }
+        #facebook-all-ads-table .tabulator-col-title { white-space: normal; word-break: normal; overflow-wrap: normal; hyphens: none; font-size: 11px; }
         #facebook-all-ads-table .tabulator-cell { padding: 3px 2px; font-size: 11px; }
         #facebook-all-ads-table .tabulator-cell[tabulator-field="landing_page"] { text-align: left; }
         #facebook-all-ads-table .faas-media-strip { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 2px 0; }
@@ -2859,7 +2859,7 @@
                             'LT Sold','LT CVR','LT CPS',
                             'Price','GPFT$','GPFT%','LMP',
                         ]);
-                        const minWidth = NARROW.has(c.field) ? 38
+                        const minWidth = NARROW.has(c.field) ? 58
                                        : (c.field === 'Campaign name' ? 150
                                        : (c.field === 'CAMPAIGN ID'  ? 50
                                        : (c.field === 'Link'         ? 40
