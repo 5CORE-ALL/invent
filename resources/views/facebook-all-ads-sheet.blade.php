@@ -839,7 +839,7 @@
                         <ul class="dropdown-menu px-2 py-1"
                             id="faasTagFilterMenu"
                             aria-labelledby="faasTagFilterBtn"
-                            style="min-width:200px;">
+                            style="min-width:600px; max-width:95vw;">
                             <li class="px-2 pt-1 pb-2 border-bottom">
                                 <div class="d-flex justify-content-between align-items-center">
                                     <button type="button" class="btn btn-link btn-sm p-0" id="faasTagFilterAll">All</button>
@@ -1983,22 +1983,28 @@
         let faasAvgAcos = 0;
         let faasReformatting = false;
 
-        // Action column: show a red alert triangle when a row is BOTH
-        // over the current average ACOS AND spending more than $30 — i.e.
-        // an expensive campaign performing worse than the visible average.
-        // Reads the live faasAvgAcos so it re-evaluates as filters change.
+        // Redo column (field `_action`): red alert triangle when the campaign is
+        // paused by the pause rule (LT ACOS >= 80% and LT Spend >= $30).
         // CH / Type / B2B editors are off for the synthetic "Unattributed Meta orders" row.
         function faasRowEditable(cell) {
             return !((cell.getRow().getData() || {})._unattributed);
         }
 
         function formatActionCell(cell) {
-            const row   = cell.getRow().getData();
-            const acos  = toNumber(row['Acos']);
-            const spend = toNumber(row['SPEND']);
-            if (acos > faasAvgAcos && spend > 30) {
-                const tip = 'ACOS ' + acos + '% > avg ' + Math.round(faasAvgAcos)
-                          + '% and Spend $' + Math.round(spend) + ' > $30';
+            // Red alert when the campaign is paused by the Sbgt pause rule:
+            //   LT ACOS >= 80%  AND  LT Spend >= $30
+            // (row._pause = the server's rule verdict, so a pause band edited in the
+            //  Sbgt Rule modal is honoured too).
+            const row = cell.getRow().getData() || {};
+            if (row._unattributed) return '';
+            const hasLt   = row['Lifetime Acos'] != null && String(row['Lifetime Acos']).trim() !== ''
+                         && row['Lifetime Spend'] != null && String(row['Lifetime Spend']).trim() !== '';
+            const ltAcos  = hasLt ? toNumber(row['Lifetime Acos'])  : 0;
+            const ltSpend = hasLt ? toNumber(row['Lifetime Spend']) : 0;
+            if (row._pause || (hasLt && ltAcos >= 80 && ltSpend >= 30)) {
+                const tip = hasLt
+                    ? 'Pause rule: LT ACOS ' + Math.round(ltAcos) + '% >= 80% and LT Spend $' + Math.round(ltSpend) + ' >= $30'
+                    : 'Paused by the Sbgt rule';
                 return '<i class="fas fa-exclamation-triangle" title="' + tip + '"'
                      + ' style="color:#dc2626;font-size:15px;"></i>';
             }
@@ -3058,11 +3064,13 @@
                             },
                         }
                     );
-                    // Action column — red alert when ACOS > current avg ACOS
+                    // Redo column — red alert when paused by the pause rule (see formatActionCell)
+                    // (legacy note: used to be ACOS > current avg ACOS
                     // AND Spend > $30. `_action` has no backing data; the
                     // formatter derives everything from the row + live average.
                     cols.push({
-                        title:        'Action',
+                        title:        'Redo',
+                        headerTooltip: 'Redo — paused by rule: LT ACOS >= 80% and LT Spend >= $30',
                         field:        '_action',
                         headerSort:   false,
                         headerFilter: false,
