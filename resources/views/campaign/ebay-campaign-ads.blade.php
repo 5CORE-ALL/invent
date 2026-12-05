@@ -4,8 +4,8 @@
 <div class="container-fluid px-2 py-2">
 
     <div id="eca-toolbar" title="Raw data from ebay_campaign_ads, synced daily.">
-        <div class="eca-row eca-row-top">
-        {{-- Badge section: its own wrapping group, so extra badges flow onto new lines that all start at the left edge --}}
+        <div class="eca-row eca-row-top" data-tcb-toolbar>
+        {{-- .eca-badges / .eca-actions only group the markup; they use display: contents so badges and buttons are ONE wrapping flow (no row is left half empty) --}}
         <div class="eca-badges">
         @include('campaign.partials.ebay-campaign-ads-stat-badges', [
             'badgePrefix' => 'eca',
@@ -17,8 +17,8 @@
         ])
         <span class="badge bg-primary" id="total-count">Loading…</span>
         </div>
-        {{-- Action buttons (and the Columns button, which the shared script adds at the end) stay together as one group --}}
-        <div class="eca-actions" data-tcb-toolbar>
+        {{-- Action buttons; the shared script adds the Columns button at the end of the row --}}
+        <div class="eca-actions">
         <button class="btn btn-sm btn-success d-none" id="push-selected-btn" title="Push Selected" aria-label="Push Selected">
             <i class="fas fa-cloud-upload-alt"></i> <span id="selected-count">0</span>
         </button>
@@ -167,12 +167,10 @@
 <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.2.1/dist/css/tabulator_bootstrap5.min.css">
 <style>
     #eca-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
-    /* Rows, the badge group and the action group are all left-aligned wrapping flex boxes with one gap: every new line starts at the same left edge. */
-    #eca-toolbar .eca-row, #eca-toolbar .eca-badges, #eca-toolbar .eca-actions {
-        display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: .35rem; min-width: 0; max-width: 100%;
-    }
-    #eca-toolbar .eca-row-top { align-items: flex-start; }
-    #eca-toolbar .eca-badges, #eca-toolbar .eca-actions { flex: 0 1 auto; }
+    /* Badges and buttons are ONE left-aligned wrapping flow with a single gap: each new line starts at the left edge and the
+       buttons continue right after the last badge, so no line is left half empty. The two groups are markup only (display: contents). */
+    #eca-toolbar .eca-row { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: .35rem; min-width: 0; max-width: 100%; }
+    #eca-toolbar .eca-badges, #eca-toolbar .eca-actions { display: contents; }
     #eca-toolbar .btn { flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
     #eca-toolbar .form-control, #eca-toolbar .form-select { height: 31px; font-size: 12px; }
     #eca-toolbar #search-input { flex: 1 1 160px; min-width: 120px; width: auto; }
