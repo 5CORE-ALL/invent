@@ -62,6 +62,10 @@ class AutoPauseEnableFbaCampaignsByL30 extends Command
 
             // Enable if INV > 0 AND L30 = 0
             if ($inv > 0 && $l30Units == 0) {
+                // NAR (No Ads Run) campaigns are never turned on.
+                if (\App\Models\AmazonAdsNar::isOn($campaignId)) {
+                    continue;
+                }
                 $campaignsToEnable[] = [
                     'campaign_id' => $campaignId,
                     'campaign_name' => $campaignName,

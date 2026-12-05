@@ -9,6 +9,7 @@ use App\Http\Controllers\MarketPlace\ACOSControl\AmazonACOSController;
 use App\Services\Amazon\AmazonBidUtilizationService;
 use App\Services\AmazonAdsLiveBidBgtSyncService;
 use App\Models\AmazonAdsLiveSyncState;
+use App\Models\AmazonAdsNar;
 use App\Models\AmazonAdsPauseRuleState;
 use App\Models\AmazonDatasheet;
 use App\Models\ShopifySku;
@@ -7142,7 +7143,7 @@ class AmazonAdsController extends Controller
                 $hit = null;
             }
             if (is_array($hit) && is_array($hit['data'] ?? null)) {
-                $data = $hit['data'];
+                $data = self::overlayNarOnCachedData($hit['data']);
                 if (array_key_exists('draw', $data)) {
                     $data['draw'] = (int) $request->input('draw', $data['draw']);
                 }
@@ -8334,6 +8335,7 @@ class AmazonAdsController extends Controller
             unset($arr['pink_dil_paused_at'], $arr['campaignBudgetCurrencyCode']);
             $cidInv = preg_replace('/\D+/', '', $cid) ?: '';
             $skuInv = $skuInvByCid[$cidInv] ?? null;
+            $arr['nar'] = AmazonAdsNar::isOn($cid) ? 1 : 0;
             $arr['sku_inv_known'] = is_array($skuInv) && ($skuInv['has_skus'] ?? false);
             $arr['sku_inv_min'] = is_array($skuInv) ? ($skuInv['min'] ?? null) : null;
             $data[] = $arr;
@@ -9859,6 +9861,69 @@ class AmazonAdsController extends Controller
         }
 
         return $payload;
+    }
+
+    /**
+     * NAR (No Ads Run) switch. ON: the campaign is paused on Amazon now and nothing ever turns it on again
+     * (pause rules, activate-ready, FBA auto enable, manual enable buttons) until the switch is turned off.
+     * OFF: only the lock is removed. The campaign stays paused until a rule or a person turns it on.
+     *
+     * Expects JSON: { "campaign_id", "channel": "sp"|"sb", "on": true|false, "campaign_name"? }
+     */
+    public function setNar(Request $request, AmazonAdsPauseRuleApplicator $applicator): JsonResponse
+    {
+        $cid = trim((string) $request->input('campaign_id', ''));
+        $channel = strtolower(trim((string) $request->input('channel', 'sp')));
+        $on = filter_var($request->input('on'), FILTER_VALIDATE_BOOLEAN);
+        $name = trim((string) $request->input('campaign_name', ''));
+        if ($cid === '' || ! in_array($channel, ['sp', 'sb'], true)) {
+            return response()->json(['ok' => false, 'message' => 'Provide campaign_id and channel (sp or sb).'], 422);
+        }
+
+        // Lock first: from this moment no rule can turn the campaign on, even if the pause below fails.
+        AmazonAdsNar::set($channel, $cid, $name !== '' ? $name : null, $on);
+        self::forgetRawDataCache();
+
+        $paused = false;
+        $message = $on
+            ? 'NAR is ON. Ads will not run on this campaign.'
+            : 'NAR is OFF. The campaign stays paused until a rule or you turn it on.';
+        if ($on) {
+            $stats = $applicator->pauseCampaigns($channel, [$cid]);
+            $paused = (int) ($stats['paused'] ?? 0) > 0;
+            if ((int) ($stats['failed'] ?? 0) > 0) {
+                $err = is_array($stats['errors'] ?? null) && ($stats['errors'][0] ?? '') !== '' ? ' '.$stats['errors'][0] : '';
+
+                return response()->json([
+                    'ok' => true,
+                    'nar' => 1,
+                    'paused' => false,
+                    'message' => 'NAR is ON, but Amazon did not pause the campaign yet.'.$err.' It is retried every 15 minutes.',
+                ]);
+            }
+        }
+
+        return response()->json(['ok' => true, 'nar' => $on ? 1 : 0, 'paused' => $paused, 'message' => $message]);
+    }
+
+    /**
+     * Cached grid rows carry the NAR flag they were built with; read the current switch instead.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function overlayNarOnCachedData(array $data): array
+    {
+        if (! is_array($data['data'] ?? null)) {
+            return $data;
+        }
+        foreach ($data['data'] as $i => $row) {
+            if (is_array($row) && array_key_exists('nar', $row)) {
+                $data['data'][$i]['nar'] = AmazonAdsNar::isOn($row['campaign_id'] ?? '') ? 1 : 0;
+            }
+        }
+
+        return $data;
     }
 
     /**

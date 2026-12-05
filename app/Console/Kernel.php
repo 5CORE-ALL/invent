@@ -2597,6 +2597,16 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // NAR (No Ads Run) switch on /amazon-ads/all: a NAR campaign must never run. Every 15 minutes, any NAR
+        // campaign found ENABLED on Amazon (turned on in the console or by another tool) is paused again.
+        $schedule->command('amazon:ads-enforce-nar')
+            ->everyFifteenMinutes()
+            ->timezone('Asia/Kolkata')
+            ->name('amazon-ads-enforce-nar')
+            ->withoutOverlapping(14)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         $ist($schedule->command('amazon:auto-update-over-kw-bids')
             ->dailyAt('18:30')
             ->timezone('Asia/Kolkata')

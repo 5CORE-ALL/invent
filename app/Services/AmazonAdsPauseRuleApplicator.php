@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AmazonAdsNar;
 use App\Models\AmazonAdsPauseRuleState;
 use App\Models\AmazonSbCampaignReport;
 use App\Models\AmazonSpCampaignReport;
@@ -192,6 +193,70 @@ class AmazonAdsPauseRuleApplicator
             return $stats;
         }
         $this->pushState($channel, $ids, AmazonAdsPauseRule::ACTION_PAUSED, $stats);
+
+        return $stats;
+    }
+
+    /**
+     * NAR (No Ads Run): pause every NAR campaign that is ENABLED on Amazon right now (read live, not from the
+     * daily report). Catches a campaign someone turned on in the Amazon console or any other tool.
+     *
+     * @return array{paused: int, enabled: int, unchanged: int, skipped: int, failed: int, errors: list<string>, nar: int}
+     */
+    public function enforceNar(bool $dryRun = false): array
+    {
+        $stats = [
+            'paused' => 0,
+            'enabled' => 0,
+            'unchanged' => 0,
+            'skipped' => 0,
+            'failed' => 0,
+            'errors' => [],
+            'nar' => 0,
+        ];
+        $byChannel = ['sp' => [], 'sb' => []];
+        foreach (AmazonAdsNar::idMap(true) as $cid => $channel) {
+            $stats['nar']++;
+            if (isset($byChannel[$channel])) {
+                $byChannel[$channel][] = (string) $cid;
+            } else {
+                $stats['skipped']++;
+            }
+        }
+        foreach ($byChannel as $channel => $ids) {
+            if ($ids === []) {
+                continue;
+            }
+            try {
+                $live = $channel === 'sb'
+                    ? $this->ads->listSbCampaignsByIds($ids, ['ENABLED'])
+                    : $this->ads->listSpCampaignsByIds($ids, ['ENABLED']);
+            } catch (\Throwable $e) {
+                $stats['errors'][] = strtoupper($channel).': could not read the NAR campaigns from Amazon: '.self::shortAmazonError($e->getMessage());
+                Log::warning('Amazon Ads NAR enforce: live read failed', ['channel' => $channel, 'error' => $e->getMessage()]);
+
+                continue;
+            }
+            $on = [];
+            foreach ($live as $c) {
+                $cid = trim((string) ($c['campaignId'] ?? ''));
+                if ($cid !== '' && strtoupper(trim((string) ($c['state'] ?? ''))) === 'ENABLED') {
+                    $on[$cid] = $cid;
+                    $this->namesByCid[$cid] = trim((string) ($c['name'] ?? ''));
+                }
+            }
+            $on = array_values($on);
+            $stats['unchanged'] += max(0, count($ids) - count($on));
+            if ($on === []) {
+                continue;
+            }
+            if ($dryRun) {
+                $stats['paused'] += count($on);
+
+                continue;
+            }
+            $this->pushState($channel, $on, AmazonAdsPauseRule::ACTION_PAUSED, $stats);
+        }
 
         return $stats;
     }
@@ -439,7 +504,7 @@ class AmazonAdsPauseRuleApplicator
             'failed' => 0,
             'errors' => [],
             'candidates' => [],
-            'blocked' => ['inventory' => 0, 'dil' => 0, 'budget' => 0, 'acos_red' => 0, 'fba' => 0],
+            'blocked' => ['inventory' => 0, 'dil' => 0, 'budget' => 0, 'acos_red' => 0, 'fba' => 0, 'nar' => 0],
             'paused_parents' => 0,
         ];
         $only = null;
@@ -525,6 +590,11 @@ class AmazonAdsPauseRuleApplicator
             foreach ($rows as $row) {
                 $cid = $row['campaign_id'];
                 $name = $row['campaignName'];
+                if (AmazonAdsNar::isOn($cid)) {
+                    $stats['blocked']['nar']++;
+
+                    continue;
+                }
                 $digits = preg_replace('/\D+/', '', $cid) ?: '';
                 $mSku = AmazonAdsCampaignSkuMetrics::overlayCampaignInventory(
                     is_array($metricsByName[$name] ?? null) ? $metricsByName[$name] : [],
@@ -779,6 +849,15 @@ class AmazonAdsPauseRuleApplicator
     private function pushState(string $channel, array $campaignIds, string $state, array &$stats): void
     {
         $campaignIds = array_values(array_unique(array_filter($campaignIds, static fn ($id) => trim((string) $id) !== '')));
+        if ($state === AmazonAdsPauseRule::ACTION_ENABLED) {
+            // NAR (No Ads Run) campaigns are never turned on, whatever rule asked for it.
+            $nar = AmazonAdsNar::only($campaignIds);
+            if ($nar !== []) {
+                $campaignIds = array_values(array_diff($campaignIds, $nar));
+                $stats['skipped'] += count($nar);
+                Log::info('amazon-ads: NAR campaigns kept off', ['channel' => $channel, 'campaign_ids' => $nar]);
+            }
+        }
         if ($campaignIds === []) {
             return;
         }

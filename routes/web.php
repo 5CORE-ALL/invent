@@ -4070,6 +4070,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/amazon-ads/push-sp-sbgts', [AmazonAdsController::class, 'pushSpSbgts'])->name('amazon.ads.push-sp-sbgts');
     Route::post('/amazon-ads/push-sb-sbgts', [AmazonAdsController::class, 'pushSbSbgts'])->name('amazon.ads.push-sb-sbgts');
     Route::post('/amazon-ads/sync-live-bid-bgt', [AmazonAdsController::class, 'syncLiveBidBgt'])->name('amazon.ads.sync-live-bid-bgt');
+    Route::post('/amazon-ads/nar', [AmazonAdsController::class, 'setNar'])->name('amazon.ads.nar');
     // BGT rule + count endpoints: ?scope=hl works on the SBGT HL rule set instead of BGT Rules.
     Route::middleware([\App\Http\Middleware\SetAmazonAdsRuleScope::class])->group(function () {
         Route::get('/amazon-ads/bgt-rule', [AmazonAdsController::class, 'getBgtRule'])->name('amazon.ads.bgt-rule');

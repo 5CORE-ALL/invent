@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\MarketPlace\ACOSControl;
 
 use App\Http\Controllers\Controller;
+use App\Models\AmazonAdsNar;
 use App\Models\AmazonDatasheet;
 use App\Models\AmazonDataView;
 use App\Models\AmazonSbCampaignReport;
@@ -1196,6 +1197,13 @@ class AmazonACOSController extends Controller
             ], 400);
         }
 
+        if ($status === 'ENABLED' && is_scalar($campaignId) && AmazonAdsNar::isOn($campaignId)) {
+            return response()->json([
+                'message' => 'NAR (No Ads Run) is ON for this campaign. Switch NAR off on /amazon-ads/all before enabling it.',
+                'status' => 422,
+            ], 422);
+        }
+
         $skuForFba = $request->input('sku');
         if ($status === 'ENABLED' && $skuForFba !== null && $skuForFba !== ''
             && FbaInventoryService::blocksEnableForFbaSuffixZeroFbaInv((string) $skuForFba)) {
@@ -1396,6 +1404,13 @@ class AmazonACOSController extends Controller
             ]);
         }
 
+        if ($status === 'ENABLED' && is_scalar($campaignId) && AmazonAdsNar::isOn($campaignId)) {
+            return response()->json([
+                'message' => 'NAR (No Ads Run) is ON for this campaign. Switch NAR off on /amazon-ads/all before enabling it.',
+                'status' => 422,
+            ], 422);
+        }
+
         $skuForFba = $request->input('sku');
         if ($status === 'ENABLED' && $skuForFba !== null && $skuForFba !== ''
             && FbaInventoryService::blocksEnableForFbaSuffixZeroFbaInv((string) $skuForFba)) {
@@ -1528,6 +1543,20 @@ class AmazonACOSController extends Controller
         
 
         $allCampaignIds = $kwCampaigns->pluck('campaign_id')->merge($ptCampaigns->pluck('campaign_id'))->unique()->filter()->values()->all();
+
+        if ($status === 'ENABLED' && $allCampaignIds !== []) {
+            // NAR (No Ads Run) campaigns are never turned on.
+            $narIds = AmazonAdsNar::only($allCampaignIds);
+            if ($narIds !== []) {
+                $allCampaignIds = AmazonAdsNar::without($allCampaignIds);
+                if ($allCampaignIds === []) {
+                    return response()->json([
+                        'message' => 'NAR (No Ads Run) is ON for every campaign of this SKU. Switch NAR off on /amazon-ads/all first.',
+                        'status' => 422,
+                    ], 422);
+                }
+            }
+        }
 
         if (empty($allCampaignIds)) {
             return response()->json([

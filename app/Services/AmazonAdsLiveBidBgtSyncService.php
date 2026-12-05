@@ -109,6 +109,9 @@ class AmazonAdsLiveBidBgtSyncService
             if ($cid === '') {
                 continue;
             }
+            if (\App\Models\AmazonAdsNar::isOn($cid)) {
+                continue; // NAR (No Ads Run): no ads on this campaign, so nothing to push
+            }
             $channel = self::normalizeChannel($row['channel'] ?? $row['ad_type'] ?? 'sp');
             $name = trim((string) ($row['campaign_name'] ?? $row['campaignName'] ?? ''));
             $sbgt = $row['sbgt'] ?? null;

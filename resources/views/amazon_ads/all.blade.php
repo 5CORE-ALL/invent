@@ -243,6 +243,9 @@
             height: auto !important;
             min-height: 0 !important;
         }
+        #amz-ads-raw-wrap .amz-nar-switch { cursor: pointer; margin: 0; float: none; }
+        #amz-ads-raw-wrap .amz-nar-switch:checked { background-color: #dc2626; border-color: #dc2626; }
+        #amz-ads-raw-wrap .amz-nar-switch:disabled { cursor: wait; opacity: .5; }
         .amz-sync-dot.is-yellow { background: #f59e0b; }
         .amz-sync-dot.is-red { background: #dc2626; }
         .amz-sync-head {
@@ -2350,6 +2353,7 @@
             var pushSpSbgtsUrl = @json(route('amazon.ads.push-sp-sbgts'));
             var pushSbSbgtsUrl = @json(route('amazon.ads.push-sb-sbgts'));
             var syncLiveBidBgtUrl = @json(route('amazon.ads.sync-live-bid-bgt'));
+            var amzNarUrl = @json(route('amazon.ads.nar'));
             var bgtRuleGetUrl = @json(route('amazon.ads.bgt-rule'));
             var bgtCountsSaveUrl = @json(route('amazon.ads.bgt-counts.save'));
             var bgtCountsGetUrl = @json(route('amazon.ads.bgt-counts'));
@@ -4322,6 +4326,76 @@
                 };
             }
 
+            // NAR (No Ads Run): switch ON = ads never run on this campaign (paused now, and no rule, activate-ready
+            // job, or enable button turns it back on until the switch is turned off). SP and SB campaigns only.
+            function amzNarChannel(row) {
+                var t = String((row && row.ad_type) || '').toUpperCase();
+                if (t.indexOf('BRAND') !== -1) return 'sb';
+                if (t.indexOf('DISPLAY') !== -1) return '';
+                if (activeRawSourceKey === 'sb_reports') return 'sb';
+                return 'sp';
+            }
+            function amzNarColumn() {
+                return {
+                    title: 'NAR',
+                    field: 'nar',
+                    headerTooltip: 'No Ads Run. Switch ON: ads never run on this campaign. It is paused now, and no rule, auto-activate job or enable button turns it back on until you switch it off.',
+                    hozAlign: 'center', headerHozAlign: 'center',
+                    headerSort: false, download: true,
+                    accessorDownload: function (value) { return Number(value) === 1 ? 'ON' : ''; },
+                    minWidth: 52, widthGrow: 0,
+                    formatter: function (cell) {
+                        var row = cell.getRow().getData() || {};
+                        if (!row.campaign_id || !amzNarChannel(row)) return '<span class="text-muted">—</span>';
+                        var on = Number(cell.getValue()) === 1;
+                        return '<div class="form-check form-switch m-0 d-flex justify-content-center">'
+                            + '<input class="form-check-input amz-nar-switch" type="checkbox" role="switch"' + (on ? ' checked' : '')
+                            + ' title="' + (on ? 'NAR ON — ads do not run. Click to switch off.' : 'NAR off. Click to stop ads from ever running on this campaign.') + '"'
+                            + ' aria-label="NAR"></div>';
+                    },
+                    cellClick: function (e, cell) {
+                        var input = e.target && e.target.classList && e.target.classList.contains('amz-nar-switch') ? e.target : null;
+                        if (!input) return;
+                        var row = cell.getRow().getData() || {};
+                        var channel = amzNarChannel(row);
+                        var want = input.checked;
+                        if (want && !window.confirm('Switch NAR ON for "' + (row.campaignName || row.campaign_id) + '"?\n\nThe campaign is paused now and ads will not run on it under any condition until NAR is switched off.')) {
+                            input.checked = false;
+                            return;
+                        }
+                        input.disabled = true;
+                        fetch(amzNarUrl, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': csrfToken,
+                                'X-Requested-With': 'XMLHttpRequest'
+                            },
+                            credentials: 'same-origin',
+                            body: JSON.stringify({
+                                campaign_id: String(row.campaign_id),
+                                channel: channel,
+                                on: want ? 1 : 0,
+                                campaign_name: row.campaignName != null ? String(row.campaignName) : ''
+                            })
+                        }).then(function (res) {
+                            return res.json().then(function (body) { return { ok: res.ok, body: body || {} }; });
+                        }).then(function (out) {
+                            if (!out.ok || !out.body.ok) throw new Error(out.body.message || 'NAR was not saved.');
+                            var patch = { nar: want ? 1 : 0 };
+                            if (want) patch.campaignStatus = 'PAUSED';
+                            cell.getRow().update(patch);
+                            if (out.body.message) amzShowPushResult(want ? 'NAR ON' : 'NAR OFF', out.body.message, 'success');
+                        }).catch(function (err) {
+                            input.checked = !want;
+                            input.disabled = false;
+                            amzShowPushResult('NAR not changed', String((err && err.message) || err), 'error');
+                        });
+                    }
+                };
+            }
+
             function amzBuildColumns(source) {
                 var cols = (rawSources[source] && rawSources[source].columns) ? rawSources[source].columns : [];
                 var defs = [{
@@ -4377,6 +4451,14 @@
                 }
                 if (againIdx !== -1 && againIdx !== defs.length - 1) {
                     defs.push(defs.splice(againIdx, 1)[0]);
+                }
+                // NAR (No Ads Run) switch, right after Stat. SP / SB campaigns only (not the SD or keyword views).
+                if (source === 'all_reports' || source === 'sp_reports' || source === 'sb_reports') {
+                    var statIdx = -1;
+                    for (var si = 0; si < defs.length; si++) {
+                        if (defs[si].field === 'campaignStatus') { statIdx = si; break; }
+                    }
+                    if (statIdx !== -1) defs.splice(statIdx + 1, 0, amzNarColumn());
                 }
                 // Auto-fit: every column is exactly as wide as its widest value (or header), with no
                 // leftover side space. Drop the fixed widths / grow factors set per column above;
