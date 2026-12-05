@@ -21,7 +21,8 @@
 <style>
     /* ---------- floating button ---------- */
     #penaltyFab {
-        position: fixed; right: 20px; bottom: 276px; z-index: 1040;
+        /* placed by the shared .fab-dock (layouts/shared/fab-dock.blade.php), not positioned here */
+        position: relative; flex: 0 0 auto;
         width: 56px; height: 56px; border-radius: 20px; border: 0; padding: 0;
         background: linear-gradient(135deg, #f43f5e 0%, #f97316 100%); color: #fff;
         display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
@@ -38,7 +39,7 @@
         box-shadow: 0 3px 8px rgba(0,0,0,.25);
     }
     @keyframes penBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
-    @media (max-width: 991.98px) { #penaltyFab { right: 12px; bottom: 330px; width: 50px; height: 50px; border-radius: 18px; } }
+    @media (max-width: 991.98px) { #penaltyFab { width: 50px; height: 50px; border-radius: 18px; } }
     @media (prefers-reduced-motion: reduce) { #penaltyFab { animation: none; } }
 
     /* ---------- modal shell ---------- */
@@ -201,11 +202,13 @@
     }
 </style>
 
+@push('fab-dock')
 <button type="button" id="penaltyFab" data-bs-toggle="modal" data-bs-target="#penaltyFabModal" title="My penalty points" aria-label="Open my penalty points">
     <i class="ri-alarm-warning-line" aria-hidden="true"></i>
     <span class="pen-fab-text">PENALTY</span>
     <span class="pen-fab-badge" id="penFabBadge"></span>
 </button>
+@endpush
 
 <div class="modal fade" id="penaltyFabModal" tabindex="-1" aria-hidden="true" aria-labelledby="penaltyFabTitle">
     <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered modal-fullscreen-sm-down">

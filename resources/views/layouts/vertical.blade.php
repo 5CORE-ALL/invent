@@ -1512,6 +1512,9 @@
     {{-- Floating "Penalty" icon (every page; opt out with 'hidePenaltyFab' => true) --}}
     @include('layouts.shared.penalty-fab')
 
+    {{-- Shared dock that lays the four floating buttons above out in a wrapping row (must come after them) --}}
+    @include('layouts.shared.fab-dock')
+
     {{-- Runs after Vite so jQuery matches head.js; DataTables and similar plugins attach here --}}
     @yield('script-after-vite')
 

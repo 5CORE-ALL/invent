@@ -19,7 +19,8 @@
 <style>
     /* ---------- floating button ---------- */
     #salaryFab {
-        position: fixed; right: 20px; bottom: 212px; z-index: 1040;
+        /* placed by the shared .fab-dock (layouts/shared/fab-dock.blade.php), not positioned here */
+        position: relative; flex: 0 0 auto;
         width: 56px; height: 56px; border-radius: 20px; border: 0; padding: 0;
         background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 60%, #f59e0b 100%); color: #fff;
         display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
@@ -33,7 +34,7 @@
     #salaryFab::after { content: '✨'; position: absolute; top: -7px; right: -5px; font-size: 14px; animation: salTwinkle 2s ease-in-out infinite; }
     @keyframes salBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
     @keyframes salTwinkle { 0%,100% { opacity: 1; transform: scale(1) rotate(0); } 50% { opacity: .4; transform: scale(.7) rotate(25deg); } }
-    @media (max-width: 991.98px) { #salaryFab { right: 12px; bottom: 266px; width: 50px; height: 50px; border-radius: 18px; } }
+    @media (max-width: 991.98px) { #salaryFab { width: 50px; height: 50px; border-radius: 18px; } }
     @media (prefers-reduced-motion: reduce) { #salaryFab, #salaryFab::after { animation: none; } }
 
     /* ---------- modal shell ---------- */
@@ -210,10 +211,12 @@
     @media (prefers-reduced-motion: reduce) { #salaryFabModal .sal-star { animation: none; } }
 </style>
 
+@push('fab-dock')
 <button type="button" id="salaryFab" data-bs-toggle="modal" data-bs-target="#salaryFabModal" title="My salary" aria-label="Open my salary">
     <i class="ri-wallet-3-line" aria-hidden="true"></i>
     <span class="sal-fab-text">SALARY</span>
 </button>
+@endpush
 
 <div class="modal fade" id="salaryFabModal" tabindex="-1" aria-hidden="true" aria-labelledby="salaryFabTitle">
     <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered modal-fullscreen-sm-down">

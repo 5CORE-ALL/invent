@@ -16,7 +16,8 @@
 @unless($hideKpiFab ?? false)
 <style>
     #kpiFab {
-        position: fixed; right: 20px; bottom: 148px; z-index: 1040;
+        /* placed by the shared .fab-dock (layouts/shared/fab-dock.blade.php), not positioned here */
+        position: relative; flex: 0 0 auto;
         width: 54px; height: 54px; border-radius: 50%; border: 0; padding: 0;
         background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%); color: #fff;
         display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
@@ -25,7 +26,7 @@
     #kpiFab:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(180, 83, 9, .55); }
     #kpiFab i { font-size: 20px; }
     #kpiFab .kpi-fab-text { font-size: 10px; font-weight: 800; letter-spacing: .06em; margin-top: 1px; }
-    @media (max-width: 991.98px) { #kpiFab { right: 12px; bottom: 206px; width: 50px; height: 50px; } }
+    @media (max-width: 991.98px) { #kpiFab { width: 50px; height: 50px; } }
 
     #kpiFabModal .modal-content { border-radius: 16px; border: none; box-shadow: 0 20px 50px rgba(15, 23, 42, .18); }
     #kpiFabModal .modal-header {
@@ -81,10 +82,12 @@
     html[data-bs-theme="dark"] #kpiFabModal .kpi-pool-item:hover { background: rgba(255,255,255,.06); }
 </style>
 
+@push('fab-dock')
 <button type="button" id="kpiFab" data-bs-toggle="modal" data-bs-target="#kpiFabModal" title="My KPI badges" aria-label="Open my KPI badges">
     <i class="ri-medal-2-line" aria-hidden="true"></i>
     <span class="kpi-fab-text">KPI</span>
 </button>
+@endpush
 
 <div class="modal fade" id="kpiFabModal" tabindex="-1" aria-hidden="true" aria-labelledby="kpiFabTitle">
     <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">

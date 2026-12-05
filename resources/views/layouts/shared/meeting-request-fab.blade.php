@@ -8,7 +8,8 @@
 @unless($hideMeetingFab ?? false)
 <style>
     #mrqFab {
-        position: fixed; right: 20px; bottom: 84px; z-index: 1040;
+        /* placed by the shared .fab-dock (layouts/shared/fab-dock.blade.php), not positioned here */
+        position: relative; flex: 0 0 auto;
         width: 54px; height: 54px; border-radius: 50%; border: 0; padding: 0;
         background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%); color: #fff; font-size: 26px;
         display: flex; align-items: center; justify-content: center;
@@ -21,13 +22,14 @@
     }
     #mrqFab.has-pending { animation: mrqRing 2s infinite; }
     @keyframes mrqRing { 0%,100% { box-shadow: 0 6px 18px rgba(37,99,235,.45) } 50% { box-shadow: 0 0 0 10px rgba(37,99,235,.18) } }
-    @media (max-width: 991.98px) { #mrqFab { right: 12px; bottom: 146px; width: 50px; height: 50px; } }
+    @media (max-width: 991.98px) { #mrqFab { width: 50px; height: 50px; } }
 
     .mrq-toast {
-        position: fixed; right: 84px; bottom: 90px; z-index: 1041; max-width: 320px; background: #0f172a; color: #fff;
+        /* sits just above the dock, whatever height the dock has (wrapped or not) */
+        position: fixed; right: 20px; bottom: calc(var(--bs-footer-height, 60px) + var(--fab-dock-h, 56px) + 24px); z-index: 1041; max-width: 320px; background: #0f172a; color: #fff;
         border-radius: 10px; padding: 10px 14px; box-shadow: 0 10px 28px rgba(15,23,42,.35); cursor: pointer; font-size: .85rem;
     }
-    @media (max-width: 991.98px) { .mrq-toast { right: 72px; bottom: 150px; } }
+    @media (max-width: 991.98px) { .mrq-toast { right: 12px; max-width: calc(100vw - 24px); } }
 
     /* =====================  Meeting modal — next-gen UI  ===================== */
     #mrqModal {
@@ -228,10 +230,12 @@
     #mrqModal .mrq-gmeet:hover { background: #1557b0; color: #fff; }
 </style>
 
+@push('fab-dock')
 <button type="button" id="mrqFab" data-bs-toggle="modal" data-bs-target="#mrqModal" title="Request a meeting" aria-label="Request a meeting">
     <i class="ri-vidicon-fill"></i>
     <span class="mrq-badge mrq-hidden" id="mrqBadge" style="display:none">0</span>
 </button>
+@endpush
 <div class="mrq-toast" id="mrqToast" style="display:none" role="status"></div>
 
 <div class="modal fade" id="mrqModal" tabindex="-1" aria-hidden="true" aria-labelledby="mrqTitle">
