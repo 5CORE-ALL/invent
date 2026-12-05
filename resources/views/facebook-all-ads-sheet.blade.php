@@ -362,9 +362,10 @@
            (overrides the dropdown's own positioning under the button). */
         #faasTagFilterMenu.show {
             position: fixed !important;
-            inset: 12px auto auto 50% !important;
-            transform: translateX(-50%) !important;
             margin: 0 !important;
+            right: auto !important;
+            bottom: auto !important;
+            transform: none !important;
             max-height: calc(100vh - 24px);
             overflow: hidden;
             z-index: 1085;
@@ -4589,7 +4590,23 @@
                 applyTagFilterSearch();
             }
         });
+        // Centre the Tags filter at the top of the screen. Measured against the
+        // real viewport (not the dropdown's parent) so it can't drift sideways
+        // when an ancestor creates its own containing block.
+        function faasCenterTagMenu() {
+            const menu = document.getElementById('faasTagFilterMenu');
+            if (!menu) return;
+            const vw = document.documentElement.clientWidth;
+            menu.style.setProperty('width', Math.min(1440, Math.round(vw * 0.95)) + 'px', 'important');
+            menu.style.setProperty('left', '0px', 'important');
+            menu.style.setProperty('top', '0px', 'important');
+            const r = menu.getBoundingClientRect();     // r.left / r.top = containing-block origin
+            menu.style.setProperty('left', Math.round((vw - r.width) / 2 - r.left) + 'px', 'important');
+            menu.style.setProperty('top', Math.round(12 - r.top) + 'px', 'important');
+        }
         document.getElementById('faasTagFilterBtn')?.closest('.dropdown')?.addEventListener('shown.bs.dropdown', function () {
+            faasCenterTagMenu();
+            requestAnimationFrame(faasCenterTagMenu);
             const search = document.getElementById('faasTagFilterSearch');
             if (search) search.focus();
             refreshSheetTagsFromServer();
