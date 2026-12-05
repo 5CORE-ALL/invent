@@ -473,6 +473,7 @@
         #amz-raw-filter-bar .amz-raw-filter-actions { flex: 0 0 auto; align-items: center !important; }
         #amz-raw-filter-bar .amz-raw-filter-label { display: none; }
         #amz-raw-filter-bar .amz-raw-filter-select,
+        #amz-raw-filter-bar .amz-raw-range-input,
         #amz-raw-filter-bar .amz-raw-date-input {
             width: auto; min-width: 0; max-width: 140px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff;
             font-size: 12px; padding: 0.25rem 0.4rem;
@@ -493,7 +494,8 @@
         #amz-raw-filter-bar .amz-stat-filter-opt input { margin: 0; accent-color: #fff; }
         #amz-raw-filter-bar .amz-raw-filter-select.is-acos-color,
         #amz-raw-filter-bar .amz-raw-filter-select.is-ads-cvr-color { font-weight: 700; }
-        #amz-raw-filter-bar .amz-raw-date-input { color: #334155; }
+        #amz-raw-filter-bar .amz-raw-date-input,
+        #amz-raw-filter-bar .amz-raw-range-input { color: #334155; }
         #amazonAdsFilterAcos option,
         #amazonAdsFilterAdsCvr option { font-weight: 600; }
         .amz-ads-search-bar { min-width: 0; }
@@ -649,97 +651,6 @@
             color: #fff;
         }
 
-        #amz-ads-column-dropdown-menu.show {
-            min-width: min(92vw, 720px);
-            max-width: min(96vw, 780px);
-            max-height: 70vh;
-            overflow-y: auto;
-            padding: 0.4rem 0.5rem 0.55rem;
-        }
-        #amz-ads-column-dropdown-menu > li.col-vis-full { list-style: none; }
-        #amz-ads-column-dropdown-menu .col-vis-groups {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(140px, 1fr));
-            gap: 8px;
-            list-style: none;
-            margin: 0;
-            padding: 0;
-        }
-        #amz-ads-column-dropdown-menu .col-vis-group {
-            background: #f8f9fa;
-            border: 1px solid #e9ecef;
-            border-radius: 6px;
-            padding: 6px;
-            min-height: 120px;
-            display: flex;
-            flex-direction: column;
-        }
-        #amz-ads-column-dropdown-menu .col-vis-group.col-vis-drop-over {
-            border-color: #0d6efd;
-            background: #eef5ff;
-            box-shadow: inset 0 0 0 1px rgba(13, 110, 253, 0.25);
-        }
-        #amz-ads-column-dropdown-menu .col-vis-group-title {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 0.72rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: #495057;
-            margin: 0 0 6px;
-            padding: 2px 4px;
-            border-bottom: 1px solid #dee2e6;
-            user-select: none;
-            cursor: pointer;
-        }
-        #amz-ads-column-dropdown-menu .col-vis-group-title input[type="checkbox"] {
-            margin: 0;
-            flex-shrink: 0;
-            cursor: pointer;
-        }
-        #amz-ads-column-dropdown-menu .col-vis-group-list {
-            flex: 1;
-            min-height: 60px;
-            max-height: 320px;
-            overflow-y: auto;
-            margin: 0;
-            padding: 0;
-            list-style: none;
-        }
-        #amz-ads-column-dropdown-menu .col-vis-item {
-            list-style: none;
-            margin: 0;
-            padding: 0;
-            border-radius: 4px;
-            cursor: grab;
-        }
-        #amz-ads-column-dropdown-menu .col-vis-item:active { cursor: grabbing; }
-        #amz-ads-column-dropdown-menu .col-vis-item.col-vis-dragging { opacity: 0.55; }
-        #amz-ads-column-dropdown-menu .col-vis-item > label {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            padding: 3px 5px;
-            cursor: pointer;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            margin: 0;
-            font-size: 0.8rem;
-            user-select: none;
-        }
-        #amz-ads-column-dropdown-menu .col-vis-item > label input[type="checkbox"] {
-            margin: 0;
-            flex-shrink: 0;
-            width: 14px;
-            height: 14px;
-        }
-        #amz-ads-column-dropdown-menu .col-vis-item > label:hover {
-            background: rgba(0, 0, 0, 0.04);
-            border-radius: 3px;
-        }
         #amazonAdsBgtRulesModal .modal-dialog {
             width: calc(100vw - 0.75rem);
             max-width: calc(100vw - 0.75rem);
@@ -1285,11 +1196,6 @@
         #amazonAdsSbidRuleModal .amz-sbid-field .form-control { width: 88px; min-width: 88px; max-width: 88px; text-align: right; }
         #amazonAdsSbidRuleModal .amz-sbid-note { margin-top: auto; padding-top: 10px; color: #64748b; font-size: 12px; }
         #amazonAdsSbidRuleModal #amazonAdsSbidRuleSaveBtn { border-radius: 8px; font-weight: 600; padding: 6px 14px; }
-        @media (max-width: 768px) {
-            #amz-ads-column-dropdown-menu .col-vis-groups {
-                grid-template-columns: repeat(2, minmax(120px, 1fr));
-            }
-        }
             .amz-pva-added { color: #16a34a; font-weight: 700; }
         .amz-pva-missing { color: #dc2626; font-weight: 700; }
         .amz-pva-over { color: #ea580c; font-weight: 700; }
@@ -1406,6 +1312,7 @@
                         @endforeach
                     </div>
 
+                    @include('partials.tabulator-column-box-css')
                     <div class="amz-ads-toolbar">
                         <div class="amz-ads-toolbar-actions">
                             <span id="amz-raw-total" class="badge bg-secondary">Total: —</span>
@@ -1415,11 +1322,11 @@
                             </button>
                             <div class="dropdown d-inline-block">
                                 <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button"
-                                    id="amz-ads-column-dropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside"
+                                    id="columnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside"
                                     aria-expanded="false" title="Columns">
                                     <i class="fas fa-columns"></i>
                                 </button>
-                                <ul class="dropdown-menu dropdown-menu-end" id="amz-ads-column-dropdown-menu" aria-labelledby="amz-ads-column-dropdown"></ul>
+                                <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown"></ul>
                             </div>
                             <button type="button" id="amazonAdsSectionExportBtn" class="btn btn-sm btn-success amz-raw-icon-btn" title="Download all rows as Excel (same columns, order and header colours as the table)" aria-label="Download all rows as Excel">
                                 <i class="fas fa-file-excel"></i>
@@ -1542,6 +1449,20 @@
                                 <select id="amazonAdsFilterAdsCvr" class="form-select form-select-sm amz-raw-filter-select" title="Filter by Ads CVR color band (same Amz page CVR L30 colors as the Ads CVR column)">
                                     <option value="" selected>All</option>
                                 </select>
+                            </div>
+                            <div class="amz-raw-filter-field" style="min-width:150px;">
+                                <label class="amz-raw-filter-label mb-0" for="amazonAdsFilterViewsMin">Views</label>
+                                <div class="d-flex gap-1" title="Filter by Vw L30 (views) range. Leave a side blank for no limit.">
+                                    <input type="number" min="0" step="1" inputmode="numeric" id="amazonAdsFilterViewsMin" class="form-control form-control-sm amz-raw-range-input" placeholder="Views ≥" aria-label="Views from" style="width:74px;">
+                                    <input type="number" min="0" step="1" inputmode="numeric" id="amazonAdsFilterViewsMax" class="form-control form-control-sm amz-raw-range-input" placeholder="Views ≤" aria-label="Views to" style="width:74px;">
+                                </div>
+                            </div>
+                            <div class="amz-raw-filter-field" style="min-width:150px;">
+                                <label class="amz-raw-filter-label mb-0" for="amazonAdsFilterSpendMin">Spend</label>
+                                <div class="d-flex gap-1" title="Filter by L30 spend range ($). Leave a side blank for no limit.">
+                                    <input type="number" min="0" step="any" inputmode="decimal" id="amazonAdsFilterSpendMin" class="form-control form-control-sm amz-raw-range-input" placeholder="Spend ≥" aria-label="Spend from" style="width:74px;">
+                                    <input type="number" min="0" step="any" inputmode="decimal" id="amazonAdsFilterSpendMax" class="form-control form-control-sm amz-raw-range-input" placeholder="Spend ≤" aria-label="Spend to" style="width:74px;">
+                                </div>
                             </div>
                             <div class="amz-raw-filter-actions d-flex align-items-end flex-wrap gap-2">
                                 <button type="button" class="btn btn-sm btn-primary" id="amazonAdsFilterApply" title="Apply" aria-label="Apply"><i class="fa fa-check"></i></button>
@@ -2500,7 +2421,7 @@
 
             var HIDDEN_COLUMNS = ['id', 'profile_id', 'campaign_id', 'report_date_range', 'ad_type', 'date', 'startDate', 'endDate', 'bgt_views_color', 'bgt_views_label', 'bgt_cvr_color', 'bgt_cvr_label', 'bgt_cvr_page_cvr', 'bgt_prc_color', 'bgt_prc_label', 'bgt_prc_price', 'bgt_dil_color', 'bgt_dil_label', 'bgt_dil_value', 'bgt_gpft_color', 'bgt_gpft_label', 'bgt_gpft_value', 'bgt_flag_color', 'bgt_flag_label', 'bgt_flag_value'];
             var NON_ORDERABLE_COLUMNS = ['pushAlert', 'sbgtAlert', 'sbidHistory', 'sbgtHistory', 'audit', 'auditBudget', 'auditBid', 'auditKeywords', 'auditStock', 'auditListing'];
-            var NUMERIC_SORT_DESC = ['Inv', 'INV', 'ovl30', 'dil', 'price', 'reviews', 'bgt', 'bgtAcos', 'bgtViews', 'bgtCvr', 'bgtPrc', 'bgtReviews', 'bgtDil', 'gpft', 'bgtGpft', 'bgtFlag', 'sbgt', 'cost', 'L7spend', 'L2spend', 'L1spend', 'L1cost', 'L1clicks', 'projectedSpend', 'projectedSales', 'ySpend', 'ySales', 'yAcos', 'Prchase', 'purchases30d', 'Cvr', 'ltCvr', 'ltoCvr', 'pageCvr', 'cvrTrend', 'viewsL30', 'viewsL7', 'CPC3', 'CPCAvg', 'CPC2', 'costPerClick', 'sales30d', 'sales', 'ACOS', 'acosGpft', 'acosFlag', 'ltAcos', 'ltSpend', 'ltSales', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc', 'U7%', 'U2%', 'U1%', 'last_sbid', 'sbid', 'clicks', 'impressions'];
+            var NUMERIC_SORT_DESC = ['Inv', 'INV', 'ovl30', 'dil', 'price', 'reviews', 'bgt', 'bgtAcos', 'bgtViews', 'bgtCvr', 'bgtPrc', 'bgtReviews', 'bgtDil', 'gpft', 'bgtGpft', 'bgtFlag', 'sbgt', 'cost', 'L7spend', 'L2spend', 'L1spend', 'L1cost', 'L1clicks', 'projectedSpend', 'projectedSales', 'ySpend', 'ySales', 'yAcos', 'Prchase', 'purchases30d', 'Cvr', 'ltCvr', 'ltoCvr', 'pageCvr', 'cvrTrend', 'viewsL30', 'viewsL7', 'CPC3', 'CPCAvg', 'CPC2', 'costPerClick', 'sales30d', 'sales', 'ACOS', 'acosGpft', 'acosFlag', 'ltAcos', 'ltSpend', 'ltSales', 'ltClicks', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc', 'U7%', 'U2%', 'U1%', 'last_sbid', 'sbid', 'clicks', 'impressions'];
             var PIE_SOURCES = ['sp_reports', 'sb_reports', 'sd_reports'];
 
             // ---- number helpers ----
@@ -4172,6 +4093,14 @@
                     col.width = 80;
                     return;
                 }
+                if (c === 'ltClicks') {
+                    col.title = 'LT Clicks';
+                    col.headerTooltip = 'Lifetime clicks = total clicks on all daily Amazon report rows stored for this campaign.';
+                    col.formatter = fmtDashInt;
+                    col.minWidth = 68;
+                    col.width = 76;
+                    return;
+                }
                 if (c === 'ltSold') {
                     col.title = 'LT Sold';
                     col.headerTooltip = 'Lifetime Ads Sold = total purchases (30d attribution) on all daily Amazon report rows stored for this campaign.';
@@ -4292,7 +4221,7 @@
                     col.width = 80;
                     return;
                 }
-                if (c === 'clicks') { col.title = 'Clicks'; col.headerTooltip = 'Amazon Ads clicks (L30).'; col.formatter = fmtDashInt; return; }
+                if (c === 'clicks') { col.title = 'L30 Clicks'; col.headerTooltip = 'Amazon Ads clicks (L30).'; col.formatter = fmtDashInt; col.minWidth = 64; col.width = 72; return; }
             }
 
             // ---- Parent Vs Ads SKU KW / PT: Amazon Ads variation check (each child SKU of the parent is in the parent's KW / PT campaign) ----
@@ -4746,6 +4675,10 @@
                     filter_inv: g('amazonAdsFilterInv'),
                     filter_acos: g('amazonAdsFilterAcos'),
                     filter_ads_cvr: g('amazonAdsFilterAdsCvr'),
+                    filter_views_min: g('amazonAdsFilterViewsMin'),
+                    filter_views_max: g('amazonAdsFilterViewsMax'),
+                    filter_spend_min: g('amazonAdsFilterSpendMin'),
+                    filter_spend_max: g('amazonAdsFilterSpendMax'),
                     filter_acos_gpft: amzAcosFlagOn ? '1' : '',
                     want_acos_gpft_count: '1',
                     filter_bgt_sync: amzSyncFilters.bgt || '',
@@ -5231,83 +5164,6 @@
                 return 'other';
             }
 
-            function amzLoadColCats() {
-                try {
-                    var parsed = JSON.parse(localStorage.getItem(AMZ_COL_CAT_STORAGE) || '{}');
-                    return (parsed && typeof parsed === 'object') ? parsed : {};
-                } catch (e) {
-                    return {};
-                }
-            }
-
-            function amzSaveColCats(map) {
-                try { localStorage.setItem(AMZ_COL_CAT_STORAGE, JSON.stringify(map || {})); } catch (e) { /* ignore */ }
-            }
-
-            function amzSyncGroupHeaderCheckbox(groupEl) {
-                if (!groupEl) return;
-                var headerCb = groupEl.querySelector('.col-vis-group-toggle');
-                var itemCbs = groupEl.querySelectorAll('.col-vis-item input[type="checkbox"]');
-                if (!headerCb || !itemCbs.length) return;
-                var checked = 0;
-                itemCbs.forEach(function (cb) { if (cb.checked) checked++; });
-                headerCb.checked = checked === itemCbs.length;
-                headerCb.indeterminate = checked > 0 && checked < itemCbs.length;
-            }
-
-            function amzBindColVisDrag(li, groupEls) {
-                li.draggable = true;
-                li.addEventListener('dragstart', function (e) {
-                    e.stopPropagation();
-                    li.classList.add('col-vis-dragging');
-                    e.dataTransfer.setData('text/plain', li.dataset.field || '');
-                    e.dataTransfer.setData('text/col-vis-field', li.dataset.field || '');
-                    e.dataTransfer.effectAllowed = 'move';
-                });
-                li.addEventListener('dragend', function () {
-                    li.classList.remove('col-vis-dragging');
-                    Object.keys(groupEls).forEach(function (k) {
-                        groupEls[k].classList.remove('col-vis-drop-over');
-                    });
-                });
-            }
-
-            function amzBindColVisDropZone(group, list, groupEls) {
-                [group, list].forEach(function (zone) {
-                    zone.addEventListener('dragover', function (e) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        group.classList.add('col-vis-drop-over');
-                        e.dataTransfer.dropEffect = 'move';
-                    });
-                    zone.addEventListener('dragleave', function (e) {
-                        if (!group.contains(e.relatedTarget)) group.classList.remove('col-vis-drop-over');
-                    });
-                    zone.addEventListener('drop', function (e) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        group.classList.remove('col-vis-drop-over');
-                        var field = e.dataTransfer.getData('text/col-vis-field') || e.dataTransfer.getData('text/plain');
-                        if (!field) return;
-                        var menu = document.getElementById('amz-ads-column-dropdown-menu');
-                        var li = menu ? menu.querySelector('.col-vis-item[data-field="' + CSS.escape(field) + '"]') : null;
-                        if (!li) return;
-                        var nextCat = group.dataset.category;
-                        if (!nextCat || li.dataset.group === nextCat) return;
-                        var fromGroup = li.closest('.col-vis-group');
-                        list.appendChild(li);
-                        li.dataset.group = nextCat;
-                        var cb = li.querySelector('input[type="checkbox"]');
-                        if (cb) cb.dataset.group = nextCat;
-                        var cats = amzLoadColCats();
-                        cats[field] = nextCat;
-                        amzSaveColCats(cats);
-                        amzSyncGroupHeaderCheckbox(fromGroup);
-                        amzSyncGroupHeaderCheckbox(group);
-                    });
-                });
-            }
-
             function amzSaveColumnVisibility() {
                 if (!table) return;
                 var visibility = Object.assign({}, amzColVisMap);
@@ -5363,124 +5219,45 @@
                     });
             }
 
-            function amzBuildColumnDropdown() {
-                var menu = document.getElementById('amz-ads-column-dropdown-menu');
-                if (!menu || !table) return;
-                menu.innerHTML = '';
-                var map = amzColVisMap || {};
-                var catOverrides = amzLoadColCats();
+            // Columns box: shared dynamic box (add / rename / delete headers, search, drag, Save & Close).
+            // The four built-in headers keep their names; headers you add are kept in this browser.
+            @include('partials.tabulator-column-box-js')
 
-                var groupsLi = document.createElement('li');
-                groupsLi.className = 'col-vis-full';
-                var groupsWrap = document.createElement('div');
-                groupsWrap.className = 'col-vis-groups';
-                var lists = {};
-                var groupEls = {};
+            // Keep the header choices the old box saved in this browser.
+            try {
+                if (!localStorage.getItem('tcb_' + AMZ_COL_VIS_CHANNEL + '_cats')) {
+                    var amzOldCats = localStorage.getItem('amazon_ads_all_col_cats_v1');
+                    if (amzOldCats) localStorage.setItem('tcb_' + AMZ_COL_VIS_CHANNEL + '_cats', amzOldCats);
+                }
+            } catch (e) { /* storage blocked */ }
 
-                AMZ_COL_CAT_KEYS.forEach(function (cat) {
-                    var group = document.createElement('div');
-                    group.className = 'col-vis-group';
-                    group.dataset.category = cat;
+            var amzColVisSaveTimer = null;
+            var amzColumnBox = createTabulatorColumnBox({
+                getTable: function () { return table; },
+                menuId: 'column-dropdown-menu',
+                toggleId: 'columnVisibilityDropdown',
+                channel: AMZ_COL_VIS_CHANNEL,
+                storageKey: AMZ_COL_VIS_CHANNEL,
+                baseGroups: AMZ_COL_CAT_KEYS.map(function (k) { return { key: k, label: AMZ_COL_CAT_LABELS[k] }; }),
+                classify: amzClassifyColumn,
+                isExcluded: amzSkipColVisField,
+                showEmptyGroups: true,
+                noOrder: true,
+                onVisibilityChange: function () {
+                    clearTimeout(amzColVisSaveTimer);
+                    amzColVisSaveTimer = setTimeout(amzSaveColumnVisibility, 300);
+                },
+                saveVisibilityNow: function () {
+                    clearTimeout(amzColVisSaveTimer);
+                    amzSaveColumnVisibility();
+                }
+            });
 
-                    var titleEl = document.createElement('label');
-                    titleEl.className = 'col-vis-group-title';
-                    var groupCb = document.createElement('input');
-                    groupCb.type = 'checkbox';
-                    groupCb.className = 'col-vis-group-toggle';
-                    groupCb.dataset.group = cat;
-                    groupCb.title = 'Select / deselect all in ' + AMZ_COL_CAT_LABELS[cat];
-                    titleEl.appendChild(groupCb);
-                    titleEl.appendChild(document.createTextNode(AMZ_COL_CAT_LABELS[cat]));
-                    group.appendChild(titleEl);
-
-                    var list = document.createElement('ul');
-                    list.className = 'col-vis-group-list';
-                    list.dataset.category = cat;
-                    group.appendChild(list);
-                    groupsWrap.appendChild(group);
-                    lists[cat] = list;
-                    groupEls[cat] = group;
-                    amzBindColVisDropZone(group, list, groupEls);
-                });
-
-                table.getColumns().forEach(function (col) {
-                    var def = col.getDefinition();
-                    var field = def.field;
-                    if (amzSkipColVisField(field)) return;
-                    var title = amzColVisTitle(def);
-                    var cat = catOverrides[field];
-                    if (AMZ_COL_CAT_KEYS.indexOf(cat) === -1) cat = amzClassifyColumn(field, title);
-                    var isVisible = Object.prototype.hasOwnProperty.call(map, field)
-                        ? map[field] !== false
-                        : col.isVisible();
-
-                    var li = document.createElement('li');
-                    li.className = 'col-vis-item';
-                    li.dataset.field = field;
-                    li.dataset.group = cat;
-
-                    var label = document.createElement('label');
-                    var checkbox = document.createElement('input');
-                    checkbox.type = 'checkbox';
-                    checkbox.value = field;
-                    checkbox.setAttribute('data-field', field);
-                    checkbox.className = 'col-vis-field-toggle';
-                    checkbox.dataset.group = cat;
-                    checkbox.checked = isVisible;
-                    label.appendChild(checkbox);
-                    label.appendChild(document.createTextNode(' ' + title));
-                    label.title = title + ' (drag to another header)';
-                    li.appendChild(label);
-                    amzBindColVisDrag(li, groupEls);
-                    lists[cat].appendChild(li);
-                });
-
-                AMZ_COL_CAT_KEYS.forEach(function (cat) {
-                    amzSyncGroupHeaderCheckbox(groupEls[cat]);
-                });
-
-                groupsLi.appendChild(groupsWrap);
-                menu.appendChild(groupsLi);
-            }
+            function amzBuildColumnDropdown() { amzColumnBox.build(); }
 
             function amzRefreshColumnBox() {
                 return amzLoadColumnVisibility().then(function () {
                     amzBuildColumnDropdown();
-                });
-            }
-
-            var amzColMenu = document.getElementById('amz-ads-column-dropdown-menu');
-            if (amzColMenu) {
-                amzColMenu.addEventListener('change', function (e) {
-                    if (!e.target || e.target.type !== 'checkbox' || !table) return;
-                    if (e.target.classList.contains('col-vis-group-toggle')) {
-                        var checked = e.target.checked;
-                        var groupEl = e.target.closest('.col-vis-group');
-                        var itemCbs = groupEl ? groupEl.querySelectorAll('.col-vis-item input[type="checkbox"]') : [];
-                        itemCbs.forEach(function (cb) {
-                            var field = cb.getAttribute('data-field') || cb.value;
-                            cb.checked = checked;
-                            var col = table.getColumn(field);
-                            if (!col) return;
-                            if (checked) col.show();
-                            else col.hide();
-                        });
-                        e.target.indeterminate = false;
-                        amzSaveColumnVisibility();
-                        return;
-                    }
-                    var field = e.target.getAttribute('data-field') || e.target.value;
-                    var col = table.getColumn(field);
-                    if (!col) return;
-                    if (e.target.checked) col.show();
-                    else col.hide();
-                    amzSyncGroupHeaderCheckbox(e.target.closest('.col-vis-group'));
-                    amzSaveColumnVisibility();
-                });
-                amzColMenu.addEventListener('click', function (e) {
-                    if (e.target.closest('label') || e.target.type === 'checkbox') {
-                        e.stopPropagation();
-                    }
                 });
             }
 
@@ -5583,6 +5360,15 @@
                     amzReloadGridForFilters();
                 });
             });
+            // Views / Spend range inputs: reload when a value is committed (Enter or leaving the box).
+            ['amazonAdsFilterViewsMin', 'amazonAdsFilterViewsMax', 'amazonAdsFilterSpendMin', 'amazonAdsFilterSpendMax'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('change', amzReloadGridForFilters);
+                el.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter') { e.preventDefault(); amzReloadGridForFilters(); }
+                });
+            });
             var statFilterEl = document.getElementById('amazonAdsFilterCampaignStatus');
             if (statFilterEl) {
                 statFilterEl.addEventListener('change', function (e) {
@@ -5609,6 +5395,9 @@
                     ['amazonAdsFilterSummaryRange', 'amazonAdsFilterU7', 'amazonAdsFilterU2', 'amazonAdsFilterU1', 'amazonAdsFilterInv', 'amazonAdsFilterTargets', 'amazonAdsFilterAcos', 'amazonAdsFilterAdsCvr'].forEach(function (id) {
                         // Inv goes back to its default "> 0"; every other filter goes back to All.
                         var el = document.getElementById(id); if (el) el.value = (id === 'amazonAdsFilterInv' ? 'gt' : '');
+                    });
+                    ['amazonAdsFilterViewsMin', 'amazonAdsFilterViewsMax', 'amazonAdsFilterSpendMin', 'amazonAdsFilterSpendMax'].forEach(function (id) {
+                        var el = document.getElementById(id); if (el) el.value = '';
                     });
                     amzResetStatFilter();
                     amzSetDatesToLatestForSource(activeRawSourceKey);
@@ -7469,7 +7258,11 @@
                     filter_u1: f.filter_u1,
                     filter_campaign_status: f.filter_campaign_status,
                     filter_acos: f.filter_acos,
-                    filter_ads_cvr: f.filter_ads_cvr
+                    filter_ads_cvr: f.filter_ads_cvr,
+                    filter_views_min: f.filter_views_min,
+                    filter_views_max: f.filter_views_max,
+                    filter_spend_min: f.filter_spend_min,
+                    filter_spend_max: f.filter_spend_max
                 };
             }
             function amzRefreshU7Pie() {
@@ -8002,7 +7795,7 @@
                     if (String(amzSearchQueryVal() || '').trim() !== '') return false;
                     var p = amzFilterPayload();
                     if (p.filter_campaign_status !== 'ENABLED') return false;
-                    var keys = ['filter_u7', 'filter_u2', 'filter_u1', 'filter_targets', 'filter_inv', 'filter_acos', 'filter_ads_cvr', 'filter_acos_gpft', 'filter_bgt_sync', 'filter_bid_sync'];
+                    var keys = ['filter_u7', 'filter_u2', 'filter_u1', 'filter_targets', 'filter_inv', 'filter_acos', 'filter_ads_cvr', 'filter_views_min', 'filter_views_max', 'filter_spend_min', 'filter_spend_max', 'filter_acos_gpft', 'filter_bgt_sync', 'filter_bid_sync'];
                     for (var i = 0; i < keys.length; i++) {
                         if (String(p[keys[i]] || '') !== '') return false;
                     }

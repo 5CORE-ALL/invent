@@ -109,7 +109,7 @@ class AmazonAdsController extends Controller
         'L7spend', 'L2spend', 'L1spend', 'L1cost', 'L1clicks',
         'projectedSpend', 'projectedSales', 'ySpend', 'ySales', 'yAcos',
         'pageCvr', 'cvrTrend', 'viewsL30', 'viewsL7',
-        'ACOS', 'acosGpft', 'acosFlag', 'ltAcos', 'ltSpend', 'ltSales', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc',
+        'ACOS', 'acosGpft', 'acosFlag', 'ltAcos', 'ltSpend', 'ltSales', 'ltClicks', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc',
     ];
 
     /**
@@ -121,7 +121,6 @@ class AmazonAdsController extends Controller
     private const AMAZON_SP_CAMPAIGN_REPORTS_HIDDEN_DISPLAY_COLUMNS = [
         'note',
         'impressions',
-        'clicks',
         'spend',
         'sales1d',
         'sales7d',
@@ -472,7 +471,7 @@ class AmazonAdsController extends Controller
         $canAcos = in_array('cost', $baseCols, true)
             && (in_array('sales30d', $baseCols, true) || in_array('sales', $baseCols, true));
         if ($canAcos) {
-            $ordered = array_values(array_filter($ordered, static fn (string $c): bool => ! in_array($c, ['acosGpft', 'ACOS', 'acosFlag', 'ltAcos', 'ltSpend', 'ltSales', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc'], true)));
+            $ordered = array_values(array_filter($ordered, static fn (string $c): bool => ! in_array($c, ['acosGpft', 'ACOS', 'acosFlag', 'ltAcos', 'ltSpend', 'ltSales', 'ltClicks', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc'], true)));
             $idxSales30 = array_search('yAcos', $ordered, true);
             if ($idxSales30 === false) {
                 $idxSales30 = array_search('ySales', $ordered, true);
@@ -481,11 +480,11 @@ class AmazonAdsController extends Controller
                 $idxSales30 = array_search('sales30d', $ordered, true);
             }
             if ($idxSales30 !== false) {
-                array_splice($ordered, $idxSales30 + 1, 0, ['acosGpft', 'ACOS', 'acosFlag', 'ltAcos', 'ltSpend', 'ltSales', 'ltSold', 'ltBid', 'ltTcos', 'ltCpc', 'ltTcps']);
+                array_splice($ordered, $idxSales30 + 1, 0, ['acosGpft', 'ACOS', 'acosFlag', 'ltAcos', 'ltSpend', 'ltSales', 'ltClicks', 'ltSold', 'ltBid', 'ltTcos', 'ltCpc', 'ltTcps']);
             } else {
                 $idxSales = array_search('sales', $ordered, true);
                 if ($idxSales !== false) {
-                    array_splice($ordered, $idxSales + 1, 0, ['acosGpft', 'ACOS', 'acosFlag', 'ltAcos', 'ltSpend', 'ltSales', 'ltSold', 'ltBid', 'ltTcos', 'ltCpc', 'ltTcps']);
+                    array_splice($ordered, $idxSales + 1, 0, ['acosGpft', 'ACOS', 'acosFlag', 'ltAcos', 'ltSpend', 'ltSales', 'ltClicks', 'ltSold', 'ltBid', 'ltTcos', 'ltCpc', 'ltTcps']);
                 }
             }
         }
@@ -548,11 +547,17 @@ class AmazonAdsController extends Controller
             if ($idxAuditAnchor !== false) {
                 array_splice($ordered, $idxAuditAnchor, 0, self::AUDIT_DISPLAY_COLUMNS);
             }
-            if (in_array('viewsL7', $ordered, true) && in_array('clicks', $ordered, true)) {
+            // L30 Clicks sits right before Ads Sold (clicks → sold → CVR); falls back to after Vw L7.
+            if (in_array('clicks', $ordered, true)) {
                 $ordered = array_values(array_filter($ordered, static fn (string $c): bool => $c !== 'clicks'));
-                $idxViewsL7 = array_search('viewsL7', $ordered, true);
-                if ($idxViewsL7 !== false) {
-                    array_splice($ordered, $idxViewsL7 + 1, 0, ['clicks']);
+                $idxClicksAnchor = array_search('Prchase', $ordered, true);
+                if ($idxClicksAnchor !== false) {
+                    array_splice($ordered, $idxClicksAnchor, 0, ['clicks']);
+                } else {
+                    $idxViewsL7 = array_search('viewsL7', $ordered, true);
+                    if ($idxViewsL7 !== false) {
+                        array_splice($ordered, $idxViewsL7 + 1, 0, ['clicks']);
+                    }
                 }
             }
         }
@@ -2556,7 +2561,7 @@ class AmazonAdsController extends Controller
      *
      * @param  array<int, string>  $dbColumns
      * @param  iterable<int, object>  $pageRows
-     * @return array<string, array{spend: ?float, sales: ?float, sold: ?int, cps: ?float, tcps: ?float, tcos: ?float, cpc: ?float}>
+     * @return array<string, array{spend: ?float, sales: ?float, sold: ?int, clicks: ?int, cps: ?float, tcps: ?float, tcos: ?float, cpc: ?float}>
      */
     private static function prefetchLifetimeSpendSalesForPageRows(string $table, array $dbColumns, iterable $pageRows): array
     {
@@ -2628,6 +2633,7 @@ class AmazonAdsController extends Controller
                 'spend' => ($cost !== null && is_finite($cost)) ? round($cost, 2) : null,
                 'sales' => ($sales !== null && is_finite($sales)) ? round($sales, 2) : null,
                 'sold' => ($sold !== null && is_finite($sold)) ? (int) round($sold) : null,
+                'clicks' => ($clicks !== null && is_finite($clicks)) ? (int) round($clicks) : null,
                 // CPS = LT Spend ÷ LT Sales (blank when there are no lifetime sales).
                 'cps' => ($cost !== null && $sales !== null && is_finite($cost) && is_finite($sales) && $sales > 0)
                     ? round($cost / $sales, 2)
@@ -3113,6 +3119,7 @@ class AmazonAdsController extends Controller
         self::applyCampaignStatusFilter($query, $table, $request);
         self::applyAcosColorFilter($query, $table, $request);
         self::applyAdsCvrColorFilter($query, $table, $request);
+        self::applyViewsSpendRangeFilter($query, $table, $request);
         self::applyAcosGpftFlagFilter($query, $table, $request);
         self::applyInventoryFilter($query, $table, $request, $dbColumns);
         self::applyTargetsFilter($query, $table, $request);
@@ -3800,6 +3807,107 @@ class AmazonAdsController extends Controller
             return;
         }
         $query->whereIn('campaignStatus', $statuses);
+    }
+
+    /**
+     * @return array{0: ?float, 1: ?float} [min, max] from `{$key}_min` / `{$key}_max`; blank or non-numeric = no bound.
+     */
+    private static function numericRangeFromRequest(Request $request, string $key): array
+    {
+        $read = static function ($v): ?float {
+            if (is_string($v)) {
+                $v = str_replace([',', '$', ' '], '', $v);
+            }
+
+            return ($v !== null && $v !== '' && is_numeric($v)) ? (float) $v : null;
+        };
+        $min = $read($request->input($key.'_min'));
+        $max = $read($request->input($key.'_max'));
+        if ($min !== null && $max !== null && $min > $max) {
+            [$min, $max] = [$max, $min];
+        }
+
+        return [$min, $max];
+    }
+
+    /**
+     * Views range (Vw L30 column = parent listing Sess30 from /amazon-tabulator-view) and Spend range
+     * (L30 spend column). Either / both bounds optional; a campaign with no value counts as 0.
+     * Request: filter_views_min / filter_views_max / filter_spend_min / filter_spend_max.
+     */
+    private static function applyViewsSpendRangeFilter(Builder $query, string $table, Request $request): void
+    {
+        [$viewsMin, $viewsMax] = self::numericRangeFromRequest($request, 'filter_views');
+        [$spendMin, $spendMax] = self::numericRangeFromRequest($request, 'filter_spend');
+        if ($viewsMin === null && $viewsMax === null && $spendMin === null && $spendMax === null) {
+            return;
+        }
+        if (! in_array($table, ['amazon_sp_campaign_reports', 'amazon_sb_campaign_reports'], true)) {
+            return;
+        }
+        $dbColumns = SchemaMemo::getColumnListing($table);
+        if (! in_array('campaign_id', $dbColumns, true)) {
+            return;
+        }
+
+        $select = ['campaign_id'];
+        $hasName = in_array('campaignName', $dbColumns, true);
+        if ($hasName) {
+            $select[] = 'campaignName';
+        }
+        $pairs = $query->clone()->reorder()->select($select)->distinct()->get();
+
+        $inRange = static function (float $v, ?float $min, ?float $max): bool {
+            return ($min === null || $v >= $min) && ($max === null || $v <= $max);
+        };
+
+        $cids = [];
+        $nameByCid = [];
+        foreach ($pairs as $row) {
+            $cid = trim((string) ($row->campaign_id ?? ''));
+            if ($cid === '') {
+                continue;
+            }
+            $cids[$cid] = $cid;
+            $nameByCid[$cid] = $hasName ? trim((string) ($row->campaignName ?? '')) : '';
+        }
+
+        $keep = $cids;
+        if ($spendMin !== null || $spendMax !== null) {
+            $spendByCid = self::l30AcosSpendForCampaigns($table, array_values($cids));
+            foreach ($keep as $cid) {
+                $spend = isset($spendByCid[$cid]['spend']) && is_numeric($spendByCid[$cid]['spend'])
+                    ? (float) $spendByCid[$cid]['spend']
+                    : 0.0;
+                if (! $inRange($spend, $spendMin, $spendMax)) {
+                    unset($keep[$cid]);
+                }
+            }
+        }
+        if (($viewsMin !== null || $viewsMax !== null) && $keep !== []) {
+            $names = array_values(array_unique(array_filter(array_map(static fn ($c) => $nameByCid[$c] ?? '', array_keys($keep)))));
+            $pcByName = $names !== [] ? AmazonAdsCampaignSkuMetrics::parentListingCvrForCampaignNames($names) : [];
+            foreach ($keep as $cid) {
+                $nm = $nameByCid[$cid] ?? '';
+                $sess = ($nm !== '' && isset($pcByName[$nm]['sess30']) && is_numeric($pcByName[$nm]['sess30']))
+                    ? (float) $pcByName[$nm]['sess30']
+                    : 0.0;
+                if (! $inRange($sess, $viewsMin, $viewsMax)) {
+                    unset($keep[$cid]);
+                }
+            }
+        }
+
+        if ($keep === []) {
+            $query->whereRaw('0 = 1');
+
+            return;
+        }
+        $query->where(function (Builder $w) use ($keep) {
+            foreach (array_chunk(array_values($keep), 500) as $chunk) {
+                $w->orWhereIn('campaign_id', $chunk);
+            }
+        });
     }
 
     /**
@@ -5948,6 +6056,7 @@ class AmazonAdsController extends Controller
         self::applyCampaignStatusFilter($query, $table, $request);
         self::applyAcosColorFilter($query, $table, $request);
         self::applyAdsCvrColorFilter($query, $table, $request);
+        self::applyViewsSpendRangeFilter($query, $table, $request);
         self::applyAcosGpftFlagFilter($query, $table, $request);
         self::applyInventoryFilter($query, $table, $request, $dbColumns);
         self::applyTargetsFilter($query, $table, $request);
@@ -6802,6 +6911,7 @@ class AmazonAdsController extends Controller
         self::applyCampaignStatusFilter($inner, $table, $request);
         self::applyAcosColorFilter($inner, $table, $request);
         self::applyAdsCvrColorFilter($inner, $table, $request);
+        self::applyViewsSpendRangeFilter($inner, $table, $request);
         self::applyAcosGpftFlagFilter($inner, $table, $request);
 
         $bucketExpr = self::sqlU7BucketCaseExpression();
@@ -7367,6 +7477,7 @@ class AmazonAdsController extends Controller
         self::applyCampaignStatusFilter($query, $table, $request);
         self::applyAcosColorFilter($query, $table, $request);
         self::applyAdsCvrColorFilter($query, $table, $request);
+        self::applyViewsSpendRangeFilter($query, $table, $request);
         self::applyAcosGpftFlagFilter($query, $table, $request);
         self::applyInventoryFilter($query, $table, $request, $dbColumns);
         self::applyTargetsFilter($query, $table, $request);
@@ -7643,7 +7754,7 @@ class AmazonAdsController extends Controller
         $hasCpcAvg = in_array('CPCAvg', $columns, true) && (! $forBgtUniverse || $forSbidUniverse);
         $hasLtCvr = ! $forBgtUniverse && in_array('ltCvr', $columns, true);
         $hasLtAcos = ! $forSbidUniverse && in_array('ltAcos', $columns, true);
-        $hasLtSpendSales = ! $forSbidUniverse && (in_array('ltSpend', $columns, true) || in_array('ltSales', $columns, true) || in_array('ltSold', $columns, true) || in_array('ltBid', $columns, true) || in_array('ltCps', $columns, true) || in_array('ltTcps', $columns, true) || in_array('ltTcos', $columns, true) || in_array('ltCpc', $columns, true));
+        $hasLtSpendSales = ! $forSbidUniverse && (in_array('ltSpend', $columns, true) || in_array('ltSales', $columns, true) || in_array('ltClicks', $columns, true) || in_array('ltSold', $columns, true) || in_array('ltBid', $columns, true) || in_array('ltCps', $columns, true) || in_array('ltTcps', $columns, true) || in_array('ltTcos', $columns, true) || in_array('ltCpc', $columns, true));
         $needRuleStatus = in_array('ruleStatus', $columns, true);
         $needActiveAgain = in_array('activeAgain', $columns, true);
         $needSkuMetrics = $needRuleStatus || $needActiveAgain || in_array('sbgt', $columns, true)
@@ -7845,6 +7956,7 @@ class AmazonAdsController extends Controller
                 $ltSs = ($cid !== '') ? ($ltSpendSalesMap[$cid."\0".$adKeyLtSs] ?? null) : null;
                 $arr['ltSpend'] = $ltSs['spend'] ?? null;
                 $arr['ltSales'] = $ltSs['sales'] ?? null;
+                $arr['ltClicks'] = $ltSs['clicks'] ?? null;
                 $arr['ltSold'] = $ltSs['sold'] ?? null;
                 $arr['ltBid'] = $ltSs['bid'] ?? null;
                 $arr['ltCps'] = $ltSs['cps'] ?? null;
@@ -8894,7 +9006,7 @@ class AmazonAdsController extends Controller
             'Inv', 'INV', 'ovl30', 'dil', 'price', 'reviews', 'ruleStatus', 'activeAgain',
             'bgtAcos', 'bgtViews', 'bgtCvr', 'bgtPrc', 'bgtReviews', 'bgtDil', 'gpft', 'acosGpft', 'acosFlag', 'bgtGpft', 'bgtFlag', 'sbgt',
             'CPC3', 'CPCAvg', 'CPC2', 'ltCvr', 'ltoCvr', 'L1cost', 'L1clicks',
-            'cvrTrend', 'pageCvr', 'viewsL30', 'viewsL7', 'ltAcos', 'ltSpend', 'ltSales', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc',
+            'cvrTrend', 'pageCvr', 'viewsL30', 'viewsL7', 'ltAcos', 'ltSpend', 'ltSales', 'ltClicks', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc',
         ];
         if (! in_array($column, $handled, true)) {
             return null;
@@ -8909,7 +9021,7 @@ class AmazonAdsController extends Controller
         $needsCpcDay = $column === 'CPC2' || $column === 'CPC3';
         $needsCpcAvg = $column === 'CPCAvg';
         $needsLtCvr = $column === 'ltCvr';
-        $needsLtSpendSales = in_array($column, ['ltSpend', 'ltSales', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc'], true);
+        $needsLtSpendSales = in_array($column, ['ltSpend', 'ltSales', 'ltClicks', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc'], true);
         $needsL1 = $column === 'L1cost' || $column === 'L1clicks';
         $needsAcosFlag = in_array($column, ['acosFlag', 'bgtFlag', 'bgtAcos', 'sbgt'], true);
 
@@ -9052,8 +9164,8 @@ class AmazonAdsController extends Controller
                 $keys[] = AmazonAdsBgtCvrRule::apply($cvrIn)['bgt'];
             } elseif ($column === 'ltAcos') {
                 $keys[] = $ltAcos;
-            } elseif (in_array($column, ['ltSpend', 'ltSales', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc'], true)) {
-                $ltField = ['ltSpend' => 'spend', 'ltSales' => 'sales', 'ltSold' => 'sold', 'ltBid' => 'bid', 'ltCps' => 'cps', 'ltTcps' => 'tcps', 'ltTcos' => 'tcos', 'ltCpc' => 'cpc'][$column];
+            } elseif (in_array($column, ['ltSpend', 'ltSales', 'ltClicks', 'ltSold', 'ltBid', 'ltCps', 'ltTcps', 'ltTcos', 'ltCpc'], true)) {
+                $ltField = ['ltSpend' => 'spend', 'ltSales' => 'sales', 'ltClicks' => 'clicks', 'ltSold' => 'sold', 'ltBid' => 'bid', 'ltCps' => 'cps', 'ltTcps' => 'tcps', 'ltTcos' => 'tcos', 'ltCpc' => 'cpc'][$column];
                 $keys[] = ($cidRaw !== '' && isset($ltSpendSalesMap[$lk]))
                     ? ($ltSpendSalesMap[$lk][$ltField] ?? null)
                     : null;
