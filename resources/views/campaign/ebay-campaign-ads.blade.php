@@ -765,7 +765,11 @@ $(document).ready(function () {
         const top = el.getBoundingClientRect().top;
         const footer = document.querySelector('.footer');
         const footerH = footer ? footer.offsetHeight : 0;
-        const h = Math.max(260, Math.floor(window.innerHeight - top - footerH - 8));
+        // The floating buttons (#fabDock) sit above the page footer, right where the pagination is. End the table above
+        // them (whatever number of rows they wrap into) so they never cover the page buttons.
+        const dock = document.getElementById('fabDock');
+        const dockH = dock && dock.offsetHeight ? dock.offsetHeight + 12 + 8 : 0; // dock height + its offset above the footer + a gap
+        const h = Math.max(260, Math.floor(window.innerHeight - top - footerH - dockH - 8));
         if (Math.abs((el.offsetHeight || 0) - h) > 2) table.setHeight(h);
     }
     function ecaQueueFit() {
@@ -777,6 +781,8 @@ $(document).ready(function () {
     if (window.ResizeObserver) {
         const ecaToolbar = document.getElementById('eca-toolbar');
         if (ecaToolbar) new ResizeObserver(ecaQueueFit).observe(ecaToolbar);
+        const ecaDock = document.getElementById('fabDock');
+        if (ecaDock) new ResizeObserver(ecaQueueFit).observe(ecaDock); // dock wraps to more / fewer rows
     }
     setTimeout(ecaQueueFit, 600);
 
