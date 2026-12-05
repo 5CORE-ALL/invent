@@ -665,6 +665,9 @@
 
     <div class="row">
         <div class="col-12 faas-sheet">
+        {{-- Off-screen per-creator tag badges (Tag Rahul · <tag> · Active / M Ads) — read by the ATE badge picker. --}}
+        <div id="faasAceTagBadges" aria-hidden="true"
+             style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;"></div>
         <div class="card shadow-sm">
             <div class="card-body py-1">
                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 faas-badge-row">
@@ -4862,7 +4865,19 @@
             buildCreatorTagFilters();
         }
         // ── Creator Tags filters (Rahul / Mariya) ───────────────────
+        // Per-tag, per-creator badges for the ATE (Auto Task Event) picker: "Tag Rahul · Music school · M Ads".
+        // Kept in an off-screen box (ATE only reads page badges that are rendered, and skips modals).
+        // Nothing is published until the table has rows, so ATE never sees half-loaded numbers.
+        function faasPublishAceTagBadges(items) {
+            const host = document.getElementById('faasAceTagBadges');
+            if (!host) return;
+            if (!faasCountRows().length) { host.innerHTML = ''; return; }
+            host.innerHTML = items.map(function (it) {
+                return '<span id="' + it.id + '" data-ace-label="' + escapeHtml(it.label) + '">' + escapeHtml(it.short) + ': ' + it.value + '</span>';
+            }).join('');
+        }
         function buildCreatorTagFilters() {
+            const aceItems = [];
             document.querySelectorAll('.faas-ctag-menu').forEach(function (menu) {
                 const creator = menu.dataset.creator;
                 const sel = creatorTagSel[creator] || (creatorTagSel[creator] = new Set());
@@ -4876,7 +4891,15 @@
                 updateCreatorTagLabel(menu);
                 faasApplyTagSearch(menu.querySelector('.faas-ctag-search'), menu.querySelector('.faas-ctag-list'));
                 faasUpdateCreatorTagBadges(menu);
+                opts.forEach(function (o) {
+                    const active = parseInt((o.cells || [])[0], 10) || 0;
+                    const base = 'Tag ' + creator + ' · ' + o.label;
+                    const idBase = 'faasAceTag_' + String(creator).toLowerCase().replace(/[^a-z0-9]+/g, '') + '_' + (o.reqId !== undefined ? o.reqId : o.label.replace(/[^a-z0-9]+/gi, '')) + '_';
+                    aceItems.push({ id: idBase + 'active', label: base + ' · Active', short: 'Active', value: active });
+                    aceItems.push({ id: idBase + 'mads',   label: base + ' · M Ads',  short: 'M Ads', value: Math.max(0, (Number(o.reqValue) || 0) - active) });
+                });
             });
+            faasPublishAceTagBadges(aceItems);
         }
         function updateCreatorTagLabel(menu) {
             const creator = menu.dataset.creator;
