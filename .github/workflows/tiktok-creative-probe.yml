@@ -68,15 +68,17 @@ jobs:
           BC=$(jq -r '[.. | objects | select(has("store_authorized_bc_id")) | .store_authorized_bc_id][0] // ""' st.json)
           echo "have store_authorized_bc_id: $([ -n "$BC" ] && echo yes || echo no)"
           if [ -n "$BC" ]; then
-            FIRST_GID=$(echo "$GIDS" | jq -r '.[0]')
-            for key in spu_id_list item_group_ids product_ids; do
+            n=0
+            for g in $(echo "$GIDS" | jq -r '.[]'); do
+              n=$((n+1)); [ "$n" -gt 12 ] && break
               curl -sS -m 60 -o vv.json -G "$B/gmv_max/video/get/" -H "Access-Token: $TT_TOKEN" \
                 --data-urlencode "advertiser_id=$TT_ADV" --data-urlencode "store_id=$TT_STORE" \
                 --data-urlencode "store_authorized_bc_id=$BC" \
-                --data-urlencode "$key=[\"$FIRST_GID\"]" --data-urlencode 'page=1' --data-urlencode 'page_size=50'
-              show "gmv_max/video/get ($key)" vv.json
-              if [ "$(jq -r '.code // -1' vv.json)" = "0" ]; then
-                jq -r --slurpfile r r.json '[($r[0].data.list // [])[] | .dimensions.item_id] as $ids | [(.data.list // .data.videos // .data.video_list // [])[] | (.item_info.item_id // .item_id // "" | tostring)] as $v | "report item_ids found among returned videos: \([$ids[] | select(. as $i | $v | index($i))] | length) of \($ids | length) (video rows=\($v | length))"' vv.json
+                --data-urlencode "spu_id_list=[\"$g\"]" --data-urlencode 'page=1' --data-urlencode 'page_size=50'
+              echo "product #$n: code=$(jq -r '.code' vv.json) total_number=$(jq -r '.data.page_info.total_number // "?"' vv.json) list_len=$(jq '(.data.list // []) | length' vv.json)"
+              if [ "$(jq '(.data.list // []) | length' vv.json)" != "0" ]; then
+                echo "   video paths: $(jq -r '(.data.list // [])[0] | [paths(scalars) as $p | ($p | map(if type=="number" then "N" else . end) | join(".")) + ":" + (getpath($p) | type)] | unique | join(" ")' vv.json | head -c 1500)"
+                jq -r --slurpfile r r.json '[($r[0].data.list // [])[] | .dimensions.item_id] as $ids | [(.data.list // [])[] | (.item_info.item_id // .item_id // "" | tostring)] as $v | "   report item_ids found among these videos: \([$ids[] | select(. as $i | $v | index($i))] | length) of \($ids | length)"' vv.json
                 break
               fi
             done
