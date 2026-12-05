@@ -1,7 +1,7 @@
 @extends('layouts.vertical', ['title' => 'eBay Campaign Ads — Raw Data', 'mode' => '', 'demo' => ''])
 
 @section('content')
-<div class="container-fluid px-2 py-2">
+<div class="container-fluid px-0 py-2">
 
     <div id="eca-toolbar" title="Raw data from ebay_campaign_ads, synced daily.">
         <div class="eca-row eca-row-top" data-tcb-toolbar>
@@ -166,6 +166,11 @@
 @section('css')
 <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.2.1/dist/css/tabulator_bootstrap5.min.css">
 <style>
+    /* This page uses the full content width. Three layers of side padding sat above the toolbar: the page gutter (.content-page),
+       the layout's own .container-fluid (10px, the one that was still left) and this page's wrapper (px-0 above). All are zeroed here,
+       so the first badge, every wrapped line, the search row and the table start at the same left edge and end at the same right edge. */
+    .content-page:has(#eca-toolbar) { padding-left: 0; padding-right: 0; }
+    .content-page:has(#eca-toolbar) > .content > .container-fluid { padding-left: 0; padding-right: 0; }
     #eca-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
     /* Badges and buttons are ONE left-aligned wrapping flow with a single gap: each new line starts at the left edge and the
        buttons continue right after the last badge, so no line is left half empty. The two groups are markup only (display: contents). */
