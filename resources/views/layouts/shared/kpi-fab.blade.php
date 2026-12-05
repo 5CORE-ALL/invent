@@ -212,14 +212,18 @@
         function renderPool() {
             var page = $('kpiPageFilter').value, q = $('kpiSearch').value.trim().toLowerCase();
             var full = state.assigned.length >= state.max;
-            var shown = 0, LIMIT = 300, html = '', lastPage = null;
+            var shown = 0, LIMIT = 5000, html = '', lastPage = null;
             var list = state.available.slice().sort(function (a, b) {
                 return a.page_label.localeCompare(b.page_label) || a.field_label.localeCompare(b.field_label);
             });
             for (var i = 0; i < list.length; i++) {
                 var o = list[i];
                 if (page && o.page !== page) continue;
-                if (q && (o.label + ' ' + o.field).toLowerCase().indexOf(q) === -1) continue;
+                // search by page name or badge name (every word must match)
+                if (q) {
+                    var hay = (o.page_label + ' ' + o.field_label + ' ' + o.label + ' ' + o.page + ' ' + o.field).toLowerCase();
+                    if (q.split(/\s+/).some(function (w) { return hay.indexOf(w) === -1; })) continue;
+                }
                 if (shown >= LIMIT) break;
                 if (o.page !== lastPage) { html += '<div class="kpi-pool-group">' + esc(o.page_label) + '</div>'; lastPage = o.page; }
                 html += '<button type="button" class="kpi-pool-item" data-key="' + esc(o.key) + '"' + (full ? ' disabled' : '') + '>'

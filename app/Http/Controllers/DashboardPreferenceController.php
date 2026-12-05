@@ -149,7 +149,7 @@ class DashboardPreferenceController extends Controller
                 }
                 $page = $parsed['page'];
                 $field = $parsed['field'];
-                $value = BadgeData::dataForPage($page)[$field] ?? null;
+                $value = BadgeDataCatalog::dataForPage($page)[$field] ?? null;
                 $resolved[] = [
                     'key' => $key,
                     'item_id' => $cardId.'__custom_'.md5($key),

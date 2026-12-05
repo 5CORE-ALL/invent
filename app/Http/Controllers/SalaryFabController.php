@@ -7,9 +7,12 @@ use App\Models\PayrollEmployeeSalary;
 use App\Models\SalaryProjection;
 use App\Models\ScopeOfImprovement;
 use App\Models\Task;
+use App\Models\TeamMemberKpi;
 use App\Models\User;
+use App\Models\UserIncentive;
 use App\Models\UserSalary;
 use App\Services\PayrollService;
+use App\Support\Badges\BadgeDataCatalog;
 use App\Support\DarL30Metrics;
 use App\Support\TaskBusinessTime;
 use App\Support\UserOverdueNudge;
@@ -205,7 +208,61 @@ class SalaryFabController extends Controller
             'overdue_avg' => null,
             'tat' => null,
             'si_count' => 0,
+            'incentive_total' => 0.0,
+            'incentive_count' => 0,
+            'incentive_days_left' => null,
+            'kpis' => [],
         ];
+
+        // The user's own KPI badges (same ones as the My KPI window), with their live values.
+        try {
+            if (Schema::hasTable('team_member_kpis')) {
+                $record = TeamMemberKpi::query()->where('user_id', (int) $user->id)->first();
+                if ($record) {
+                    $out['kpis'] = array_map(fn (array $a) => [
+                        'page_label' => (string) ($a['page_label'] ?? ''),
+                        'field_label' => (string) ($a['field_label'] ?? ''),
+                        'value_display' => (string) ($a['value_display'] ?? '—'),
+                        'updated_at' => $a['updated_at'] ?? null,
+                    ], BadgeDataCatalog::resolveAssignments($record));
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
+        // Same figures as the top-bar ₹ incentive badge: the user's own active incentives.
+        try {
+            if (Schema::hasTable('user_incentives')) {
+                $cols = ['id', 'amount'];
+                foreach (['additional_condition', 'achieved_at'] as $col) {
+                    if (Schema::hasColumn('user_incentives', $col)) {
+                        $cols[] = $col;
+                    }
+                }
+                $rows = UserIncentive::query()
+                    ->where('user_id', (int) $user->id)
+                    ->where('is_active', true)
+                    ->get($cols);
+                $out['incentive_count'] = $rows->count();
+                $out['incentive_total'] = (float) $rows->sum('amount');
+                $today = TaskBusinessTime::incentiveToday()->startOfDay();
+                foreach ($rows as $row) {
+                    $raw = trim((string) ($row->additional_condition ?? ''));
+                    if (! empty($row->achieved_at) || $raw === '') {
+                        continue;
+                    }
+                    try {
+                        $days = (int) round((\Carbon\Carbon::parse($raw)->startOfDay()->getTimestamp() - $today->getTimestamp()) / 86400);
+                    } catch (\Throwable $e) {
+                        continue;
+                    }
+                    if ($out['incentive_days_left'] === null || $days < $out['incentive_days_left']) {
+                        $out['incentive_days_left'] = $days;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
 
         try {
             // Same count as the top-bar SI (Scope of Improvement) button.

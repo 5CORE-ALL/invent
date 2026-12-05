@@ -31,6 +31,7 @@ class BadgeDataCatalog
             'pricing-errors-fix' => 'Pricing Errors Fix',
             'compliance-master' => 'Compliance Masters',
             'lmp-missing' => 'LMP Missing',
+            'missing-listing' => 'Missing Listing',
         ];
     }
 
@@ -203,7 +204,45 @@ class BadgeDataCatalog
             'lmp-missing' => [
                 'lmp_missing' => 'LMP M.',
             ],
+            'missing-listing' => [
+                'missing_l' => 'Missing L (all)',
+                'missing_l_inv' => 'Missing L > 0 (with inventory)',
+            ],
         ];
+    }
+
+    /**
+     * Metrics that must always show the live figure of their source page instead of the last saved snapshot.
+     *
+     * "Missing L" is the Missing Listing total (SKUs with inventory above 0, the same number as the sidebar
+     * Missing Listing badge and the default badge on the Missing Listing page). The old snapshot on
+     * all-marketplace-master was the Active Channel "Miss" column sum, a different (stale) measure.
+     *
+     * @return array<string, int>
+     */
+    public static function liveOverrides(string $pageName): array
+    {
+        try {
+            if ($pageName === 'all-marketplace-master') {
+                return ['missing_l' => \App\Support\Marketplace\ListingChannelCounts::totalMissingLInv(true)];
+            }
+            if ($pageName === 'missing-listing') {
+                return [
+                    'missing_l' => \App\Support\Marketplace\ListingChannelCounts::totalMissingL(true),
+                    'missing_l_inv' => \App\Support\Marketplace\ListingChannelCounts::totalMissingLInv(true),
+                ];
+            }
+        } catch (\Throwable $e) {
+            // fall back to the saved snapshot
+        }
+
+        return [];
+    }
+
+    /** Saved badge data of a page with the live overrides applied. */
+    public static function dataForPage(string $pageName): array
+    {
+        return array_merge(BadgeData::dataForPage($pageName), self::liveOverrides($pageName));
     }
 
     public static function makeKey(string $pageName, string $field): string
@@ -282,17 +321,41 @@ class BadgeDataCatalog
     public static function allCatalogOptions(): array
     {
         $out = [];
+        $seen = [];
 
-        foreach (BadgeData::query()->orderBy('page_name')->get() as $row) {
-            $data = is_array($row->data) ? $row->data : [];
+        $rows = BadgeData::query()->orderBy('page_name')->get()->keyBy('page_name');
+
+        // Every known page + badge is listed, even when its snapshot has not been saved yet
+        // (value shows "—" until the page's badges are calculated).
+        foreach (self::fieldLabels() as $page => $fields) {
+            $row = $rows->get($page);
+            $data = array_merge($row && is_array($row->data) ? $row->data : [], self::liveOverrides($page));
+            $updated = $row?->updated_at?->toDateTimeString();
+
+            foreach (array_keys($fields) as $field) {
+                $value = $data[$field] ?? null;
+                if (! is_scalar($value) && $value !== null) {
+                    $value = null;
+                }
+                $seen[$page.'|'.$field] = true;
+                $out[] = self::optionPayload($page, (string) $field, $value, $updated, false);
+            }
+        }
+
+        // Plus any extra metric saved in badges_data that has no friendly label yet.
+        foreach ($rows as $row) {
+            $data = array_merge(is_array($row->data) ? $row->data : [], self::liveOverrides($row->page_name));
             $updated = $row->updated_at?->toDateTimeString();
 
             foreach ($data as $field => $value) {
                 if (! is_scalar($value) && $value !== null) {
                     continue;
                 }
+                if (isset($seen[$row->page_name.'|'.$field])) {
+                    continue;
+                }
 
-                $out[] = self::optionPayload($row->page_name, (string) $field, $value, $updated);
+                $out[] = self::optionPayload($row->page_name, (string) $field, $value, $updated, false);
             }
         }
 
@@ -306,10 +369,11 @@ class BadgeDataCatalog
         string $page,
         string $field,
         mixed $value = null,
-        ?string $updatedAt = null
+        ?string $updatedAt = null,
+        bool $lookup = true
     ): array {
-        if ($value === null) {
-            $value = BadgeData::dataForPage($page)[$field] ?? null;
+        if ($value === null && $lookup) {
+            $value = self::dataForPage($page)[$field] ?? null;
         }
 
         return [
@@ -426,7 +490,7 @@ class BadgeDataCatalog
                 continue;
             }
 
-            $live = BadgeData::dataForPage($parsed['page'])[$parsed['field']] ?? null;
+            $live = self::dataForPage($parsed['page'])[$parsed['field']] ?? null;
             $assigned[] = array_merge(
                 self::optionPayload($parsed['page'], $parsed['field'], $live),
                 [
@@ -446,7 +510,11 @@ class BadgeDataCatalog
             return false;
         }
 
-        $data = BadgeData::dataForPage($parsed['page']);
+        if (isset(self::fieldLabels()[$parsed['page']][$parsed['field']])) {
+            return true;
+        }
+
+        $data = self::dataForPage($parsed['page']);
 
         return array_key_exists($parsed['field'], $data);
     }

@@ -109,6 +109,21 @@
     /* performance tiles: DAR % + overdue */
     #salaryFabModal .sal-perf { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 12px; }
     #salaryFabModal button.sal-tile { border: 0; width: 100%; text-align: left; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
+    #salaryFabModal a.sal-tile { text-decoration: none; color: inherit; transition: transform .15s ease, box-shadow .15s ease; }
+    #salaryFabModal a.sal-tile:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(30, 27, 75, .14); }
+    #salaryFabModal .sal-badge-num.inc { font-size: 1.7rem; background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #fff; box-shadow: 0 6px 14px rgba(245, 158, 11, .35); }
+    #salaryFabModal .sal-badge-num.kpi { font-size: 1.7rem; background: linear-gradient(135deg, #38bdf8, #6366f1); color: #fff; box-shadow: 0 6px 14px rgba(99, 102, 241, .35); }
+    #salaryFabModal .sal-badge-num.kpi.none { background: #f1f5f9; color: #94a3b8; box-shadow: none; }
+    #salaryFabModal .sal-kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+    #salaryFabModal .sal-kpi-card { border: 1px solid #ece9f8; border-radius: 16px; padding: 10px 12px; }
+    #salaryFabModal .sal-kpi-page { font-size: .62rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: #8b8aa8; }
+    #salaryFabModal .sal-kpi-field { font-size: .82rem; font-weight: 800; color: #1e1b4b; }
+    #salaryFabModal .sal-kpi-val { font-size: 1.35rem; font-weight: 900; color: #4338ca; }
+    #salaryFabModal .sal-kpi-time { font-size: .62rem; color: #8b8aa8; }
+    html[data-bs-theme="dark"] #salaryFabModal .sal-kpi-card { border-color: #34305f; }
+    html[data-bs-theme="dark"] #salaryFabModal .sal-kpi-field { color: #f1efff; }
+    html[data-bs-theme="dark"] #salaryFabModal .sal-kpi-val { color: #a5b4fc; }
+    #salaryFabModal .sal-badge-num.inc.none { background: #f1f5f9; color: #94a3b8; box-shadow: none; }
     #salaryFabModal button.sal-tile:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(30, 27, 75, .14); }
     #salaryFabModal .sal-si { position: relative; flex: none; width: 62px; height: 62px; border-radius: 20px; display: grid; place-items: center;
         font-size: 1.35rem; font-weight: 900; letter-spacing: .02em; color: #fff; background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 6px 14px rgba(5, 150, 105, .35); }
@@ -137,6 +152,19 @@
     #salaryFabModal .sal-chart select { width: 92px; border-radius: 10px; }
     #salaryFabModal .sal-chart-x { border: 0; background: #f1effa; border-radius: 10px; width: 30px; height: 30px; font-size: 1.1rem; line-height: 1; color: #6b6a86; }
     #salaryFabModal .sal-chart-empty { text-align: center; padding: 28px 10px; color: #8b8aa8; font-size: .85rem; }
+    #salaryFabModal .sal-inc-item { border: 1px solid #ece9f8; border-radius: 16px; padding: 10px 12px; margin-top: 8px; }
+    #salaryFabModal .sal-inc-top { display: flex; align-items: center; gap: 8px; }
+    #salaryFabModal .sal-inc-title { flex: 1; font-weight: 800; font-size: .88rem; color: #1e1b4b; }
+    #salaryFabModal .sal-inc-amt { font-weight: 900; font-size: .95rem; color: #b45309; background: #fef3c7; border-radius: 999px; padding: 2px 10px; }
+    #salaryFabModal .sal-inc-body { font-size: .78rem; color: #55537a; margin-top: 4px; white-space: pre-line; }
+    #salaryFabModal .sal-inc-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: .7rem; font-weight: 700; }
+    #salaryFabModal .sal-inc-pill { border-radius: 999px; padding: 2px 9px; background: #f1effa; color: #6b6a86; }
+    #salaryFabModal .sal-inc-pill.ok { background: #d1fae5; color: #047857; }
+    #salaryFabModal .sal-inc-pill.warn { background: #fef3c7; color: #b45309; }
+    #salaryFabModal .sal-inc-pill.bad { background: #fee2e2; color: #b91c1c; }
+    html[data-bs-theme="dark"] #salaryFabModal .sal-inc-item { border-color: #34305f; }
+    html[data-bs-theme="dark"] #salaryFabModal .sal-inc-title { color: #f1efff; }
+    html[data-bs-theme="dark"] #salaryFabModal .sal-inc-body { color: #c9c6ea; }
     html[data-bs-theme="dark"] #salaryFabModal .sal-chart { background: #1f1c3d; }
     html[data-bs-theme="dark"] #salaryFabModal .sal-chart-title { color: #f1efff; }
     #salaryFabModal .sal-badge-num.zero { background: #d1fae5; color: #047857; }
@@ -293,6 +321,24 @@
                     </div>
                     <div id="salTatMount" style="min-height:260px"></div>
                     <div class="sal-chart-empty sal-hidden" id="salTatEmpty"></div>
+                </div>
+                {{-- Incentive details (opened from the Incentive tile) --}}
+                <div class="sal-chart sal-hidden" id="salIncPanel">
+                    <div class="sal-chart-head">
+                        <div class="sal-chart-title">💰 My incentives<small id="salIncSub">Your active incentives and their cutoff dates</small></div>
+                        <a class="btn btn-sm btn-light" href="{{ route('incentives.index') }}" title="Claim or request a date extension on the Incentives page">Open full page</a>
+                        <button type="button" class="sal-chart-x" id="salIncClose" aria-label="Close incentives">&times;</button>
+                    </div>
+                    <div id="salIncBody" style="padding:8px 0 10px"></div>
+                </div>
+                {{-- KPI badges (opened from the KPI tile) --}}
+                <div class="sal-chart sal-hidden" id="salKpiPanel">
+                    <div class="sal-chart-head">
+                        <div class="sal-chart-title">📊 My KPI badges<small>Live values of the badges you picked (up to 5)</small></div>
+                        <button type="button" class="btn btn-sm btn-light" id="salKpiManage" title="Add or remove KPI badges">Manage badges</button>
+                        <button type="button" class="sal-chart-x" id="salKpiClose" aria-label="Close KPI">&times;</button>
+                    </div>
+                    <div id="salKpiBody" style="padding:8px 0 10px"></div>
                 </div>
                 <div class="sal-chips" id="salChips"></div>
 
@@ -484,6 +530,13 @@
             var hasTat = p.tat !== null && p.tat !== undefined && !isNaN(Number(p.tat));
             var tatTxt = hasTat ? Number(p.tat).toFixed(1) : '–';
             var tatCls = !hasTat ? 'zero' : (Number(p.tat) <= 2 ? 'zero' : (Number(p.tat) <= 5 ? 'some' : 'many'));
+            var kpis = Array.isArray(p.kpis) ? p.kpis : [];
+            state.kpis = kpis;
+            var incTotal = Number(p.incentive_total) || 0, incCount = Number(p.incentive_count) || 0;
+            var incDays = (p.incentive_days_left === null || p.incentive_days_left === undefined) ? null : Number(p.incentive_days_left);
+            var incSub = incCount === 0 ? 'Hit your goals to earn one 🎯'
+                : (incCount === 1 ? '1 active incentive' : incCount + ' active incentives')
+                    + (incDays === null ? '' : (incDays <= 0 ? ' · cutoff today ⏰' : ' · ' + incDays + 'D left'));
             var darMsg = pct > 90 ? 'Crushing it 🔥' : (pct >= 80 ? 'Almost there' : 'File daily to level up');
             box.innerHTML =
                 '<div class="sal-tile sal-tile-rel" title="Your DAR Should Be Above 90%"><div class="sal-ring ' + band + '" style="--p:' + pct + '"><span>' + Math.round(Number(p.dar_pct) || 0) + '%</span></div>'
@@ -510,11 +563,88 @@
                 + '<div class="sal-si' + (si > 0 ? ' has' : '') + '">SI<span class="sal-si-count">' + si + '</span></div>'
                 + '<div><div class="sal-tile-label">Scope of improvement</div>'
                 + '<div class="sal-tile-main">' + (si === 1 ? '1 point' : si + ' points') + '</div>'
-                + '<div class="sal-tile-sub">' + (si > 0 ? 'Tap to view &amp; work on them' : 'Nothing pending 🌟') + '</div></div></button>';
+                + '<div class="sal-tile-sub">' + (si > 0 ? 'Tap to view &amp; work on them' : 'Nothing pending 🌟') + '</div></div></button>'
+                // Incentive tile: same amount as the top-bar ₹ badge, opens the Incentives page.
+                + '<button type="button" class="sal-tile" id="salIncTile" title="View my incentive details">'
+                + '<div class="sal-badge-num inc' + (incTotal > 0 || incCount > 0 ? '' : ' none') + '">₹</div>'
+                + '<div><div class="sal-tile-label">Incentive</div>'
+                + '<div class="sal-tile-main">' + (incTotal > 0 || incCount > 0 ? '₹' + esc(incTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })) : 'No incentive yet') + '</div>'
+                + '<div class="sal-tile-sub">' + incSub + '</div></div></button>'
+                // KPI tile: the badges picked in My KPI, with their live values.
+                + '<button type="button" class="sal-tile" id="salKpiTile" title="View my KPI badges">'
+                + '<div class="sal-badge-num kpi' + (kpis.length ? '' : ' none') + '">' + kpis.length + '</div>'
+                + '<div><div class="sal-tile-label">KPI badges</div>'
+                + '<div class="sal-tile-main">' + (kpis.length ? (kpis.length === 1 ? '1 badge' : kpis.length + ' badges') : 'No badges yet') + '</div>'
+                + '<div class="sal-tile-sub">' + (kpis.length ? esc(kpis[0].field_label) + ': <b>' + esc(kpis[0].value_display) + '</b>' + (kpis.length > 1 ? ' · +' + (kpis.length - 1) + ' more' : '') : 'Tap to pick the KPIs you track') + '</div></div></button>';
         }
 
         // ---------- TAT history graph (line graph, opened from the red dot on the TAT badge) ----------
         var URL_TAT = @json(route('salaryFab.tatHistory'));
+        var URL_INCENTIVES = @json(route('tasks.userIncentives.get'));
+
+        // ---------- incentive details (opened from the Incentive tile) ----------
+        function incDateInfo(iso) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+            if (!m) return null;
+            var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+            var t = new Date(); t.setHours(0, 0, 0, 0);
+            return { label: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), days: Math.round((d - t) / 86400000) };
+        }
+        function renderIncentives(items) {
+            var box = $('salIncBody');
+            if (!items.length) { box.innerHTML = '<div class="sal-chart-empty">No incentive assigned to you yet.</div>'; return; }
+            var total = 0;
+            var html = items.map(function (it) {
+                var amt = Number(it.amount) || 0;
+                if (it.is_active) total += amt;
+                var pills = [];
+                if (it.is_achieved) pills.push('<span class="sal-inc-pill ok">✅ Achieved</span>');
+                else if (!it.is_active) pills.push('<span class="sal-inc-pill">Inactive</span>');
+                else pills.push('<span class="sal-inc-pill warn">In progress</span>');
+                if (it.is_claimed) pills.push('<span class="sal-inc-pill ok">Claimed</span>');
+                if (it.pending_claim) pills.push('<span class="sal-inc-pill warn">Claim pending</span>');
+                if (it.pending_extend) pills.push('<span class="sal-inc-pill warn">Extension requested</span>');
+                var di = incDateInfo(it.additional_condition);
+                if (di) {
+                    var cls = it.is_achieved ? '' : (di.days < 0 ? ' bad' : (di.days <= 1 ? ' warn' : ''));
+                    var txt = it.is_achieved ? di.label : (di.days < 0 ? 'Cutoff passed · ' + di.label : (di.days === 0 ? 'Cutoff today' : di.days + ' day' + (di.days === 1 ? '' : 's') + ' left') + ' · ' + di.label);
+                    pills.push('<span class="sal-inc-pill' + cls + '">📅 ' + esc(txt) + '</span>');
+                } else if (it.additional_condition) {
+                    pills.push('<span class="sal-inc-pill">' + esc(it.additional_condition) + '</span>');
+                }
+                return '<div class="sal-inc-item"><div class="sal-inc-top"><div class="sal-inc-title">' + esc(it.title || 'Incentive') + '</div>'
+                    + (amt > 0 ? '<span class="sal-inc-amt">₹' + esc(amt.toLocaleString('en-IN', { maximumFractionDigits: 0 })) + '</span>' : '') + '</div>'
+                    + (it.body ? '<div class="sal-inc-body">' + esc(it.body) + '</div>' : '')
+                    + '<div class="sal-inc-meta">' + pills.join('') + '</div></div>';
+            }).join('');
+            box.innerHTML = html + '<div class="sal-hint-small" style="margin-top:10px;font-weight:800;">Total active: ₹' + esc(total.toLocaleString('en-IN', { maximumFractionDigits: 0 })) + '</div>';
+        }
+        // ---------- KPI badges (opened from the KPI tile) ----------
+        function openKpis() {
+            $('salIncPanel').classList.add('sal-hidden');
+            var list = state.kpis || [];
+            $('salKpiBody').innerHTML = list.length
+                ? '<div class="sal-kpi-grid">' + list.map(function (k) {
+                    return '<div class="sal-kpi-card"><div class="sal-kpi-page">' + esc(k.page_label) + '</div>'
+                        + '<div class="sal-kpi-field">' + esc(k.field_label) + '</div>'
+                        + '<div class="sal-kpi-val">' + esc(k.value_display) + '</div>'
+                        + '<div class="sal-kpi-time">' + (k.updated_at ? 'Data as of ' + esc(k.updated_at) : '') + '</div></div>';
+                }).join('') + '</div>'
+                : '<div class="sal-chart-empty">You have not picked any KPI badges yet. Tap “Manage badges” to add up to 5.</div>';
+            $('salKpiPanel').classList.remove('sal-hidden');
+            $('salKpiPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        function openIncentives() {
+            $('salKpiPanel').classList.add('sal-hidden');
+            var panel = $('salIncPanel'), box = $('salIncBody');
+            panel.classList.remove('sal-hidden');
+            box.innerHTML = '<div class="sal-chart-empty">Loading…</div>';
+            panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            call('GET', URL_INCENTIVES + '?user_id=' + encodeURIComponent(state.me ? state.me.user_id : '')).then(function (res) {
+                if (!res.ok || !res.data || res.data.success === false) { box.innerHTML = '<div class="sal-chart-empty">' + esc(firstError(res.data)) + '</div>'; return; }
+                renderIncentives(res.data.items || []);
+            }).catch(function () { box.innerHTML = '<div class="sal-chart-empty">Network error. Please try again.</div>'; });
+        }
         var CDN_APEX = 'https://cdn.jsdelivr.net/npm/apexcharts@3.54.1/dist/apexcharts.min.js';
         var tatChart = null;
         function loadApex(cb) {
@@ -611,6 +741,19 @@
         });
         $('salTatDays').addEventListener('change', drawTat);
         modalEl.addEventListener('hidden.bs.modal', closeTat);
+        $('salIncClose').addEventListener('click', function () { $('salIncPanel').classList.add('sal-hidden'); });
+        modalEl.addEventListener('hidden.bs.modal', function () { $('salIncPanel').classList.add('sal-hidden'); $('salKpiPanel').classList.add('sal-hidden'); });
+        $('salKpiClose').addEventListener('click', function () { $('salKpiPanel').classList.add('sal-hidden'); });
+        // "Manage badges" closes this window and opens the My KPI window (add / remove badges).
+        $('salKpiManage').addEventListener('click', function () {
+            var kpiBtn = document.getElementById('kpiFab');
+            if (!kpiBtn) return;
+            modalEl.addEventListener('hidden.bs.modal', function openKpi() {
+                modalEl.removeEventListener('hidden.bs.modal', openKpi);
+                kpiBtn.click();
+            });
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        });
 
         function renderMine() {
             var m = state.me, box = $('salCards'), chips = $('salChips');
@@ -736,6 +879,8 @@
         });
         // SI tile: close this window, then open the same Scope of Improvement modal as the top-bar SI button.
         $('salPerf').addEventListener('click', function (e) {
+            if (e.target.closest('#salIncTile')) { openIncentives(); return; }
+            if (e.target.closest('#salKpiTile')) { openKpis(); return; }
             if (!e.target.closest('#salSiTile')) return;
             var topbarSi = document.getElementById('activityTopbarBtn');
             if (!topbarSi) return;
