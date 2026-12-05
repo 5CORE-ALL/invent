@@ -29,6 +29,12 @@ class WarmSheinLiveListingsCache implements ShouldQueue
 
     public function handle(SheinLiveListingsService $service): void
     {
+        try {
+            // Full Shein product list: lets the page tell removed listings from live ones.
+            app(\App\Services\SheinApiService::class)->skcSkuCodeCatalog(true);
+        } catch (\Throwable $e) {
+            Log::warning('WarmSheinLiveListingsCache: product list refresh failed', ['error' => $e->getMessage()]);
+        }
         $rows = $service->all(true);
         Log::info('WarmSheinLiveListingsCache: warmed', ['count' => count($rows)]);
     }

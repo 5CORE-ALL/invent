@@ -7,6 +7,7 @@ use App\Models\SheinMetric;
 use App\Models\SheinMmMetric;
 use App\Models\SheinPricingPrice;
 use App\Models\ShopifySku;
+use App\Services\SheinApiService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -47,14 +48,14 @@ final class SheinLiveListingsService
 
             return MarketplacePortalInactiveCount::applyToLiveRows(
                 'shein',
-                $this->withListedNullInventoryRows(is_array($rows) ? $rows : [])
+                $this->markMissingFromShein($this->withListedNullInventoryRows(is_array($rows) ? $rows : []))
             );
         } catch (\Throwable $e) {
             Log::warning('SheinLiveListingsService: cache unavailable', ['error' => $e->getMessage()]);
 
             return MarketplacePortalInactiveCount::applyToLiveRows(
                 'shein',
-                $this->withListedNullInventoryRows($this->fetchFromLocal())
+                $this->markMissingFromShein($this->withListedNullInventoryRows($this->fetchFromLocal()))
             );
         }
     }
@@ -68,11 +69,42 @@ final class SheinLiveListingsService
             $cached = Cache::get(self::CACHE_KEY);
 
             return is_array($cached)
-                ? MarketplacePortalInactiveCount::applyToLiveRows('shein', $this->withListedNullInventoryRows($cached))
+                ? MarketplacePortalInactiveCount::applyToLiveRows('shein', $this->markMissingFromShein($this->withListedNullInventoryRows($cached)))
                 : null;
         } catch (\Throwable $e) {
             return null;
         }
+    }
+
+    /**
+     * Our local rows keep a listing forever with its last saved qty, even after Shein removed it.
+     * A row whose saved Shein id is an SKC name missing from Shein's full product list is not a listing:
+     * no skuCode exists to push to, so it can never sync. Mark it missing (absent) so it leaves the
+     * mismatch tabs and counts as "Not on Shein". Needs a complete product-list read; otherwise no change.
+     *
+     * @param  array<int, mixed>  $rows
+     * @return array<int, mixed>
+     */
+    protected function markMissingFromShein(array $rows): array
+    {
+        $known = SheinApiService::knownSkcNames();
+        if ($known === null) {
+            return $rows;
+        }
+        foreach ($rows as $i => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $id = trim((string) ($row['product_id'] ?? ''));
+            if ($id === '' || strcasecmp($id, trim((string) ($row['sku'] ?? ''))) === 0) {
+                continue;
+            }
+            if (SheinApiService::looksLikeSkcName($id) && ! isset($known[strtoupper($id)])) {
+                $rows[$i]['state'] = 'missing';
+            }
+        }
+
+        return $rows;
     }
 
     public function clearCache(): void
