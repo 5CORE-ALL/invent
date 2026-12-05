@@ -4,7 +4,7 @@
 <div class="container-fluid px-0 py-2">
 
     <div id="eca-toolbar" title="Raw data from ebay_campaign_ads, synced daily.">
-        <div class="eca-row eca-row-top" data-tcb-toolbar>
+        <div class="eca-row eca-row-top">
         {{-- .eca-badges / .eca-actions only group the markup; they use display: contents so badges and buttons are ONE wrapping flow (no row is left half empty) --}}
         <div class="eca-badges">
         @include('campaign.partials.ebay-campaign-ads-stat-badges', [
@@ -42,7 +42,8 @@
         </button>
         </div>
         </div>
-        <div class="eca-row">
+        {{-- Search row: the shared script puts the Columns button here (data-tcb-toolbar). The search field absorbs the free width, so the button never wraps alone onto a line of its own. --}}
+        <div class="eca-row" data-tcb-toolbar>
         <input type="text" id="search-input" class="form-control form-control-sm" placeholder="Search SKU / listing / campaign…" title="Search">
         <select id="funding-filter" class="form-select form-select-sm" title="Funding">
             <option value="">Funding</option>
@@ -181,7 +182,7 @@
     #eca-toolbar #search-input { flex: 1 1 160px; min-width: 120px; width: auto; }
     #eca-toolbar .form-select { flex: 0 0 auto; width: auto; }
     #eca-toolbar #total-count { font-size: 12px; font-weight: 700; padding: .25rem .4rem; }
-    #eca-toolbar #last-updated { flex: 0 0 auto; font-size: 12px; white-space: nowrap; }
+    #eca-toolbar #last-updated { flex: 0 0 auto; font-size: 12px; white-space: nowrap; order: 2; } /* stays last even though the Columns button is appended after it */
     /* Non-frozen titles were stacking down the left. Keep one horizontal header row. */
     #ebay-campaign-ads-table.tabulator .tabulator-header {
         position: relative !important;
