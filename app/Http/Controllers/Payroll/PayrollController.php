@@ -452,6 +452,24 @@ class PayrollController extends Controller
         $months = PayrollMonth::orderBy('period_start')->orderBy('id')->get();
         $editor = 'Auto (previous month)';
 
+        // The newest month has no following sheet yet (e.g. December -> January). Create it
+        // (draft, within the limit) when the newest month carries increments, so they can roll over.
+        $newest = $months->last();
+        if ($newest && $this->nextSheetFor($newest, $months->keyBy('month_label')) === null) {
+            $nextLabel = $this->nextMonthLabel($newest);
+            [$nextStart] = $nextLabel ? $this->payroll->periodDatesFromLabel($nextLabel) : [null];
+            $hasIncrements = PayrollEmployeeSalary::where('payroll_month_id', $newest->id)
+                ->where('increment', '!=', 0)
+                ->exists();
+
+            if ($nextStart && $nextStart <= $limit && $hasIncrements) {
+                $created = $this->incrementTargetSheet($newest, true);
+                if ($created) {
+                    $months->push($created);
+                }
+            }
+        }
+
         foreach ($months as $i => $month) {
             if ($i === 0 || $month->is_locked) {
                 continue;
