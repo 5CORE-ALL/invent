@@ -687,16 +687,15 @@
                         <i class="fas fa-file-excel"></i>
                     </button>
 
+                    {{-- Sprc Dil (Dil -> Target SNROI) + the Sprc Dil / Std prc vs dil switch, same as /amazon-tabulator-view --}}
+                    @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shopify_b2c'])
+                    @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shopify_b2c'])
+                    @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'buttons', 'ebayCvrRuleChannel' => 'shopify_b2c'])
                     {{-- Push SPRICE to Shopify B2C for selected rows (same API as /amazon-tabulator-view) --}}
                     <button type="button" id="push-shopify-prices-btn" class="btn btn-sm btn-success"
                         title="Push SPRICE to Shopify for selected SKUs">
                         <i class="fas fa-paper-plane"></i> Push
                     </button>
-
-                    {{-- Sprc Dil (Dil -> Target SNROI) + the Sprc Dil / Std prc vs dil switch, same as /amazon-tabulator-view --}}
-                    @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shopify_b2c'])
-                    @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shopify_b2c'])
-                    @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'buttons', 'ebayCvrRuleChannel' => 'shopify_b2c'])
                 </div>
 
                 <!-- Summary Stats (order:-1 → shown above filters, same as Amz) -->
@@ -773,10 +772,6 @@
                         <i class="fas fa-eraser"></i> Clear SPRICE
                     </button>
                     </div>
-                    <button type="button" id="push-selected-shopify-btn" class="btn btn-success btn-sm"
-                        title="Push SPRICE to Shopify for selected SKUs">
-                        <i class="fas fa-paper-plane"></i> Push
-                    </button>
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
