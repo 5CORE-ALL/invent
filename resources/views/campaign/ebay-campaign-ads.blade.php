@@ -35,7 +35,7 @@
                 aria-label="Dil vs SBid">
             <i class="fas fa-percent"></i>
         </button>
-        @include('campaign.partials.ebay-dil-sbid-rule', ['part' => 'button', 'account' => 'eBay 1'])
+        @include('campaign.partials.ebay-dil-sbid-rule', ['part' => 'button', 'account' => 'eBay 1', 'iconOnly' => true])
         @include('market-places.partials.ebay-pmt-multibuy', ['pmtPart' => 'buttons', 'pmtAccount' => 'ebay1', 'pmtAdsPage' => true])
         <button class="btn btn-sm btn-outline-secondary" title="CSV" aria-label="CSV" onclick="table.download('csv','ebay_campaign_ads.csv')">
             <i class="fas fa-download"></i>

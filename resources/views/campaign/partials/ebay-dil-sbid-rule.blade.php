@@ -429,10 +429,17 @@
     </div>
 </div>
 @elseif(($part ?? 'modal') === 'button')
+@if(! empty($iconOnly))
+<button type="button" class="btn btn-sm btn-warning text-dark pricing-filter-item dil-sbid-push-btn" data-icon-only="1"
+    title="Push SBID: push the saved Dil vs SBid rule to listings on this page. Same push as auto-push after Dil / views / CVR change." aria-label="Push SBID">
+    <i class="fas fa-cloud-upload-alt"></i>
+</button>
+@else
 <button type="button" class="btn btn-sm btn-warning text-dark pricing-filter-item dil-sbid-push-btn"
     title="Push the saved Dil vs SBid rule to listings on this page. Same push as auto-push after Dil / views / CVR change.">
     <i class="fas fa-cloud-upload-alt me-1"></i>Push SBID
 </button>
+@endif
 @else
 const DIL_SBID_GET_URL = @json($getUrl);
 const DIL_SBID_SAVE_URL = @json($saveUrl);
@@ -2273,8 +2280,10 @@ function dilSbidSetPushBusy(on, label) {
         btn.disabled = !!on;
         if (!btn.classList.contains('dil-sbid-push-btn')) return;
         if (!btn.getAttribute('data-label')) btn.setAttribute('data-label', btn.innerHTML);
+        // Icon-only buttons show just the spinner while busy (no text).
+        const iconOnly = btn.getAttribute('data-icon-only') === '1';
         btn.innerHTML = on
-            ? ('<i class="fas fa-spinner fa-spin me-1"></i>' + (label || 'Pushing…'))
+            ? (iconOnly ? '<i class="fas fa-spinner fa-spin"></i>' : '<i class="fas fa-spinner fa-spin me-1"></i>' + (label || 'Pushing…'))
             : btn.getAttribute('data-label');
     });
 }
