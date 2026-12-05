@@ -125,16 +125,14 @@
                       const v = c.getValue();
                       if (v == null || v === '') { return ''; }
                       const u = String(v).toUpperCase();
-                      const el = c.getElement();
-                      el.style.fontWeight = '700';
+                      let color = '#ffc107';
                       if (u.indexOf('DISABLE') !== -1 || u.indexOf('PAUSE') !== -1 || u.indexOf('DELETE') !== -1) {
-                          el.style.backgroundColor = '#f8d7da'; el.style.color = '#842029';
+                          color = '#dc3545';
                       } else if (u.indexOf('ENABLE') !== -1 || u.indexOf('ACTIVE') !== -1) {
-                          el.style.backgroundColor = '#d1e7dd'; el.style.color = '#0f5132';
-                      } else {
-                          el.style.backgroundColor = '#fff3cd'; el.style.color = '#664d03';
+                          color = '#28a745';
                       }
-                      return String(v);
+                      return '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' + color + ';margin-right:6px;"></span>' +
+                             '<span style="font-weight:700;">' + String(v).replace(/</g, '&lt;') + '</span>';
                   } },
                 { title: 'Currency', field: 'currency', width: 100, hozAlign: 'center', headerHozAlign: 'center' },
             ],
