@@ -267,12 +267,22 @@
             display: flex;
             flex-wrap: wrap;
             align-items: center;
-            gap: 8px !important;
+            gap: 4px !important;
         }
+        /* Pack badges left → right and let each row stretch edge to edge (no empty gap at the row end).
+           The ::after spacer soaks up the free space on the LAST row only, so it does not over-stretch. */
         .shopify-b2c-page #summary-stats .summary-badges-row .badge {
             font-size: 0.85rem !important;
-            padding: 0.35rem 0.55rem !important;
+            padding: 0.3rem 0.45rem !important;
             white-space: nowrap;
+            flex: 1 1 auto;
+            justify-content: center;
+            margin: 0 !important;
+        }
+        .shopify-b2c-page #summary-stats .summary-badges-row::after {
+            content: '';
+            flex: 999 1 0;
+            min-width: 0;
         }
         .shopify-b2c-page #summary-stats .summary-trend-dot {
             display: inline-block;
