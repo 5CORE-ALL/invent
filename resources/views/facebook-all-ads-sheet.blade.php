@@ -1273,11 +1273,11 @@
                 <p class="small text-muted mb-3">
                     Each row is a band. Pick <strong>&gt;</strong>, <strong>&gt;=</strong>,
                     <strong>&lt;</strong>, <strong>&lt;=</strong>, or <strong>=</strong>
-                    on Lifetime ACOS From, Lifetime ACOS To, and Spend. Rows are checked
+                    on Lifetime ACOS From, Lifetime ACOS To, and LT Spend. Rows are checked
                     <strong>top to bottom</strong>; the first band whose three
                     comparisons all match the campaign gets its Sbgt.
                     <strong>Lifetime ACOS</strong> = all-time spend ÷ all-time sales (the
-                    Lifetime Acos column); <strong>Spend</strong> is the lifetime spend (the LT Spend column).
+                    Lifetime Acos column); <strong>LT Spend</strong> is the lifetime spend (the LT Spend column).
                     A campaign with no lifetime data yet falls back to its L30 ACOS and L30 spend.
                     <strong>Sbgt 0</strong> pauses the campaign on Meta automatically
                     (default pause band: LT ACOS &gt;= 80% and LT Spend &gt;= $30).
@@ -1293,7 +1293,7 @@
                             <th style="width:110px;">Lifetime ACOS%</th>
                             <th style="min-width:180px;">Lifetime ACOS From (%)</th>
                             <th style="min-width:180px;">Lifetime ACOS To (%)</th>
-                            <th style="min-width:170px;">Spend</th>
+                            <th style="min-width:170px;" title="Lifetime spend (the LT Spend column)">LT Spend</th>
                             <th style="width:90px;">Sbgt</th>
                             <th style="width:120px;"></th>
                         </tr>
