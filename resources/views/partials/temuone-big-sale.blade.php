@@ -47,6 +47,9 @@
         .bsd-preview th { position: sticky; top: 0; background: #f1f3f5; z-index: 1; white-space: nowrap; }
         .bsd-preview td, .bsd-preview th { padding: 3px 8px; text-align: right; white-space: nowrap; }
         .bsd-preview td:first-child, .bsd-preview th:first-child { text-align: left; }
+        .bsd-temu { flex: 1 1 auto; min-height: 0; display: none; flex-direction: column; }
+        .bsd-temu.is-on { display: flex; }
+        .bsd-temu .bsd-preview td.bsd-left, .bsd-temu .bsd-preview th.bsd-left { text-align: left; white-space: normal; }
 @endif
 
 @if ($bsPart === 'button')
@@ -117,6 +120,38 @@
                     </tbody>
                 </table>
             </div>
+            <div class="bsd-temu" id="bsd-temu">
+                <div class="alert alert-info py-2 small mb-2">
+                    <strong>Step 2 &ndash; apply on Temu.</strong> The discount is saved in our system. Temu has no &ldquo;create discount&rdquo; API, so
+                    the SKUs below are <strong>enrolled in Temu&rsquo;s Official Big Sale</strong> at <strong>Temu&rsquo;s own activity price</strong>
+                    (it can differ from the % you typed). Nothing is sent to Temu until you press <strong>Confirm &amp; send to Temu</strong>.
+                </div>
+                <div class="d-flex gap-2 align-items-end mb-2">
+                    <div class="flex-grow-1">
+                        <label for="bsd-temu-activity" class="small fw-bold mb-1">Official Big Sale</label>
+                        <select id="bsd-temu-activity" class="form-select form-select-sm"></select>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="bsd-temu-reload" title="Ask Temu again">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                </div>
+                <div class="bsd-preview-wrap">
+                    <table class="table table-sm table-striped bsd-preview">
+                        <thead>
+                            <tr>
+                                <th>SKU</th>
+                                <th title="Current Temu Price">Price</th>
+                                <th title="Temu's own Big Sale price for this SKU">Temu Big Sale price</th>
+                                <th title="Temu Big Sale price vs current price">% off</th>
+                                <th title="Profit % after Temu's Big Sale price">GPRFT%</th>
+                                <th title="Quantity to enroll = min(Temu's recommended quantity, our INV)">Qty / INV</th>
+                                <th class="bsd-left">Result</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bsd-temu-body"></tbody>
+                    </table>
+                </div>
+            </div>
             <div class="small text-muted mt-2" id="bsd-status"></div>
         </div>
         <div class="bsd-foot">
@@ -126,6 +161,10 @@
             </button>
             <span class="bsd-spacer"></span>
             <button type="button" class="btn btn-sm btn-secondary" id="bsd-cancel-btn">Close</button>
+            <button type="button" class="btn btn-sm btn-warning d-none" id="bsd-temu-send-btn"
+                title="Enroll the ready SKUs in the chosen Temu Official Big Sale. This changes live Temu promotions.">
+                <i class="fas fa-paper-plane me-1"></i>Confirm &amp; send to Temu
+            </button>
             <button type="button" class="btn btn-sm btn-success" id="bsd-apply-btn"
                 title="Save the discount on the selected rows and make it active for the period">
                 <i class="fas fa-check me-1"></i>Save &amp; Apply
@@ -140,6 +179,8 @@
     'use strict';
     const BS_SAVE_URL = '{{ route("newtemuone.big-sale.save") }}';
     const BS_STOP_URL = '{{ route("newtemuone.big-sale.deactivate") }}';
+    const BS_TEMU_PREVIEW_URL = '{{ route("newtemuone.big-sale.temu-preview") }}';
+    const BS_TEMU_ENROLL_URL = '{{ route("newtemuone.big-sale.temu-enroll") }}';
     const BS_TODAY = '{{ $bigSaleToday ?? \Carbon\Carbon::today()->toDateString() }}';
     const csrf = () => (document.querySelector('meta[name="csrf-token"]') || {}).content || '{{ csrf_token() }}';
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -334,6 +375,129 @@
     function closeModal() {
         panel().style.display = 'none';
         document.getElementById('bsd-overlay').style.display = 'none';
+        setStep(1);
+    }
+
+    /* ---------- Step 2: apply on Temu (Official Big Sale enroll). Preview first, send only after confirm. ---------- */
+    let temuSkus = [];
+    let temuItems = [];
+    let temuSent = false;
+
+    function setStep(n) {
+        document.querySelectorAll('#bsd-panel .bsd-body > p, #bsd-panel .bsd-body > .bsd-fields, #bsd-panel .bsd-body > .bsd-preview-wrap')
+            .forEach(function (el) { el.style.display = n === 2 ? 'none' : ''; });
+        document.getElementById('bsd-temu').classList.toggle('is-on', n === 2);
+        $('#bsd-apply-btn, #bsd-stop-btn').toggleClass('d-none', n === 2);
+        if (n !== 2) {
+            $('#bsd-temu-send-btn').addClass('d-none');
+            temuSkus = []; temuItems = []; temuSent = false;
+        }
+    }
+
+    function rowDataBySku(skus) {
+        const want = {};
+        skus.forEach(function (s) { want[String(s).toLowerCase()] = true; });
+        const out = {};
+        (table.getRows() || []).forEach(function (r) {
+            const d = r.getData() || {};
+            if (d.is_parent_summary) return;
+            const k = String(skuOf(d)).toLowerCase();
+            if (want[k]) out[k] = d;
+        });
+        return out;
+    }
+
+    function renderTemuItems(results) {
+        const byRow = rowDataBySku(temuItems.map(function (i) { return i.sku; }));
+        const resBySku = {};
+        (results || []).forEach(function (r) { resBySku[String(r.sku).toLowerCase()] = r; });
+        const html = temuItems.map(function (it) {
+            const d = byRow[String(it.sku).toLowerCase()] || null;
+            const basis = d ? temuPriceBasis(d) : 0;
+            const ap = it.activity_price;
+            const off = (basis > 0 && ap > 0) ? (1 - ap / basis) * 100 : null;
+            const c = (off != null && off > 0 && d) ? calc(d, off) : null;
+            const res = resBySku[String(it.sku).toLowerCase()];
+            let result;
+            if (res) {
+                const cls = res.status === 'ok' ? 'bg-success' : (res.status === 'skipped' ? 'bg-secondary' : 'bg-danger');
+                const lbl = res.status === 'ok' ? 'Enrolled' : (res.status === 'skipped' ? 'Skipped' : 'Failed');
+                result = '<span class="badge ' + cls + '">' + lbl + '</span> <span class="text-muted">' + esc(res.status === 'ok' ? '' : res.message) + '</span>';
+            } else if (it.status === 'ready') {
+                result = '<span class="badge bg-info text-dark">Ready</span>'
+                    + (it.other_skus && it.other_skus.length ? ' <span class="text-muted" title="Temu enrolls a goods with all its SKUs">+ also enrolls ' + esc(it.other_skus.join(', ')) + '</span>' : '');
+            } else {
+                result = '<span class="badge bg-secondary">Skip</span> <span class="text-muted">' + esc(it.reason || '') + '</span>';
+            }
+            return '<tr><td>' + esc(it.sku) + '</td>'
+                + '<td>' + (basis > 0 ? '$' + basis.toFixed(2) : '—') + '</td>'
+                + '<td>' + (ap > 0 ? '$' + Number(ap).toFixed(2) : '—') + '</td>'
+                + '<td>' + (off != null ? Math.round(off * 10) / 10 + '%' : '—') + '</td>'
+                + '<td style="color:' + pctColor(c && c.gpft) + ';font-weight:700;">' + fmtPct(c && c.gpft) + '</td>'
+                + '<td>' + (it.status === 'ready' ? it.qty + ' / ' + it.inv : '—') + '</td>'
+                + '<td class="bsd-left">' + result + '</td></tr>';
+        }).join('');
+        document.getElementById('bsd-temu-body').innerHTML = html
+            || '<tr><td colspan="7" class="text-muted text-center py-3">Nothing to show.</td></tr>';
+    }
+
+    function loadTemuPreview(activityId, refresh) {
+        status('Asking Temu for open Official Big Sales…');
+        $('#bsd-temu-send-btn').addClass('d-none');
+        document.getElementById('bsd-temu-body').innerHTML = '<tr><td colspan="7" class="text-muted text-center py-3">Loading from Temu…</td></tr>';
+        const payload = { skus: temuSkus, refresh: !!refresh };
+        if (activityId) payload.activity_id = activityId;
+        post(BS_TEMU_PREVIEW_URL, payload).done(function (res) {
+            const sel = document.getElementById('bsd-temu-activity');
+            const acts = (res && res.activities) || [];
+            sel.innerHTML = acts.map(function (a) {
+                return '<option value="' + esc(a.activity_id) + '">' + esc(a.name + ' — ' + a.status + (a.start ? ', ' + a.start : '') + (a.end ? ' → ' + a.end : '') + ' (#' + a.activity_id + ')') + '</option>';
+            }).join('') || '<option value="">No open Official Big Sale</option>';
+            if (res && res.activity_id) sel.value = res.activity_id;
+            temuItems = (res && res.items) || [];
+            renderTemuItems(null);
+            if (!acts.length) {
+                status((res && res.message) || 'Temu has no open Official Big Sale. Nothing applied on Temu.');
+                return;
+            }
+            const ready = res.ready || 0;
+            status('Saved in our system. On Temu: ' + ready + ' SKU(s) ready to enroll, ' + (res.skipped || 0) + ' skipped. Nothing sent yet.');
+            $('#bsd-temu-send-btn').toggleClass('d-none', ready < 1).prop('disabled', false);
+        }).fail(function (xhr) {
+            temuItems = [];
+            renderTemuItems(null);
+            status('Saved in our system, but Temu could not be reached: ' + errMsg(xhr) + ' — NOT applied on Temu.');
+        });
+    }
+
+    function openTemuStep(skus) {
+        temuSkus = skus.slice();
+        temuSent = false;
+        setStep(2);
+        loadTemuPreview(null, false);
+    }
+
+    function sendToTemu() {
+        const activityId = document.getElementById('bsd-temu-activity').value;
+        const ready = temuItems.filter(function (i) { return i.status === 'ready'; });
+        if (!activityId || !ready.length) { status('Nothing ready to send.'); return; }
+        const goods = {};
+        ready.forEach(function (i) { goods[i.goods_id] = true; });
+        if (!window.confirm('Enroll ' + ready.length + ' SKU(s) (' + Object.keys(goods).length + ' goods) in Temu Official Big Sale #' + activityId
+            + ' at Temu\'s activity prices?\n\nThis changes live Temu promotions and Temu has no withdraw API (remove in Seller Center).')) return;
+        busy(true);
+        $('#bsd-temu-send-btn').prop('disabled', true);
+        status('Sending to Temu…');
+        post(BS_TEMU_ENROLL_URL, { skus: temuSkus, activity_id: activityId, confirm: true }).done(function (res) {
+            temuSent = true;
+            renderTemuItems(res && res.results);
+            status((res && res.message) || 'Done.');
+            $('#bsd-temu-send-btn').addClass('d-none');
+            if (typeof showToast === 'function') showToast((res && res.message) || 'Sent to Temu', (res && res.failed_goods) ? 'warning' : 'success');
+        }).fail(function (xhr) {
+            status('Temu enroll failed: ' + errMsg(xhr));
+            $('#bsd-temu-send-btn').prop('disabled', false);
+        }).always(function () { busy(false); });
     }
 
     function applyItems(items) {
@@ -383,8 +547,8 @@
         status('Saving…');
         post(BS_SAVE_URL, { skus: skus, discount_pct: pct, start_date: start, end_date: end }).done(function (res) {
             applyItems(res && res.items);
-            if (typeof showToast === 'function') showToast('Big Sale ' + pct + '% applied on ' + ((res && res.saved) || skus.length) + ' SKU(s), ' + start + ' → ' + end, 'success');
-            closeModal();
+            if (typeof showToast === 'function') showToast('Big Sale ' + pct + '% saved on ' + ((res && res.saved) || skus.length) + ' SKU(s), ' + start + ' → ' + end + '. Now apply on Temu.', 'success');
+            openTemuStep(skus);
         }).fail(function (xhr) {
             status('Could not save: ' + errMsg(xhr));
         }).always(function () { busy(false); });
@@ -421,6 +585,9 @@
         document.getElementById('bsd-end').value = addDays(start.value, Math.max(0, parseInt($(this).attr('data-days'), 10) - 1));
     });
     $(document).on('click', '#bsd-apply-btn', apply);
+    $(document).on('click', '#bsd-temu-send-btn', sendToTemu);
+    $(document).on('change', '#bsd-temu-activity', function () { if (!temuSent && this.value) loadTemuPreview(this.value, false); });
+    $(document).on('click', '#bsd-temu-reload', function () { if (!temuSent) loadTemuPreview(document.getElementById('bsd-temu-activity').value, true); });
     $(document).on('click', '#bsd-stop-btn', stop);
     $(document).on('keydown', function (e) { if (e.key === 'Escape' && isOpen() && !isMin()) setMinimized(true); });
 })();

@@ -31,6 +31,7 @@ use App\Services\LmpSkuGroupService;
 use App\Services\Support\ChannelPushSpriceRunner;
 use App\Services\Support\NewTemuoneSuggestedPriceStore;
 use App\Services\TemuApiService;
+use App\Services\TemuPromotionApiService;
 use App\Services\TemuShopifySalesService;
 use App\Support\ProductMasterTemuShip;
 use App\Support\TemuGoodsIdHelper;
@@ -251,6 +252,256 @@ class NewTemuoneController extends Controller
         }
 
         return $items;
+    }
+
+    /** Temu activityType of the official Big Sale (bg.promotion.activity.query). */
+    private const BIG_SALE_ACTIVITY_TYPE = 100;
+
+    private const BIG_SALE_MAX_ENROLL = 50;
+
+    private function bigSalePromo(): TemuPromotionApiService
+    {
+        return new TemuPromotionApiService(app(TemuApiService::class));
+    }
+
+    /** Temu sends seconds or milliseconds; return seconds. */
+    private function bigSaleTs(mixed $v): int
+    {
+        $n = (int) $v;
+
+        return $n > 100000000000 ? intdiv($n, 1000) : $n;
+    }
+
+    /**
+     * Official Big Sale activities Temu 1 can still join (ongoing + not started, not ended), earliest start first.
+     *
+     * @return array{success: bool, message: string, activities: list<array<string, mixed>>}
+     */
+    private function bigSaleOpenActivities(TemuPromotionApiService $promo): array
+    {
+        $now = time();
+        $out = [];
+        foreach ([TemuPromotionApiService::STATUS_ONGOING, TemuPromotionApiService::STATUS_NOT_STARTED] as $status) {
+            $res = $promo->queryActivities(self::BIG_SALE_ACTIVITY_TYPE, $status, 1, 100);
+            if (! $res['success']) {
+                return ['success' => false, 'message' => $res['message'], 'activities' => []];
+            }
+            foreach ($res['activities'] as $a) {
+                $id = (string) ($a['activityId'] ?? '');
+                $start = $this->bigSaleTs($a['activityStartTime'] ?? 0);
+                $end = $this->bigSaleTs($a['activityEndTime'] ?? 0);
+                if ($id === '' || ($end !== 0 && $end <= $now)) {
+                    continue;
+                }
+                $out[$id] = [
+                    'activity_id' => $id,
+                    'name' => (string) ($a['activityName'] ?? ('Official Big Sale '.$id)),
+                    'status' => $status === TemuPromotionApiService::STATUS_ONGOING ? 'Ongoing' : 'Not started',
+                    'start' => $start > 0 ? date('Y-m-d H:i', $start) : null,
+                    'end' => $end > 0 ? date('Y-m-d H:i', $end) : null,
+                    'start_ts' => $start,
+                ];
+            }
+        }
+        $list = array_values($out);
+        usort($list, static fn ($x, $y) => $x['start_ts'] <=> $y['start_ts']);
+
+        return ['success' => true, 'message' => 'OK', 'activities' => $list];
+    }
+
+    /**
+     * What Temu would enroll for the given SKUs in one Big Sale activity (Temu's candidate goods joined with our INV).
+     * Sends nothing to Temu except read calls.
+     *
+     * @param  list<string>  $skus
+     * @return array{success: bool, message?: string, items?: list<array<string, mixed>>, plan?: array<string, array<string, mixed>>}
+     */
+    private function bigSaleTemuPlan(array $skus, string $activityId, bool $refresh): array
+    {
+        $plan = app(TemuPromotionsController::class)->buildPlan('temu', $activityId, $refresh);
+        if (! $plan['success']) {
+            return ['success' => false, 'message' => (string) ($plan['message'] ?? 'Could not read Temu candidate goods.')];
+        }
+
+        $want = [];
+        foreach ($skus as $s) {
+            $want[strtolower(trim($s))] = trim($s);
+        }
+        $found = [];
+        $goodsRows = [];
+        foreach ($plan['rows'] as $row) {
+            $goodsRows[(string) $row['goods_id']] = $row;
+            foreach ($row['skus'] as $s) {
+                $k = strtolower(trim((string) $s['sku']));
+                if ($k !== '' && isset($want[$k]) && ! isset($found[$k])) {
+                    $found[$k] = ['row' => $row, 'price' => (float) $s['price']];
+                }
+            }
+        }
+
+        $items = [];
+        foreach ($want as $k => $sku) {
+            if (! isset($found[$k])) {
+                $items[] = [
+                    'sku' => $sku, 'goods_id' => null, 'status' => 'skip', 'activity_price' => null,
+                    'rec_qty' => 0, 'inv' => 0, 'qty' => 0, 'other_skus' => [],
+                    'reason' => 'Temu does not list this SKU as eligible for this Big Sale.',
+                ];
+                continue;
+            }
+            $row = $found[$k]['row'];
+            $others = [];
+            foreach ($row['skus'] as $s) {
+                $n = trim((string) $s['sku']);
+                if ($n !== '' && ! isset($want[strtolower($n)])) {
+                    $others[] = $n;
+                }
+            }
+            $items[] = [
+                'sku' => $sku,
+                'goods_id' => (string) $row['goods_id'],
+                'status' => $row['status'] === 'ready' ? 'ready' : 'skip',
+                'activity_price' => $found[$k]['price'],
+                'rec_qty' => (int) $row['rec_qty'],
+                'inv' => (int) $row['inv'],
+                'qty' => (int) $row['qty'],
+                'other_skus' => $others,
+                'reason' => $row['reason'],
+            ];
+        }
+
+        return ['success' => true, 'items' => $items, 'plan' => $goodsRows];
+    }
+
+    /**
+     * Step 2 of "Save & Apply" on Temu: dry run. Lists the open Official Big Sale activities and, for the chosen one,
+     * which of the SKUs Temu lets us enroll with Temu's own activity price and quantity. Sends nothing to Temu.
+     */
+    public function bigSaleTemuPreview(Request $request)
+    {
+        $data = $request->validate([
+            'skus' => 'required|array|min:1|max:5000',
+            'skus.*' => 'required|string|max:191',
+            'activity_id' => 'nullable|string|max:40',
+            'refresh' => 'nullable|boolean',
+        ]);
+        $skus = array_values(array_unique(array_map('trim', $data['skus'])));
+
+        $promo = $this->bigSalePromo();
+        $acts = $this->bigSaleOpenActivities($promo);
+        if (! $acts['success']) {
+            return response()->json(['success' => false, 'message' => 'Temu: '.$acts['message']], 502);
+        }
+        if ($acts['activities'] === []) {
+            return response()->json([
+                'success' => true, 'activities' => [], 'activity_id' => null, 'items' => [],
+                'message' => 'Temu has no open Official Big Sale to join right now. Nothing was applied on Temu.',
+            ]);
+        }
+
+        $ids = array_column($acts['activities'], 'activity_id');
+        $activityId = (string) ($data['activity_id'] ?? '');
+        if ($activityId === '' || ! in_array($activityId, $ids, true)) {
+            $activityId = $ids[0];
+        }
+
+        $plan = $this->bigSaleTemuPlan($skus, $activityId, (bool) ($data['refresh'] ?? false));
+        if (! $plan['success']) {
+            return response()->json(['success' => false, 'message' => 'Temu: '.$plan['message']], 502);
+        }
+
+        $ready = count(array_filter($plan['items'], static fn ($i) => $i['status'] === 'ready'));
+
+        return response()->json([
+            'success' => true,
+            'activities' => $acts['activities'],
+            'activity_id' => $activityId,
+            'ready' => $ready,
+            'skipped' => count($plan['items']) - $ready,
+            'items' => $plan['items'],
+        ]);
+    }
+
+    /**
+     * Step 3 of "Save & Apply" on Temu: enroll the ready goods in the chosen Official Big Sale.
+     * Needs confirm=1. Only goods that are "ready" in the plan are sent, never forced. A goods is enrolled once with all of
+     * its SKUs at Temu's activity price (Temu refuses partial SKU sets).
+     */
+    public function bigSaleTemuEnroll(Request $request)
+    {
+        $data = $request->validate([
+            'skus' => 'required|array|min:1|max:5000',
+            'skus.*' => 'required|string|max:191',
+            'activity_id' => 'required|string|regex:/^\d+$/|max:40',
+            'confirm' => 'required|accepted',
+        ]);
+        $skus = array_values(array_unique(array_map('trim', $data['skus'])));
+        $activityId = (string) $data['activity_id'];
+
+        $promo = $this->bigSalePromo();
+        $acts = $this->bigSaleOpenActivities($promo);
+        if (! $acts['success']) {
+            return response()->json(['success' => false, 'message' => 'Temu: '.$acts['message']], 502);
+        }
+        if (! in_array($activityId, array_column($acts['activities'], 'activity_id'), true)) {
+            return response()->json(['success' => false, 'message' => 'That activity is not an open Official Big Sale on Temu.'], 422);
+        }
+
+        $plan = $this->bigSaleTemuPlan($skus, $activityId, false);
+        if (! $plan['success']) {
+            return response()->json(['success' => false, 'message' => 'Temu: '.$plan['message']], 502);
+        }
+
+        $goodsToSkus = [];
+        $results = [];
+        foreach ($plan['items'] as $it) {
+            if ($it['status'] !== 'ready') {
+                $results[] = ['sku' => $it['sku'], 'goods_id' => $it['goods_id'], 'status' => 'skipped', 'message' => $it['reason']];
+                continue;
+            }
+            $goodsToSkus[$it['goods_id']][] = $it['sku'];
+        }
+        if (count($goodsToSkus) > self::BIG_SALE_MAX_ENROLL) {
+            return response()->json(['success' => false, 'message' => 'Enroll at most '.self::BIG_SALE_MAX_ENROLL.' goods per request ('.count($goodsToSkus).' selected).'], 422);
+        }
+
+        $ok = 0;
+        $fail = 0;
+        foreach ($goodsToSkus as $goodsId => $names) {
+            $row = $plan['plan'][$goodsId];
+            $skuPrices = [];
+            foreach ($row['skus'] as $s) {
+                $skuPrices[(string) $s['sku_id']] = (float) $s['price'];
+            }
+            $res = $promo->enrollGoods(
+                $activityId,
+                $goodsId,
+                $skuPrices,
+                (int) $row['qty'],
+                'nto'.substr(md5($goodsId.$activityId.json_encode($skuPrices).$row['qty']), 0, 24)
+            );
+            Log::info('New Temu One Big Sale enroll', [
+                'activity_id' => $activityId, 'goods_id' => $goodsId, 'skus' => $names, 'qty' => $row['qty'],
+                'prices' => $skuPrices, 'success' => $res['success'], 'message' => $res['message'],
+                'user' => optional($request->user())->email,
+            ]);
+            foreach ($names as $name) {
+                $results[] = [
+                    'sku' => $name, 'goods_id' => (string) $goodsId,
+                    'status' => $res['success'] ? 'ok' : 'failed', 'message' => $res['message'],
+                ];
+            }
+            $res['success'] ? $ok++ : $fail++;
+        }
+
+        return response()->json([
+            'success' => $ok > 0 || $fail === 0,
+            'activity_id' => $activityId,
+            'enrolled_goods' => $ok,
+            'failed_goods' => $fail,
+            'results' => $results,
+            'message' => "Temu Big Sale: {$ok} goods enrolled".($fail ? ", {$fail} failed" : '').' (activity '.$activityId.').',
+        ]);
     }
 
     /**

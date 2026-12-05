@@ -231,7 +231,7 @@ class TemuPromotionsController extends Controller
      *
      * @return array{success: bool, message?: string, rows?: list<array<string, mixed>>}
      */
-    private function buildPlan(string $channel, string $activityId, bool $refresh): array
+    public function buildPlan(string $channel, string $activityId, bool $refresh): array
     {
         $cacheKey = 'promotions_temu_candidates:'.$channel.':'.$activityId;
         if ($refresh) {
