@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * NAR (No Ads Run) switch of /amazon-ads/all. A row here means the campaign is switched ON: its ads must never run.
- * Every path that turns a campaign on checks {@see self::only()} / {@see self::without()}, and
+ * Every path that turns a campaign on checks {@see self::narAmong()} / {@see self::excluding()}, and
  * `amazon:ads-enforce-nar` pauses any NAR campaign that is live on Amazon anyway.
  */
 class AmazonAdsNar extends Model
@@ -91,7 +91,7 @@ class AmazonAdsNar extends Model
      * @param  iterable<mixed>  $campaignIds
      * @return list<string>
      */
-    public static function only(iterable $campaignIds): array
+    public static function narAmong(iterable $campaignIds): array
     {
         $map = self::idMap();
         if ($map === []) {
@@ -114,7 +114,7 @@ class AmazonAdsNar extends Model
      * @param  list<mixed>  $campaignIds
      * @return list<mixed>
      */
-    public static function without(array $campaignIds): array
+    public static function excluding(array $campaignIds): array
     {
         $map = self::idMap();
         if ($map === []) {

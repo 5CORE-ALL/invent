@@ -851,7 +851,7 @@ class AmazonAdsPauseRuleApplicator
         $campaignIds = array_values(array_unique(array_filter($campaignIds, static fn ($id) => trim((string) $id) !== '')));
         if ($state === AmazonAdsPauseRule::ACTION_ENABLED) {
             // NAR (No Ads Run) campaigns are never turned on, whatever rule asked for it.
-            $nar = AmazonAdsNar::only($campaignIds);
+            $nar = AmazonAdsNar::narAmong($campaignIds);
             if ($nar !== []) {
                 $campaignIds = array_values(array_diff($campaignIds, $nar));
                 $stats['skipped'] += count($nar);

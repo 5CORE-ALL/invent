@@ -1546,9 +1546,9 @@ class AmazonACOSController extends Controller
 
         if ($status === 'ENABLED' && $allCampaignIds !== []) {
             // NAR (No Ads Run) campaigns are never turned on.
-            $narIds = AmazonAdsNar::only($allCampaignIds);
+            $narIds = AmazonAdsNar::narAmong($allCampaignIds);
             if ($narIds !== []) {
-                $allCampaignIds = AmazonAdsNar::without($allCampaignIds);
+                $allCampaignIds = AmazonAdsNar::excluding($allCampaignIds);
                 if ($allCampaignIds === []) {
                     return response()->json([
                         'message' => 'NAR (No Ads Run) is ON for every campaign of this SKU. Switch NAR off on /amazon-ads/all first.',
