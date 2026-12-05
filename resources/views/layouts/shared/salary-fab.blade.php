@@ -40,8 +40,9 @@
     /* ---------- modal shell ---------- */
     #salaryFabModal .modal-content { border-radius: 28px; border: 0; overflow: hidden; background: #f6f5fb; box-shadow: 0 30px 80px rgba(76, 29, 149, .35); }
     /* full-height modal */
-    #salaryFabModal .modal-dialog { height: 100%; max-height: 100%; margin-top: 0; margin-bottom: 0; }
+    #salaryFabModal .modal-dialog { height: 100vh; height: 100dvh; max-height: 100vh; max-height: 100dvh; min-height: 100vh; min-height: 100dvh; margin-top: 0; margin-bottom: 0; }
     #salaryFabModal .modal-content { height: 100%; max-height: 100%; border-radius: 0; }
+    #salaryFabModal .modal-body { flex: 1 1 auto; overflow-y: auto; }
     #salaryFabModal .modal-header {
         position: relative; overflow: hidden; border-bottom: 0; color: #fff; padding: 20px 22px 26px;
         background: #1e1b4b;
@@ -538,6 +539,14 @@
                 : (incCount === 1 ? '1 active incentive' : incCount + ' active incentives')
                     + (incDays === null ? '' : (incDays <= 0 ? ' · cutoff today ⏰' : ' · ' + incDays + 'D left'));
             var darMsg = pct > 90 ? 'Crushing it 🔥' : (pct >= 80 ? 'Almost there' : 'File daily to level up');
+            // Incentive tile sits right after the "Next month increment" card: same amount as the top-bar ₹ badge.
+            var oldInc = $('salIncTile'); if (oldInc) oldInc.remove();
+            $('salCards').insertAdjacentHTML('beforeend',
+                '<button type="button" class="sal-tile" id="salIncTile" title="View my incentive details">'
+                + '<div class="sal-badge-num inc' + (incTotal > 0 || incCount > 0 ? '' : ' none') + '">₹</div>'
+                + '<div><div class="sal-tile-label">Incentive</div>'
+                + '<div class="sal-tile-main">' + (incTotal > 0 || incCount > 0 ? '₹' + esc(incTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })) : 'No incentive yet') + '</div>'
+                + '<div class="sal-tile-sub">' + incSub + '</div></div></button>');
             box.innerHTML =
                 '<div class="sal-tile sal-tile-rel" title="Your DAR Should Be Above 90%"><div class="sal-ring ' + band + '" style="--p:' + pct + '"><span>' + Math.round(Number(p.dar_pct) || 0) + '%</span></div>'
                 + '<div><div class="sal-tile-label">DAR · last 30 days</div>'
@@ -564,12 +573,6 @@
                 + '<div><div class="sal-tile-label">Scope of improvement</div>'
                 + '<div class="sal-tile-main">' + (si === 1 ? '1 point' : si + ' points') + '</div>'
                 + '<div class="sal-tile-sub">' + (si > 0 ? 'Tap to view &amp; work on them' : 'Nothing pending 🌟') + '</div></div></button>'
-                // Incentive tile: same amount as the top-bar ₹ badge, opens the Incentives page.
-                + '<button type="button" class="sal-tile" id="salIncTile" title="View my incentive details">'
-                + '<div class="sal-badge-num inc' + (incTotal > 0 || incCount > 0 ? '' : ' none') + '">₹</div>'
-                + '<div><div class="sal-tile-label">Incentive</div>'
-                + '<div class="sal-tile-main">' + (incTotal > 0 || incCount > 0 ? '₹' + esc(incTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })) : 'No incentive yet') + '</div>'
-                + '<div class="sal-tile-sub">' + incSub + '</div></div></button>'
                 // KPI tile: the badges picked in My KPI, with their live values.
                 + '<button type="button" class="sal-tile" id="salKpiTile" title="View my KPI badges">'
                 + '<div class="sal-badge-num kpi' + (kpis.length ? '' : ' none') + '">' + kpis.length + '</div>'
@@ -878,8 +881,10 @@
             if (e.key === 'Enter' && e.target.classList.contains('sal-in')) { e.preventDefault(); save(e.target.closest('.sal-row')); }
         });
         // SI tile: close this window, then open the same Scope of Improvement modal as the top-bar SI button.
+        $('salCards').addEventListener('click', function (e) {
+            if (e.target.closest('#salIncTile')) openIncentives();
+        });
         $('salPerf').addEventListener('click', function (e) {
-            if (e.target.closest('#salIncTile')) { openIncentives(); return; }
             if (e.target.closest('#salKpiTile')) { openKpis(); return; }
             if (!e.target.closest('#salSiTile')) return;
             var topbarSi = document.getElementById('activityTopbarBtn');

@@ -518,6 +518,10 @@ class ListingChannelCounts
         try {
             $cached = Cache::get(\App\Http\Controllers\MarketPlace\MissingListingController::PAGE_CACHE_KEY);
             if (! is_array($cached) || empty($cached['data']) || ! is_array($cached['data'])) {
+                // cache:clear / optimize:clear wipes the cache; the last full table is also kept on disk.
+                $cached = self::durablePagePayload();
+            }
+            if (! is_array($cached) || empty($cached['data']) || ! is_array($cached['data'])) {
                 return null;
             }
 
@@ -525,6 +529,50 @@ class ListingChannelCounts
         } catch (\Throwable $e) {
             return null;
         }
+    }
+
+    /** Last full /missing-listing table saved on disk by MissingListingController. */
+    private static function durablePagePayload(): ?array
+    {
+        try {
+            $path = storage_path('app/missing_listing_page_payload.json');
+            if (! is_file($path)) {
+                return null;
+            }
+            $payload = json_decode((string) @file_get_contents($path), true);
+
+            return is_array($payload) ? $payload : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Missing L totals when they are really known (cache or the saved page table); null when unknown,
+     * so callers can fall back instead of showing a misleading 0.
+     *
+     * @return array{all: int, inv: int}|null
+     */
+    public static function knownMissingLTotals(): ?array
+    {
+        try {
+            $all = Cache::get(self::TOTAL_CACHE_KEY);
+            $inv = Cache::get(self::TOTAL_INV_CACHE_KEY);
+            if ($all !== null && $inv !== null) {
+                return ['all' => (int) $all, 'inv' => (int) $inv];
+            }
+        } catch (\Throwable $e) {
+            // fall through to the saved page table
+        }
+
+        $all = self::totalFromPagePayload();
+        $inv = self::totalFromPagePayload('missing_listing_inv');
+        if ($all === null || $inv === null) {
+            return null;
+        }
+        self::storeTotalMissingL($all, $inv);
+
+        return ['all' => $all, 'inv' => $inv];
     }
 
     /**

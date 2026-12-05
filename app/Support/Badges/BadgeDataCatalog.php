@@ -223,14 +223,17 @@ class BadgeDataCatalog
     public static function liveOverrides(string $pageName): array
     {
         try {
-            if ($pageName === 'all-marketplace-master') {
-                return ['missing_l' => \App\Support\Marketplace\ListingChannelCounts::totalMissingLInv(true)];
-            }
-            if ($pageName === 'missing-listing') {
-                return [
-                    'missing_l' => \App\Support\Marketplace\ListingChannelCounts::totalMissingL(true),
-                    'missing_l_inv' => \App\Support\Marketplace\ListingChannelCounts::totalMissingLInv(true),
-                ];
+            if ($pageName === 'all-marketplace-master' || $pageName === 'missing-listing') {
+                // Only override when the totals are really known; never replace a number with a fake 0.
+                $totals = \App\Support\Marketplace\ListingChannelCounts::knownMissingLTotals();
+                if ($totals === null) {
+                    return [];
+                }
+                if ($pageName === 'all-marketplace-master') {
+                    return ['missing_l' => $totals['inv']];
+                }
+
+                return ['missing_l' => $totals['all'], 'missing_l_inv' => $totals['inv']];
             }
         } catch (\Throwable $e) {
             // fall back to the saved snapshot
