@@ -6939,13 +6939,12 @@
 
         // ==================== TABLE EVENT HANDLERS ====================
         
-        $('#sku-search').on('keyup', function() {
-            const value = $(this).val();
-            table.setFilter("sku", "like", value);
-        });
-        $('#parent-search').on('keyup', function() {
-            const value = $(this).val();
-            table.setFilter("parent", "like", value);
+        // Search goes through applyFilters() so it stacks with Inventory / DIL / CVR / GPFT / NPFT / SKU-Parent view.
+        // (table.setFilter() here used to REPLACE every other active filter.)
+        let piSearchTimer = null;
+        $('#sku-search, #parent-search').on('input keyup', function() {
+            clearTimeout(piSearchTimer);
+            piSearchTimer = setTimeout(applyFilters, 250);
         });
 
         $(document).on('click', '.copy-sku-btn', function(e) {
@@ -14354,8 +14353,8 @@
             table.setData(displayData).then(() => {
                 console.log('✓ Table updated successfully');
                 // Re-apply SKU and Parent search when in parent view
-                const skuVal = $('#sku-search').val();
-                if (skuVal) table.addFilter("sku", "like", skuVal);
+                const skuSearchFn = piSkuSearchFilterFn();
+                if (skuSearchFn) table.addFilter(skuSearchFn);
                 const parentVal = $('#parent-search').val();
                 if (parentVal) table.addFilter("parent", "like", parentVal);
                 // Dil% order follows the High / Low switch (default high → low); keep child grouping when a parent is expanded
@@ -14443,6 +14442,9 @@
 
             const parentVal = String($('#parent-search').val() || '').trim().toLowerCase();
             if (parentVal && String(row.parent || '').toLowerCase().indexOf(parentVal) === -1) return false;
+
+            const skuSearchFn = piSkuSearchFilterFn();
+            if (skuSearchFn && !skuSearchFn(row)) return false;
             return true;
         }
 
@@ -14795,6 +14797,26 @@
             sel.title = 'Show: 📚 Both (' + fmt(parents + skus) + ') / 🏷️ SKU only (' + fmt(skus) + ') / 📁 Parent only (' + fmt(parents) + ')';
         }
 
+        /**
+         * SKU search. A SKU row matches on its own SKU. A parent row (its "sku" is just "PARENT <name>") matches when
+         * any of its child SKUs matches, so Parent / Both views keep working instead of going empty.
+         * Returns null when the SKU box is empty.
+         */
+        function piSkuSearchFilterFn() {
+            const term = String($('#sku-search').val() || '').trim().toLowerCase();
+            if (!term) return null;
+            const parentsWithMatch = {};
+            (fullDataset || []).forEach(function(r) {
+                if (r.is_parent_summary !== true && String(r.sku || '').toLowerCase().indexOf(term) !== -1) {
+                    parentsWithMatch[r.parent] = true;
+                }
+            });
+            return function(data) {
+                if (data.is_parent_summary === true) return !!parentsWithMatch[data.parent];
+                return String(data.sku || '').toLowerCase().indexOf(term) !== -1;
+            };
+        }
+
         function applyFilters() {
             updateViewCounts();
             // When Play navigation is active, ignore all filters and show only current parent (same as product master)
@@ -14910,8 +14932,8 @@
                 }
 
                 // Apply SKU and Parent search filters
-                const skuVal = $('#sku-search').val();
-                if (skuVal) table.addFilter("sku", "like", skuVal);
+                const skuSearchFn = piSkuSearchFilterFn();
+                if (skuSearchFn) table.addFilter(skuSearchFn);
                 const parentVal = $('#parent-search').val();
                 if (parentVal) table.addFilter("parent", "like", parentVal);
 
