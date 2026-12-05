@@ -11,16 +11,15 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Turn Facebook / Instagram campaigns on and off on Meta according to the
- * current Sbgt rule of /facebook-all-ads-sheet. Runs right after the rule is
- * saved (ApplyFacebookSbgtRuleJob) and can be run by hand.
+ * Pause Facebook / Instagram campaigns on Meta according to the current Sbgt
+ * rule of /facebook-all-ads-sheet. Runs right after the rule is saved
+ * (ApplyFacebookSbgtRuleJob) and can be run by hand.
  *
  *   • Rule says pause (Sbgt 0)      → campaign is paused on Meta if it isn't already.
- *   • Rule gives a budget (Sbgt > 0) → a campaign that is PAUSED on Meta is turned ON
- *     (whoever paused it). Archived / deleted campaigns are skipped.
+ *   • Rule gives a budget (Sbgt > 0) → nothing happens. Campaigns are NEVER turned on
+ *     automatically (saving a rule once re-activated 121 paused campaigns).
  *
- * Every change is written to meta_action_logs. Budgets are not touched here (use Push Sbgt,
- * which also turns the campaign on).
+ * Every change is written to meta_action_logs. Budgets are not touched here (use Push Sbgt).
  */
 class ApplyFacebookSbgtRule extends Command
 {
@@ -28,7 +27,7 @@ class ApplyFacebookSbgtRule extends Command
                             {--dry-run : Only list what would change}
                             {--user= : User id to record in meta_action_logs (default 0 = system)}';
 
-    protected $description = 'Pause / re-activate Meta campaigns to match the current Sbgt rule of the Facebook all-ads sheet';
+    protected $description = 'Pause Meta campaigns that the current Sbgt rule of the Facebook all-ads sheet says to pause (never activates)';
 
     public function handle(): int
     {
@@ -54,22 +53,19 @@ class ApplyFacebookSbgtRule extends Command
             return 0;
         }
 
-        // One decision per campaign id: 'pause' | 'activate-candidate'
+        // Only pause decisions are acted on — campaigns are never activated here.
         $want = [];
         foreach ($rows as $r) {
             $cid = trim((string) ($r['CAMPAIGN ID'] ?? ''));
             if (! preg_match('/^\d{6,}$/', $cid) || isset($want[$cid])) {
                 continue;
             }
-            $sbgt = $r['Sbgt'] ?? null;
             if (! empty($r['_pause'])) {
                 $want[$cid] = 'pause';
-            } elseif ($sbgt !== null && $sbgt !== '' && is_numeric($sbgt) && (float) $sbgt > 0) {
-                $want[$cid] = 'activate';
             }
         }
         if (! $want) {
-            $this->info('No campaign has a pause or budget decision.');
+            $this->info('No campaign has a pause decision.');
             return 0;
         }
         $cids = array_keys($want);
@@ -90,31 +86,22 @@ class ApplyFacebookSbgtRule extends Command
                 $stats['unchanged']++;
                 continue;
             }
-            if ($decision === 'pause') {
-                if ($st === 'PAUSED') {
-                    $stats['unchanged']++;
-                    continue;
-                }
-                $action = 'pause_campaign';
-                $target = 'PAUSED';
-            } else {
-                if ($st !== 'PAUSED') {
-                    $stats['unchanged']++;
-                    continue;
-                }
-                $action = 'activate_campaign';
-                $target = 'ACTIVE';
+            if ($decision !== 'pause' || $st === 'PAUSED') {
+                $stats['unchanged']++;
+                continue;
             }
+            $action = 'pause_campaign';
+            $target = 'PAUSED';
 
             if ($dry) {
-                $this->line(($target === 'PAUSED' ? 'would PAUSE    ' : 'would ACTIVATE ') . $cid);
-                $stats[$target === 'PAUSED' ? 'paused' : 'activated']++;
+                $this->line('would PAUSE    ' . $cid);
+                $stats['paused']++;
                 continue;
             }
 
             $outcome = $this->setStatus($base, $token, $cid, $target, $action, $userId);
             if ($outcome === true) {
-                $stats[$target === 'PAUSED' ? 'paused' : 'activated']++;
+                $stats['paused']++;
             } else {
                 $stats['failed']++;
                 $this->warn("{$cid}: {$outcome}");

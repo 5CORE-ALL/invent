@@ -9,8 +9,8 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Artisan;
 
 /**
- * Runs right after the Sbgt rule of /facebook-all-ads-sheet is saved: pauses /
- * re-activates the Meta campaigns so they match the new rule.
+ * Runs right after the Sbgt rule of /facebook-all-ads-sheet is saved: pauses the
+ * Meta campaigns the new rule says to pause. Never activates anything.
  */
 class ApplyFacebookSbgtRuleJob implements ShouldQueue
 {
