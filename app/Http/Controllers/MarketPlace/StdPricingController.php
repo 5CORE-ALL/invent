@@ -167,6 +167,45 @@ class StdPricingController extends Controller
     }
 
     /**
+     * Suggested Std Price edited on /price-increase. Stored per SKU next to STANDARD_PRICE
+     * (amazon_data_view.value.SUGGESTED_STD_PRICE) and never touches the real Std Price.
+     * An empty / 0 price clears the suggestion.
+     */
+    public function saveSuggested(Request $request): JsonResponse
+    {
+        $sku = trim((string) $request->input('sku', ''));
+        if ($sku === '' || strtoupper($sku) === 'NOT LISTED' || str_starts_with(strtoupper($sku), 'PARENT')) {
+            return response()->json(['success' => false, 'message' => 'SKU is required.'], 422);
+        }
+
+        $raw = $request->input('price');
+        $price = is_numeric($raw) && (float) $raw > 0 ? round((float) $raw, 2) : null;
+
+        $row = AmazonDataView::query()
+            ->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper($sku)])
+            ->first();
+        if (! $row) {
+            if ($price === null) {
+                return response()->json(['success' => true, 'price' => null]);
+            }
+            $row = new AmazonDataView(['sku' => $sku]);
+        }
+
+        $existing = is_array($row->value)
+            ? $row->value
+            : (json_decode($row->value ?? '{}', true) ?? []);
+        if ($price === null) {
+            unset($existing['SUGGESTED_STD_PRICE']);
+        } else {
+            $existing['SUGGESTED_STD_PRICE'] = $price;
+        }
+        $row->value = $existing;
+        $row->save();
+
+        return response()->json(['success' => true, 'price' => $price]);
+    }
+
+    /**
      * Sprc Dil slabs for this page. Stored in std_pricing_sprc_dil, not amazon_dil_vs_groi.
      */
     public function sprcDilRules(): JsonResponse

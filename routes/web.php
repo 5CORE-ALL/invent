@@ -4433,6 +4433,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // "SPRICE $" box of the SKU modal: its own saved value per SKU (independent of Amazon / any channel SPRICE)
     Route::get('/price-increase-box-sprice', [\App\Http\Controllers\MarketPlace\PriceIncreaseBoxSpriceController::class, 'show'])->name('price.increase.box.sprice.show');
     Route::post('/price-increase-box-sprice', [\App\Http\Controllers\MarketPlace\PriceIncreaseBoxSpriceController::class, 'save'])->name('price.increase.box.sprice.save');
+    // "Sugg Std Prc" column of /price-increase: editable suggested Std Price per SKU (amazon_data_view.SUGGESTED_STD_PRICE)
+    Route::post('/price-increase-suggested-std', [\App\Http\Controllers\MarketPlace\StdPricingController::class, 'saveSuggested'])->name('price.increase.suggested.std.save');
     // Same push, but remembers the result: failed pushes are retried hourly, e-mailed and shown as a red alert on /price-increase
     Route::post('/price-push-tracked', [\App\Http\Controllers\MarketPlace\PricePushPendingController::class, 'push'])->name('price.push.tracked');
     // Several channels pushed on the server in the background (keeps going after a page refresh) + its progress

@@ -2955,6 +2955,7 @@ class CvrMasterController extends Controller
                     ?? $amazonDataViewBySkuUpper->get(strtoupper(trim((string) $sku)));
                 $amazonSprice = null;
                 $amazonStandardPrice = null;
+                $suggestedStdPrice = null;
                 $amazonSgpft = null;
                 $amazonSpft = null;
                 $amazonSroi = null;
@@ -2966,6 +2967,9 @@ class CvrMasterController extends Controller
                     // Manual Standard Price (SP) — same field as /amazon-tabulator-view
                     $std = $avVal['STANDARD_PRICE'] ?? null;
                     $amazonStandardPrice = (is_numeric($std) && floatval($std) > 0) ? round(floatval($std), 2) : null;
+                    // Suggested Std Price — editable "Sugg Std Prc" column (does not change the real Std Price)
+                    $sugStd = $avVal['SUGGESTED_STD_PRICE'] ?? null;
+                    $suggestedStdPrice = (is_numeric($sugStd) && floatval($sugStd) > 0) ? round(floatval($sugStd), 2) : null;
                     if (isset($avVal['SGPFT'])) $amazonSgpft = round(floatval($avVal['SGPFT']), 2);
                     if (isset($avVal['SPFT'])) $amazonSpft = round(floatval($avVal['SPFT']), 2);
                     if (isset($avVal['SROI'])) $amazonSroi = round(floatval($avVal['SROI']), 2);
@@ -3242,6 +3246,7 @@ class CvrMasterController extends Controller
                     "amazon_sprice_from" => $amazonSpriceFrom,
                     "box_sprice" => $boxSpriceBySku[strtoupper(trim((string) $sku))] ?? null,
                     "amazon_standard_price" => $amazonStandardPrice,
+                    "suggested_std_price" => $suggestedStdPrice,
                     "amazon_sgpft" => $amazonSgpft,
                     "amazon_spft" => $amazonSpft,
                     "amazon_sroi" => $amazonSroi,
@@ -3432,6 +3437,11 @@ class CvrMasterController extends Controller
                     'amazon_standard_price' => $amazonStandardPriceVals->isNotEmpty()
                         ? round((float) $amazonStandardPriceVals->avg(), 2)
                         : null,
+                    'suggested_std_price' => (function () use ($rows) {
+                        $vals = $rows->pluck('suggested_std_price')->filter(fn ($v) => $v !== null && $v > 0);
+
+                        return $vals->isNotEmpty() ? round((float) $vals->avg(), 2) : null;
+                    })(),
                     'amazon_standard_price_mixed' => $amazonStandardPriceUnique->count() > 1,
                     'amazon_standard_price_missing' => $amazonStandardPriceMissing,
                     'amazon_sgpft' => $amazonSgpftVals->isNotEmpty() ? round($amazonSgpftVals->avg(), 2) : null,

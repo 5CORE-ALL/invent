@@ -4711,10 +4711,11 @@
                 // SPRICE and calculated values
                 const price = parseFloat(item.price || 0);
                 const lp = parseFloat(item.lp || 0);
-                // Product-master ship on data-ship for Apply; GPFT/ROI formulas zero ship for PP/TD/Faire/SB2B
+                // Product-master ship on data-ship for Apply; GPFT/ROI formulas zero ship for TD/Faire/SB2B only.
+                // PPower uses Ship BB in GROI too — same as its GPFT and /purchasing-power-pricing (was zeroed → GROI 923% vs GPFT 4%)
                 const rawShip = parseFloat(item.ship || 0) || 0;
                 const isSb2bMp = (mpLower === 'sb2b' || mpLower === 'shopifyb2b' || mpLower === 'shopify_b2b');
-                const ship = (isPpMp || isTdMp || isFaireMp || isSb2bMp) ? 0 : rawShip;
+                const ship = (isTdMp || isFaireMp || isSb2bMp) ? 0 : rawShip;
                 // eBay / Temu / Temu2 from marketplace_percentages; Doba 0.95; Reverb 0.85; PPower 0.65; others 0.80
                 const isEbay1Mp = ['ebay', 'ebay1', 'ebayone'].includes(mpLower);
                 const isEbay23Mp = ['ebay2', 'ebaytwo', 'ebay3', 'ebaythree'].includes(mpLower);
@@ -4727,7 +4728,8 @@
                 const stdForApply = parseFloat(item.standard_price) || 0;
                 // Prefer row ship; fall back to any positive ship in this modal payload (Amazon)
                 let applyShip = rawShip;
-                if (!(applyShip > 0) && Array.isArray(toRender)) {
+                // PPower uses its own Ship BB only — never another channel's ship (Amazon ship etc.)
+                if (!isPpMp && !(applyShip > 0) && Array.isArray(toRender)) {
                     for (let si = 0; si < toRender.length; si++) {
                         const sn = parseFloat(toRender[si].ship);
                         if (isFinite(sn) && sn > 0) { applyShip = sn; break; }
@@ -5734,10 +5736,38 @@
                             dot + ('$' + std.toFixed(2)) + reviewTri + '</span>';
                     }
                 },
-                piStdPctColumn("STD<br>GROI%", "std_groi", "groiStyle", "STD GROI% = ((Std Prc × 0.80 − ship − LP) / LP) × 100 — same as /std-pricing (ads not included). Parent shows the average of its children."),
-                piStdPctColumn("STD<br>GPFT%", "std_gpft", "gpftStyle", "STD GPFT% = ((Std Prc × 0.80 − ship − LP) / Std Prc) × 100 — same as /std-pricing (ads not included). Parent shows the average of its children."),
-                piStdPctColumn("STD<br>GNROI%", "std_gnroi", "nroiStyle", "STD GNROI% = ((Std Prc × 0.80 − ship − LP − Std Prc × 10%) / LP) × 100 — same as /std-pricing. Parent shows the average of its children."),
-                piStdPctColumn("STD<br>GNPFT%", "std_gnpft", "npftStyle", "STD GNPFT% = STD GPFT% minus 10% ads — same as /std-pricing. Parent shows the average of its children."),
+                {
+                    title: "Sugg<br>Std Prc",
+                    field: "suggested_std_price",
+                    hozAlign: "center",
+                    headerTooltip: "Suggested Std Price — editable, saved per SKU (does not change the real Std Prc). Its GROI / GPFT / GNROI / GNPFT are shown in the Sugg columns next to it. Parent shows the average of its children. Clear the cell to remove it.",
+                    editor: "input",
+                    minWidth: 70,
+                    sorter: "number",
+                    cssClass: "pi-sugg-std-col",
+                    editable: function(cell) {
+                        const d = cell.getRow().getData();
+                        return d.is_parent_summary !== true && d.sku && String(d.sku).indexOf('PARENT') === -1;
+                    },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData();
+                        const n = parseFloat(cell.getValue());
+                        const isParent = rowData.is_parent_summary === true;
+                        if (!isFinite(n) || n <= 0) {
+                            return isParent ? '' : '<span style="color:#adb5bd;" title="Click to enter a suggested Std Price">—</span>';
+                        }
+                        const tip = isParent ? 'Avg of child Suggested Std Prc' : 'Suggested Std Prc — click to edit';
+                        return '<span style="font-weight:600;color:#6f42c1;" title="' + tip + '">$' + n.toFixed(2) + '</span>';
+                    }
+                },
+                piStdPctColumn("sug", "Sugg<br>GROI%", "sug_groi", "groiStyle", "Sugg GROI% = ((Sugg Std Prc × 0.80 − ship − LP) / LP) × 100 — same formula as /std-pricing (ads not included). Parent shows the average of its children."),
+                piStdPctColumn("sug", "Sugg<br>GPFT%", "sug_gpft", "gpftStyle", "Sugg GPFT% = ((Sugg Std Prc × 0.80 − ship − LP) / Sugg Std Prc) × 100 — same formula as /std-pricing (ads not included). Parent shows the average of its children."),
+                piStdPctColumn("sug", "Sugg<br>GNROI%", "sug_gnroi", "nroiStyle", "Sugg GNROI% = ((Sugg Std Prc × 0.80 − ship − LP − Sugg Std Prc × 10%) / LP) × 100 — same formula as /std-pricing. Parent shows the average of its children."),
+                piStdPctColumn("sug", "Sugg<br>GNPFT%", "sug_gnpft", "npftStyle", "Sugg GNPFT% = Sugg GPFT% minus 10% ads — same formula as /std-pricing. Parent shows the average of its children."),
+                piStdPctColumn("std", "STD<br>GROI%", "std_groi", "groiStyle", "STD GROI% = ((Std Prc × 0.80 − ship − LP) / LP) × 100 — same as /std-pricing (ads not included). Parent shows the average of its children."),
+                piStdPctColumn("std", "STD<br>GPFT%", "std_gpft", "gpftStyle", "STD GPFT% = ((Std Prc × 0.80 − ship − LP) / Std Prc) × 100 — same as /std-pricing (ads not included). Parent shows the average of its children."),
+                piStdPctColumn("std", "STD<br>GNROI%", "std_gnroi", "nroiStyle", "STD GNROI% = ((Std Prc × 0.80 − ship − LP − Std Prc × 10%) / LP) × 100 — same as /std-pricing. Parent shows the average of its children."),
+                piStdPctColumn("std", "STD<br>GNPFT%", "std_gnpft", "npftStyle", "STD GNPFT% = STD GPFT% minus 10% ads — same as /std-pricing. Parent shows the average of its children."),
                 {
                     title: "Avg<br>Price",
                     field: "avg_price",
@@ -6772,9 +6802,11 @@
             });
         });
 
-        // ---- STD GROI% / GPFT% / GNROI% / GNPFT% — same formula as /std-pricing, on Std Prc ----
-        // gross = Std × margin − ship − LP ; net = gross − Std × ads. GROI/GNROI need LP > 0.
-        var piStdParentCache = null;
+        // ---- STD / Sugg STD  GROI% · GPFT% · GNROI% · GNPFT% — same formula as /std-pricing ----
+        // gross = Price × margin − ship − LP ; net = gross − Price × ads. GROI/GNROI need LP > 0.
+        // 'std' = Std Prc (amazon_standard_price) · 'sug' = editable Suggested Std Prc (suggested_std_price)
+        var PI_STD_SOURCES = { std: 'amazon_standard_price', sug: 'suggested_std_price' };
+        var piStdParentCache = {};
         function piStdRates() {
             const f = window.stdPricingFormula || {};
             let margin = parseFloat(f.margin);
@@ -6784,75 +6816,80 @@
             ads = Math.min(ads, margin - 0.01);
             return { margin: margin, ads: ads };
         }
-        function piStdMetricsFor(price, lp, ship) {
-            const std = parseFloat(price);
-            const empty = { std_groi: null, std_gpft: null, std_gnroi: null, std_gnpft: null };
-            if (!isFinite(std) || std <= 0) return empty;
+        function piMetricKeys(src) {
+            return [src + '_groi', src + '_gpft', src + '_gnroi', src + '_gnpft'];
+        }
+        function piEmptyMetrics(src) {
+            const o = {};
+            piMetricKeys(src).forEach(function(k) { o[k] = null; });
+            return o;
+        }
+        function piMetricsFor(src, price, lp, ship) {
+            const p = parseFloat(price);
+            const out = piEmptyMetrics(src);
+            if (!isFinite(p) || p <= 0) return out;
             const cost = parseFloat(lp);
             const landed = isFinite(cost) && cost > 0 ? cost : 0;
             const freight = parseFloat(ship) || 0;
             const r = piStdRates();
-            const gross = (std * r.margin) - freight - landed;
-            const net = gross - (std * r.ads);
-            return {
-                std_groi: landed > 0 ? (gross / landed) * 100 : null,
-                std_gpft: (gross / std) * 100,
-                std_gnroi: landed > 0 ? (net / landed) * 100 : null,
-                std_gnpft: (net / std) * 100
-            };
+            const gross = (p * r.margin) - freight - landed;
+            const net = gross - (p * r.ads);
+            out[src + '_groi'] = landed > 0 ? (gross / landed) * 100 : null;
+            out[src + '_gpft'] = (gross / p) * 100;
+            out[src + '_gnroi'] = landed > 0 ? (net / landed) * 100 : null;
+            out[src + '_gnpft'] = (net / p) * 100;
+            return out;
         }
-        function piStdChildMetrics(d) {
+        function piChildMetrics(src, d) {
             const lp = (d.amazon_lp != null && d.amazon_lp !== '') ? d.amazon_lp : d.lp;
-            return piStdMetricsFor(d.amazon_standard_price, lp, d.amazon_ship);
+            return piMetricsFor(src, d[PI_STD_SOURCES[src]], lp, d.amazon_ship);
         }
-        /** Parent row = average of the children's metrics (children with a Std Prc only). */
-        function piStdParentMetrics(parentKey) {
+        /** Parent row = average of the children's metrics (children that have a price only). */
+        function piParentMetrics(src, parentKey) {
             const key = String(parentKey || '').trim().toUpperCase();
-            if (!piStdParentCache) {
+            if (!piStdParentCache[src]) {
                 let source = [];
                 try { source = Array.isArray(fullDataset) ? fullDataset : []; } catch (e) { source = []; }
-                if (!source.length) return { std_groi: null, std_gpft: null, std_gnroi: null, std_gnpft: null };
-                piStdParentCache = {};
+                if (!source.length) return piEmptyMetrics(src);
+                const cache = piStdParentCache[src] = {};
                 source.forEach(function(row) {
                     if (!row || row.is_parent_summary) return;
                     const k = String(row.parent || '').trim().toUpperCase();
                     if (!k) return;
-                    const m = piStdChildMetrics(row);
-                    const acc = piStdParentCache[k] || (piStdParentCache[k] = {
-                        std_groi: [], std_gpft: [], std_gnroi: [], std_gnpft: []
-                    });
-                    Object.keys(acc).forEach(function(f) {
-                        if (m[f] != null && isFinite(m[f])) acc[f].push(m[f]);
+                    const m = piChildMetrics(src, row);
+                    const acc = cache[k] || (cache[k] = {});
+                    piMetricKeys(src).forEach(function(f) {
+                        (acc[f] || (acc[f] = [])).push.apply(acc[f], (m[f] != null && isFinite(m[f])) ? [m[f]] : []);
                     });
                 });
             }
-            const acc = piStdParentCache[key];
-            const out = { std_groi: null, std_gpft: null, std_gnroi: null, std_gnpft: null };
+            const acc = piStdParentCache[src][key];
+            const out = piEmptyMetrics(src);
             if (!acc) return out;
-            Object.keys(out).forEach(function(f) {
-                if (acc[f].length) out[f] = acc[f].reduce(function(a, b) { return a + b; }, 0) / acc[f].length;
+            piMetricKeys(src).forEach(function(f) {
+                if (acc[f] && acc[f].length) out[f] = acc[f].reduce(function(a, b) { return a + b; }, 0) / acc[f].length;
             });
             return out;
         }
-        function piStdMetricsOfRow(d) {
-            if (!d) return { std_groi: null, std_gpft: null, std_gnroi: null, std_gnpft: null };
-            return d.is_parent_summary === true ? piStdParentMetrics(d.parent) : piStdChildMetrics(d);
+        function piMetricsOfRow(src, d) {
+            if (!d) return piEmptyMetrics(src);
+            return d.is_parent_summary === true ? piParentMetrics(src, d.parent) : piChildMetrics(src, d);
         }
-        function piStdPctColumn(title, field, styleFn, tip) {
+        function piStdPctColumn(src, title, field, styleFn, tip) {
             return {
                 title: title,
                 field: field,
                 hozAlign: "center",
                 minWidth: 60,
                 sorter: function(a, b, aRow, bRow) {
-                    const av = piStdMetricsOfRow(aRow.getData())[field];
-                    const bv = piStdMetricsOfRow(bRow.getData())[field];
+                    const av = piMetricsOfRow(src, aRow.getData())[field];
+                    const bv = piMetricsOfRow(src, bRow.getData())[field];
                     return (av != null && isFinite(av) ? av : -Infinity) - (bv != null && isFinite(bv) ? bv : -Infinity);
                 },
                 headerTooltip: tip,
                 formatter: function(cell) {
                     const d = cell.getRow().getData();
-                    const pct = piStdMetricsOfRow(d)[field];
+                    const pct = piMetricsOfRow(src, d)[field];
                     if (pct == null || !isFinite(pct)) return '<span style="color:#6c757d;">-</span>';
                     const st = (window.MetricPctColors && MetricPctColors[styleFn] && MetricPctColors[styleFn](pct)) || '';
                     const txt = Math.round(pct) + '%';
@@ -6860,9 +6897,9 @@
                 }
             };
         }
-        /** Re-render the STD metric cells after a Std Prc change (child edit, linked SKUs, parent average). */
+        /** Re-render the STD / Sugg STD metric cells after a price change (child edit, linked SKUs, parent average). */
         function piStdRefreshMetricCells(parentKeys) {
-            piStdParentCache = null;
+            piStdParentCache = {};
             if (!table) return;
             const set = new Set(Array.from(parentKeys || []).map(function(p) { return String(p || '').trim().toUpperCase(); }));
             if (!set.size) return;
@@ -6970,6 +7007,60 @@
             const rowData = row.getData();
             if (rowData.is_parent_summary === true) return;
             const sku = rowData.sku;
+
+            // Suggested Std Price — own editable value per SKU (amazon_data_view.SUGGESTED_STD_PRICE)
+            if (field === 'suggested_std_price') {
+                if (!sku) return;
+                const rawSug = parseFloat(cell.getValue());
+                const sug = (isFinite(rawSug) && rawSug > 0) ? Math.round(rawSug * 100) / 100 : null;
+                row.update({ suggested_std_price: sug });
+                const skuU = String(sku).trim().toUpperCase();
+                if (Array.isArray(fullDataset)) {
+                    fullDataset.forEach(function(r) {
+                        if (!r || r.is_parent_summary) return;
+                        if (String(r.sku || '').trim().toUpperCase() === skuU) r.suggested_std_price = sug;
+                    });
+                }
+                const refreshSuggParent = function() {
+                    const pk = String(rowData.parent || '').trim().toUpperCase();
+                    if (!pk) { row.reformat(); return; }
+                    // Parent row average of child suggested prices
+                    const vals = [];
+                    (Array.isArray(fullDataset) ? fullDataset : []).forEach(function(r) {
+                        if (!r || r.is_parent_summary) return;
+                        if (String(r.parent || '').trim().toUpperCase() !== pk) return;
+                        const v = parseFloat(r.suggested_std_price);
+                        if (isFinite(v) && v > 0) vals.push(v);
+                    });
+                    const avg = vals.length ? Math.round((vals.reduce(function(a, b) { return a + b; }, 0) / vals.length) * 100) / 100 : null;
+                    fullDataset.forEach(function(r) {
+                        if (r && r.is_parent_summary && String(r.parent || '').trim().toUpperCase() === pk) r.suggested_std_price = avg;
+                    });
+                    (table.getRows() || []).forEach(function(r) {
+                        const d = r.getData();
+                        if (d && d.is_parent_summary && String(d.parent || '').trim().toUpperCase() === pk) r.update({ suggested_std_price: avg });
+                    });
+                    piStdRefreshMetricCells([rowData.parent]);
+                };
+                refreshSuggParent();
+                $.ajax({
+                    url: '/price-increase-suggested-std',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: { sku: sku, price: sug === null ? '' : sug, _token: '{{ csrf_token() }}' },
+                    success: function(response) {
+                        if (response && response.success === false) {
+                            showToast(response.message || 'Failed to save Suggested Std Price', 'error');
+                            return;
+                        }
+                        showToast(sug === null ? 'Suggested Std Price cleared' : 'Suggested Std Price saved', 'success');
+                    },
+                    error: function() {
+                        showToast('Failed to save Suggested Std Price', 'error');
+                    }
+                });
+                return;
+            }
 
             // SP (Standard Price) — same store as /amazon-tabulator-view via /save-amazon-sprice
             if (field === 'amazon_standard_price') {
@@ -7182,8 +7273,8 @@
             const isTiktok2Edit = (mpForMargin === 'tiktok2' || mpForMargin === 'tiktok 2');
             // TikTok 2: Amazon-style (ship + Ads) — not in no-ads list
             const isNoAdsEdit = (mpForMargin === 'doba' || isPpEdit || isTdEdit || isSheinEdit || isFaireEdit);
-            // PPower/TopDawg/Faire/SB2B: ship excluded
-            const ship = (isPpEdit || isTdEdit || isFaireEdit || isSb2bEdit) ? 0 : (parseFloat(row.attr('data-ship')) || 0);
+            // TopDawg/Faire/SB2B: ship excluded (PPower keeps Ship BB, same as /purchasing-power-pricing)
+            const ship = (isTdEdit || isFaireEdit || isSb2bEdit) ? 0 : (parseFloat(row.attr('data-ship')) || 0);
             const tacosCh = isNoAdsEdit ? 0 : (parseFloat(row.attr('data-tacos-ch')) || 0);
             const marginAttr = row.attr('data-margin');
             const margin = (marginAttr !== null && marginAttr !== undefined && marginAttr !== '')
@@ -7942,8 +8033,7 @@
             const isNoAdsBlur = (mpLower === 'doba' || mpLower === 'ppower' || mpLower === 'purchasingpower'
                 || mpLower === 'purchase' || mpLower === 'topdawg' || mpLower === 'shein'
                 || mpLower === 'faire' || mpLower === 'aliexpress');
-            const ship = (mpLower === 'ppower' || mpLower === 'purchasingpower' || mpLower === 'purchase'
-                || mpLower === 'topdawg' || mpLower === 'faire'
+            const ship = (mpLower === 'topdawg' || mpLower === 'faire'
                 || mpLower === 'sb2b' || mpLower === 'shopifyb2b' || mpLower === 'shopify_b2b')
                 ? 0 : (parseFloat(row.attr('data-ship')) || 0);
             const ad = parseFloat(row.attr('data-ad')) || 0;
@@ -8124,8 +8214,8 @@
             const isTiktok2Mp = (mpLower === 'tiktok2' || mpLower === 'tiktok 2');
             // TikTok 2 matches Amazon: include ship + Ads (L30==0 → skip Ads on SPFT)
             const isNoAdsMp = (mpLower === 'doba' || isPpMp || isTdMp || isSheinMp || isFaireMp);
-            // PPower/TopDawg/Faire/SB2B: ship excluded (Shein uses product_master ship)
-            const ship = (isPpMp || isTdMp || isFaireMp || isSb2bMp) ? 0 : (parseFloat($row.attr('data-ship')) || 0);
+            // TopDawg/Faire/SB2B: ship excluded (PPower keeps Ship BB; Shein uses product_master ship)
+            const ship = (isTdMp || isFaireMp || isSb2bMp) ? 0 : (parseFloat($row.attr('data-ship')) || 0);
             const tacosCh = isNoAdsMp ? 0 : (parseFloat($row.attr('data-tacos-ch')) || 0);
             const marginAttrSave = $row.attr('data-margin');
             const margin = (marginAttrSave !== null && marginAttrSave !== undefined && marginAttrSave !== '')

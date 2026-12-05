@@ -2688,8 +2688,8 @@
                 const sprice = parseFloat(item.sprice || 0);
                 const price = parseFloat(item.price || 0);
                 const lp = parseFloat(item.lp || 0);
-                // PPower/TopDawg: ship excluded from all formulas
-                const ship = (isPpMp || isTdMp || isFaireMp || isDepopMp || isNoShipExtraMp) ? 0 : parseFloat(item.ship || 0);
+                // TopDawg: ship excluded; PPower uses Ship BB (same as /purchasing-power-pricing)
+                const ship = (isTdMp || isFaireMp || isDepopMp || isNoShipExtraMp) ? 0 : parseFloat(item.ship || 0);
                 // Doba 0.95; Reverb/eBay2/eBay3 0.85; PPower 0.65; TopDawg from marketplace_percentages; others 0.80
                 const isEbay23Mp = ['ebay2', 'ebaytwo', 'ebay3', 'ebaythree'].includes(mpLower);
                 const margin = (item.margin !== null && item.margin !== undefined && item.margin !== '')
@@ -4090,8 +4090,8 @@
             const isFaireEdit = (mpForMargin === 'faire');
             const isTiktok2Edit = (mpForMargin === 'tiktok2' || mpForMargin === 'tiktok 2');
             const isNoAdsEdit = (mpForMargin === 'doba' || isPpEdit || isTdEdit || isSheinEdit || isFaireEdit || isTiktok2Edit);
-            // PPower/TopDawg: ship excluded
-            const ship = (isPpEdit || isTdEdit) ? 0 : (parseFloat(row.attr('data-ship')) || 0);
+            // TopDawg: ship excluded; PPower uses Ship BB
+            const ship = (isTdEdit) ? 0 : (parseFloat(row.attr('data-ship')) || 0);
             const tacosCh = isNoAdsEdit ? 0 : (parseFloat(row.attr('data-tacos-ch')) || 0);
             const marginAttr = row.attr('data-margin');
             const margin = (marginAttr !== null && marginAttr !== undefined && marginAttr !== '')
@@ -4162,8 +4162,7 @@
             const mpLower = String(marketplace || '').toLowerCase();
             const isNoAdsBlur = (mpLower === 'doba' || mpLower === 'ppower' || mpLower === 'purchasingpower'
                 || mpLower === 'purchase' || mpLower === 'topdawg' || mpLower === 'shein' || mpLower === 'faire' || mpLower === 'tiktok2' || mpLower === 'tiktok 2');
-            const ship = (mpLower === 'ppower' || mpLower === 'purchasingpower' || mpLower === 'purchase'
-                || mpLower === 'topdawg' || mpLower === 'faire') ? 0 : (parseFloat(row.attr('data-ship')) || 0);
+            const ship = (mpLower === 'topdawg' || mpLower === 'faire') ? 0 : (parseFloat(row.attr('data-ship')) || 0);
             const ad = parseFloat(row.attr('data-ad')) || 0;
             const tacosCh = isNoAdsBlur ? 0 : (parseFloat(row.attr('data-tacos-ch')) || 0);
             const marginAttrBlur = row.attr('data-margin');
@@ -4251,8 +4250,8 @@
             const isFaireMp = (mpLower === 'faire');
             const isTiktok2Mp = (mpLower === 'tiktok2' || mpLower === 'tiktok 2');
             const isNoAdsMp = (mpLower === 'doba' || isPpMp || isTdMp || isSheinMp || isFaireMp || isTiktok2Mp);
-            // PPower/TopDawg: ship excluded (Shein uses product_master ship)
-            const ship = (isPpMp || isTdMp || isFaireMp) ? 0 : (parseFloat($row.attr('data-ship')) || 0);
+            // TopDawg: ship excluded (PPower uses Ship BB; Shein uses product_master ship)
+            const ship = (isTdMp || isFaireMp) ? 0 : (parseFloat($row.attr('data-ship')) || 0);
             const tacosCh = isNoAdsMp ? 0 : (parseFloat($row.attr('data-tacos-ch')) || 0);
             const marginAttrSave = $row.attr('data-margin');
             const margin = (marginAttrSave !== null && marginAttrSave !== undefined && marginAttrSave !== '')

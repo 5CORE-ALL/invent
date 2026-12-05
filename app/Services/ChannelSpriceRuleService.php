@@ -245,7 +245,8 @@ class ChannelSpriceRuleService
         $lp = (float) ($row['lp'] ?? 0);
         $ad = (float) ($row['ad'] ?? 0);
         $l30 = (float) ($row['l30'] ?? 0);
-        $ship = ($isPp || $isTd || $isFaire || $isSb2b) ? 0.0 : (float) ($row['ship'] ?? 0);
+        // Purchasing Power keeps Ship BB (the row's ship is already Ship BB) — same as /purchasing-power-pricing.
+        $ship = ($isTd || $isFaire || $isSb2b) ? 0.0 : (float) ($row['ship'] ?? 0);
         $tacos = ($isNoAds || $mpLower === 'temu2') ? 0.0 : (float) ($row['tacos_ch'] ?? 0);
 
         if (isset($row['margin']) && $row['margin'] !== '' && is_numeric($row['margin'])) {

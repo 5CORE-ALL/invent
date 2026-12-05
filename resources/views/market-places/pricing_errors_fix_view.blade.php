@@ -1511,7 +1511,8 @@
             return Math.max(0.01, round2(base * 0.75));
         }
         if (mp === 'ppower' || mp === 'purchasingpower' || mp === 'purchase') {
-            return Math.max(0.01, round2((base * 1.15) - ship));
+            // Ship BB only: the PPower row's own ship (no sibling-row fallback)
+            return Math.max(0.01, round2((base * 1.15) - Number(d.ship || 0)));
         }
         if (mp === 'topdawg' || mp === 'topdog' || mp === 'faire'
             || mp === 'sb2b' || mp === 'shopifyb2b' || mp === 'shopify_b2b') {
