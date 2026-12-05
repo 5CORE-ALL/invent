@@ -266,7 +266,12 @@ class PayrollController extends Controller
 
         $monthsByLabel = $allMonths->keyBy('month_label');
 
-        $months = $allMonths->map(function (PayrollMonth $m) use ($salaryRows, $salaryUsers, $monthsByLabel, &$carry) {
+        // Target (future) salary the company set for each employee (floating Salary icon).
+        $targetSalaries = \App\Models\SalaryProjection::query()
+            ->pluck('future_salary', 'user_id')
+            ->map(fn ($v) => $v === null ? null : round((float) $v, 2));
+
+        $months = $allMonths->map(function (PayrollMonth $m) use ($salaryRows, $salaryUsers, $monthsByLabel, $targetSalaries, &$carry) {
             $employees = $salaryRows->get($m->id, collect())
                 ->map(function ($r) use ($m, $carry) {
                     // Same carry-forward the Salary tab applies: base pay = previous month's
@@ -317,7 +322,8 @@ class PayrollController extends Controller
             // is stored on month M+1's sheet (e.g. December filter shows January's increment).
             $nextSheet = $this->nextSheetFor($m, $monthsByLabel);
             $nextRows = $nextSheet ? $salaryRows->get($nextSheet->id, collect())->keyBy('user_id') : collect();
-            $employees = $employees->map(function ($e) use ($nextRows) {
+            $employees = $employees->map(function ($e) use ($nextRows, $targetSalaries) {
+                $e['target_salary'] = $targetSalaries->get($e['user_id']);
                 $nextRow = $nextRows->get($e['user_id']);
                 $e['row_id'] = $nextRow?->id;
                 $e['increment'] = $nextRow ? round((float) $nextRow->increment, 2) : 0.0;

@@ -1547,10 +1547,10 @@
     // Column sorting for the month tables (click Employee / Increment headers).
     let incSort = { key: 'name', dir: 'asc' };
 
-    // Target salary = current salary + the increment that takes effect next month; null when there is no salary yet.
+    // Target salary = the future salary the company set for the employee (Salary icon); null when not set.
     function incTargetSalary(u) {
-        if (u.current_salary === null || u.current_salary === undefined) return null;
-        return Number(u.current_salary) + Number(u.increment || 0);
+        if (u.target_salary === null || u.target_salary === undefined) return null;
+        return Number(u.target_salary);
     }
 
     function incSortUsers(users) {
@@ -1693,7 +1693,7 @@
                 + '<span class="t">' + esc(formatTotals(m.totals)) + '</span></div>'
                 + '<table class="inc-table"><thead><tr>'
                 + (canManage ? '<th class="chk">' + (editable ? '<input type="checkbox" class="inc-card-all" title="Select all">' : '') + '</th>' : '')
-                + '<th class="idx">#</th>' + incSortTh('Employee', 'name') + incSortTh('Target Salary' + (m.next_month_label ? ' (' + m.next_month_label + ')' : ''), 'target_salary', 'num') + incSortTh('Current Salary (' + m.month_label + ')', 'current_salary', 'num') + incSortTh('Increment' + (m.next_month_label ? ' (' + m.next_month_label + ')' : ''), 'increment', 'num')
+                + '<th class="idx">#</th>' + incSortTh('Employee', 'name') + incSortTh('Target Salary', 'target_salary', 'num') + incSortTh('Current Salary (' + m.month_label + ')', 'current_salary', 'num') + incSortTh('Increment' + (m.next_month_label ? ' (' + m.next_month_label + ')' : ''), 'increment', 'num')
                 + (canManage ? '<th class="act"></th>' : '') + '</tr></thead><tbody>' + rowsHtml + emptyRow + '</tbody>'
                 + (m.users.length > 1 ? '<tfoot><tr>' + (canManage ? '<td></td>' : '') + '<td></td><td>Total</td><td></td><td></td><td class="num">' + esc(formatTotals(m.totals)) + '</td>' + (canManage ? '<td></td>' : '') + '</tr></tfoot>' : '')
                 + '</table></div>';
