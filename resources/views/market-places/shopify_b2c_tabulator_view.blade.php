@@ -269,8 +269,7 @@
             align-items: center;
             gap: 4px !important;
         }
-        /* Pack badges left → right and let each row stretch edge to edge (no empty gap at the row end).
-           The ::after spacer soaks up the free space on the LAST row only, so it does not over-stretch. */
+        /* Pack badges left → right and let EVERY row (including the last) stretch edge to edge: no empty space. */
         .shopify-b2c-page #summary-stats .summary-badges-row .badge {
             font-size: 0.85rem !important;
             padding: 0.3rem 0.45rem !important;
@@ -278,11 +277,6 @@
             flex: 1 1 auto;
             justify-content: center;
             margin: 0 !important;
-        }
-        .shopify-b2c-page #summary-stats .summary-badges-row::after {
-            content: '';
-            flex: 999 1 0;
-            min-width: 0;
         }
         .shopify-b2c-page #summary-stats .summary-trend-dot {
             display: inline-block;
