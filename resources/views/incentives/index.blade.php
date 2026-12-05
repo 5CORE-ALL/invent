@@ -538,6 +538,21 @@
     }
     .inc-pending-item p { margin: 0; }
     #inc-search { max-width: 420px; }
+    .inc-hist-month { border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 0.8rem; overflow: hidden; background: #fff; }
+    .inc-hist-month > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding: 0.7rem 0.9rem; background: #f8fafc; font-weight: 700; }
+    .inc-hist-month > summary::-webkit-details-marker { display: none; }
+    .inc-hist-month > summary .inc-hist-sum { margin-left: auto; display: flex; gap: 0.5rem; flex-wrap: wrap; font-weight: 600; font-size: 0.8rem; }
+    .inc-hist-pill { border-radius: 999px; padding: 0.15rem 0.6rem; background: #e2e8f0; color: #334155; }
+    .inc-hist-pill.is-paid { background: #d1fae5; color: #047857; }
+    .inc-hist-pill.is-miss { background: #fee2e2; color: #b91c1c; }
+    .inc-hist-item { padding: 0.7rem 0.9rem; border-top: 1px solid #eef2f7; }
+    .inc-hist-item .inc-hist-row { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: baseline; }
+    .inc-hist-status { font-size: 0.72rem; font-weight: 800; padding: 0.12rem 0.55rem; border-radius: 999px; background: #e0e7ff; color: #3730a3; }
+    .inc-hist-status.s-paid { background: #d1fae5; color: #047857; }
+    .inc-hist-status.s-cutoff, .inc-hist-status.s-deleted { background: #fee2e2; color: #b91c1c; }
+    .inc-hist-status.s-off, .inc-hist-status.s-ended { background: #e2e8f0; color: #475569; }
+    .inc-hist-status.s-achieved { background: #fef3c7; color: #b45309; }
+    .inc-hist-events { margin: 0.45rem 0 0; padding-left: 1.1rem; font-size: 0.78rem; color: #64748b; }
 </style>
 @endsection
 
@@ -762,7 +777,10 @@
                                         @endif
                                     @endforeach
                                 </td>
-                                <td class="inc-sum-act"><button type="button" class="btn btn-sm btn-outline-primary">View</button></td>
+                                <td class="inc-sum-act text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary inc-hist-open" data-user-id="{{ $sp['id'] }}" data-user-name="{{ $sp['name'] }}" title="Month-by-month incentive history"><i class="ri-history-line" aria-hidden="true"></i> History</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary">View</button>
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -1107,6 +1125,18 @@
     <p class="text-muted small d-none mt-3 mb-0" id="inc-search-empty">No matching people.</p>
     <p class="text-muted small mt-3 mb-0">Incentives are managed by president@5core.com and software5@5core.com. Days Left counts from today (California time, {{ \App\Support\TaskBusinessTime::incentiveToday()->format('j M Y') }}) to the cutoff date.</p>
 
+    <div class="modal fade" id="inc-history-modal" tabindex="-1" aria-labelledby="inc-history-title" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="inc-history-title">Incentive history</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="inc-history-body"></div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade inc-nx" id="inc-extend-modal" tabindex="-1" aria-labelledby="inc-extend-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <form method="post" action="{{ route('incentives.extend') }}" class="modal-content inc-nx-sheet" data-kind="extend">
@@ -1260,6 +1290,84 @@
 @endsection
 
 @section('script')
+<script>
+// Month-by-month incentive history (every row incl. inactive / paid / closed / deleted).
+(function () {
+    var URL_HISTORY = @json(route('incentives.history'));
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function rupee(n) { return '₹' + (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 }); }
+
+    function render(data) {
+        if (!data.success) return '<div class="alert alert-danger mb-0">' + esc(data.message || 'Could not load history.') + '</div>';
+        var months = data.months || [];
+        if (!months.length) return '<p class="text-muted mb-0">No incentive history yet.</p>';
+        var html = '<div class="mb-3 small text-muted">Total paid so far: <b>' + rupee(data.totals && data.totals.paid) + '</b>'
+            + (data.log_ready ? '' : ' · <span class="text-warning">Detailed change log starts after the next <code>php artisan migrate</code>.</span>') + '</div>';
+        months.forEach(function (m, i) {
+            html += '<details class="inc-hist-month"' + (i === 0 ? ' open' : '') + '><summary><span>' + esc(m.label) + '</span>'
+                + '<span class="text-muted fw-normal small">' + m.count + (m.count === 1 ? ' incentive' : ' incentives') + '</span>'
+                + '<span class="inc-hist-sum">'
+                + '<span class="inc-hist-pill">Set ' + rupee(m.set_amount) + '</span>'
+                + (m.paid_amount > 0 ? '<span class="inc-hist-pill is-paid">Paid ' + rupee(m.paid_amount) + '</span>' : '')
+                + (m.missed_amount > 0 ? '<span class="inc-hist-pill is-miss">Closed unpaid ' + rupee(m.missed_amount) + '</span>' : '')
+                + (m.accepted > 0 ? '<span class="inc-hist-pill is-paid">' + m.accepted + ' accepted</span>' : '')
+                + (m.rejected > 0 ? '<span class="inc-hist-pill is-miss">' + m.rejected + ' rejected</span>' : '')
+                + '</span></summary>';
+            (m.items || []).forEach(function (it) {
+                html += '<div class="inc-hist-item"><div class="inc-hist-row">'
+                    + '<b>' + esc(it.title || '—') + '</b>'
+                    + '<span>' + (it.amount === null ? '—' : rupee(it.amount)) + '</span>'
+                    + '<span class="text-muted small">Cutoff ' + esc(it.cutoff_label) + '</span>'
+                    + '<span class="inc-hist-status s-' + esc(it.status_key) + '">' + esc(it.status) + '</span>'
+                    + (it.paid_amount ? '<span class="text-success small fw-bold">Paid ' + rupee(it.paid_amount) + '</span>' : '')
+                    + '</div>';
+                if ((it.requests || []).length) {
+                    html += '<ul class="inc-hist-events">';
+                    it.requests.forEach(function (r) {
+                        html += '<li><span class="inc-hist-status s-' + (r.outcome_key === 'accepted' ? 'paid' : (r.outcome_key === 'rejected' ? 'cutoff' : 'achieved')) + '">' + esc(r.outcome) + '</span> '
+                            + '<b>' + esc(r.type_label) + '</b> requested ' + esc(r.requested_on)
+                            + (r.requested_cutoff ? ' (new cutoff ' + esc(r.requested_cutoff) + ')' : '')
+                            + (r.reviewed_on ? ' · ' + esc(r.outcome.toLowerCase()) + ' ' + esc(r.reviewed_on) + (r.reviewed_by ? ' by ' + esc(r.reviewed_by) : '') : ' · waiting for review')
+                            + (r.reason ? ' — reason: ' + esc(r.reason) : '')
+                            + (r.note ? ' — note: ' + esc(r.note) : '') + '</li>';
+                    });
+                    html += '</ul>';
+                }
+                if ((it.events || []).length) {
+                    html += '<ul class="inc-hist-events">';
+                    it.events.forEach(function (e) {
+                        html += '<li><b>' + esc(e.label) + '</b> · ' + esc(e.at) + (e.by ? ' · ' + esc(e.by) : '') + (e.detail ? ' — ' + esc(e.detail) : '') + '</li>';
+                    });
+                    html += '</ul>';
+                } else if (it.created_at) {
+                    html += '<ul class="inc-hist-events"><li>Added ' + esc(it.created_at) + (it.updated_at ? ' · last updated ' + esc(it.updated_at) : '') + '</li></ul>';
+                }
+                html += '</div>';
+            });
+            html += '</details>';
+        });
+        return html;
+    }
+
+    document.querySelectorAll('.inc-hist-open').forEach(function (btn) {
+        btn.addEventListener('click', function (ev) {
+            ev.stopPropagation(); // do not also open the person's card behind it
+            var uid = btn.getAttribute('data-user-id');
+            var name = btn.getAttribute('data-user-name') || '';
+            var modalEl = document.getElementById('inc-history-modal');
+            var body = document.getElementById('inc-history-body');
+            document.getElementById('inc-history-title').textContent = 'Incentive history' + (name ? ' · ' + name : '');
+            body.innerHTML = '<p class="text-muted mb-0">Loading…</p>';
+            window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            fetch(URL_HISTORY + '?user_id=' + encodeURIComponent(uid), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) { body.innerHTML = render(d); })
+                .catch(function () { body.innerHTML = '<div class="alert alert-danger mb-0">Could not load history.</div>'; });
+        });
+        btn.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
+    });
+})();
+</script>
 <script>
 (function () {
     var businessToday = @json($businessToday);

@@ -85,7 +85,14 @@
     #salaryFabModal .sal-daily-text { font-size: .95rem; font-weight: 700; line-height: 1.35; }
 
     /* ---------- stat cards ---------- */
-    #salaryFabModal .sal-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 14px; }
+    #salaryFabModal .sal-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+    @media (max-width: 767.98px) { #salaryFabModal .sal-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 419.98px) { #salaryFabModal .sal-cards { grid-template-columns: minmax(0, 1fr); } }
+    /* Incentive tile lives in the cards row (after the increment card): same height, compact so it fits one line */
+    #salaryFabModal .sal-cards .sal-tile { border-radius: 22px; padding: 14px 14px; gap: 10px; min-width: 0; }
+    #salaryFabModal .sal-cards .sal-tile .sal-badge-num { width: 44px; height: 44px; border-radius: 14px; font-size: 1.3rem; }
+    #salaryFabModal .sal-cards .sal-card-value { font-size: 1.75rem; }
+    #salaryFabModal .sal-cards .sal-tile .sal-tile-main { font-size: 1rem; overflow-wrap: anywhere; }
     #salaryFabModal .sal-card { position: relative; border-radius: 22px; padding: 16px 18px; background: #fff; box-shadow: 0 6px 20px rgba(30, 27, 75, .07); overflow: hidden; }
     #salaryFabModal .sal-card.future { color: #fff; background: linear-gradient(135deg, #6366f1 0%, #a855f7 55%, #ec4899 100%); box-shadow: 0 10px 26px rgba(168, 85, 247, .35); }
     #salaryFabModal .sal-card.future::after { content: '🔮'; position: absolute; right: 12px; top: 8px; font-size: 1.6rem; opacity: .9; }

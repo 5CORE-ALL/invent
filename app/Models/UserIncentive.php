@@ -36,6 +36,11 @@ class UserIncentive extends Model
 
     protected static function booted(): void
     {
+        // Month-by-month history: every add / edit / transfer / delete is logged (saveQuietly callers log themselves).
+        static::created(fn (self $model) => \App\Support\IncentiveHistory::log($model, 'created', 'incentive added'));
+        static::updated(fn (self $model) => \App\Support\IncentiveHistory::logUpdate($model));
+        static::deleted(fn (self $model) => \App\Support\IncentiveHistory::log($model, 'deleted', 'incentive deleted'));
+
         // Restored dumps often drop AUTO_INCREMENT on id (SQLSTATE 1364).
         static::creating(function (self $model) {
             if ($model->getAttribute($model->getKeyName()) !== null) {

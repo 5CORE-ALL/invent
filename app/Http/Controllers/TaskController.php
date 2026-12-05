@@ -50,6 +50,7 @@ use App\Support\AutomatedTaskSchedule;
 use App\Support\Badges\BadgeDataCatalog;
 use App\Support\DarL30Metrics;
 use App\Support\IncentiveChatNotices;
+use App\Support\IncentiveHistory;
 use App\Support\IncentiveLifecycle;
 use App\Support\MissedPeriodMetrics;
 use App\Support\OpenAiRequest;
@@ -12090,7 +12091,7 @@ class TaskController extends Controller
                     $success .= ' Cutoff moved to '.\Carbon\Carbon::parse($retryDate)->format('j M Y').'.';
                 } else {
                     // Paid (fully or partially) -> no longer an active incentive.
-                    IncentiveLifecycle::markPaid($row);
+                    IncentiveLifecycle::markPaid($row, $approveAmount);
                     $success .= ' Incentive is now inactive.';
                 }
                 // Congratulate the person on the announcement board and in chat.
@@ -12373,6 +12374,33 @@ class TaskController extends Controller
     }
 
     /** GET incentives for a team member (self, privileged viewers, president). */
+    /** GET month-by-month incentive history (every row, including inactive/paid/closed/deleted) for one user. */
+    public function incentiveHistory(Request $request): JsonResponse
+    {
+        $viewer = Auth::user();
+        $userId = (int) $request->query('user_id', 0);
+        if ($userId <= 0 && $viewer) {
+            $userId = (int) $viewer->id;
+        }
+        $user = $userId > 0 ? User::find($userId) : null;
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'User not found.'], 404);
+        }
+        if (! $this->canViewUserIncentives($viewer, $user)) {
+            return response()->json(['success' => false, 'message' => 'You do not have access to this history.'], 403);
+        }
+
+        $history = IncentiveHistory::forUser((int) $user->id);
+
+        return response()->json([
+            'success' => true,
+            'user' => ['id' => (int) $user->id, 'name' => (string) $user->name],
+            'months' => $history['months'],
+            'totals' => $history['totals'],
+            'log_ready' => IncentiveHistory::logReady(),
+        ]);
+    }
+
     public function getUserIncentives(Request $request): JsonResponse
     {
         $validated = $request->validate([

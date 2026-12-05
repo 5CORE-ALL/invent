@@ -8607,6 +8607,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/tasks/user-incentives', [\App\Http\Controllers\TaskController::class, 'getUserIncentives'])->name('tasks.userIncentives.get');
     Route::post('/tasks/user-incentives/sync', [\App\Http\Controllers\TaskController::class, 'syncUserIncentives'])->name('tasks.userIncentives.sync');
     Route::get('/incentives', [\App\Http\Controllers\TaskController::class, 'incentivesPage'])->name('incentives.index');
+    Route::get('/incentives/history', [\App\Http\Controllers\TaskController::class, 'incentiveHistory'])->name('incentives.history');
     Route::post('/incentives', [\App\Http\Controllers\TaskController::class, 'updateIncentives'])->name('incentives.update');
     Route::post('/incentives/transfer', [\App\Http\Controllers\TaskController::class, 'transferIncentives'])->name('incentives.transfer');
     Route::delete('/incentives/{id}', [\App\Http\Controllers\TaskController::class, 'deleteIncentive'])->whereNumber('id')->name('incentives.destroy');

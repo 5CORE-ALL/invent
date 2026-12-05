@@ -70,6 +70,7 @@ class IncentiveLifecycle
                 'is_active' => false,
                 'inactive_reason' => self::REASON_CUTOFF,
             ])->saveQuietly();
+            IncentiveHistory::log($row, 'closed', 'cutoff date '.$cutoff->format('j M Y').' passed, so the incentive was made inactive automatically');
             $closed->push($row);
         }
 
@@ -81,9 +82,9 @@ class IncentiveLifecycle
     }
 
     /** The incentive was paid (fully or partially): it is no longer active. */
-    public static function markPaid(UserIncentive $row): void
+    public static function markPaid(UserIncentive $row, ?float $paidAmount = null): void
     {
-        self::deactivate($row, self::REASON_PAID);
+        self::deactivate($row, self::REASON_PAID, $paidAmount);
     }
 
     /** The incentive was ended on request. */
@@ -92,13 +93,20 @@ class IncentiveLifecycle
         self::deactivate($row, self::REASON_ENDED);
     }
 
-    public static function deactivate(UserIncentive $row, string $reason): void
+    public static function deactivate(UserIncentive $row, string $reason, ?float $paidAmount = null): void
     {
         $payload = ['is_active' => false];
         if (Schema::hasColumn('user_incentives', 'inactive_reason')) {
             $payload['inactive_reason'] = $reason;
         }
         $row->forceFill($payload)->saveQuietly();
+        if ($reason === self::REASON_PAID) {
+            IncentiveHistory::log($row, 'paid', 'claim approved and added to the salary sheet; incentive made inactive', $paidAmount);
+        } elseif ($reason === self::REASON_ENDED) {
+            IncentiveHistory::log($row, 'ended', 'incentive ended on request');
+        } else {
+            IncentiveHistory::log($row, 'closed', 'incentive made inactive ('.$reason.')');
+        }
 
         self::requestIncentiveIfNoneActive((int) $row->user_id);
     }
