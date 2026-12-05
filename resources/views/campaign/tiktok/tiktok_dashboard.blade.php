@@ -120,7 +120,22 @@
                 numCol('ROI', 'roi', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2); }),
                 numCol('ACOS', 'acos', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2) + '%'; }),
                 numCol('Active upgrades', 'active_upgrades', 140, intCell),
-                { title: 'Status', field: 'status', width: 110, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
+                { title: 'Status', field: 'status', width: 110, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
+                  formatter: function(c) {
+                      const v = c.getValue();
+                      if (v == null || v === '') { return ''; }
+                      const u = String(v).toUpperCase();
+                      const el = c.getElement();
+                      el.style.fontWeight = '700';
+                      if (u.indexOf('DISABLE') !== -1 || u.indexOf('PAUSE') !== -1 || u.indexOf('DELETE') !== -1) {
+                          el.style.backgroundColor = '#f8d7da'; el.style.color = '#842029';
+                      } else if (u.indexOf('ENABLE') !== -1 || u.indexOf('ACTIVE') !== -1) {
+                          el.style.backgroundColor = '#d1e7dd'; el.style.color = '#0f5132';
+                      } else {
+                          el.style.backgroundColor = '#fff3cd'; el.style.color = '#664d03';
+                      }
+                      return String(v);
+                  } },
                 { title: 'Currency', field: 'currency', width: 100, hozAlign: 'center', headerHozAlign: 'center' },
             ],
         });
