@@ -4,7 +4,7 @@
 <div class="container-fluid px-2 py-2">
 
     <div id="eca-toolbar" title="Raw data from ebay_campaign_ads, synced daily.">
-        <div class="eca-row">
+        <div class="eca-row" data-tcb-toolbar>
         @include('campaign.partials.ebay-campaign-ads-stat-badges', [
             'badgePrefix' => 'eca',
             'badgesUrl' => route('ebay.campaign.ads.badges'),
@@ -161,7 +161,7 @@
 <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.2.1/dist/css/tabulator_bootstrap5.min.css">
 <style>
     #eca-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
-    #eca-toolbar .eca-row { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; min-width: 0; }
+    #eca-toolbar .eca-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; max-width: 100%; } /* wrap, never overflow: a nowrap row wider than the window stretched the page sideways and left empty space beside the table */
     #eca-toolbar .btn { flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
     #eca-toolbar .form-control, #eca-toolbar .form-select { height: 31px; font-size: 12px; }
     #eca-toolbar #search-input { flex: 1 1 160px; min-width: 120px; width: auto; }
