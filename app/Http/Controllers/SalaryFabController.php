@@ -381,6 +381,93 @@ class SalaryFabController extends Controller
         ]);
     }
 
+    /**
+     * Rolling DAR % per day for the graph: on each day, the days with a DAR filed in the 30 days
+     * ending that day, over the 25-day target (same rule as the DAR tile).
+     */
+    public function darHistory(Request $request): JsonResponse
+    {
+        $days = (int) $request->query('days', 60);
+        $days = in_array($days, [30, 60, 90], true) ? $days : 60;
+        $window = DarL30Metrics::WINDOW_DAYS;
+        $today = now()->startOfDay();
+        $since = $today->copy()->subDays($days - 1 + $window - 1)->toDateString();
+
+        $filed = [];
+        if (Schema::hasTable('dars')) {
+            \App\Models\Dar::query()
+                ->where('user_id', (int) $request->user()->id)
+                ->whereDate('report_date', '>=', $since)
+                ->pluck('report_date')
+                ->each(function ($d) use (&$filed) {
+                    $ymd = optional($d)->format('Y-m-d');
+                    if ($ymd) {
+                        $filed[$ymd] = true;
+                    }
+                });
+        }
+
+        $points = [];
+        for ($i = $days - 1; $i >= 0; $i--) {
+            $day = $today->copy()->subDays($i);
+            $count = 0;
+            for ($k = 0; $k < $window; $k++) {
+                if (isset($filed[$day->copy()->subDays($k)->toDateString()])) {
+                    $count++;
+                }
+            }
+            $points[] = ['date' => $day->toDateString(), 'value' => $filed === [] ? null : DarL30Metrics::percent($count)];
+        }
+
+        return response()->json(['success' => true, 'days' => $days, 'points' => $points]);
+    }
+
+    /**
+     * Overdue graph: the user's saved daily overdue count (task_overdue_history) as `daily`, and `value`
+     * = the average of the saved days in the 30 days ending that day (the L30 average shown on the tile).
+     */
+    public function overdueHistory(Request $request): JsonResponse
+    {
+        $days = (int) $request->query('days', 60);
+        $days = in_array($days, [30, 60, 90], true) ? $days : 60;
+        $window = 30;
+        $today = TaskBusinessTime::today()->copy()->startOfDay();
+        $since = $today->copy()->subDays($days - 1 + $window - 1)->toDateString();
+
+        $daily = [];
+        if (Schema::hasTable('task_overdue_history')) {
+            DB::table('task_overdue_history')
+                ->where('user_id', (int) $request->user()->id)
+                ->where('snap_date', '>=', $since)
+                ->get(['snap_date', 'overdue'])
+                ->each(function ($r) use (&$daily) {
+                    $daily[substr((string) $r->snap_date, 0, 10)] = (int) $r->overdue;
+                });
+        }
+
+        $points = [];
+        for ($i = $days - 1; $i >= 0; $i--) {
+            $day = $today->copy()->subDays($i);
+            $sum = 0;
+            $n = 0;
+            for ($k = 0; $k < $window; $k++) {
+                $key = $day->copy()->subDays($k)->toDateString();
+                if (isset($daily[$key])) {
+                    $sum += $daily[$key];
+                    $n++;
+                }
+            }
+            $key = $day->toDateString();
+            $points[] = [
+                'date' => $key,
+                'value' => $n > 0 ? round($sum / $n, 1) : null,
+                'daily' => $daily[$key] ?? null,
+            ];
+        }
+
+        return response()->json(['success' => true, 'days' => $days, 'points' => $points]);
+    }
+
     public function show(Request $request): JsonResponse
     {
         $me = $request->user();
