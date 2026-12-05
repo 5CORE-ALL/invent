@@ -348,8 +348,8 @@
            Tabulator pages), so it scrolls sideways when the columns are wider
            than the card instead of clipping Sbgt / Audit Req / History. */
         #facebook-all-ads-table .tabulator-tableholder { overflow-x: auto !important; }
-        #facebook-all-ads-table .tabulator-col-title { white-space: normal; font-size: 12px; }
-        #facebook-all-ads-table .tabulator-cell { padding: 4px 4px; font-size: 12px; }
+        #facebook-all-ads-table .tabulator-col-title { white-space: normal; font-size: 11px; }
+        #facebook-all-ads-table .tabulator-cell { padding: 3px 2px; font-size: 11px; }
         #facebook-all-ads-table .tabulator-cell[tabulator-field="landing_page"] { text-align: left; }
         #facebook-all-ads-table .faas-media-strip { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 2px 0; }
         #facebook-all-ads-table .faas-media-thumb { position: relative; display: inline-block; width: 36px; height: 36px; cursor: pointer; vertical-align: middle; }
@@ -357,6 +357,20 @@
         #facebook-all-ads-table .faas-media-badge { position: absolute; right: -3px; bottom: -3px; min-width: 16px; height: 16px; padding: 0 3px;
             border-radius: 8px; background: #111827; color: #fff; font-size: 9px; line-height: 16px; text-align: center; }
         #facebook-all-ads-table .faas-media-badge .fa-play { font-size: 7px; margin-left: 1px; }
+        #facebook-all-ads-table .faas-media-more { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px;
+            border-radius: 15px; background: #e5e7eb; color: #111827; font-size: 12px; font-weight: 600; cursor: pointer; }
+        #facebook-all-ads-table .faas-media-more:hover { background: #d1d5db; }
+        #faas-media-modal { position: fixed; inset: 0; z-index: 20000; background: rgba(17,24,39,.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
+        #faas-media-modal .faas-mm-box { background: #fff; border-radius: 10px; width: 100%; max-width: 760px; max-height: 85vh; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+        #faas-media-modal .faas-mm-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #e5e7eb; }
+        #faas-media-modal .faas-mm-title { font-weight: 600; font-size: 14px; color: #111827; }
+        #faas-media-modal .faas-mm-title small { color: #6b7280; font-weight: 400; }
+        #faas-media-modal .faas-mm-close { border: 0; background: transparent; font-size: 24px; line-height: 1; cursor: pointer; color: #6b7280; }
+        #faas-media-modal .faas-mm-grid { padding: 16px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+        #faas-media-modal .faas-mm-item { position: relative; aspect-ratio: 1 / 1; cursor: pointer; border-radius: 8px; overflow: hidden; border: 1px solid #e5e7eb; background: #f3f4f6; display: flex; align-items: center; justify-content: center; }
+        #faas-media-modal .faas-mm-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        #faas-media-modal .faas-mm-item:hover { border-color: #2563eb; }
+        #faas-media-modal .faas-mm-play { position: absolute; right: 6px; bottom: 6px; width: 24px; height: 24px; border-radius: 50%; background: #111827; color: #fff; font-size: 10px; display: flex; align-items: center; justify-content: center; }
         #facebook-all-ads-table .tabulator-cell[tabulator-field="media"] { padding: 2px 4px; white-space: normal; }
         #facebook-all-ads-table .tabulator-col .tabulator-col-content { padding: 4px 4px; }
 
@@ -1802,6 +1816,42 @@
             if (Array.isArray(m.items) && m.items.length) return m.items;
             return (m.thumb || m.full) ? [{ type: m.type === 'video' ? 'video' : 'image', thumb: m.thumb, full: m.full, video_id: m.video_id }] : [];
         }
+        function faasOpenMediaItem(it) {
+            if (!it) return;
+            const url = (it.type === 'video' && it.video_id)
+                ? 'https://www.facebook.com/watch/?v=' + encodeURIComponent(it.video_id)
+                : (it.full || it.thumb);
+            if (url) window.open(url, '_blank', 'noopener');
+        }
+        // Modal listing every picture / video of a campaign.
+        function faasOpenMediaModal(items, title) {
+            const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+            const old = document.getElementById('faas-media-modal');
+            if (old) old.remove();
+            const grid = items.map((it, i) => {
+                const label = it.type === 'video' ? 'Video' : 'Image';
+                const badge = it.type === 'video' ? '<span class="faas-mm-play"><i class="fas fa-play"></i></span>' : '';
+                return '<div class="faas-mm-item" data-i="' + i + '" title="Open ' + label + ' ' + (i + 1) + '">'
+                     + '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(it.thumb || it.full) + '" alt="' + label + '"'
+                     + ' onerror="this.replaceWith(Object.assign(document.createElement(\'i\'),{className:\'fas fa-image\',style:\'color:#9ca3af;font-size:28px\'}))">'
+                     + badge + '</div>';
+            }).join('');
+            const wrap = document.createElement('div');
+            wrap.id = 'faas-media-modal';
+            wrap.innerHTML = '<div class="faas-mm-box" role="dialog" aria-modal="true">'
+                + '<div class="faas-mm-head"><span class="faas-mm-title">' + esc(title || 'Media') + ' <small>(' + items.length + ')</small></span>'
+                + '<button type="button" class="faas-mm-close" aria-label="Close">&times;</button></div>'
+                + '<div class="faas-mm-grid">' + grid + '</div></div>';
+            const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+            const onKey = ev => { if (ev.key === 'Escape') close(); };
+            wrap.addEventListener('click', ev => {
+                if (ev.target === wrap || ev.target.closest('.faas-mm-close')) return close();
+                const holder = ev.target.closest('.faas-mm-item');
+                if (holder) faasOpenMediaItem(items[parseInt(holder.dataset.i, 10)]);
+            });
+            document.addEventListener('keydown', onKey);
+            document.body.appendChild(wrap);
+        }
         // "Video 3 pic(s)" text + every URL, used by exports.
         function faasMediaText(m) {
             const items = faasMediaItems(m);
@@ -2809,8 +2859,8 @@
                             'LT Sold','LT CVR','LT CPS',
                             'Price','GPFT$','GPFT%','LMP',
                         ]);
-                        const minWidth = NARROW.has(c.field) ? 48
-                                       : (c.field === 'Campaign name' ? 220
+                        const minWidth = NARROW.has(c.field) ? 38
+                                       : (c.field === 'Campaign name' ? 150
                                        : (c.field === 'CAMPAIGN ID'  ? 50
                                        : (c.field === 'Link'         ? 40
                                        : (c.field === 'Audit Req'   ? 80
@@ -2826,7 +2876,8 @@
                             ? '<i class="fas fa-link" title="Link"></i>'
                             // "Lifetime Acos" → "LT Acos" etc. Header text only — the field
                             // names stay the same so saved column choices keep working.
-                            : String(c.title ?? '').replace(/^Lifetime /, 'LT ');
+                            // "Shopify Sales" → "Shp Sales"; hovering the header shows the full name.
+                            : String(c.title ?? '').replace(/^Lifetime /, 'LT ').replace(/^Shopify /, 'Shp ');
                         // Action columns aren't sortable — sorting them
                         // is meaningless (Audit is a button, History is
                         // a person+date string, Link is an icon).
@@ -2834,6 +2885,7 @@
                         const col = {
                           
                             title:        title,
+                            headerTooltip: c.field === 'Link' ? 'Link' : String(c.title ?? ''),
                             field:        c.field,
                             
                             headerFilter: false,
@@ -2847,7 +2899,7 @@
                         // fitDataFill sizes columns to their content, and the
                         // campaign name text can be very long — give it a fixed
                         // width (the dot popup shows the full name on hover).
-                        if (c.field === 'Campaign name') col.width = 260;
+                        if (c.field === 'Campaign name') { col.minWidth = 150; col.widthGrow = 3; }
                         return col;
                     });
                     // Prepend the Ad Type + CH dropdown columns. (Row index
@@ -2864,7 +2916,7 @@
                             hozAlign:        'center',
                             headerHozAlign:  'center',
                             headerSort:      false,
-                            width:           42,
+                            width:           34,
                             frozen:          true,
                             cellClick:       function (e, cell) { cell.getRow().toggleSelect(); },
                         },
@@ -2872,7 +2924,7 @@
                             // CH = channel the campaign runs on (FB / Insta).
                             title:        'CH',
                             field:        'ch',
-                            width:        80,
+                            width:        56,
                             headerFilter: false,
                             editable:     faasRowEditable,
                             editor:       'list',
@@ -2894,7 +2946,7 @@
                             // ad_type so all backend code is unchanged.
                             title:        'Type',
                             field:        'ad_type',
-                            width:        110,
+                            width:        84,
                             headerFilter: false,
                             editable:     faasRowEditable,
                             editor:       'list',
@@ -2913,7 +2965,7 @@
                         {
                             title:        'B2B / B2C',
                             field:        'b2b_b2c',
-                            width:        100,
+                            width:        76,
                             headerFilter: false,
                             editable:     faasRowEditable,
                             editor:       'list',
@@ -2932,7 +2984,7 @@
                             // Dropdown picks the name; the cell shows the photo only.
                             title:        'Creator',
                             field:        'creator',
-                            width:        80,
+                            width:        64,
                             hozAlign:     'center',
                             headerHozAlign: 'center',
                             headerFilter: false,
@@ -2954,7 +3006,8 @@
                         {
                             title:        'Tags',
                             field:        'tags',
-                            width:        200,
+                            width:        100,
+                            minWidth:     80,
                             headerSort:   false,
                             headerFilter: false,
                             titleFormatter: function () {
@@ -2992,8 +3045,8 @@
                         field:        '_action',
                         headerSort:   false,
                         headerFilter: false,
-                        width:        80,
-                        minWidth:     70,
+                        width:        64,
+                        minWidth:     56,
                         hozAlign:     'center',
                         headerHozAlign: 'center',
                         formatter:    formatActionCell,
@@ -3013,12 +3066,12 @@
                     // Campaign name. Saved by campaign id (see onLandingPageEdited).
                     {
                         const lpCol = {
-                            title:        'Landing page',
+                            title:        'LP',
                             field:        'landing_page',
-                            width:        260,
-                            minWidth:     120,
-                            hozAlign:     'left',
-                            headerHozAlign: 'left',
+                            width:        44,
+                            minWidth:     40,
+                            hozAlign:     'center',
+                            headerHozAlign: 'center',
                             headerFilter: false,
                             editable:     function (cell) {
                                 const d = cell.getRow().getData() || {};
@@ -3032,13 +3085,12 @@
                                 const esc = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
                                 // One line, left aligned, "…" when the column is narrower than the URL
                                 // (full URL on hover / in the editor).
-                                const clip = 'display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;'
-                                           + 'white-space:nowrap;text-align:left;';
-                                if (!/^https?:\/\//i.test(v)) return '<span style="' + clip + '" title="' + esc(v) + '">' + esc(v) + '</span>';
-                                const shown = v.replace(/^https?:\/\/(www\.)?/i, '');
+                                // Link icon only (full URL on hover); click the icon to open it,
+                                // click elsewhere in the cell to edit the URL.
+                                if (!/^https?:\/\//i.test(v)) return '<span style="color:#6b7280;" title="' + esc(v) + '"><i class="fas fa-link"></i></span>';
                                 return '<a href="' + esc(v) + '" target="_blank" rel="noopener noreferrer"'
-                                     + ' title="' + esc(v) + '" style="color:#2563eb;font-weight:400;' + clip + '"'
-                                     + ' onclick="event.stopPropagation();">' + esc(shown) + '</a>';
+                                     + ' title="' + esc(v) + '" style="color:#2563eb;"'
+                                     + ' onclick="event.stopPropagation();"><i class="fas fa-link"></i></a>';
                             },
                         };
                         const lpNameIdx = cols.findIndex(c => c.field === 'Campaign name');
@@ -3050,8 +3102,8 @@
                         const mediaCol = {
                             title:          'Media',
                             field:          'media',
-                            width:          210,
-                            minWidth:       60,
+                            width:          84,
+                            minWidth:       50,
                             hozAlign:       'left',
                             headerHozAlign: 'center',
                             headerFilter:   false,
@@ -3066,28 +3118,31 @@
                                 const items = faasMediaItems(m);
                                 if (!items.length) return '<span style="color:#9ca3af;">—</span>';
                                 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-                                // Every picture / video of the campaign, wrapped inside the cell.
-                                return '<span class="faas-media-strip">' + items.map((it, i) => {
-                                    const label = it.type === 'video' ? 'Video' : 'Image';
-                                    const badge = it.type === 'video' ? '<span class="faas-media-badge"><i class="fas fa-play"></i></span>' : '';
-                                    return '<span class="faas-media-thumb" data-i="' + i + '" title="' + label + ' ' + (i + 1) + ' of ' + items.length + '">'
-                                         + '<img loading="lazy" referrerpolicy="no-referrer" data-i="' + i + '" src="' + esc(it.thumb || it.full) + '" alt="' + label + '"'
-                                         + ' onerror="this.replaceWith(Object.assign(document.createElement(\'i\'),{className:\'fas fa-image\',style:\'color:#9ca3af\'}))">'
-                                         + badge + '</span>';
-                                }).join('') + '</span>';
+                                // Show only the first item; "+N" badge when the campaign has more
+                                // (click opens a modal with all of them).
+                                const it0   = items[0];
+                                const label = it0.type === 'video' ? 'Video' : 'Image';
+                                const badge = it0.type === 'video' ? '<span class="faas-media-badge"><i class="fas fa-play"></i></span>' : '';
+                                const more  = items.length > 1
+                                    ? '<span class="faas-media-more" data-more="1" title="Show all ' + items.length + '">+' + (items.length - 1) + '</span>' : '';
+                                return '<span class="faas-media-strip">'
+                                     + '<span class="faas-media-thumb" data-i="0" title="' + label + (items.length > 1 ? ' (1 of ' + items.length + ')' : '') + '">'
+                                     + '<img loading="lazy" referrerpolicy="no-referrer" data-i="0" src="' + esc(it0.thumb || it0.full) + '" alt="' + label + '"'
+                                     + ' onerror="this.replaceWith(Object.assign(document.createElement(\'i\'),{className:\'fas fa-image\',style:\'color:#9ca3af\'}))">'
+                                     + badge + '</span>' + more + '</span>';
                             },
                             cellClick:      function (e, cell) {
                                 const m = cell.getValue();
                                 if (!m) return;
                                 e.stopPropagation();
                                 const items = faasMediaItems(m);
-                                const holder = e.target.closest ? e.target.closest('[data-i]') : null;
-                                const it = items[holder ? parseInt(holder.dataset.i, 10) : 0] || items[0];
-                                if (!it) return;
-                                const url = (it.type === 'video' && it.video_id)
-                                    ? 'https://www.facebook.com/watch/?v=' + encodeURIComponent(it.video_id)
-                                    : (it.full || it.thumb);
-                                if (url) window.open(url, '_blank', 'noopener');
+                                if (!items.length) return;
+                                if (items.length > 1) {
+                                    const d = cell.getRow().getData() || {};
+                                    faasOpenMediaModal(items, d['Campaign name'] || d.campaign_name || '');
+                                    return;
+                                }
+                                faasOpenMediaItem(items[0]);
                             },
                         };
                         const lpIdx = cols.findIndex(c => c.field === 'landing_page');
@@ -3107,7 +3162,11 @@
                         // the last column stretches to fill it. 'fitColumns' used
                         // to squeeze every column onto one screen, which clipped
                         // Sbgt / Audit Req / History once Sessions was added.
-                        layout:                 'fitDataFill',
+                        // Now 'fitColumns' again: every visible column is squeezed onto
+                        // one screen (compact widths/fonts keep Sbgt / Audit Req / History
+                        // readable). The tableholder still scrolls sideways as a fallback
+                        // if far more columns are shown than fit.
+                        layout:                 'fitColumns',
                         // Default order: LT Acos low → high (blank rows last). Clicking
                         // any header still re-sorts.
                         initialSort:            [{ column: 'Lifetime Acos', dir: 'asc' }],
