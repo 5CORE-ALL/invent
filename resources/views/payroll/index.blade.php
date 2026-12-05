@@ -1547,13 +1547,20 @@
     // Column sorting for the month tables (click Employee / Increment headers).
     let incSort = { key: 'name', dir: 'asc' };
 
+    // Target salary = current salary + the increment that takes effect next month; null when there is no salary yet.
+    function incTargetSalary(u) {
+        if (u.current_salary === null || u.current_salary === undefined) return null;
+        return Number(u.current_salary) + Number(u.increment || 0);
+    }
+
     function incSortUsers(users) {
         const dir = incSort.dir === 'desc' ? -1 : 1;
         const byName = (a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base', numeric: true });
         return users.slice().sort((a, b) => {
-            if (incSort.key === 'increment' || incSort.key === 'current_salary') {
+            if (incSort.key === 'increment' || incSort.key === 'current_salary' || incSort.key === 'target_salary') {
                 const k = incSort.key;
-                const d = (Number(a[k] || 0) - Number(b[k] || 0)) * dir;
+                const val = (u) => (k === 'target_salary' ? incTargetSalary(u) : Number(u[k] || 0));
+                const d = ((val(a) || 0) - (val(b) || 0)) * dir;
                 return d !== 0 ? d : byName(a, b);
             }
             return byName(a, b) * dir;
@@ -1672,6 +1679,7 @@
                     : '') + '</td>' : '')
                 + '<td class="idx">' + (i + 1) + '</td>'
                 + '<td><span class="inc-person">' + avatarHtml(u) + esc(u.name) + '</span></td>'
+                + '<td class="num">' + (incTargetSalary(u) === null ? '<span class="inc-zero">—</span>' : '<span style="font-weight:600;color:#1d4ed8;">' + esc(fmt(incTargetSalary(u), u.region)) + '</span>') + '</td>'
                 + '<td class="num">' + (u.current_salary === null || u.current_salary === undefined ? '<span class="inc-zero">—</span>' : '<span style="font-weight:600;color:#374151;">' + esc(fmt(u.current_salary, u.region)) + '</span>') + '</td>'
                 + '<td class="num"><span class="' + (Number(u.increment) ? 'inc-amt' : 'inc-zero') + '">' + esc(fmt(u.increment || 0, u.region)) + '</span></td>'
                 + (canManage ? '<td class="act">' + (editable
@@ -1679,15 +1687,15 @@
                     + (Number(u.increment) ? '<button type="button" class="inc-icon-btn danger inc-remove" title="Remove increment" data-month="' + m.month_id + '" data-user="' + u.user_id + '"><i class="ri-delete-bin-line"></i></button>' : '')
                     : '<span class="text-muted" title="Month is locked">🔒</span>') + '</td>' : '')
                 + '</tr>').join('');
-            const emptyRow = m.users.length ? '' : '<tr><td colspan="' + (canManage ? 6 : 4) + '" class="text-center text-muted py-4">No employees in this month.</td></tr>';
+            const emptyRow = m.users.length ? '' : '<tr><td colspan="' + (canManage ? 7 : 5) + '" class="text-center text-muted py-4">No employees in this month.</td></tr>';
             return '<div class="inc-card" data-month="' + m.month_id + '">'
                 + '<div class="inc-card-head"><span><span class="m">' + esc(m.month_label) + '</span><span class="c">' + m.withInc + ' of ' + m.users.length + ' with increment' + (m.users.length > m.withInc ? ' · ' + (m.users.length - m.withInc) + ' pending' : '') + '</span></span>'
                 + '<span class="t">' + esc(formatTotals(m.totals)) + '</span></div>'
                 + '<table class="inc-table"><thead><tr>'
                 + (canManage ? '<th class="chk">' + (editable ? '<input type="checkbox" class="inc-card-all" title="Select all">' : '') + '</th>' : '')
-                + '<th class="idx">#</th>' + incSortTh('Employee', 'name') + incSortTh('Current Salary (' + m.month_label + ')', 'current_salary', 'num') + incSortTh('Increment' + (m.next_month_label ? ' (' + m.next_month_label + ')' : ''), 'increment', 'num')
+                + '<th class="idx">#</th>' + incSortTh('Employee', 'name') + incSortTh('Target Salary' + (m.next_month_label ? ' (' + m.next_month_label + ')' : ''), 'target_salary', 'num') + incSortTh('Current Salary (' + m.month_label + ')', 'current_salary', 'num') + incSortTh('Increment' + (m.next_month_label ? ' (' + m.next_month_label + ')' : ''), 'increment', 'num')
                 + (canManage ? '<th class="act"></th>' : '') + '</tr></thead><tbody>' + rowsHtml + emptyRow + '</tbody>'
-                + (m.users.length > 1 ? '<tfoot><tr>' + (canManage ? '<td></td>' : '') + '<td></td><td>Total</td><td></td><td class="num">' + esc(formatTotals(m.totals)) + '</td>' + (canManage ? '<td></td>' : '') + '</tr></tfoot>' : '')
+                + (m.users.length > 1 ? '<tfoot><tr>' + (canManage ? '<td></td>' : '') + '<td></td><td>Total</td><td></td><td></td><td class="num">' + esc(formatTotals(m.totals)) + '</td>' + (canManage ? '<td></td>' : '') + '</tr></tfoot>' : '')
                 + '</table></div>';
         }).join('');
         box.innerHTML = '';
