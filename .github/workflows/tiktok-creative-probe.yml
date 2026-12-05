@@ -68,18 +68,31 @@ jobs:
           BC=$(jq -r '[.. | objects | select(has("store_authorized_bc_id")) | .store_authorized_bc_id][0] // ""' st.json)
           echo "have store_authorized_bc_id: $([ -n "$BC" ] && echo yes || echo no)"
           if [ -n "$BC" ]; then
-            n=0
-            for g in $(echo "$GIDS" | jq -r '.[]'); do
-              n=$((n+1)); [ "$n" -gt 12 ] && break
-              curl -sS -m 60 -o vv.json -G "$B/gmv_max/video/get/" -H "Access-Token: $TT_TOKEN" \
-                --data-urlencode "advertiser_id=$TT_ADV" --data-urlencode "store_id=$TT_STORE" \
-                --data-urlencode "store_authorized_bc_id=$BC" \
-                --data-urlencode "spu_id_list=[\"$g\"]" --data-urlencode 'page=1' --data-urlencode 'page_size=50'
-              echo "product #$n: code=$(jq -r '.code' vv.json) total_number=$(jq -r '.data.page_info.total_number // "?"' vv.json) list_len=$(jq '(.data.list // []) | length' vv.json)"
-              if [ "$(jq '(.data.list // []) | length' vv.json)" != "0" ]; then
-                echo "   video paths: $(jq -r '(.data.list // [])[0] | [paths(scalars) as $p | ($p | map(if type=="number" then "N" else . end) | join(".")) + ":" + (getpath($p) | type)] | unique | join(" ")' vv.json | head -c 1500)"
-                jq -r --slurpfile r r.json '[($r[0].data.list // [])[] | .dimensions.item_id] as $ids | [(.data.list // [])[] | (.item_info.item_id // .item_id // "" | tostring)] as $v | "   report item_ids found among these videos: \([$ids[] | select(. as $i | $v | index($i))] | length) of \($ids | length)"' vv.json
-                break
-              fi
-            done
+            curl -sS -m 60 -o idn.json -G "$B/gmv_max/identity/get/" -H "Access-Token: $TT_TOKEN" \
+              --data-urlencode "advertiser_id=$TT_ADV" --data-urlencode "store_id=$TT_STORE" \
+              --data-urlencode "store_authorized_bc_id=$BC"
+            show "gmv_max/identity/get (with bc)" idn.json
+            echo "identities: $(jq '[.. | objects | select(has("identity_id"))] | length' idn.json) types: $(jq -r '[.. | objects | select(has("identity_id")) | .identity_type] | group_by(.) | map("\(.[0])=\(length)") | join(",")' idn.json)"
+            jq -c '[.. | objects | select(has("identity_id")) | {id: .identity_id, type: .identity_type, bc: (.identity_authorized_bc_id // "")}][:6][]' idn.json > idents.ndjson
+            : > allvids.ndjson
+            while read -r row; do
+              iid=$(echo "$row" | jq -r .id); ity=$(echo "$row" | jq -r .type); ibc=$(echo "$row" | jq -r .bc)
+              [ "$ity" = "" ] && continue
+              page=1; total=1
+              while [ "$page" -le "$total" ] && [ "$page" -le 40 ]; do
+                curl -sS -m 60 -o iv.json -G "$B/identity/video/get/" -H "Access-Token: $TT_TOKEN" \
+                  --data-urlencode "advertiser_id=$TT_ADV" --data-urlencode "identity_type=$ity" \
+                  --data-urlencode "identity_id=$iid" --data-urlencode "identity_authorized_bc_id=${ibc:-$BC}" \
+                  --data-urlencode "page=$page" --data-urlencode 'page_size=50'
+                code=$(jq -r '.code // -1' iv.json)
+                if [ "$code" != "0" ]; then echo "identity/video/get type=$ity code=$code msg=$(jq -r '.message // ""' iv.json | head -c 160)"; break; fi
+                jq -c '(.data.video_list // .data.list // [])[]' iv.json >> allvids.ndjson
+                total=$(jq -r '.data.page_info.total_page // 1' iv.json); page=$((page+1))
+              done
+            done < idents.ndjson
+            echo "videos listed from identities: $(wc -l < allvids.ndjson | tr -d ' ')"
+            if [ -s allvids.ndjson ]; then
+              echo "video paths: $(head -n1 allvids.ndjson | jq -r '[paths(scalars) as $p | ($p | map(if type=="number" then "N" else . end) | join(".")) + ":" + (getpath($p) | type)] | unique | join(" ")' | head -c 1500)"
+              jq -s --slurpfile r r.json '[(.[] | (.item_info.item_id // .item_id // "" | tostring))] as $v | [($r[0].data.list // [])[] | .dimensions.item_id] as $ids | "report item_ids found among listed videos: \([$ids[] | select(. as $i | $v | index($i))] | length) of \($ids | length)"' allvids.ndjson
+            fi
           fi
