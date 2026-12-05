@@ -756,6 +756,30 @@ $(document).ready(function () {
 
     window.table = table; // the Ads Rule PMT window refreshes the PMT BID column through window.table
 
+    // Fit the table to the screen. It starts below the badges and filters, so a fixed 100vh - 160px made it taller than
+    // the window: the pagination and the horizontal scrollbar sat below the fold and the page scrolled as well as the table.
+    let ecaFitTimer = null;
+    function ecaFitTableHeight() {
+        const el = document.getElementById('ebay-campaign-ads-table');
+        if (!el || !table || !table.setHeight) return;
+        const top = el.getBoundingClientRect().top;
+        const footer = document.querySelector('.footer');
+        const footerH = footer ? footer.offsetHeight : 0;
+        const h = Math.max(260, Math.floor(window.innerHeight - top - footerH - 8));
+        if (Math.abs((el.offsetHeight || 0) - h) > 2) table.setHeight(h);
+    }
+    function ecaQueueFit() {
+        clearTimeout(ecaFitTimer);
+        ecaFitTimer = setTimeout(ecaFitTableHeight, 80);
+    }
+    table.on('tableBuilt', ecaQueueFit);
+    window.addEventListener('resize', ecaQueueFit);
+    if (window.ResizeObserver) {
+        const ecaToolbar = document.getElementById('eca-toolbar');
+        if (ecaToolbar) new ResizeObserver(ecaQueueFit).observe(ecaToolbar);
+    }
+    setTimeout(ecaQueueFit, 600);
+
     // Search — live on typing (debounced 400ms)
     let searchTimer;
     $('#search-input').on('input', function() {
