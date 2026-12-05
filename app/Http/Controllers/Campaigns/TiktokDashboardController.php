@@ -7,6 +7,8 @@ use App\Services\TikTokGmvMaxCampaignStore;
 use App\Services\TikTokGmvMaxCreativeStore;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * TikTok dashboard: campaign table fed by the /tiktok-gmv-max-campaigns data endpoint,
@@ -33,7 +35,31 @@ class TiktokDashboardController extends Controller
         foreach (TikTokGmvMaxCampaignStore::rows($range) as $c) {
             $campaigns[(string) $c['campaign_id']] = $c;
         }
+        // The API has no video title / account: take them from the Seller Center export uploaded
+        // on the raw-data pages (tiktok_campaign_reports), matched by video ID.
+        $videos = [];
+        if ($rows !== [] && Schema::hasTable('tiktok_campaign_reports')) {
+            $ids = array_values(array_unique(array_map(fn ($r) => (string) $r['item_id'], $rows)));
+            foreach (array_chunk($ids, 500) as $chunk) {
+                $found = DB::table('tiktok_campaign_reports')
+                    ->whereIn('video_id', $chunk)
+                    ->orderByDesc('id')
+                    ->get(['video_id', 'video_title', 'tiktok_account', 'creative_type', 'time_posted', 'authorization_type']);
+                foreach ($found as $v) {
+                    $videos[(string) $v->video_id] ??= $v; // newest upload wins
+                }
+            }
+        }
+
         foreach ($rows as &$row) {
+            $v = $videos[(string) $row['item_id']] ?? null;
+            if ($v) {
+                $row['title'] = $row['title'] ?: $v->video_title;
+                $row['tt_account'] = $row['tt_account'] ?: $v->tiktok_account;
+                $row['content_type'] = $row['content_type'] ?: $v->creative_type;
+                $row['time_posted'] = $v->time_posted;
+                $row['authorization_type'] = $v->authorization_type;
+            }
             $c = $campaigns[(string) $row['campaign_id']] ?? null;
             $row['campaign_name'] = $c['campaign_name'] ?? null;
             $row['campaign_status'] = $c['status'] ?? null;

@@ -149,6 +149,8 @@
                     { title: 'TikTok account', field: 'tt_account', width: 150, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Campaign ID', field: 'campaign_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Campaign name', field: 'campaign_name', minWidth: 200, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
+                    { title: 'Time posted', field: 'time_posted', width: 150, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
+                    { title: 'Authorization', field: 'authorization_type', width: 130, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Type', field: 'content_type', width: 100, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Status', field: 'status', width: 80, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center', formatter: statusDot },
                     numCol('Cost', 'cost', 110, moneyCell),
