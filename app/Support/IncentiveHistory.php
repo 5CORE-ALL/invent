@@ -233,6 +233,7 @@ class IncentiveHistory
                 'updated_at' => $row->updated_at?->format('j M Y, g:i A'),
                 'events' => $mapEvents($events),
                 'requests' => $requestsByIncentive->get((int) $row->id, collect())->values()->all(),
+                'claim' => self::latestClaim($requestsByIncentive->get((int) $row->id, collect())),
             ];
         }
 
@@ -262,6 +263,7 @@ class IncentiveHistory
                 'updated_at' => null,
                 'events' => $mapEvents($list),
                 'requests' => [],
+                'claim' => null,
             ];
         }
 
@@ -288,6 +290,36 @@ class IncentiveHistory
                 'paid' => (float) collect($months)->sum('paid_amount'),
                 'count' => count($items),
             ],
+        ];
+    }
+
+    /**
+     * Latest claim request of an incentive: Accepted / Rejected / Pending (+ how long it has waited).
+     *
+     * @param  \Illuminate\Support\Collection<int, array<string, mixed>>  $requests
+     * @return array<string, mixed>|null
+     */
+    private static function latestClaim($requests): ?array
+    {
+        $claim = collect($requests)->where('type', 'claim')->last();
+        if (! $claim) {
+            return null;
+        }
+        $waitingDays = null;
+        if (($claim['outcome_key'] ?? '') === 'pending' && ! empty($claim['requested_on'])) {
+            try {
+                $waitingDays = (int) Carbon::parse($claim['requested_on'])->startOfDay()->diffInDays(now()->startOfDay());
+            } catch (\Throwable $e) {
+                $waitingDays = null;
+            }
+        }
+
+        return [
+            'outcome' => $claim['outcome'],
+            'outcome_key' => $claim['outcome_key'],
+            'on' => $claim['reviewed_on'] !== '' ? $claim['reviewed_on'] : $claim['requested_on'],
+            'by' => $claim['reviewed_by'],
+            'waiting_days' => $waitingDays,
         ];
     }
 

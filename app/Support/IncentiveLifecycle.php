@@ -52,11 +52,27 @@ class IncentiveLifecycle
 
         $today = TaskBusinessTime::incentiveToday()->startOfDay();
 
+        // A claim waiting for the president's decision must never be lost to the cutoff rule:
+        // keep those incentives open, and re-open any that were already closed by cutoff while a claim was pending.
+        $claimPending = self::pendingClaimIncentiveIds($userId);
+        if ($claimPending !== []) {
+            $stuck = UserIncentive::query()
+                ->whereIn('id', $claimPending)
+                ->where('is_active', false)
+                ->where('inactive_reason', self::REASON_CUTOFF)
+                ->get();
+            foreach ($stuck as $row) {
+                $row->forceFill(['is_active' => true, 'inactive_reason' => null])->saveQuietly();
+                IncentiveHistory::log($row, 'reopened', 'a claim for this incentive is still waiting for a decision, so it was re-opened');
+            }
+        }
+
         $rows = UserIncentive::query()
             ->where('is_active', true)
             ->whereNull('achieved_at')
             ->whereNotNull('additional_condition')
             ->where('additional_condition', '!=', '')
+            ->when($claimPending !== [], fn ($q) => $q->whereNotIn('id', $claimPending))
             ->when($userId, fn ($q) => $q->where('user_id', $userId))
             ->get();
 
@@ -79,6 +95,33 @@ class IncentiveLifecycle
         }
 
         return $closed;
+    }
+
+    /**
+     * Incentive ids that have a claim request still waiting for review.
+     *
+     * @return list<int>
+     */
+    public static function pendingClaimIncentiveIds(?int $userId = null): array
+    {
+        try {
+            if (! Schema::hasTable('user_incentive_extend_requests')
+                || ! Schema::hasColumn('user_incentive_extend_requests', 'request_type')) {
+                return [];
+            }
+
+            return \App\Models\UserIncentiveExtendRequest::query()
+                ->where('request_type', \App\Models\UserIncentiveExtendRequest::TYPE_CLAIM)
+                ->where('status', \App\Models\UserIncentiveExtendRequest::STATUS_PENDING)
+                ->when($userId, fn ($q) => $q->where('user_id', $userId))
+                ->pluck('user_incentive_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
 
     /** The incentive was paid (fully or partially): it is no longer active. */

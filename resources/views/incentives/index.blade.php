@@ -1319,6 +1319,9 @@
                     + '<span>' + (it.amount === null ? '—' : rupee(it.amount)) + '</span>'
                     + '<span class="text-muted small">Cutoff ' + esc(it.cutoff_label) + '</span>'
                     + '<span class="inc-hist-status s-' + esc(it.status_key) + '">' + esc(it.status) + '</span>'
+                    + (it.claim ? '<span class="inc-hist-status s-' + (it.claim.outcome_key === 'accepted' ? 'paid' : (it.claim.outcome_key === 'rejected' ? 'cutoff' : 'achieved')) + '" title="' + esc(it.claim.on) + '">Claim ' + esc(it.claim.outcome.toLowerCase())
+                        + (it.claim.outcome_key === 'pending' && it.claim.waiting_days !== null ? ' · waiting ' + it.claim.waiting_days + ' days' : '')
+                        + (it.claim.by ? ' · by ' + esc(it.claim.by) : '') + '</span>' : '')
                     + (it.paid_amount ? '<span class="text-success small fw-bold">Paid ' + rupee(it.paid_amount) + '</span>' : '')
                     + '</div>';
                 if ((it.requests || []).length) {
