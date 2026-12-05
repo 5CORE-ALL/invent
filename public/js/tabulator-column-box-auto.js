@@ -144,6 +144,11 @@
 
         var channel = channelKey();
         var info = describeColumns(t);
+        // A page can set its own headers: window.TCB_CONFIG = { groups: [{key, label}], classify: function (field, def) -> key }
+        var cfg = window.TCB_CONFIG;
+        if (cfg && Array.isArray(cfg.groups) && cfg.groups.length && typeof cfg.classify === 'function') {
+            info = { groups: cfg.groups, map: {}, fallback: cfg.groups[cfg.groups.length - 1].key, noOrder: false, classify: cfg.classify };
+        }
 
         // Columns that show nothing readable in the header (icons, checkboxes, action buttons) are not listed.
         var readable = {};
@@ -259,7 +264,7 @@
             orderUrl: ORDER_URL,
             storageKey: channel,
             baseGroups: info.groups,
-            classify: function (field) { return info.map[field] || info.fallback; },
+            classify: function (field, def) { return info.classify ? info.classify(field, def) : (info.map[field] || info.fallback); },
             isExcluded: excluded,
             noOrder: info.noOrder,
             onVisibilityChange: queueSave,
