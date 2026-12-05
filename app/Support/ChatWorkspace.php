@@ -795,6 +795,7 @@ class ChatWorkspace
                 'topic' => $channel->topic,
                 'unread' => (int) ($unread[$channel->id] ?? 0),
                 'has_messages' => (int) ($visibleByChannel[$channel->id] ?? 0) > 0,
+                'visible_count' => (int) ($visibleByChannel[$channel->id] ?? 0),
                 'last_id' => $lastId,
                 'last_read_message_id' => $lastRead,
                 'first_unread_id' => $lastRead > 0 ? $lastRead + 1 : null,
@@ -1520,15 +1521,17 @@ class ChatWorkspace
     }
 
     /**
-     * @return array{channel_id: int, has_messages: bool, channel_unread: int}
+     * @return array{channel_id: int, has_messages: bool, visible_count: int, channel_unread: int}
      */
     public static function messageVisibilityFor(User $user, ChatMessage $message): array
     {
         $channelId = (int) $message->channel_id;
+        $visibleCount = (int) (self::visibleCountsByChannel($user, [$channelId])[$channelId] ?? 0);
 
         return [
             'channel_id' => $channelId,
-            'has_messages' => self::channelHasVisibleMessages($user, $channelId),
+            'has_messages' => $visibleCount > 0,
+            'visible_count' => $visibleCount,
             'channel_unread' => (int) (self::unreadByChannel($user)[$channelId] ?? 0),
         ];
     }

@@ -1191,13 +1191,18 @@
     function paintYellowCounts() {
         const counts = { bot: 0, channel: 0, group: 0, task: 0, dm: 0 };
         channels.forEach(function (ch) {
-            if (ch.has_messages && !((ch.unread || 0) > 0)) counts[bucket(ch)]++;
+            if (!ch.has_messages || (ch.unread || 0) > 0) return;
+            const key = bucket(ch);
+            // 5 Core Bot: count the pending (still visible) messages, not just the one chat.
+            counts[key] += key === 'bot' ? Math.max(1, ch.visible_count || 0) : 1;
         });
         document.querySelectorAll('.slack-sec__yellow').forEach(function (el) {
             const n = counts[el.dataset.yellow] || 0;
             el.textContent = String(n);
             el.hidden = n < 1;
-            el.title = n + ' chat' + (n === 1 ? '' : 's') + ' with a yellow dot';
+            el.title = el.dataset.yellow === 'bot'
+                ? n + ' pending message' + (n === 1 ? '' : 's')
+                : n + ' chat' + (n === 1 ? '' : 's') + ' with a yellow dot';
         });
     }
 
@@ -1639,6 +1644,7 @@
         const ch = channels.find(function (c) { return c.id === Number(data.channel_id); });
         if (!ch) return;
         if (typeof data.has_messages === 'boolean') ch.has_messages = data.has_messages;
+        if (typeof data.visible_count === 'number') ch.visible_count = data.visible_count;
         if (typeof data.channel_unread === 'number') ch.unread = data.channel_unread;
         renderNav();
     }
@@ -1805,7 +1811,7 @@
             if (idx >= 0) {
                 channels[idx].unread = 0;
                 if ((data.messages || []).length) channels[idx].has_messages = true;
-                else if (!aroundId) channels[idx].has_messages = false;
+                else if (!aroundId) { channels[idx].has_messages = false; channels[idx].visible_count = 0; }
             }
             setHead(ch, data.channel);
             renderNav();
@@ -2067,8 +2073,9 @@
             appendMessages(data.messages || [], false, false);
             writeOutbox(readOutbox().filter(function (r) { return r.client_id !== cid; }));
             const sentChannel = channels.find(function (c) { return c.id === activeId; });
-            if (sentChannel && !sentChannel.has_messages) {
+            if (sentChannel) {
                 sentChannel.has_messages = true;
+                sentChannel.visible_count = (sentChannel.visible_count || 0) + ((data.messages || []).length || 1);
                 renderNav();
             }
             broadcastChat({ type: 'messages', channelId: activeId, messages: data.messages || [] });
