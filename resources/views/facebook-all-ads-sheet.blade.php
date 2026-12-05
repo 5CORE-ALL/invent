@@ -978,7 +978,7 @@
                                                 <th>LT Sold</th>
                                                 <th>LT CVR</th>
                                                 <th>LT CPS</th>
-                                                <th title="Req R = Req − Active (never below 0)">Req R</th>
+                                                <th title="M Ads = Req − Active (never below 0)">M Ads</th>
                                             </tr>
                                         </thead>
                                         <tbody id="faasTagFilterList" data-faas-filter-list></tbody>
@@ -4442,7 +4442,7 @@
                     nameTd.className = 'faas-tt-name';
                     nameTd.appendChild(label);
                     li.appendChild(nameTd);
-                    // "Req R" = Req − Active, floored at 0 (last column; filled below).
+                    // "M Ads" (Req R) = Req − Active, floored at 0 (last column; filled below).
                     const reqRTd = document.createElement('td');
                     reqRTd.className = 'faas-tt-reqr';
                     const activeN = parseInt((opt.cells || [])[0], 10) || 0;
@@ -4759,7 +4759,7 @@
                 ['LT Acos',          acos,                                      '#f59e0b'],
                 ['LT Sold',          sold.toLocaleString('en-US'),              '#0ea5e9'],
                 ['Req',              reqTotal,                                  '#14b8a6'],
-                ['Req R',            reqR,                                      reqR > 0 ? '#f97316' : '#22c55e'],
+                ['M Ads',            reqR,                                      reqR > 0 ? '#f97316' : '#22c55e'],
             ];
             host.innerHTML = items.map(function (it) {
                 return '<div class="faas-tbadge" style="--c:' + it[2] + '">'
