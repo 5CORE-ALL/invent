@@ -1,9 +1,8 @@
 name: TikTok creative API probe
 
-# One-off, manual check: does the TikTok GMV Max report API return creative (video) level
-# data, and which dimensions / metrics does it accept?
-# The repo is PUBLIC: this job prints ONLY dimension/metric names, row counts and TikTok's
-# error messages. It never prints tokens, IDs, titles, or any business values.
+# One-off, manual check of the creative-level report shape (duplicates, dimensions).
+# The repo is PUBLIC: this job prints ONLY counts, field names and TikTok error messages.
+# It never prints tokens, IDs, titles, or any business values.
 on:
   workflow_dispatch:
 
@@ -27,53 +26,57 @@ jobs:
           TODAY=$(TZ=$ADV_TZ date +%F)
           D30=$(TZ=$ADV_TZ date -d '29 days ago' +%F)
 
-          # Campaign IDs (first 100 product GMV Max campaigns)
-          curl -sS -m 60 -o c.json -G "$B/gmv_max/campaign/get/" \
-            -H "Access-Token: $TT_TOKEN" \
-            --data-urlencode "advertiser_id=$TT_ADV" \
-            --data-urlencode 'filtering={"gmv_max_promotion_types":["PRODUCT_GMV_MAX"]}' \
-            --data-urlencode 'page=1' --data-urlencode 'page_size=100' || { echo "::error title=probe::campaign list curl failed"; exit 1; }
-          if [ "$(jq -r '.code // -1' c.json)" != "0" ]; then
-            echo "::error title=probe::campaign list tiktok_code=$(jq -r '.code // -1' c.json) $(jq -r '.message // ""' c.json | head -c 150)"; exit 1
-          fi
-          IDS=$(jq -c '[(.data.list // [])[] | .campaign_id | tostring]' c.json)
-          echo "campaigns fetched: $(echo "$IDS" | jq 'length')"
-
-          # probe <label> <dimensions-json> <metrics-json>
-          probe() {
-            local label="$1" dims="$2" mets="$3" http code
-            http=$(curl -sS -m 90 -o p.json -w '%{http_code}' -G "$B/gmv_max/report/get/" \
+          get() { # <dims> <metrics> <campaign_ids_json> <group_ids_json> <outfile>
+            curl -sS -m 90 -o "$5" -G "$B/gmv_max/report/get/" \
               -H "Access-Token: $TT_TOKEN" \
               --data-urlencode "advertiser_id=$TT_ADV" \
               --data-urlencode "store_ids=[\"$TT_STORE\"]" \
-              --data-urlencode "dimensions=$dims" \
-              --data-urlencode "metrics=$mets" \
+              --data-urlencode "dimensions=$1" --data-urlencode "metrics=$2" \
               --data-urlencode "start_date=$D30" --data-urlencode "end_date=$TODAY" \
-              --data-urlencode "filtering={\"campaign_ids\":$IDS}" \
-              --data-urlencode 'page=1' --data-urlencode 'page_size=100') || { echo "[$label] curl failed"; return; }
-            code=$(jq -r '.code // -1' p.json 2>/dev/null || echo -1)
-            if [ "$http" = "200" ] && [ "$code" = "0" ]; then
-              echo "[$label] OK rows=$(jq '(.data.list // []) | length' p.json) total_rows=$(jq -r '.data.page_info.total_number // .data.page_info.total_num // "?"' p.json) dim_keys=$(jq -r '(.data.list // [])[0].dimensions // {} | keys | join(",")' p.json) metric_keys=$(jq -r '(.data.list // [])[0].metrics // {} | keys | join(",")' p.json)"
-            else
-              echo "[$label] FAIL http=$http code=$code msg=$(jq -r '.message // ""' p.json 2>/dev/null | head -c 160)"
-            fi
+              --data-urlencode "filtering={\"campaign_ids\":$3,\"item_group_ids\":$4}" \
+              --data-urlencode 'page=1' --data-urlencode 'page_size=1000'
           }
 
-          echo "=== dimensions ==="
-          probe "dim item_id"                '["item_id"]'                       '["cost","orders"]'
-          probe "dim creative_id"            '["creative_id"]'                   '["cost","orders"]'
-          probe "dim campaign_id+item_id"    '["campaign_id","item_id"]'         '["cost","orders"]'
-          probe "dim item_group_id+item_id"  '["item_group_id","item_id"]'       '["cost","orders"]'
-          probe "dim campaign+item_group+item" '["campaign_id","item_group_id","item_id"]' '["cost","orders"]'
+          # top campaign by spend
+          curl -sS -m 60 -o c.json -G "$B/gmv_max/campaign/get/" -H "Access-Token: $TT_TOKEN" \
+            --data-urlencode "advertiser_id=$TT_ADV" \
+            --data-urlencode 'filtering={"gmv_max_promotion_types":["PRODUCT_GMV_MAX"]}' \
+            --data-urlencode 'page=1' --data-urlencode 'page_size=100'
+          IDS=$(jq -c '[(.data.list // [])[] | .campaign_id | tostring]' c.json)
+          curl -sS -m 90 -o s.json -G "$B/gmv_max/report/get/" -H "Access-Token: $TT_TOKEN" \
+            --data-urlencode "advertiser_id=$TT_ADV" --data-urlencode "store_ids=[\"$TT_STORE\"]" \
+            --data-urlencode 'dimensions=["campaign_id"]' --data-urlencode 'metrics=["cost"]' \
+            --data-urlencode "start_date=$D30" --data-urlencode "end_date=$TODAY" \
+            --data-urlencode "filtering={\"campaign_ids\":$IDS}" \
+            --data-urlencode 'page=1' --data-urlencode 'page_size=100'
+          CID=$(jq -r '[(.data.list // [])[] | {id: .dimensions.campaign_id, c: ((.metrics.cost // 0) | tonumber? // 0)}] | sort_by(-.c) | .[0].id' s.json)
+          curl -sS -m 90 -o g.json -G "$B/gmv_max/report/get/" -H "Access-Token: $TT_TOKEN" \
+            --data-urlencode "advertiser_id=$TT_ADV" --data-urlencode "store_ids=[\"$TT_STORE\"]" \
+            --data-urlencode 'dimensions=["item_group_id"]' --data-urlencode 'metrics=["cost"]' \
+            --data-urlencode "start_date=$D30" --data-urlencode "end_date=$TODAY" \
+            --data-urlencode "filtering={\"campaign_ids\":[\"$CID\"]}" \
+            --data-urlencode 'page=1' --data-urlencode 'page_size=100'
+          GIDS=$(jq -c '[(.data.list // [])[] | .dimensions.item_group_id | tostring][:50]' g.json)
+          echo "top campaign product count (<=50 used): $(echo "$GIDS" | jq 'length')"
+          CIDJ="[\"$CID\"]"
+          M='["cost","orders","product_impressions"]'
 
-          echo "=== metrics (each with dim item_id + cost) ==="
-          for m in orders cost_per_order gross_revenue roi \
-                   product_impressions product_clicks product_click_rate ad_click_rate ad_conversion_rate \
-                   ad_video_view_rate_2s ad_video_view_rate_6s video_view_rate_2s video_view_rate_6s \
-                   ad_video_view_rate_p25 ad_video_view_rate_p50 ad_video_view_rate_p75 ad_video_view_rate_p100 \
-                   video_view_rate_p25 video_view_rate_p50 video_view_rate_p75 video_view_rate_p100 \
-                   title tt_account_name tt_account_profile_image_url tt_account_authorization_type \
-                   shop_content_type creative_delivery_status creative_type item_id video_id \
-                   product_id item_group_id campaign_id campaign_name currency posted_time create_time; do
-            probe "metric $m" '["item_id"]' "[\"cost\",\"$m\"]"
+          report() { # label file
+            echo "[$1] code=$(jq -r '.code // -1' "$2") msg=$(jq -r '.message // ""' "$2" | head -c 120) rows=$(jq '(.data.list // []) | length' "$2") distinct_item_id=$(jq '[(.data.list // [])[] | .dimensions.item_id] | unique | length' "$2") total_pages=$(jq -r '.data.page_info.total_page // "?"' "$2") total_number=$(jq -r '.data.page_info.total_number // "?"' "$2")"
+          }
+
+          get '["item_id"]' "$M" "$CIDJ" "$GIDS" a.json; report "dims item_id, all products at once" a.json
+          # same item_id repeated? print the max number of rows sharing one item_id and whether their metrics differ
+          jq -r '[(.data.list // [])[] | {i: .dimensions.item_id, c: .metrics.cost}] | group_by(.i) | map({n: length, distinct_cost: ([.[].c] | unique | length)}) | "max rows per item_id=\(map(.n)|max // 0) items_with_dup=\(map(select(.n>1))|length) items_dup_with_different_cost=\(map(select(.distinct_cost>1))|length)"' a.json
+
+          get '["item_group_id","item_id"]' "$M" "$CIDJ" "$GIDS" b.json; report "dims item_group_id+item_id" b.json
+          jq -r '[(.data.list // [])[] | .dimensions.item_id] | group_by(.) | map(length) | "item_id shared by multiple products: items=\(map(select(.>1))|length) max_products_per_item=\(max // 0)"' b.json
+
+          # one product at a time: does each product return only its own rows?
+          n=0; tot=0
+          for g in $(echo "$GIDS" | jq -r '.[:5][]'); do
+            get '["item_id"]' "$M" "$CIDJ" "[\"$g\"]" one.json
+            r=$(jq '(.data.list // []) | length' one.json); tot=$((tot+r)); n=$((n+1))
+            echo "single product #$n rows=$r"
           done
+          echo "sum of rows over first $n single products=$tot"
