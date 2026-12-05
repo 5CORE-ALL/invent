@@ -5,14 +5,14 @@
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
     <style>
-        .tt-summary-row { flex-wrap: nowrap; white-space: nowrap; gap: .35rem !important; }
+        .tt-summary-row { flex-wrap: wrap; white-space: nowrap; gap: .4rem !important; }
         .tt-summary-row .badge {
-            flex: 0 1 auto; min-width: 0; font-weight: bold; color: #fff;
-            font-size: clamp(.6rem, .85vw, .95rem) !important;
-            padding: .4rem .5rem !important;
+            flex: 0 0 auto; font-weight: bold; color: #fff;
+            font-size: .8rem !important;
+            padding: .45rem .6rem !important;
         }
         .tt-summary-row .btn { flex: 0 0 auto; padding: .2rem .5rem; }
-        .tt-summary-row input.form-control { flex: 1 1 90px !important; min-width: 70px; max-width: 170px; width: auto !important; }
+        .tt-summary-row input.form-control { flex: 0 1 170px !important; min-width: 120px; width: auto !important; }
         .tt-summary-row .badge.bg-warning { color: #000; }
     </style>
 @endsection
