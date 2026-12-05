@@ -2697,7 +2697,7 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
             'order_id' => 'nullable|string|max:128',
             'sku' => 'nullable|string|max:191',
             'tracking_number' => 'required|string|max:128',
-            'tracking_status' => 'nullable|string|in:blank,info_received,delivered,pending,in_transit,out_for_delivery,exception,lost,preshipment',
+            'tracking_status' => 'nullable|string|in:blank,info_received,delivered,pending,in_transit,out_for_delivery,exception,lost,cancelled,preshipment',
             'pdf_name' => 'nullable|string|max:191',
         ]);
 
@@ -2747,6 +2747,7 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
                 'out_for_delivery' => ShipmentTrackingService::STATUS_OUT_FOR_DELIV,
                 'exception' => ShipmentTrackingService::STATUS_EXCEPTION,
                 'lost' => ShipmentTrackingService::STATUS_LOST,
+                'cancelled' => ShipmentTrackingService::STATUS_CANCELLED,
                 'preshipment' => ShipmentTrackingService::STATUS_PRESHIPMENT,
                 default => ShipmentTrackingService::STATUS_INFO_RECEIVED,
             };
@@ -2822,7 +2823,9 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
             $row = $cached[$key] ?? null;
             $status = trim((string) ($row->shipment_status ?? ''));
             $checkedAt = $row && $row->shipment_checked_at ? \Carbon\Carbon::parse($row->shipment_checked_at) : null;
-            $fresh = $status !== '' && $checkedAt !== null && $checkedAt->greaterThan($freshAfter);
+            // A hand-set Cancelled stays as it is; the carrier is not asked again.
+            $fresh = $status === ShipmentTrackingService::STATUS_CANCELLED
+                || ($status !== '' && $checkedAt !== null && $checkedAt->greaterThan($freshAfter));
             if ($fresh) {
                 $updates[] = $this->trackingStatusPayload($raw, $carrier !== '' ? $carrier : (string) ($row->carrier ?? ''), $status, $item['order_id'], true, $item['mm_slug']);
                 continue;

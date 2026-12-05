@@ -4187,6 +4187,7 @@ class SalesOrderFulfillmentController extends Controller
         return match ($shipmentStatus) {
             ShipmentTrackingService::STATUS_DELIVERED => 'Delivered',
             ShipmentTrackingService::STATUS_LOST => 'Lost in transit',
+            ShipmentTrackingService::STATUS_CANCELLED => 'Cancelled',
             ShipmentTrackingService::STATUS_IN_TRANSIT => 'In Transit',
             ShipmentTrackingService::STATUS_PRESHIPMENT => 'Preshipment',
             ShipmentTrackingService::STATUS_OUT_FOR_DELIV => 'Out for Delivery',

@@ -512,9 +512,10 @@
                                 <option value="out_for_delivery">Out for delivery</option>
                                 <option value="exception">Exception</option>
                                 <option value="lost">Lost in transit</option>
+                                <option value="cancelled">Cancelled</option>
                                 <option value="delivered">Delivered</option>
                             </select>
-                            <div class="form-text">Set by hand for this tracking number. The carrier check may update it again later, except Delivered and Lost.</div>
+                            <div class="form-text">Set by hand for this tracking number. The carrier check may update it again later, except Delivered, Lost and Cancelled.</div>
                         </div>
                         <div id="of-track-error" class="text-danger small mt-2" style="display:none;"></div>
                     </div>
@@ -1773,6 +1774,7 @@
                 const statusValue = {
                     'delivered': 'delivered',
                     'lost in transit': 'lost',
+                    'cancelled': 'cancelled',
                     'in transit': 'in_transit',
                     'out for delivery': 'out_for_delivery',
                     'exception': 'exception',
