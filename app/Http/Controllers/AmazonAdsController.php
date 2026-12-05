@@ -7259,6 +7259,12 @@ class AmazonAdsController extends Controller
         if (trim((string) $request->input('search.value', '')) !== '') {
             return;
         }
+        // A typed Views / Spend range is a one-off lookup, not a view worth rebuilding every few minutes.
+        foreach (['filter_views_min', 'filter_views_max', 'filter_spend_min', 'filter_spend_max'] as $rangeKey) {
+            if (trim((string) $request->input($rangeKey, '')) !== '') {
+                return;
+            }
+        }
         try {
             $hot = Cache::get(self::HOT_VIEWS_KEY, []);
             if (! is_array($hot)) {
@@ -7353,6 +7359,8 @@ class AmazonAdsController extends Controller
             'date_to' => $day,
             'summary_report_range' => '',
             'filter_campaign_status' => 'ENABLED',
+            // The page opens with Inv "> 0" selected, so the pre-built answer must carry it or it never matches the request.
+            'filter_inv' => 'gt',
             'want_acos_gpft_count' => '1',
             'fresh' => 1,
         ];

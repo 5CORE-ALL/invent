@@ -62,6 +62,14 @@ class AmazonAdsWarmGridCommand extends Command
                 $this->info(($ok ? 'Warmed' : 'Failed to warm').' amazon-ads default view: '.$out['rows'].' rows in '.$out['ms'].' ms.');
             }
 
+            // The "Parent Vs Ads SKU" column's data (~10 s to build) is kept ready too, so the page never waits for it.
+            try {
+                app(\App\Http\Controllers\MarketPlace\AmzVariationVerifyController::class)
+                    ->warmParentAdsSummary($this->option('force') ? 0 : 120);
+            } catch (\Throwable $e) {
+                $this->warn('Parent Vs Ads SKU warm failed: '.$e->getMessage());
+            }
+
             $hot = $controller->warmHotViews($this->option('force') ? 0 : 240);
             $this->info('Amazon Ads other views: '.$hot['rebuilt'].' rebuilt of '.$hot['views'].' in '.$hot['ms'].' ms.');
 

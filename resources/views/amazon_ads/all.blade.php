@@ -3591,10 +3591,22 @@
                     body: JSON.stringify({ ids: ids })
                 }).then(function (res) { return res.json(); }).then(function (json) {
                     var map = (json && json.statuses) || {};
+                    // Repaint only the rows whose audit state actually changed (not all 100 rows on every page load).
+                    var changed = {};
+                    var anyChanged = false;
                     Object.keys(map).forEach(function (cid) {
-                        if (!amzAuditBusy[cid]) amzAuditState[cid] = map[cid];
+                        if (amzAuditBusy[cid]) return;
+                        if (JSON.stringify(amzAuditState[cid]) !== JSON.stringify(map[cid])) { changed[cid] = true; anyChanged = true; }
+                        amzAuditState[cid] = map[cid];
                     });
-                    table.getRows().forEach(function (r) { try { r.reformat(); } catch (e) {} });
+                    if (!anyChanged) return;
+                    table.getRows().forEach(function (r) {
+                        try {
+                            var d = r.getData() || {};
+                            var cid = d.campaign_id != null ? String(d.campaign_id).trim() : '';
+                            if (changed[cid]) r.reformat();
+                        } catch (e) {}
+                    });
                 }).catch(function () {});
             }
             function amzAuditOpenReport(info, aspect) {
@@ -5039,7 +5051,12 @@
             table.on('dataLoaded', function () {
                 if (amzPvaMap !== null) { return; }
                 amzPvaLoad(false, function () {
-                    table.getRows().forEach(function (r) { try { r.reformat(); } catch (e) {} });
+                    // Only the "PARENT … KW/PT" rows show this column's data; repainting every row is wasted work.
+                    table.getRows().forEach(function (r) {
+                        try {
+                            if (/^PARENT\s/i.test(String((r.getData() || {}).campaignName || ''))) r.reformat();
+                        } catch (e) {}
+                    });
                 });
             });
             var amzBgtGridPaintTimer = null;

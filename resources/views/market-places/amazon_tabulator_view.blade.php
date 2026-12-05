@@ -6582,10 +6582,14 @@
                 const dilFilter = $('#dil-filter').val();
                 const ratingFilter = $('#rating-filter').val();
                 const parentFilter = $('#parent-filter').val();
-                // Parents mode: only parent rows (bypass data filters).
-                // All Rows: show parents + SKUs — parents must bypass data filters or they get dropped.
-                // SKUs mode: parent rows are removed by the dedicated filter below.
-                const parentRowsBypassDataFilters = (parentFilter === 'parents' || parentFilter === 'all');
+                // Parents mode: only parent rows, and every filter is evaluated on the PARENT row's own values
+                //   (summed INV / Sold / sessions, parent GPFT% / GROI%, parent CVR, DIL ...).
+                // SKUs mode: only SKU rows, filters run on the SKU values (parent rows are removed by the dedicated filter below).
+                // All Rows: show parents + SKUs — parents bypass data filters or they get dropped.
+                const parentRowsBypassDataFilters = (parentFilter === 'all');
+                // Diff / Reviews / Status / S PRC are blank on parent rows (no parent value to test),
+                // so parents are not dropped by them in Parents mode.
+                const parentRowsBypassBlankColFilters = (parentFilter === 'parents' || parentFilter === 'all');
                 const statusFilter = $('#status-filter').val();
                 const soldFilter = $('#sold-filter').val();
                 const spriceFilter = $('#sprice-filter').val();
@@ -6641,20 +6645,20 @@
 
                 if (inventoryFilter === 'zero') {
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         return parseFloat(data.INV) === 0 || !data.INV;
                     });
                 } else if (inventoryFilter === 'more') {
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         return parseFloat(data.INV) > 0;
                     });
                 }
 
                 if (gpftFilter !== 'all') {
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
-                        const gpft = parseFloat(data['GPFT%']) || 0;
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
+                        const gpft = (data.is_parent_summary ? amazonRowGpftPct(data) : parseFloat(data['GPFT%'])) || 0;
                         if (gpftFilter === 'lt-20') return gpft <= 20;
                         if (gpftFilter === '20-30') return gpft > 20 && gpft < 30;
                         if (gpftFilter === '30-43') return gpft >= 30 && gpft < 43;
@@ -6669,8 +6673,8 @@
 
                 if (roiFilter !== 'all') {
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
-                        const roiVal = parseFloat(data['GROI%']) || 0;
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
+                        const roiVal = (data.is_parent_summary ? amazonRowGroiPct(data) : parseFloat(data['GROI%'])) || 0;
                         if (roiFilter === 'lt-60') return roiVal < 60;
                         if (roiFilter === '60-90') return roiVal >= 60 && roiVal < 90;
                         if (roiFilter === '90-150') return roiVal >= 90 && roiVal < 150;
@@ -6685,7 +6689,7 @@
 
                 if (diffFilter !== 'all') {
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
+                        if (data.is_parent_summary && parentRowsBypassBlankColFilters) return true;
                         const lmp = lmpWithShipping(data);
                         const price = parseFloat(data.price || 0);
                         if (!lmp || lmp <= 0) return false;
@@ -6700,7 +6704,7 @@
                 if (cvrFilter !== 'all') {
                     const slabs = { low: 3.5, mid: 7, high: 13, yellow_start: 0.01, pink_after: 13.01 };
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         const cvr = (typeof amazonRowCvrL30 === 'function')
                             ? amazonRowCvrL30(data)
                             : ((parseFloat(data['Sess30']) || 0) <= 0 ? 0
@@ -6733,7 +6737,7 @@
                 if (cvrTrendFilter !== 'all') {
                     const cvrTrendTol = 0.1; // Same within ±0.1%
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         const trend = (typeof amazonCvrTrend === 'function')
                             ? amazonCvrTrend(data, cvrTrendTol)
                             : null;
@@ -6747,7 +6751,7 @@
                 // CVR Δ filter: CVR L30 vs LT O CVR (more than 20% above = up, more than 20% below = down, else within ±20%)
                 if (cvrDeltaFilter !== 'all') {
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         const t = amazonCvrVsLtoTrend(data);
                         if (cvrDeltaFilter === 'up') return t === 1;
                         if (cvrDeltaFilter === 'down') return t === -1;
@@ -6759,7 +6763,7 @@
                 // DIL filter (sales velocity = L30 / INV * 100)
                 if (dilFilter !== 'all') {
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         const inv = parseFloat(data['INV']) || 0;
                         const l30 = parseFloat(data['L30']) || 0;
                         const dil = inv === 0 ? 0 : (l30 / inv) * 100;
@@ -6774,7 +6778,7 @@
                 // Reviews filter (Amazon avg rating from amazon:collect-reviews)
                 if (ratingFilter !== 'all') {
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
+                        if (data.is_parent_summary && parentRowsBypassBlankColFilters) return true;
                         const rawRating = data['amz_avg_rating'];
                         const rating = parseFloat(rawRating);
 
@@ -6830,7 +6834,7 @@
 
                 if (statusFilter !== 'all') {
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
+                        if (data.is_parent_summary && parentRowsBypassBlankColFilters) return true;
                         
                         const status = data.SPRICE_STATUS || null;
                         
@@ -6851,7 +6855,7 @@
                 // Sold filter (based on A_L30)
                 if (soldFilter !== 'all') {
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         
                         const aL30 = parseFloat(data.A_L30) || 0;
                         
@@ -6867,7 +6871,7 @@
                 // S PRC filter: show only rows where SPRICE is blank (no value or 0)
                 if (spriceFilter === 'blank') {
                     table.addFilter(function(data) {
-                        if (data.is_parent_summary) return parentRowsBypassDataFilters;
+                        if (data.is_parent_summary && parentRowsBypassBlankColFilters) return true;
                         const sprice = data.SPRICE;
                         if (sprice == null || sprice === '') return true;
                         const num = parseFloat(sprice);

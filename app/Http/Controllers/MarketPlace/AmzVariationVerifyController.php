@@ -349,10 +349,21 @@ class AmzVariationVerifyController extends Controller
         };
 
         try {
-            if ($request->boolean('refresh')) {
-                Cache::forget('amz_parent_vs_ads_summary');
+            // Stale-while-revalidate: building this takes ~10 s (it reads every campaign and listing), so a page
+            // open must never wait for it. The last answer is served at once; when it is older than 2 minutes a
+            // rebuild runs after the response is sent (or in the scheduled amazon-ads:warm-grid). ?refresh=1 rebuilds now.
+            $key = 'amz_parent_vs_ads_summary_v2';
+            $hit = $request->boolean('refresh') ? null : Cache::get($key);
+            if (is_array($hit) && is_array($hit['map'] ?? null)) {
+                $map = $hit['map'];
+                if (time() - (int) ($hit['at'] ?? 0) > 120) {
+                    app()->terminating(function () use ($build, $key) {
+                        self::rebuildParentAdsSummary($build, $key);
+                    });
+                }
+            } else {
+                $map = self::rebuildParentAdsSummary($build, $key);
             }
-            $map = Cache::remember('amz_parent_vs_ads_summary', 120, $build);
         } catch (\Throwable $e) {
             Log::warning('Parent vs ads summary failed', ['error' => $e->getMessage()]);
 
@@ -360,6 +371,49 @@ class AmzVariationVerifyController extends Controller
         }
 
         return response()->json(['ok' => true, 'data' => (object) $map]);
+    }
+
+    /**
+     * Build and store the Parent Vs Ads summary. One build at a time; a rebuild that finds another one running
+     * returns the stored answer instead of starting a second heavy query.
+     *
+     * @return array<string, mixed>
+     */
+    public static function rebuildParentAdsSummary(\Closure $build, string $key = 'amz_parent_vs_ads_summary_v2'): array
+    {
+        $lock = null;
+        try {
+            $lock = Cache::lock($key.'_lock', 120);
+            if (! $lock->get()) {
+                $hit = Cache::get($key);
+
+                return is_array($hit['map'] ?? null) ? $hit['map'] : [];
+            }
+        } catch (\Throwable) {
+            $lock = null;
+        }
+
+        try {
+            $map = $build();
+            Cache::put($key, ['at' => time(), 'map' => $map], 86400);
+
+            return $map;
+        } finally {
+            try {
+                $lock?->release();
+            } catch (\Throwable) {
+            }
+        }
+    }
+
+    /** Warm entry point for the scheduler (amazon-ads:warm-grid): rebuild when older than $maxAgeSeconds. */
+    public function warmParentAdsSummary(int $maxAgeSeconds = 120): void
+    {
+        $hit = Cache::get('amz_parent_vs_ads_summary_v2');
+        if (is_array($hit) && time() - (int) ($hit['at'] ?? 0) <= $maxAgeSeconds) {
+            return;
+        }
+        $this->parentAdsSummary(Request::create('/amazon-ads/parent-vs-ads', 'GET', ['refresh' => 1]));
     }
 
     /**
