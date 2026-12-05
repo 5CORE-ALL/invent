@@ -223,9 +223,17 @@ class CvrMasterController extends Controller
 
         ['byType' => $channelsByType, 'logos' => $channelLogos] = $this->pricingChannelsByType();
 
+        // Margin / ads rates behind the STD GROI/GPFT/GNROI/GNPFT columns — same saved formula as /std-pricing
+        try {
+            $stdFormula = app(StdPricingController::class)->savedFormula();
+        } catch (\Throwable $e) {
+            $stdFormula = ['sales_basis' => 'marketplace', 'margin' => 0.80, 'ads' => 0.10];
+        }
+
         return view("market-places.price_increase_view", [
             "mode" => $mode,
             "demo" => $demo,
+            "stdFormula" => $stdFormula,
             "channelsByType" => $channelsByType,
             "channelLogos" => $channelLogos,
             "ebayTakeHomeMap" => array_merge(

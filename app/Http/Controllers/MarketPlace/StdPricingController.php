@@ -300,7 +300,7 @@ class StdPricingController extends Controller
     /**
      * @return array{sales_basis: string, margin: float, ads: float}
      */
-    private function savedFormula(?StdPricingSprcDil $row = null): array
+    public function savedFormula(?StdPricingSprcDil $row = null): array
     {
         $row ??= StdPricingSprcDil::query()->orderBy('id')->first();
 

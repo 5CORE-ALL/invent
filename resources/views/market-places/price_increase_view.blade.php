@@ -2821,6 +2821,8 @@
     window.__authUserName = @json(optional(auth()->user())->name ?? optional(auth()->user())->email ?? 'You');
     /** eBay / Temu / Temu2 take-home from marketplace_percentages */
     const MARKETPLACE_TAKEHOME = @json($ebayTakeHomeMap ?? []);
+    /** Margin / ads rates for STD GROI/GPFT/GNROI/GNPFT — same saved formula as /std-pricing */
+    window.stdPricingFormula = @json($stdFormula ?? ['margin' => 0.80, 'ads' => 0.10]);
     function marketplaceTakeHome(mp) {
         let key = String(mp || '').toLowerCase().replace(/\s+/g, '');
         if (!Object.prototype.hasOwnProperty.call(MARKETPLACE_TAKEHOME, key)) {
@@ -5732,6 +5734,10 @@
                             dot + ('$' + std.toFixed(2)) + reviewTri + '</span>';
                     }
                 },
+                piStdPctColumn("STD<br>GROI%", "std_groi", "groiStyle", "STD GROI% = ((Std Prc × 0.80 − ship − LP) / LP) × 100 — same as /std-pricing (ads not included). Parent shows the average of its children."),
+                piStdPctColumn("STD<br>GPFT%", "std_gpft", "gpftStyle", "STD GPFT% = ((Std Prc × 0.80 − ship − LP) / Std Prc) × 100 — same as /std-pricing (ads not included). Parent shows the average of its children."),
+                piStdPctColumn("STD<br>GNROI%", "std_gnroi", "nroiStyle", "STD GNROI% = ((Std Prc × 0.80 − ship − LP − Std Prc × 10%) / LP) × 100 — same as /std-pricing. Parent shows the average of its children."),
+                piStdPctColumn("STD<br>GNPFT%", "std_gnpft", "npftStyle", "STD GNPFT% = STD GPFT% minus 10% ads — same as /std-pricing. Parent shows the average of its children."),
                 {
                     title: "Avg<br>Price",
                     field: "avg_price",
@@ -6766,6 +6772,106 @@
             });
         });
 
+        // ---- STD GROI% / GPFT% / GNROI% / GNPFT% — same formula as /std-pricing, on Std Prc ----
+        // gross = Std × margin − ship − LP ; net = gross − Std × ads. GROI/GNROI need LP > 0.
+        var piStdParentCache = null;
+        function piStdRates() {
+            const f = window.stdPricingFormula || {};
+            let margin = parseFloat(f.margin);
+            if (!isFinite(margin) || margin <= 0 || margin >= 1) margin = 0.80;
+            let ads = parseFloat(f.ads);
+            if (!isFinite(ads) || ads < 0) ads = 0.10;
+            ads = Math.min(ads, margin - 0.01);
+            return { margin: margin, ads: ads };
+        }
+        function piStdMetricsFor(price, lp, ship) {
+            const std = parseFloat(price);
+            const empty = { std_groi: null, std_gpft: null, std_gnroi: null, std_gnpft: null };
+            if (!isFinite(std) || std <= 0) return empty;
+            const cost = parseFloat(lp);
+            const landed = isFinite(cost) && cost > 0 ? cost : 0;
+            const freight = parseFloat(ship) || 0;
+            const r = piStdRates();
+            const gross = (std * r.margin) - freight - landed;
+            const net = gross - (std * r.ads);
+            return {
+                std_groi: landed > 0 ? (gross / landed) * 100 : null,
+                std_gpft: (gross / std) * 100,
+                std_gnroi: landed > 0 ? (net / landed) * 100 : null,
+                std_gnpft: (net / std) * 100
+            };
+        }
+        function piStdChildMetrics(d) {
+            const lp = (d.amazon_lp != null && d.amazon_lp !== '') ? d.amazon_lp : d.lp;
+            return piStdMetricsFor(d.amazon_standard_price, lp, d.amazon_ship);
+        }
+        /** Parent row = average of the children's metrics (children with a Std Prc only). */
+        function piStdParentMetrics(parentKey) {
+            const key = String(parentKey || '').trim().toUpperCase();
+            if (!piStdParentCache) {
+                let source = [];
+                try { source = Array.isArray(fullDataset) ? fullDataset : []; } catch (e) { source = []; }
+                if (!source.length) return { std_groi: null, std_gpft: null, std_gnroi: null, std_gnpft: null };
+                piStdParentCache = {};
+                source.forEach(function(row) {
+                    if (!row || row.is_parent_summary) return;
+                    const k = String(row.parent || '').trim().toUpperCase();
+                    if (!k) return;
+                    const m = piStdChildMetrics(row);
+                    const acc = piStdParentCache[k] || (piStdParentCache[k] = {
+                        std_groi: [], std_gpft: [], std_gnroi: [], std_gnpft: []
+                    });
+                    Object.keys(acc).forEach(function(f) {
+                        if (m[f] != null && isFinite(m[f])) acc[f].push(m[f]);
+                    });
+                });
+            }
+            const acc = piStdParentCache[key];
+            const out = { std_groi: null, std_gpft: null, std_gnroi: null, std_gnpft: null };
+            if (!acc) return out;
+            Object.keys(out).forEach(function(f) {
+                if (acc[f].length) out[f] = acc[f].reduce(function(a, b) { return a + b; }, 0) / acc[f].length;
+            });
+            return out;
+        }
+        function piStdMetricsOfRow(d) {
+            if (!d) return { std_groi: null, std_gpft: null, std_gnroi: null, std_gnpft: null };
+            return d.is_parent_summary === true ? piStdParentMetrics(d.parent) : piStdChildMetrics(d);
+        }
+        function piStdPctColumn(title, field, styleFn, tip) {
+            return {
+                title: title,
+                field: field,
+                hozAlign: "center",
+                minWidth: 60,
+                sorter: function(a, b, aRow, bRow) {
+                    const av = piStdMetricsOfRow(aRow.getData())[field];
+                    const bv = piStdMetricsOfRow(bRow.getData())[field];
+                    return (av != null && isFinite(av) ? av : -Infinity) - (bv != null && isFinite(bv) ? bv : -Infinity);
+                },
+                headerTooltip: tip,
+                formatter: function(cell) {
+                    const d = cell.getRow().getData();
+                    const pct = piStdMetricsOfRow(d)[field];
+                    if (pct == null || !isFinite(pct)) return '<span style="color:#6c757d;">-</span>';
+                    const st = (window.MetricPctColors && MetricPctColors[styleFn] && MetricPctColors[styleFn](pct)) || '';
+                    const txt = Math.round(pct) + '%';
+                    return st ? '<span style="' + st + '">' + txt + '</span>' : txt;
+                }
+            };
+        }
+        /** Re-render the STD metric cells after a Std Prc change (child edit, linked SKUs, parent average). */
+        function piStdRefreshMetricCells(parentKeys) {
+            piStdParentCache = null;
+            if (!table) return;
+            const set = new Set(Array.from(parentKeys || []).map(function(p) { return String(p || '').trim().toUpperCase(); }));
+            if (!set.size) return;
+            (table.getRows() || []).forEach(function(r) {
+                const d = r.getData();
+                if (d && set.has(String(d.parent || '').trim().toUpperCase())) r.reformat();
+            });
+        }
+
         /** Recompute parent-row SP from children: average of >0 SPs; mixed → (1); any missing → red. */
         function refreshParentStandardPriceSummary(parentKey) {
             const parentNorm = String(parentKey || '').trim().toUpperCase();
@@ -6842,6 +6948,7 @@
                 });
             }
             parentsToRefresh.forEach(function(p) { refreshParentStandardPriceSummary(p); });
+            piStdRefreshMetricCells(parentsToRefresh);
         }
 
         // Shared LMP modal SP box (lmp-modal-sp.js) → keep grid SP + modal toolbar SP in sync
@@ -6878,7 +6985,10 @@
                             }
                         });
                     }
-                    if (rowData.parent) refreshParentStandardPriceSummary(rowData.parent);
+                    if (rowData.parent) {
+                        refreshParentStandardPriceSummary(rowData.parent);
+                        piStdRefreshMetricCells([rowData.parent]);
+                    }
                     return;
                 }
                 $.ajax({
