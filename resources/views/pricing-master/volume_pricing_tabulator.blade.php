@@ -204,6 +204,23 @@
         <div class="vp-d-body" id="vp-d-body"></div>
         <div class="vp-d-foot" id="vp-d-foot"></div>
     </aside>
+<script>
+    // Columns box headers for this page: Basic, Price, Discounts (volume rule and slab size), Other.
+    window.TCB_CONFIG = {
+        groups: [
+            { key: 'basic', label: 'Basic' },
+            { key: 'price', label: 'Price' },
+            { key: 'discounts', label: 'Discounts' },
+            { key: 'other', label: 'Other' }
+        ],
+        classify: function (field) {
+            if (field === 'parent' || field === 'sku') return 'basic';
+            if (field === 'box_sprice') return 'price';
+            if (field === 'rule_name' || field === 'max_qty') return 'discounts';
+            return 'other';
+        }
+    };
+</script>
 @include('partials.tabulator-column-box-auto')
 @endsection
 
