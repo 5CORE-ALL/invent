@@ -3341,6 +3341,30 @@ class FacebookAllAdsSheetController extends Controller
         ]);
     }
 
+    /** Save the editable "Req" number of one tag (Tags filter table). */
+    public function updateSheetTagReq(Request $request, int $id)
+    {
+        $tag = FacebookSheetTag::query()->findOrFail($id);
+        $data = $request->validate([
+            'req' => ['required', 'integer', 'min:0', 'max:1000000'],
+        ]);
+
+        if (! Schema::hasColumn('facebook_sheet_tags', 'req')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Run php artisan migrate to enable Req.',
+            ], 422);
+        }
+
+        $tag->req = (int) $data['req'];
+        $tag->save();
+
+        return response()->json([
+            'success' => true,
+            'tag'     => ['id' => (int) $tag->id, 'req' => (int) $tag->req],
+        ]);
+    }
+
     public function updateSheetTag(Request $request, int $id)
     {
         $tag = FacebookSheetTag::query()->findOrFail($id);

@@ -358,28 +358,76 @@
             border-radius: 8px; background: #111827; color: #fff; font-size: 9px; line-height: 16px; text-align: center; }
         #facebook-all-ads-table .faas-media-badge .fa-play { font-size: 7px; margin-left: 1px; }
         .faas-opt-cell { flex: 0 0 56px; width: 56px; text-align: right; font-size: 11px; font-weight: 600; color: #374151; white-space: nowrap; }
-        /* Tags filter opens like a modal: pinned to the top-centre of the screen
-           (overrides the dropdown's own positioning under the button). */
+        /* ── Tags modal (next-gen look) ──────────────────────────────
+           Pinned flush to the top-centre of the screen (overrides the dropdown's
+           own positioning under the button). */
         #faasTagFilterMenu.show {
             position: fixed !important;
             margin: 0 !important;
             right: auto !important;
             bottom: auto !important;
             transform: none !important;
-            max-height: calc(100vh - 24px);
+            max-height: 100vh;
             overflow: hidden;
-            z-index: 1085;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, .35);
+            padding: 0;
+            border: 0;
+            border-radius: 0 0 18px 18px;
+            background: #ffffff;
+            z-index: 2000;
+            box-shadow: 0 24px 70px rgba(15, 23, 42, .38), 0 0 0 1px rgba(15, 23, 42, .06);
+            font-family: inherit;
         }
-        /* Tags filter as a table: sticky header, bordered cells, zebra + hover rows. */
-        .faas-tag-table { width: auto; min-width: 100%; border-collapse: collapse; table-layout: auto; font-size: 12px; }
-        .faas-tag-table th, .faas-tag-table td { border: 1px solid #e5e7eb; padding: 4px 8px; text-align: right; white-space: nowrap; }
-        .faas-tag-table th { position: sticky; top: 0; z-index: 1; background: #f3f4f6; color: #374151; font-size: 11px; font-weight: 700; }
-        .faas-tag-table th small { font-weight: 400; color: #9ca3af; }
-        .faas-tag-table th.faas-tt-name, .faas-tag-table td.faas-tt-name { text-align: left; min-width: 200px; }
-        .faas-tag-table th:not(.faas-tt-name), .faas-tag-table td:not(.faas-tt-name) { min-width: 64px; font-weight: 600; color: #374151; }
-        .faas-tag-table tbody tr:nth-child(even) { background: #f9fafb; }
-        .faas-tag-table tbody tr:hover { background: #eff6ff; }
+        .faas-tagm > li { list-style: none; }
+        .faas-tagm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px 10px;
+            background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 55%, #fdf2f8 100%); }
+        .faas-tagm-title { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 800; color: #1e1b4b; letter-spacing: -.01em; }
+        .faas-tagm-title i { width: 30px; height: 30px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-size: 13px; box-shadow: 0 6px 14px rgba(99,102,241,.35); }
+        .faas-tagm-actions { display: flex; align-items: center; gap: 6px; }
+        .faas-tagm-link { border: 0; background: rgba(99,102,241,.1); color: #4338ca; font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
+        .faas-tagm-link:hover { background: rgba(99,102,241,.2); }
+        .faas-tagm-link.is-muted { background: rgba(100,116,139,.12); color: #475569; }
+        .faas-tagm-link.is-muted:hover { background: rgba(100,116,139,.22); }
+        .faas-tagm-close { border: 0; background: rgba(15,23,42,.06); color: #475569; width: 30px; height: 30px; border-radius: 50%; font-size: 20px; line-height: 1; cursor: pointer; }
+        .faas-tagm-close:hover { background: rgba(239,68,68,.15); color: #dc2626; }
+        .faas-tagm-badges { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 14px;
+            background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 55%, #fdf2f8 100%); }
+        .faas-tbadge { display: flex; flex-direction: column; gap: 1px; min-width: 96px; padding: 7px 12px; border-radius: 12px; background: #ffffffcc;
+            backdrop-filter: blur(4px); box-shadow: 0 1px 2px rgba(15,23,42,.06), inset 0 0 0 1px rgba(15,23,42,.05); border-left: 3px solid var(--c, #6366f1); }
+        .faas-tbadge-label { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #64748b; }
+        .faas-tbadge-val { font-size: 17px; font-weight: 800; color: #0f172a; line-height: 1.15; }
+        .faas-tagm-search { position: relative; padding: 12px 20px 10px; }
+        .faas-tagm-search i { position: absolute; left: 34px; top: 50%; transform: translateY(-40%); color: #94a3b8; font-size: 12px; pointer-events: none; }
+        .faas-tagm-search input { width: 100%; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 12px; padding: 8px 12px 8px 34px; font-size: 13px; outline: none; transition: .15s; }
+        .faas-tagm-search input:focus { background: #fff; border-color: #818cf8; box-shadow: 0 0 0 4px rgba(99,102,241,.14); }
+        .faas-tagm .faas-tag-filter-list { padding: 0 20px 16px; }
+
+        /* Table: soft rows, sticky header, no heavy borders. */
+        .faas-tag-table { width: auto; min-width: 100%; border-collapse: separate; border-spacing: 0 3px; table-layout: auto; font-size: 12px; }
+        .faas-tag-table th, .faas-tag-table td { padding: 7px 10px; text-align: right; white-space: nowrap; border: 0; }
+        .faas-tag-table th { position: sticky; top: 0; z-index: 1; background: #fff; color: #64748b; font-size: 10.5px; font-weight: 800;
+            letter-spacing: .05em; text-transform: uppercase; border-bottom: 2px solid #e2e8f0; }
+        .faas-tag-table th small { font-weight: 500; color: #a1a1aa; text-transform: none; letter-spacing: 0; }
+        .faas-tag-table th.faas-tt-name, .faas-tag-table td.faas-tt-name { text-align: left; min-width: 210px; }
+        .faas-tag-table td:not(.faas-tt-name) { min-width: 64px; font-weight: 600; color: #1e293b; }
+        .faas-tag-table tbody td { background: #f8fafc; }
+        .faas-tag-table tbody td:first-child { border-radius: 10px 0 0 10px; }
+        .faas-tag-table tbody td:last-child  { border-radius: 0 10px 10px 0; }
+        .faas-tag-table tbody tr:hover td { background: #eef2ff; }
+        .faas-tag-table tbody tr.is-picked td { background: #e0e7ff; }
+        .faas-tag-table td.faas-tt-req { padding: 3px 8px; }
+        .faas-req-input { width: 58px; padding: 3px 6px; font-size: 12px; font-weight: 700; text-align: right; color: #3730a3;
+            border: 1px solid #c7d2fe; border-radius: 8px; background: #fff; }
+        .faas-req-input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.2); }
+        .faas-chip { display: inline-block; min-width: 38px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800; text-align: center; }
+        .faas-chip--active { background: #dbeafe; color: #1d4ed8; }
+        .faas-chip--zero   { background: #f1f5f9; color: #94a3b8; }
+        .faas-chip--good   { background: #dcfce7; color: #166534; }
+        .faas-chip--warn   { background: #fef3c7; color: #92400e; }
+        .faas-chip--bad    { background: #fee2e2; color: #b91c1c; }
+        .faas-chip--none   { background: transparent; color: #cbd5e1; }
+        .faas-chip--reqr-ok  { background: #dcfce7; color: #166534; }
+        .faas-chip--reqr-gap { background: #ffedd5; color: #c2410c; }
         .faas-opt-count { margin-left: auto; padding-left: 10px; font-size: 11px; font-weight: 600; color: #6b7280; }
         #facebook-all-ads-table .faas-media-more { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px;
             border-radius: 15px; background: #e5e7eb; color: #111827; font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -524,7 +572,7 @@
             margin: 0;
             padding: 6px 0 2px;
             /* Full height: grows to fit every tag, scrolls only past the screen. */
-            max-height: calc(100vh - 230px);
+            max-height: calc(100vh - 150px);
             overflow-y: auto;
             overscroll-behavior: contain;
         }
@@ -860,18 +908,23 @@
                                 title="Filter rows by one or more tags">
                             <span id="faasTagFilterLabel">Tags: all</span>
                         </button>
-                        <ul class="dropdown-menu px-2 py-1"
+                        <ul class="dropdown-menu faas-tagm"
                             id="faasTagFilterMenu"
                             aria-labelledby="faasTagFilterBtn"
                             style="width:max-content; min-width:0; max-width:95vw;">
-                            <li class="px-2 pt-1 pb-2 border-bottom">
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <button type="button" class="btn btn-link btn-sm p-0" id="faasTagFilterAll">All</button>
-                                    <button type="button" class="btn btn-link btn-sm p-0 text-muted" id="faasTagFilterClear">None</button>
+                            <li class="faas-tagm-head">
+                                <div class="faas-tagm-title"><i class="fas fa-tags"></i> Tags</div>
+                                <div class="faas-tagm-actions">
+                                    <button type="button" class="faas-tagm-link" id="faasTagFilterAll">Select all</button>
+                                    <button type="button" class="faas-tagm-link is-muted" id="faasTagFilterClear">Clear</button>
+                                    <button type="button" class="faas-tagm-close" id="faasTagModalClose" aria-label="Close">&times;</button>
                                 </div>
+                            </li>
+                            <li class="faas-tagm-badges" id="faasTagBadges" aria-live="polite"></li>
+                            <li class="faas-tagm-search">
+                                <i class="fas fa-search"></i>
                                 <input type="search"
                                        id="faasTagFilterSearch"
-                                       class="form-control form-control-sm mt-2"
                                        placeholder="Search tags"
                                        autocomplete="off"
                                        aria-label="Search tags">
@@ -882,7 +935,8 @@
                                         <thead>
                                             <tr>
                                                 <th class="faas-tt-name">Tag <small>(active campaigns)</small></th>
-                                                <th title="Active campaigns with this tag">#</th>
+                                                <th title="Req — editable, default 10">Req</th>
+                                                <th title="Active campaigns with this tag">Active</th>
                                                 <th>LT Spend</th>
                                                 <th>LT Sales</th>
                                                 <th>LT Acos</th>
@@ -890,6 +944,7 @@
                                                 <th>LT Sold</th>
                                                 <th>LT CVR</th>
                                                 <th>LT CPS</th>
+                                                <th title="Req R = Req − Active (never below 0)">Req R</th>
                                             </tr>
                                         </thead>
                                         <tbody id="faasTagFilterList" data-faas-filter-list></tbody>
@@ -4308,12 +4363,75 @@
                     nameTd.className = 'faas-tt-name';
                     nameTd.appendChild(label);
                     li.appendChild(nameTd);
+                    // "Req R" = Req − Active, floored at 0 (last column; filled below).
+                    const reqRTd = document.createElement('td');
+                    reqRTd.className = 'faas-tt-reqr';
+                    const activeN = parseInt((opt.cells || [])[0], 10) || 0;
+                    const paintReqR = function (req) {
+                        const gap = Math.max(0, (Number(req) || 0) - activeN);
+                        reqRTd.innerHTML = '<span class="faas-chip ' + (gap > 0 ? 'faas-chip--reqr-gap' : 'faas-chip--reqr-ok') + '">' + gap + '</span>';
+                        if (typeof faasUpdateTagBadges === 'function') faasUpdateTagBadges();
+                    };
+                    li.classList.toggle('is-picked', selectedSet.has(opt.value));
+                    cb.addEventListener('change', () => li.classList.toggle('is-picked', cb.checked));
+                    paintReqR(opt.reqValue ?? 10);
+                    if (opt.reqId !== undefined) {
+                        // Editable "Req" cell (saved per tag, default 10).
+                        const reqTd = document.createElement('td');
+                        reqTd.className = 'faas-tt-req';
+                        const inp = document.createElement('input');
+                        inp.type = 'number';
+                        inp.min = '0';
+                        inp.step = '1';
+                        inp.className = 'faas-req-input';
+                        inp.value = String(opt.reqValue ?? 10);
+                        inp.title = 'Req — edit and press Enter / click away to save';
+                        ['click', 'mousedown', 'keydown', 'keyup'].forEach(function (ev) {
+                            inp.addEventListener(ev, function (e) { e.stopPropagation(); });
+                        });
+                        inp.addEventListener('keydown', function (e) {
+                            if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+                        });
+                        inp.addEventListener('change', function () {
+                            const n = Math.max(0, parseInt(inp.value, 10));
+                            const prev = opt.reqValue ?? 10;
+                            if (!isFinite(n)) { inp.value = String(prev); return; }
+                            inp.value = String(n);
+                            const tagRef = (SHEET_TAGS || []).find(x => x.id === opt.reqId);
+                            if (tagRef) tagRef.req = n;          // optimistic (badges read this)
+                            paintReqR(n);
+                            tagJson('/facebook-all-ads-sheet/tags/' + opt.reqId + '/req', { req: n })
+                                .then(function () {
+                                    opt.reqValue = n;
+                                })
+                                .catch(function (err) {
+                                    inp.value = String(prev);
+                                    if (tagRef) tagRef.req = prev;
+                                    paintReqR(prev);
+                                    alert('Could not save Req: ' + (err.message || 'error'));
+                                });
+                        });
+                        reqTd.appendChild(inp);
+                        li.appendChild(reqTd);
+                    }
                     (opt.cells || []).forEach(function (val, i) {
                         const td = document.createElement('td');
-                        td.textContent = String(val);
-                        if (i === 0 && opt.countTitle) td.title = opt.countTitle;
+                        const s = String(val);
+                        if (i === 0) {
+                            // Active campaigns → blue pill (grey when none).
+                            td.innerHTML = '<span class="faas-chip ' + (parseInt(s, 10) > 0 ? 'faas-chip--active' : 'faas-chip--zero') + '">' + s + '</span>';
+                            if (opt.countTitle) td.title = opt.countTitle;
+                        } else if (i === 3) {
+                            // LT Acos → green / amber / red chip.
+                            const n = parseFloat(s);
+                            const cls = !isFinite(n) ? 'faas-chip--none' : (n < 30 ? 'faas-chip--good' : (n < 50 ? 'faas-chip--warn' : 'faas-chip--bad'));
+                            td.innerHTML = '<span class="faas-chip ' + cls + '">' + s + '</span>';
+                        } else {
+                            td.textContent = s;
+                        }
                         li.appendChild(td);
                     });
+                    li.appendChild(reqRTd);
                     host.appendChild(li);
                     return;
                 }
@@ -4510,16 +4628,72 @@
                     label: t.name,
                     color: (adTypeColor(t.name) || {}).bg || '#9ca3af',
                     cells: cellsFor(agg[t.name]),
+                    reqId: t.id,
+                    reqValue: (t.req === undefined || t.req === null) ? 10 : Number(t.req),
                     countTitle: 'Active campaigns with this tag',
                 });
             });
             buildCheckboxFilter('faasTagFilterMenu', opts, tagFilterSelected, function () {
                 updateTagFilterLabel();
                 applyAllFilters();
+                faasUpdateTagBadges();
             });
             updateTagFilterLabel();
             applyTagFilterSearch();
+            faasUpdateTagBadges();
         }
+        // KPI badges at the top of the Tags modal. Scope = the ticked tags (campaigns
+        // that carry ALL of them, same as the filter) or, with nothing ticked, every
+        // active campaign that has at least one tag. Each campaign counts once.
+        function faasUpdateTagBadges() {
+            const host = document.getElementById('faasTagBadges');
+            if (!host) return;
+            const sel = tagFilterSelected;
+            const tags = SHEET_TAGS || [];
+            const perTag = {};
+            let rows = 0, spend = 0, sales = 0, sold = 0;
+            faasCountRows().forEach(function (r) {
+                if (r._unattributed || statusKey(r['Status']) !== 'active') return;
+                const rt = Array.isArray(r.tags) ? r.tags : [];
+                rt.forEach(function (n) { perTag[n] = (perTag[n] || 0) + 1; });
+                if (sel.size ? !rowMatchesTagFilter(r, sel) : rt.length === 0) return;
+                rows++;
+                spend += Number(r._lt_spend) || 0;
+                sales += Number(r._lt_sales) || 0;
+                sold  += Number(r._lt_sold)  || 0;
+            });
+            let reqR = 0, reqTotal = 0;
+            tags.forEach(function (t) {
+                if (sel.size && !sel.has(t.name)) return;
+                const req = (t.req === undefined || t.req === null) ? 10 : Number(t.req);
+                reqTotal += req;
+                reqR += Math.max(0, req - (perTag[t.name] || 0));
+            });
+            const money = v => '$' + Math.round(v).toLocaleString('en-US');
+            const acos  = sales > 0 ? Math.round(spend / sales * 100) + '%' : (spend > 0 ? '100%' : '—');
+            const items = [
+                ['Tags',             tags.length,                               '#6366f1'],
+                ['Selected',         sel.size,                                  '#8b5cf6'],
+                ['Active campaigns', rows,                                      '#2563eb'],
+                ['LT Spend',         money(spend),                              '#ef4444'],
+                ['LT Sales',         money(sales),                              '#16a34a'],
+                ['LT Acos',          acos,                                      '#f59e0b'],
+                ['LT Sold',          sold.toLocaleString('en-US'),              '#0ea5e9'],
+                ['Req',              reqTotal,                                  '#14b8a6'],
+                ['Req R',            reqR,                                      reqR > 0 ? '#f97316' : '#22c55e'],
+            ];
+            host.innerHTML = items.map(function (it) {
+                return '<div class="faas-tbadge" style="--c:' + it[2] + '">'
+                     + '<span class="faas-tbadge-label">' + it[0] + '</span>'
+                     + '<span class="faas-tbadge-val">' + it[1] + '</span></div>';
+            }).join('');
+        }
+        document.getElementById('faasTagModalClose')?.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const btn = document.getElementById('faasTagFilterBtn');
+            try { bootstrap.Dropdown.getOrCreateInstance(btn).hide(); } catch (err) { btn?.click(); }
+        });
         function applyTagFilterSearch() {
             const q = (document.getElementById('faasTagFilterSearch')?.value || '').trim().toLowerCase();
             const list = document.getElementById('faasTagFilterList');
@@ -4539,7 +4713,7 @@
                     empty.className = 'faas-tag-filter-empty px-2 py-1 text-muted small';
                     if (isTbody) {
                         const td = document.createElement('td');
-                        td.colSpan = 9;
+                        td.colSpan = 11;
                         td.style.textAlign = 'left';
                         td.textContent = 'No matching tags';
                         empty.appendChild(td);
@@ -4603,7 +4777,8 @@
             menu.style.setProperty('top', '0px', 'important');
             const r = menu.getBoundingClientRect();     // r.left / r.top = containing-block origin
             menu.style.setProperty('left', Math.round((vw - r.width) / 2 - r.left) + 'px', 'important');
-            menu.style.setProperty('top', Math.round(12 - r.top) + 'px', 'important');
+            // Flush with the very top edge of the screen.
+            menu.style.setProperty('top', Math.round(0 - r.top) + 'px', 'important');
         }
         document.getElementById('faasTagFilterBtn')?.closest('.dropdown')?.addEventListener('shown.bs.dropdown', function () {
             faasCenterTagMenu();
@@ -4671,6 +4846,8 @@
                 const btn  = openDd.querySelector('[data-bs-toggle="dropdown"]');
                 const menu = openDd.querySelector('.dropdown-menu.show');
                 if (!btn || !menu) return;
+                // The Tags modal positions itself (flush top, centred) — see faasCenterTagMenu().
+                if (menu.id === 'faasTagFilterMenu') return;
                 const b   = btn.getBoundingClientRect();
                 // The button scrolled off. Close the menu instead of leaving
                 // it floating over the rows.

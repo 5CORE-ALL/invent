@@ -9,11 +9,15 @@ class FacebookSheetTag extends Model
 {
     protected $table = 'facebook_sheet_tags';
 
-    protected $fillable = ['name', 'name_key', 'is_default', 'default_key'];
+    protected $fillable = ['name', 'name_key', 'is_default', 'default_key', 'req'];
 
     protected $casts = [
         'is_default' => 'boolean',
+        'req'        => 'integer',
     ];
+
+    /** Default "Req" shown in the Tags filter table. */
+    public const DEFAULT_REQ = 10;
 
     /** Tags that must exist for every Meta ads sheet. Keyed so a rename does not duplicate them. */
     public const DEFAULTS = [
@@ -81,13 +85,17 @@ class FacebookSheetTag extends Model
             }
             self::ensureDefaults();
 
+            // `req` column arrives with its own migration — fall back to the default until then.
+            $hasReq = Schema::hasColumn('facebook_sheet_tags', 'req');
+
             return self::query()
                 ->orderBy('name')
-                ->get(['id', 'name', 'is_default'])
+                ->get($hasReq ? ['id', 'name', 'is_default', 'req'] : ['id', 'name', 'is_default'])
                 ->map(fn ($tag) => [
                     'id'         => (int) $tag->id,
                     'name'       => (string) $tag->name,
                     'is_default' => (bool) $tag->is_default,
+                    'req'        => $hasReq && $tag->req !== null ? (int) $tag->req : self::DEFAULT_REQ,
                 ])
                 ->all();
         } catch (\Throwable) {
