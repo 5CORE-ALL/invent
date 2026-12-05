@@ -1017,6 +1017,16 @@ class OverallAmazonController extends Controller
         }
 
         // Save PFT% and ROI_percentage to AmazonDataView value column after processing all rows
+        // Load every existing row once. A per-SKU firstOrNew() here was ~1,000 queries on every
+        // page data request. Keys are lowercased + right-trimmed to match MySQL's case-insensitive,
+        // PAD SPACE `where sku = ?` lookup that firstOrNew() used.
+        $dataViewBySku = [];
+        foreach (collect($result)->pluck('(Child) sku')->filter()->unique()->chunk(1000) as $skuChunk) {
+            foreach (AmazonDataView::whereIn('sku', $skuChunk->values()->all())->get() as $dv) {
+                $dataViewBySku[strtolower(rtrim((string) $dv->sku))] = $dv;
+            }
+        }
+
         foreach ($result as $row) {
             try {
                 if (!isset($row->{'(Child) sku'}) || empty($row->{'(Child) sku'})) {
@@ -1030,7 +1040,8 @@ class OverallAmazonController extends Controller
                     continue;
                 }
                 
-                $amazonDataView = AmazonDataView::firstOrNew(['sku' => $sku]);
+                $amazonDataView = $dataViewBySku[strtolower(rtrim((string) $sku))]
+                    ?? AmazonDataView::firstOrNew(['sku' => $sku]);
                 $existing = is_array($amazonDataView->value)
                     ? $amazonDataView->value
                     : (json_decode($amazonDataView->value ?? '{}', true) ?? []);
@@ -1040,6 +1051,11 @@ class OverallAmazonController extends Controller
                     'ROI' => $row->ROI_percentage ?? 0,
                     'GPFT' => $row->{'GPFT%'} ?? 0,
                 ]);
+                
+                // Nothing changed for an existing row: skip the write (this is a read endpoint).
+                if ($amazonDataView->exists && json_encode($merged) === json_encode($existing)) {
+                    continue;
+                }
                 
                 $amazonDataView->value = $merged;
                 $amazonDataView->save();

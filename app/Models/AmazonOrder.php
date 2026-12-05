@@ -333,6 +333,36 @@ class AmazonOrder extends Model
      */
     public static function orderedProductSalesSql(string $itemsAlias = 'i'): string
     {
+        // Precomputed once per row by MySQL (STORED generated column, same formula as below) so the
+        // page does not re-parse raw_data JSON for every order line on every request.
+        if (self::hasOrderedProductSalesColumn()) {
+            return 'COALESCE('.$itemsAlias.'.ordered_product_sales, 0)';
+        }
+
+        return self::orderedProductSalesComputedSql($itemsAlias);
+    }
+
+    /** Cached per process: is the amazon_order_items.ordered_product_sales generated column present? */
+    private static function hasOrderedProductSalesColumn(): bool
+    {
+        static $has = null;
+        if ($has === null) {
+            try {
+                $has = \Illuminate\Support\Facades\Schema::hasColumn('amazon_order_items', 'ordered_product_sales');
+            } catch (\Throwable $e) {
+                $has = false;
+            }
+        }
+
+        return $has;
+    }
+
+    /**
+     * Same value computed from raw_data JSON at query time. Fallback until the
+     * ordered_product_sales column exists. Keep in sync with the generated column's migration.
+     */
+    public static function orderedProductSalesComputedSql(string $itemsAlias = 'i'): string
+    {
         $raw = $itemsAlias.'.raw_data';
         $item = self::jsonMoneyExtractSql($raw, '$.ItemPrice.Amount', '$.itemPrice.amount');
         $promo = self::jsonMoneyExtractSql($raw, '$.PromotionDiscount.Amount', '$.promotionDiscount.amount');
