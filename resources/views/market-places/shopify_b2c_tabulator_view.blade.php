@@ -278,6 +278,17 @@
             flex: 0 0 auto;
             margin: 0 !important;
         }
+        /* Action buttons (Sprc Dil, Std prc vs dil, Ship, CVR Price Rule, Push) sit in the badge row at the same size as the badges */
+        .shopify-b2c-page #summary-stats .summary-badges-row .btn {
+            font-size: 12px !important;
+            padding: .25rem .4rem !important;
+            line-height: 1 !important;
+            white-space: nowrap;
+            flex: 0 0 auto;
+            margin: 0 !important;
+            display: inline-flex;
+            align-items: center;
+        }
         .shopify-b2c-page #summary-stats .summary-trend-dot {
             display: inline-block;
             width: 6px !important;
@@ -686,16 +697,6 @@
                     <button id="export-btn" class="btn btn-sm btn-dark" title="Export CSV">
                         <i class="fas fa-file-excel"></i>
                     </button>
-
-                    {{-- Sprc Dil (Dil -> Target SNROI) + the Sprc Dil / Std prc vs dil switch, same as /amazon-tabulator-view --}}
-                    @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shopify_b2c'])
-                    @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shopify_b2c'])
-                    @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'buttons', 'ebayCvrRuleChannel' => 'shopify_b2c'])
-                    {{-- Push SPRICE to Shopify B2C for selected rows (same API as /amazon-tabulator-view) --}}
-                    <button type="button" id="push-shopify-prices-btn" class="btn btn-sm btn-success"
-                        title="Push SPRICE to Shopify for selected SKUs">
-                        <i class="fas fa-paper-plane"></i> Push
-                    </button>
                 </div>
 
                 <!-- Summary Stats (order:-1 → shown above filters, same as Amz) -->
@@ -750,6 +751,15 @@
                         <span class="badge bg-danger fs-6 p-2 shopifyb2c-badge-chart" id="total-tcos-badge" data-metric="tcos_percent" data-format="pct" data-invert="1" data-live-value="{{ (float) ($shopifyDirectTcosPct ?? 0) }}" style="color: black; font-weight: bold; cursor:pointer;" title="Ads%. Lower is better. Click for rolling history."><span class="summary-trend-dot none" data-metric="tcos_percent" title="Rolling history"></span>Ads: 0%</span>
                         <span class="badge bg-warning fs-6 p-2 shopifyb2c-badge-chart" id="total-spend-badge" data-metric="total_spend" data-format="money" data-live-value="{{ (float) ($shopifyDirectTotalSpend ?? 0) }}" style="color: black; font-weight: bold; cursor:pointer;" title="Ad spend. Click for rolling history."><span class="summary-trend-dot none" data-metric="total_spend" title="Rolling history"></span>Spend: $0</span>
                         <span class="badge fs-6 p-2 shopifyb2c-badge-chart" id="avg-npft-badge" data-metric="npft_percent" data-format="pct" data-live-value="{{ (float) ($shopifyDirectNpftPct ?? 0) }}" style="background-color: #fd7e14; color: white; font-weight: bold; cursor:pointer;" title="NPFT%. Click for rolling history."><span class="summary-trend-dot none" data-metric="npft_percent" title="Rolling history"></span>NPFT: 0%</span>
+                    {{-- Sprc Dil (Dil -> Target SNROI) + the Sprc Dil / Std prc vs dil switch, same as /amazon-tabulator-view --}}
+                    @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shopify_b2c'])
+                    @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shopify_b2c'])
+                    @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'buttons', 'ebayCvrRuleChannel' => 'shopify_b2c'])
+                    {{-- Push SPRICE to Shopify B2C for selected rows (same API as /amazon-tabulator-view) --}}
+                    <button type="button" id="push-shopify-prices-btn" class="btn btn-sm btn-success"
+                        title="Push SPRICE to Shopify for selected SKUs">
+                        <i class="fas fa-paper-plane"></i> Push
+                    </button>
                     </div>
                 </div>
 
