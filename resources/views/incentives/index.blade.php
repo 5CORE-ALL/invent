@@ -39,7 +39,71 @@
         background: #fff;
         padding: 1rem 1.1rem 1.15rem;
     }
-    .inc-person + .inc-person { margin-top: 0.85rem; }
+    .inc-sum-card { padding: 0.35rem 0.5rem; }
+    .inc-sum-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.92rem; }
+    .inc-sum-table th {
+        padding: 0.75rem 0.85rem;
+        border-bottom: 1px solid #e2e8f0;
+        color: #64748b;
+        font-size: 0.7rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        white-space: nowrap;
+    }
+    .inc-sum-table td { padding: 0.8rem 0.85rem; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    .inc-sum-table tbody tr:last-child td { border-bottom: 0; }
+    .inc-sum-row { cursor: pointer; transition: background 0.12s; }
+    .inc-sum-row:hover, .inc-sum-row:focus { background: #f8fafc; outline: none; }
+    .inc-sum-n { width: 1%; color: #94a3b8; font-variant-numeric: tabular-nums; }
+    .inc-sum-name { font-weight: 800; color: #0f172a; }
+    .inc-sum-amt { font-weight: 800; color: #15803d; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .inc-sum-days { margin-left: 0.4rem; color: #64748b; font-size: 0.8rem; font-weight: 700; }
+    .inc-sum-days.inc-cutoff-hot { color: #dc2626; }
+    .inc-sum-act { width: 1%; text-align: right; white-space: nowrap; }
+    .inc-sum-badge {
+        display: inline-block;
+        padding: 0.12rem 0.55rem;
+        margin-right: 0.25rem;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 800;
+        border: 1px solid transparent;
+    }
+    .inc-sum-badge.is-pending { background: #fffbeb; color: #92400e; border-color: #fde68a; }
+    .inc-sum-badge.is-ok { background: #ecfdf5; color: #166534; border-color: #bbf7d0; }
+    .inc-sum-badge.is-hot { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+    .inc-sum-row.has-request { background: #fffbeb; }
+    .inc-sum-row.has-request:hover { background: #fef3c7; }
+    .inc-req-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        margin: 0.1rem 0.3rem 0.1rem 0;
+        padding: 0.22rem 0.7rem;
+        border: 1px solid #fcd34d;
+        border-radius: 999px;
+        background: #f59e0b;
+        color: #fff;
+        font-size: 0.78rem;
+        font-weight: 800;
+        line-height: 1.2;
+        white-space: nowrap;
+        animation: inc-blink 1.1s ease-in-out infinite;
+    }
+    button.inc-req-chip { cursor: pointer; }
+    .inc-req-chip.is-claim { background: #16a34a; border-color: #86efac; }
+    .inc-req-chip.is-help { background: #2563eb; border-color: #93c5fd; }
+    .inc-req-chip.is-end { background: #e11d48; border-color: #fda4af; }
+    @keyframes inc-blink {
+        0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+        50% { opacity: 0.55; box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+    }
+    @media (prefers-reduced-motion: reduce) { .inc-req-chip { animation: none; } }
+    .inc-um .modal-content { border: 0; border-radius: 20px; box-shadow: 0 30px 80px rgba(2, 6, 23, 0.35); }
+    .inc-um .modal-header { align-items: flex-start; padding: 1rem 1.25rem; border-bottom: 1px solid #eef2f7; }
+    .inc-um .modal-body { padding: 1rem 1.25rem 1.25rem; }
+    .inc-um .inc-person-head { margin-bottom: 0; }
     .inc-person-head {
         display: flex;
         align-items: flex-start;
@@ -605,68 +669,110 @@
         </div>
     @endif
 
-    @if (count($visibleRequests))
-        <div class="inc-pending-card">
-            <h5>Requests waiting for you</h5>
-            <div class="inc-pending-list">
-                @foreach ($visibleRequests as $req)
-                    <div class="inc-pending-item">
-                        <div>
-                            <p class="fw-bold mb-1">{{ $req['user_name'] ?: 'Team member' }} · {{ $req['title'] ?: 'Incentive' }}</p>
-                            <p class="small mb-1">
-                                @if (($req['request_type'] ?? '') === 'claim')
-                                    {{ $req['requested_by'] ?: 'Someone' }} asked to claim {{ isset($req['amount']) && $req['amount'] !== null ? $rupee($req['amount']) : 'this incentive' }} onto the salary sheet.
-                                @elseif (($req['request_type'] ?? '') === 'help')
-                                    {{ $req['requested_by'] ?: 'Someone' }} needs help to achieve this incentive.
-                                @elseif (($req['request_type'] ?? '') === 'end')
-                                    {{ $req['requested_by'] ?: 'Someone' }} asked to end this incentive.
-                                @else
-                                    {{ $req['requested_by'] ?: 'Someone' }} asked to move the cutoff
-                                    from {{ $cutoffLabel($req['current_cutoff'] ?? '') }}
-                                    to {{ $cutoffLabel($req['requested_cutoff'] ?? '') }}.
-                                @endif
-                            </p>
-                            @if (!empty($req['reason']))
-                                <p class="small text-muted mb-0">Reason: {{ $req['reason'] }}</p>
-                            @endif
-                        </div>
-                        @if (($req['request_type'] ?? '') === 'claim')
-                            <button type="button"
-                                class="btn btn-sm btn-primary inc-claim-review"
-                                data-bs-toggle="modal"
-                                data-bs-target="#inc-claim-review-modal"
-                                data-id="{{ $req['id'] }}"
-                                data-name="{{ $req['user_name'] ?? '' }}"
-                                data-title="{{ $req['title'] ?? '' }}"
-                                data-amount="{{ isset($req['amount']) ? $rupee($req['amount']) : '' }}"
-                                data-amount-raw="{{ isset($req['amount']) && is_numeric($req['amount']) ? (float) $req['amount'] : '' }}"
-                                data-cutoff="">
-                                Review
-                            </button>
-                        @else
-                        <div class="inc-review-btns">
-                            <form method="post" action="{{ route('incentives.extend.review') }}">
-                                @csrf
-                                <input type="hidden" name="id" value="{{ $req['id'] }}">
-                                <input type="hidden" name="decision" value="approve">
-                                <button type="submit" class="btn btn-sm btn-success">Approve</button>
-                            </form>
-                            <form method="post" action="{{ route('incentives.extend.review') }}" class="inc-deny-form">
-                                @csrf
-                                <input type="hidden" name="id" value="{{ $req['id'] }}">
-                                <input type="hidden" name="decision" value="deny">
-                                <button type="submit" class="btn btn-sm btn-outline-danger">Deny</button>
-                            </form>
-                        </div>
-                        @endif
-                    </div>
-                @endforeach
+    @php
+        $reqByUser = collect($visibleRequests)->groupBy(fn ($r) => (int) ($r['user_id'] ?? 0));
+    @endphp
+
+    <div class="inc-card inc-sum-card">
+        @if (count($people) === 0)
+            <p class="text-muted mb-0">No incentives assigned yet.</p>
+        @else
+            <div class="table-responsive">
+                <table class="inc-sum-table">
+                    <thead>
+                        <tr>
+                            <th class="inc-sum-n">#</th>
+                            <th>Name</th>
+                            <th>Role</th>
+                            <th class="text-end">Targets</th>
+                            <th class="text-end">Incentive</th>
+                            <th>Next cutoff</th>
+                            <th>Status</th>
+                            <th>Requests</th>
+                            <th class="inc-sum-act"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($people as $sIdx => $sp)
+                            @php
+                                $sItems = collect($sp['items'] ?? []);
+                                $sActive = $sItems->filter(fn ($r) => $isActive($r['is_active'] ?? true));
+                                $sTotal = $sActive->sum(fn ($r) => is_numeric($r['amount'] ?? null) ? (float) $r['amount'] : 0);
+                                $sOpen = $sActive->filter(fn ($r) => empty($r['is_achieved']));
+                                $sNext = null;
+                                $sNextIso = '';
+                                foreach ($sOpen as $r) {
+                                    $d = $daysLeft($r['additional_condition'] ?? '');
+                                    if ($d !== null && ($sNext === null || $d < $sNext)) {
+                                        $sNext = $d;
+                                        $sNextIso = $r['additional_condition'] ?? '';
+                                    }
+                                }
+                                $sAchieved = $sActive->filter(fn ($r) => ! empty($r['is_achieved']))->count();
+                                $sPending = $sActive->filter(fn ($r) => ! empty($r['pending_extend']) || ! empty($r['pending_claim']))->count();
+                                $sHot = $sNext !== null && $sNext <= 1;
+                                $sReqs = $reqByUser->get((int) $sp['id'], collect());
+                            @endphp
+                            <tr class="inc-sum-row {{ $sReqs->isNotEmpty() ? 'has-request' : '' }}" data-search="{{ mb_strtolower($sp['name']) }}" data-bs-toggle="modal" data-bs-target="#inc-modal-{{ $sp['id'] }}" tabindex="0" role="button">
+                                <td class="inc-sum-n">{{ $sIdx + 1 }}</td>
+                                <td class="inc-sum-name">{{ $sp['name'] }}</td>
+                                <td class="text-muted">{{ ($sp['designation'] ?? '') ?: '—' }}</td>
+                                <td class="text-end">{{ $sActive->count() }}</td>
+                                <td class="text-end inc-sum-amt">{{ $sTotal > 0 ? $rupee($sTotal) : '—' }}</td>
+                                <td>
+                                    @if ($sNext === null)
+                                        <span class="text-muted">—</span>
+                                    @else
+                                        <span class="{{ $sHot ? 'inc-cutoff-hot' : '' }}">{{ $cutoffLabel($sNextIso) }}</span>
+                                        <span class="inc-sum-days {{ $sHot ? 'inc-cutoff-hot' : '' }}">{{ $daysLeftText($sNext) }}</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if ($sPending > 0 && $sReqs->isEmpty())
+                                        <span class="inc-sum-badge is-pending">{{ $sPending }} pending</span>
+                                    @endif
+                                    @if ($sAchieved > 0)
+                                        <span class="inc-sum-badge is-ok">{{ $sAchieved }} achieved</span>
+                                    @endif
+                                    @if ($sHot)
+                                        <span class="inc-sum-badge is-hot">Cutoff</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @foreach ($sReqs as $req)
+                                        @php $rType = (string) ($req['request_type'] ?? 'extend'); @endphp
+                                        @if ($rType === 'claim')
+                                            <button type="button"
+                                                class="inc-req-chip is-claim inc-claim-review"
+                                                title="{{ $req['title'] ?? '' }} · review claim"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#inc-claim-review-modal"
+                                                data-id="{{ $req['id'] }}"
+                                                data-name="{{ $req['user_name'] ?? '' }}"
+                                                data-title="{{ $req['title'] ?? '' }}"
+                                                data-amount="{{ isset($req['amount']) ? $rupee($req['amount']) : '' }}"
+                                                data-amount-raw="{{ isset($req['amount']) && is_numeric($req['amount']) ? (float) $req['amount'] : '' }}"
+                                                data-cutoff="">
+                                                <i class="ri-hand-coin-line" aria-hidden="true"></i> Claim@if (isset($req['amount']) && $req['amount'] !== null) {{ $rupee($req['amount']) }}@endif
+                                            </button>
+                                        @else
+                                            <span class="inc-req-chip is-{{ $rType }}" title="{{ ($req['title'] ?? '') . (!empty($req['reason']) ? ' · '.$req['reason'] : '') }}">
+                                                {{ $rType === 'help' ? 'Help' : ($rType === 'end' ? 'End' : 'Extend') }}
+                                            </span>
+                                        @endif
+                                    @endforeach
+                                </td>
+                                <td class="inc-sum-act"><button type="button" class="btn btn-sm btn-outline-primary">View</button></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
             </div>
-        </div>
-    @endif
+        @endif
+    </div>
 
     <div id="inc-people">
-        @forelse ($people as $person)
+        @foreach ($people as $person)
             @php
                 $editing = $canEdit && (int) $editUserId === (int) $person['id'];
                 // While one person's card is being edited, hide everyone else's.
@@ -726,8 +832,10 @@
                     $personTotal += is_numeric($row['amount'] ?? null) ? (float) $row['amount'] : 0;
                 }
             @endphp
-            <section class="inc-card inc-person" id="inc-user-{{ $person['id'] }}" data-search="{{ mb_strtolower($person['name']) }}">
-                <div class="inc-person-head">
+            <div class="modal fade inc-um" id="inc-modal-{{ $person['id'] }}" tabindex="-1" aria-hidden="true" data-auto="{{ $editing ? '1' : '0' }}">
+            <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <section class="modal-content inc-person" id="inc-user-{{ $person['id'] }}" data-search="{{ mb_strtolower($person['name']) }}">
+                <div class="inc-person-head modal-header">
                     <div>
                         <h5>{{ $person['name'] }}</h5>
                         @if (!empty($person['designation']))
@@ -739,8 +847,10 @@
                         @if ($canEdit && ! $editing)
                             <a class="btn btn-sm btn-outline-success" href="{{ route('incentives.index', ['user_id' => $person['id']]).'#inc-user-'.$person['id'] }}">Edit</a>
                         @endif
+                        <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                 </div>
+                <div class="modal-body">
 
                 @if ($editing)
                     @php $transferTargets = collect($people)->filter(fn ($p) => (int) $p['id'] !== (int) $person['id'])->sortBy('name')->values(); @endphp
@@ -988,10 +1098,11 @@
                         </table>
                     </div>
                 @endif
+                </div>
             </section>
-        @empty
-            <div class="inc-card"><p class="text-muted mb-0">No incentives assigned yet.</p></div>
-        @endforelse
+            </div>
+            </div>
+        @endforeach
     </div>
     <p class="text-muted small d-none mt-3 mb-0" id="inc-search-empty">No matching people.</p>
     <p class="text-muted small mt-3 mb-0">Incentives are managed by president@5core.com and software5@5core.com. Days Left counts from today (California time, {{ \App\Support\TaskBusinessTime::incentiveToday()->format('j M Y') }}) to the cutoff date.</p>
@@ -1187,7 +1298,7 @@
     }
 
     var search = document.getElementById('inc-search');
-    var cards = document.querySelectorAll('.inc-person');
+    var cards = document.querySelectorAll('.inc-sum-row');
     var empty = document.getElementById('inc-search-empty');
     var count = document.getElementById('inc-search-count');
     function applySearch() {
@@ -1204,6 +1315,47 @@
         if (empty) empty.classList.toggle('d-none', shown !== 0);
     }
     if (search) search.addEventListener('input', applySearch);
+
+    // Summary rows open that user's modal (Enter/Space also work for keyboard users).
+    document.querySelectorAll('.inc-sum-row').forEach(function (row) {
+        row.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); row.click(); }
+        });
+    });
+
+    // Open the user's modal after a redirect (#inc-user-ID) or while editing.
+    function openUserModal(id) {
+        var el = document.getElementById('inc-modal-' + id);
+        if (el && window.bootstrap) bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+    var hashMatch = /^#inc-user-(\d+)$/.exec(window.location.hash || '');
+    var autoModal = document.querySelector('.inc-um[data-auto="1"]');
+    window.addEventListener('load', function () {
+        if (autoModal && window.bootstrap) {
+            bootstrap.Modal.getOrCreateInstance(autoModal).show();
+        } else if (hashMatch) {
+            openUserModal(hashMatch[1]);
+        }
+    });
+
+    // Extend / claim popups replace the user modal; bring it back when they are dismissed.
+    var returnTo = null;
+    ['inc-extend-modal', 'inc-claim-review-modal'].forEach(function (mid) {
+        var m = document.getElementById(mid);
+        if (!m) return;
+        m.addEventListener('show.bs.modal', function (e) {
+            var trigger = e.relatedTarget;
+            var host = trigger && trigger.closest ? trigger.closest('.inc-um') : null;
+            if (host) returnTo = host;
+        });
+        m.addEventListener('hidden.bs.modal', function () {
+            if (returnTo && window.bootstrap) {
+                var el = returnTo;
+                returnTo = null;
+                bootstrap.Modal.getOrCreateInstance(el).show();
+            }
+        });
+    });
 
     var extendModal = document.getElementById('inc-extend-modal');
     if (extendModal) {
