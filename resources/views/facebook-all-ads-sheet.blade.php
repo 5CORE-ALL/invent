@@ -372,12 +372,12 @@
             box-shadow: 0 20px 60px rgba(0, 0, 0, .35);
         }
         /* Tags filter as a table: sticky header, bordered cells, zebra + hover rows. */
-        .faas-tag-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+        .faas-tag-table { width: auto; min-width: 100%; border-collapse: collapse; table-layout: auto; font-size: 12px; }
         .faas-tag-table th, .faas-tag-table td { border: 1px solid #e5e7eb; padding: 4px 8px; text-align: right; white-space: nowrap; }
         .faas-tag-table th { position: sticky; top: 0; z-index: 1; background: #f3f4f6; color: #374151; font-size: 11px; font-weight: 700; }
         .faas-tag-table th small { font-weight: 400; color: #9ca3af; }
-        .faas-tag-table th.faas-tt-name, .faas-tag-table td.faas-tt-name { text-align: left; width: auto; }
-        .faas-tag-table th:not(.faas-tt-name), .faas-tag-table td:not(.faas-tt-name) { width: 84px; font-weight: 600; color: #374151; }
+        .faas-tag-table th.faas-tt-name, .faas-tag-table td.faas-tt-name { text-align: left; min-width: 200px; }
+        .faas-tag-table th:not(.faas-tt-name), .faas-tag-table td:not(.faas-tt-name) { min-width: 64px; font-weight: 600; color: #374151; }
         .faas-tag-table tbody tr:nth-child(even) { background: #f9fafb; }
         .faas-tag-table tbody tr:hover { background: #eff6ff; }
         .faas-opt-count { margin-left: auto; padding-left: 10px; font-size: 11px; font-weight: 600; color: #6b7280; }
@@ -863,7 +863,7 @@
                         <ul class="dropdown-menu px-2 py-1"
                             id="faasTagFilterMenu"
                             aria-labelledby="faasTagFilterBtn"
-                            style="width:1440px; min-width:720px; max-width:95vw;">
+                            style="width:max-content; min-width:0; max-width:95vw;">
                             <li class="px-2 pt-1 pb-2 border-bottom">
                                 <div class="d-flex justify-content-between align-items-center">
                                     <button type="button" class="btn btn-link btn-sm p-0" id="faasTagFilterAll">All</button>
@@ -4597,7 +4597,8 @@
             const menu = document.getElementById('faasTagFilterMenu');
             if (!menu) return;
             const vw = document.documentElement.clientWidth;
-            menu.style.setProperty('width', Math.min(1440, Math.round(vw * 0.95)) + 'px', 'important');
+            // Width = just the data (table content), capped to the screen.
+            menu.style.setProperty('width', 'max-content', 'important');
             menu.style.setProperty('left', '0px', 'important');
             menu.style.setProperty('top', '0px', 'important');
             const r = menu.getBoundingClientRect();     // r.left / r.top = containing-block origin
