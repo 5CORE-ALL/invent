@@ -27,10 +27,6 @@
         <div class="card shadow-sm">
             <div class="card-body py-3">
                 <div class="d-flex align-items-center gap-2 tt-summary-row">
-                    <div class="btn-group" role="group" id="tt-view" style="flex:0 0 auto;">
-                        <button type="button" class="btn btn-sm btn-dark" data-view="campaigns">Campaigns</button>
-                        <button type="button" class="btn btn-sm btn-outline-dark" data-view="creatives">Creatives</button>
-                    </div>
                     <div class="btn-group" role="group" id="tt-range" style="flex:0 0 auto;">
                         <button type="button" class="btn btn-sm btn-primary" data-range="L30">L30</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" data-range="L7">L7</button>
@@ -57,7 +53,6 @@
             </div>
             <div class="card-body" style="padding: 0;">
                 <div id="tt-table" style="height: calc(100vh - 240px);"></div>
-                <div id="tt-cr-table" style="height: calc(100vh - 240px); display:none;"></div>
             </div>
         </div>
     </div>
@@ -168,7 +163,7 @@
             const p2 = function(v) { return (v == null || v === '') ? null : Number(v).toFixed(2) + '%'; };
             const acos = Number(r.gross_revenue) > 0 ? (Number(r.cost) / Number(r.gross_revenue) * 100).toFixed(2) + '%' : null;
             let html = '<h6 class="mb-1">Creative</h6><table class="table table-sm mb-3"><tbody>' + detailRows([
-                ['Video ID', r.item_id], ['Video title', r.title], ['TikTok account', r.tt_account],
+                ['Video ID', r.item_id],
                 ['Time posted', r.time_posted], ['Type', r.content_type], ['Delivery status', r.status],
                 ['Authorization', r.authorization_type]
             ]) + '</tbody></table>';
@@ -265,8 +260,6 @@
                                  '<a class="btn btn-sm btn-outline-danger" href="https://www.tiktok.com/@/video/' + num + '" target="_blank" rel="noopener" title="Open video on tiktok.com (needs access to TikTok)"><i class="fas fa-play"></i></a>';
                       } },
                     { title: 'Video ID', field: 'item_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
-                    { title: 'Video title', field: 'title', minWidth: 260, sorter: 'string', tooltip: true, hozAlign: 'left', headerHozAlign: 'center' },
-                    { title: 'TikTok account', field: 'tt_account', width: 150, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Campaign ID', field: 'campaign_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Campaign name', field: 'campaign_name', minWidth: 200, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Time posted (UTC)', field: 'time_posted', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
@@ -292,26 +285,6 @@
             ];
         }
 
-        function buildCreativeTable() {
-            crTable = new Tabulator('#tt-cr-table', {
-                ajaxURL: CREATIVES_URL,
-                ajaxParams: function() { return { range: range }; },
-                ajaxResponse: function(_u, _p, resp) {
-                    crRows = (resp && resp.data) ? resp.data : [];
-                    crCache[range] = crRows;
-                    summaries.creatives = { s: Object.assign({}, (resp && resp.sums) || {}), resp: resp };
-                    if (view === 'creatives') { renderBadges(); }
-                    return (resp && resp.data) ? resp.data : [];
-                },
-                layout: 'fitDataStretch',
-                pagination: true,
-                paginationSize: 50,
-                paginationSizeSelector: [25, 50, 100, 250],
-                initialSort: [{ column: 'cost', dir: 'desc' }],
-                placeholder: 'No creative data yet — it is uploaded by the GitHub "TikTok GMV Max creatives sync" job.',
-                columns: creativeColumns(),
-            });
-        }
         const table = new Tabulator('#tt-table', {
             ajaxURL: DATA_URL,
             ajaxParams: function() { return { range: range }; },
@@ -367,37 +340,14 @@
             $('#tt-range button').removeClass('btn-primary').addClass('btn-outline-primary');
             $(this).removeClass('btn-outline-primary').addClass('btn-primary');
             table.setData(DATA_URL, { range: range });
-            if (crTable) { crTable.setData(CREATIVES_URL, { range: range }); }
-        });
-
-        $('#tt-view button').on('click', function() {
-            view = $(this).data('view');
-            $('#tt-view button').removeClass('btn-dark').addClass('btn-outline-dark');
-            $(this).removeClass('btn-outline-dark').addClass('btn-dark');
-            const creatives = view === 'creatives';
-            $('#tt-table').toggle(!creatives);
-            $('#tt-cr-table').toggle(creatives);
-            $('#tt-f-name').attr('placeholder', creatives ? 'Video title / campaign…' : 'Campaign name…');
-            $('#tt-f-id').attr('placeholder', creatives ? 'Video / campaign ID…' : 'Campaign ID…');
-            if (creatives && !crTable) { buildCreativeTable(); } else if (creatives) { crTable.redraw(true); } else { table.redraw(true); }
-            renderBadges();
-            applyFilters();
         });
 
         function applyFilters() {
             const name = $('#tt-f-name').val().trim().toLowerCase();
             const id = $('#tt-f-id').val().trim();
-            const t = (view === 'creatives') ? crTable : table;
             table.clearFilter(true);
-            if (crTable) { crTable.clearFilter(true); }
-            if (!t || (!name && !id)) { return; }
-            t.setFilter(function(row) {
-                if (view === 'creatives') {
-                    const hay = (String(row.title || '') + ' ' + String(row.campaign_name || '') + ' ' + String(row.tt_account || '')).toLowerCase();
-                    if (name && !hay.includes(name)) return false;
-                    if (id && !(String(row.item_id || '').includes(id) || String(row.campaign_id || '').includes(id))) return false;
-                    return true;
-                }
+            if (!name && !id) { return; }
+            table.setFilter(function(row) {
                 if (name && !String(row.campaign_name || '').toLowerCase().includes(name)) return false;
                 if (id && !String(row.campaign_id || '').includes(id)) return false;
                 return true;
@@ -405,8 +355,7 @@
         }
         $('#tt-f-name, #tt-f-id').on('input', applyFilters);
         $('#tt-csv').on('click', function() {
-            if (view === 'creatives' && crTable) { crTable.download('csv', 'tiktok_creatives_' + range + '.csv'); }
-            else { table.download('csv', 'tiktok_dashboard_' + range + '.csv'); }
+            table.download('csv', 'tiktok_dashboard_' + range + '.csv');
         });
     });
 </script>
