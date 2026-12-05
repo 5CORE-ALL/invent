@@ -383,13 +383,43 @@ class NewTemuoneController extends Controller
             }
         }
 
+        // SKUs Temu did not put on this activity's invite list: Temu gives no reason per SKU, so say that plainly
+        // and show what we know about the SKU (listing status, Temu qty, our INV).
+        $missing = [];
+        foreach ($want as $k => $sku) {
+            if (! isset($found[$k])) {
+                $missing[$k] = $sku;
+            }
+        }
+        $metricBySku = [];
+        $invBySku = collect();
+        if ($missing !== []) {
+            try {
+                foreach (TemuMetric::query()->whereIn('sku', array_values($missing))->get(['sku', 'goods_id', 'listing_status', 'quantity']) as $m) {
+                    $metricBySku[strtolower(trim((string) $m->sku))] = $m;
+                }
+                $invBySku = ShopifySku::mapByProductSkus(array_values($missing));
+            } catch (\Throwable $e) {
+                // Diagnosis is a nice-to-have, never block the preview.
+            }
+        }
+        $invited = count($goodsRows);
+
         $items = [];
         foreach ($want as $k => $sku) {
             if (! isset($found[$k])) {
+                $m = $metricBySku[$k] ?? null;
+                $why = 'Not on Temu\'s invite list for this activity ('.$invited.' of our goods are invited). Temu gives no reason per SKU.';
+                if ($m === null) {
+                    $why .= ' Our side: SKU not found in our Temu data (no goods id).';
+                } else {
+                    $inv = (int) floor((float) ($invBySku->get($sku)->inv ?? 0));
+                    $why .= ' Our side: goods '.$m->goods_id.', Temu listing '.($m->listing_status ?: 'unknown').', Temu qty '.(int) $m->quantity.', INV '.$inv.'.';
+                }
                 $items[] = [
                     'sku' => $sku, 'goods_id' => null, 'status' => 'skip', 'activity_price' => null,
                     'rec_qty' => 0, 'inv' => 0, 'qty' => 0, 'other_skus' => [],
-                    'reason' => 'Temu does not list this SKU as eligible for this Big Sale.',
+                    'reason' => $why,
                 ];
                 continue;
             }
