@@ -357,6 +357,11 @@
         #facebook-all-ads-table .faas-media-badge { position: absolute; right: -3px; bottom: -3px; min-width: 16px; height: 16px; padding: 0 3px;
             border-radius: 8px; background: #111827; color: #fff; font-size: 9px; line-height: 16px; text-align: center; }
         #facebook-all-ads-table .faas-media-badge .fa-play { font-size: 7px; margin-left: 1px; }
+        .faas-opt-cell { flex: 0 0 56px; width: 56px; text-align: right; font-size: 11px; font-weight: 600; color: #374151; white-space: nowrap; }
+        .faas-tag-stats-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 14px; margin: 0 -2px;
+            border-bottom: 1px solid #e5e7eb; font-size: 11px; font-weight: 700; color: #6b7280; }
+        .faas-tag-stats-head .faas-tag-stats-name { flex: 1 1 auto; min-width: 0; }
+        .faas-tag-stats-head .faas-opt-cell { color: #6b7280; }
         .faas-opt-count { margin-left: auto; padding-left: 10px; font-size: 11px; font-weight: 600; color: #6b7280; }
         #facebook-all-ads-table .faas-media-more { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px;
             border-radius: 15px; background: #e5e7eb; color: #111827; font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -839,7 +844,7 @@
                         <ul class="dropdown-menu px-2 py-1"
                             id="faasTagFilterMenu"
                             aria-labelledby="faasTagFilterBtn"
-                            style="min-width:600px; max-width:95vw;">
+                            style="min-width:720px; max-width:95vw;">
                             <li class="px-2 pt-1 pb-2 border-bottom">
                                 <div class="d-flex justify-content-between align-items-center">
                                     <button type="button" class="btn btn-link btn-sm p-0" id="faasTagFilterAll">All</button>
@@ -851,6 +856,17 @@
                                        placeholder="Search tags"
                                        autocomplete="off"
                                        aria-label="Search tags">
+                            </li>
+                            <li class="faas-tag-stats-head" aria-hidden="true">
+                                <span class="faas-tag-stats-name">Tag (active campaigns)</span>
+                                <span class="faas-opt-cell" title="Active campaigns with this tag">#</span>
+                                <span class="faas-opt-cell">LT Spend</span>
+                                <span class="faas-opt-cell">LT Sales</span>
+                                <span class="faas-opt-cell">LT Acos</span>
+                                <span class="faas-opt-cell">LT CTR</span>
+                                <span class="faas-opt-cell">LT Sold</span>
+                                <span class="faas-opt-cell">LT CVR</span>
+                                <span class="faas-opt-cell">LT CPS</span>
                             </li>
                             <li class="p-0">
                                 <ul id="faasTagFilterList" class="faas-tag-filter-list" data-faas-filter-list></ul>
@@ -4259,7 +4275,17 @@
                 label.append(cb, dot, text);
                 li.dataset.name = String(opt.label ?? '');
                 // Optional count badge, pushed to the right edge of the row.
-                if (opt.count !== undefined && opt.count !== null) {
+                if (Array.isArray(opt.cells)) {
+                    // Fixed-width stat cells (Tags dropdown: count + LT totals).
+                    text.style.cssText = 'flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;';
+                    opt.cells.forEach(function (val, i) {
+                        const cell = document.createElement('span');
+                        cell.className = 'faas-opt-cell';
+                        cell.textContent = String(val);
+                        if (i === 0 && opt.countTitle) cell.title = opt.countTitle;
+                        label.appendChild(cell);
+                    });
+                } else if (opt.count !== undefined && opt.count !== null) {
                     const cnt = document.createElement('span');
                     cnt.className = 'faas-opt-count';
                     cnt.textContent = String(opt.count);
@@ -4408,19 +4434,39 @@
             return [];
         }
         function buildTagFilter() {
-            // Count = ACTIVE campaigns carrying each tag.
-            const counts = {};
+            // Per tag, over its ACTIVE campaigns: count + lifetime (LT) totals.
+            // Ratios are recomputed from the summed raw numbers (not averaged).
+            const agg = {};
             faasCountRows().forEach(function (r) {
                 if (r._unattributed || statusKey(r['Status']) !== 'active') return;
-                (Array.isArray(r.tags) ? r.tags : []).forEach(function (n) { counts[n] = (counts[n] || 0) + 1; });
+                (Array.isArray(r.tags) ? r.tags : []).forEach(function (n) {
+                    const a = agg[n] || (agg[n] = { n: 0, spend: 0, sales: 0, impr: 0, clk: 0, sold: 0 });
+                    a.n++;
+                    a.spend += Number(r._lt_spend) || 0;
+                    a.sales += Number(r._lt_sales) || 0;
+                    a.impr  += Number(r._lt_impr)  || 0;
+                    a.clk   += Number(r._lt_clk)   || 0;
+                    a.sold  += Number(r._lt_sold)  || 0;
+                });
             });
+            const money = v => '$' + Math.round(v).toLocaleString('en-US');
+            const pct   = (num, den, dp) => den > 0 ? (num / den * 100).toFixed(dp) + '%' : '—';
+            const cellsFor = function (a) {
+                if (!a) return ['0', '$0', '$0', '—', '—', '0', '—', '—'];
+                return [
+                    String(a.n), money(a.spend), money(a.sales),
+                    a.spend > 0 || a.sales > 0 ? (a.sales > 0 ? Math.round(a.spend / a.sales * 100) + '%' : '100%') : '—',
+                    pct(a.clk, a.impr, 1), a.sold.toLocaleString('en-US'), pct(a.sold, a.clk, 1),
+                    a.sold > 0 ? money(a.spend / a.sold) : '—',
+                ];
+            };
             const opts = [];
             (SHEET_TAGS || []).forEach(function (t) {
                 opts.push({
                     value: t.name,
                     label: t.name,
                     color: (adTypeColor(t.name) || {}).bg || '#9ca3af',
-                    count: counts[t.name] || 0,
+                    cells: cellsFor(agg[t.name]),
                     countTitle: 'Active campaigns with this tag',
                 });
             });
