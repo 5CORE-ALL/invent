@@ -5754,57 +5754,47 @@
                         const n = parseFloat(cell.getValue());
                         const isParent = rowData.is_parent_summary === true;
                         if (!isFinite(n) || n <= 0) {
-                            if (isParent) return '';
-                            // Empty SKU row: show a greyed sync icon so the button is discoverable
-                            const emptyWrap = document.createElement('span');
-                            emptyWrap.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:5px;';
-                            const dash = document.createElement('span');
-                            dash.style.color = '#adb5bd';
-                            dash.title = 'Click to enter a suggested Std Price';
-                            dash.textContent = '—';
-                            const ghost = document.createElement('i');
-                            ghost.className = 'fas fa-sync-alt pi-sugg-sync';
-                            ghost.style.cssText = 'cursor:pointer;font-size:11px;color:#ced4da;';
-                            ghost.title = 'Enter a Suggested Std Prc first, then click here to sync it to Std Prc';
-                            ghost.addEventListener('mousedown', function(ev) { ev.stopPropagation(); });
-                            ghost.addEventListener('click', function(ev) {
-                                ev.stopPropagation();
-                                ev.preventDefault();
-                                showToast('Enter a Suggested Std Prc first, then click sync', 'error');
-                            });
-                            emptyWrap.appendChild(dash);
-                            emptyWrap.appendChild(ghost);
-                            return emptyWrap;
+                            return isParent ? '' : '<span style="color:#adb5bd;" title="Click to enter a suggested Std Price">—</span>';
                         }
                         const tip = isParent ? 'Avg of child Suggested Std Prc' : 'Suggested Std Prc — click to edit';
-                        if (isParent) {
-                            return '<span style="font-weight:600;color:#6f42c1;" title="' + tip + '">$' + n.toFixed(2) + '</span>';
-                        }
-                        // SKU row: price + sync icon (copies Sugg Std Prc into the real Std Prc and saves it everywhere)
+                        return '<span style="font-weight:600;color:#6f42c1;" title="' + tip + '">$' + n.toFixed(2) + '</span>';
+                    }
+                },
+                {
+                    title: "Sync<br>STD",
+                    field: "sync_std",
+                    hozAlign: "center",
+                    headerSort: false,
+                    minWidth: 50,
+                    width: 56,
+                    headerTooltip: "Sync STD — click the icon to save the Suggested Std Prc as the real Std Prc (updates /std-pricing and every page). Grey = no Suggested Std Prc yet, blue = ready to sync, green tick = already synced.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData();
+                        if (rowData.is_parent_summary === true || !rowData.sku || String(rowData.sku).indexOf('PARENT') !== -1) return '';
+                        const n = parseFloat(rowData.suggested_std_price);
+                        const hasSug = isFinite(n) && n > 0;
                         const std = parseFloat(rowData.amazon_standard_price) || 0;
-                        const synced = std > 0 && std.toFixed(2) === n.toFixed(2);
-                        const wrap = document.createElement('span');
-                        wrap.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:5px;';
-                        const priceEl = document.createElement('span');
-                        priceEl.style.cssText = 'font-weight:600;color:#6f42c1;';
-                        priceEl.title = tip;
-                        priceEl.textContent = '$' + n.toFixed(2);
+                        const synced = hasSug && std > 0 && std.toFixed(2) === n.toFixed(2);
                         const btn = document.createElement('i');
                         btn.className = 'fas ' + (synced ? 'fa-check-circle' : 'fa-sync-alt') + ' pi-sugg-sync';
-                        btn.style.cssText = 'cursor:' + (synced ? 'default' : 'pointer') + ';font-size:11px;color:' + (synced ? '#198754' : '#0d6efd') + ';';
+                        btn.style.cssText = 'font-size:13px;cursor:' + (synced ? 'default' : 'pointer') + ';color:' + (synced ? '#198754' : (hasSug ? '#0d6efd' : '#ced4da')) + ';';
                         btn.title = synced
-                            ? 'Std Prc already equals this Suggested Std Prc'
-                            : 'Sync: save $' + n.toFixed(2) + ' as the Std Prc (updates /std-pricing and every page)';
+                            ? 'Std Prc already equals the Suggested Std Prc'
+                            : (hasSug
+                                ? 'Sync: save $' + n.toFixed(2) + ' as the Std Prc (updates /std-pricing and every page)'
+                                : 'Enter a Suggested Std Prc first, then click here to sync it to Std Prc');
                         btn.addEventListener('mousedown', function(ev) { ev.stopPropagation(); });
                         btn.addEventListener('click', function(ev) {
                             ev.stopPropagation();
                             ev.preventDefault();
                             if (synced || btn.dataset.busy === '1') return;
+                            if (!hasSug) {
+                                showToast('Enter a Suggested Std Prc first, then click sync', 'error');
+                                return;
+                            }
                             piSyncSuggestedToStd(cell.getRow(), btn);
                         });
-                        wrap.appendChild(priceEl);
-                        wrap.appendChild(btn);
-                        return wrap;
+                        return btn;
                     }
                 },
                 piStdPctColumn("sug", "Sugg<br>GROI%", "sug_groi", "groiStyle", "Sugg GROI% = ((Sugg Std Prc × 0.80 − ship − LP) / LP) × 100 — same formula as /std-pricing (ads not included). Parent shows the average of its children."),
@@ -7018,6 +7008,7 @@
                 const rowSku = String(d.sku || '').trim().toUpperCase();
                 if (!rowSku || !appliedSet.has(rowSku)) return;
                 r.update({ amazon_standard_price: std });
+                try { r.reformat(); } catch (e) {}
                 if (d.parent) parentsToRefresh.add(String(d.parent).trim());
             });
             // Keep fullDataset in sync so parent/expand views keep the new SP
@@ -7116,6 +7107,7 @@
                 const rawSug = parseFloat(cell.getValue());
                 const sug = (isFinite(rawSug) && rawSug > 0) ? Math.round(rawSug * 100) / 100 : null;
                 row.update({ suggested_std_price: sug });
+                row.reformat();
                 const skuU = String(sku).trim().toUpperCase();
                 if (Array.isArray(fullDataset)) {
                     fullDataset.forEach(function(r) {
