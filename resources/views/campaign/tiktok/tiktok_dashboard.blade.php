@@ -120,7 +120,7 @@
                 numCol('ROI', 'roi', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2); }),
                 numCol('ACOS', 'acos', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2) + '%'; }),
                 numCol('Active upgrades', 'active_upgrades', 140, intCell),
-                { title: 'Status', field: 'status', width: 110, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
+                { title: 'Status', field: 'status', width: 80, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
                   formatter: function(c) {
                       const v = c.getValue();
                       if (v == null || v === '') { return ''; }
@@ -131,8 +131,7 @@
                       } else if (u.indexOf('ENABLE') !== -1 || u.indexOf('ACTIVE') !== -1) {
                           color = '#28a745';
                       }
-                      return '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' + color + ';margin-right:6px;"></span>' +
-                             '<span style="font-weight:700;">' + String(v).replace(/</g, '&lt;') + '</span>';
+                      return '<span title="' + String(v).replace(/[<>"&]/g, '') + '" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + color + ';"></span>';
                   } },
                 { title: 'Currency', field: 'currency', width: 100, hozAlign: 'center', headerHozAlign: 'center' },
             ],
