@@ -495,7 +495,7 @@
                 + '<div class="sal-tile-main">' + (od === 1 ? '1 task' : od + ' tasks') + '</div>'
                 + '<div class="sal-tile-sub">' + odMsg + '</div>'
                 + (p.overdue_avg !== null && p.overdue_avg !== undefined
-                    ? '<div class="sal-tile-sub" style="margin-top:2px;font-weight:700;">Average: ' + esc(p.overdue_avg) + ' tasks per person</div>'
+                    ? '<div class="sal-tile-sub" style="margin-top:2px;font-weight:700;" title="Your own average overdue tasks per day over the last 30 days">Average (L30): ' + esc(p.overdue_avg) + ' tasks per day</div>'
                     : '')
                 + '</div></div>'
                 // TAT badge: task accomplished time (avg days start → done, last 30 days) + history dot

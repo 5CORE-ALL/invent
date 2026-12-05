@@ -11,11 +11,13 @@ use App\Models\User;
 use App\Models\UserSalary;
 use App\Services\PayrollService;
 use App\Support\DarL30Metrics;
+use App\Support\TaskBusinessTime;
 use App\Support\UserOverdueNudge;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -235,21 +237,44 @@ class SalaryFabController extends Controller
         } catch (\Throwable $e) {
         }
 
-        // Team average of overdue tasks (everyone on the Salary list), for comparison.
+        // This person's own L30 average: the mean of the overdue count saved for them each day over the
+        // last 30 days (task_overdue_history, written by tasks:snapshot-overdue). Per user, never shared.
         try {
-            $out['overdue_avg'] = Cache::remember('salary_fab_overdue_avg_'.now()->toDateString(), now()->addMinutes(10), function () {
-                $users = User::query()->where('is_active', true)->where('show_in_salary', true)->get();
-                if ($users->isEmpty()) {
-                    return null;
-                }
-                $total = $users->sum(fn (User $u) => UserOverdueNudge::countForUser($u));
-
-                return round($total / $users->count(), 1);
-            });
+            $out['overdue_avg'] = $this->overdueAverageL30($user, (int) $out['overdue']);
         } catch (\Throwable $e) {
         }
 
         return $out;
+    }
+
+    /**
+     * Average overdue tasks per day for one user over the last 30 days, from the saved daily history.
+     * When nothing is saved for the user yet, today's count is saved first so the average is never empty.
+     */
+    protected function overdueAverageL30(User $user, int $currentOverdue): ?float
+    {
+        if (! Schema::hasTable('task_overdue_history')) {
+            return null;
+        }
+
+        $from = TaskBusinessTime::today()->subDays(29)->toDateString();
+        $average = function () use ($user, $from) {
+            $row = DB::table('task_overdue_history')
+                ->where('user_id', (int) $user->id)
+                ->where('snap_date', '>=', $from)
+                ->selectRaw('AVG(overdue) AS avg_overdue, COUNT(*) AS days_saved')
+                ->first();
+
+            return ($row && (int) $row->days_saved > 0) ? round((float) $row->avg_overdue, 1) : null;
+        };
+
+        $value = $average();
+        if ($value === null) {
+            app(\App\Services\Tasks\TaskOverdueHistoryService::class)->store([(int) $user->id => $currentOverdue]);
+            $value = $average();
+        }
+
+        return $value;
     }
 
     /**
