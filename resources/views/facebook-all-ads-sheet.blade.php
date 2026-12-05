@@ -358,6 +358,18 @@
             border-radius: 8px; background: #111827; color: #fff; font-size: 9px; line-height: 16px; text-align: center; }
         #facebook-all-ads-table .faas-media-badge .fa-play { font-size: 7px; margin-left: 1px; }
         .faas-opt-cell { flex: 0 0 56px; width: 56px; text-align: right; font-size: 11px; font-weight: 600; color: #374151; white-space: nowrap; }
+        /* Tags filter opens like a modal: pinned to the top-centre of the screen
+           (overrides the dropdown's own positioning under the button). */
+        #faasTagFilterMenu.show {
+            position: fixed !important;
+            inset: 12px auto auto 50% !important;
+            transform: translateX(-50%) !important;
+            margin: 0 !important;
+            max-height: calc(100vh - 24px);
+            overflow: hidden;
+            z-index: 1085;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, .35);
+        }
         /* Tags filter as a table: sticky header, bordered cells, zebra + hover rows. */
         .faas-tag-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
         .faas-tag-table th, .faas-tag-table td { border: 1px solid #e5e7eb; padding: 4px 8px; text-align: right; white-space: nowrap; }
