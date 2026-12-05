@@ -694,7 +694,7 @@
                                         // Yesterday tile → metric key understood by badge-history?source=daily.
                                         $faasHistMetric = ['clicks' => 'clk', 'bgt' => 'sbgt'][$k] ?? $k;
                                     @endphp
-                                    <span class="faas-kpi-tile faas-y-hist" id="faasKpi_yesterday_{{ $k }}" data-period="yesterday" data-kpi="{{ $k }}"
+                                    <span class="faas-kpi-tile faas-y-hist" id="faasKpi_yesterday_{{ $k }}" data-ace-label="Yesterday {{ $label }}" data-period="yesterday" data-kpi="{{ $k }}"
                                           data-hist="{{ $faasHistMetric }}" data-hist-label="Y {{ $label }}"
                                           title="{{ $faasPeriodCards['yesterday']['tip'] }} · {{ $tip }} · Click for daily history">Y {{ $label }}:<span class="faas-kpi-val">—</span></span>
                                 @endforeach
@@ -707,7 +707,7 @@
                             <div class="faas-card-title" title="Active (enabled) campaigns among the visible rows">L30 Enabled</div>
                             <div class="faas-card-tiles">
                                 @foreach ([
-                                    ['count',   'Count',     'Enabled (active) campaigns among the visible rows', 'faas-kpi-tile--active'],
+                                    ['n',       'Count',     'Enabled (active) campaigns among the visible rows', 'faas-kpi-tile--active'],
                                     ['bgt',     'BGT',       'Sum of Sbgt across the enabled campaigns', ''],
                                     ['avgbid',  'AVG BID',   'Avg bid = Spend / Clicks (enabled campaigns)', ''],
                                     ['impr',    'Impr',      'Impressions (enabled campaigns)', ''],
@@ -727,7 +727,7 @@
                                     ['ltcvr',   'LT CVR',    'Lifetime purchases ÷ lifetime clicks (enabled campaigns)', 'faas-kpi-tile--lifetime'],
                                     ['ltcps',   'LT CPS',    'Lifetime spend ÷ lifetime purchases (enabled campaigns)', 'faas-kpi-tile--lifetime'],
                                 ] as [$ek, $elabel, $etip, $ecls])
-                                    <span class="faas-kpi-tile {{ $ecls }}" title="{{ $etip }}">{{ $elabel }}:<span class="faas-kpi-val" id="faasEn_{{ $ek }}">—</span></span>
+                                    <span class="faas-kpi-tile {{ $ecls }}" id="faasEnBadge_{{ $ek }}" data-ace-label="L30 Enabled {{ $elabel }}" title="{{ $etip }}">{{ $elabel }}:<span class="faas-kpi-val" id="faasEn_{{ $ek }}">—</span></span>
                                 @endforeach
                             </div>
                         </div>
@@ -737,53 +737,53 @@
                         <div class="faas-card faas-card--l30 faas-card--all">
                             <div class="faas-card-title">L30 All</div>
                             <div class="faas-card-tiles">
-                                <span id="faasCountBadge" class="faas-kpi-tile faas-kpi-tile--count"
+                                <span id="faasCountBadge" data-ace-label="L30 All Count" class="faas-kpi-tile faas-kpi-tile--count"
                                       title="Visible row count">Count:<span class="faas-kpi-val" id="faasCountValue">0</span></span>
-                                <span id="faasActiveBadge" class="faas-kpi-tile faas-kpi-tile--active"
+                                <span id="faasActiveBadge" data-ace-label="L30 All Active" class="faas-kpi-tile faas-kpi-tile--active"
                                       title="Active campaigns among the visible rows">Active:<span class="faas-kpi-val" id="faasActiveValue">0</span></span>
-                                <span id="faasAvgBidBadge" class="faas-kpi-tile"
+                                <span id="faasAvgBidBadge" data-ace-label="L30 All AVG BID" class="faas-kpi-tile"
                                       title="Avg bid = Spend / Clicks (visible rows)">AVG BID:<span class="faas-kpi-val" id="faasAvgBidValue">$0</span></span>
-                                <span id="faasImpressionsBadge" data-metric="impr" data-label="Impr"
+                                <span id="faasImpressionsBadge" data-ace-label="L30 All Impr" data-metric="impr" data-label="Impr"
                                       class="faas-kpi-tile badge-chart-link"
                                       title="Click for 32-day trend">Impr:<span class="faas-kpi-val" id="faasImpressionsValue">0</span></span>
-                                <span id="faasClicksBadge" data-metric="clk" data-label="Clicks"
+                                <span id="faasClicksBadge" data-ace-label="L30 All Clicks" data-metric="clk" data-label="Clicks"
                                       class="faas-kpi-tile badge-chart-link"
                                       title="Click for 32-day trend">Clicks:<span class="faas-kpi-val" id="faasClicksValue">0</span></span>
-                                <span id="faasSpendBadge" data-metric="spend" data-label="Spend"
+                                <span id="faasSpendBadge" data-ace-label="L30 All Spend" data-metric="spend" data-label="Spend"
                                       class="faas-kpi-tile badge-chart-link"
                                       title="Click for 32-day trend">Spend:<span class="faas-kpi-val" id="faasSpendValue">$0</span></span>
-                                <span id="faasSalesBadge" data-metric="sales" data-label="Sales"
+                                <span id="faasSalesBadge" data-ace-label="L30 All Sales" data-metric="sales" data-label="Sales"
                                       class="faas-kpi-tile badge-chart-link"
                                       title="Click for 32-day trend">Sales:<span class="faas-kpi-val" id="faasSalesValue">$0</span></span>
-                                <span id="faasSoldBadge" data-metric="sold" data-label="Sold"
+                                <span id="faasSoldBadge" data-ace-label="L30 All Sold" data-metric="sold" data-label="Sold"
                                       class="faas-kpi-tile badge-chart-link"
                                       title="Click for 32-day trend">Sold:<span class="faas-kpi-val" id="faasSoldValue">0</span></span>
-                                <span id="faasAcosBadge" data-metric="acos" data-label="ACOS"
+                                <span id="faasAcosBadge" data-ace-label="L30 All Acos%" data-metric="acos" data-label="ACOS"
                                       class="faas-kpi-tile badge-chart-link"
                                       title="Click for 32-day trend">Acos%:<span class="faas-kpi-val" id="faasAcosValue">0%</span></span>
-                                <span id="faasCtrBadge" data-metric="ctr" data-label="CTR"
+                                <span id="faasCtrBadge" data-ace-label="L30 All CTR" data-metric="ctr" data-label="CTR"
                                       class="faas-kpi-tile badge-chart-link"
                                       title="Click for 32-day trend">CTR:<span class="faas-kpi-val" id="faasCtrValue">0%</span></span>
-                                <span id="faasCvrBadge" data-metric="cvr" data-label="CVR"
+                                <span id="faasCvrBadge" data-ace-label="L30 All CVR%" data-metric="cvr" data-label="CVR"
                                       class="faas-kpi-tile badge-chart-link"
                                       title="Click for 32-day trend">CVR%:<span class="faas-kpi-val" id="faasCvrValue">0%</span></span>
-                                <span id="faasCpsBadge" class="faas-kpi-tile"
+                                <span id="faasCpsBadge" data-ace-label="L30 All CPS" class="faas-kpi-tile"
                                       title="CPS = Spend / Sold (visible rows)">CPS:<span class="faas-kpi-val" id="faasCpsValue">$0</span></span>
-                                <span id="faasBgtBadge" class="faas-kpi-tile"
+                                <span id="faasBgtBadge" data-ace-label="L30 All BGT" class="faas-kpi-tile"
                                       title="Sum of Sbgt (suggested budget) across the visible rows">BGT:<span class="faas-kpi-val" id="faasBgtValue">$0</span></span>
-                                <span id="faasLtSpendBadge" class="faas-kpi-tile faas-kpi-tile--lifetime"
+                                <span id="faasLtSpendBadge" data-ace-label="L30 All LT Spend" class="faas-kpi-tile faas-kpi-tile--lifetime"
                                       title="Lifetime Spend = all-time Meta ad spend of the visible campaigns">LT Spend:<span class="faas-kpi-val" id="faasLtSpendValue">$0</span></span>
-                                <span id="faasLtSalesBadge" class="faas-kpi-tile faas-kpi-tile--lifetime"
+                                <span id="faasLtSalesBadge" data-ace-label="L30 All LT Sales" class="faas-kpi-tile faas-kpi-tile--lifetime"
                                       title="Lifetime Sales = all-time Meta purchase value of the visible campaigns">LT Sales:<span class="faas-kpi-val" id="faasLtSalesValue">$0</span></span>
-                                <span id="faasLtAcosBadge" class="faas-kpi-tile faas-kpi-tile--lifetime"
+                                <span id="faasLtAcosBadge" data-ace-label="L30 All LT Acos%" class="faas-kpi-tile faas-kpi-tile--lifetime"
                                       title="Lifetime Acos = lifetime spend ÷ lifetime sales of the visible campaigns">LT Acos%:<span class="faas-kpi-val" id="faasLtAcosValue">0%</span></span>
-                                <span id="faasLtCtrBadge" class="faas-kpi-tile faas-kpi-tile--lifetime"
+                                <span id="faasLtCtrBadge" data-ace-label="L30 All LT CTR" class="faas-kpi-tile faas-kpi-tile--lifetime"
                                       title="Lifetime CTR = lifetime clicks ÷ lifetime impressions of the visible campaigns">LT CTR:<span class="faas-kpi-val" id="faasLtCtrValue">0%</span></span>
-                                <span id="faasLtSoldBadge" class="faas-kpi-tile faas-kpi-tile--lifetime"
+                                <span id="faasLtSoldBadge" data-ace-label="L30 All LT Sold" class="faas-kpi-tile faas-kpi-tile--lifetime"
                                       title="LT Sold = all-time Meta purchases (orders from the ads) of the visible campaigns">LT Sold:<span class="faas-kpi-val" id="faasLtSoldValue">0</span></span>
-                                <span id="faasLtCvrBadge" class="faas-kpi-tile faas-kpi-tile--lifetime"
+                                <span id="faasLtCvrBadge" data-ace-label="L30 All LT CVR" class="faas-kpi-tile faas-kpi-tile--lifetime"
                                       title="LT CVR = lifetime purchases ÷ lifetime clicks of the visible campaigns">LT CVR:<span class="faas-kpi-val" id="faasLtCvrValue">0%</span></span>
-                                <span id="faasLtCpsBadge" class="faas-kpi-tile faas-kpi-tile--lifetime"
+                                <span id="faasLtCpsBadge" data-ace-label="L30 All LT CPS" class="faas-kpi-tile faas-kpi-tile--lifetime"
                                       title="LT CPS = lifetime spend ÷ lifetime purchases of the visible campaigns">LT CPS:<span class="faas-kpi-val" id="faasLtCpsValue">—</span></span>
                             </div>
                         </div>
@@ -792,7 +792,7 @@
                             <div class="faas-card-title" id="faasProjectedTitle">{{ $faasPeriodCards['projected']['title'] }}</div>
                             <div class="faas-card-tiles">
                                 @foreach ($faasPeriodItems as [$k, $label, $tip])
-                                    <span class="faas-kpi-tile" id="faasKpi_projected_{{ $k }}" data-period="projected" data-kpi="{{ $k }}" title="{{ $faasPeriodCards['projected']['tip'] }} · {{ $tip }}">{{ $label }}:<span class="faas-kpi-val">—</span></span>
+                                    <span class="faas-kpi-tile" id="faasKpi_projected_{{ $k }}" data-ace-label="Projected {{ $label }}" data-period="projected" data-kpi="{{ $k }}" title="{{ $faasPeriodCards['projected']['tip'] }} · {{ $tip }}">{{ $label }}:<span class="faas-kpi-val">—</span></span>
                                 @endforeach
                             </div>
                         </div>
@@ -3905,7 +3905,7 @@
             // "L30 Enabled" card — same formulas as above, over the active campaigns only.
             const money0 = v => '$' + Math.round(v).toLocaleString();
             const enText = {
-                count:   en.n.toLocaleString(),
+                n:       en.n.toLocaleString(),
                 bgt:     money0(en.bgt),
                 avgbid:  en.clk > 0 ? '$' + (en.spend / en.clk).toFixed(2) : '$0',
                 impr:    en.impr.toLocaleString(),

@@ -447,7 +447,7 @@
         var root = document.querySelector('.content-page') || document.body, seen = {}, out = [];
         var PURE_NUM = /^\s*[-+]?\s*[$\u20b9\u20ac\u00a3]?\s*[-+]?\d[\d,]*(?:\.\d+)?\s*[kKmMbB%]?\s*$/;
         // Bootstrap badges, custom "*-badge" chips, data-metric counters and the "Red <strong id=x-count-red>3</strong>" style counters.
-        root.querySelectorAll('.badge, .amz-missing-badge, [class*="badge"], [data-metric], [id*="count" i], [id*="total" i]').forEach(function (el) {
+        root.querySelectorAll('.badge, .amz-missing-badge, [class*="badge"], [data-metric], [data-ace-label], [id*="count" i], [id*="total" i]').forEach(function (el) {
             if (el.closest('.tabulator, .modal, table, .dropdown-menu, .offcanvas, nav, .navbar-custom, .leftside-menu, .topbar-ace, .ace-modal')) return;
             if (/^(input|textarea|select|option|script|style)$/i.test(el.tagName)) return;
             if (el.classList.contains('d-none')) return;
@@ -467,7 +467,7 @@
             }
             var p = parseBadge(txt);
             if (!p) return;
-            var label = p.label || (el.id ? el.id.replace(/[-_]+/g, ' ').replace(/\s*badge$/i, '').trim() : '');
+            var label = el.getAttribute('data-ace-label') || p.label || (el.id ? el.id.replace(/[-_]+/g, ' ').replace(/\s*badge$/i, '').trim() : '');
             var key = el.id || (el.getAttribute('data-metric') ? 'm:' + el.getAttribute('data-metric') : (slugOf(label) ? 'l:' + slugOf(label) : ''));
             if (!key || seen[key]) return;
             seen[key] = 1;
