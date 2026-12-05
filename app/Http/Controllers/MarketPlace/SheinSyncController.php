@@ -163,101 +163,27 @@ class SheinSyncController extends Controller
         }
 
         $catalog = app(ShopifyLiveVerifiedCatalogService::class);
-        $linkedSkus = MarketplacePortalStatusTabs::withoutAbsentSkus($this->linkedSheinSkus(), $liveService->peekCached());
-        $allLinkedVerified = $catalog->filterLinkedToVerified($linkedSkus);
-        // Live `--`/null qty is mismatch vs in-stock Shopify; numeric live qty still overlays local.
-        $mpStock = MarketplaceListingStockResolver::classifyStockMapFromLiveOrLocal(
-            $liveService->peekCached(),
-            $this->sheinStockMapForSkus($allLinkedVerified)
-        );
-        $classified = $catalog->classifyLinkedInventoryMatch($linkedSkus, $mpStock, marketplace: 'shein');
-        $counts = $classified['counts'] ?? $emptyCounts;
-        $counts['all'] = $catalog->countDistinctAllSkus();
-        $counts['matched_inactive'] = 0;
-        $counts['mismatch_inactive'] = 0;
-
+        $tabs = $this->sheinTabLists($liveService, $catalog, $emptyCounts);
+        $linkedSkus = $tabs['linkedSkus'];
+        $allLinkedVerified = $tabs['allLinkedVerified'];
+        $counts = $tabs['counts'];
+        $zeroQty = $tabs['zeroQty'];
+        $linkedMismatchQty = $tabs['linkedMismatchQty'];
+        $matchedActive = $tabs['matchedActive'];
+        $matchedInactive = $tabs['matchedInactive'];
+        $mismatchActive = $tabs['mismatchActive'];
+        $mismatchInactive = $tabs['mismatchInactive'];
+        $liveRows = $tabs['liveRows'];
         if (! $catalog->hasAnyActive()) {
             $apiError = trim(($apiError ? $apiError.' ' : '').'Shared Shopify live catalog is empty — refresh Shopify from Marketplace Manager.');
-        }
-
-        $matchedQty = $classified['matched'] ?? [];
-        $mismatchQty = $classified['mismatch'] ?? [];
-        $linkedMismatchQty = $classified['linked_mismatch'] ?? [];
-        $zeroQty = $classified['zero'] ?? [];
-
-        if ($mismatchQty !== []) {
-            $liveShopify = MarketplaceListingStockResolver::liveSkuShopifyQtyMapForSkus($mismatchQty);
-            if ($liveShopify === []) {
-                $liveShopify = MarketplaceListingStockResolver::catalogShopifyQtyMapForSkus($mismatchQty);
+        } else {
+            // Keep the /map-issues number equal to this tab's "Inv SKU Mismatch" count on every page load.
+            try {
+                \App\Support\Marketplace\MappingChannelCounts::rememberMmChannelCount('shein', count($mismatchActive));
+            } catch (\Throwable $e) {
+                // the hourly recount still fixes it
             }
-            $metricMap = $this->sheinMetricMapForSkus($mismatchQty);
-            $productIds = [];
-            $idToSku = [];
-            foreach ($mismatchQty as $sku) {
-                $metric = $metricMap[$sku] ?? null;
-                if (! $this->isShopifySkuLinkedOnShein($metric, (string) $sku)) {
-                    continue;
-                }
-                $pid = (string) ($metric->product_id ?? '');
-                if ($pid === '') {
-                    continue;
-                }
-                $productIds[] = $pid;
-                $idToSku[$pid] = (string) $sku;
-            }
-            $liveMpByUpper = [];
-            if ($productIds !== []) {
-                foreach ($liveService->liveDetailsByProductIds(array_values(array_unique($productIds))) as $pid => $row) {
-                    $sku = $idToSku[(string) $pid] ?? trim((string) ($row['sku'] ?? ''));
-                    if ($sku === '' || ! array_key_exists('inventory', $row) || $row['inventory'] === null) {
-                        continue;
-                    }
-                    $qty = (int) $row['inventory'];
-                    $liveMpByUpper[strtoupper($sku)] = $qty;
-                    $norm = ShopifySku::normalizeSkuForShopifyLookup($sku);
-                    if ($norm !== '') {
-                        $liveMpByUpper[$norm] = $qty;
-                    }
-                }
-            }
-            $reconciled = MarketplaceListingStockResolver::reconcileLinkedTabsWithLiveQty(
-                $matchedQty,
-                $mismatchQty,
-                $zeroQty,
-                $liveShopify,
-                $liveMpByUpper,
-                'shein'
-            );
-            $matchedQty = $reconciled['matched'];
-            $mismatchQty = $reconciled['mismatch'];
-            $linkedMismatchQty = $reconciled['linked_mismatch'] ?? $linkedMismatchQty;
-            $zeroQty = $reconciled['zero'];
-            $counts['matched'] = count($matchedQty);
-            $counts['mismatch'] = count($mismatchQty);
-            $counts['zero'] = count($zeroQty);
-            $counts['linked'] = $counts['matched'] + $counts['mismatch'] + $counts['zero'];
-            $counts['linked_with_inv'] = $counts['matched'];
-            $counts['linked_zero_inv'] = $counts['zero'];
         }
-
-        $liveRows = $liveService->peekCached();
-        if (! is_array($liveRows) || $liveRows === []) {
-            $liveRows = $liveService->all(false);
-        }
-        $overlay = MarketplacePortalStatusTabs::overlayQtyAndPortal(
-            $counts,
-            $matchedQty,
-            $mismatchQty,
-            $zeroQty,
-            $liveRows
-        );
-        $counts = $overlay['counts'];
-        $linkedMismatchQty = MarketplacePortalStatusTabs::withoutInactiveSkus($linkedMismatchQty, $liveRows ?? null);
-        $counts['linked_mismatch'] = count($linkedMismatchQty);
-        $matchedActive = $overlay['matchedActive'];
-        $matchedInactive = $overlay['matchedInactive'];
-        $mismatchActive = $overlay['mismatchActive'];
-        $mismatchInactive = $overlay['mismatchInactive'];
         if ($mismatchActive !== []) {
             Cache::put(
                 $this->sheinMismatchSyncCacheKey('mismatch'),
@@ -1228,6 +1154,138 @@ class SheinSyncController extends Controller
         }
 
         return $stateIndex['byNorm'][$norm] ?? null;
+    }
+
+    /**
+     * Every Shein listings tab list, computed exactly as the listings page does.
+     * /map-issues counts Shein from this same method so the outer and inner numbers match.
+     *
+     * @param  array<string, int>  $emptyCounts
+     * @return array<string, mixed>
+     */
+    protected function sheinTabLists(SheinLiveListingsService $liveService, ShopifyLiveVerifiedCatalogService $catalog, array $emptyCounts): array
+    {
+        $linkedSkus = MarketplacePortalStatusTabs::withoutAbsentSkus($this->linkedSheinSkus(), $liveService->peekCached());
+        $allLinkedVerified = $catalog->filterLinkedToVerified($linkedSkus);
+        // Live `--`/null qty is mismatch vs in-stock Shopify; numeric live qty still overlays local.
+        $mpStock = MarketplaceListingStockResolver::classifyStockMapFromLiveOrLocal(
+            $liveService->peekCached(),
+            $this->sheinStockMapForSkus($allLinkedVerified)
+        );
+        $classified = $catalog->classifyLinkedInventoryMatch($linkedSkus, $mpStock, marketplace: 'shein');
+        $counts = $classified['counts'] ?? $emptyCounts;
+        $counts['all'] = $catalog->countDistinctAllSkus();
+        $counts['matched_inactive'] = 0;
+        $counts['mismatch_inactive'] = 0;
+
+        $matchedQty = $classified['matched'] ?? [];
+        $mismatchQty = $classified['mismatch'] ?? [];
+        $linkedMismatchQty = $classified['linked_mismatch'] ?? [];
+        $zeroQty = $classified['zero'] ?? [];
+
+        if ($mismatchQty !== []) {
+            $liveShopify = MarketplaceListingStockResolver::liveSkuShopifyQtyMapForSkus($mismatchQty);
+            if ($liveShopify === []) {
+                $liveShopify = MarketplaceListingStockResolver::catalogShopifyQtyMapForSkus($mismatchQty);
+            }
+            $metricMap = $this->sheinMetricMapForSkus($mismatchQty);
+            $productIds = [];
+            $idToSku = [];
+            foreach ($mismatchQty as $sku) {
+                $metric = $metricMap[$sku] ?? null;
+                if (! $this->isShopifySkuLinkedOnShein($metric, (string) $sku)) {
+                    continue;
+                }
+                $pid = (string) ($metric->product_id ?? '');
+                if ($pid === '') {
+                    continue;
+                }
+                $productIds[] = $pid;
+                $idToSku[$pid] = (string) $sku;
+            }
+            $liveMpByUpper = [];
+            if ($productIds !== []) {
+                foreach ($liveService->liveDetailsByProductIds(array_values(array_unique($productIds))) as $pid => $row) {
+                    $sku = $idToSku[(string) $pid] ?? trim((string) ($row['sku'] ?? ''));
+                    if ($sku === '' || ! array_key_exists('inventory', $row) || $row['inventory'] === null) {
+                        continue;
+                    }
+                    $qty = (int) $row['inventory'];
+                    $liveMpByUpper[strtoupper($sku)] = $qty;
+                    $norm = ShopifySku::normalizeSkuForShopifyLookup($sku);
+                    if ($norm !== '') {
+                        $liveMpByUpper[$norm] = $qty;
+                    }
+                }
+            }
+            $reconciled = MarketplaceListingStockResolver::reconcileLinkedTabsWithLiveQty(
+                $matchedQty,
+                $mismatchQty,
+                $zeroQty,
+                $liveShopify,
+                $liveMpByUpper,
+                'shein'
+            );
+            $matchedQty = $reconciled['matched'];
+            $mismatchQty = $reconciled['mismatch'];
+            $linkedMismatchQty = $reconciled['linked_mismatch'] ?? $linkedMismatchQty;
+            $zeroQty = $reconciled['zero'];
+            $counts['matched'] = count($matchedQty);
+            $counts['mismatch'] = count($mismatchQty);
+            $counts['zero'] = count($zeroQty);
+            $counts['linked'] = $counts['matched'] + $counts['mismatch'] + $counts['zero'];
+            $counts['linked_with_inv'] = $counts['matched'];
+            $counts['linked_zero_inv'] = $counts['zero'];
+        }
+
+        $liveRows = $liveService->peekCached();
+        if (! is_array($liveRows) || $liveRows === []) {
+            $liveRows = $liveService->all(false);
+        }
+        $overlay = MarketplacePortalStatusTabs::overlayQtyAndPortal(
+            $counts,
+            $matchedQty,
+            $mismatchQty,
+            $zeroQty,
+            $liveRows
+        );
+        $counts = $overlay['counts'];
+        $linkedMismatchQty = MarketplacePortalStatusTabs::withoutInactiveSkus($linkedMismatchQty, $liveRows ?? null);
+        $counts['linked_mismatch'] = count($linkedMismatchQty);
+        $matchedActive = $overlay['matchedActive'];
+        $matchedInactive = $overlay['matchedInactive'];
+        $mismatchActive = $overlay['mismatchActive'];
+        $mismatchInactive = $overlay['mismatchInactive'];
+
+        return [
+            'linkedSkus' => $linkedSkus,
+            'allLinkedVerified' => $allLinkedVerified,
+            'counts' => $counts,
+            'zeroQty' => $zeroQty,
+            'linkedMismatchQty' => $linkedMismatchQty,
+            'matchedActive' => $matchedActive,
+            'matchedInactive' => $matchedInactive,
+            'mismatchActive' => $mismatchActive,
+            'mismatchInactive' => $mismatchInactive,
+            'liveRows' => $liveRows,
+        ];
+    }
+
+    /**
+     * Inv SKU Mismatch SKUs, same list the Shein listings tab shows (used by /map-issues).
+     *
+     * @return list<string>
+     */
+    public function activeMismatchSkusForMapIssues(): array
+    {
+        $liveService = app(SheinLiveListingsService::class);
+        $catalog = app(ShopifyLiveVerifiedCatalogService::class);
+        if (! $catalog->tablesReady() || ! $catalog->hasAnyActive()) {
+            return [];
+        }
+        $tabs = $this->sheinTabLists($liveService, $catalog, []);
+
+        return array_values(array_map('strval', $tabs['mismatchActive']));
     }
 
     /**

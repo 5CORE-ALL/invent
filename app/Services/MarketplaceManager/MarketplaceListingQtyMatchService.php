@@ -61,6 +61,15 @@ final class MarketplaceListingQtyMatchService
      */
     public function activeMismatchSkus(string $mmChannel, bool $fetchLiveIfCold = true): array
     {
+        // Shein: /map-issues must show the very list the Shein listings tab shows, so reuse the page's own logic.
+        if (strtolower(trim($mmChannel)) === 'shein') {
+            try {
+                return app(\App\Http\Controllers\MarketPlace\SheinSyncController::class)->activeMismatchSkusForMapIssues();
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Shein listings-tab mismatch list failed, using generic count: '.$e->getMessage());
+            }
+        }
+
         $mismatch = $this->mismatchSkus($mmChannel);
         if ($mismatch === []) {
             return [];

@@ -135,9 +135,22 @@ class PushMissingMappingInventory extends Command
         $budgetSeconds = 1500;
 
         Cache::forget(MarketplaceListingQtyMatchService::CACHE_PREFIX.$channel);
-        $skus = $pass->pageMismatchSkus($channel);
+        $counted = true;
+        try {
+            $skus = $match->activeMismatchSkus($channel, false);
+        } catch (\Throwable $e) {
+            $skus = [];
+            $counted = false;
+            Log::warning('inventory:push-missing-mapping count failed', ['channel' => $channel, 'error' => $e->getMessage()]);
+        }
         $row['skus'] = count($skus);
         if ($skus === []) {
+            // Nothing left to push: write 0 now so /map-issues and the sidebar do not keep an older,
+            // higher number until the next full rebuild (Shein showed 37 while its listings tab showed 2).
+            if ($counted && ! $dryRun) {
+                MappingChannelCounts::rememberMmChannelCount($channel, 0);
+            }
+
             return $row;
         }
         if ($dryRun) {

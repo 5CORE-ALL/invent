@@ -65,8 +65,16 @@ class AssignMissingMappingDailyTask extends Command
         }
         $this->info('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
-        $nmapCount = MappingChannelCounts::totalTitas(false);
+        // Fresh recount of every channel (same rows /map-issues shows), so the task never carries an older number.
+        $rows = MappingChannelCounts::masterRows(false);
+        $nmapCount = (int) collect($rows)->sum('missing_mapping_titas');
+        MappingChannelCounts::storeTotalTitas($nmapCount);
         $countLabel = number_format($nmapCount);
+        $breakdown = collect($rows)
+            ->filter(static fn ($r) => is_array($r) && (int) ($r['missing_mapping_titas'] ?? 0) > 0)
+            ->sortByDesc(static fn ($r) => (int) $r['missing_mapping_titas'])
+            ->map(static fn ($r) => ($r['channel'] ?? $r['channel_slug'] ?? '?').' '.(int) $r['missing_mapping_titas'])
+            ->implode(', ');
         $this->info("Missing Mapping count: {$countLabel}");
         $monitor->markApiConnected();
         $monitor->setFetched(1);
@@ -104,7 +112,10 @@ class AssignMissingMappingDailyTask extends Command
             'title' => $title,
             'group' => self::GROUP,
             'priority' => 'Normal',
-            'description' => 'Auto-assigned from /map-issues Missing Mapping badge ('.$countLabel.'). Resolve N Map / inventory mapping mismatches across channels.',
+            'description' => 'Auto-assigned from /map-issues Missing Mapping badge ('.$countLabel.' at '.$now->format('d-M-y H:i').' IST). '
+                .'This number is a snapshot taken when the task was created; /map-issues shows the current count. '
+                .($breakdown !== '' ? 'By channel: '.$breakdown.'. ' : '')
+                .'Resolve N Map / inventory mapping mismatches across channels.',
             'eta_time' => 60,
             'etc_done' => 0,
             'is_missed' => 0,
