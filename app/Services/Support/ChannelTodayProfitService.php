@@ -104,6 +104,7 @@ class ChannelTodayProfitService
         $row['T COGS %'] = (float) $hit['cogs_pct'];
         $row['T Profit Sales'] = (float) ($hit['sales'] ?? 0);
         $row['T Profit As Of'] = $hit['as_of'] ?? null;
+        $row['T Profit Basis'] = $hit['basis'] ?? 'today';
 
         return $row;
     }
@@ -117,6 +118,7 @@ class ChannelTodayProfitService
     {
         $ymd = self::easternToday();
         $pacificDay = Carbon::now(self::PACIFIC)->toDateString();
+        $pacificPrev = Carbon::now(self::PACIFIC)->subDay()->toDateString();
         $svc = app(YesterdayMarketplaceMetricsService::class);
 
         $names = ChannelMaster::query()
@@ -133,6 +135,16 @@ class ChannelTodayProfitService
             $name = (string) $name;
             try {
                 $entry = $this->measure($svc->metricsForPacificDate($name, $pacificDay));
+                // Today Sales is the Eastern day, the order source is measured per Pacific day. Eastern
+                // 00:00-03:00 orders still sit on the previous Pacific day, so before a channel's first
+                // Pacific-day order its Today Sales had no measured margin ("Today data not coming").
+                // Until then use the channel's latest full Pacific day (real orders, flagged).
+                if ($entry === null) {
+                    $entry = $this->measure($svc->metricsForPacificDate($name, $pacificPrev));
+                    if ($entry !== null) {
+                        $entry['basis'] = 'yesterday';
+                    }
+                }
             } catch (\Throwable $e) {
                 Log::warning('Today profit failed for '.$name.': '.$e->getMessage());
                 $entry = null;
@@ -190,6 +202,7 @@ class ChannelTodayProfitService
             'sales' => round($basis, 2),
             'orders' => (int) ($row['orders'] ?? 0),
             'as_of' => now()->toIso8601String(),
+            'basis' => 'today',
         ];
     }
 }

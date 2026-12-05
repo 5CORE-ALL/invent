@@ -2464,7 +2464,12 @@
                     if (value === null || value === undefined || value === '' || !isFinite(Number(value))) {
                         return fmtEmpty;
                     }
-                    return `<span style="${ammMetricCellStyle(metric, parseNumber(value))}font-weight:600;">${parseNumber(value).toFixed(1)}%</span>`;
+                    const rd = cell.getData() || {};
+                    // "*" = no order in the current Pacific day yet (orders so far today fall in the
+                    // Eastern 12-3 AM gap); the margin is the channel's latest full day of real orders.
+                    const est = rd['T Profit Basis'] === 'yesterday';
+                    const mark = est ? '<sup title="Margin from the channel\'s latest full day of orders: no order in the current Pacific day yet">*</sup>' : '';
+                    return `<span style="${ammMetricCellStyle(metric, parseNumber(value))}font-weight:600;">${parseNumber(value).toFixed(1)}%${mark}</span>`;
                 },
                 bottomCalc: function(values, data) {
                     let num = 0, den = 0;
