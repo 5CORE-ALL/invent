@@ -1698,20 +1698,28 @@ class CvrMasterController extends Controller
             $ppPercentage = $ppMarketplace ? ($ppMarketplace->percentage / 100) : 0.65;
 
             $ppProducts = collect();
-            $ppSalesQty = collect();
             $ppFreshAfter = null;
+            // Same inputs as /purchasing-power-pricing: L30 rollup (Pacific 30-day window) + listing "inactive" marks
+            $ppSoldRollup = ['by_norm' => [], 'by_compact' => []];
+            $ppListingStatuses = [];
+            try {
+                $ppSoldRollup = app(PurchasingPowerController::class)->l30SoldRollup();
+                if (Schema::hasTable('purchasing_power_listing_statuses')) {
+                    $ppListingStatuses = \App\Models\PurchasingPowerListingStatus::query()->get()
+                        ->mapWithKeys(fn ($item) => [strtolower((string) $item->sku) => $item])
+                        ->all();
+                }
+            } catch (\Throwable $e) {
+                Log::warning('CVR Master - PP L30 / listing status skipped: ' . $e->getMessage());
+            }
             try {
                 $ppProducts = collect(PurchasingPowerController::indexProductsByNormalizedSku(
                     \App\Models\PurchasingPowerProduct::query()->get()
                 ));
                 $ppFreshAfter = PurchasingPowerController::latestMcmFreshAfter();
-                $ppSalesQty = \App\Models\PurchasingPowerSale::whereNotIn('status', ['Canceled', 'canceled'])
-                    ->selectRaw('UPPER(offer_sku) as sku_upper, SUM(quantity) as total_qty')
-                    ->groupBy('sku_upper')
-                    ->pluck('total_qty', 'sku_upper');
                 Log::info('CVR Master - Purchasing Power Data fetched', [
                     'pp_products'  => $ppProducts->count(),
-                    'pp_sales'     => $ppSalesQty->count(),
+                    'pp_l30_skus'  => count($ppSoldRollup['by_norm'] ?? []),
                     'pp_percentage'=> $ppPercentage * 100 . '%',
                 ]);
             } catch (\Exception $e) {
@@ -2535,14 +2543,12 @@ class CvrMasterController extends Controller
                 $ppProduct = $ppProducts->get($ppSkuKey);
                 $ppResolved = PurchasingPowerController::resolveListedPrice(
                     $ppProduct,
-                    PurchasingPowerController::productIsLiveOffer($ppProduct, $ppFreshAfter)
+                    PurchasingPowerController::productIsLiveOffer($ppProduct, $ppFreshAfter),
+                    PurchasingPowerController::isListingMarkedInactive($ppListingStatuses[strtolower((string) $sku)] ?? null)
                 );
                 $ppPrice = $ppResolved['price'];
-                $ppSaleRow = $ppSalesQty->get($ppSkuKey)
-                    ?? $ppSalesQty->get(strtoupper((string) $sku));
-                $ppL30 = $ppSaleRow !== null
-                    ? intval($ppSaleRow)
-                    : ($ppProduct ? intval($ppProduct->m_l30 ?? 0) : 0);
+                // PP L30 = the pricing page's L30 rollup (Pacific 30-day window), not all-time sales
+                $ppL30 = (int) (PurchasingPowerController::lookupL30Sold($ppSoldRollup, (string) $sku)['qty'] ?? 0);
                 $ppGPFT = $ppPrice > 0 ? ((($ppPrice * $ppPercentage - $lp - $shipBb) / $ppPrice) * 100) : 0;
                 $ppPFT = $ppGPFT; // No ads
 

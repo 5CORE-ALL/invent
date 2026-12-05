@@ -941,6 +941,23 @@ class PurchasingPowerController extends Controller
     // ==================== SALES PAGE ====================
 
     /**
+     * PP L30 units / sales per SKU — the exact rollup /purchasing-power-pricing shows in "PP L30".
+     * Look a SKU up with lookupL30Sold(). Empty rollup when the lines cannot be loaded.
+     *
+     * @return array{by_norm: array, by_compact: array}
+     */
+    public function l30SoldRollup(): array
+    {
+        try {
+            return self::rollupL30SoldFromLines($this->fetchL30OrderLines(true));
+        } catch (\Throwable $e) {
+            Log::warning('PP L30 rollup unavailable: '.$e->getMessage());
+
+            return ['by_norm' => [], 'by_compact' => []];
+        }
+    }
+
+    /**
      * Same MCM OR11 L30 lines as /purchasing-power-sales. Cached so pricing + sales share one pull.
      *
      * @return \Illuminate\Support\Collection<int, object>

@@ -476,7 +476,8 @@
             const price = (sprice != null && sprice !== '') ? Number(sprice) : ppDisplayedSprice(data);
             if (!(price > 0) || !data || ppIsParentRow(data)) return { sgpft: 0, sroi: 0 };
             const lp = Number(data.LP_productmaster != null ? data.LP_productmaster : data.lp) || 0;
-            const ship = Number(data.Ship_productmaster != null ? data.Ship_productmaster : data.ship) || 0;
+            // Ship BB only (Ship_productmaster) — never another ship column
+            const ship = Number(data.Ship_productmaster) || 0;
             const sgpft = Math.round(((price * PP_MARGIN - lp - ship) / price) * 10000) / 100;
             const sroi = lp > 0 ? Math.round(((price * PP_MARGIN - lp - ship) / lp) * 10000) / 100 : 0;
             return { sgpft: sgpft, sroi: sroi };
