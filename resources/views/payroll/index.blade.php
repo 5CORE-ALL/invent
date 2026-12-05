@@ -1685,7 +1685,7 @@
                 + '<span class="t">' + esc(formatTotals(m.totals)) + '</span></div>'
                 + '<table class="inc-table"><thead><tr>'
                 + (canManage ? '<th class="chk">' + (editable ? '<input type="checkbox" class="inc-card-all" title="Select all">' : '') + '</th>' : '')
-                + '<th class="idx">#</th>' + incSortTh('Employee', 'name') + incSortTh('Current Salary (' + m.month_label + ')', 'current_salary', 'num') + incSortTh('Increment', 'increment', 'num')
+                + '<th class="idx">#</th>' + incSortTh('Employee', 'name') + incSortTh('Current Salary (' + m.month_label + ')', 'current_salary', 'num') + incSortTh('Increment' + (m.next_month_label ? ' (' + m.next_month_label + ')' : ''), 'increment', 'num')
                 + (canManage ? '<th class="act"></th>' : '') + '</tr></thead><tbody>' + rowsHtml + emptyRow + '</tbody>'
                 + (m.users.length > 1 ? '<tfoot><tr>' + (canManage ? '<td></td>' : '') + '<td></td><td>Total</td><td></td><td class="num">' + esc(formatTotals(m.totals)) + '</td>' + (canManage ? '<td></td>' : '') + '</tr></tfoot>' : '')
                 + '</table></div>';

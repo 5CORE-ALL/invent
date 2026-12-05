@@ -1855,7 +1855,12 @@ class PayrollController extends Controller
 
             $sheet = $spreadsheet->createSheet();
             $sheet->setTitle($title);
-            $sheet->fromArray($headers, null, 'A1');
+            // Increment column is named after the month it takes effect (the next month).
+            $monthHeaders = $headers;
+            if (! empty($month['next_month_label'])) {
+                $monthHeaders[4] = 'Increment ('.$month['next_month_label'].')';
+            }
+            $sheet->fromArray($monthHeaders, null, 'A1');
 
             // Coloured header row: white bold text on deep blue.
             $sheet->getStyle('A1:E1')->applyFromArray([
