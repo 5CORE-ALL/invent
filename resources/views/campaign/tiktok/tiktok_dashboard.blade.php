@@ -116,7 +116,9 @@
                 numCol('Cost per order', 'cost_per_order', 130, moneyCell),
                 numCol('Gross revenue', 'gross_revenue', 130, moneyCell),
                 numCol('ROI', 'roi', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2); }),
+                numCol('ACOS', 'acos', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2) + '%'; }),
                 numCol('Active upgrades', 'active_upgrades', 140, intCell),
+                { title: 'Status', field: 'status', width: 110, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                 { title: 'Currency', field: 'currency', width: 100, hozAlign: 'center', headerHozAlign: 'center' },
             ],
         });
