@@ -416,7 +416,11 @@ class SalaryFabController extends Controller
                     $count++;
                 }
             }
-            $points[] = ['date' => $day->toDateString(), 'value' => $filed === [] ? null : DarL30Metrics::percent($count)];
+            $points[] = [
+                'date' => $day->toDateString(),
+                'value' => $filed === [] ? null : DarL30Metrics::percent($count),
+                'filed' => isset($filed[$day->toDateString()]), // a DAR was filed on this very day
+            ];
         }
 
         return response()->json(['success' => true, 'days' => $days, 'points' => $points]);

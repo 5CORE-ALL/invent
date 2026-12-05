@@ -304,9 +304,6 @@
                     <div class="sal-hint-small">Leave the amount empty and tap Save to clear it. Employees see their future salary read-only, and progress is measured from the salary at the time you first set it.</div>
                 </div>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
-            </div>
         </div>
     </div>
 </div>
@@ -489,7 +486,7 @@
             var tatCls = !hasTat ? 'zero' : (Number(p.tat) <= 2 ? 'zero' : (Number(p.tat) <= 5 ? 'some' : 'many'));
             var darMsg = pct > 90 ? 'Crushing it 🔥' : (pct >= 80 ? 'Almost there' : 'File daily to level up');
             box.innerHTML =
-                '<div class="sal-tile sal-tile-rel" title="Your DAR Should Be Above 90 Days"><div class="sal-ring ' + band + '" style="--p:' + pct + '"><span>' + Math.round(Number(p.dar_pct) || 0) + '%</span></div>'
+                '<div class="sal-tile sal-tile-rel" title="Your DAR Should Be Above 90%"><div class="sal-ring ' + band + '" style="--p:' + pct + '"><span>' + Math.round(Number(p.dar_pct) || 0) + '%</span></div>'
                 + '<div><div class="sal-tile-label">DAR · last 30 days</div>'
                 + '<div class="sal-tile-main">' + esc(p.dar_count) + ' / ' + esc(p.dar_target) + ' days</div>'
                 + '<div class="sal-tile-sub">' + darMsg + '</div></div>'
@@ -504,7 +501,7 @@
                 + '</div>'
                 + '<button type="button" class="sal-hist-dot" data-metric="overdue" title="Overdue history (L30)" aria-label="Open overdue history"></button></div>'
                 // TAT badge: task accomplished time (avg days start → done, last 30 days) + history dot
-                + '<div class="sal-tile sal-tile-rel"><div class="sal-badge-num tat ' + tatCls + '">' + tatTxt + '</div>'
+                + '<div class="sal-tile sal-tile-rel" title="TAT Should Be Less Than 1.0"><div class="sal-badge-num tat ' + tatCls + '">' + tatTxt + '</div>'
                 + '<div><div class="sal-tile-label">TAT · Task accomplished time</div>'
                 + '<div class="sal-tile-main">' + (hasTat ? tatTxt + ' days' : 'No data yet') + '</div>'
                 + '<div class="sal-tile-sub">' + (hasTat ? 'Avg start → done · last 30 days' : 'Close tasks to see your TAT') + '</div></div>'
@@ -536,9 +533,9 @@
         var URL_DAR = @json(route('salaryFab.darHistory'));
         var URL_OVERDUE = @json(route('salaryFab.overdueHistory'));
         var CHARTS = {
-            tat: { url: URL_TAT, title: 'TAT · task accomplished time', sub: 'Rolling last 30 days average (days), one point per day', empty: 'No completed tasks in this period yet.', name: 'TAT (days)', unit: ' days', dec: 1, color: '#7c3aed', min: 0 },
-            dar: { url: URL_DAR, title: 'DAR · last 30 days', sub: 'Rolling last 30 days DAR % (days filed ÷ 25), one point per day', empty: 'No DAR filed in this period yet.', name: 'DAR %', unit: '%', dec: 0, color: '#0f766e', min: 0, max: 100, target: 90, targetText: 'Target 90%' },
-            overdue: { url: URL_OVERDUE, title: 'Overdue tasks · last 30 days', sub: 'Rolling last 30 days average of your saved daily overdue count (daily count shown too)', empty: 'No overdue history saved yet.', name: 'L30 average', unit: ' tasks', dec: 1, color: '#dc2626', min: 0, target: 0, targetText: 'Target 0', daily: true }
+            tat: { url: URL_TAT, title: 'TAT · task accomplished time', sub: 'Rolling last 30 days average (days), one point per day', empty: 'No completed tasks in this period yet.', name: 'TAT (days)', unit: ' days', dec: 1, color: '#7c3aed' },
+            dar: { url: URL_DAR, title: 'DAR · last 30 days', sub: 'Rolling last 30 days DAR % (days filed ÷ 25), one point per day', empty: 'No DAR filed in this period yet.', name: 'DAR %', unit: '%', dec: 0, color: '#0f766e', cap: 100, target: 90, keepTarget: true, dots: true, targetText: 'Target 90%' },
+            overdue: { url: URL_OVERDUE, title: 'Overdue tasks · last 30 days', sub: 'Rolling last 30 days average of your saved daily overdue count (daily count shown too)', empty: 'No overdue history saved yet.', name: 'L30 average', unit: ' tasks', dec: 1, color: '#dc2626', target: 0, targetText: 'Target 0', daily: true }
         };
         var curMetric = 'tat';
         function drawTat() {
@@ -556,8 +553,25 @@
                     series.push({ name: 'Daily count', data: pts.map(function (p) { return { x: new Date(p.date + 'T12:00:00').getTime(), y: p.daily === undefined ? null : p.daily }; }) });
                     colors.push('#fca5a5');
                 }
-                var yaxis = { min: cfg.min, forceNiceScale: true, decimalsInFloat: cfg.dec, labels: { style: { fontSize: '12px' }, formatter: function (v) { return v == null ? '' : Number(v).toFixed(cfg.dec); } } };
-                if (cfg.max !== undefined) yaxis.max = cfg.max;
+                // Axis runs from the lowest to the highest value in the graph (not from zero).
+                var vals = [];
+                series.forEach(function (s) { s.data.forEach(function (d) { if (d.y !== null && d.y !== undefined) vals.push(Number(d.y)); }); });
+                if (cfg.target !== undefined && cfg.keepTarget) vals.push(cfg.target);
+                var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+                var pad = (hi - lo) * 0.1 || (cfg.dec ? 0.5 : 2);
+                var yMin = Math.max(0, lo - pad), yMax = hi + pad;
+                if (!cfg.dec) { yMin = Math.floor(yMin); yMax = Math.ceil(yMax); }
+                if (cfg.cap !== undefined) yMax = Math.min(cfg.cap, yMax);
+                var yaxis = { min: yMin, max: yMax, tickAmount: 6, decimalsInFloat: cfg.dec, labels: { style: { fontSize: '12px' }, formatter: function (v) { return v == null ? '' : Number(v).toFixed(cfg.dec); } } };
+                // DAR: a green dot on every day a DAR was filed, red on every day it was not.
+                var discrete = [];
+                if (cfg.dots) {
+                    pts.forEach(function (p, i) {
+                        if (p.filed === undefined) return;
+                        var c = p.filed ? '#16a34a' : '#dc2626';
+                        discrete.push({ seriesIndex: 0, dataPointIndex: i, fillColor: c, strokeColor: '#fff', size: 5 });
+                    });
+                }
                 var annotations = cfg.target === undefined ? {} : { yaxis: [{ y: cfg.target, borderColor: '#10b981', strokeDashArray: 4, label: { text: cfg.targetText, style: { color: '#fff', background: '#10b981', fontSize: '10px' } } }] };
                 loadApex(function () {
                     if (tatChart) { tatChart.destroy(); tatChart = null; }
@@ -566,7 +580,7 @@
                         chart: { type: 'line', height: 280, toolbar: { show: true }, animations: { enabled: true, easing: 'easeinout', speed: 500 }, fontFamily: 'inherit' },
                         series: series,
                         stroke: { curve: 'smooth', width: cfg.daily ? [3, 2] : 3, colors: colors },
-                        markers: { size: 3, colors: colors, strokeColors: '#fff', strokeWidth: 2, hover: { size: 6 } },
+                        markers: { size: 3, colors: colors, strokeColors: '#fff', strokeWidth: 2, hover: { size: 6 }, discrete: discrete },
                         colors: colors,
                         xaxis: { type: 'datetime', labels: { style: { fontSize: '11px' }, datetimeUTC: false } },
                         yaxis: yaxis,
