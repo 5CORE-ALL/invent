@@ -14328,14 +14328,14 @@
                 });
             }
             // Apply CVR filter to parent view (ranges: 0, 0.01-1, 1-2, 2-3, 3-4, 0-4, 4-7, 7-10, 10+)
-            const cvrRange = $('.column-filter[data-column="avg_cvr"].active')?.data('range') || 'all';
+            const cvrRange = piActiveRange('avg_cvr');
             if (cvrRange !== 'all') {
                 displayData = displayData.filter(row => {
                     return piCvrRangeMatch(parseFloat(row.avg_cvr) || 0, cvrRange);
                 });
             }
             // Apply GPFT% filter (<20, 20-30, 30-40, >40)
-            const gpftRange = $('.column-filter[data-column="avg_gpft"].active')?.data('range') || 'all';
+            const gpftRange = piActiveRange('avg_gpft');
             if (gpftRange !== 'all') {
                 displayData = displayData.filter(row => {
                     const gpft = parseFloat(row.avg_gpft) || 0;
@@ -14352,7 +14352,7 @@
                 });
             }
             // Apply NPFT% filter (<30, 30-40, 40-50, >50)
-            const npftRange = $('.column-filter[data-column="avg_pft"].active')?.data('range') || 'all';
+            const npftRange = piActiveRange('avg_pft');
             if (npftRange !== 'all') {
                 displayData = displayData.filter(row => {
                     const npft = parseFloat(row.avg_pft) || 0;
@@ -14432,13 +14432,13 @@
                 if (dilFilter === 'pink' && !(dil >= 50)) return false;
             }
 
-            const cvrRange = $('.column-filter[data-column="avg_cvr"].active')?.data('range') || 'all';
+            const cvrRange = piActiveRange('avg_cvr');
             if (cvrRange !== 'all') {
                 const cvr = parseFloat(row.avg_cvr) || 0;
                 if (!piCvrRangeMatch(cvr, cvrRange)) return false;
             }
 
-            const gpftRange = $('.column-filter[data-column="avg_gpft"].active')?.data('range') || 'all';
+            const gpftRange = piActiveRange('avg_gpft');
             if (gpftRange !== 'all') {
                 const gpft = parseFloat(row.avg_gpft) || 0;
                 let ok = true;
@@ -14451,7 +14451,7 @@
                 if (!ok) return false;
             }
 
-            const npftRange = $('.column-filter[data-column="avg_pft"].active')?.data('range') || 'all';
+            const npftRange = piActiveRange('avg_pft');
             if (npftRange !== 'all') {
                 const npft = parseFloat(row.avg_pft) || 0;
                 let ok = true;
@@ -14770,6 +14770,16 @@
 
         // CVR% filter: preset bands + custom From/To range (set from the "Custom range…" modal). null = no limit.
         const piCvrCustom = { min: null, max: null };
+        /**
+         * Active range of a toolbar filter as a string. jQuery .data('range') turns data-range="0" into the
+         * NUMBER 0, and `0 || 'all'` is 'all', so the "0 to 0.00%" CVR filter was silently ignored and every
+         * row showed. Read the attribute instead (always a string).
+         */
+        function piActiveRange(column) {
+            const v = $('.column-filter[data-column="' + column + '"].active').first().attr('data-range');
+            return (v === undefined || v === null || v === '') ? 'all' : String(v);
+        }
+
         function piCvrRangeMatch(cvr, range) {
             range = String(range);
             switch (range) {
@@ -14974,14 +14984,14 @@
                     });
                 }
 
-                const cvrRange = $('.column-filter[data-column="avg_cvr"].active')?.data('range') || 'all';
+                const cvrRange = piActiveRange('avg_cvr');
                 if (cvrRange !== 'all') {
                     table.addFilter(function(data) {
                         return piCvrRangeMatch(parseFloat(data['avg_cvr']) || 0, cvrRange);
                     });
                 }
 
-                const gpftRange = $('.column-filter[data-column="avg_gpft"].active')?.data('range') || 'all';
+                const gpftRange = piActiveRange('avg_gpft');
                 if (gpftRange !== 'all') {
                     table.addFilter(function(data) {
                         const gpft = parseFloat(data['avg_gpft']) || 0;
@@ -14997,7 +15007,7 @@
                     });
                 }
 
-                const npftRange = $('.column-filter[data-column="avg_pft"].active')?.data('range') || 'all';
+                const npftRange = piActiveRange('avg_pft');
                 if (npftRange !== 'all') {
                     table.addFilter(function(data) {
                         const npft = parseFloat(data['avg_pft']) || 0;
