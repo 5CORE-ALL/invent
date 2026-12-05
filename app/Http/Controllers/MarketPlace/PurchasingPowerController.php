@@ -436,7 +436,8 @@ class PurchasingPowerController extends Controller
             $gpft = $price > 0 ? (($price * $percentage - $lp - $ship) / $price) * 100 : 0;
             $row['GPFT%']  = round($gpft, 2);
             $row['PFT %']  = round($gpft, 2);
-            $row['ROI%']   = round($lp > 0 ? (($price * $percentage - $lp - $ship) / $lp) * 100 : 0, 2);
+            // No listed price (0) → ROI 0, same as GPFT%. Otherwise (0 − LP − Ship BB) / LP showed -419% / -655% on unlisted SKUs.
+            $row['ROI%']   = round(($lp > 0 && $price > 0) ? (($price * $percentage - $lp - $ship) / $lp) * 100 : 0, 2);
 
             $row['percentage']          = $percentage;
             $row['LP_productmaster']    = $lp;
