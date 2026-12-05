@@ -5757,7 +5757,34 @@
                             return isParent ? '' : '<span style="color:#adb5bd;" title="Click to enter a suggested Std Price">—</span>';
                         }
                         const tip = isParent ? 'Avg of child Suggested Std Prc' : 'Suggested Std Prc — click to edit';
-                        return '<span style="font-weight:600;color:#6f42c1;" title="' + tip + '">$' + n.toFixed(2) + '</span>';
+                        if (isParent) {
+                            return '<span style="font-weight:600;color:#6f42c1;" title="' + tip + '">$' + n.toFixed(2) + '</span>';
+                        }
+                        // SKU row: price + sync icon (copies Sugg Std Prc into the real Std Prc and saves it everywhere)
+                        const std = parseFloat(rowData.amazon_standard_price) || 0;
+                        const synced = std > 0 && std.toFixed(2) === n.toFixed(2);
+                        const wrap = document.createElement('span');
+                        wrap.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:5px;';
+                        const priceEl = document.createElement('span');
+                        priceEl.style.cssText = 'font-weight:600;color:#6f42c1;';
+                        priceEl.title = tip;
+                        priceEl.textContent = '$' + n.toFixed(2);
+                        const btn = document.createElement('i');
+                        btn.className = 'fas ' + (synced ? 'fa-check-circle' : 'fa-sync-alt') + ' pi-sugg-sync';
+                        btn.style.cssText = 'cursor:' + (synced ? 'default' : 'pointer') + ';font-size:11px;color:' + (synced ? '#198754' : '#0d6efd') + ';';
+                        btn.title = synced
+                            ? 'Std Prc already equals this Suggested Std Prc'
+                            : 'Sync: save $' + n.toFixed(2) + ' as the Std Prc (updates /std-pricing and every page)';
+                        btn.addEventListener('mousedown', function(ev) { ev.stopPropagation(); });
+                        btn.addEventListener('click', function(ev) {
+                            ev.stopPropagation();
+                            ev.preventDefault();
+                            if (synced || btn.dataset.busy === '1') return;
+                            piSyncSuggestedToStd(cell.getRow(), btn);
+                        });
+                        wrap.appendChild(priceEl);
+                        wrap.appendChild(btn);
+                        return wrap;
                     }
                 },
                 piStdPctColumn("sug", "Sugg<br>GROI%", "sug_groi", "groiStyle", "Sugg GROI% = ((Sugg Std Prc × 0.80 − ship − LP) / LP) × 100 — same formula as /std-pricing (ads not included). Parent shows the average of its children."),
@@ -6986,6 +7013,61 @@
             }
             parentsToRefresh.forEach(function(p) { refreshParentStandardPriceSummary(p); });
             piStdRefreshMetricCells(parentsToRefresh);
+        }
+
+        /**
+         * Sync icon on Sugg Std Prc: save the suggested price as the real Std Prc
+         * (amazon_data_view.STANDARD_PRICE via /save-amazon-sprice — the same store /std-pricing,
+         * /amazon-tabulator-view and every other page read), then refresh this grid.
+         */
+        function piSyncSuggestedToStd(row, btn) {
+            const d = row.getData();
+            const sku = d && d.sku;
+            const sug = parseFloat(d && d.suggested_std_price);
+            if (!sku || !isFinite(sug) || sug <= 0) {
+                showToast('Enter a Suggested Std Prc first', 'error');
+                return;
+            }
+            const std = Math.round(sug * 100) / 100;
+            if (btn) {
+                btn.dataset.busy = '1';
+                btn.className = 'fas fa-spinner fa-spin pi-sugg-sync';
+            }
+            $.ajax({
+                url: '/save-amazon-sprice',
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                data: { sku: sku, sprice: std, is_standard_price: 1, _token: '{{ csrf_token() }}' },
+                success: function(response) {
+                    if (response && response.success === false) {
+                        showToast(response.message || 'Failed to sync Standard Price', 'error');
+                        row.reformat();
+                        return;
+                    }
+                    const saved = parseFloat(response && (response.data || response.STANDARD_PRICE)) || std;
+                    applyStandardPriceToPriceIncreaseRows(sku, saved, response && response.applied_skus);
+                    if (typeof setModalSharedStandardPrice === 'function') setModalSharedStandardPrice(saved);
+                    if (typeof refreshModalStdPrcCells === 'function') {
+                        refreshModalStdPrcCells(saved);
+                    } else if (typeof refreshModalAmazonStdPrcCells === 'function') {
+                        refreshModalAmazonStdPrcCells(saved);
+                    }
+                    if (typeof syncModalToolbarSpInput === 'function') syncModalToolbarSpInput(saved);
+                    // Re-render the Sugg cell(s) so the icon turns into the green "synced" tick
+                    (table.getRows() || []).forEach(function(r) {
+                        const rd = r.getData();
+                        if (rd && String(rd.sku || '').trim().toUpperCase() === String(sku).trim().toUpperCase()) r.reformat();
+                    });
+                    const n = Array.isArray(response && response.applied_skus) ? response.applied_skus.length : 1;
+                    showToast(n > 1
+                        ? ('Std Prc synced to $' + saved.toFixed(2) + ' for ' + n + ' linked SKUs')
+                        : ('Std Prc synced to $' + saved.toFixed(2)), 'success');
+                },
+                error: function() {
+                    showToast('Failed to sync Standard Price', 'error');
+                    row.reformat();
+                }
+            });
         }
 
         // Shared LMP modal SP box (lmp-modal-sp.js) → keep grid SP + modal toolbar SP in sync
