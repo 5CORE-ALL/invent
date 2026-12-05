@@ -753,7 +753,7 @@
                                                 data-amount="{{ isset($req['amount']) ? $rupee($req['amount']) : '' }}"
                                                 data-amount-raw="{{ isset($req['amount']) && is_numeric($req['amount']) ? (float) $req['amount'] : '' }}"
                                                 data-cutoff="">
-                                                <i class="ri-hand-coin-line" aria-hidden="true"></i> Claim@if (isset($req['amount']) && $req['amount'] !== null) {{ $rupee($req['amount']) }}@endif
+                                                <i class="ri-hand-coin-line" aria-hidden="true"></i> Claim {{ isset($req['amount']) && $req['amount'] !== null ? $rupee($req['amount']) : '' }}
                                             </button>
                                         @else
                                             <span class="inc-req-chip is-{{ $rType }}" title="{{ ($req['title'] ?? '') . (!empty($req['reason']) ? ' · '.$req['reason'] : '') }}">
