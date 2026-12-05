@@ -2534,6 +2534,11 @@
                                     <span class="status-circle green"></span> 7-13%</a></li>
                             <li><a class="dropdown-item column-filter" href="#" data-column="avg_cvr" data-range="10+">
                                     <span class="status-circle pink"></span> 10%+</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item column-filter" href="#" id="cvrCustomActiveItem" data-column="avg_cvr" data-range="custom" style="display:none;">
+                                    <span class="status-circle default"></span> <span id="cvrCustomActiveLabel">Custom</span></a></li>
+                            <li><a class="dropdown-item" href="#" id="cvrCustomOpen">
+                                    <span class="status-circle default"></span> Custom range…</a></li>
                         </ul>
                     </div>
 
@@ -2750,6 +2755,36 @@
     </div>
 
     {{-- Pending channel price pushes (red alert on this page) --}}
+    <!-- CVR custom range filter modal -->
+    <div class="modal fade" id="cvrRangeModal" tabindex="-1" aria-hidden="true" style="z-index: 1075;">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title mb-0">Filter by CVR% range</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small mb-1" for="cvrRangeFrom">From (%)</label>
+                            <input type="number" class="form-control form-control-sm" id="cvrRangeFrom" min="0" step="0.01" placeholder="e.g. 0">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small mb-1" for="cvrRangeTo">To (%)</label>
+                            <input type="number" class="form-control form-control-sm" id="cvrRangeTo" min="0" step="0.01" placeholder="e.g. 4">
+                        </div>
+                    </div>
+                    <div class="form-text">Inclusive. Leave one box empty for no lower / upper limit.</div>
+                    <div class="text-danger small mt-1" id="cvrRangeError" style="display:none;"></div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="cvrRangeClear">Clear</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="cvrRangeApply">Apply</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade" id="piPendingModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <div class="modal-content">
@@ -14265,6 +14300,13 @@
                 }
             });
             
+            // Parent Only: every filter below works on the PARENT rows only. The SKUs of an opened parent are listed
+            // as they are (they are not filtered by their own INV / DIL / CVR / GPFT / NPFT), and are put back after filtering.
+            const openedChildRows = displayData.filter(row => row.is_parent_summary !== true);
+            if (openedChildRows.length) {
+                displayData = displayData.filter(row => row.is_parent_summary === true);
+            }
+
             // Apply inventory filter to parent view (so "More than 0" hides parent rows with INV 0)
             const inventoryFilter = $('#inventory-filter').val();
             if (inventoryFilter === 'zero') {
@@ -14289,17 +14331,7 @@
             const cvrRange = $('.column-filter[data-column="avg_cvr"].active')?.data('range') || 'all';
             if (cvrRange !== 'all') {
                 displayData = displayData.filter(row => {
-                    const cvr = parseFloat(row.avg_cvr) || 0;
-                    if (cvrRange === '0') return cvr >= 0 && cvr < 0.01;
-                    if (cvrRange === '0.01-1') return cvr >= 0.01 && cvr < 1;
-                    if (cvrRange === '1-2') return cvr >= 1 && cvr < 2;
-                    if (cvrRange === '2-3') return cvr >= 2 && cvr < 3;
-                    if (cvrRange === '3-4') return cvr >= 3 && cvr < 4;
-                    if (cvrRange === '0-4') return cvr >= 0 && cvr < 4;
-                    if (cvrRange === '4-7') return cvr >= 4 && cvr < 7;
-                    if (cvrRange === '7-13') return cvr >= 7 && cvr < 13;
-                    if (cvrRange === '10+') return cvr >= 10;
-                    return true;
+                    return piCvrRangeMatch(parseFloat(row.avg_cvr) || 0, cvrRange);
                 });
             }
             // Apply GPFT% filter (<20, 20-30, 30-40, >40)
@@ -14345,6 +14377,14 @@
                 });
             }
             
+            // Put the opened parent's SKUs back (before their parent row) when that parent passed the filters
+            if (openedChildRows.length) {
+                const openedIdx = displayData.findIndex(row => row.is_parent_summary === true && row.parent === expandedParent);
+                if (openedIdx !== -1) {
+                    displayData.splice(openedIdx, 0, ...openedChildRows);
+                }
+            }
+
             console.log('Final display data length:', displayData.length);
             console.log('Expected:', parentRows.length, '+ children if expanded');
             
@@ -14395,17 +14435,7 @@
             const cvrRange = $('.column-filter[data-column="avg_cvr"].active')?.data('range') || 'all';
             if (cvrRange !== 'all') {
                 const cvr = parseFloat(row.avg_cvr) || 0;
-                const ok = cvrRange === '0' ? (cvr >= 0 && cvr < 0.01)
-                    : cvrRange === '0.01-1' ? (cvr >= 0.01 && cvr < 1)
-                    : cvrRange === '1-2' ? (cvr >= 1 && cvr < 2)
-                    : cvrRange === '2-3' ? (cvr >= 2 && cvr < 3)
-                    : cvrRange === '3-4' ? (cvr >= 3 && cvr < 4)
-                    : cvrRange === '0-4' ? (cvr >= 0 && cvr < 4)
-                    : cvrRange === '4-7' ? (cvr >= 4 && cvr < 7)
-                    : cvrRange === '7-13' ? (cvr >= 7 && cvr < 13)
-                    : cvrRange === '10+' ? (cvr >= 10)
-                    : true;
-                if (!ok) return false;
+                if (!piCvrRangeMatch(cvr, cvrRange)) return false;
             }
 
             const gpftRange = $('.column-filter[data-column="avg_gpft"].active')?.data('range') || 'all';
@@ -14737,7 +14767,78 @@
         $(function() { refreshPlayTooltips(); });
 
         // ==================== FILTER FUNCTIONS ====================
-        
+
+        // CVR% filter: preset bands + custom From/To range (set from the "Custom range…" modal). null = no limit.
+        const piCvrCustom = { min: null, max: null };
+        function piCvrRangeMatch(cvr, range) {
+            range = String(range);
+            switch (range) {
+                case 'all': return true;
+                case '0': return cvr >= 0 && cvr < 0.01;
+                case '0.01-1': return cvr >= 0.01 && cvr < 1;
+                case '1-2': return cvr >= 1 && cvr < 2;
+                case '2-3': return cvr >= 2 && cvr < 3;
+                case '3-4': return cvr >= 3 && cvr < 4;
+                case '0-4': return cvr >= 0 && cvr < 4;
+                case '4-7': return cvr >= 4 && cvr < 7;
+                case '7-13': return cvr >= 7 && cvr < 13;
+                case '10+': return cvr >= 10;
+                case 'custom':
+                    if (piCvrCustom.min !== null && cvr < piCvrCustom.min) return false;
+                    if (piCvrCustom.max !== null && cvr > piCvrCustom.max) return false;
+                    return true;
+                default: return true;
+            }
+        }
+
+        $(document).on('click', '#cvrCustomOpen', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            $('.manual-dropdown-container').removeClass('show');
+            $('#cvrRangeFrom').val(piCvrCustom.min !== null ? piCvrCustom.min : '');
+            $('#cvrRangeTo').val(piCvrCustom.max !== null ? piCvrCustom.max : '');
+            $('#cvrRangeError').hide();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('cvrRangeModal')).show();
+        });
+
+        $(document).on('click', '#cvrRangeApply', function() {
+            const fromRaw = ($('#cvrRangeFrom').val() || '').toString().trim();
+            const toRaw = ($('#cvrRangeTo').val() || '').toString().trim();
+            const min = fromRaw === '' ? null : parseFloat(fromRaw);
+            const max = toRaw === '' ? null : parseFloat(toRaw);
+            const $err = $('#cvrRangeError');
+            if (min === null && max === null) {
+                $err.text('Enter a From and/or To value (or use Clear).').show();
+                return;
+            }
+            if ((min !== null && isNaN(min)) || (max !== null && isNaN(max))) {
+                $err.text('Enter valid numbers.').show();
+                return;
+            }
+            if (min !== null && max !== null && min > max) {
+                $err.text('From cannot be greater than To.').show();
+                return;
+            }
+            piCvrCustom.min = min;
+            piCvrCustom.max = max;
+            const label = (min !== null && max !== null) ? (min + ' - ' + max + '%')
+                : (min !== null ? ('≥ ' + min + '%') : ('≤ ' + max + '%'));
+            $('#cvrCustomActiveLabel').text('Custom: ' + label);
+            $('#cvrCustomActiveItem').show();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('cvrRangeModal')).hide();
+            // Reuse the normal dropdown flow: marks it active, updates the button, re-applies filters
+            $('#cvrCustomActiveItem').trigger('click');
+        });
+
+        $(document).on('click', '#cvrRangeClear', function() {
+            piCvrCustom.min = null;
+            piCvrCustom.max = null;
+            $('#cvrRangeFrom, #cvrRangeTo').val('');
+            $('#cvrCustomActiveItem').hide();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('cvrRangeModal')).hide();
+            $('.column-filter[data-column="avg_cvr"][data-range="all"]').trigger('click');
+        });
+
         $(document).on('click', '.manual-dropdown-container .btn', function(e) {
             e.stopPropagation();
             const container = $(this).closest('.manual-dropdown-container');
@@ -14876,17 +14977,7 @@
                 const cvrRange = $('.column-filter[data-column="avg_cvr"].active')?.data('range') || 'all';
                 if (cvrRange !== 'all') {
                     table.addFilter(function(data) {
-                        const cvr = parseFloat(data['avg_cvr']) || 0;
-                        if (cvrRange === '0') return cvr >= 0 && cvr < 0.01;
-                        if (cvrRange === '0.01-1') return cvr >= 0.01 && cvr < 1;
-                        if (cvrRange === '1-2') return cvr >= 1 && cvr < 2;
-                        if (cvrRange === '2-3') return cvr >= 2 && cvr < 3;
-                        if (cvrRange === '3-4') return cvr >= 3 && cvr < 4;
-                        if (cvrRange === '0-4') return cvr >= 0 && cvr < 4;
-                        if (cvrRange === '4-7') return cvr >= 4 && cvr < 7;
-                        if (cvrRange === '7-13') return cvr >= 7 && cvr < 13;
-                        if (cvrRange === '10+') return cvr >= 10;
-                        return true;
+                        return piCvrRangeMatch(parseFloat(data['avg_cvr']) || 0, cvrRange);
                     });
                 }
 
