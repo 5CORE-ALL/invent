@@ -415,6 +415,14 @@ class Ebay1DataController extends Controller
                     }
                     $edited = isset($pendingKeys[$k]);
                     $autofilled = $orig !== null && in_array($k, $autofillKeys, true) && ($orig[$k] ?? '') !== $val;
+                    // A live listing that was never pulled has no stored copy to compare with, so the autofilled MPN / Model /
+                    // Brand / Durability Guarantee were shown on this page but never reached eBay (eBay kept "Not provided").
+                    // Send those four for it; Manufacturer / Condition / Country stay untouched because eBay may hold its own.
+                    if (! $autofilled && $orig === null && trim((string) ($entry['item_id'] ?? '')) !== ''
+                        && in_array((string) $entry['listed'], ['Listed', 'Created'], true)
+                        && in_array($k, array_merge(array_keys($skuColumns), array_keys($alwaysColumns)), true)) {
+                        $autofilled = true;
+                    }
                     if ($edited || $autofilled) {
                         $cols[] = (string) $specName;
                     }
