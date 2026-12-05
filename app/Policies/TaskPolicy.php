@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Task;
 use App\Models\User;
+use App\Support\BotTasks;
 use App\Support\SuperAdminAccess;
 use Illuminate\Auth\Access\Response;
 
@@ -143,7 +144,9 @@ class TaskPolicy
      */
     public static function userCanEditTask(User $user, Task $task): bool
     {
-        return self::userIsPresident($user) || self::userIsAssignor($user, $task->assignor);
+        return self::userIsPresident($user)
+            || self::userIsAssignor($user, $task->assignor)
+            || (BotTasks::canManage($user) && BotTasks::isBotTask($task));
     }
 
     public static function userCanDeleteCorrectiveTasks(?User $user): bool
@@ -338,7 +341,8 @@ class TaskPolicy
             return self::userIsListedAssignee($user, $task->assign_to ?? null);
         }
 
-        return self::userIsAssignor($user, $task->assignor);
+        return self::userIsAssignor($user, $task->assignor)
+            || (BotTasks::canManage($user) && BotTasks::isBotTask($task));
     }
 
     /**

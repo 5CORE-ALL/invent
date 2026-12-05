@@ -143,6 +143,10 @@ class PricePushPendingService
             if ($exists) {
                 return;
             }
+            // Same SKU is already on /missing-listing and a Missing Listing task already covers it.
+            if (\App\Support\BotTasks::coveredByMissingListingTask((string) $row->sku, (string) ($row->channel ?: $row->marketplace))) {
+                return;
+            }
 
             $assignee = $this->listingTaskUser();
             if (! $assignee) {

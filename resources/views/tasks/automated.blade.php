@@ -1235,6 +1235,9 @@
                             <li class="nav-item">
                                 <a class="nav-link" href="#" data-view="ate" title="Auto Task Event rules: tasks that are created automatically when something happens on a page"><i class="mdi mdi-lightning-bolt me-1"></i>ATE <span class="badge bg-secondary" id="ate-count-badge">0</span></a>
                             </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="#" data-view="bot" title="Tasks the app creates by itself that are not an Automated Task and not an ATE rule"><i class="mdi mdi-robot-outline me-1"></i>Bot Task <span class="badge bg-secondary" id="bot-count-badge">0</span></a>
+                            </li>
                         </ul>
 
                         <div id="automated-active-pane">
@@ -1283,6 +1286,39 @@
                                 </table>
                             </div>
                             <div class="small text-muted mt-2"><i class="mdi mdi-information-outline me-1"></i>Rules are created and edited with the "+ ATE" / "ATE" buttons on the page they watch.</div>
+                        </div>
+
+                        <div id="automated-bot-pane" style="display:none;">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-3 p-3" style="background: #f8f9fa; border-radius: 8px;">
+                                <input type="text" id="bot-filter-search" class="form-control form-control-sm" placeholder="Search bot tasks (title, source, group, assignee)" style="max-width: 420px;" autocomplete="off">
+                                <select id="bot-filter-status" class="form-select form-select-sm" style="max-width: 160px;">
+                                    <option value="open">Open</option>
+                                    <option value="">All</option>
+                                    <option value="done">Done / Archived</option>
+                                </select>
+                                <span class="small text-muted" id="bot-shown-text"></span>
+                                <button type="button" class="btn btn-sm btn-warning ms-auto" id="bot-refresh-btn" title="Reload bot tasks"><i class="mdi mdi-refresh"></i></button>
+                            </div>
+                            <div class="small text-muted mb-2">These are created by the app and are not registered as an Automated Task or an ATE rule. Edit and delete: president@5core.com and tech-support@5core.com.</div>
+                            <div class="table-responsive" style="max-height: calc(100vh - 330px); overflow: auto;">
+                                <table class="table table-sm table-hover align-middle mb-0" style="font-size: 12.5px;">
+                                    <thead style="position: sticky; top: 0; background: #eef2f7; z-index: 1;">
+                                        <tr>
+                                            <th>Source</th>
+                                            <th>Task</th>
+                                            <th>Group</th>
+                                            <th>Assignee</th>
+                                            <th>Assignor</th>
+                                            <th>Status</th>
+                                            <th>Created</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="bot-table-body">
+                                        <tr><td colspan="8" class="text-center text-muted py-4">Open this tab to load the bot tasks.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
 
                         <div id="automated-archived-pane" style="display:none;">
@@ -3128,6 +3164,7 @@
                 var view = $(this).data('view');
                 $('#automated-view-tabs a').removeClass('active');
                 $(this).addClass('active');
+                $('#automated-bot-pane').hide();
                 if (view === 'ate') {
                     $('#automated-active-pane').hide();
                     $('#automated-archived-pane').hide();
@@ -3135,6 +3172,14 @@
                     $('#automated-ate-pane').show();
                     loadAteRules(false);
                     $('#ate-filter-search').trigger('focus');
+                } else if (view === 'bot') {
+                    $('#automated-ate-pane').hide();
+                    $('#automated-active-pane').hide();
+                    $('#automated-archived-pane').hide();
+                    $('#automated-filter-bar').hide();
+                    $('#automated-bot-pane').show();
+                    loadBotTasks(false);
+                    $('#bot-filter-search').trigger('focus');
                 } else if (view === 'archived') {
                     $('#automated-ate-pane').hide();
                     $('#automated-active-pane').hide();
@@ -3148,6 +3193,69 @@
                     $('#automated-active-pane').show();
                     table.redraw(true);
                 }
+            });
+
+            // ===== Bot Task tab: app-created tasks that are not an Automated Task or an ATE =====
+            var botTasks = [];
+            var botLoaded = false;
+            var botLoading = false;
+            var BOT_URL = @json(route('tasks.botTasks'));
+            var BOT_CAN_MANAGE = @json(in_array(strtolower((string) (auth()->user()->email ?? '')), ['president@5core.com', 'tech-support@5core.com'], true));
+
+            function botEsc(s) {
+                return $('<div>').text(s == null ? '' : String(s)).html();
+            }
+            function renderBotTasks() {
+                var q = ($('#bot-filter-search').val() || '').toLowerCase().trim();
+                var words = q ? q.split(/\s+/) : [];
+                var status = $('#bot-filter-status').val();
+                var rows = botTasks.filter(function (r) {
+                    var st = (r.status || '').toLowerCase();
+                    var closed = st === 'done' || st === 'archived';
+                    if (status === 'open' && closed) return false;
+                    if (status === 'done' && !closed) return false;
+                    var hay = [r.title, r.source, r.group, r.assign_to, r.assignor, r.status].join(' ').toLowerCase();
+                    return words.every(function (w) { return hay.indexOf(w) !== -1; });
+                });
+                var html = '';
+                rows.forEach(function (r) {
+                    var actions = BOT_CAN_MANAGE
+                        ? '<a class="btn btn-sm btn-light py-0" href="' + botEsc(r.edit_url) + '">Edit</a> '
+                            + '<button type="button" class="btn btn-sm btn-outline-danger py-0 bot-delete" data-id="' + r.id + '">Delete</button>'
+                        : '';
+                    html += '<tr><td>' + botEsc(r.source) + '</td><td>' + botEsc(r.title) + '</td><td>' + botEsc(r.group) + '</td>'
+                        + '<td>' + botEsc(r.assign_to) + '</td><td>' + botEsc(r.assignor) + '</td><td>' + botEsc(r.status) + '</td>'
+                        + '<td>' + botEsc(r.created_at) + '</td><td class="text-nowrap">' + actions + '</td></tr>';
+                });
+                if (!html) html = '<tr><td colspan="8" class="text-center text-muted py-4">' + (botLoaded ? 'No bot tasks match.' : 'Loading…') + '</td></tr>';
+                $('#bot-table-body').html(html);
+                $('#bot-shown-text').text(rows.length + ' of ' + botTasks.length);
+                $('#bot-count-badge').text(botTasks.length);
+            }
+            function loadBotTasks(force) {
+                if (botLoading || (botLoaded && !force)) { renderBotTasks(); return; }
+                botLoading = true;
+                $('#bot-table-body').html('<tr><td colspan="8" class="text-center text-muted py-4">Loading…</td></tr>');
+                $.get(BOT_URL).done(function (res) {
+                    botTasks = (res && res.tasks) || [];
+                    botLoaded = true;
+                    renderBotTasks();
+                }).fail(function () {
+                    $('#bot-table-body').html('<tr><td colspan="8" class="text-center text-danger py-4">Could not load bot tasks.</td></tr>');
+                }).always(function () { botLoading = false; });
+            }
+            $('#bot-filter-search, #bot-filter-status').on('input change', renderBotTasks);
+            $('#bot-refresh-btn').on('click', function () { loadBotTasks(true); });
+            $('#bot-table-body').on('click', '.bot-delete', function () {
+                var id = $(this).data('id');
+                if (!id || !confirm('Delete this bot task?')) return;
+                $.ajax({ url: @json(url('/tasks')) + '/' + id, method: 'DELETE', data: { _token: '{{ csrf_token() }}' } })
+                    .done(function (res) {
+                        if (res && res.success === false) { alert(res.message || 'Could not delete.'); return; }
+                        botTasks = botTasks.filter(function (r) { return r.id !== id; });
+                        renderBotTasks();
+                    })
+                    .fail(function (xhr) { alert((xhr.responseJSON && xhr.responseJSON.message) || 'Could not delete.'); });
             });
 
             // ===== ATE (Auto Task Event) rules on the Automated Tasks page =====

@@ -5329,6 +5329,33 @@ class TaskController extends Controller
     }
 
     /**
+     * Bot Task tab: tasks the app created that are not an Automated Task template and not an ATE rule.
+     */
+    public function botTasks(): \Illuminate\Http\JsonResponse
+    {
+        $rows = \App\Support\BotTasks::query()
+            ->orderByDesc('id')
+            ->limit(1000)
+            ->get(['id', 'title', 'group', 'assign_to', 'assignor', 'status', 'created_at', 'link8', 'description', 'is_automate_task', 'eta_time']);
+
+        return response()->json([
+            'success' => true,
+            'can_manage' => \App\Support\BotTasks::canManage(Auth::user()),
+            'tasks' => $rows->map(fn (Task $task) => [
+                'id' => (int) $task->id,
+                'title' => (string) $task->title,
+                'group' => (string) ($task->group ?? ''),
+                'assign_to' => (string) ($task->assign_to ?? ''),
+                'assignor' => (string) ($task->assignor ?? ''),
+                'status' => (string) ($task->status ?? ''),
+                'source' => \App\Support\BotTasks::source($task),
+                'created_at' => optional($task->created_at)->format('d M Y'),
+                'edit_url' => route('tasks.edit', $task->id),
+            ])->values(),
+        ]);
+    }
+
+    /**
      * Adds assignor/assignee names, checklist/SOP flags and permission flags to template rows.
      * Used by both the active and the archived automated task tables.
      */
