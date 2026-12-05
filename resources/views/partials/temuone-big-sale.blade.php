@@ -189,6 +189,8 @@
         scheduled: { label: 'Scheduled', cls: 'bg-info text-dark' },
         ended:     { label: 'Ended',     cls: 'bg-danger' },
         stopped:   { label: 'Stopped',   cls: 'bg-secondary' },
+        not_applied: { label: 'Not on Temu', cls: 'bg-warning text-dark' },
+        failed:    { label: 'Failed on Temu', cls: 'bg-danger' },
     };
 
     function addDays(iso, days) {
@@ -270,14 +272,18 @@
             field: 'bs_status',
             hozAlign: 'center',
             width: 86,
-            sorter: temuComputedSorter(function (d) { return { running: 4, scheduled: 3, stopped: 2, ended: 1 }[d && d.bs_status] || null; }),
-            headerTooltip: 'Running = Big Sale discount is switched on and today is inside its dates. Scheduled = starts later. Ended = past the end date. Stopped = switched off.',
+            sorter: temuComputedSorter(function (d) { return { running: 6, scheduled: 5, failed: 4, not_applied: 3, stopped: 2, ended: 1 }[d && d.bs_status] || null; }),
+            headerTooltip: 'Running = Temu enrolled the SKU in its Official Big Sale and today is inside the dates. Scheduled = enrolled, starts later. Ended = past the end date. Not on Temu = saved here but never enrolled on Temu. Failed on Temu = Temu refused it (hover for the reason). Stopped = switched off.',
             formatter: function (cell) {
                 const row = cell.getRow().getData() || {};
                 const m = STATUS_META[row.bs_status];
                 if (row.is_parent_summary || !m) return '';
                 const label = row.bs_status === 'scheduled' ? 'From ' + shortDate(row.bs_start) : m.label;
-                return '<span class="badge ' + m.cls + '" title="' + esc(m.label + ': ' + row.bs_start + ' → ' + row.bs_end) + '">' + esc(label) + '</span>';
+                let tip = m.label + ': ' + row.bs_start + ' → ' + row.bs_end;
+                if (row.bs_status === 'not_applied') tip += '\nNot enrolled on Temu yet (not sent, or Temu has no open Big Sale). Open "Create Big Sale Discount" → Save & Apply to send it.';
+                if (row.bs_temu_message && row.bs_status !== 'running' && row.bs_status !== 'scheduled') tip += '\nTemu: ' + row.bs_temu_message;
+                if (row.bs_temu_activity && (row.bs_status === 'running' || row.bs_status === 'scheduled' || row.bs_status === 'ended')) tip += '\nTemu activity #' + row.bs_temu_activity;
+                return '<span class="badge ' + m.cls + '" title="' + esc(tip) + '">' + esc(label) + '</span>';
             },
         };
     };
@@ -425,7 +431,8 @@
                 result = '<span class="badge ' + cls + '">' + lbl + '</span> <span class="text-muted">' + esc(res.status === 'ok' ? '' : res.message) + '</span>';
             } else if (it.status === 'ready') {
                 result = '<span class="badge bg-info text-dark">Ready</span>'
-                    + (it.other_skus && it.other_skus.length ? ' <span class="text-muted" title="Temu enrolls a goods with all its SKUs">+ also enrolls ' + esc(it.other_skus.join(', ')) + '</span>' : '');
+                    + (it.other_skus && it.other_skus.length ? ' <span class="text-muted" title="Temu enrolls a goods with all its SKUs">+ also enrolls ' + esc(it.other_skus.join(', ')) + '</span>' : '')
+                    + (it.warning ? ' <span class="text-danger fw-bold">' + esc(it.warning) + '</span>' : '');
             } else {
                 result = '<span class="badge bg-secondary">Skip</span> <span class="text-muted">' + esc(it.reason || '') + '</span>';
             }
@@ -456,6 +463,7 @@
             if (res && res.activity_id) sel.value = res.activity_id;
             temuItems = (res && res.items) || [];
             renderTemuItems(null);
+            applyItems(res && res.rows);
             if (!acts.length) {
                 status((res && res.message) || 'Temu has no open Official Big Sale. Nothing applied on Temu.');
                 return;
@@ -491,6 +499,7 @@
         post(BS_TEMU_ENROLL_URL, { skus: temuSkus, activity_id: activityId, confirm: true }).done(function (res) {
             temuSent = true;
             renderTemuItems(res && res.results);
+            applyItems(res && res.rows);
             status((res && res.message) || 'Done.');
             $('#bsd-temu-send-btn').addClass('d-none');
             if (typeof showToast === 'function') showToast((res && res.message) || 'Sent to Temu', (res && res.failed_goods) ? 'warning' : 'success');
@@ -511,7 +520,10 @@
                 if (d.is_parent_summary) return;
                 const it = map[String(skuOf(d)).toLowerCase()];
                 if (!it) return;
-                row.update({ bs_discount: it.bs_discount, bs_start: it.bs_start, bs_end: it.bs_end, bs_active: it.bs_active, bs_status: it.bs_status });
+                row.update({
+                    bs_discount: it.bs_discount, bs_start: it.bs_start, bs_end: it.bs_end, bs_active: it.bs_active, bs_status: it.bs_status,
+                    bs_temu_status: it.bs_temu_status, bs_temu_message: it.bs_temu_message, bs_temu_activity: it.bs_temu_activity,
+                });
             });
         } finally {
             if (blocked) table.restoreRedraw();

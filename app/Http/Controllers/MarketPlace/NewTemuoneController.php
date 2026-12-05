@@ -208,6 +208,10 @@ class NewTemuoneController extends Controller
         $user = optional($request->user())->name;
         $now = now();
         $skus = array_values(array_unique(array_map('trim', $data['skus'])));
+        // A new / changed discount has not been sent to Temu yet: clear the old Temu result.
+        $temuReset = $this->bigSaleHasTemuCols()
+            ? ['temu_status' => null, 'temu_activity_id' => null, 'temu_goods_id' => null, 'temu_message' => null, 'temu_applied_at' => null]
+            : [];
         foreach ($skus as $sku) {
             NewTemuoneBigSaleDiscount::updateOrCreate(
                 ['sku' => $sku],
@@ -218,7 +222,7 @@ class NewTemuoneController extends Controller
                     'is_active' => true,
                     'applied_by' => $user,
                     'applied_at' => $now,
-                ]
+                ] + $temuReset
             );
         }
 
@@ -258,6 +262,46 @@ class NewTemuoneController extends Controller
     private const BIG_SALE_ACTIVITY_TYPE = 100;
 
     private const BIG_SALE_MAX_ENROLL = 50;
+
+    /** The Temu-result columns exist (migration 2026_12_06_000100 ran). */
+    private function bigSaleHasTemuCols(): bool
+    {
+        return $this->hasTable('new_temuone_big_sale_discounts')
+            && Schema::hasColumn('new_temuone_big_sale_discounts', 'temu_status');
+    }
+
+    /**
+     * Remember what Temu said for each SKU, so "Big Sale Running" only shows for SKUs Temu really enrolled.
+     * A SKU Temu already enrolled is never downgraded by a later "skipped" note.
+     *
+     * @param  list<array{sku: string, status: string, message?: string|null, goods_id?: string|null}>  $results  status: ok|failed|skipped
+     */
+    private function bigSaleRecordTemu(array $results, string $activityId): void
+    {
+        if (! $this->bigSaleHasTemuCols()) {
+            return;
+        }
+        $map = ['ok' => NewTemuoneBigSaleDiscount::TEMU_ENROLLED, 'failed' => NewTemuoneBigSaleDiscount::TEMU_FAILED, 'skipped' => NewTemuoneBigSaleDiscount::TEMU_SKIPPED];
+        foreach ($results as $r) {
+            $status = $map[$r['status']] ?? null;
+            if ($status === null) {
+                continue;
+            }
+            $q = NewTemuoneBigSaleDiscount::query()->where('sku', $r['sku']);
+            if ($status !== NewTemuoneBigSaleDiscount::TEMU_ENROLLED) {
+                $q->where(function ($w) {
+                    $w->whereNull('temu_status')->orWhere('temu_status', '!=', NewTemuoneBigSaleDiscount::TEMU_ENROLLED);
+                });
+            }
+            $q->update([
+                'temu_status' => $status,
+                'temu_activity_id' => $activityId,
+                'temu_goods_id' => $r['goods_id'] ?? null,
+                'temu_message' => $status === NewTemuoneBigSaleDiscount::TEMU_ENROLLED ? 'Enrolled in Temu activity '.$activityId : mb_substr((string) ($r['message'] ?? ''), 0, 2000),
+                'temu_applied_at' => now(),
+            ]);
+        }
+    }
 
     private function bigSalePromo(): TemuPromotionApiService
     {
@@ -367,6 +411,10 @@ class NewTemuoneController extends Controller
                 'qty' => (int) $row['qty'],
                 'other_skus' => $others,
                 'reason' => $row['reason'],
+                // Temu can refuse a quantity below what it asks for. We never send more than our stock (INV).
+                'warning' => ($row['status'] === 'ready' && (int) $row['qty'] < (int) $row['rec_qty'])
+                    ? 'Our INV '.(int) $row['inv'].' is below the '.(int) $row['rec_qty'].' units Temu asks for in this activity - Temu may reject the enroll.'
+                    : null,
             ];
         }
 
@@ -412,6 +460,15 @@ class NewTemuoneController extends Controller
 
         $ready = count(array_filter($plan['items'], static fn ($i) => $i['status'] === 'ready'));
 
+        // Remember why Temu will not take a SKU (nothing is sent), so the grid does not say "Running" for it.
+        $skipped = [];
+        foreach ($plan['items'] as $it) {
+            if ($it['status'] !== 'ready') {
+                $skipped[] = ['sku' => $it['sku'], 'goods_id' => $it['goods_id'], 'status' => 'skipped', 'message' => $it['reason']];
+            }
+        }
+        $this->bigSaleRecordTemu($skipped, $activityId);
+
         return response()->json([
             'success' => true,
             'activities' => $acts['activities'],
@@ -419,6 +476,7 @@ class NewTemuoneController extends Controller
             'ready' => $ready,
             'skipped' => count($plan['items']) - $ready,
             'items' => $plan['items'],
+            'rows' => $this->bigSaleItems($skus),
         ]);
     }
 
@@ -494,12 +552,15 @@ class NewTemuoneController extends Controller
             $res['success'] ? $ok++ : $fail++;
         }
 
+        $this->bigSaleRecordTemu($results, $activityId);
+
         return response()->json([
             'success' => $ok > 0 || $fail === 0,
             'activity_id' => $activityId,
             'enrolled_goods' => $ok,
             'failed_goods' => $fail,
             'results' => $results,
+            'rows' => $this->bigSaleItems($skus),
             'message' => "Temu Big Sale: {$ok} goods enrolled".($fail ? ", {$fail} failed" : '').' (activity '.$activityId.').',
         ]);
     }
