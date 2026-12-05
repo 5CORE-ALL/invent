@@ -61,6 +61,22 @@
             </div>
         </div>
     </div>
+    <div class="modal fade" id="tt-camp-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width:96vw;">
+            <div class="modal-content" style="height:92vh;">
+                <div class="modal-header py-2">
+                    <div>
+                        <h6 class="modal-title mb-1" id="tt-camp-title">Campaign</h6>
+                        <div class="d-flex flex-wrap gap-1" id="tt-camp-badges"></div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-0" style="min-height:0;">
+                    <div id="tt-camp-creatives" style="height:calc(92vh - 120px);"></div>
+                </div>
+            </div>
+        </div>
+    </div>
     <div class="modal fade" id="tt-video-modal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
             <div class="modal-content">
@@ -101,6 +117,17 @@
         let view = 'campaigns';
         const summaries = {};
         let crTable = null;
+        let crRows = [];
+        const crCache = {};
+        let campTable = null;
+
+        // Modals live at <body> level so they stack above the page, and the video-details
+        // modal can open on top of the campaign modal.
+        $('#tt-camp-modal, #tt-video-modal').appendTo('body');
+        $('#tt-video-modal').on('show.bs.modal', function() {
+            const m = this;
+            setTimeout(function() { $(m).css('z-index', 1070); $('.modal-backdrop').last().css('z-index', 1065); }, 0);
+        });
 
         function renderBadges() {
             const cur = summaries[view];
@@ -131,7 +158,7 @@
         }
         $(document).on('click', '.tt-detail', function() {
             const id = String($(this).data('id'));
-            const rows = crTable ? crTable.getData() : [];
+            const rows = (crCache[range] || crRows || []);
             const d = rows.filter(function(r) { return String(r.item_id) === id; });
             if (!d.length) { return; }
             // the same video can sit under more than one campaign: show every campaign it belongs to
@@ -164,6 +191,52 @@
             bootstrap.Modal.getOrCreateInstance(document.getElementById('tt-video-modal')).show();
         });
 
+        function loadCreatives(cb) {
+            if (crCache[range]) { cb(crCache[range]); return; }
+            $.getJSON(CREATIVES_URL, { range: range }).done(function(resp) {
+                crCache[range] = (resp && resp.data) ? resp.data : [];
+                cb(crCache[range]);
+            }).fail(function() { cb([]); });
+        }
+        $(document).on('click', '.tt-camp-open', function() {
+            const cid = String($(this).data('id'));
+            const camp = table.getData().filter(function(r) { return String(r.campaign_id) === cid; })[0] || {};
+            $('#tt-camp-title').text((camp.campaign_name || 'Campaign') + '  ·  ' + cid + '  ·  ' + range);
+            $('#tt-camp-badges').html('<span class="badge bg-secondary">Loading creatives…</span>');
+            const el = document.getElementById('tt-camp-modal');
+            const modal = bootstrap.Modal.getOrCreateInstance(el);
+            loadCreatives(function(all) {
+                const rows = all.filter(function(r) { return String(r.campaign_id) === cid; });
+                const sum = function(f) { return rows.reduce(function(a, r) { return a + Number(r[f] || 0); }, 0); };
+                const cost = sum('cost'), rev = sum('gross_revenue');
+                $('#tt-camp-badges').html(
+                    '<span class="badge bg-primary">CREATIVES: ' + rows.length + '</span>' +
+                    '<span class="badge bg-info">COST: ' + money(cost) + '</span>' +
+                    '<span class="badge bg-secondary">SKU ORDERS: ' + sum('sku_orders').toLocaleString('en-US') + '</span>' +
+                    '<span class="badge bg-dark">GROSS REVENUE: ' + money(rev) + '</span>' +
+                    '<span class="badge bg-danger">ACOS: ' + (rev > 0 ? (cost / rev * 100).toFixed(2) + '%' : '-') + '</span>' +
+                    '<span class="badge bg-warning text-dark">ROI: ' + (cost > 0 ? (rev / cost).toFixed(2) : '-') + '</span>' +
+                    '<span class="badge bg-light text-dark border">Campaign budget: ' + (camp.budget == null ? '-' : money(camp.budget)) + '</span>'
+                );
+                const build = function() {
+                    if (campTable) { campTable.destroy(); campTable = null; }
+                    campTable = new Tabulator('#tt-camp-creatives', {
+                        data: rows,
+                        layout: 'fitDataStretch',
+                        height: 'calc(92vh - 120px)',
+                        pagination: true,
+                        paginationSize: 50,
+                        paginationSizeSelector: [25, 50, 100, 250],
+                        initialSort: [{ column: 'cost', dir: 'desc' }],
+                        placeholder: 'No creatives for this campaign in ' + range + '.',
+                        columns: creativeColumns().filter(function(c) { return c.field !== 'campaign_id' && c.field !== 'campaign_name'; }),
+                    });
+                };
+                if (el.classList.contains('show')) { build(); }
+                else { $(el).one('shown.bs.modal', build); modal.show(); }
+            });
+        });
+
         function pctCell(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2) + '%'; }
         function statusDot(c) {
             const v = c.getValue();
@@ -181,22 +254,8 @@
             return '<span title="' + String(v).replace(/[<>"&]/g, '') + '" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + color + ';"></span>';
         }
 
-        function buildCreativeTable() {
-            crTable = new Tabulator('#tt-cr-table', {
-                ajaxURL: CREATIVES_URL,
-                ajaxParams: function() { return { range: range }; },
-                ajaxResponse: function(_u, _p, resp) {
-                    summaries.creatives = { s: Object.assign({}, (resp && resp.sums) || {}), resp: resp };
-                    if (view === 'creatives') { renderBadges(); }
-                    return (resp && resp.data) ? resp.data : [];
-                },
-                layout: 'fitDataStretch',
-                pagination: true,
-                paginationSize: 50,
-                paginationSizeSelector: [25, 50, 100, 250],
-                initialSort: [{ column: 'cost', dir: 'desc' }],
-                placeholder: 'No creative data yet — it is uploaded by the GitHub "TikTok GMV Max creatives sync" job.',
-                columns: [
+        function creativeColumns() {
+            return [
                     { title: 'Details', field: 'item_id', width: 110, headerSort: false, hozAlign: 'center', headerHozAlign: 'center',
                       formatter: function(c) {
                           const id = String(c.getValue() || '');
@@ -230,7 +289,27 @@
                     numCol('75% view rate', 'view_rate_75', 130, pctCell),
                     numCol('100% view rate', 'view_rate_100', 130, pctCell),
                     { title: 'Currency', field: 'currency', width: 100, hozAlign: 'center', headerHozAlign: 'center' },
-                ],
+            ];
+        }
+
+        function buildCreativeTable() {
+            crTable = new Tabulator('#tt-cr-table', {
+                ajaxURL: CREATIVES_URL,
+                ajaxParams: function() { return { range: range }; },
+                ajaxResponse: function(_u, _p, resp) {
+                    crRows = (resp && resp.data) ? resp.data : [];
+                    crCache[range] = crRows;
+                    summaries.creatives = { s: Object.assign({}, (resp && resp.sums) || {}), resp: resp };
+                    if (view === 'creatives') { renderBadges(); }
+                    return (resp && resp.data) ? resp.data : [];
+                },
+                layout: 'fitDataStretch',
+                pagination: true,
+                paginationSize: 50,
+                paginationSizeSelector: [25, 50, 100, 250],
+                initialSort: [{ column: 'cost', dir: 'desc' }],
+                placeholder: 'No creative data yet — it is uploaded by the GitHub "TikTok GMV Max creatives sync" job.',
+                columns: creativeColumns(),
             });
         }
         const table = new Tabulator('#tt-table', {
@@ -250,6 +329,11 @@
             initialSort: [{ column: 'cost', dir: 'desc' }],
             placeholder: 'No TikTok campaign data yet.',
             columns: [
+                { title: '', field: 'campaign_id', width: 56, headerSort: false, hozAlign: 'center', headerHozAlign: 'center', frozen: true,
+                  formatter: function(c) {
+                      const id = String(c.getValue() || '').replace(/[^0-9]/g, '');
+                      return id ? '<button type="button" class="btn btn-sm btn-outline-primary tt-camp-open" data-id="' + id + '" title="Show this campaign\'s creatives"><i class="fas fa-plus"></i></button>' : '';
+                  } },
                 { title: 'Campaign ID', field: 'campaign_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                 { title: 'Campaign name', field: 'campaign_name', minWidth: 240, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
                 numCol('Current budget', 'budget', 140, moneyCell),
