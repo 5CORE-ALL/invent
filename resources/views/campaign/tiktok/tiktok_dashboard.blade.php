@@ -197,11 +197,13 @@
                 initialSort: [{ column: 'cost', dir: 'desc' }],
                 placeholder: 'No creative data yet — it is uploaded by the GitHub "TikTok GMV Max creatives sync" job.',
                 columns: [
-                    { title: 'Details', field: 'item_id', width: 80, headerSort: false, hozAlign: 'center', headerHozAlign: 'center',
+                    { title: 'Details', field: 'item_id', width: 110, headerSort: false, hozAlign: 'center', headerHozAlign: 'center',
                       formatter: function(c) {
                           const id = String(c.getValue() || '');
                           if (!id) { return ''; }
-                          return '<button type="button" class="btn btn-sm btn-outline-primary tt-detail" data-id="' + id.replace(/[^0-9]/g, '') + '" title="Show this video\'s data"><i class="fas fa-eye"></i></button>';
+                          const num = id.replace(/[^0-9]/g, '');
+                          return '<button type="button" class="btn btn-sm btn-outline-primary tt-detail" data-id="' + num + '" title="Show this video\'s data"><i class="fas fa-eye"></i></button> ' +
+                                 '<a class="btn btn-sm btn-outline-danger" href="https://www.tiktok.com/@/video/' + num + '" target="_blank" rel="noopener" title="Open video on tiktok.com (needs access to TikTok)"><i class="fas fa-play"></i></a>';
                       } },
                     { title: 'Video ID', field: 'item_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Video title', field: 'title', minWidth: 260, sorter: 'string', tooltip: true, hozAlign: 'left', headerHozAlign: 'center' },
