@@ -91,12 +91,31 @@ final class SheinLiveListingsService
         if ($known === null) {
             return $rows;
         }
+        $saved = $this->savedSheinIdsBySku();
         foreach ($rows as $i => $row) {
             if (! is_array($row)) {
                 continue;
             }
+            $sku = trim((string) ($row['sku'] ?? ''));
             $id = trim((string) ($row['product_id'] ?? ''));
-            if ($id === '' || strcasecmp($id, trim((string) ($row['sku'] ?? ''))) === 0) {
+            if ($id === '' || strcasecmp($id, $sku) === 0) {
+                // No Shein id on the row itself (listed-only rows): use what shein_metric / shein_metrics saved for the SKU.
+                $ids = $saved[strtoupper($sku)] ?? ($saved[strtoupper(ShopifySku::normalizeSkuForShopifyLookup($sku))] ?? []);
+                if ($ids === []) {
+                    continue;
+                }
+                // A usable (non-SKC) code means the listing can still be resolved; leave it alone.
+                $allDead = true;
+                foreach ($ids as $saveId) {
+                    if (! SheinApiService::looksLikeSkcName($saveId) || isset($known[strtoupper($saveId)])) {
+                        $allDead = false;
+                        break;
+                    }
+                }
+                if ($allDead) {
+                    $rows[$i]['state'] = 'missing';
+                }
+
                 continue;
             }
             if (SheinApiService::looksLikeSkcName($id) && ! isset($known[strtoupper($id)])) {
@@ -105,6 +124,49 @@ final class SheinLiveListingsService
         }
 
         return $rows;
+    }
+
+    /** @var array{at: int, map: array<string, list<string>>}|null */
+    private static ?array $savedIdsMemo = null;
+
+    /**
+     * Shein ids saved per seller SKU (upper case, also normalized) in shein_metric.product_id and shein_metrics.shein_sku_code.
+     *
+     * @return array<string, list<string>>
+     */
+    private function savedSheinIdsBySku(): array
+    {
+        if (self::$savedIdsMemo !== null && time() - self::$savedIdsMemo['at'] < 60) {
+            return self::$savedIdsMemo['map'];
+        }
+        $map = [];
+        $add = function (string $sku, string $id) use (&$map): void {
+            $sku = trim($sku);
+            $id = trim($id);
+            if ($sku === '' || $id === '' || strcasecmp($sku, $id) === 0) {
+                return;
+            }
+            foreach ([strtoupper($sku), strtoupper(ShopifySku::normalizeSkuForShopifyLookup($sku))] as $key) {
+                if ($key !== '' && ! in_array($id, $map[$key] ?? [], true)) {
+                    $map[$key][] = $id;
+                }
+            }
+        };
+        try {
+            if (Schema::hasTable('shein_metric')) {
+                SheinMmMetric::query()->whereNotNull('sku')->get(['sku', 'product_id'])
+                    ->each(fn ($m) => $add((string) $m->sku, (string) $m->product_id));
+            }
+            if (Schema::hasTable('shein_metrics')) {
+                SheinMetric::query()->whereNotNull('sku')->get(['sku', 'shein_sku_code'])
+                    ->each(fn ($m) => $add((string) $m->sku, (string) $m->shein_sku_code));
+            }
+        } catch (\Throwable $e) {
+            $map = [];
+        }
+        self::$savedIdsMemo = ['at' => time(), 'map' => $map];
+
+        return $map;
     }
 
     public function clearCache(): void
