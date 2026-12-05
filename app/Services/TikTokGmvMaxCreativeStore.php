@@ -80,7 +80,7 @@ class TikTokGmvMaxCreativeStore
             $mets = is_array($row['metrics'] ?? null) ? $row['metrics'] : [];
 
             $itemId = trim((string) static::pick([$dims, $mets], ['item_id', 'video_id']));
-            if ($itemId === '' || ! preg_match('/^\d{5,25}$/', $itemId)) {
+            if ($itemId === '' || ! preg_match('/^\d{1,25}$/', $itemId)) {
                 continue;
             }
             $campaignId = trim((string) static::pick([$dims, $mets], ['campaign_id']));
@@ -96,7 +96,7 @@ class TikTokGmvMaxCreativeStore
             $costPerOrder = static::num(static::pick([$mets], ['cost_per_order']));
 
             $key = $campaignId.'|'.$itemId;
-            $out[$key] = [
+            $new = [
                 'report_range' => $range,
                 'campaign_id' => $campaignId,
                 'item_id' => $itemId,
@@ -128,6 +128,8 @@ class TikTokGmvMaxCreativeStore
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
+            // The report returns the same video once per product; add those rows together.
+            $out[$key] = isset($out[$key]) ? static::merge($out[$key], $new) : $new;
         }
 
         DB::transaction(function () use ($range, $out) {
@@ -138,6 +140,49 @@ class TikTokGmvMaxCreativeStore
         });
 
         return count($out);
+    }
+
+    /**
+     * Add two rows of the same video (e.g. same video under two products): sums for the
+     * additive numbers, rates recalculated from the totals (view rates weighted by impressions).
+     *
+     * @param  array<string, mixed>  $a
+     * @param  array<string, mixed>  $b
+     * @return array<string, mixed>
+     */
+    private static function merge(array $a, array $b): array
+    {
+        $out = $a;
+        $out['cost'] = round((float) $a['cost'] + (float) $b['cost'], 2);
+        $out['sku_orders'] = (int) $a['sku_orders'] + (int) $b['sku_orders'];
+        $out['gross_revenue'] = round((float) $a['gross_revenue'] + (float) $b['gross_revenue'], 2);
+        $hasImp = $a['impressions'] !== null || $b['impressions'] !== null;
+        $hasClk = $a['clicks'] !== null || $b['clicks'] !== null;
+        $out['impressions'] = $hasImp ? (int) $a['impressions'] + (int) $b['impressions'] : null;
+        $out['clicks'] = $hasClk ? (int) $a['clicks'] + (int) $b['clicks'] : null;
+        $out['cost_per_order'] = $out['sku_orders'] > 0 ? round($out['cost'] / $out['sku_orders'], 2) : null;
+        $out['roi'] = $out['cost'] > 0 ? round($out['gross_revenue'] / $out['cost'], 2) : null;
+        $out['click_rate'] = ($out['impressions'] ?? 0) > 0 && $out['clicks'] !== null
+            ? round($out['clicks'] / $out['impressions'] * 100, 2)
+            : $a['click_rate'];
+        $out['conversion_rate'] = ($out['clicks'] ?? 0) > 0
+            ? round($out['sku_orders'] / $out['clicks'] * 100, 2)
+            : $a['conversion_rate'];
+        $wa = (int) $a['impressions'];
+        $wb = (int) $b['impressions'];
+        foreach (['view_rate_2s', 'view_rate_6s', 'view_rate_25', 'view_rate_50', 'view_rate_75', 'view_rate_100'] as $f) {
+            if ($a[$f] === null || $b[$f] === null) {
+                $out[$f] = $a[$f] ?? $b[$f];
+            } elseif ($wa + $wb > 0) {
+                $out[$f] = round(((float) $a[$f] * $wa + (float) $b[$f] * $wb) / ($wa + $wb), 2);
+            } else {
+                $out[$f] = round(((float) $a[$f] + (float) $b[$f]) / 2, 2);
+            }
+        }
+        $out['status'] = $a['status'] ?? $b['status'];
+        $out['item_group_id'] = null;
+
+        return $out;
     }
 
     /**
