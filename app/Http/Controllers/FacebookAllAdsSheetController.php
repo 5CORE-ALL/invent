@@ -3346,8 +3346,38 @@ class FacebookAllAdsSheetController extends Controller
     {
         $tag = FacebookSheetTag::query()->findOrFail($id);
         $data = $request->validate([
-            'req' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'req'     => ['required', 'integer', 'min:0', 'max:1000000'],
+            // Set → the Req of that creator's own Tags filter (kept apart from the general Req).
+            'creator' => ['nullable', 'string', \Illuminate\Validation\Rule::in(\App\Models\FacebookAllAdsSheet::CREATOR_OPTIONS)],
         ]);
+
+        if (! empty($data['creator'])) {
+            if (! Schema::hasTable('facebook_sheet_tag_creator_reqs')) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Run php artisan migrate to enable per-creator Req.',
+                ], 422);
+            }
+            $where = DB::table('facebook_sheet_tag_creator_reqs')
+                ->where('tag_id', (int) $tag->id)
+                ->where('creator', $data['creator']);
+            if ($where->exists()) {
+                $where->update(['req' => (int) $data['req'], 'updated_at' => now()]);
+            } else {
+                DB::table('facebook_sheet_tag_creator_reqs')->insert([
+                    'tag_id'     => (int) $tag->id,
+                    'creator'    => $data['creator'],
+                    'req'        => (int) $data['req'],
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => true,
+                'tag'     => ['id' => (int) $tag->id, 'creator' => $data['creator'], 'req' => (int) $data['req']],
+            ]);
+        }
 
         if (! Schema::hasColumn('facebook_sheet_tags', 'req')) {
             return response()->json([

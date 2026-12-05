@@ -88,14 +88,24 @@ class FacebookSheetTag extends Model
             // `req` column arrives with its own migration — fall back to the default until then.
             $hasReq = Schema::hasColumn('facebook_sheet_tags', 'req');
 
+            // Per-creator Req (own table, own migration): tag_id => [creator => req].
+            $creatorReqs = [];
+            if (Schema::hasTable('facebook_sheet_tag_creator_reqs')) {
+                foreach (\Illuminate\Support\Facades\DB::table('facebook_sheet_tag_creator_reqs')->get(['tag_id', 'creator', 'req']) as $r) {
+                    $creatorReqs[(int) $r->tag_id][(string) $r->creator] = (int) $r->req;
+                }
+            }
+
             return self::query()
                 ->orderBy('name')
                 ->get($hasReq ? ['id', 'name', 'is_default', 'req'] : ['id', 'name', 'is_default'])
                 ->map(fn ($tag) => [
-                    'id'         => (int) $tag->id,
-                    'name'       => (string) $tag->name,
-                    'is_default' => (bool) $tag->is_default,
-                    'req'        => $hasReq && $tag->req !== null ? (int) $tag->req : self::DEFAULT_REQ,
+                    'id'           => (int) $tag->id,
+                    'name'         => (string) $tag->name,
+                    'is_default'   => (bool) $tag->is_default,
+                    'req'          => $hasReq && $tag->req !== null ? (int) $tag->req : self::DEFAULT_REQ,
+                    // object (not list) so JS can read creator_reqs['Rahul']
+                    'creator_reqs' => (object) ($creatorReqs[(int) $tag->id] ?? []),
                 ])
                 ->all();
         } catch (\Throwable) {

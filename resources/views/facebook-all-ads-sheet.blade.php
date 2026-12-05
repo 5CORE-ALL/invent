@@ -4544,15 +4544,26 @@
                             if (!isFinite(n)) { inp.value = String(prev); return; }
                             inp.value = String(n);
                             const tagRef = (SHEET_TAGS || []).find(x => x.id === opt.reqId);
-                            if (tagRef) tagRef.req = n;          // optimistic (badges read this)
+                            // Creator modals keep their OWN Req (never touches the general / other creator's).
+                            const setRef = function (v) {
+                                if (!tagRef) return;
+                                if (opt.reqCreator) {
+                                    tagRef.creator_reqs = tagRef.creator_reqs || {};
+                                    tagRef.creator_reqs[opt.reqCreator] = v;
+                                } else {
+                                    tagRef.req = v;
+                                }
+                            };
+                            setRef(n);                           // optimistic (badges read this)
                             paintReqR(n);
-                            tagJson('/facebook-all-ads-sheet/tags/' + opt.reqId + '/req', { req: n })
+                            const reqBody = opt.reqCreator ? { req: n, creator: opt.reqCreator } : { req: n };
+                            tagJson('/facebook-all-ads-sheet/tags/' + opt.reqId + '/req', reqBody)
                                 .then(function () {
                                     opt.reqValue = n;
                                 })
                                 .catch(function (err) {
                                     inp.value = String(prev);
-                                    if (tagRef) tagRef.req = prev;
+                                    setRef(prev);
                                     paintReqR(prev);
                                     alert('Could not save Req: ' + (err.message || 'error'));
                                 });
@@ -4740,6 +4751,14 @@
             try { if (tabulator && typeof tabulator.getData === 'function') return tabulator.getData() || []; } catch (e) {}
             return [];
         }
+        // Req of a tag. With a creator: that creator's OWN Req (kept apart from the
+        // general one); until it has been set there, it starts from the general Req.
+        function faasTagReq(t, creator) {
+            const general = (t.req === undefined || t.req === null) ? 10 : Number(t.req);
+            if (!creator) return general;
+            const own = t.creator_reqs ? t.creator_reqs[creator] : undefined;
+            return (own === undefined || own === null) ? general : Number(own);
+        }
         // Table options for a Tags modal. `creator` = null → every campaign; a name →
         // only that creator's campaigns (the Rahul / Mariya Tags filters).
         function faasTagOptions(creator) {
@@ -4778,7 +4797,8 @@
                     color: (adTypeColor(t.name) || {}).bg || '#9ca3af',
                     cells: cellsFor(agg[t.name]),
                     reqId: t.id,
-                    reqValue: (t.req === undefined || t.req === null) ? 10 : Number(t.req),
+                    reqCreator: creator || null,
+                    reqValue: faasTagReq(t, creator),
                     countTitle: creator ? ('Active campaigns of ' + creator + ' with this tag') : 'Active campaigns with this tag',
                 });
             });
@@ -4851,7 +4871,7 @@
             let reqR = 0, reqTotal = 0;
             tags.forEach(function (t) {
                 if (sel.size && !sel.has(t.name)) return;
-                const req = (t.req === undefined || t.req === null) ? 10 : Number(t.req);
+                const req = faasTagReq(t, creator);
                 reqTotal += req;
                 reqR += Math.max(0, req - (perTag[t.name] || 0));
             });
