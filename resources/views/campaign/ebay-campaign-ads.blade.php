@@ -4,7 +4,9 @@
 <div class="container-fluid px-2 py-2">
 
     <div id="eca-toolbar" title="Raw data from ebay_campaign_ads, synced daily.">
-        <div class="eca-row" data-tcb-toolbar>
+        <div class="eca-row eca-row-top">
+        {{-- Badge section: its own wrapping group, so extra badges flow onto new lines that all start at the left edge --}}
+        <div class="eca-badges">
         @include('campaign.partials.ebay-campaign-ads-stat-badges', [
             'badgePrefix' => 'eca',
             'badgesUrl' => route('ebay.campaign.ads.badges'),
@@ -14,6 +16,9 @@
             'inline' => true,
         ])
         <span class="badge bg-primary" id="total-count">Loading…</span>
+        </div>
+        {{-- Action buttons (and the Columns button, which the shared script adds at the end) stay together as one group --}}
+        <div class="eca-actions" data-tcb-toolbar>
         <button class="btn btn-sm btn-success d-none" id="push-selected-btn" title="Push Selected" aria-label="Push Selected">
             <i class="fas fa-cloud-upload-alt"></i> <span id="selected-count">0</span>
         </button>
@@ -35,6 +40,7 @@
         <button class="btn btn-sm btn-outline-secondary" title="CSV" aria-label="CSV" onclick="table.download('csv','ebay_campaign_ads.csv')">
             <i class="fas fa-download"></i>
         </button>
+        </div>
         </div>
         <div class="eca-row">
         <input type="text" id="search-input" class="form-control form-control-sm" placeholder="Search SKU / listing / campaign…" title="Search">
@@ -161,7 +167,12 @@
 <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.2.1/dist/css/tabulator_bootstrap5.min.css">
 <style>
     #eca-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
-    #eca-toolbar .eca-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; max-width: 100%; } /* wrap, never overflow: a nowrap row wider than the window stretched the page sideways and left empty space beside the table */
+    /* Rows, the badge group and the action group are all left-aligned wrapping flex boxes with one gap: every new line starts at the same left edge. */
+    #eca-toolbar .eca-row, #eca-toolbar .eca-badges, #eca-toolbar .eca-actions {
+        display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: .35rem; min-width: 0; max-width: 100%;
+    }
+    #eca-toolbar .eca-row-top { align-items: flex-start; }
+    #eca-toolbar .eca-badges, #eca-toolbar .eca-actions { flex: 0 1 auto; }
     #eca-toolbar .btn { flex: 0 0 auto; height: 31px; padding: .2rem .45rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .25rem; }
     #eca-toolbar .form-control, #eca-toolbar .form-select { height: 31px; font-size: 12px; }
     #eca-toolbar #search-input { flex: 1 1 160px; min-width: 120px; width: auto; }
