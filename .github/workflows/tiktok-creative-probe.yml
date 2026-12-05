@@ -1,0 +1,79 @@
+name: TikTok creative API probe
+
+# One-off, manual check: does the TikTok GMV Max report API return creative (video) level
+# data, and which dimensions / metrics does it accept?
+# The repo is PUBLIC: this job prints ONLY dimension/metric names, row counts and TikTok's
+# error messages. It never prints tokens, IDs, titles, or any business values.
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TT_TOKEN: ${{ secrets.TIKTOK_ADS_ACCESS_TOKEN }}
+      TT_ADV: ${{ secrets.TIKTOK_ADS_ADVERTISER_ID }}
+      TT_STORE: ${{ secrets.TIKTOK_SHOP_ID }}
+    steps:
+      - name: Probe creative-level report
+        run: |
+          set -uo pipefail
+          TT_TOKEN=$(printf '%s' "$TT_TOKEN" | tr -d '[:space:]')
+          TT_ADV=$(printf '%s' "$TT_ADV" | tr -d '[:space:]')
+          TT_STORE=$(printf '%s' "$TT_STORE" | tr -d '[:space:]')
+          B=https://business-api.tiktok.com/open_api/v1.3
+          ADV_TZ='Etc/GMT+5'
+          TODAY=$(TZ=$ADV_TZ date +%F)
+          D30=$(TZ=$ADV_TZ date -d '29 days ago' +%F)
+
+          # Campaign IDs (first 100 product GMV Max campaigns)
+          curl -sS -m 60 -o c.json -G "$B/gmv_max/campaign/get/" \
+            -H "Access-Token: $TT_TOKEN" \
+            --data-urlencode "advertiser_id=$TT_ADV" \
+            --data-urlencode 'filtering={"gmv_max_promotion_types":["PRODUCT_GMV_MAX"]}' \
+            --data-urlencode 'page=1' --data-urlencode 'page_size=100' || { echo "::error title=probe::campaign list curl failed"; exit 1; }
+          if [ "$(jq -r '.code // -1' c.json)" != "0" ]; then
+            echo "::error title=probe::campaign list tiktok_code=$(jq -r '.code // -1' c.json) $(jq -r '.message // ""' c.json | head -c 150)"; exit 1
+          fi
+          IDS=$(jq -c '[(.data.list // [])[] | .campaign_id | tostring]' c.json)
+          echo "campaigns fetched: $(echo "$IDS" | jq 'length')"
+
+          # probe <label> <dimensions-json> <metrics-json>
+          probe() {
+            local label="$1" dims="$2" mets="$3" http code
+            http=$(curl -sS -m 90 -o p.json -w '%{http_code}' -G "$B/gmv_max/report/get/" \
+              -H "Access-Token: $TT_TOKEN" \
+              --data-urlencode "advertiser_id=$TT_ADV" \
+              --data-urlencode "store_ids=[\"$TT_STORE\"]" \
+              --data-urlencode "dimensions=$dims" \
+              --data-urlencode "metrics=$mets" \
+              --data-urlencode "start_date=$D30" --data-urlencode "end_date=$TODAY" \
+              --data-urlencode "filtering={\"campaign_ids\":$IDS}" \
+              --data-urlencode 'page=1' --data-urlencode 'page_size=100') || { echo "[$label] curl failed"; return; }
+            code=$(jq -r '.code // -1' p.json 2>/dev/null || echo -1)
+            if [ "$http" = "200" ] && [ "$code" = "0" ]; then
+              echo "[$label] OK rows=$(jq '(.data.list // []) | length' p.json) total_rows=$(jq -r '.data.page_info.total_number // .data.page_info.total_num // "?"' p.json) dim_keys=$(jq -r '(.data.list // [])[0].dimensions // {} | keys | join(",")' p.json) metric_keys=$(jq -r '(.data.list // [])[0].metrics // {} | keys | join(",")' p.json)"
+            else
+              echo "[$label] FAIL http=$http code=$code msg=$(jq -r '.message // ""' p.json 2>/dev/null | head -c 160)"
+            fi
+          }
+
+          echo "=== dimensions ==="
+          probe "dim item_id"                '["item_id"]'                       '["cost","orders"]'
+          probe "dim creative_id"            '["creative_id"]'                   '["cost","orders"]'
+          probe "dim campaign_id+item_id"    '["campaign_id","item_id"]'         '["cost","orders"]'
+          probe "dim item_group_id+item_id"  '["item_group_id","item_id"]'       '["cost","orders"]'
+          probe "dim campaign+item_group+item" '["campaign_id","item_group_id","item_id"]' '["cost","orders"]'
+
+          echo "=== metrics (each with dim item_id + cost) ==="
+          for m in orders cost_per_order gross_revenue roi \
+                   product_impressions product_clicks product_click_rate ad_click_rate ad_conversion_rate \
+                   ad_video_view_rate_2s ad_video_view_rate_6s video_view_rate_2s video_view_rate_6s \
+                   ad_video_view_rate_p25 ad_video_view_rate_p50 ad_video_view_rate_p75 ad_video_view_rate_p100 \
+                   video_view_rate_p25 video_view_rate_p50 video_view_rate_p75 video_view_rate_p100 \
+                   title tt_account_name tt_account_profile_image_url tt_account_authorization_type \
+                   shop_content_type creative_delivery_status creative_type item_id video_id \
+                   product_id item_group_id campaign_id campaign_name currency posted_time create_time; do
+            probe "metric $m" '["item_id"]' "[\"cost\",\"$m\"]"
+          done
