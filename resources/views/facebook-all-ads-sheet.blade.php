@@ -421,6 +421,11 @@
         .faas-tag-table td.faas-tt-req { padding: 3px 8px; }
         .faas-req-input { width: 58px; padding: 3px 6px; font-size: 12px; font-weight: 700; text-align: right; color: #3730a3;
             border: 1px solid #c7d2fe; border-radius: 8px; background: #fff; }
+        .faas-tag-table td.faas-tt-del, .faas-tag-table th.faas-tt-del { width: 28px; padding: 0 6px 0 0; text-align: center; }
+        .faas-tagm-x { border: 0; background: transparent; color: #94a3b8; width: 22px; height: 22px; border-radius: 50%; font-size: 17px; line-height: 1; cursor: pointer; padding: 0; }
+        .faas-tagm-x:hover { background: rgba(239,68,68,.15); color: #dc2626; }
+        .faas-req-sum { display: inline-block; min-width: 58px; padding: 3px 6px; font-size: 12px; font-weight: 800; text-align: right; color: #3730a3;
+            background: rgba(99,102,241,.08); border-radius: 8px; cursor: help; }
         .faas-req-input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.2); }
         .faas-chip { display: inline-block; min-width: 38px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800; text-align: center; }
         .faas-chip--active { background: #dbeafe; color: #1d4ed8; }
@@ -969,7 +974,7 @@
                                         <thead>
                                             <tr>
                                                 <th class="faas-tt-name">Tag <small>(active campaigns)</small></th>
-                                                <th title="Req — editable, default 10">Req</th>
+                                                <th title="Req = Mariya's Req + Rahul's Req (edit each in their own Tags filter)">Req</th>
                                                 <th title="Active campaigns with this tag">Active</th>
                                                 <th>LT Spend</th>
                                                 <th>LT Sales</th>
@@ -979,6 +984,7 @@
                                                 <th>LT CVR</th>
                                                 <th>LT CPS</th>
                                                 <th title="M Ads = Req − Active (never below 0)">M Ads</th>
+                                                <th class="faas-tt-del" aria-label="Delete tag"></th>
                                             </tr>
                                         </thead>
                                         <tbody id="faasTagFilterList" data-faas-filter-list></tbody>
@@ -1037,6 +1043,7 @@
                                                 <th>LT CVR</th>
                                                 <th>LT CPS</th>
                                                 <th title="M Ads = Req − Active (never below 0)">M Ads</th>
+                                                <th class="faas-tt-del" aria-label="Delete tag"></th>
                                             </tr>
                                         </thead>
                                         <tbody class="faas-ctag-list" data-faas-filter-list></tbody>
@@ -1730,6 +1737,9 @@
         function faasTagError(message) {
             const el = document.querySelector('#faasTagPopover .faas-tag-pop-error');
             if (el) el.textContent = message || '';
+            // Delete from a Tags modal: the popover is not open, so tell the user directly.
+            const popOpen = document.getElementById('faasTagPopover');
+            if (message && (!popOpen || popOpen.classList.contains('d-none'))) alert(message);
         }
         function popoverSelectedNames(el) {
             if (!el) return [];
@@ -4521,7 +4531,17 @@
                     li.classList.toggle('is-picked', selectedSet.has(opt.value));
                     cb.addEventListener('change', () => li.classList.toggle('is-picked', cb.checked));
                     paintReqR(opt.reqValue ?? 10);
-                    if (opt.reqId !== undefined) {
+                    if (opt.reqReadonly) {
+                        // Main Tags modal: Req = Σ of each creator's own Req (edit it in their modals).
+                        const reqTd = document.createElement('td');
+                        reqTd.className = 'faas-tt-req';
+                        const box = document.createElement('span');
+                        box.className = 'faas-req-sum';
+                        box.textContent = String(opt.reqValue ?? 0);
+                        box.title = opt.reqTitle || '';
+                        reqTd.appendChild(box);
+                        li.appendChild(reqTd);
+                    } else if (opt.reqId !== undefined) {
                         // Editable "Req" cell (saved per tag, default 10).
                         const reqTd = document.createElement('td');
                         reqTd.className = 'faas-tt-req';
@@ -4589,6 +4609,26 @@
                         li.appendChild(td);
                     });
                     li.appendChild(reqRTd);
+                    // Delete-tag cross (same action as the × in the campaign Tags popover).
+                    const delTd = document.createElement('td');
+                    delTd.className = 'faas-tt-del';
+                    if (opt.tagDef && !opt.tagDef.is_default) {
+                        const del = document.createElement('button');
+                        del.type = 'button';
+                        del.className = 'faas-tagm-x';
+                        del.title = 'Delete tag';
+                        del.setAttribute('aria-label', 'Delete ' + opt.label);
+                        del.textContent = '×';
+                        ['click', 'mousedown'].forEach(function (ev) {
+                            del.addEventListener(ev, function (e) { e.stopPropagation(); });
+                        });
+                        del.addEventListener('click', function (e) {
+                            e.preventDefault();
+                            deleteSheetTag(opt.tagDef);
+                        });
+                        delTd.appendChild(del);
+                    }
+                    li.appendChild(delTd);
                     host.appendChild(li);
                     return;
                 }
@@ -4755,7 +4795,10 @@
         // general one); until it has been set there, it starts from the general Req.
         function faasTagReq(t, creator) {
             const general = (t.req === undefined || t.req === null) ? 10 : Number(t.req);
-            if (!creator) return general;
+            if (!creator) {
+                // General (main) Tags modal: Req = Σ of every creator's own Req (Mariya + Rahul).
+                return (CREATOR_OPTIONS || []).reduce(function (sum, o) { return sum + faasTagReq(t, o.name); }, 0);
+            }
             const own = t.creator_reqs ? t.creator_reqs[creator] : undefined;
             return (own === undefined || own === null) ? general : Number(own);
         }
@@ -4797,7 +4840,10 @@
                     color: (adTypeColor(t.name) || {}).bg || '#9ca3af',
                     cells: cellsFor(agg[t.name]),
                     reqId: t.id,
+                    tagDef: t,
                     reqCreator: creator || null,
+                    reqReadonly: !creator,
+                    reqTitle: 'Req = ' + (CREATOR_OPTIONS || []).map(function (o) { return o.name + ' ' + faasTagReq(t, o.name); }).join(' + '),
                     reqValue: faasTagReq(t, creator),
                     countTitle: creator ? ('Active campaigns of ' + creator + ' with this tag') : 'Active campaigns with this tag',
                 });
@@ -4921,7 +4967,7 @@
                     empty.className = 'faas-tag-filter-empty px-2 py-1 text-muted small';
                     if (isTbody) {
                         const td = document.createElement('td');
-                        td.colSpan = 11;
+                        td.colSpan = 12;
                         td.style.textAlign = 'left';
                         td.textContent = 'No matching tags';
                         empty.appendChild(td);
