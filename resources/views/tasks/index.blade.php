@@ -5662,15 +5662,27 @@
                 var idList = (ids || []).map(function (id) { return String(id); }).filter(Boolean);
                 if (!idList.length) return;
                 var scrollTop = getTaskTableScrollTop();
-                idList.forEach(function (id) {
-                    var row = findTaskTableRow(id);
-                    if (row) {
-                        try { row.delete(); } catch (e) { /* already removed */ }
-                    }
-                });
+                var wasBusy = !!window.__tasksBulkBusy;
+                window.__tasksBulkBusy = true; // one selection refresh at the end, not one per row
+                try { table.blockRedraw(); } catch (e) { /* older Tabulator */ }
+                try {
+                    idList.forEach(function (id) {
+                        var row = findTaskTableRow(id);
+                        if (row) {
+                            try { row.delete(); } catch (e) { /* already removed */ }
+                        }
+                    });
+                } finally {
+                    try { table.restoreRedraw(); } catch (e) { /* ignore */ }
+                    window.__tasksBulkBusy = wasBusy;
+                }
+                var removedSet = new Set(idList);
                 selectedTasks = (selectedTasks || []).filter(function (sid) {
-                    return idList.indexOf(String(sid)) === -1;
+                    return !removedSet.has(String(sid));
                 });
+                if (!wasBusy && typeof applyTaskSelectionState === 'function') {
+                    applyTaskSelectionState();
+                }
                 var restore = function () {
                     setTaskTableScrollTop(scrollTop);
                 };
@@ -7070,12 +7082,10 @@
             }
 
             // Bulk actions: all selected rows that still pass the current filter (can span multiple pages if user selected per page)
-            table.on("rowSelectionChanged", function(data, rows) {
-                const activeRows = table.getRows('active');
-                const selectedRows = table.getSelectedRows();
-                const activeRowIds = activeRows.map(r => r.getData().id);
-                const selectedRowIds = selectedRows.map(r => r.getData().id);
-                selectedTasks = selectedRowIds.filter(id => activeRowIds.includes(id));
+            function applyTaskSelectionState() {
+                const activeRowIds = new Set(table.getRows('active').map(r => r.getData().id));
+                const selectedRowIds = table.getSelectedRows().map(r => r.getData().id);
+                selectedTasks = selectedRowIds.filter(id => activeRowIds.has(id));
                 
                 var count = selectedTasks.length;
                 
@@ -7090,6 +7100,13 @@
                     $('#csv-actions-btn, #csv-actions-btn-mobile').removeClass('border border-2 border-white');
                 }
                 syncTaskTableHeaderSelectAllCheckbox();
+            }
+
+            // Bulk delete removes/deselects hundreds of rows; recomputing the selection on every single
+            // row event froze the page, so the handler is skipped while it runs and applied once after.
+            table.on("rowSelectionChanged", function(data, rows) {
+                if (window.__tasksBulkBusy) return;
+                applyTaskSelectionState();
             });
 
             table.on('pageLoaded', syncTaskTableHeaderSelectAllCheckbox);
@@ -7295,11 +7312,109 @@
                 openDoneModalForSelectedTasks();
             });
 
-            // Bulk Delete (no confirmation)
+            // Bulk Delete (no confirmation). Runs in small batches with a progress panel so the page stays usable.
             $('#bulk-delete-btn').on('click', function(e) {
                 e.preventDefault();
-                bulkUpdate('delete', {});
+                bulkDeleteInBackground();
             });
+
+            function bulkDeleteInBackground() {
+                if (window.__tasksBulkDeleting) {
+                    alert('A bulk delete is already in progress. Please wait for it to finish.');
+                    return;
+                }
+                var ids = (selectedTasks || []).slice();
+                if (!ids.length) return;
+
+                window.__tasksBulkDeleting = true;
+                $('#bulkUpdateModal').modal('hide');
+                $('#bulkActionsModal').modal('hide');
+
+                // Clear the selection once (events muted) instead of letting every row fire the handler.
+                window.__tasksBulkBusy = true;
+                try { table.deselectRow(); } catch (e) { /* ignore */ }
+                window.__tasksBulkBusy = false;
+                if (typeof applyTaskSelectionState === 'function') applyTaskSelectionState();
+
+                var total = ids.length;
+                var done = 0;       // processed (deleted + skipped)
+                var deleted = 0;
+                var notes = [];
+                var failed = false;
+                var CHUNK = 25;
+
+                $('#bulk-delete-progress').remove();
+                var $panel = $(
+                    '<div id="bulk-delete-progress" class="card shadow" style="position:fixed;right:20px;bottom:20px;width:340px;z-index:10050;">' +
+                        '<div class="card-body py-3">' +
+                            '<div class="d-flex align-items-center mb-2">' +
+                                '<div class="spinner-border spinner-border-sm text-danger me-2" role="status" id="bdp-spinner"></div>' +
+                                '<strong id="bdp-title">Deleting tasks…</strong>' +
+                            '</div>' +
+                            '<div class="progress mb-2" style="height:8px;"><div id="bdp-bar" class="progress-bar bg-danger" style="width:0%"></div></div>' +
+                            '<div class="small text-muted" id="bdp-text">0 of ' + total + ' processed. You can keep working while this runs.</div>' +
+                        '</div>' +
+                    '</div>'
+                ).appendTo('body');
+
+                var beforeUnload = function (ev) { ev.preventDefault(); ev.returnValue = ''; return ''; };
+                window.addEventListener('beforeunload', beforeUnload);
+
+                function finish() {
+                    window.removeEventListener('beforeunload', beforeUnload);
+                    window.__tasksBulkDeleting = false;
+                    $('#bdp-spinner').remove();
+                    $('#bdp-bar').css('width', '100%').toggleClass('bg-danger', failed).toggleClass('bg-success', !failed);
+                    $('#bdp-title').text(failed ? 'Delete stopped' : 'Delete complete');
+                    var msg = deleted + ' task(s) deleted' + (notes.length ? ' — ' + notes.join('; ') : '') +
+                        (failed ? '. ' + (total - done) + ' task(s) were not deleted.' : '.');
+                    $('#bdp-text').text(msg);
+                    if (typeof updateStatistics === 'function') updateStatistics();
+                    if (typeof refreshTodayDeletedBadge === 'function') refreshTodayDeletedBadge();
+                    setTimeout(function () { $panel.fadeOut(function () { $(this).remove(); }); }, failed ? 12000 : 6000);
+                }
+
+                function next() {
+                    if (done >= total) { finish(); return; }
+                    var chunk = ids.slice(done, done + CHUNK);
+                    $.ajax({
+                        url: '/tasks/bulk-update',
+                        type: 'POST',
+                        data: { _token: '{{ csrf_token() }}', action: 'delete', task_ids: chunk },
+                        success: function (response) {
+                            var removed = (response && response.deleted_ids) ? response.deleted_ids : chunk;
+                            deleted += removed.length;
+                            if (removed.length < chunk.length && response && response.message) {
+                                var m = String(response.message).replace(/^\d+ task\(s\) deleted successfully!\s*/, '').replace(/^\(|\)$/g, '');
+                                if (m && notes.indexOf(m) === -1) notes.push(m);
+                            }
+                            removeDeletedTaskRows(removed);
+                            done += chunk.length;
+                            var pct = Math.round(done / total * 100);
+                            $('#bdp-bar').css('width', pct + '%');
+                            $('#bdp-text').text(done + ' of ' + total + ' processed. You can keep working while this runs.');
+                            setTimeout(next, 0);
+                        },
+                        error: function (xhr) {
+                            var skippedOnly = xhr.status === 403 && xhr.responseJSON && xhr.responseJSON.message;
+                            if (skippedOnly) {
+                                // None of this batch belongs to the user: skip it and carry on with the rest.
+                                var m2 = String(xhr.responseJSON.message);
+                                if (notes.indexOf(m2) === -1) notes.push(m2);
+                                done += chunk.length;
+                                setTimeout(next, 0);
+                                return;
+                            }
+                            failed = true;
+                            var errMsg = (xhr.responseJSON && xhr.responseJSON.message) || xhr.statusText || 'Something went wrong';
+                            notes.push(errMsg);
+                            finish();
+                        }
+                    });
+                }
+
+                setTimeout(next, 0);
+            }
 
             // Bulk Change Priority
             $('#bulk-priority-btn').on('click', function(e) {

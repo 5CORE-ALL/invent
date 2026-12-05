@@ -4873,7 +4873,8 @@ class TaskController extends Controller
 
                         return response()->json([
                             'success' => true,
-                            'message' => $message
+                            'message' => $message,
+                            'deleted_ids' => $tasksToDelete->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
                         ]);
                     } catch (\Throwable $e) {
                         \Log::error('Bulk delete tasks failed', [
