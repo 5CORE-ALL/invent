@@ -61,6 +61,19 @@
             </div>
         </div>
     </div>
+    <div class="modal fade" id="tt-video-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="max-width:380px;">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title" id="tt-video-modal-title">Creative</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-0" style="height:640px;">
+                    <iframe id="tt-video-frame" src="about:blank" style="width:100%;height:100%;border:0;" allow="autoplay; fullscreen" allowfullscreen></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
 @include('partials.tabulator-column-box-auto')
 @endsection
 
@@ -111,14 +124,22 @@
             icon.setAttribute('data-bs-original-title', tip);
         }
 
+        $(document).on('click', '.tt-play', function() {
+            const id = $(this).data('id');
+            $('#tt-video-modal-title').text('Video ' + id);
+            $('#tt-video-frame').attr('src', 'https://www.tiktok.com/embed/v2/' + id);
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('tt-video-modal')).show();
+        });
+        $('#tt-video-modal').on('hidden.bs.modal', function() { $('#tt-video-frame').attr('src', 'about:blank'); });
+
         function pctCell(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2) + '%'; }
         function statusDot(c) {
             const v = c.getValue();
             if (v == null || v === '') { return ''; }
             const u = String(v).toUpperCase();
-            // TikTok creative_delivery_status: DELIVERING, IN_QUEUE, NOT_DELIVERYING (sic), UNAVAILABLE, AUTHORIZATION_NEEDED
+            // TikTok creative_delivery_status: DELIVERING, LEARNING, IN_QUEUE, NOT_DELIVERYING (sic), REJECTED, UNAVAILABLE, AUTHORIZATION_NEEDED
             let color = '#ffc107';
-            if (u.indexOf('NOT_') === 0 || u.indexOf('DISABLE') !== -1 || u.indexOf('PAUSE') !== -1 || u.indexOf('DELETE') !== -1 || u.indexOf('EXCLUDE') !== -1) {
+            if (u.indexOf('NOT_') === 0 || u === 'REJECTED' || u.indexOf('DISABLE') !== -1 || u.indexOf('PAUSE') !== -1 || u.indexOf('DELETE') !== -1 || u.indexOf('EXCLUDE') !== -1) {
                 color = '#dc3545';
             } else if (u === 'DELIVERING' || u.indexOf('ENABLE') !== -1 || u.indexOf('ACTIVE') !== -1) {
                 color = '#28a745';
@@ -144,6 +165,12 @@
                 initialSort: [{ column: 'cost', dir: 'desc' }],
                 placeholder: 'No creative data yet — it is uploaded by the GitHub "TikTok GMV Max creatives sync" job.',
                 columns: [
+                    { title: 'Video', field: 'item_id', width: 70, headerSort: false, hozAlign: 'center', headerHozAlign: 'center',
+                      formatter: function(c) {
+                          const id = String(c.getValue() || '');
+                          if (!/^\d{5,25}$/.test(id)) { return ''; }
+                          return '<button type="button" class="btn btn-sm btn-outline-danger tt-play" data-id="' + id + '" title="Play video"><i class="fas fa-play"></i></button>';
+                      } },
                     { title: 'Video ID', field: 'item_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Video title', field: 'title', minWidth: 260, sorter: 'string', tooltip: true, hozAlign: 'left', headerHozAlign: 'center' },
                     { title: 'TikTok account', field: 'tt_account', width: 150, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
