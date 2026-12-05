@@ -11652,6 +11652,14 @@ class TaskController extends Controller
             if (trim((string) $request->reason) !== '' && $type !== UserIncentiveExtendRequest::TYPE_CLAIM) {
                 $lines[] = 'Reason: '.trim((string) $request->reason);
             }
+            if ($type === UserIncentiveExtendRequest::TYPE_CLAIM) {
+                if ($request->claim_amount !== null) {
+                    $lines[] = 'Claiming: ₹'.number_format((float) $request->claim_amount).((float) $request->claim_amount < (float) $row->amount ? ' (partial).' : ' (full).');
+                }
+                if (trim((string) $request->claim_note) !== '') {
+                    $lines[] = 'Note: '.trim((string) $request->claim_note);
+                }
+            }
             if ($requester) {
                 $lines[] = 'Requested by: '.$requester->name.'.';
             }
@@ -11962,6 +11970,9 @@ class TaskController extends Controller
 
         $validated = $request->validate([
             'id' => 'required|integer|exists:user_incentives,id',
+            'claim_type' => 'nullable|in:full,partial',
+            'claim_amount' => 'nullable|numeric|min:0.01',
+            'claim_note' => 'nullable|string|max:1000',
         ]);
 
         $row = UserIncentive::query()->where('id', (int) $validated['id'])->firstOrFail();
@@ -11987,6 +11998,25 @@ class TaskController extends Controller
                 ->withErrors(['id' => 'A claim is already waiting for president@5core.com.']);
         }
 
+        $fullAmount = round((float) $row->amount, 2);
+        $claimType = ($validated['claim_type'] ?? 'full') === 'partial' ? 'partial' : 'full';
+        $claimAmount = $fullAmount;
+        if ($claimType === 'partial') {
+            $entered = isset($validated['claim_amount']) ? round((float) $validated['claim_amount'], 2) : 0.0;
+            if ($entered <= 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'claim_amount' => 'Enter the amount you want to claim.',
+                ]);
+            }
+            if ($entered > $fullAmount) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'claim_amount' => 'You cannot claim more than ₹'.number_format($fullAmount, 0).'.',
+                ]);
+            }
+            $claimAmount = $entered;
+        }
+        $claimNote = trim((string) ($validated['claim_note'] ?? ''));
+
         $claim = new UserIncentiveExtendRequest;
         $payload = [
             'user_incentive_id' => (int) $row->id,
@@ -11997,6 +12027,10 @@ class TaskController extends Controller
             'reason' => 'Claim incentive',
             'status' => UserIncentiveExtendRequest::STATUS_PENDING,
         ];
+        if (Schema::hasColumn('user_incentive_extend_requests', 'claim_amount')) {
+            $payload['claim_amount'] = $claimAmount;
+            $payload['claim_note'] = $claimNote !== '' ? $claimNote : null;
+        }
         if (Schema::hasColumn('user_incentive_extend_requests', 'request_type')) {
             $payload['request_type'] = UserIncentiveExtendRequest::TYPE_CLAIM;
         }
@@ -12934,7 +12968,11 @@ class TaskController extends Controller
                     'requested_by' => (string) ($row->requestedBy->name ?? ''),
                     'title' => (string) ($row->incentive->title ?? ''),
                     'request_type' => (string) ($row->request_type ?: UserIncentiveExtendRequest::TYPE_EXTEND),
-                    'amount' => $row->incentive?->amount !== null ? (float) $row->incentive->amount : null,
+                    'amount' => $row->claim_amount !== null
+                        ? (float) $row->claim_amount
+                        : ($row->incentive?->amount !== null ? (float) $row->incentive->amount : null),
+                    'incentive_amount' => $row->incentive?->amount !== null ? (float) $row->incentive->amount : null,
+                    'claim_note' => trim((string) $row->claim_note) !== '' ? trim((string) $row->claim_note) : null,
                     'current_cutoff' => $row->current_cutoff,
                     'requested_cutoff' => $cutoff,
                     'reason' => $row->reason,
@@ -12959,6 +12997,8 @@ class TaskController extends Controller
             'request_type' => (string) ($pending->request_type ?: UserIncentiveExtendRequest::TYPE_EXTEND),
             'requested_cutoff' => $cutoff,
             'reason' => $pending->reason,
+            'claim_amount' => $pending->claim_amount !== null ? (float) $pending->claim_amount : null,
+            'claim_note' => trim((string) $pending->claim_note) !== '' ? trim((string) $pending->claim_note) : null,
             'requested_by_user_id' => (int) $pending->requested_by_user_id,
         ];
     }

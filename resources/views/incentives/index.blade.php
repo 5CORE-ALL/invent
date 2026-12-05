@@ -470,7 +470,15 @@
         border: 1px solid #a7f3d0;
     }
     .inc-nx-choices { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.6rem; }
-    #inc-claim-review-form .inc-nx-choice { min-height: 0; flex-direction: row; align-items: center; gap: 0.65rem; }
+    #inc-claim-review-form .inc-nx-choice,
+    #inc-claim-form .inc-nx-choice { min-height: 0; flex-direction: row; align-items: center; gap: 0.65rem; }
+    #inc-claim-form .inc-nx-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #inc-claim-form .inc-nx-choice.is-extend:has(input:checked) { border-color: #10b981; background: #ecfdf5; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.14); }
+    #inc-claim-form .inc-nx-choice.is-extend:has(input:checked) .inc-nx-ico { background: #10b981; color: #fff; }
+    #inc-claim-form .inc-nx-choice.is-help:has(input:checked) { border-color: #6366f1; background: #eef2ff; box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.14); }
+    #inc-claim-form .inc-nx-choice.is-help:has(input:checked) .inc-nx-ico { background: #6366f1; color: #fff; }
+    .inc-claim-note-box { margin: 0 0 0.85rem; padding: 0.7rem 0.85rem; border-radius: 14px; background: #fff; border: 1.5px dashed #cbd5e1; font-size: 0.85rem; color: #334155; white-space: pre-wrap; word-break: break-word; }
+    .inc-claim-note-box small { display: block; margin-bottom: 0.2rem; font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 800; color: #64748b; }
     .inc-nx-choice {
         padding: 0.8rem 0.85rem;
         border: 1.5px solid #e2e8f0;
@@ -767,6 +775,8 @@
                                                 data-title="{{ $req['title'] ?? '' }}"
                                                 data-amount="{{ isset($req['amount']) ? $rupee($req['amount']) : '' }}"
                                                 data-amount-raw="{{ isset($req['amount']) && is_numeric($req['amount']) ? (float) $req['amount'] : '' }}"
+                                                data-full-amount="{{ isset($req['incentive_amount']) && is_numeric($req['incentive_amount']) ? $rupee($req['incentive_amount']) : '' }}"
+                                                data-note="{{ $req['claim_note'] ?? '' }}"
                                                 data-cutoff="">
                                                 <i class="ri-hand-coin-line" aria-hidden="true"></i> Claim {{ isset($req['amount']) && $req['amount'] !== null ? $rupee($req['amount']) : '' }}
                                             </button>
@@ -1075,7 +1085,11 @@
                                                     @if ($claimed)
                                                         <span class="inc-request-badge is-claimed">Claimed</span>
                                                     @elseif (! empty($claim))
-                                                        <span class="inc-request-badge" title="Waiting for president@5core.com">Claim sent</span>
+                                                        @php
+                                                            $pendingClaimAmount = isset($claim['claim_amount']) && is_numeric($claim['claim_amount']) ? (float) $claim['claim_amount'] : $claimAmount;
+                                                            $pendingClaimNote = (string) ($claim['claim_note'] ?? '');
+                                                        @endphp
+                                                        <span class="inc-request-badge" title="{{ 'Waiting for president@5core.com' . ($pendingClaimNote !== '' ? ' · Note: '.$pendingClaimNote : '') }}">Claim sent {{ $rupee($pendingClaimAmount) }}{{ $pendingClaimAmount < $claimAmount ? ' (partial)' : '' }}</span>
                                                         @if ($canApproveClaims)
                                                             <button type="button"
                                                                 class="btn btn-sm btn-primary inc-claim-review"
@@ -1084,8 +1098,10 @@
                                                                 data-id="{{ $claim['id'] }}"
                                                                 data-name="{{ $person['name'] }}"
                                                                 data-title="{{ $row['title'] ?? '' }}"
-                                                                data-amount="{{ $rupee($claimAmount) }}"
-                                                                data-amount-raw="{{ $claimAmount }}"
+                                                                data-amount="{{ $rupee($pendingClaimAmount) }}"
+                                                                data-amount-raw="{{ $pendingClaimAmount }}"
+                                                                data-full-amount="{{ $rupee($claimAmount) }}"
+                                                                data-note="{{ $pendingClaimNote }}"
                                                                 data-cutoff="{{ $iso }}">
                                                                 Review
                                                             </button>
@@ -1094,11 +1110,16 @@
                                                         @if (! empty($row['claim_denial_reason']))
                                                             <span class="inc-request-badge" title="{{ $row['claim_denial_reason'] }}">Denied</span>
                                                         @endif
-                                                        <form method="post" action="{{ route('incentives.claim') }}">
-                                                            @csrf
-                                                            <input type="hidden" name="id" value="{{ $row['id'] }}">
-                                                            <button type="submit" class="btn btn-sm btn-success inc-extend-btn" title="Send a claim to president@5core.com">Claim</button>
-                                                        </form>
+                                                        <button type="button"
+                                                            class="btn btn-sm btn-success inc-extend-btn inc-claim-open"
+                                                            title="Send a claim to president@5core.com"
+                                                            data-id="{{ $row['id'] }}"
+                                                            data-name="{{ $person['name'] }}"
+                                                            data-title="{{ $row['title'] ?? '' }}"
+                                                            data-amount="{{ $rupee($claimAmount) }}"
+                                                            data-amount-raw="{{ $claimAmount }}"
+                                                            data-bs-toggle="modal"
+                                                            data-bs-target="#inc-claim-modal">Claim</button>
                                                     @endif
                                                 </div>
                                             </td>
@@ -1186,6 +1207,60 @@
         </div>
     </div>
 
+    <div class="modal fade inc-nx" id="inc-claim-modal" tabindex="-1" aria-labelledby="inc-claim-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" action="{{ route('incentives.claim') }}" class="modal-content inc-nx-sheet" id="inc-claim-form" data-kind="approve">
+                @csrf
+                <input type="hidden" name="id" id="inc-claim-id">
+                <div class="inc-nx-head">
+                    <div>
+                        <div class="inc-nx-kicker">Incentive</div>
+                        <h5 id="inc-claim-title">Claim incentive</h5>
+                    </div>
+                    <button type="button" class="inc-nx-close" data-bs-dismiss="modal" aria-label="Close">&times;</button>
+                </div>
+                <div class="inc-nx-body">
+                    <div class="inc-nx-hero">
+                        <div class="inc-nx-avatar" id="inc-claim-avatar">?</div>
+                        <div class="inc-nx-hero-text">
+                            <div class="inc-nx-hero-name" id="inc-claim-name">Incentive</div>
+                            <div class="inc-nx-hero-target" id="inc-claim-target"></div>
+                        </div>
+                        <div class="inc-nx-hero-amt" id="inc-claim-full-amt" title="Full incentive amount"></div>
+                    </div>
+                    <div class="inc-nx-choices" role="radiogroup" aria-label="Claim type">
+                        <label class="inc-nx-choice is-extend">
+                            <input type="radio" name="claim_type" value="full" checked>
+                            <span class="inc-nx-ico"><i class="ri-hand-coin-line"></i></span>
+                            <span><strong>Claim full</strong><small>The whole incentive</small></span>
+                        </label>
+                        <label class="inc-nx-choice is-help">
+                            <input type="radio" name="claim_type" value="partial">
+                            <span class="inc-nx-ico"><i class="ri-pie-chart-2-line"></i></span>
+                            <span><strong>Claim amount</strong><small>Enter a part of it</small></span>
+                        </label>
+                    </div>
+                    <div class="inc-nx-field d-none" id="inc-claim-amount-field-wrap">
+                        <label for="inc-claim-amount-field">Amount to claim</label>
+                        <div class="inc-nx-money">
+                            <span>₹</span>
+                            <input type="number" name="claim_amount" id="inc-claim-amount-field" min="0.01" step="any" placeholder="0" value="{{ old('claim_amount') }}">
+                        </div>
+                        <p class="inc-nx-hint" id="inc-claim-amount-hint">Cannot be more than the full incentive.</p>
+                    </div>
+                    <div class="inc-nx-field">
+                        <label for="inc-claim-note-field">Notes (optional)</label>
+                        <textarea name="claim_note" id="inc-claim-note-field" maxlength="1000" placeholder="Add a note for president@5core.com (e.g. what was achieved, proof, why this amount)"></textarea>
+                    </div>
+                </div>
+                <div class="inc-nx-foot">
+                    <button type="button" class="inc-nx-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="inc-nx-submit" id="inc-claim-submit">Send claim</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     @if ($canApproveClaims)
         <div class="modal fade inc-nx" id="inc-claim-review-modal" tabindex="-1" aria-labelledby="inc-claim-review-title" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
@@ -1208,6 +1283,7 @@
                             </div>
                             <div class="inc-nx-hero-amt" id="inc-claim-review-claimed" title="Claimed amount"></div>
                         </div>
+                        <div class="inc-claim-note-box d-none" id="inc-claim-review-user-note"><small>Note from requester</small><span id="inc-claim-review-user-note-text"></span></div>
                         <div class="inc-nx-choices" role="radiogroup" aria-label="Decision">
                             <label class="inc-nx-choice is-extend">
                                 <input type="radio" name="decision" value="approve" checked>
@@ -1226,7 +1302,7 @@
                                 <span>₹</span>
                                 <input type="number" name="approve_amount" id="inc-claim-amount" min="0.01" step="any" placeholder="0">
                             </div>
-                            <p class="inc-nx-hint">Editable. Defaults to the claimed amount.</p>
+                            <p class="inc-nx-hint" id="inc-claim-review-hint">Editable. Defaults to the claimed amount.</p>
                         </div>
                         <p class="inc-nx-note" id="inc-claim-review-note">Approve adds this amount to the Incentive column on the salary page.</p>
                         <div class="inc-nx-field d-none" id="inc-claim-deny-wrap">
@@ -1451,7 +1527,7 @@
 
     // Extend / claim popups replace the user modal; bring it back when they are dismissed.
     var returnTo = null;
-    ['inc-extend-modal', 'inc-claim-review-modal'].forEach(function (mid) {
+    ['inc-extend-modal', 'inc-claim-modal', 'inc-claim-review-modal'].forEach(function (mid) {
         var m = document.getElementById(mid);
         if (!m) return;
         m.addEventListener('show.bs.modal', function (e) {
@@ -1537,6 +1613,51 @@
             if (e.target && e.target.name === 'request_type') syncRequestOption(extendModal);
         });
     }
+    var claimModal = document.getElementById('inc-claim-modal');
+    var claimFullRaw = 0;
+    function syncClaimForm() {
+        if (!claimModal) return;
+        var picked = claimModal.querySelector('input[name="claim_type"]:checked');
+        var partial = !!picked && picked.value === 'partial';
+        var wrap = document.getElementById('inc-claim-amount-field-wrap');
+        var input = document.getElementById('inc-claim-amount-field');
+        var submit = document.getElementById('inc-claim-submit');
+        if (wrap) wrap.classList.toggle('d-none', !partial);
+        if (input) {
+            input.disabled = !partial;
+            input.required = partial;
+            input.max = claimFullRaw > 0 ? String(claimFullRaw) : '';
+        }
+        if (submit) submit.textContent = partial ? 'Send partial claim' : 'Send full claim';
+    }
+    if (claimModal) {
+        claimModal.addEventListener('show.bs.modal', function (e) {
+            var btn = e.relatedTarget;
+            if (!btn) return;
+            var personName = btn.getAttribute('data-name') || '';
+            claimFullRaw = parseFloat(btn.getAttribute('data-amount-raw') || '0') || 0;
+            document.getElementById('inc-claim-id').value = btn.getAttribute('data-id') || '';
+            document.getElementById('inc-claim-name').textContent = personName || 'Incentive';
+            document.getElementById('inc-claim-target').textContent = btn.getAttribute('data-title') || '';
+            document.getElementById('inc-claim-full-amt').textContent = btn.getAttribute('data-amount') || '';
+            document.getElementById('inc-claim-avatar').textContent = (personName.trim().charAt(0) || '?').toUpperCase();
+            document.getElementById('inc-claim-note-field').value = '';
+            document.getElementById('inc-claim-amount-field').value = '';
+            var hint = document.getElementById('inc-claim-amount-hint');
+            if (hint) hint.textContent = 'Cannot be more than the full incentive (' + (btn.getAttribute('data-amount') || '') + ').';
+            var full = claimModal.querySelector('input[name="claim_type"][value="full"]');
+            if (full) full.checked = true;
+            syncClaimForm();
+        });
+        claimModal.addEventListener('change', function (e) {
+            if (e.target && e.target.name === 'claim_type') {
+                syncClaimForm();
+                var input = document.getElementById('inc-claim-amount-field');
+                if (e.target.value === 'partial' && input) input.focus();
+            }
+        });
+    }
+
     var claimReview = document.getElementById('inc-claim-review-modal');
     function syncClaimReview() {
         if (!claimReview) return;
@@ -1595,6 +1716,18 @@
             if (note) note.value = '';
             var amountField = document.getElementById('inc-claim-amount');
             if (amountField) amountField.value = btn.getAttribute('data-amount-raw') || '';
+            var userNote = (btn.getAttribute('data-note') || '').trim();
+            var userNoteBox = document.getElementById('inc-claim-review-user-note');
+            var userNoteText = document.getElementById('inc-claim-review-user-note-text');
+            if (userNoteText) userNoteText.textContent = userNote;
+            if (userNoteBox) userNoteBox.classList.toggle('d-none', userNote === '');
+            var reviewHint = document.getElementById('inc-claim-review-hint');
+            var fullAmt = btn.getAttribute('data-full-amount') || '';
+            if (reviewHint) {
+                reviewHint.textContent = fullAmt && fullAmt !== (btn.getAttribute('data-amount') || '')
+                    ? 'Partial claim (full incentive is ' + fullAmt + '). Editable.'
+                    : 'Editable. Defaults to the claimed amount.';
+            }
             if (retry) retry.checked = false;
             if (dateInput) {
                 var cutoff = btn.getAttribute('data-cutoff') || '';

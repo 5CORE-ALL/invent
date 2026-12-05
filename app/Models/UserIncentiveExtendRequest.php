@@ -29,6 +29,8 @@ class UserIncentiveExtendRequest extends Model
         'request_type',
         'requested_cutoff',
         'reason',
+        'claim_amount',
+        'claim_note',
         'status',
         'reviewed_by_user_id',
         'reviewed_at',
