@@ -78,6 +78,8 @@ jobs:
             while read -r row; do
               iid=$(echo "$row" | jq -r .id); ity=$(echo "$row" | jq -r .type); ibc=$(echo "$row" | jq -r .bc)
               [ "$ity" = "" ] && continue
+              for try_ity in BC_AUTH_TT TT_USER AUTH_CODE; do
+              ity="$try_ity"
               page=1; total=1
               while [ "$page" -le "$total" ] && [ "$page" -le 40 ]; do
                 curl -sS -m 60 -o iv.json -G "$B/identity/video/get/" -H "Access-Token: $TT_TOKEN" \
@@ -88,6 +90,8 @@ jobs:
                 if [ "$code" != "0" ]; then echo "identity/video/get type=$ity code=$code msg=$(jq -r '.message // ""' iv.json | head -c 160)"; break; fi
                 jq -c '(.data.video_list // .data.list // [])[]' iv.json >> allvids.ndjson
                 total=$(jq -r '.data.page_info.total_page // 1' iv.json); page=$((page+1))
+              done
+              [ -s allvids.ndjson ] && break
               done
             done < idents.ndjson
             echo "videos listed from identities: $(wc -l < allvids.ndjson | tr -d ' ')"
