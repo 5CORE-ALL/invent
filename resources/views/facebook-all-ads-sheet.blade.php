@@ -364,7 +364,7 @@
         /* ── Tags modal (next-gen look) ──────────────────────────────
            Pinned flush to the top-centre of the screen (overrides the dropdown's
            own positioning under the button). */
-        #faasTagFilterMenu.show {
+        .faas-tagm.show {
             position: fixed !important;
             margin: 0 !important;
             right: auto !important;
@@ -564,7 +564,7 @@
         .faas-tag-col-filter.is-on {
             color: #2563eb;
         }
-        #faasTagFilterMenu {
+        .faas-tagm {
             overflow: visible !important;
             max-height: none !important;
         }
@@ -987,6 +987,65 @@
                             </li>
                         </ul>
                     </div>
+
+                    {{-- One Tags filter per creator (Mariya / Rahul): the same Tags table, but
+                         every count / LT stat / M Ads only covers that creator's campaigns, and
+                         ticking tags shows only that creator's campaigns that carry them. --}}
+                    @foreach ($creatorOptions as $ci => $co)
+                    <div class="dropdown faas-sbgt-dropdown faas-ctag-dd" style="flex-shrink:0;">
+                        <button class="btn btn-sm btn-outline-primary dropdown-toggle faas-ctag-btn"
+                                type="button"
+                                id="faasCtagBtn{{ $ci }}"
+                                data-bs-toggle="dropdown"
+                                data-bs-auto-close="outside"
+                                data-bs-strategy="fixed"
+                                aria-expanded="false"
+                                title="Tags of {{ $co['name'] }}'s campaigns">
+                            <span class="faas-ctag-label">{{ $co['name'] }} tags: all</span>
+                        </button>
+                        <ul class="dropdown-menu faas-tagm faas-ctag-menu"
+                            id="faasCtagMenu{{ $ci }}"
+                            data-creator="{{ $co['name'] }}"
+                            aria-labelledby="faasCtagBtn{{ $ci }}"
+                            style="width:max-content; min-width:0; max-width:95vw;">
+                            <li class="faas-tagm-head">
+                                <div class="faas-tagm-title"><i class="fas fa-tags"></i> Tags · {{ $co['name'] }}</div>
+                                <div class="faas-tagm-actions">
+                                    <button type="button" class="faas-tagm-link faas-ctag-all">Select all</button>
+                                    <button type="button" class="faas-tagm-link is-muted faas-ctag-clear">Clear</button>
+                                    <button type="button" class="faas-tagm-close faas-ctag-close" aria-label="Close">&times;</button>
+                                </div>
+                            </li>
+                            <li class="faas-tagm-badges faas-ctag-badges" aria-live="polite"></li>
+                            <li class="faas-tagm-search">
+                                <i class="fas fa-search"></i>
+                                <input type="search" class="faas-ctag-search" placeholder="Search tags" autocomplete="off" aria-label="Search tags">
+                            </li>
+                            <li class="p-0">
+                                <div class="faas-tag-filter-list">
+                                    <table class="faas-tag-table">
+                                        <thead>
+                                            <tr>
+                                                <th class="faas-tt-name">Tag <small>({{ $co['name'] }}'s active campaigns)</small></th>
+                                                <th title="Req — editable, default 10 (shared with the Tags filter)">Req</th>
+                                                <th title="Active campaigns of {{ $co['name'] }} with this tag">Active</th>
+                                                <th>LT Spend</th>
+                                                <th>LT Sales</th>
+                                                <th>LT Acos</th>
+                                                <th>LT CTR</th>
+                                                <th>LT Sold</th>
+                                                <th>LT CVR</th>
+                                                <th>LT CPS</th>
+                                                <th title="M Ads = Req − Active (never below 0)">M Ads</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="faas-ctag-list" data-faas-filter-list></tbody>
+                                    </table>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                    @endforeach
 
                     {{-- Creator multi-select (Mariya / Rahul). --}}
                     <div class="dropdown faas-sbgt-dropdown" style="flex-shrink:0;">
@@ -1749,6 +1808,7 @@
                 row.update({ tags: tags.filter(t => t !== name) });
             });
             tagFilterSelected.delete(name);
+            Object.keys(creatorTagSel).forEach(function (n) { creatorTagSel[n].delete(name); });
         }
         function applyTagsToCampaign(cid, names) {
             if (!tabulator) return;
@@ -4180,6 +4240,7 @@
         let creatorFilterSelected = new Set();  // creator names (Mariya / Rahul)
         let tagFilterSelected    = new Set();   // tag names ticked in this visit
         let tagFilterMatch       = 'all';       // a row matches only when it has every ticked tag
+        const creatorTagSel      = {};          // creator name → Set of ticked tags in that creator's Tags filter
         let statusFilterSelected = new Set();   // status strings (lowercased keys)
         // Distinct Status values seen in the current dataset — refilled
         // every time loadTable() returns. Used to drive the Status
@@ -4218,6 +4279,9 @@
             const b2bSel    = b2bFilterSelected;
             const creatorSel = creatorFilterSelected;
             const tagSel     = tagFilterSelected;
+            // Creator Tags filters (OR across creators): a row passes when it is that
+            // creator's campaign AND carries every tag ticked in that creator's filter.
+            const ctNames    = Object.keys(creatorTagSel).filter(n => creatorTagSel[n] && creatorTagSel[n].size > 0);
             // Every known status ticked = no Status filter (so rows with a blank
             // Status still show under the default "all").
             const statusAllTicked = statusFilterSelected.size > 0
@@ -4240,7 +4304,7 @@
 
             // Fast path — no filters active → clear so Tabulator skips
             // the per-row predicate cost entirely.
-            if (sbgtSel.size === 0 && typeSel.size === 0 && b2bSel.size === 0 && creatorSel.size === 0 && tagSel.size === 0 && statusSel.size === 0 && !term && !hasRange) {
+            if (sbgtSel.size === 0 && typeSel.size === 0 && b2bSel.size === 0 && creatorSel.size === 0 && tagSel.size === 0 && ctNames.length === 0 && statusSel.size === 0 && !term && !hasRange) {
                 tabulator.clearFilter(false);
                 return;
             }
@@ -4279,6 +4343,8 @@
                     if (!creatorSel.has(row['creator'])) return false;
                 }
                 if (tagSel.size > 0 && !rowMatchesTagFilter(row, tagSel)) return false;
+                if (ctNames.length > 0
+                    && !ctNames.some(n => row['creator'] === n && rowMatchesTagFilter(row, creatorTagSel[n]))) return false;
                 // Status — normalised keys so "Not delivering",
                 // "not_delivering", "Not-Delivering" all match.
                 if (statusSel.size > 0) {
@@ -4449,7 +4515,8 @@
                     const paintReqR = function (req) {
                         const gap = Math.max(0, (Number(req) || 0) - activeN);
                         reqRTd.innerHTML = '<span class="faas-chip ' + (gap > 0 ? 'faas-chip--reqr-gap' : 'faas-chip--reqr-ok') + '">' + gap + '</span>';
-                        if (typeof faasUpdateTagBadges === 'function') faasUpdateTagBadges();
+                        if (typeof opt.badgeRefresh === 'function') opt.badgeRefresh();
+                        else if (typeof faasUpdateTagBadges === 'function') faasUpdateTagBadges();
                     };
                     li.classList.toggle('is-picked', selectedSet.has(opt.value));
                     cb.addEventListener('change', () => li.classList.toggle('is-picked', cb.checked));
@@ -4673,12 +4740,15 @@
             try { if (tabulator && typeof tabulator.getData === 'function') return tabulator.getData() || []; } catch (e) {}
             return [];
         }
-        function buildTagFilter() {
+        // Table options for a Tags modal. `creator` = null → every campaign; a name →
+        // only that creator's campaigns (the Rahul / Mariya Tags filters).
+        function faasTagOptions(creator) {
             // Per tag, over its ACTIVE campaigns: count + lifetime (LT) totals.
             // Ratios are recomputed from the summed raw numbers (not averaged).
             const agg = {};
             faasCountRows().forEach(function (r) {
                 if (r._unattributed || statusKey(r['Status']) !== 'active') return;
+                if (creator && r['creator'] !== creator) return;
                 (Array.isArray(r.tags) ? r.tags : []).forEach(function (n) {
                     const a = agg[n] || (agg[n] = { n: 0, spend: 0, sales: 0, impr: 0, clk: 0, sold: 0 });
                     a.n++;
@@ -4709,10 +4779,13 @@
                     cells: cellsFor(agg[t.name]),
                     reqId: t.id,
                     reqValue: (t.req === undefined || t.req === null) ? 10 : Number(t.req),
-                    countTitle: 'Active campaigns with this tag',
+                    countTitle: creator ? ('Active campaigns of ' + creator + ' with this tag') : 'Active campaigns with this tag',
                 });
             });
-            buildCheckboxFilter('faasTagFilterMenu', opts, tagFilterSelected, function () {
+            return opts;
+        }
+        function buildTagFilter() {
+            buildCheckboxFilter('faasTagFilterMenu', faasTagOptions(null), tagFilterSelected, function () {
                 updateTagFilterLabel();
                 applyAllFilters();
                 faasUpdateTagBadges();
@@ -4720,19 +4793,53 @@
             updateTagFilterLabel();
             applyTagFilterSearch();
             faasUpdateTagBadges();
+            buildCreatorTagFilters();
+        }
+        // ── Creator Tags filters (Rahul / Mariya) ───────────────────
+        function buildCreatorTagFilters() {
+            document.querySelectorAll('.faas-ctag-menu').forEach(function (menu) {
+                const creator = menu.dataset.creator;
+                const sel = creatorTagSel[creator] || (creatorTagSel[creator] = new Set());
+                const opts = faasTagOptions(creator);
+                opts.forEach(function (o) { o.badgeRefresh = function () { faasUpdateCreatorTagBadges(menu); }; });
+                buildCheckboxFilter(menu.id, opts, sel, function () {
+                    updateCreatorTagLabel(menu);
+                    applyAllFilters();
+                    faasUpdateCreatorTagBadges(menu);
+                });
+                updateCreatorTagLabel(menu);
+                faasApplyTagSearch(menu.querySelector('.faas-ctag-search'), menu.querySelector('.faas-ctag-list'));
+                faasUpdateCreatorTagBadges(menu);
+            });
+        }
+        function updateCreatorTagLabel(menu) {
+            const creator = menu.dataset.creator;
+            const sel = creatorTagSel[creator] || new Set();
+            const lbl = menu.parentElement.querySelector('.faas-ctag-label');
+            if (!lbl) return;
+            const n = sel.size;
+            lbl.textContent = creator + ' tags: ' + (n === 0 ? 'all' : (n <= 2 ? [...sel].join(', ') : n + ' sel'));        }
+        function faasUpdateCreatorTagBadges(onlyMenu) {
+            const menus = onlyMenu ? [onlyMenu] : [...document.querySelectorAll('.faas-ctag-menu')];
+            menus.forEach(function (menu) {
+                const creator = menu.dataset.creator;
+                faasPaintTagBadges(menu.querySelector('.faas-ctag-badges'), creatorTagSel[creator] || new Set(), creator);
+            });
         }
         // KPI badges at the top of the Tags modal. Scope = the ticked tags (campaigns
         // that carry ALL of them, same as the filter) or, with nothing ticked, every
         // active campaign that has at least one tag. Each campaign counts once.
         function faasUpdateTagBadges() {
-            const host = document.getElementById('faasTagBadges');
+            faasPaintTagBadges(document.getElementById('faasTagBadges'), tagFilterSelected, null);
+        }
+        function faasPaintTagBadges(host, sel, creator) {
             if (!host) return;
-            const sel = tagFilterSelected;
             const tags = SHEET_TAGS || [];
             const perTag = {};
             let rows = 0, spend = 0, sales = 0, sold = 0;
             faasCountRows().forEach(function (r) {
                 if (r._unattributed || statusKey(r['Status']) !== 'active') return;
+                if (creator && r['creator'] !== creator) return;
                 const rt = Array.isArray(r.tags) ? r.tags : [];
                 rt.forEach(function (n) { perTag[n] = (perTag[n] || 0) + 1; });
                 if (sel.size ? !rowMatchesTagFilter(r, sel) : rt.length === 0) return;
@@ -4774,8 +4881,10 @@
             try { bootstrap.Dropdown.getOrCreateInstance(btn).hide(); } catch (err) { btn?.click(); }
         });
         function applyTagFilterSearch() {
-            const q = (document.getElementById('faasTagFilterSearch')?.value || '').trim().toLowerCase();
-            const list = document.getElementById('faasTagFilterList');
+            faasApplyTagSearch(document.getElementById('faasTagFilterSearch'), document.getElementById('faasTagFilterList'));
+        }
+        function faasApplyTagSearch(input, list) {
+            const q = (input?.value || '').trim().toLowerCase();
             if (!list) return;
             let shown = 0;
             [...list.children].forEach(function (li) {
@@ -4846,8 +4955,8 @@
         // Centre the Tags filter at the top of the screen. Measured against the
         // real viewport (not the dropdown's parent) so it can't drift sideways
         // when an ancestor creates its own containing block.
-        function faasCenterTagMenu() {
-            const menu = document.getElementById('faasTagFilterMenu');
+        function faasCenterTagMenu(el) {
+            const menu = (el && el.nodeType === 1) ? el : document.getElementById('faasTagFilterMenu');
             if (!menu) return;
             const vw = document.documentElement.clientWidth;
             // Width = just the data (table content), capped to the screen.
@@ -4865,6 +4974,47 @@
             const search = document.getElementById('faasTagFilterSearch');
             if (search) search.focus();
             refreshSheetTagsFromServer();
+        });
+
+        // Rahul / Mariya Tags filters: same behaviour as the main Tags modal.
+        document.querySelectorAll('.faas-ctag-menu').forEach(function (menu) {
+            const dd = menu.closest('.dropdown');
+            const btn = dd.querySelector('.faas-ctag-btn');
+            const creator = menu.dataset.creator;
+            const search = menu.querySelector('.faas-ctag-search');
+            const list = menu.querySelector('.faas-ctag-list');
+            menu.querySelector('.faas-ctag-all')?.addEventListener('click', function () {
+                creatorTagSel[creator] = new Set((SHEET_TAGS || []).map(function (t) { return t.name; }));
+                buildCreatorTagFilters();
+                applyAllFilters();
+            });
+            menu.querySelector('.faas-ctag-clear')?.addEventListener('click', function () {
+                creatorTagSel[creator] = new Set();
+                if (search) search.value = '';
+                buildCreatorTagFilters();
+                applyAllFilters();
+            });
+            menu.querySelector('.faas-ctag-close')?.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                try { bootstrap.Dropdown.getOrCreateInstance(btn).hide(); } catch (err) { btn?.click(); }
+            });
+            search?.addEventListener('input', function () { faasApplyTagSearch(search, list); });
+            search?.addEventListener('click', function (e) { e.stopPropagation(); });
+            search?.addEventListener('keydown', function (e) {
+                e.stopPropagation();
+                if (e.key === 'Escape' && search.value) {
+                    e.preventDefault();
+                    search.value = '';
+                    faasApplyTagSearch(search, list);
+                }
+            });
+            dd.addEventListener('shown.bs.dropdown', function () {
+                faasCenterTagMenu(menu);
+                requestAnimationFrame(function () { faasCenterTagMenu(menu); });
+                search?.focus();
+                refreshSheetTagsFromServer();
+            });
         });
 
         document.getElementById('faasTypeFilterClear')?.addEventListener('click', function () {
@@ -4926,7 +5076,7 @@
                 const menu = openDd.querySelector('.dropdown-menu.show');
                 if (!btn || !menu) return;
                 // The Tags modal positions itself (flush top, centred) — see faasCenterTagMenu().
-                if (menu.id === 'faasTagFilterMenu') return;
+                if (menu.classList.contains('faas-tagm')) return;
                 const b   = btn.getBoundingClientRect();
                 // The button scrolled off. Close the menu instead of leaving
                 // it floating over the rows.
@@ -4938,7 +5088,7 @@
                 const origin = fixedOrigin();
                 const wantTop = b.bottom + gap - origin.top;
                 const room = window.innerHeight - (b.bottom + gap) - 8;
-                if (menu.id === 'faasTagFilterMenu') {
+                if (menu.classList.contains('faas-tagm')) {
                     menu.style.setProperty('max-height', 'none', 'important');
                     menu.style.setProperty('overflow', 'visible', 'important');
                 } else {
