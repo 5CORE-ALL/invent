@@ -57,12 +57,27 @@ jobs:
           ITEM=$(jq -r '[(.data.list // [])[] | .dimensions.item_id | select(. != "0" and . != "")][0]' r.json)
           echo "have sample item_id: $([ -n "$ITEM" ] && [ "$ITEM" != "null" ] && echo yes || echo no)"
 
-          curl -sS -m 60 -o v.json -G "$B/tt_video/list/" -H "Access-Token: $TT_TOKEN" \
-            --data-urlencode "advertiser_id=$TT_ADV" --data-urlencode 'page=1' --data-urlencode 'page_size=50'
-          echo "tt_video/list code=$(jq -r '.code' v.json) page_info_keys=$(jq -r '(.data.page_info // {}) | keys | join("+")' v.json) total_number=$(jq -r '.data.page_info.total_number // "?"' v.json) total_page=$(jq -r '.data.page_info.total_page // "?"' v.json) rows=$(jq '(.data.list // []) | length' v.json)"
-          # field paths (names only, with value TYPE, never values) of the first video
-          echo "item paths: $(jq -r '(.data.list // [])[0] | [paths(scalars) as $p | ($p | map(tostring) | join(".")) + ":" + (getpath($p) | type)] | join(" ")' v.json | head -c 1500)"
-          # do the creative item_ids appear in the tt_video list? (counts only)
-          jq -r '[(.data.list // [])[] | (.item_info.item_id // .video_info.item_id // empty | tostring)] | length' v.json > /dev/null
-          jq -r '[(.data.list // [])[] | .item_info.item_id // empty | tostring] | map(select(length>0)) | length | "videos with item_info.item_id in page 1: \(.)"' v.json
-          jq -r --slurpfile r r.json '[($r[0].data.list // [])[] | .dimensions.item_id] as $ids | [(.data.list // [])[] | (.item_info.item_id // "" | tostring)] as $v | "report item_ids found among first 50 listed videos: \([$ids[] | select(. as $i | $v | index($i))] | length) of \($ids | length)"' v.json
+          show() { # label file
+            echo "[$1] code=$(jq -r '.code // -1' "$2" 2>/dev/null) msg=$(jq -r '.message // ""' "$2" 2>/dev/null | head -c 220) rows=$(jq '((.data.list // .data.store_list // .data.videos // .data.video_list // []) | length)' "$2" 2>/dev/null)"
+            echo "   paths: $(jq -r '(.data // {}) | [paths(scalars) as $p | ($p | map(if type=="number" then "N" else . end) | join(".")) + ":" + (getpath($p) | type)] | unique | join(" ")' "$2" 2>/dev/null | head -c 1500)"
+          }
+          # stores -> store_authorized_bc_id
+          curl -sS -m 60 -o st.json -G "$B/gmv_max/store/list/" -H "Access-Token: $TT_TOKEN" \
+            --data-urlencode "advertiser_id=$TT_ADV"
+          show "gmv_max/store/list" st.json
+          BC=$(jq -r '[.. | objects | select(has("store_authorized_bc_id")) | .store_authorized_bc_id][0] // ""' st.json)
+          echo "have store_authorized_bc_id: $([ -n "$BC" ] && echo yes || echo no)"
+          if [ -n "$BC" ]; then
+            FIRST_GID=$(echo "$GIDS" | jq -r '.[0]')
+            for key in spu_id_list item_group_ids product_ids; do
+              curl -sS -m 60 -o vv.json -G "$B/gmv_max/video/get/" -H "Access-Token: $TT_TOKEN" \
+                --data-urlencode "advertiser_id=$TT_ADV" --data-urlencode "store_id=$TT_STORE" \
+                --data-urlencode "store_authorized_bc_id=$BC" \
+                --data-urlencode "$key=[\"$FIRST_GID\"]" --data-urlencode 'page=1' --data-urlencode 'page_size=50'
+              show "gmv_max/video/get ($key)" vv.json
+              if [ "$(jq -r '.code // -1' vv.json)" = "0" ]; then
+                jq -r --slurpfile r r.json '[($r[0].data.list // [])[] | .dimensions.item_id] as $ids | [(.data.list // .data.videos // .data.video_list // [])[] | (.item_info.item_id // .item_id // "" | tostring)] as $v | "report item_ids found among returned videos: \([$ids[] | select(. as $i | $v | index($i))] | length) of \($ids | length) (video rows=\($v | length))"' vv.json
+                break
+              fi
+            done
+          fi
