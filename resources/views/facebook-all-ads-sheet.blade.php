@@ -357,6 +357,7 @@
         #facebook-all-ads-table .faas-media-badge { position: absolute; right: -3px; bottom: -3px; min-width: 16px; height: 16px; padding: 0 3px;
             border-radius: 8px; background: #111827; color: #fff; font-size: 9px; line-height: 16px; text-align: center; }
         #facebook-all-ads-table .faas-media-badge .fa-play { font-size: 7px; margin-left: 1px; }
+        .faas-opt-count { margin-left: auto; padding-left: 10px; font-size: 11px; font-weight: 600; color: #6b7280; }
         #facebook-all-ads-table .faas-media-more { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px;
             border-radius: 15px; background: #e5e7eb; color: #111827; font-size: 12px; font-weight: 600; cursor: pointer; }
         #facebook-all-ads-table .faas-media-more:hover { background: #d1d5db; }
@@ -1146,9 +1147,10 @@
                     <strong>top to bottom</strong>; the first band whose three
                     comparisons all match the campaign gets its Sbgt.
                     <strong>Lifetime ACOS</strong> = all-time spend ÷ all-time sales (the
-                    Lifetime Acos column); <strong>Spend</strong> is the L30 spend.
-                    A campaign with no lifetime data yet falls back to its L30 ACOS.
-                    <strong>Sbgt 0</strong> pauses the campaign on Meta automatically.
+                    Lifetime Acos column); <strong>Spend</strong> is the lifetime spend (the LT Spend column).
+                    A campaign with no lifetime data yet falls back to its L30 ACOS and L30 spend.
+                    <strong>Sbgt 0</strong> pauses the campaign on Meta automatically
+                    (default pause band: LT ACOS &gt;= 80% and LT Spend &gt;= $30).
                     <strong>AUDIT NOW</strong> shows in Audit Req when Spend is above $15
                     and ACOS is red (above 40%).
                     Use <code>9999</code> with <code>&lt;=</code> on ACOS <em>To</em> for a catch-all.
@@ -2748,7 +2750,7 @@
                         defaultStatusApplied = true;
                         statusValues.forEach(v => statusFilterSelected.add(statusKey(v)));
                     }
-                    buildStatusFilter();
+                    buildStatusFilter(resp.data || []);
                     const cols = (resp.columns || []).map(c => {
                         if (c.field === 'Status') {
                             return {
@@ -3222,6 +3224,7 @@
                         // rebuilds (after upload, page-type switch,…).
                         applyAllFilters();
                         updateMetricBadges();
+                        if (typeof buildTagFilter === 'function') buildTagFilter();   // refresh tag counts
                     });
                     // Recompute sums whenever the visible row set changes
                     // (search box, header filters, ad-type filter, …).
@@ -4222,6 +4225,15 @@
                 const text = document.createElement('span');
                 text.textContent = opt.label;
                 label.append(cb, dot, text);
+                li.dataset.name = String(opt.label ?? '');
+                // Optional count badge, pushed to the right edge of the row.
+                if (opt.count !== undefined && opt.count !== null) {
+                    const cnt = document.createElement('span');
+                    cnt.className = 'faas-opt-count';
+                    cnt.textContent = String(opt.count);
+                    if (opt.countTitle) cnt.title = opt.countTitle;
+                    label.appendChild(cnt);
+                }
                 li.appendChild(label);
                 host.appendChild(li);
             });
@@ -4357,13 +4369,27 @@
             });
             return ok;
         }
+        // Rows used for the count badges in the Status / Tags dropdowns.
+        function faasCountRows(rows) {
+            if (Array.isArray(rows)) return rows;
+            try { if (tabulator && typeof tabulator.getData === 'function') return tabulator.getData() || []; } catch (e) {}
+            return [];
+        }
         function buildTagFilter() {
+            // Count = ACTIVE campaigns carrying each tag.
+            const counts = {};
+            faasCountRows().forEach(function (r) {
+                if (r._unattributed || statusKey(r['Status']) !== 'active') return;
+                (Array.isArray(r.tags) ? r.tags : []).forEach(function (n) { counts[n] = (counts[n] || 0) + 1; });
+            });
             const opts = [];
             (SHEET_TAGS || []).forEach(function (t) {
                 opts.push({
                     value: t.name,
                     label: t.name,
                     color: (adTypeColor(t.name) || {}).bg || '#9ca3af',
+                    count: counts[t.name] || 0,
+                    countTitle: 'Active campaigns with this tag',
                 });
             });
             buildCheckboxFilter('faasTagFilterMenu', opts, tagFilterSelected, function () {
@@ -4380,7 +4406,7 @@
             let shown = 0;
             [...list.children].forEach(function (li) {
                 if (li.classList.contains('faas-tag-filter-empty')) return;
-                const hit = !q || (li.textContent || '').toLowerCase().includes(q);
+                const hit = !q || (li.dataset.name || li.textContent || '').toLowerCase().includes(q);
                 li.classList.toggle('d-none', !hit);
                 if (hit) shown++;
             });
@@ -4547,11 +4573,18 @@
         // Options come from whatever distinct Status values were in
         // the last loadTable() response, so the dropdown stays in
         // sync with what's actually in the dataset.
-        function buildStatusFilter() {
+        function buildStatusFilter(rows) {
+            const counts = {};
+            faasCountRows(rows).forEach(function (r) {
+                if (r._unattributed) return;
+                const k = statusKey(r['Status']);
+                if (k) counts[k] = (counts[k] || 0) + 1;
+            });
             const opts = (statusValues || []).map(v => ({
                 value: statusKey(v),    // key matches what applyAllFilters compares
                 label: v,
                 color: statusDotColor(v),
+                count: counts[statusKey(v)] || 0,
             }));
             buildCheckboxFilter('faasStatusFilterMenu', opts, statusFilterSelected, function () {
                 updateStatusFilterLabel();

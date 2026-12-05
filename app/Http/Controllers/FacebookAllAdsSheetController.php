@@ -1652,7 +1652,10 @@ class FacebookAllAdsSheetController extends Controller
         } else {
             $acos = ($as / $ar) * 100;
         }
-        $spendAmt = $s === null ? 0.0 : (float) $s;
+        // Spend the bands compare against: LIFETIME spend (LT Spend column) when we
+        // have a lifetime row, otherwise the L30 spend — same basis as the ACOS above.
+        $spendBasis = $useLifetime ? $as : $s;
+        $spendAmt   = $spendBasis === null ? 0.0 : (float) $spendBasis;
 
         $bands = $this->loadSbgtBands();
         foreach ($bands as $band) {
@@ -1834,7 +1837,10 @@ class FacebookAllAdsSheetController extends Controller
                 ['acos_from' => 20, 'acos_from_op' => '>=', 'acos_to' => 30,   'acos_to_op' => '<=', 'spend_from' => 0, 'spend_op' => '>=', 'spend_to' => 9999, 'sbgt' => 10, 'label' => 'Fair',      'color' => '#93c5fd'],
                 ['acos_from' => 30, 'acos_from_op' => '>=', 'acos_to' => 40,   'acos_to_op' => '<=', 'spend_from' => 0, 'spend_op' => '>=', 'spend_to' => 9999, 'sbgt' => 5,  'label' => 'Poor',      'color' => '#facc15'],
                 ['acos_from' => 40, 'acos_from_op' => '>=', 'acos_to' => 50,   'acos_to_op' => '<=', 'spend_from' => 0, 'spend_op' => '>=', 'spend_to' => 9999, 'sbgt' => 2,  'label' => 'Bad',       'color' => '#dc2626'],
-                ['acos_from' => 50, 'acos_from_op' => '>=', 'acos_to' => 9999, 'acos_to_op' => '<=', 'spend_from' => 0, 'spend_op' => '>=', 'spend_to' => 9999, 'sbgt' => 1,  'label' => 'Pause',     'color' => '#dc2626'],
+                // Pause: LT ACOS >= 80% AND LT Spend >= $30 (Sbgt 0 pauses the campaign on Meta).
+                ['acos_from' => 80, 'acos_from_op' => '>=', 'acos_to' => 9999, 'acos_to_op' => '<=', 'spend_from' => 30, 'spend_op' => '>=', 'spend_to' => 9999, 'sbgt' => 0,  'label' => 'Pause',     'color' => '#dc2626'],
+                // Everything else at 50%+ keeps the minimum budget.
+                ['acos_from' => 50, 'acos_from_op' => '>=', 'acos_to' => 9999, 'acos_to_op' => '<=', 'spend_from' => 0, 'spend_op' => '>=', 'spend_to' => 9999, 'sbgt' => 1,  'label' => 'Very Bad', 'color' => '#b91c1c'],
             ],
         ];
     }
