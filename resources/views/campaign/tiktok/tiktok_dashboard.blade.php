@@ -27,16 +27,17 @@
         <div class="card shadow-sm">
             <div class="card-body py-3">
                 <div class="d-flex align-items-center gap-2 tt-summary-row">
-                    <select id="tt-range" class="form-select form-select-sm" style="width:80px;flex:0 0 auto;" aria-label="Range">
-                        <option value="L30" selected>L30</option>
-                        <option value="L7">L7</option>
-                        <option value="L1">L1</option>
-                    </select>
+                    <div class="btn-group" role="group" id="tt-range" style="flex:0 0 auto;">
+                        <button type="button" class="btn btn-sm btn-primary" data-range="L30">L30</button>
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-range="L7">L7</button>
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-range="L1">L1</button>
+                    </div>
                     <span class="badge bg-primary fs-6 p-2" id="tt-b-campaigns">CAMPAIGNS: 0</span>
                     <span class="badge bg-info fs-6 p-2" id="tt-b-cost">COST: $0.00</span>
                     <span class="badge bg-success fs-6 p-2" id="tt-b-growth">GROWTH INVESTMENT: $0.00</span>
                     <span class="badge bg-secondary fs-6 p-2" id="tt-b-orders">SKU ORDERS: 0</span>
                     <span class="badge bg-dark fs-6 p-2" id="tt-b-rev">GROSS REVENUE: $0.00</span>
+                    <span class="badge bg-danger fs-6 p-2" id="tt-b-acos">ACOS: -</span>
                     <span class="badge bg-warning fs-6 p-2" id="tt-b-roi">ROI: -</span>
                     <span class="text-muted ms-1" id="tt-period-icon" data-bs-toggle="tooltip" title="" style="cursor:help;">
                         <i class="fas fa-circle-info"></i>
@@ -91,6 +92,7 @@
                 $('#tt-b-growth').text('GROWTH INVESTMENT: ' + money(s.growth_investment));
                 $('#tt-b-orders').text('SKU ORDERS: ' + Number(s.sku_orders || 0).toLocaleString('en-US'));
                 $('#tt-b-rev').text('GROSS REVENUE: ' + money(s.gross_revenue));
+                $('#tt-b-acos').text('ACOS: ' + (Number(s.gross_revenue) > 0 ? (Number(s.cost) / Number(s.gross_revenue) * 100).toFixed(2) + '%' : '-'));
                 $('#tt-b-roi').text('ROI: ' + (s.roi == null ? '-' : Number(s.roi).toFixed(2)));
                 const p = (resp && resp.period_start) ? (resp.period_start + ' → ' + resp.period_end) : '';
                 const f = (resp && resp.fetched_at) ? ('  ·  fetched ' + resp.fetched_at + ' UTC') : '';
@@ -123,8 +125,10 @@
             ],
         });
 
-        $('#tt-range').on('change', function() {
-            range = $(this).val();
+        $('#tt-range button').on('click', function() {
+            range = $(this).data('range');
+            $('#tt-range button').removeClass('btn-primary').addClass('btn-outline-primary');
+            $(this).removeClass('btn-outline-primary').addClass('btn-primary');
             table.setData(DATA_URL, { range: range });
         });
 
