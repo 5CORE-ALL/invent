@@ -121,6 +121,12 @@
         color: #15803d;
         border-color: #86efac;
     }
+    .inc-edit-col { white-space: nowrap; text-align: center; width: 1%; }
+    .inc-row.is-locked input:disabled,
+    .inc-row.is-locked textarea:disabled { background: #f8fafc; color: #475569; cursor: not-allowed; }
+    .inc-row.is-locked { opacity: 0.85; }
+    .inc-row.is-editing { background: #f0fdf4; }
+    .inc-row-edit.is-on { background: #dcfce7; color: #15803d; border-color: #86efac; cursor: default; }
     .inc-action-btn.is-extend:hover {
         background: #fffbeb;
         color: #92400e;
@@ -310,6 +316,124 @@
         .inc-nx-choices { grid-template-columns: 1fr; }
         .inc-nx-choice { min-height: 0; flex-direction: row; align-items: center; }
     }
+    /* ---- Next-gen modal skin ---- */
+    .modal-backdrop.show { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); background: #0b1220; opacity: 0.55; }
+    .inc-nx.fade .modal-dialog { transform: translateY(18px) scale(0.97); transition: transform 0.28s cubic-bezier(.2,.9,.3,1.15), opacity 0.2s; }
+    .inc-nx.show .modal-dialog { transform: none; }
+    .inc-nx .modal-dialog { max-width: 520px; }
+    .inc-nx-sheet {
+        border-radius: 26px;
+        background: #fff;
+        box-shadow: 0 30px 80px rgba(2, 6, 23, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+    .inc-nx-head {
+        position: relative;
+        padding: 1.3rem 1.4rem 1.15rem;
+        background:
+            radial-gradient(120% 140% at 100% 0%, rgba(99, 102, 241, 0.55) 0%, transparent 55%),
+            radial-gradient(90% 120% at 0% 100%, rgba(16, 185, 129, 0.35) 0%, transparent 60%),
+            linear-gradient(135deg, #0b1220, #111c33);
+    }
+    .inc-nx-kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.18rem 0.6rem;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #e0e7ff;
+        letter-spacing: 0.1em;
+    }
+    .inc-nx-kicker::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #34d399; box-shadow: 0 0 8px #34d399; }
+    .inc-nx-head h5 { margin-top: 0.5rem; font-size: 1.3rem; letter-spacing: -0.01em; }
+    .inc-nx-close { transition: background 0.15s, transform 0.15s; }
+    .inc-nx-close:hover { background: rgba(255, 255, 255, 0.24); transform: rotate(90deg); }
+    .inc-nx-body { padding: 1.2rem 1.4rem 0.5rem; background: linear-gradient(180deg, #f8fafc, #f1f5f9); }
+    .inc-nx-hero {
+        display: flex;
+        align-items: center;
+        gap: 0.85rem;
+        margin-bottom: 1rem;
+        padding: 0.9rem 1rem;
+        border-radius: 20px;
+        background: #fff;
+        border: 1px solid #e8edf5;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+    }
+    .inc-nx-avatar {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 46px;
+        height: 46px;
+        border-radius: 15px;
+        background: linear-gradient(135deg, #6366f1, #8b5cf6);
+        color: #fff;
+        font-weight: 800;
+        font-size: 1.1rem;
+        box-shadow: 0 8px 18px rgba(99, 102, 241, 0.35);
+    }
+    .inc-nx-hero-text { min-width: 0; flex: 1 1 auto; }
+    .inc-nx-hero-name { font-weight: 800; color: #0f172a; line-height: 1.2; }
+    .inc-nx-hero-target { color: #64748b; font-size: 0.82rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .inc-nx-hero-amt {
+        flex: 0 0 auto;
+        padding: 0.3rem 0.7rem;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+        color: #047857;
+        font-weight: 800;
+        font-size: 1.05rem;
+        border: 1px solid #a7f3d0;
+    }
+    .inc-nx-choices { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.6rem; }
+    #inc-claim-review-form .inc-nx-choice { min-height: 0; flex-direction: row; align-items: center; gap: 0.65rem; }
+    .inc-nx-choice {
+        padding: 0.8rem 0.85rem;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 18px;
+        transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s, background 0.15s;
+    }
+    .inc-nx-choice:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08); }
+    .inc-nx-ico { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 12px; transition: background 0.15s, color 0.15s; }
+    #inc-claim-review-form .inc-nx-choice.is-extend:has(input:checked) { border-color: #10b981; background: #ecfdf5; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.14); }
+    #inc-claim-review-form .inc-nx-choice.is-extend:has(input:checked) .inc-nx-ico { background: #10b981; }
+    .inc-nx-note { min-height: 0; padding: 0.15rem 0.2rem; font-size: 0.8rem; }
+    .inc-nx-field label { font-size: 0.68rem; letter-spacing: 0.08em; color: #64748b; }
+    .inc-nx-field input,
+    .inc-nx-field textarea,
+    .inc-nx-field select {
+        border: 1.5px solid #e2e8f0;
+        border-radius: 14px;
+        transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .inc-nx-field input:focus,
+    .inc-nx-field textarea:focus,
+    .inc-nx-field select:focus { border-color: #6366f1; box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.16); }
+    .inc-nx-money { position: relative; }
+    .inc-nx-money > span {
+        position: absolute;
+        left: 0.95rem;
+        top: 50%;
+        transform: translateY(-50%);
+        font-weight: 800;
+        font-size: 1.15rem;
+        color: #64748b;
+        pointer-events: none;
+    }
+    .inc-nx-money input { padding-left: 2.1rem; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.01em; }
+    .inc-nx-hint { margin: 0.35rem 0 0; font-size: 0.74rem; color: #94a3b8; font-weight: 600; }
+    .inc-nx-foot { padding: 0.95rem 1.4rem 1.25rem; border-top: 1px solid #eef2f7; }
+    .inc-nx-cancel, .inc-nx-submit { border-radius: 14px; padding: 0.75rem 1.15rem; transition: transform 0.15s, box-shadow 0.15s, filter 0.15s; }
+    .inc-nx-cancel:hover { background: #e2e8f0; }
+    .inc-nx-submit { background: linear-gradient(135deg, #f59e0b, #d97706); box-shadow: 0 10px 22px rgba(217, 119, 6, 0.32); }
+    .inc-nx-submit:hover { transform: translateY(-1px); filter: brightness(1.05); }
+    .inc-nx-sheet[data-kind="help"] .inc-nx-submit { background: linear-gradient(135deg, #3b82f6, #2563eb); box-shadow: 0 10px 22px rgba(37, 99, 235, 0.32); }
+    .inc-nx-sheet[data-kind="approve"] .inc-nx-submit { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 10px 22px rgba(5, 150, 105, 0.34); }
+    .inc-nx-sheet[data-kind="end"] .inc-nx-submit { background: linear-gradient(135deg, #f43f5e, #e11d48); box-shadow: 0 10px 22px rgba(225, 29, 72, 0.32); }
+    @media (max-width: 575.98px) { .inc-nx-hero-amt { font-size: 0.95rem; } }
     .inc-pending-card h5 {
         margin: 0 0 0.65rem;
         font-weight: 800;
@@ -498,6 +622,7 @@
                                 data-name="{{ $req['user_name'] ?? '' }}"
                                 data-title="{{ $req['title'] ?? '' }}"
                                 data-amount="{{ isset($req['amount']) ? $rupee($req['amount']) : '' }}"
+                                data-amount-raw="{{ isset($req['amount']) && is_numeric($req['amount']) ? (float) $req['amount'] : '' }}"
                                 data-cutoff="">
                                 Review
                             </button>
@@ -532,8 +657,35 @@
                     continue;
                 }
                 $rows = $person['items'];
+                // Rows the editor had unlocked (or added) when validation failed; everything else stays locked.
+                $unlockedIds = [];
+                $unlockRowId = $editing ? (int) request()->query('row_id', 0) : 0;
                 if ($editing && (int) old('user_id') === (int) $person['id'] && is_array(old('items'))) {
-                    $rows = old('items');
+                    $oldById = [];
+                    $oldNew = [];
+                    foreach (old('items') as $oldRow) {
+                        if (! empty($oldRow['id'])) {
+                            $oldById[(int) $oldRow['id']] = $oldRow;
+                        } else {
+                            $oldNew[] = $oldRow;
+                        }
+                    }
+                    $rows = [];
+                    foreach ($person['items'] as $savedRow) {
+                        $sid = (int) ($savedRow['id'] ?? 0);
+                        if ($sid && isset($oldById[$sid])) {
+                            $rows[] = array_merge($savedRow, $oldById[$sid]);
+                            $unlockedIds[$sid] = true;
+                        } else {
+                            $rows[] = $savedRow;
+                        }
+                    }
+                    foreach ($oldNew as $oldRow) {
+                        $rows[] = $oldRow;
+                    }
+                }
+                if ($unlockRowId > 0) {
+                    $unlockedIds[$unlockRowId] = true;
                 }
                 $activeRows = array_values(array_filter($rows, fn ($row) => $isActive($row['is_active'] ?? true)));
                 if ($editing && $rows === [] && ! (is_array(old('items')) && (int) old('user_id') === (int) $person['id'])) {
@@ -542,7 +694,7 @@
                         'title' => '',
                         'amount' => null,
                         'body' => '',
-                        'additional_condition' => $defaultCutoff,
+                        'additional_condition' => \Carbon\Carbon::parse($defaultCutoff)->endOfMonth()->toDateString(),
                         'is_active' => true,
                     ]];
                 }
@@ -590,7 +742,7 @@
                                         <th>Condition</th>
                                         <th>CutOff Date</th>
                                         <th>Days Left</th>
-                                        <th></th>
+                                        <th class="inc-edit-col">Edit</th>
                                     </tr>
                                 </thead>
                                 <tbody class="inc-rows">
@@ -599,36 +751,47 @@
                                             $activeOn = $isActive($row['is_active'] ?? true);
                                             $cutoff = $cutoffInput($row['additional_condition'] ?? '') ?: $defaultCutoff;
                                             $left = $daysLeft($cutoff);
+                                            // Saved rows stay locked (and are not submitted) until their Edit button is used.
+                                            $locked = ! empty($row['id']) && ! isset($unlockedIds[(int) $row['id']]);
+                                            $dis = $locked ? 'disabled' : '';
                                         @endphp
-                                        <tr class="inc-row {{ $activeOn ? '' : 'is-inactive' }}" data-idx="{{ $idx }}">
+                                        <tr class="inc-row {{ $activeOn ? '' : 'is-inactive' }} {{ $locked ? 'is-locked' : (! empty($row['id']) ? 'is-editing' : '') }}" data-idx="{{ $idx }}" data-saved="{{ ! empty($row['id']) ? '1' : '0' }}">
                                             <td>
                                                 @if (!empty($row['id']))
-                                                    <input type="hidden" name="items[{{ $idx }}][id]" value="{{ $row['id'] }}">
+                                                    <input type="hidden" name="items[{{ $idx }}][id]" value="{{ $row['id'] }}" {{ $dis }}>
                                                 @endif
-                                                <input type="text" class="form-control form-control-sm" name="items[{{ $idx }}][title]" maxlength="200" placeholder="Target" value="{{ $row['title'] ?? '' }}">
+                                                <input type="text" class="form-control form-control-sm" name="items[{{ $idx }}][title]" maxlength="200" placeholder="Target" value="{{ $row['title'] ?? '' }}" {{ $dis }} {{ ! $locked && ! empty($row['id']) ? 'required' : '' }}>
                                             </td>
                                             <td>
-                                                <input type="number" class="form-control form-control-sm inc-amount" name="items[{{ $idx }}][amount]" min="0" step="1" placeholder="₹" value="{{ isset($row['amount']) && $row['amount'] !== '' && $row['amount'] !== null ? $row['amount'] : '' }}">
+                                                <input type="number" class="form-control form-control-sm inc-amount" name="items[{{ $idx }}][amount]" min="0" step="1" placeholder="₹" value="{{ isset($row['amount']) && $row['amount'] !== '' && $row['amount'] !== null ? $row['amount'] : '' }}" {{ $dis }}>
                                             </td>
                                             <td>
-                                                <textarea class="form-control form-control-sm" name="items[{{ $idx }}][body]" rows="2" maxlength="5000" placeholder="Condition">{{ $row['body'] ?? '' }}</textarea>
+                                                <textarea class="form-control form-control-sm" name="items[{{ $idx }}][body]" rows="2" maxlength="5000" placeholder="Condition" {{ $dis }}>{{ $row['body'] ?? '' }}</textarea>
                                             </td>
                                             <td>
-                                                <input type="date" class="form-control form-control-sm inc-cutoff" name="items[{{ $idx }}][additional_condition]" value="{{ $cutoff }}">
+                                                <input type="month" class="form-control form-control-sm inc-month" value="{{ substr($cutoff, 0, 7) }}" title="Pick the month; the cutoff date is set automatically to the last day of it" {{ $dis }}>
+                                                <input type="hidden" class="inc-cutoff" name="items[{{ $idx }}][additional_condition]" value="{{ $cutoff }}" {{ $dis }}>
+                                                <div class="small text-muted inc-cutoff-label">Cutoff: {{ $cutoffLabel($cutoff) }}</div>
                                                 <div class="form-check mt-1">
-                                                    <input type="hidden" name="items[{{ $idx }}][is_active]" value="0">
-                                                    <input class="form-check-input inc-active" type="checkbox" name="items[{{ $idx }}][is_active]" value="1" id="inc-active-{{ $person['id'] }}-{{ $idx }}" {{ $activeOn ? 'checked' : '' }}>
+                                                    <input type="hidden" name="items[{{ $idx }}][is_active]" value="0" {{ $dis }}>
+                                                    <input class="form-check-input inc-active" type="checkbox" name="items[{{ $idx }}][is_active]" value="1" id="inc-active-{{ $person['id'] }}-{{ $idx }}" {{ $activeOn ? 'checked' : '' }} {{ $dis }}>
                                                     <label class="form-check-label small" for="inc-active-{{ $person['id'] }}-{{ $idx }}">Active</label>
                                                 </div>
                                                 <div class="form-check mt-1" title="Tick when the target is achieved. The user gets a congratulations message in chat asking them to claim it.">
-                                                    <input type="hidden" name="items[{{ $idx }}][is_achieved]" value="0">
-                                                    <input class="form-check-input inc-achieved" type="checkbox" name="items[{{ $idx }}][is_achieved]" value="1" id="inc-achieved-{{ $person['id'] }}-{{ $idx }}" {{ ! empty($row['is_achieved']) ? 'checked' : '' }}>
+                                                    <input type="hidden" name="items[{{ $idx }}][is_achieved]" value="0" {{ $dis }}>
+                                                    <input class="form-check-input inc-achieved" type="checkbox" name="items[{{ $idx }}][is_achieved]" value="1" id="inc-achieved-{{ $person['id'] }}-{{ $idx }}" {{ ! empty($row['is_achieved']) ? 'checked' : '' }} {{ $dis }}>
                                                     <label class="form-check-label small" for="inc-achieved-{{ $person['id'] }}-{{ $idx }}">Achieved</label>
                                                 </div>
                                             </td>
                                             <td class="inc-days {{ $left !== null && $left <= 1 ? 'inc-cutoff-hot' : '' }}">{!! $daysLeftHtml($left) !!}</td>
-                                            <td class="text-end">
-                                                <button type="button" class="btn btn-sm btn-outline-danger inc-remove" aria-label="Remove row">&times;</button>
+                                            <td class="inc-edit-col">
+                                                @if (!empty($row['id']))
+                                                    <button type="button" class="inc-action-btn inc-row-edit {{ $locked ? '' : 'is-on' }}" title="{{ $locked ? 'Edit this row' : 'Editing this row' }}" aria-label="Edit this row" {{ $locked ? '' : 'disabled' }}>
+                                                        <i class="ri-pencil-line" aria-hidden="true"></i>
+                                                    </button>
+                                                @else
+                                                    <button type="button" class="btn btn-sm btn-outline-danger inc-remove" aria-label="Remove row">&times;</button>
+                                                @endif
                                             </td>
                                         </tr>
                                     @endforeach
@@ -646,7 +809,7 @@
                             <button type="submit" class="btn btn-success">Save incentives</button>
                             <a class="btn btn-light" href="{{ route('incentives.index').'#inc-user-'.$person['id'] }}">Cancel</a>
                         </div>
-                        <p class="text-muted small mt-2 mb-0">Blank target rows are skipped. Saving with no targets removes this user's incentives.</p>
+                        <p class="text-muted small mt-2 mb-0">Click the pencil in the Edit column to edit a row. Only the rows you edit are saved; other rows stay untouched. Blank new rows are skipped.</p>
                     </form>
                 @elseif (count($shown) === 0)
                     <p class="text-muted mb-0">No incentives assigned yet.</p>
@@ -687,7 +850,7 @@
                                             <td class="inc-actions">
                                                 <div class="inc-action-btns">
                                                     @if ($canEdit)
-                                                        <a class="inc-action-btn" href="{{ route('incentives.index', ['user_id' => $person['id']]).'#inc-user-'.$person['id'] }}" title="Edit" aria-label="Edit incentive">
+                                                        <a class="inc-action-btn" href="{{ route('incentives.index', array_filter(['user_id' => $person['id'], 'row_id' => $row['id'] ?? null])).'#inc-user-'.$person['id'] }}" title="Edit this row" aria-label="Edit incentive">
                                                             <i class="ri-pencil-line" aria-hidden="true"></i>
                                                         </a>
                                                         @if (! empty($row['id']))
@@ -753,6 +916,7 @@
                                                                 data-name="{{ $person['name'] }}"
                                                                 data-title="{{ $row['title'] ?? '' }}"
                                                                 data-amount="{{ $rupee($claimAmount) }}"
+                                                                data-amount-raw="{{ $claimAmount }}"
                                                                 data-cutoff="{{ $iso }}">
                                                                 Review
                                                             </button>
@@ -854,18 +1018,33 @@
                         <button type="button" class="inc-nx-close" data-bs-dismiss="modal" aria-label="Close">&times;</button>
                     </div>
                     <div class="inc-nx-body">
-                        <p class="inc-nx-who" id="inc-claim-review-summary"></p>
+                        <div class="inc-nx-hero">
+                            <div class="inc-nx-avatar" id="inc-claim-review-avatar">?</div>
+                            <div class="inc-nx-hero-text">
+                                <div class="inc-nx-hero-name" id="inc-claim-review-name">Incentive claim</div>
+                                <div class="inc-nx-hero-target" id="inc-claim-review-target"></div>
+                            </div>
+                            <div class="inc-nx-hero-amt" id="inc-claim-review-claimed" title="Claimed amount"></div>
+                        </div>
                         <div class="inc-nx-choices" role="radiogroup" aria-label="Decision">
                             <label class="inc-nx-choice is-extend">
                                 <input type="radio" name="decision" value="approve" checked>
                                 <span class="inc-nx-ico"><i class="ri-check-line"></i></span>
-                                <span><strong>Approve</strong><small>Add it to salary incentive</small></span>
+                                <span><strong>Approve</strong><small>Add to salary incentive</small></span>
                             </label>
                             <label class="inc-nx-choice is-end">
                                 <input type="radio" name="decision" value="deny">
                                 <span class="inc-nx-ico"><i class="ri-close-line"></i></span>
                                 <span><strong>Deny</strong><small>Send a reason back</small></span>
                             </label>
+                        </div>
+                        <div class="inc-nx-field" id="inc-claim-amount-wrap">
+                            <label for="inc-claim-amount">Approve amount</label>
+                            <div class="inc-nx-money">
+                                <span>₹</span>
+                                <input type="number" name="approve_amount" id="inc-claim-amount" min="0.01" step="any" placeholder="0">
+                            </div>
+                            <p class="inc-nx-hint">Editable. Defaults to the claimed amount.</p>
                         </div>
                         <p class="inc-nx-note" id="inc-claim-review-note">Approve adds this amount to the Incentive column on the salary page.</p>
                         <div class="inc-nx-field d-none" id="inc-claim-deny-wrap">
@@ -903,7 +1082,10 @@
                     <textarea class="form-control form-control-sm" data-name="body" rows="2" maxlength="5000" placeholder="Condition"></textarea>
                 </td>
                 <td>
-                    <input type="date" class="form-control form-control-sm inc-cutoff" data-name="additional_condition" value="{{ $defaultCutoff }}">
+                    @php $newCutoff = \Carbon\Carbon::parse($defaultCutoff)->endOfMonth()->toDateString(); @endphp
+                    <input type="month" class="form-control form-control-sm inc-month" value="{{ substr($newCutoff, 0, 7) }}" title="Pick the month; the cutoff date is set automatically to the last day of it">
+                    <input type="hidden" class="inc-cutoff" data-name="additional_condition" value="{{ $newCutoff }}">
+                    <div class="small text-muted inc-cutoff-label">Cutoff: {{ $cutoffLabel($newCutoff) }}</div>
                     <div class="form-check mt-1">
                         <input type="hidden" data-name="is_active" value="0">
                         <input class="form-check-input inc-active" type="checkbox" data-name="is_active" value="1" checked>
@@ -916,7 +1098,7 @@
                     </div>
                 </td>
                 <td class="inc-days">—</td>
-                <td class="text-end">
+                <td class="inc-edit-col">
                     <button type="button" class="btn btn-sm btn-outline-danger inc-remove" aria-label="Remove row">&times;</button>
                 </td>
             </tr>
@@ -1064,6 +1246,13 @@
         var help = document.getElementById('inc-claim-review-note');
         var submit = document.getElementById('inc-claim-review-submit');
         var sheet = document.getElementById('inc-claim-review-form');
+        var amountWrap = document.getElementById('inc-claim-amount-wrap');
+        var amountInput = document.getElementById('inc-claim-amount');
+        if (amountWrap) amountWrap.classList.toggle('d-none', !!deny);
+        if (amountInput) {
+            amountInput.disabled = !!deny;
+            amountInput.required = !deny;
+        }
         if (denyWrap) denyWrap.classList.toggle('d-none', !deny);
         if (retryWrap) retryWrap.classList.toggle('d-none', !deny);
         if (note) note.required = !!deny;
@@ -1084,18 +1273,23 @@
             var btn = e.relatedTarget;
             if (!btn) return;
             var idInput = document.getElementById('inc-claim-review-id');
-            var summary = document.getElementById('inc-claim-review-summary');
+            var heroName = document.getElementById('inc-claim-review-name');
+            var heroTarget = document.getElementById('inc-claim-review-target');
+            var heroAmt = document.getElementById('inc-claim-review-claimed');
+            var heroAvatar = document.getElementById('inc-claim-review-avatar');
             var note = document.getElementById('inc-claim-review-note-input');
             var retry = document.getElementById('inc-claim-retry');
             var dateInput = document.getElementById('inc-claim-retry-date');
             var approve = claimReview.querySelector('input[name="decision"][value="approve"]');
             if (idInput) idInput.value = btn.getAttribute('data-id') || '';
-            if (summary) {
-                var who = [btn.getAttribute('data-name') || '', btn.getAttribute('data-title') || ''].filter(Boolean).join(' · ');
-                var amount = btn.getAttribute('data-amount') || '';
-                summary.textContent = (who || 'Incentive claim') + (amount ? ' · ' + amount : '');
-            }
+            var personName = btn.getAttribute('data-name') || '';
+            if (heroName) heroName.textContent = personName || 'Incentive claim';
+            if (heroTarget) heroTarget.textContent = btn.getAttribute('data-title') || '';
+            if (heroAmt) heroAmt.textContent = btn.getAttribute('data-amount') || '';
+            if (heroAvatar) heroAvatar.textContent = (personName.trim().charAt(0) || '?').toUpperCase();
             if (note) note.value = '';
+            var amountField = document.getElementById('inc-claim-amount');
+            if (amountField) amountField.value = btn.getAttribute('data-amount-raw') || '';
             if (retry) retry.checked = false;
             if (dateInput) {
                 var cutoff = btn.getAttribute('data-cutoff') || '';
@@ -1172,32 +1366,54 @@
             refreshTotal();
         });
         rows.addEventListener('click', function (e) {
+            var editBtn = e.target.closest('.inc-row-edit');
+            if (editBtn) {
+                var lockedRow = editBtn.closest('.inc-row');
+                if (lockedRow) {
+                    lockedRow.querySelectorAll('input, textarea').forEach(function (el) { el.disabled = false; });
+                    lockedRow.classList.remove('is-locked');
+                    lockedRow.classList.add('is-editing');
+                    var t = lockedRow.querySelector('[name$="[title]"]');
+                    if (t) { t.required = true; t.focus(); }
+                }
+                editBtn.disabled = true;
+                editBtn.classList.add('is-on');
+                editBtn.title = 'Editing this row';
+                refreshTotal();
+                return;
+            }
             var btn = e.target.closest('.inc-remove');
             if (!btn) return;
             var row = btn.closest('.inc-row');
             if (row) row.remove();
             refreshTotal();
         });
+        var monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        function applyMonth(monthInput) {
+            var m = /^(\d{4})-(\d{2})$/.exec(monthInput.value || '');
+            var row = monthInput.closest('tr');
+            if (!m || !row) return;
+            var y = parseInt(m[1], 10), mo = parseInt(m[2], 10);
+            var lastDay = new Date(y, mo, 0).getDate();
+            var iso = m[1] + '-' + m[2] + '-' + String(lastDay).padStart(2, '0');
+            var hidden = row.querySelector('.inc-cutoff');
+            if (hidden) hidden.value = iso;
+            var label = row.querySelector('.inc-cutoff-label');
+            if (label) label.textContent = 'Cutoff: ' + lastDay + ' ' + monthNames[mo - 1] + ' ' + y;
+            paintDays(row.querySelector('.inc-days'), iso);
+        }
         rows.addEventListener('input', function (e) {
+            if (e.target.classList.contains('inc-month')) applyMonth(e.target);
             if (e.target.classList.contains('inc-amount')) refreshTotal();
             if (e.target.classList.contains('inc-cutoff')) {
                 paintDays(e.target.closest('tr').querySelector('.inc-days'), e.target.value);
             }
         });
         rows.addEventListener('change', function (e) {
+            if (e.target.classList.contains('inc-month')) applyMonth(e.target);
             if (e.target.classList.contains('inc-active') || e.target.classList.contains('inc-amount')) refreshTotal();
             if (e.target.classList.contains('inc-cutoff')) {
                 paintDays(e.target.closest('tr').querySelector('.inc-days'), e.target.value);
-            }
-        });
-        form.addEventListener('submit', function (e) {
-            var titled = 0;
-            rows.querySelectorAll('.inc-row').forEach(function (row) {
-                var title = row.querySelector('[name$="[title]"]');
-                if (title && title.value.trim() !== '') titled++;
-            });
-            if (titled === 0 && !window.confirm('Save with no targets? This removes all incentives for this user.')) {
-                e.preventDefault();
             }
         });
     });

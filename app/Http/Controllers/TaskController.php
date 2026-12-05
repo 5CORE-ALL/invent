@@ -11551,7 +11551,7 @@ class TaskController extends Controller
         ]);
     }
 
-    /** President-only save from the incentives page. Replaces one user's rows. */
+    /** President-only save from the incentives page. Saves only the submitted (edited/new) rows; never deletes others. */
     public function updateIncentives(Request $request)
     {
         $viewer = Auth::user();
@@ -11571,6 +11571,11 @@ class TaskController extends Controller
             'items.*.is_achieved' => 'nullable|boolean',
         ]);
 
+        $userId = (int) $validated['user_id'];
+        $nextOrder = (int) UserIncentive::query()->where('user_id', $userId)->max('sort_order');
+
+        // The form only submits rows that were unlocked (edited) or newly added.
+        // Existing rows keep their position; new rows go to the end.
         $items = [];
         foreach ($validated['items'] ?? [] as $index => $item) {
             $title = trim((string) ($item['title'] ?? ''));
@@ -11578,15 +11583,22 @@ class TaskController extends Controller
                 continue;
             }
             $item['title'] = $title;
-            $item['sort_order'] = count($items);
+            if (empty($item['id'])) {
+                $item['sort_order'] = ++$nextOrder;
+            } else {
+                $existingOrder = UserIncentive::query()
+                    ->where('user_id', $userId)
+                    ->where('id', (int) $item['id'])
+                    ->value('sort_order');
+                $item['sort_order'] = (int) $existingOrder;
+            }
             $rawActive = $item['is_active'] ?? true;
             $active = filter_var($rawActive, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
             $item['is_active'] = $active === null ? true : $active;
             $items[] = $item;
         }
 
-        $userId = (int) $validated['user_id'];
-        $this->replaceUserIncentiveItems($userId, $items, $viewer);
+        $this->replaceUserIncentiveItems($userId, $items, $viewer, false);
 
         return redirect()
             ->route('incentives.index')
@@ -11914,6 +11926,7 @@ class TaskController extends Controller
             'review_note' => 'nullable|string|max:1000',
             'retry_cutoff' => 'nullable|boolean',
             'retry_cutoff_date' => 'nullable|date',
+            'approve_amount' => 'nullable|numeric|min:0',
         ]);
 
         $extend = UserIncentiveExtendRequest::query()->where('id', (int) $validated['id'])->firstOrFail();
@@ -11965,8 +11978,12 @@ class TaskController extends Controller
                     ->withErrors(['decision' => 'That incentive is no longer available.']);
             }
             if ($type === UserIncentiveExtendRequest::TYPE_CLAIM) {
-                $monthLabel = $this->addClaimedIncentiveToSalary($row, $viewer);
-                $success = 'Claim approved. ₹'.number_format((float) $row->amount, 0).' added to the '.$monthLabel.' salary incentive.';
+                // The reviewer can adjust the amount; default to the incentive's own amount.
+                $approveAmount = isset($validated['approve_amount']) && $validated['approve_amount'] !== ''
+                    ? round((float) $validated['approve_amount'], 2)
+                    : round((float) $row->amount, 2);
+                $monthLabel = $this->addClaimedIncentiveToSalary($row, $viewer, $approveAmount);
+                $success = 'Claim approved. ₹'.number_format($approveAmount, 0).' added to the '.$monthLabel.' salary incentive.';
                 if ($retry) {
                     $this->applyIncentiveCutoffDate($row, $retryDate, $viewer);
                     $success .= ' Cutoff moved to '.\Carbon\Carbon::parse($retryDate)->format('j M Y').'.';
@@ -12013,9 +12030,9 @@ class TaskController extends Controller
             ->with('success', $denied);
     }
 
-    protected function addClaimedIncentiveToSalary(UserIncentive $incentive, User $viewer): string
+    protected function addClaimedIncentiveToSalary(UserIncentive $incentive, User $viewer, ?float $approvedAmount = null): string
     {
-        $amount = round((float) $incentive->amount, 2);
+        $amount = round($approvedAmount ?? (float) $incentive->amount, 2);
         if ($amount <= 0) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'decision' => 'This incentive has no amount to add to salary.',
@@ -12406,7 +12423,7 @@ class TaskController extends Controller
      * @param  list<array<string, mixed>>  $items
      * @return \Illuminate\Support\Collection<int, UserIncentive>
      */
-    protected function replaceUserIncentiveItems(int $userId, array $items, ?User $viewer)
+    protected function replaceUserIncentiveItems(int $userId, array $items, ?User $viewer, bool $deleteMissing = true)
     {
         $keptIds = [];
 
@@ -12431,10 +12448,12 @@ class TaskController extends Controller
             }
         }
 
-        UserIncentive::query()
-            ->where('user_id', $userId)
-            ->when(count($keptIds) > 0, fn ($q) => $q->whereNotIn('id', $keptIds))
-            ->delete();
+        if ($deleteMissing) {
+            UserIncentive::query()
+                ->where('user_id', $userId)
+                ->when(count($keptIds) > 0, fn ($q) => $q->whereNotIn('id', $keptIds))
+                ->delete();
+        }
 
         $this->sendIncentiveChatNotices($userId);
 
