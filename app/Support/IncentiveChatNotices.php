@@ -22,6 +22,7 @@ class IncentiveChatNotices
     public static function ready(): bool
     {
         return ChatWorkspace::tablesReady()
+            && IncentiveLifecycle::ready()
             && Schema::hasTable('user_incentives')
             && Schema::hasColumn('user_incentives', 'achieved_at')
             && Schema::hasColumn('user_incentives', 'closed_notified_at')
@@ -38,17 +39,19 @@ class IncentiveChatNotices
             return $sent;
         }
 
-        $today = TaskBusinessTime::incentiveToday()->startOfDay();
+        // Cutoff passed -> the incentive becomes inactive first; the "closed" DM below goes to those rows.
+        IncentiveLifecycle::closeExpired($userId);
 
         $rows = UserIncentive::query()
-            ->where('is_active', true)
             ->when($userId, fn ($q) => $q->where('user_id', $userId))
             ->where(function ($q) {
-                $q->where(fn ($w) => $w->whereNotNull('achieved_at')->whereNull('achieved_notified_at'))
-                    ->orWhere(fn ($w) => $w->whereNull('achieved_at')
-                        ->whereNull('closed_notified_at')
-                        ->whereNotNull('additional_condition')
-                        ->where('additional_condition', '!=', ''));
+                $q->where(fn ($w) => $w->where('is_active', true)
+                    ->whereNotNull('achieved_at')
+                    ->whereNull('achieved_notified_at'))
+                    ->orWhere(fn ($w) => $w->where('is_active', false)
+                        ->where('inactive_reason', IncentiveLifecycle::REASON_CUTOFF)
+                        ->whereNull('achieved_at')
+                        ->whereNull('closed_notified_at'));
             })
             ->orderBy('user_id')
             ->orderBy('sort_order')
@@ -70,7 +73,7 @@ class IncentiveChatNotices
                 continue;
             }
 
-            if ($row->achieved_at) {
+            if ($row->is_active && $row->achieved_at) {
                 self::post($user, self::achievedBody($row), self::COMMAND_ACHIEVED);
                 $row->forceFill(['achieved_notified_at' => now()])->saveQuietly();
                 $sent['achieved']++;
@@ -79,7 +82,7 @@ class IncentiveChatNotices
             }
 
             $cutoff = self::cutoffOf($row);
-            if ($cutoff && $cutoff->lt($today)) {
+            if ($cutoff) {
                 self::post($user, self::closedBody($row, $cutoff), self::COMMAND_CLOSED);
                 $row->forceFill(['closed_notified_at' => now()])->saveQuietly();
                 $sent['closed']++;
@@ -107,7 +110,7 @@ class IncentiveChatNotices
     {
         return "⏰ Incentive closed\n"
             .self::describe($row)."\n"
-            .'The cutoff date ('.$cutoff->format('j M Y').") has passed, so this incentive is now closed.\n"
+            .'The cutoff date ('.$cutoff->format('j M Y').") has passed, so this incentive is now closed and inactive.\n"
             .'If you would like an extension or a new incentive, just ask — message the President (president@5core.com) here in chat.';
     }
 
@@ -116,6 +119,28 @@ class IncentiveChatNotices
         return "🎉 Congratulations! You achieved your incentive.\n"
             .self::describe($row)."\n"
             .'Please claim it now — message the President (president@5core.com) here in chat to receive it.';
+    }
+
+    /** DM the owner that the claim was approved and added to salary (amount is private to the DM). */
+    public static function notifyClaimApproved(UserIncentive $row, float $amount, string $monthLabel): void
+    {
+        try {
+            if (! ChatWorkspace::tablesReady()) {
+                return;
+            }
+            $user = ChatWorkspace::activeUsersQuery()->where('id', (int) $row->user_id)->first();
+            if (! $user) {
+                return;
+            }
+            $title = trim((string) $row->title);
+            $body = "🎉 Congratulations! Your incentive was approved.\n"
+                .($title !== '' ? "Target: {$title}\n" : '')
+                .'₹'.number_format($amount, 0).' has been added to your '.$monthLabel." salary incentive.\n"
+                .'This incentive is now inactive.';
+            self::post($user, $body, self::COMMAND_ACHIEVED);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     private static function describe(UserIncentive $row): string

@@ -22,6 +22,7 @@ class UserIncentive extends Model
         'achieved_notified_at',
         'closed_notified_at',
         'alert_cleared_state',
+        'inactive_reason',
     ];
 
     protected $casts = [

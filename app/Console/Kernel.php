@@ -2354,6 +2354,15 @@ class Kernel extends ConsoleKernel
    
         $taskTz = config('tasks.business_timezone', 'Asia/Kolkata');
 
+        // Incentive cutoff passed -> inactive (+ "request a new incentive" task). Hourly because the
+        // incentive calendar day is America/Los_Angeles, which rolls over at a different time than IST.
+        $schedule->command('incentives:close-expired')
+            ->hourlyAt(10)
+            ->name('incentives-close-expired')
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         $schedule->command('chat:incentive-notices')
             ->dailyAt('10:30')
             ->timezone(\App\Support\TaskBusinessTime::tz())

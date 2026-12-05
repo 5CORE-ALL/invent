@@ -49,6 +49,8 @@ use App\Support\AutomatedTaskChecklistIds;
 use App\Support\AutomatedTaskSchedule;
 use App\Support\Badges\BadgeDataCatalog;
 use App\Support\DarL30Metrics;
+use App\Support\IncentiveChatNotices;
+use App\Support\IncentiveLifecycle;
 use App\Support\MissedPeriodMetrics;
 use App\Support\OpenAiRequest;
 use App\Support\TaskBusinessTime;
@@ -11521,6 +11523,13 @@ class TaskController extends Controller
             abort(403);
         }
 
+        // Make sure rows past their cutoff are inactive before the page is built.
+        try {
+            IncentiveLifecycle::closeExpired();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         $canEdit = $this->canEditIncentives($viewer);
         $canViewAll = $this->canViewAllIncentives($viewer);
         $editUserId = (int) $request->query('user_id', 0);
@@ -11779,6 +11788,7 @@ class TaskController extends Controller
 
         $this->sendIncentiveChatNotices($fromId);
         $this->sendIncentiveChatNotices($toId);
+        IncentiveLifecycle::requestIncentiveIfNoneActive($fromId);
 
         $toName = (string) (User::query()->where('id', $toId)->value('name') ?: 'the next user');
         $count = $rows->count();
@@ -11803,7 +11813,11 @@ class TaskController extends Controller
         if (Schema::hasTable('user_incentive_extend_requests')) {
             UserIncentiveExtendRequest::query()->where('user_incentive_id', (int) $row->id)->delete();
         }
+        $wasActive = (bool) $row->is_active;
         $row->delete();
+        if ($wasActive) {
+            IncentiveLifecycle::requestIncentiveIfNoneActive($userId);
+        }
 
         return redirect()
             ->route('incentives.index')
@@ -12071,9 +12085,17 @@ class TaskController extends Controller
                 $monthLabel = $this->addClaimedIncentiveToSalary($row, $viewer, $approveAmount);
                 $success = 'Claim approved. ₹'.number_format($approveAmount, 0).' added to the '.$monthLabel.' salary incentive.';
                 if ($retry) {
+                    // The president explicitly gave this incentive another round, so it stays active.
                     $this->applyIncentiveCutoffDate($row, $retryDate, $viewer);
                     $success .= ' Cutoff moved to '.\Carbon\Carbon::parse($retryDate)->format('j M Y').'.';
+                } else {
+                    // Paid (fully or partially) -> no longer an active incentive.
+                    IncentiveLifecycle::markPaid($row);
+                    $success .= ' Incentive is now inactive.';
                 }
+                // Congratulate the person on the announcement board and in chat.
+                IncentiveLifecycle::announceApproved($row, $viewer);
+                IncentiveChatNotices::notifyClaimApproved($row, $approveAmount, $monthLabel);
             } elseif ($type === UserIncentiveExtendRequest::TYPE_END) {
                 $this->endIncentive($row, $viewer);
                 $success = 'Request to end approved.';
@@ -12512,6 +12534,7 @@ class TaskController extends Controller
     protected function replaceUserIncentiveItems(int $userId, array $items, ?User $viewer, bool $deleteMissing = true)
     {
         $keptIds = [];
+        $hadActive = UserIncentive::query()->where('user_id', $userId)->where('is_active', true)->exists();
 
         foreach ($items as $index => $item) {
             $row = null;
@@ -12542,6 +12565,11 @@ class TaskController extends Controller
         }
 
         $this->sendIncentiveChatNotices($userId);
+
+        // Event: this edit left the person without any active incentive -> ask them to request one.
+        if ($hadActive) {
+            IncentiveLifecycle::requestIncentiveIfNoneActive($userId);
+        }
 
         return UserIncentive::query()
             ->where('user_id', $userId)
@@ -12631,6 +12659,23 @@ class TaskController extends Controller
             && array_key_exists('additional_condition', $payload)
             && trim((string) $existing->additional_condition) !== (string) $payload['additional_condition']) {
             $payload['alert_cleared_state'] = null;
+        }
+
+        if (Schema::hasColumn('user_incentives', 'inactive_reason')) {
+            // A new cutoff (today or later) re-opens an incentive that was closed by the cutoff rule.
+            if ($existing && ! $existing->is_active
+                && (string) ($existing->inactive_reason ?? '') === IncentiveLifecycle::REASON_CUTOFF
+                && array_key_exists('additional_condition', $payload)
+                && trim((string) $existing->additional_condition) !== (string) $payload['additional_condition']
+                && IncentiveLifecycle::reopensOnNewCutoff($existing, (string) $payload['additional_condition'])) {
+                $payload['is_active'] = true;
+            }
+
+            if ($payload['is_active']) {
+                $payload['inactive_reason'] = null;
+            } elseif (! $existing || $existing->is_active || (string) ($existing->inactive_reason ?? '') === '') {
+                $payload['inactive_reason'] = IncentiveLifecycle::REASON_MANUAL;
+            }
         }
 
         return $payload;
@@ -12756,6 +12801,11 @@ class TaskController extends Controller
                 $payload['alert_cleared_state'] = null;
             }
         }
+        // A cutoff that was closed by the date rule re-opens when the new cutoff is today or later.
+        if (Schema::hasColumn('user_incentives', 'inactive_reason') && IncentiveLifecycle::reopensOnNewCutoff($row, $iso)) {
+            $payload['is_active'] = true;
+            $payload['inactive_reason'] = null;
+        }
         $row->update($payload);
         $this->sendIncentiveChatNotices((int) $row->user_id);
     }
@@ -12766,6 +12816,7 @@ class TaskController extends Controller
             'is_active' => false,
             'updated_by_user_id' => optional($viewer)->id,
         ]);
+        IncentiveLifecycle::markEnded($row);
     }
 
     /**
