@@ -232,9 +232,9 @@ class PayrollController extends Controller
      */
     protected function incrementMonths(?int $onlyMonthId = null): array
     {
-        $allMonths = PayrollMonth::orderByDesc('period_start')->orderByDesc('id')
-            ->when($onlyMonthId, fn ($q) => $q->where('id', $onlyMonthId))
-            ->get();
+        // Oldest first: a month's base salary is the previous month's (PP + Increment), so the
+        // chain has to be walked in order even when only one month is requested.
+        $allMonths = PayrollMonth::orderBy('period_start')->orderBy('id')->get();
 
         $salaryRows = PayrollEmployeeSalary::with('user')
             ->whereIn('payroll_month_id', $allMonths->pluck('id'))
@@ -261,18 +261,30 @@ class PayrollController extends Controller
             ])
             ->values();
 
-        $months = $allMonths->map(function (PayrollMonth $m) use ($salaryRows, $salaryUsers) {
+        // user_id => salary (PP + Incr) the user ended the previous month on.
+        $carry = [];
+
+        $months = $allMonths->map(function (PayrollMonth $m) use ($salaryRows, $salaryUsers, &$carry) {
             $employees = $salaryRows->get($m->id, collect())
-                ->map(fn ($r) => [
-                    'row_id' => $r->id,
-                    'user_id' => $r->user_id,
-                    'name' => $r->user->name,
-                    'region' => $r->user->salaryRegion(),
-                    'avatar_url' => $this->incrementAvatarUrl($r->user),
-                    'increment' => round((float) $r->increment, 2),
-                    // Salary of this month = Salary PP + Incr (same as the Salary page / My Salary window).
-                    'current_salary' => round((float) $r->salary_pp + (float) $r->increment, 2),
-                ])
+                ->map(function ($r) use ($m, $carry) {
+                    // Same carry-forward the Salary tab applies: base pay = previous month's
+                    // (PP + Incr) unless the PP was manually overridden or the month is locked.
+                    $base = (float) $r->salary_pp;
+                    if (! $m->is_locked && ! $r->salary_pp_overridden && isset($carry[$r->user_id])) {
+                        $base = $carry[$r->user_id];
+                    }
+
+                    return [
+                        'row_id' => $r->id,
+                        'user_id' => $r->user_id,
+                        'name' => $r->user->name,
+                        'region' => $r->user->salaryRegion(),
+                        'avatar_url' => $this->incrementAvatarUrl($r->user),
+                        'increment' => round((float) $r->increment, 2),
+                        // Salary of this month = Salary PP + Incr (same as the Salary page / My Salary window).
+                        'current_salary' => round($base + (float) $r->increment, 2),
+                    ];
+                })
                 ->keyBy('user_id');
 
             if (! $m->is_locked) {
@@ -285,11 +297,19 @@ class PayrollController extends Controller
                             'region' => $u['region'],
                             'avatar_url' => $u['avatar_url'],
                             'increment' => 0.0,
-                            'current_salary' => $u['current_salary'],
+                            // No sheet row yet: start from last month's total, else the stored salary.
+                            'current_salary' => isset($carry[$u['user_id']])
+                                ? round($carry[$u['user_id']], 2)
+                                : $u['current_salary'],
                         ]);
                     }
                 }
             }
+
+            $carry = $employees
+                ->filter(fn ($e) => $e['current_salary'] !== null)
+                ->map(fn ($e) => (float) $e['current_salary'])
+                ->all();
 
             $employees = $employees
                 ->sortBy(fn ($e) => mb_strtolower($e['name']))
@@ -313,7 +333,10 @@ class PayrollController extends Controller
                 'increment_count' => $count,
                 'totals' => $totals,
             ];
-        })->values();
+        })
+            ->reverse() // newest first
+            ->when($onlyMonthId, fn ($c) => $c->filter(fn ($m) => $m['month_id'] === (int) $onlyMonthId))
+            ->values();
 
         return ['months' => $months, 'salary_users' => $salaryUsers];
     }
@@ -345,6 +368,28 @@ class PayrollController extends Controller
             'grand_totals' => (object) $grandTotals,
             'grand_count' => $grandCount,
         ]);
+    }
+
+    /**
+     * An increment raises every later month's base pay (PP = previous PP + Incr). Push the
+     * new total into the following open months so their stored Salary PP stays current.
+     */
+    protected function propagateCarryForward(PayrollMonth $month): void
+    {
+        $later = PayrollMonth::query()
+            ->when(
+                $month->period_start,
+                fn ($q) => $q->where('period_start', '>', $month->period_start),
+                fn ($q) => $q->where('id', '>', $month->id)
+            )
+            ->where('is_locked', false)
+            ->orderBy('period_start')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($later as $next) {
+            $this->payroll->syncCarryForwardSalaries($next);
+        }
     }
 
     /**
@@ -422,6 +467,7 @@ class PayrollController extends Controller
         }
 
         $this->payroll->recalculateMonth($month);
+        $this->propagateCarryForward($month);
 
         return response()->json([
             'success' => true,
@@ -462,6 +508,7 @@ class PayrollController extends Controller
 
         if ($updated > 0) {
             $this->payroll->recalculateMonth($month);
+            $this->propagateCarryForward($month);
         }
 
         $message = "Increment saved for {$updated} employee(s) in {$month->month_label}.";
@@ -529,6 +576,7 @@ class PayrollController extends Controller
 
         if ($copied > 0) {
             $this->payroll->recalculateMonth($to);
+            $this->propagateCarryForward($to);
         }
 
         $message = "{$copied} increment(s) copied to {$to->month_label}.";
