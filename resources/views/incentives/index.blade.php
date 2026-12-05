@@ -122,6 +122,23 @@
         border-color: #86efac;
     }
     .inc-edit-col { white-space: nowrap; text-align: center; width: 1%; }
+    .inc-sel-col { width: 1%; text-align: center; vertical-align: middle; }
+    .inc-sel-col input { width: 1.15rem; height: 1.15rem; cursor: pointer; }
+    .inc-transfer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.65rem;
+        margin-bottom: 0.85rem;
+        padding: 0.65rem 0.85rem;
+        border-radius: 16px;
+        border: 1px solid #c7d2fe;
+        background: linear-gradient(135deg, #eef2ff, #f5f3ff);
+    }
+    .inc-transfer-count { font-weight: 700; color: #3730a3; white-space: nowrap; }
+    .inc-transfer-to { max-width: 280px; border-radius: 10px; }
+    .inc-transfer-fresh { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; font-weight: 700; font-size: 0.84rem; color: #0f172a; cursor: pointer; }
+    .inc-transfer-fresh input { width: 1rem; height: 1rem; }
     .inc-row.is-locked input:disabled,
     .inc-row.is-locked textarea:disabled { background: #f8fafc; color: #475569; cursor: not-allowed; }
     .inc-row.is-locked { opacity: 0.85; }
@@ -726,6 +743,23 @@
                 </div>
 
                 @if ($editing)
+                    @php $transferTargets = collect($people)->filter(fn ($p) => (int) $p['id'] !== (int) $person['id'])->sortBy('name')->values(); @endphp
+                    <form method="post" action="{{ route('incentives.transfer') }}" class="inc-transfer" id="inc-transfer-{{ $person['id'] }}" data-from="{{ $person['name'] }}">
+                        @csrf
+                        <input type="hidden" name="from_user_id" value="{{ $person['id'] }}">
+                        <div class="inc-transfer-count"><i class="ri-checkbox-multiple-line"></i> <b class="inc-transfer-n">0</b> selected</div>
+                        <select name="to_user_id" class="form-select form-select-sm inc-transfer-to" required>
+                            <option value="">Transfer to next user…</option>
+                            @foreach ($transferTargets as $target)
+                                <option value="{{ $target['id'] }}">{{ $target['name'] }}@if (!empty($target['designation'])) · {{ $target['designation'] }}@endif</option>
+                            @endforeach
+                        </select>
+                        <label class="inc-transfer-fresh" title="Resets achieved/claimed status and sets the cutoff to the end of next month, so the next user starts new.">
+                            <input type="checkbox" name="fresh" value="1" checked>
+                            <span>Start new for next user</span>
+                        </label>
+                        <button type="submit" class="btn btn-sm btn-primary inc-transfer-btn" disabled>Transfer</button>
+                    </form>
                     <form method="post" action="{{ route('incentives.update') }}" class="inc-form">
                         @csrf
                         <input type="hidden" name="user_id" value="{{ $person['id'] }}">
@@ -737,6 +771,7 @@
                             <table class="inc-table">
                                 <thead>
                                     <tr>
+                                        <th class="inc-sel-col"><input type="checkbox" class="form-check-input inc-select-all" title="Select all saved rows" aria-label="Select all rows"></th>
                                         <th>Target</th>
                                         <th>Incentive</th>
                                         <th>Condition</th>
@@ -756,6 +791,11 @@
                                             $dis = $locked ? 'disabled' : '';
                                         @endphp
                                         <tr class="inc-row {{ $activeOn ? '' : 'is-inactive' }} {{ $locked ? 'is-locked' : (! empty($row['id']) ? 'is-editing' : '') }}" data-idx="{{ $idx }}" data-saved="{{ ! empty($row['id']) ? '1' : '0' }}">
+                                            <td class="inc-sel-col">
+                                                @if (!empty($row['id']))
+                                                    <input type="checkbox" class="form-check-input inc-select" form="inc-transfer-{{ $person['id'] }}" name="ids[]" value="{{ $row['id'] }}" aria-label="Select row for transfer">
+                                                @endif
+                                            </td>
                                             <td>
                                                 @if (!empty($row['id']))
                                                     <input type="hidden" name="items[{{ $idx }}][id]" value="{{ $row['id'] }}" {{ $dis }}>
@@ -798,6 +838,7 @@
                                 </tbody>
                                 <tfoot>
                                     <tr>
+                                        <td></td>
                                         <td>Total</td>
                                         <td class="inc-amt inc-edit-total">{{ $rupee($personTotal) }}</td>
                                         <td colspan="4"></td>
@@ -1072,6 +1113,7 @@
     @if ($canEdit)
         <template id="inc-row-template">
             <tr class="inc-row">
+                <td class="inc-sel-col"></td>
                 <td>
                     <input type="text" class="form-control form-control-sm" data-name="title" maxlength="200" placeholder="Target">
                 </td>
@@ -1314,6 +1356,43 @@
         form.addEventListener('submit', function (e) {
             if (!window.confirm('Delete this incentive? This cannot be undone.')) e.preventDefault();
         });
+    });
+
+    document.querySelectorAll('.inc-transfer').forEach(function (tform) {
+        var card = tform.closest('.inc-person');
+        if (!card) return;
+        var countEl = tform.querySelector('.inc-transfer-n');
+        var btn = tform.querySelector('.inc-transfer-btn');
+        var toSel = tform.querySelector('.inc-transfer-to');
+        var all = card.querySelector('.inc-select-all');
+        function boxes() { return card.querySelectorAll('.inc-select'); }
+        function sync() {
+            var list = boxes();
+            var n = 0;
+            list.forEach(function (b) { if (b.checked) n++; });
+            if (countEl) countEl.textContent = String(n);
+            if (btn) btn.disabled = n === 0;
+            if (all) {
+                all.checked = list.length > 0 && n === list.length;
+                all.indeterminate = n > 0 && n < list.length;
+            }
+        }
+        card.addEventListener('change', function (e) {
+            if (e.target.classList.contains('inc-select')) sync();
+            if (e.target.classList.contains('inc-select-all')) {
+                boxes().forEach(function (b) { b.checked = e.target.checked; });
+                sync();
+            }
+        });
+        tform.addEventListener('submit', function (e) {
+            var n = parseInt(countEl ? countEl.textContent : '0', 10) || 0;
+            var who = toSel && toSel.selectedIndex > 0 ? toSel.options[toSel.selectedIndex].text : '';
+            var fresh = tform.querySelector('[name="fresh"]');
+            var msg = 'Transfer ' + n + ' incentive' + (n === 1 ? '' : 's') + ' from ' + (tform.getAttribute('data-from') || 'this user') + ' to ' + who + '?'
+                + (fresh && fresh.checked ? '\n\nThey will start new: achieved/claimed status and request history reset, cutoff set to the end of next month.' : '');
+            if (!n || !window.confirm(msg)) e.preventDefault();
+        });
+        sync();
     });
 
     document.querySelectorAll('.inc-form').forEach(function (form) {

@@ -11703,6 +11703,92 @@ class TaskController extends Controller
         }
     }
 
+    /**
+     * Editor-only: move the selected incentive rows from one user to the next.
+     * With "fresh" the next user starts new: achievement/claim state and request history are reset
+     * and the cutoff moves to the end of next month.
+     */
+    public function transferIncentives(Request $request)
+    {
+        $viewer = Auth::user();
+        if (! $this->canEditIncentives($viewer)) {
+            abort(403, 'Only president@5core.com or software5@5core.com can transfer incentives.');
+        }
+
+        $validated = $request->validate([
+            'from_user_id' => 'required|integer|exists:users,id',
+            'to_user_id' => 'required|integer|exists:users,id|different:from_user_id',
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer',
+        ], [
+            'ids.required' => 'Select at least one incentive to transfer.',
+            'to_user_id.different' => 'Choose a different user to transfer to.',
+        ]);
+
+        $fromId = (int) $validated['from_user_id'];
+        $toId = (int) $validated['to_user_id'];
+        $fresh = $request->boolean('fresh');
+        $ids = $this->uniquePositiveIds($validated['ids']);
+
+        $rows = UserIncentive::query()
+            ->where('user_id', $fromId)
+            ->whereIn('id', $ids)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+        if ($rows->isEmpty()) {
+            return redirect()
+                ->back()
+                ->withErrors(['ids' => 'Those incentives were not found for this user.']);
+        }
+
+        $freshCutoff = TaskBusinessTime::incentiveToday()->addMonth()->endOfMonth()->toDateString();
+        $hasReq = Schema::hasTable('user_incentive_extend_requests');
+        $nextOrder = (int) UserIncentive::query()->where('user_id', $toId)->max('sort_order');
+
+        DB::transaction(function () use ($rows, $toId, $fresh, $freshCutoff, $hasReq, &$nextOrder, $viewer) {
+            foreach ($rows as $row) {
+                $payload = [
+                    'user_id' => $toId,
+                    'sort_order' => ++$nextOrder,
+                    'updated_by_user_id' => optional($viewer)->id,
+                ];
+                if ($fresh) {
+                    $payload['is_active'] = true;
+                    if (Schema::hasColumn('user_incentives', 'additional_condition')) {
+                        $payload['additional_condition'] = $freshCutoff;
+                    }
+                    foreach (['achieved_at', 'achieved_notified_at', 'closed_notified_at', 'alert_cleared_state'] as $col) {
+                        if (Schema::hasColumn('user_incentives', $col)) {
+                            $payload[$col] = null;
+                        }
+                    }
+                }
+                $row->update($payload);
+
+                if ($hasReq) {
+                    $reqs = UserIncentiveExtendRequest::query()->where('user_incentive_id', (int) $row->id);
+                    if ($fresh) {
+                        $reqs->delete();
+                    } else {
+                        $reqs->update(['user_id' => $toId]);
+                    }
+                }
+            }
+        });
+
+        $this->sendIncentiveChatNotices($fromId);
+        $this->sendIncentiveChatNotices($toId);
+
+        $toName = (string) (User::query()->where('id', $toId)->value('name') ?: 'the next user');
+        $count = $rows->count();
+
+        return redirect()
+            ->route('incentives.index')
+            ->withFragment('inc-user-'.$toId)
+            ->with('success', $count.' incentive'.($count === 1 ? '' : 's').' transferred to '.$toName.($fresh ? ' (started new).' : '.'));
+    }
+
     /** Editor-only: permanently delete one incentive row and its extend/claim requests. */
     public function deleteIncentive(Request $request, int $id)
     {
