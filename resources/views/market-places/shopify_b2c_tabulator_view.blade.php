@@ -756,6 +756,8 @@
 
                 {{-- Always visible (not hidden until selection) — same actions as the old overlay bar --}}
                 <div id="discount-input-container" class="d-flex align-items-center gap-2 flex-wrap">
+                    {{-- Removed from the UI (kept hidden in the DOM so the page JS that references these ids keeps working) --}}
+                    <div class="d-none" aria-hidden="true">
                     <span id="selected-skus-count" class="fw-bold">0 SKUs selected</span>
                     <span id="discount-input-label" class="text-muted small d-none">Same Price ($):</span>
                     <span id="discount-type-select-wrap">
@@ -770,6 +772,7 @@
                     <button id="clear-sprice-btn" class="btn btn-danger btn-sm">
                         <i class="fas fa-eraser"></i> Clear SPRICE
                     </button>
+                    </div>
                     <button type="button" id="push-selected-shopify-btn" class="btn btn-success btn-sm"
                         title="Push SPRICE to Shopify for selected SKUs">
                         <i class="fas fa-paper-plane"></i> Push
