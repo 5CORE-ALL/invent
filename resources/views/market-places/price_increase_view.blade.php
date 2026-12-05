@@ -5754,7 +5754,27 @@
                         const n = parseFloat(cell.getValue());
                         const isParent = rowData.is_parent_summary === true;
                         if (!isFinite(n) || n <= 0) {
-                            return isParent ? '' : '<span style="color:#adb5bd;" title="Click to enter a suggested Std Price">—</span>';
+                            if (isParent) return '';
+                            // Empty SKU row: show a greyed sync icon so the button is discoverable
+                            const emptyWrap = document.createElement('span');
+                            emptyWrap.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:5px;';
+                            const dash = document.createElement('span');
+                            dash.style.color = '#adb5bd';
+                            dash.title = 'Click to enter a suggested Std Price';
+                            dash.textContent = '—';
+                            const ghost = document.createElement('i');
+                            ghost.className = 'fas fa-sync-alt pi-sugg-sync';
+                            ghost.style.cssText = 'cursor:pointer;font-size:11px;color:#ced4da;';
+                            ghost.title = 'Enter a Suggested Std Prc first, then click here to sync it to Std Prc';
+                            ghost.addEventListener('mousedown', function(ev) { ev.stopPropagation(); });
+                            ghost.addEventListener('click', function(ev) {
+                                ev.stopPropagation();
+                                ev.preventDefault();
+                                showToast('Enter a Suggested Std Prc first, then click sync', 'error');
+                            });
+                            emptyWrap.appendChild(dash);
+                            emptyWrap.appendChild(ghost);
+                            return emptyWrap;
                         }
                         const tip = isParent ? 'Avg of child Suggested Std Prc' : 'Suggested Std Prc — click to edit';
                         if (isParent) {
