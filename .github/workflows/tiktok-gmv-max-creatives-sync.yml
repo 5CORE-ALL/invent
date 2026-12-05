@@ -1,0 +1,135 @@
+name: TikTok GMV Max creatives sync
+
+# Creative (video) level GMV Max report (the "Creatives" tab in Seller Center > Ads dashboard).
+# TikTok blocks the production server's IP (India), so this job runs on GitHub's runner (US),
+# fetches the report and POSTs the raw rows to the app (/api/tiktok-gmv-max/creatives).
+# The repo is PUBLIC: this job must never print tokens or business data - it only reports
+# counts, field names and TikTok error messages as annotations.
+on:
+  schedule:
+    - cron: '45 */3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: tiktok-gmv-max-creatives-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TT_TOKEN: ${{ secrets.TIKTOK_ADS_ACCESS_TOKEN }}
+      TT_ADV: ${{ secrets.TIKTOK_ADS_ADVERTISER_ID }}
+      TT_STORE: ${{ secrets.TIKTOK_SHOP_ID }}
+      INGEST_KEY: ${{ secrets.TIKTOK_GMV_INGEST_KEY }}
+      INGEST_URL: https://inventory.5coremanagement.com/api/tiktok-gmv-max/creatives
+    steps:
+      - name: Check secrets
+        run: |
+          for v in TT_TOKEN TT_ADV TT_STORE INGEST_KEY; do
+            if [ -z "${!v}" ]; then echo "::error title=missing secret::$v is not set"; exit 1; fi
+          done
+
+      - name: Fetch creative report and upload
+        run: |
+          set -uo pipefail
+          TT_TOKEN=$(printf '%s' "$TT_TOKEN" | tr -d '[:space:]')
+          TT_ADV=$(printf '%s' "$TT_ADV" | tr -d '[:space:]')
+          TT_STORE=$(printf '%s' "$TT_STORE" | tr -d '[:space:]')
+          INGEST_KEY=$(printf '%s' "$INGEST_KEY" | tr -d '[:space:]')
+          B=https://business-api.tiktok.com/open_api/v1.3
+          # Same windows as the campaign sync (ad account timezone Etc/GMT+5).
+          ADV_TZ='Etc/GMT+5'
+          YESTERDAY=$(TZ=$ADV_TZ date -d 'yesterday' +%F)
+          TODAY=$(TZ=$ADV_TZ date +%F)
+          D30=$(TZ=$ADV_TZ date -d '29 days ago' +%F)
+          D7=$(TZ=$ADV_TZ date -d '6 days ago' +%F)
+          summary=""
+
+          # 1) every product GMV Max campaign ID (the creative report is filtered by campaign IDs).
+          : > camps.txt; page=1; total=1
+          while [ "$page" -le "$total" ] && [ "$page" -le 50 ]; do
+            http=$(curl -sS -m 60 -o c.json -w '%{http_code}' -G "$B/gmv_max/campaign/get/" \
+              -H "Access-Token: $TT_TOKEN" \
+              --data-urlencode "advertiser_id=$TT_ADV" \
+              --data-urlencode 'filtering={"gmv_max_promotion_types":["PRODUCT_GMV_MAX"]}' \
+              --data-urlencode "page=$page" --data-urlencode 'page_size=100') || { echo "::error title=creatives::campaign list curl failed"; exit 1; }
+            code=$(jq -r '.code // -1' c.json 2>/dev/null || echo -1)
+            if [ "$http" != "200" ] || [ "$code" != "0" ]; then
+              echo "::error title=creatives::campaigns http=$http tiktok_code=$code $(jq -r '.message // ""' c.json 2>/dev/null | head -c 200)"; exit 1
+            fi
+            jq -r '(.data.list // [])[] | .campaign_id | tostring' c.json >> camps.txt
+            total=$(jq -r '.data.page_info.total_page // 1' c.json); page=$((page+1))
+          done
+          sort -u camps.txt -o camps.txt
+          ncamp=$(wc -l < camps.txt | tr -d ' ')
+          if [ "$ncamp" -eq 0 ]; then echo "::error title=creatives::no campaigns returned"; exit 1; fi
+          rm -f chunk_*; split -l 100 camps.txt chunk_
+
+          # 2) find which dimensions/metrics TikTok accepts (first that works wins; failures are logged).
+          M_FULL='["cost","orders","cost_per_order","gross_revenue","roi","product_impressions","product_clicks","product_click_rate","ad_conversion_rate","ad_video_view_rate_2s","ad_video_view_rate_6s","ad_video_view_rate_p25","ad_video_view_rate_p50","ad_video_view_rate_p75","ad_video_view_rate_p100","title","tt_account_name","shop_content_type","creative_delivery_status"]'
+          M_MID='["cost","orders","cost_per_order","gross_revenue","roi","product_impressions","product_clicks","product_click_rate","ad_conversion_rate","title","tt_account_name"]'
+          M_STATS='["cost","orders","cost_per_order","gross_revenue","roi","product_impressions","product_clicks","product_click_rate","ad_conversion_rate"]'
+          M_BASIC='["cost","orders","gross_revenue","roi"]'
+          first_ids=$(jq -R . < chunk_aa | jq -sc .)
+          DIMS=''; METS=''; failures=''
+          for d in '["campaign_id","item_id"]' '["item_id"]'; do
+            for m in "$M_FULL" "$M_MID" "$M_STATS" "$M_BASIC"; do
+              http=$(curl -sS -m 90 -o t.json -w '%{http_code}' -G "$B/gmv_max/report/get/" \
+                -H "Access-Token: $TT_TOKEN" \
+                --data-urlencode "advertiser_id=$TT_ADV" \
+                --data-urlencode "store_ids=[\"$TT_STORE\"]" \
+                --data-urlencode "dimensions=$d" --data-urlencode "metrics=$m" \
+                --data-urlencode "start_date=$D30" --data-urlencode "end_date=$TODAY" \
+                --data-urlencode "filtering={\"campaign_ids\":$first_ids}" \
+                --data-urlencode 'page=1' --data-urlencode 'page_size=100') || continue
+              code=$(jq -r '.code // -1' t.json 2>/dev/null || echo -1)
+              if [ "$http" = "200" ] && [ "$code" = "0" ]; then DIMS="$d"; METS="$m"; break 2; fi
+              failures="$failures | dims=$d metrics=$(echo "$m" | jq -r 'length') -> $(jq -r '.message // ""' t.json 2>/dev/null | head -c 120)"
+            done
+          done
+          if [ -z "$DIMS" ]; then echo "::error title=creatives::no dimension/metric combination accepted$failures"; exit 1; fi
+          echo "::notice title=creatives combo::dims=$DIMS metrics=$(echo "$METS" | jq -r 'length') first_page_rows=$(jq '(.data.list // []) | length' t.json) dim_keys=$(jq -r '(.data.list // [])[0].dimensions // {} | keys | join("+")' t.json) metric_keys=$(jq -r '(.data.list // [])[0].metrics // {} | keys | join("+")' t.json) skipped_combos=${failures:-none}"
+
+          # 3) full pull for one range, then upload the raw rows.
+          fetch_creatives() {
+            local range="$1" start="$2" end="$3" chunk ids page total http code up n
+            : > "cr_$range.ndjson"
+            for chunk in chunk_*; do
+              ids=$(jq -R . < "$chunk" | jq -sc .)
+              page=1; total=1
+              while [ "$page" -le "$total" ] && [ "$page" -le 60 ]; do
+                http=$(curl -sS -m 90 -o r.json -w '%{http_code}' -G "$B/gmv_max/report/get/" \
+                  -H "Access-Token: $TT_TOKEN" \
+                  --data-urlencode "advertiser_id=$TT_ADV" \
+                  --data-urlencode "store_ids=[\"$TT_STORE\"]" \
+                  --data-urlencode "dimensions=$DIMS" --data-urlencode "metrics=$METS" \
+                  --data-urlencode "start_date=$start" --data-urlencode "end_date=$end" \
+                  --data-urlencode "filtering={\"campaign_ids\":$ids}" \
+                  --data-urlencode "page=$page" --data-urlencode 'page_size=100') || { echo "::error title=creatives $range::curl failed"; return 1; }
+                code=$(jq -r '.code // -1' r.json 2>/dev/null || echo -1)
+                if [ "$http" != "200" ] || [ "$code" != "0" ]; then
+                  echo "::error title=creatives $range::http=$http tiktok_code=$code $(jq -r '.message // ""' r.json 2>/dev/null | head -c 200)"; return 1
+                fi
+                jq -c '(.data.list // [])[] | {dimensions: (.dimensions // {}), metrics: (.metrics // {})}' r.json >> "cr_$range.ndjson"
+                total=$(jq -r '.data.page_info.total_page // 1' r.json)
+                page=$((page+1))
+              done
+            done
+            jq -s --arg r "$range" --arg s "$start" --arg e "$end" '{range: $r, start_date: $s, end_date: $e, rows: .}' \
+              "cr_$range.ndjson" > "crpayload_$range.json"
+            n=$(jq '.rows | length' "crpayload_$range.json")
+            up=$(curl -sS -m 180 -X POST "$INGEST_URL" \
+                  -H "X-Ingest-Key: $INGEST_KEY" -H 'Content-Type: application/json' \
+                  -H 'Accept: application/json' --data @"crpayload_$range.json" \
+                  -w ' http=%{http_code}')
+            summary="$summary | creatives $range rows=$n upload: $(echo "$up" | head -c 160)"
+          }
+
+          rc=0
+          fetch_creatives L30 "$D30" "$TODAY" || rc=1
+          fetch_creatives L7 "$D7" "$TODAY" || rc=1
+          fetch_creatives L1 "$YESTERDAY" "$YESTERDAY" || rc=1
+          echo "::notice title=GMV Max creatives sync::campaigns=$ncamp window $D30..$TODAY $summary"
+          exit $rc

@@ -8191,6 +8191,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
 
     Route::controller(\App\Http\Controllers\Campaigns\TiktokDashboardController::class)->group(function () {
         Route::get('/tiktok-dashboard', 'index')->name('tiktok.dashboard');
+        Route::get('/tiktok-dashboard/creatives', 'creatives')->name('tiktok.dashboard.creatives');
     });
 
     Route::controller(\App\Http\Controllers\Campaigns\Tiktok2DashboardController::class)->group(function () {

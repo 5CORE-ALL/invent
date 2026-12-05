@@ -95,6 +95,9 @@ Route::post('/tiktok-gmv-max/ingest', [App\Http\Controllers\Api\TikTokGmvMaxInge
     ->middleware('throttle:30,1');
 Route::post('/tiktok-gmv-max/campaigns', [App\Http\Controllers\Api\TikTokGmvMaxIngestController::class, 'campaigns'])
     ->middleware('throttle:30,1');
+// Creative (video) level GMV Max report rows, same GitHub Actions approach.
+Route::post('/tiktok-gmv-max/creatives', [App\Http\Controllers\Api\TikTokGmvMaxIngestController::class, 'creatives'])
+    ->middleware('throttle:30,1');
 // TikTok 2 campaign totals (separate store / ad account), same GitHub Actions approach.
 Route::post('/tiktok2-gmv-max/campaigns', [App\Http\Controllers\Api\TikTokGmvMaxIngestController::class, 'campaignsTwo'])
     ->middleware('throttle:30,1');

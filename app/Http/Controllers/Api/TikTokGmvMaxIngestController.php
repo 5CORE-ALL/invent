@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\TikTokGmvAdsSyncService;
 use App\Services\TikTok2GmvMaxCampaignStore;
 use App\Services\TikTokGmvMaxCampaignStore;
+use App\Services\TikTokGmvMaxCreativeStore;
 use App\Services\TikTokGmvMaxPushService;
 use App\Services\TikTokGmvMaxReportService;
 use Illuminate\Http\JsonResponse;
@@ -63,6 +64,32 @@ class TikTokGmvMaxIngestController extends Controller
     public function campaigns(Request $request): JsonResponse
     {
         return $this->storeCampaigns($request, TikTokGmvMaxCampaignStore::class);
+    }
+
+    /**
+     * Creative (video) level report rows, raw TikTok `dimensions` / `metrics` per row.
+     */
+    public function creatives(Request $request): JsonResponse
+    {
+        if (! $this->authorized($request)) {
+            return response()->json(['ok' => false, 'error' => 'unauthorized'], 401);
+        }
+
+        $data = $request->validate([
+            'range' => ['required', 'in:'.implode(',', TikTokGmvMaxCreativeStore::RANGES)],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d'],
+            'rows' => ['present', 'array', 'max:20000'],
+        ]);
+
+        $saved = TikTokGmvMaxCreativeStore::replaceRange(
+            $data['range'],
+            $data['start_date'] ?? null,
+            $data['end_date'] ?? null,
+            $data['rows']
+        );
+
+        return response()->json(['ok' => true, 'range' => $data['range'], 'creatives_saved' => $saved]);
     }
 
     /**

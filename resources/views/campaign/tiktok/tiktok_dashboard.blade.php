@@ -27,6 +27,10 @@
         <div class="card shadow-sm">
             <div class="card-body py-3">
                 <div class="d-flex align-items-center gap-2 tt-summary-row">
+                    <div class="btn-group" role="group" id="tt-view" style="flex:0 0 auto;">
+                        <button type="button" class="btn btn-sm btn-dark" data-view="campaigns">Campaigns</button>
+                        <button type="button" class="btn btn-sm btn-outline-dark" data-view="creatives">Creatives</button>
+                    </div>
                     <div class="btn-group" role="group" id="tt-range" style="flex:0 0 auto;">
                         <button type="button" class="btn btn-sm btn-primary" data-range="L30">L30</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" data-range="L7">L7</button>
@@ -53,6 +57,7 @@
             </div>
             <div class="card-body" style="padding: 0;">
                 <div id="tt-table" style="height: calc(100vh - 240px);"></div>
+                <div id="tt-cr-table" style="height: calc(100vh - 240px); display:none;"></div>
             </div>
         </div>
     </div>
@@ -64,6 +69,7 @@
 <script>
     // Campaigns come straight from the /tiktok-gmv-max-campaigns page's data endpoint.
     const DATA_URL = "{{ route('tiktok.gmv.max.campaigns.data') }}";
+    const CREATIVES_URL = "{{ route('tiktok.dashboard.creatives') }}";
 
     function money(n) { return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function moneyCell(cell) {
@@ -81,25 +87,94 @@
 
     $(document).ready(function() {
         let range = 'L30';
+        let view = 'campaigns';
+        const summaries = {};
+        let crTable = null;
+
+        function renderBadges() {
+            const cur = summaries[view];
+            if (!cur) { return; }
+            const s = cur.s, resp = cur.resp;
+            const creatives = view === 'creatives';
+            $('#tt-b-campaigns').text((creatives ? 'CREATIVES: ' : 'CAMPAIGNS: ') + Number(creatives ? s.creatives : s.campaigns || 0).toLocaleString('en-US'));
+            $('#tt-b-cost').text('COST: ' + money(s.cost));
+            $('#tt-b-growth').text('GROWTH INVESTMENT: ' + money(s.growth_investment)).toggle(!creatives);
+            $('#tt-b-orders').text('SKU ORDERS: ' + Number(s.sku_orders || 0).toLocaleString('en-US'));
+            $('#tt-b-rev').text('GROSS REVENUE: ' + money(s.gross_revenue));
+            $('#tt-b-acos').text('ACOS: ' + (Number(s.gross_revenue) > 0 ? (Number(s.cost) / Number(s.gross_revenue) * 100).toFixed(2) + '%' : '-'));
+            $('#tt-b-roi').text('ROI: ' + (s.roi == null ? '-' : Number(s.roi).toFixed(2)));
+            const p = (resp && resp.period_start) ? (resp.period_start + ' → ' + resp.period_end) : '';
+            const f = (resp && resp.fetched_at) ? ('  ·  fetched ' + resp.fetched_at + ' UTC') : '';
+            const tip = p ? ('Period ' + p + f) : 'No data yet for ' + range;
+            const icon = document.getElementById('tt-period-icon');
+            icon.setAttribute('title', tip);
+            icon.setAttribute('data-bs-original-title', tip);
+        }
+
+        function pctCell(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2) + '%'; }
+        function statusDot(c) {
+            const v = c.getValue();
+            if (v == null || v === '') { return ''; }
+            const u = String(v).toUpperCase();
+            let color = '#ffc107';
+            if (u.indexOf('NOT_DELIVERING') !== -1 || u.indexOf('DISABLE') !== -1 || u.indexOf('PAUSE') !== -1 || u.indexOf('DELETE') !== -1 || u.indexOf('EXCLUDE') !== -1) {
+                color = '#dc3545';
+            } else if (u.indexOf('DELIVERING') !== -1 || u.indexOf('ENABLE') !== -1 || u.indexOf('ACTIVE') !== -1) {
+                color = '#28a745';
+            }
+            return '<span title="' + String(v).replace(/[<>"&]/g, '') + '" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + color + ';"></span>';
+        }
+
+        function buildCreativeTable() {
+            crTable = new Tabulator('#tt-cr-table', {
+                ajaxURL: CREATIVES_URL,
+                ajaxParams: function() { return { range: range }; },
+                ajaxResponse: function(_u, _p, resp) {
+                    summaries.creatives = { s: Object.assign({}, (resp && resp.sums) || {}), resp: resp };
+                    if (view === 'creatives') { renderBadges(); }
+                    return (resp && resp.data) ? resp.data : [];
+                },
+                layout: 'fitDataStretch',
+                pagination: true,
+                paginationSize: 50,
+                paginationSizeSelector: [25, 50, 100, 250],
+                initialSort: [{ column: 'cost', dir: 'desc' }],
+                placeholder: 'No creative data yet — it is uploaded by the GitHub "TikTok GMV Max creatives sync" job.',
+                columns: [
+                    { title: 'Video ID', field: 'item_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
+                    { title: 'Video title', field: 'title', minWidth: 260, sorter: 'string', tooltip: true, hozAlign: 'left', headerHozAlign: 'center' },
+                    { title: 'TikTok account', field: 'tt_account', width: 150, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
+                    { title: 'Campaign ID', field: 'campaign_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
+                    { title: 'Campaign name', field: 'campaign_name', minWidth: 200, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
+                    { title: 'Type', field: 'content_type', width: 100, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
+                    { title: 'Status', field: 'status', width: 80, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center', formatter: statusDot },
+                    numCol('Cost', 'cost', 110, moneyCell),
+                    numCol('SKU orders', 'sku_orders', 110, intCell),
+                    numCol('Cost per order', 'cost_per_order', 130, moneyCell),
+                    numCol('Gross revenue', 'gross_revenue', 130, moneyCell),
+                    numCol('ROI', 'roi', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2); }),
+                    numCol('Impressions', 'impressions', 120, intCell),
+                    numCol('Clicks', 'clicks', 100, intCell),
+                    numCol('Click rate', 'click_rate', 110, pctCell),
+                    numCol('Conversion rate', 'conversion_rate', 140, pctCell),
+                    numCol('2s view rate', 'view_rate_2s', 120, pctCell),
+                    numCol('6s view rate', 'view_rate_6s', 120, pctCell),
+                    numCol('25% view rate', 'view_rate_25', 130, pctCell),
+                    numCol('50% view rate', 'view_rate_50', 130, pctCell),
+                    numCol('75% view rate', 'view_rate_75', 130, pctCell),
+                    numCol('100% view rate', 'view_rate_100', 130, pctCell),
+                    { title: 'Currency', field: 'currency', width: 100, hozAlign: 'center', headerHozAlign: 'center' },
+                ],
+            });
+        }
         const table = new Tabulator('#tt-table', {
             ajaxURL: DATA_URL,
             ajaxParams: function() { return { range: range }; },
             ajaxResponse: function(_u, _p, resp) {
                 const s = Object.assign({}, (resp && resp.sums) || {});
                 s.growth_investment = ((resp && resp.data) || []).reduce(function(a, r) { return a + Number(r.growth_investment || 0); }, 0);
-                $('#tt-b-campaigns').text('CAMPAIGNS: ' + Number(s.campaigns || 0).toLocaleString('en-US'));
-                $('#tt-b-cost').text('COST: ' + money(s.cost));
-                $('#tt-b-growth').text('GROWTH INVESTMENT: ' + money(s.growth_investment));
-                $('#tt-b-orders').text('SKU ORDERS: ' + Number(s.sku_orders || 0).toLocaleString('en-US'));
-                $('#tt-b-rev').text('GROSS REVENUE: ' + money(s.gross_revenue));
-                $('#tt-b-acos').text('ACOS: ' + (Number(s.gross_revenue) > 0 ? (Number(s.cost) / Number(s.gross_revenue) * 100).toFixed(2) + '%' : '-'));
-                $('#tt-b-roi').text('ROI: ' + (s.roi == null ? '-' : Number(s.roi).toFixed(2)));
-                const p = (resp && resp.period_start) ? (resp.period_start + ' → ' + resp.period_end) : '';
-                const f = (resp && resp.fetched_at) ? ('  ·  fetched ' + resp.fetched_at + ' UTC') : '';
-                const tip = p ? ('Period ' + p + f) : 'No data yet for ' + range;
-                const icon = document.getElementById('tt-period-icon');
-                icon.setAttribute('title', tip);
-                icon.setAttribute('data-bs-original-title', tip);
+                summaries.campaigns = { s: s, resp: resp };
+                if (view === 'campaigns') { renderBadges(); }
                 return (resp && resp.data) ? resp.data : [];
             },
             layout: 'fitDataStretch',
@@ -142,20 +217,47 @@
             $('#tt-range button').removeClass('btn-primary').addClass('btn-outline-primary');
             $(this).removeClass('btn-outline-primary').addClass('btn-primary');
             table.setData(DATA_URL, { range: range });
+            if (crTable) { crTable.setData(CREATIVES_URL, { range: range }); }
+        });
+
+        $('#tt-view button').on('click', function() {
+            view = $(this).data('view');
+            $('#tt-view button').removeClass('btn-dark').addClass('btn-outline-dark');
+            $(this).removeClass('btn-outline-dark').addClass('btn-dark');
+            const creatives = view === 'creatives';
+            $('#tt-table').toggle(!creatives);
+            $('#tt-cr-table').toggle(creatives);
+            $('#tt-f-name').attr('placeholder', creatives ? 'Video title / campaign…' : 'Campaign name…');
+            $('#tt-f-id').attr('placeholder', creatives ? 'Video / campaign ID…' : 'Campaign ID…');
+            if (creatives && !crTable) { buildCreativeTable(); } else if (creatives) { crTable.redraw(true); } else { table.redraw(true); }
+            renderBadges();
+            applyFilters();
         });
 
         function applyFilters() {
             const name = $('#tt-f-name').val().trim().toLowerCase();
             const id = $('#tt-f-id').val().trim();
-            if (!name && !id) { table.clearFilter(true); return; }
-            table.setFilter(function(row) {
+            const t = (view === 'creatives') ? crTable : table;
+            table.clearFilter(true);
+            if (crTable) { crTable.clearFilter(true); }
+            if (!t || (!name && !id)) { return; }
+            t.setFilter(function(row) {
+                if (view === 'creatives') {
+                    const hay = (String(row.title || '') + ' ' + String(row.campaign_name || '') + ' ' + String(row.tt_account || '')).toLowerCase();
+                    if (name && !hay.includes(name)) return false;
+                    if (id && !(String(row.item_id || '').includes(id) || String(row.campaign_id || '').includes(id))) return false;
+                    return true;
+                }
                 if (name && !String(row.campaign_name || '').toLowerCase().includes(name)) return false;
                 if (id && !String(row.campaign_id || '').includes(id)) return false;
                 return true;
             });
         }
         $('#tt-f-name, #tt-f-id').on('input', applyFilters);
-        $('#tt-csv').on('click', function() { table.download('csv', 'tiktok_dashboard_' + range + '.csv'); });
+        $('#tt-csv').on('click', function() {
+            if (view === 'creatives' && crTable) { crTable.download('csv', 'tiktok_creatives_' + range + '.csv'); }
+            else { table.download('csv', 'tiktok_dashboard_' + range + '.csv'); }
+        });
     });
 </script>
 @endsection
