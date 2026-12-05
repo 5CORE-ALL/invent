@@ -1274,6 +1274,7 @@
                                             <th class="text-center">Tasks created</th>
                                             <th>Last run</th>
                                             <th>Owner</th>
+                                            <th>Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody id="ate-table-body">
@@ -3199,10 +3200,14 @@
                         '<td class="text-center" title="' + ateEsc(recent) + '"><strong>' + (r.tasks_created || 0) + '</strong>' + failed + '</td>' +
                         '<td>' + ateEsc(r.last_run_at || '—') + '</td>' +
                         '<td>' + ateEsc(r.owner) + '</td>' +
+                        '<td style="white-space:nowrap;">' + (r.can_manage
+                            ? '<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-ate-act="toggle" data-id="' + r.id + '">' + (r.is_active ? 'Pause' : 'Resume') + '</button>' +
+                              '<button type="button" class="btn btn-sm btn-outline-danger" data-ate-act="del" data-id="' + r.id + '" title="Delete this ATE rule"><i class="mdi mdi-delete"></i></button>'
+                            : '<span class="text-muted small">View only</span>') + '</td>' +
                         '</tr>';
                 });
                 if (!html) {
-                    html = '<tr><td colspan="14" class="text-center text-muted py-4">' +
+                    html = '<tr><td colspan="15" class="text-center text-muted py-4">' +
                         (ateLoaded ? 'No ATE rules match.' : 'Loading…') + '</td></tr>';
                 }
                 $('#ate-table-body').html(html);
@@ -3228,11 +3233,31 @@
                     },
                     error: function (xhr) {
                         var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Could not load ATE rules.';
-                        $('#ate-table-body').html('<tr><td colspan="14" class="text-center text-danger py-4">' + ateEsc(msg) + '</td></tr>');
+                        $('#ate-table-body').html('<tr><td colspan="15" class="text-center text-danger py-4">' + ateEsc(msg) + '</td></tr>');
                     },
                     complete: function () { ateLoading = false; }
                 });
             }
+
+            // Pause/Resume and Delete for the rules the current user may manage (the server decides).
+            $('#ate-table-body').on('click', 'button[data-ate-act]', function () {
+                var $b = $(this);
+                var id = $b.data('id');
+                var act = $b.data('ate-act');
+                if (act === 'del' && !confirm('Delete this ATE rule? Tasks it already created stay.')) return;
+                $b.prop('disabled', true);
+                $.ajax({
+                    url: '/ace/' + id + (act === 'del' ? '' : '/toggle'),
+                    type: act === 'del' ? 'DELETE' : 'POST',
+                    data: { _token: '{{ csrf_token() }}' },
+                    dataType: 'json'
+                }).done(function (res) {
+                    if (res && res.ok === false) { alert(res.message || 'Action failed.'); return; }
+                    loadAteRules(true);
+                }).fail(function (xhr) {
+                    alert((xhr.responseJSON && xhr.responseJSON.message) || 'Action failed.');
+                }).always(function () { $b.prop('disabled', false); });
+            });
 
             $('#ate-filter-search').on('input', renderAteRules);
             $('#ate-filter-status').on('change', renderAteRules);

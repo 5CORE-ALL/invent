@@ -66,7 +66,10 @@
         box-shadow: 0 14px 34px rgba(76, 29, 149, .3);
     }
     #salaryFabModal .sal-hero svg { display: block; width: 100%; height: auto; }
-    #salaryFabModal .sal-hero { max-width: 520px; margin-left: auto; margin-right: auto; }
+    #salaryFabModal .sal-hero { width: 100%; max-width: none; }
+    #salaryFabModal .sal-hero svg { max-height: 190px; }
+    #salaryFabModal .sal-hero .sal-daily { padding: 10px 18px 12px; }
+    #salaryFabModal .sal-hero .sal-pct { font-size: 1.7rem; }
     #salaryFabModal .sal-hero-top { position: absolute; left: 16px; top: 14px; z-index: 2; }
     #salaryFabModal .sal-pct { font-size: 2.3rem; font-weight: 900; letter-spacing: -.03em; line-height: 1; }
     #salaryFabModal .sal-pct small { font-size: 1rem; font-weight: 800; opacity: .8; }
@@ -237,7 +240,7 @@
                         <div class="sal-pct"><span id="salPct">0</span><small>%</small></div>
                         <div class="sal-pct-label" id="salPctLabel">to your goal</div>
                     </div>
-                    <svg viewBox="0 0 400 200" role="img" aria-label="Progress toward your future salary" id="salSvg">
+                    <svg viewBox="0 0 800 150" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Progress toward your future salary" id="salSvg">
                         <defs>
                             <linearGradient id="salTrail" x1="0" y1="0" x2="1" y2="0">
                                 <stop offset="0" stop-color="#22d3ee"/><stop offset=".5" stop-color="#a78bfa"/><stop offset="1" stop-color="#f472b6"/>
@@ -248,27 +251,27 @@
                             <filter id="salGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
                         </defs>
                         {{-- sky --}}
-                        <circle cx="352" cy="46" r="17" fill="url(#salMoon)" opacity=".9"/>
-                        <circle cx="62" cy="48" r="1.6" fill="#fff" class="sal-star"/>
-                        <circle cx="132" cy="26" r="1.2" fill="#fff" class="sal-star" style="animation-delay:.6s"/>
-                        <circle cx="228" cy="38" r="1.8" fill="#fff" class="sal-star" style="animation-delay:1.2s"/>
-                        <circle cx="300" cy="22" r="1.2" fill="#fff" class="sal-star" style="animation-delay:.3s"/>
-                        <circle cx="40" cy="104" r="1.2" fill="#fff" class="sal-star" style="animation-delay:1.8s"/>
-                        <circle cx="170" cy="70" r="1.1" fill="#fff" class="sal-star" style="animation-delay:.9s"/>
+                        <circle cx="748" cy="34" r="14" fill="url(#salMoon)" opacity=".9"/>
+                        <circle cx="120" cy="34" r="1.6" fill="#fff" class="sal-star"/>
+                        <circle cx="262" cy="20" r="1.2" fill="#fff" class="sal-star" style="animation-delay:.6s"/>
+                        <circle cx="452" cy="30" r="1.8" fill="#fff" class="sal-star" style="animation-delay:1.2s"/>
+                        <circle cx="610" cy="16" r="1.2" fill="#fff" class="sal-star" style="animation-delay:.3s"/>
+                        <circle cx="70" cy="84" r="1.2" fill="#fff" class="sal-star" style="animation-delay:1.8s"/>
+                        <circle cx="340" cy="60" r="1.1" fill="#fff" class="sal-star" style="animation-delay:.9s"/>
                         {{-- hills --}}
-                        <path d="M0 200 L0 168 Q70 140 140 164 T290 150 T400 160 L400 200 Z" fill="#2e1065" opacity=".75"/>
-                        <path d="M0 200 L0 182 Q90 164 190 180 T400 176 L400 200 Z" fill="#1e1b4b" opacity=".9"/>
+                        <path d="M0 150 L0 122 Q140 98 280 118 T580 106 T800 116 L800 150 Z" fill="#2e1065" opacity=".75"/>
+                        <path d="M0 150 L0 134 Q180 120 380 132 T800 128 L800 150 Z" fill="#1e1b4b" opacity=".9"/>
                         {{-- track + progress trail --}}
-                        <path id="salTrack" d="M24 168 C 100 172, 140 92, 214 104 S 322 44, 372 52" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 11"/>
-                        <path id="salTrail2" d="M24 168 C 100 172, 140 92, 214 104 S 322 44, 372 52" fill="none" stroke="url(#salTrail)" stroke-width="6" stroke-linecap="round" filter="url(#salGlow)"/>
+                        <path id="salTrack" d="M44 122 C 200 128, 290 60, 430 70 S 650 30, 748 38" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 10"/>
+                        <path id="salTrail2" d="M44 122 C 200 128, 290 60, 430 70 S 650 30, 748 38" fill="none" stroke="url(#salTrail)" stroke-width="5" stroke-linecap="round" filter="url(#salGlow)"/>
                         {{-- milestones --}}
                         <g id="salMiles"></g>
                         {{-- start + goal --}}
-                        <text x="24" y="190" font-size="9" font-weight="800" fill="rgba(255,255,255,.65)" text-anchor="middle" id="salStartLbl">START</text>
-                        <g transform="translate(372 52)"><line x1="0" y1="0" x2="0" y2="-24" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M0 -24 L16 -19 L0 -13 Z" fill="#f472b6"/></g>
-                        <text x="372" y="72" font-size="9" font-weight="800" fill="rgba(255,255,255,.8)" text-anchor="middle">GOAL</text>
+                        <text x="44" y="144" font-size="9" font-weight="800" fill="rgba(255,255,255,.65)" text-anchor="middle" id="salStartLbl">START</text>
+                        <g transform="translate(748 38)"><line x1="0" y1="0" x2="0" y2="-20" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M0 -20 L14 -16 L0 -11 Z" fill="#f472b6"/></g>
+                        <text x="748" y="56" font-size="9" font-weight="800" fill="rgba(255,255,255,.8)" text-anchor="middle">GOAL</text>
                         {{-- rocket --}}
-                        <g id="salRocket" transform="translate(24 168)"><text id="salRocketTxt" font-size="26" text-anchor="middle" dominant-baseline="central">🚀</text></g>
+                        <g id="salRocket" transform="translate(44 122)"><text id="salRocketTxt" font-size="22" text-anchor="middle" dominant-baseline="central">🚀</text></g>
                     </svg>
                     <p class="sal-daily">
                         <span class="sal-daily-emoji" id="salDailyEmoji">✨</span>
@@ -282,7 +285,7 @@
                 {{-- TAT history graph (opened from the red dot on the TAT badge) --}}
                 <div class="sal-chart sal-hidden" id="salTatChart">
                     <div class="sal-chart-head">
-                        <div class="sal-chart-title">TAT · task accomplished time<small>Rolling last 30 days average (days), one point per day</small></div>
+                        <div class="sal-chart-title" id="salChartTitle">TAT · task accomplished time<small>Rolling last 30 days average (days), one point per day</small></div>
                         <select class="form-select form-select-sm" id="salTatDays" aria-label="Days">
                             <option value="30">30 days</option><option value="60" selected>60 days</option><option value="90">90 days</option>
                         </select>
@@ -486,24 +489,26 @@
             var tatCls = !hasTat ? 'zero' : (Number(p.tat) <= 2 ? 'zero' : (Number(p.tat) <= 5 ? 'some' : 'many'));
             var darMsg = pct > 90 ? 'Crushing it 🔥' : (pct >= 80 ? 'Almost there' : 'File daily to level up');
             box.innerHTML =
-                '<div class="sal-tile"><div class="sal-ring ' + band + '" style="--p:' + pct + '"><span>' + Math.round(Number(p.dar_pct) || 0) + '%</span></div>'
+                '<div class="sal-tile sal-tile-rel" title="Your DAR Should Be Above 90 Days"><div class="sal-ring ' + band + '" style="--p:' + pct + '"><span>' + Math.round(Number(p.dar_pct) || 0) + '%</span></div>'
                 + '<div><div class="sal-tile-label">DAR · last 30 days</div>'
                 + '<div class="sal-tile-main">' + esc(p.dar_count) + ' / ' + esc(p.dar_target) + ' days</div>'
-                + '<div class="sal-tile-sub">' + darMsg + '</div></div></div>'
-                + '<div class="sal-tile"><div class="sal-badge-num ' + odCls + '">' + od + '</div>'
+                + '<div class="sal-tile-sub">' + darMsg + '</div></div>'
+                + '<button type="button" class="sal-hist-dot" data-metric="dar" title="DAR history (L30)" aria-label="Open DAR history"></button></div>'
+                + '<div class="sal-tile sal-tile-rel" title="There Should Be Zero Overdue Task"><div class="sal-badge-num ' + odCls + '">' + od + '</div>'
                 + '<div><div class="sal-tile-label">Overdue tasks</div>'
                 + '<div class="sal-tile-main">' + (od === 1 ? '1 task' : od + ' tasks') + '</div>'
                 + '<div class="sal-tile-sub">' + odMsg + '</div>'
                 + (p.overdue_avg !== null && p.overdue_avg !== undefined
-                    ? '<div class="sal-tile-sub" style="margin-top:2px;font-weight:700;">Average: ' + esc(p.overdue_avg) + ' tasks per person</div>'
+                    ? '<div class="sal-tile-sub" style="margin-top:2px;font-weight:700;" title="Your own average overdue tasks per day over the last 30 days">Average (L30): ' + esc(p.overdue_avg) + ' tasks per day</div>'
                     : '')
-                + '</div></div>'
+                + '</div>'
+                + '<button type="button" class="sal-hist-dot" data-metric="overdue" title="Overdue history (L30)" aria-label="Open overdue history"></button></div>'
                 // TAT badge: task accomplished time (avg days start → done, last 30 days) + history dot
                 + '<div class="sal-tile sal-tile-rel"><div class="sal-badge-num tat ' + tatCls + '">' + tatTxt + '</div>'
                 + '<div><div class="sal-tile-label">TAT · Task accomplished time</div>'
                 + '<div class="sal-tile-main">' + (hasTat ? tatTxt + ' days' : 'No data yet') + '</div>'
                 + '<div class="sal-tile-sub">' + (hasTat ? 'Avg start → done · last 30 days' : 'Close tasks to see your TAT') + '</div></div>'
-                + '<button type="button" class="sal-hist-dot" id="salTatDot" title="TAT history" aria-label="Open TAT history"></button></div>'
+                + '<button type="button" class="sal-hist-dot" id="salTatDot" data-metric="tat" title="TAT history" aria-label="Open TAT history"></button></div>'
                 + '<button type="button" class="sal-tile" id="salSiTile" title="Open Scope of Improvement">'
                 + '<div class="sal-si' + (si > 0 ? ' has' : '') + '">SI<span class="sal-si-count">' + si + '</span></div>'
                 + '<div><div class="sal-tile-label">Scope of improvement</div>'
@@ -527,26 +532,49 @@
             $('salTatMount').innerHTML = '';
             var e = $('salTatEmpty'); e.textContent = msg; e.classList.remove('sal-hidden');
         }
+        // One graph panel shared by the TAT, DAR and Overdue tiles (rolling last-30-days line, one point per day).
+        var URL_DAR = @json(route('salaryFab.darHistory'));
+        var URL_OVERDUE = @json(route('salaryFab.overdueHistory'));
+        var CHARTS = {
+            tat: { url: URL_TAT, title: 'TAT · task accomplished time', sub: 'Rolling last 30 days average (days), one point per day', empty: 'No completed tasks in this period yet.', name: 'TAT (days)', unit: ' days', dec: 1, color: '#7c3aed', min: 0 },
+            dar: { url: URL_DAR, title: 'DAR · last 30 days', sub: 'Rolling last 30 days DAR % (days filed ÷ 25), one point per day', empty: 'No DAR filed in this period yet.', name: 'DAR %', unit: '%', dec: 0, color: '#0f766e', min: 0, max: 100, target: 90, targetText: 'Target 90%' },
+            overdue: { url: URL_OVERDUE, title: 'Overdue tasks · last 30 days', sub: 'Rolling last 30 days average of your saved daily overdue count (daily count shown too)', empty: 'No overdue history saved yet.', name: 'L30 average', unit: ' tasks', dec: 1, color: '#dc2626', min: 0, target: 0, targetText: 'Target 0', daily: true }
+        };
+        var curMetric = 'tat';
         function drawTat() {
+            var cfg = CHARTS[curMetric];
+            $('salChartTitle').innerHTML = esc(cfg.title) + '<small>' + esc(cfg.sub) + '</small>';
             $('salTatEmpty').classList.add('sal-hidden');
-            call('GET', URL_TAT + '?days=' + encodeURIComponent($('salTatDays').value)).then(function (res) {
+            call('GET', cfg.url + '?days=' + encodeURIComponent($('salTatDays').value)).then(function (res) {
                 if (!res.ok || !res.data || res.data.success === false) { tatMessage(firstError(res.data)); return; }
                 var pts = res.data.points || [];
-                if (!pts.some(function (p) { return p.value !== null && p.value !== undefined; })) { tatMessage('No completed tasks in this period yet.'); return; }
+                if (!pts.some(function (p) { return p.value !== null && p.value !== undefined; })) { tatMessage(cfg.empty); return; }
+                var fmt = function (v) { return v == null ? 'No data' : Number(v).toFixed(cfg.dec) + cfg.unit; };
+                var series = [{ name: cfg.name, data: pts.map(function (p) { return { x: new Date(p.date + 'T12:00:00').getTime(), y: p.value }; }) }];
+                var colors = [cfg.color];
+                if (cfg.daily) {
+                    series.push({ name: 'Daily count', data: pts.map(function (p) { return { x: new Date(p.date + 'T12:00:00').getTime(), y: p.daily === undefined ? null : p.daily }; }) });
+                    colors.push('#fca5a5');
+                }
+                var yaxis = { min: cfg.min, forceNiceScale: true, decimalsInFloat: cfg.dec, labels: { style: { fontSize: '12px' }, formatter: function (v) { return v == null ? '' : Number(v).toFixed(cfg.dec); } } };
+                if (cfg.max !== undefined) yaxis.max = cfg.max;
+                var annotations = cfg.target === undefined ? {} : { yaxis: [{ y: cfg.target, borderColor: '#10b981', strokeDashArray: 4, label: { text: cfg.targetText, style: { color: '#fff', background: '#10b981', fontSize: '10px' } } }] };
                 loadApex(function () {
                     if (tatChart) { tatChart.destroy(); tatChart = null; }
                     $('salTatMount').innerHTML = '';
                     tatChart = new ApexCharts($('salTatMount'), {
                         chart: { type: 'line', height: 280, toolbar: { show: true }, animations: { enabled: true, easing: 'easeinout', speed: 500 }, fontFamily: 'inherit' },
-                        series: [{ name: 'TAT (days)', data: pts.map(function (p) { return { x: new Date(p.date + 'T12:00:00').getTime(), y: p.value }; }) }],
-                        stroke: { curve: 'smooth', width: 3, colors: ['#7c3aed'] },
-                        markers: { size: 3, colors: ['#7c3aed'], strokeColors: '#fff', strokeWidth: 2, hover: { size: 6 } },
-                        colors: ['#7c3aed'],
+                        series: series,
+                        stroke: { curve: 'smooth', width: cfg.daily ? [3, 2] : 3, colors: colors },
+                        markers: { size: 3, colors: colors, strokeColors: '#fff', strokeWidth: 2, hover: { size: 6 } },
+                        colors: colors,
                         xaxis: { type: 'datetime', labels: { style: { fontSize: '11px' }, datetimeUTC: false } },
-                        yaxis: { min: 0, forceNiceScale: true, decimalsInFloat: 1, labels: { style: { fontSize: '12px' }, formatter: function (v) { return v == null ? '' : Number(v).toFixed(1); } } },
+                        yaxis: yaxis,
+                        annotations: annotations,
+                        legend: { show: !!cfg.daily },
                         grid: { borderColor: '#e2e8f0', strokeDashArray: 4 },
                         dataLabels: { enabled: false },
-                        tooltip: { theme: 'light', x: { format: 'dd MMM yyyy' }, y: { formatter: function (v) { return v == null ? 'No data' : Number(v).toFixed(1) + ' days'; } } }
+                        tooltip: { theme: 'light', x: { format: 'dd MMM yyyy' }, y: { formatter: fmt } }
                     });
                     tatChart.render();
                 });
@@ -557,7 +585,9 @@
             if (tatChart) { tatChart.destroy(); tatChart = null; }
         }
         modalEl.addEventListener('click', function (e) {
-            if (e.target.closest('#salTatDot')) {
+            var dot = e.target.closest('.sal-hist-dot[data-metric]');
+            if (dot && CHARTS[dot.getAttribute('data-metric')]) {
+                curMetric = dot.getAttribute('data-metric');
                 $('salTatChart').classList.remove('sal-hidden');
                 drawTat();
                 $('salTatChart').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
