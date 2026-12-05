@@ -9,10 +9,18 @@
         .slack {
             display: flex;
             height: calc(100vh - 78px);
-            min-height: 540px;
+            min-height: 320px;
             background: #1a1d21;
             overflow: hidden;
         }
+        /* The chat fills the window and only the message list scrolls: no second page scrollbar,
+           and the composer can never fall below the fold on a short window. */
+        @media (min-width: 993px) {
+            html, body.invent-chat-page { overflow: hidden; }
+        }
+        .slack-main { min-height: 0; }
+        .slack-feed { min-height: 0; overscroll-behavior: contain; overflow-anchor: none; }
+        .slack-nav__scroll, .slack-thread__feed { overscroll-behavior: contain; }
         .slack-nav {
             width: 260px;
             flex-shrink: 0;
@@ -1000,7 +1008,29 @@
     let connState = 'online';
     let oldestId = 0;
     let loadingOlder = false;
+    let noMoreOlder = false;
+    let feedPinned = true; // true while the reader is at (or has just been put at) the bottom of the list
     const pendingFiles = {};
+
+    // Size the chat to exactly the space left under the page header, so the message list always
+    // ends inside the window (the composer stays visible) whatever the header height or zoom is.
+    function fitSlackHeight() {
+        const app = document.getElementById('slackApp');
+        if (!app) return;
+        if (isMobileChat()) { app.style.height = ''; return; }
+        const top = app.getBoundingClientRect().top + window.scrollY;
+        const h = Math.max(320, Math.floor(window.innerHeight - top));
+        app.style.height = h + 'px';
+    }
+    window.addEventListener('resize', fitSlackHeight);
+    window.addEventListener('orientationchange', fitSlackHeight);
+    window.addEventListener('load', function () { fitSlackHeight(); setTimeout(fitSlackHeight, 400); });
+    fitSlackHeight();
+
+    function pinFeedToBottom() {
+        feed.scrollTop = feed.scrollHeight;
+        feedPinned = true;
+    }
     const meName = @json($meName);
     const meAvatar = @json(optional(auth()->user())->avatar ? \App\Support\ChatWorkspace::avatarUrl(auth()->user()) : asset('images/users/avatar-2.jpg'));
 
@@ -1552,13 +1582,15 @@
             feed.innerHTML = '';
             firstUnreadId = 0;
             oldestId = 0;
+            noMoreOlder = false;
+            feedPinned = true;
         }
         if (!rows.length && replace && !targetFeed) {
             feed.innerHTML = '<div class="slack-empty">This is the start of the conversation.</div>';
             return;
         }
         const dest = targetFeed || feed;
-        const atBottom = dest.scrollHeight - dest.scrollTop - dest.clientHeight < 80;
+        const atBottom = (dest === feed && feedPinned) || dest.scrollHeight - dest.scrollTop - dest.clientHeight < 80;
         let incoming = false;
         rows.forEach(function (m) {
             if (fromPoll && !m.is_bot && Number(m.user_id) !== meId) incoming = true;
@@ -1570,7 +1602,16 @@
             }
             messageCard(m, dest);
         });
-        if (replace || atBottom) dest.scrollTop = dest.scrollHeight;
+        if (replace || atBottom) {
+            dest.scrollTop = dest.scrollHeight;
+            if (dest === feed) {
+                feedPinned = true;
+                // Images/files above finish loading after this and push the end further down: pin again.
+                requestAnimationFrame(function () { if (feedPinned) feed.scrollTop = feed.scrollHeight; });
+                setTimeout(function () { if (feedPinned) feed.scrollTop = feed.scrollHeight; }, 250);
+                setTimeout(function () { if (feedPinned) feed.scrollTop = feed.scrollHeight; }, 900);
+            }
+        }
         if (incoming && !initialLoad) playTone();
     }
 
@@ -2836,19 +2877,36 @@
         }
     });
 
+    // Images and files load after the list is drawn and make it taller; stay at the bottom if that is where the reader is.
+    feed.addEventListener('load', function (e) {
+        if (feedPinned && e.target && e.target.tagName === 'IMG') feed.scrollTop = feed.scrollHeight;
+    }, true);
+
+    let feedLastTop = 0;
     feed.addEventListener('scroll', async function () {
-        if (loadingOlder || !activeId || feed.scrollTop > 40 || !oldestId) return;
+        const goingUp = feed.scrollTop < feedLastTop;
+        feedLastTop = feed.scrollTop;
+        feedPinned = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
+        // Only fetch older messages when the reader is moving up into the top edge.
+        if (!goingUp || loadingOlder || noMoreOlder || !activeId || feed.scrollTop > 40 || !oldestId) return;
         loadingOlder = true;
+        const channelAtStart = activeId;
         try {
             const data = await api('/chat/channels/' + activeId + '/messages?before=' + oldestId);
-            const prevH = feed.scrollHeight;
-            (data.messages || []).reverse().forEach(function (m) {
+            if (channelAtStart !== activeId) { loadingOlder = false; return; }
+            const rows = data.messages || [];
+            if (!rows.length) noMoreOlder = true;
+            // Keep the reader on the same message: add the height of what was inserted to the CURRENT
+            // scroll position (the reader may have kept scrolling while the request ran).
+            const heightBefore = feed.scrollHeight;
+            rows.slice().reverse().forEach(function (m) {
                 if (document.getElementById('slack-msg-' + m.id)) return;
                 feed.insertBefore(buildMessageEl(m), feed.firstChild);
                 const numId = Number(m.id);
                 if (!Number.isNaN(numId) && numId > 0 && (!oldestId || numId < oldestId)) oldestId = numId;
             });
-            feed.scrollTop = feed.scrollHeight - prevH;
+            feed.scrollTop += feed.scrollHeight - heightBefore;
+            feedLastTop = feed.scrollTop;
         } catch (e) {}
         loadingOlder = false;
     });
