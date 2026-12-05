@@ -358,10 +358,15 @@
             border-radius: 8px; background: #111827; color: #fff; font-size: 9px; line-height: 16px; text-align: center; }
         #facebook-all-ads-table .faas-media-badge .fa-play { font-size: 7px; margin-left: 1px; }
         .faas-opt-cell { flex: 0 0 56px; width: 56px; text-align: right; font-size: 11px; font-weight: 600; color: #374151; white-space: nowrap; }
-        .faas-tag-stats-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 14px; margin: 0 -2px;
-            border-bottom: 1px solid #e5e7eb; font-size: 11px; font-weight: 700; color: #6b7280; }
-        .faas-tag-stats-head .faas-tag-stats-name { flex: 1 1 auto; min-width: 0; }
-        .faas-tag-stats-head .faas-opt-cell { color: #6b7280; }
+        /* Tags filter as a table: sticky header, bordered cells, zebra + hover rows. */
+        .faas-tag-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+        .faas-tag-table th, .faas-tag-table td { border: 1px solid #e5e7eb; padding: 4px 8px; text-align: right; white-space: nowrap; }
+        .faas-tag-table th { position: sticky; top: 0; z-index: 1; background: #f3f4f6; color: #374151; font-size: 11px; font-weight: 700; }
+        .faas-tag-table th small { font-weight: 400; color: #9ca3af; }
+        .faas-tag-table th.faas-tt-name, .faas-tag-table td.faas-tt-name { text-align: left; width: auto; }
+        .faas-tag-table th:not(.faas-tt-name), .faas-tag-table td:not(.faas-tt-name) { width: 84px; font-weight: 600; color: #374151; }
+        .faas-tag-table tbody tr:nth-child(even) { background: #f9fafb; }
+        .faas-tag-table tbody tr:hover { background: #eff6ff; }
         .faas-opt-count { margin-left: auto; padding-left: 10px; font-size: 11px; font-weight: 600; color: #6b7280; }
         #facebook-all-ads-table .faas-media-more { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px;
             border-radius: 15px; background: #e5e7eb; color: #111827; font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -505,7 +510,8 @@
             list-style: none;
             margin: 0;
             padding: 6px 0 2px;
-            max-height: 168px;
+            /* Full height: grows to fit every tag, scrolls only past the screen. */
+            max-height: calc(100vh - 230px);
             overflow-y: auto;
             overscroll-behavior: contain;
         }
@@ -844,7 +850,7 @@
                         <ul class="dropdown-menu px-2 py-1"
                             id="faasTagFilterMenu"
                             aria-labelledby="faasTagFilterBtn"
-                            style="min-width:720px; max-width:95vw;">
+                            style="width:1440px; min-width:720px; max-width:95vw;">
                             <li class="px-2 pt-1 pb-2 border-bottom">
                                 <div class="d-flex justify-content-between align-items-center">
                                     <button type="button" class="btn btn-link btn-sm p-0" id="faasTagFilterAll">All</button>
@@ -857,19 +863,25 @@
                                        autocomplete="off"
                                        aria-label="Search tags">
                             </li>
-                            <li class="faas-tag-stats-head" aria-hidden="true">
-                                <span class="faas-tag-stats-name">Tag (active campaigns)</span>
-                                <span class="faas-opt-cell" title="Active campaigns with this tag">#</span>
-                                <span class="faas-opt-cell">LT Spend</span>
-                                <span class="faas-opt-cell">LT Sales</span>
-                                <span class="faas-opt-cell">LT Acos</span>
-                                <span class="faas-opt-cell">LT CTR</span>
-                                <span class="faas-opt-cell">LT Sold</span>
-                                <span class="faas-opt-cell">LT CVR</span>
-                                <span class="faas-opt-cell">LT CPS</span>
-                            </li>
                             <li class="p-0">
-                                <ul id="faasTagFilterList" class="faas-tag-filter-list" data-faas-filter-list></ul>
+                                <div class="faas-tag-filter-list">
+                                    <table class="faas-tag-table">
+                                        <thead>
+                                            <tr>
+                                                <th class="faas-tt-name">Tag <small>(active campaigns)</small></th>
+                                                <th title="Active campaigns with this tag">#</th>
+                                                <th>LT Spend</th>
+                                                <th>LT Sales</th>
+                                                <th>LT Acos</th>
+                                                <th>LT CTR</th>
+                                                <th>LT Sold</th>
+                                                <th>LT CVR</th>
+                                                <th>LT CPS</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="faasTagFilterList" data-faas-filter-list></tbody>
+                                    </table>
+                                </div>
                             </li>
                         </ul>
                     </div>
@@ -4251,8 +4263,9 @@
             const validValues = new Set(options.map(o => o.value));
             [...selectedSet].forEach(v => { if (!validValues.has(v)) selectedSet.delete(v); });
 
+            const tableMode = !!list && list.tagName === 'TBODY';
             options.forEach(opt => {
-                const li    = document.createElement('li');
+                const li    = document.createElement(tableMode ? 'tr' : 'li');
                 const label = document.createElement('label');
                 label.style.cssText = 'display:flex;align-items:center;gap:8px;'
                                     + 'padding:4px 6px;cursor:pointer;user-select:none;'
@@ -4274,6 +4287,23 @@
                 text.textContent = opt.label;
                 label.append(cb, dot, text);
                 li.dataset.name = String(opt.label ?? '');
+                if (tableMode) {
+                    // Table row: [☐ ● tag name] | # | LT Spend | … (one <td> per stat).
+                    label.style.cssText = 'display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;user-select:none;';
+                    text.style.cssText = 'flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;';
+                    const nameTd = document.createElement('td');
+                    nameTd.className = 'faas-tt-name';
+                    nameTd.appendChild(label);
+                    li.appendChild(nameTd);
+                    (opt.cells || []).forEach(function (val, i) {
+                        const td = document.createElement('td');
+                        td.textContent = String(val);
+                        if (i === 0 && opt.countTitle) td.title = opt.countTitle;
+                        li.appendChild(td);
+                    });
+                    host.appendChild(li);
+                    return;
+                }
                 // Optional count badge, pushed to the right edge of the row.
                 if (Array.isArray(opt.cells)) {
                     // Fixed-width stat cells (Tags dropdown: count + LT totals).
@@ -4491,9 +4521,18 @@
             let empty = list.querySelector('.faas-tag-filter-empty');
             if (!shown && q) {
                 if (!empty) {
-                    empty = document.createElement('li');
+                    const isTbody = list.tagName === 'TBODY';
+                    empty = document.createElement(isTbody ? 'tr' : 'li');
                     empty.className = 'faas-tag-filter-empty px-2 py-1 text-muted small';
-                    empty.textContent = 'No matching tags';
+                    if (isTbody) {
+                        const td = document.createElement('td');
+                        td.colSpan = 9;
+                        td.style.textAlign = 'left';
+                        td.textContent = 'No matching tags';
+                        empty.appendChild(td);
+                    } else {
+                        empty.textContent = 'No matching tags';
+                    }
                     list.appendChild(empty);
                 }
             } else if (empty) {
