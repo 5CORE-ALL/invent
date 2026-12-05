@@ -2752,6 +2752,7 @@ class SheinApiService
         $endpoint = '/open-api/openapi-business-backend/product/query';
         $map = [];
         $firstSkcPrev = null;
+        $complete = false;
         for ($page = 1; $page <= 150; $page++) {
             try {
                 $response = Http::withoutVerifying()
@@ -2772,10 +2773,12 @@ class SheinApiService
             }
             $rows = $json['info']['data'] ?? [];
             if (! is_array($rows) || $rows === []) {
+                $complete = $json !== null && $map !== []; // an empty page after real pages = the end of the list
                 break;
             }
             $firstSkc = strtoupper(trim((string) ($rows[0]['skcName'] ?? '')));
             if ($firstSkc !== '' && $firstSkc === $firstSkcPrev) {
+                $complete = true;
                 break; // the API repeated a page
             }
             $firstSkcPrev = $firstSkc;
@@ -2797,9 +2800,39 @@ class SheinApiService
 
         if ($map !== []) {
             Cache::put($cacheKey, $map, now()->addHours(6));
+            if ($complete) {
+                // Longer-lived copy of just the SKC names, used to hide listings Shein no longer has.
+                Cache::put(self::SKC_NAMES_CACHE_KEY, array_keys($map), now()->addDays(3));
+            }
         }
 
         return $map;
+    }
+
+    public const SKC_NAMES_CACHE_KEY = 'shein:skc-names:v1';
+
+    /**
+     * Every SKC name (upper case) Shein listed on the last complete product-list read, or null when unknown.
+     *
+     * @return array<string, true>|null
+     */
+    public static function knownSkcNames(): ?array
+    {
+        try {
+            $names = Cache::get(self::SKC_NAMES_CACHE_KEY);
+        } catch (\Throwable) {
+            return null;
+        }
+        if (! is_array($names) || count($names) < 100) {
+            return null;
+        }
+
+        return array_fill_keys(array_map('strtoupper', $names), true);
+    }
+
+    public static function looksLikeSkcName(string $id): bool
+    {
+        return preg_match('/^(?!i)[a-z]{1,2}\d{10,}$/i', trim($id)) === 1;
     }
     /**
      * @param  list<string>  $sellerSkus

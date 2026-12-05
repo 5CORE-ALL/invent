@@ -43,7 +43,7 @@ class SheinMismatchReportCommand extends Command
         $resolved = $api->resolvePlatformSkuCodesForSellerSkus($skus, SheinListingStatus::spuNamesForSellerSkus($skus), true);
         $catalogCodes = [];
         $catalogSkcs = [];
-        foreach ($api->skcSkuCodeCatalog() as $skc => $codes) {
+        foreach ($api->skcSkuCodeCatalog(true) as $skc => $codes) {
             $catalogSkcs[strtoupper($skc)] = true;
             foreach ($codes as $c) {
                 $catalogCodes[strtoupper($c)] = true;
@@ -110,6 +110,8 @@ class SheinMismatchReportCommand extends Command
         }
 
         $this->table(['SKU', 'Saved id', 'skuCode', 'Shopify', 'Local Shein', 'Shein live (wh:qty)', 'Reason'], $rows);
+        // The product list was just re-read; drop the page's cached rows so removed listings leave the mismatch tab.
+        app(\App\Services\MarketplaceManager\SheinLiveListingsService::class)->clearCache();
         arsort($count);
         $this->info('Summary:');
         foreach ($count as $reason => $n) {
