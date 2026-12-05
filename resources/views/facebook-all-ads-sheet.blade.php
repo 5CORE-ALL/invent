@@ -2552,8 +2552,17 @@
                         }
                         const parent = String((cell.getRow().getData() || {})._shopify_parent || '')
                             .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-                        return '<span title="Shopify B2C analytics — parent: ' + parent + '">'
-                             + String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</span>';
+                        // Round off to whole numbers: "$32.88" → "$33", "40.0%" → "40%".
+                        const raw = String(v).trim();
+                        const num = parseFloat(raw.replace(/[^\d.\-]/g, ''));
+                        let shown = raw.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+                        if (isFinite(num)) {
+                            shown = (raw.indexOf('$') !== -1 ? '$' : '')
+                                  + Math.round(num).toLocaleString('en-US')
+                                  + (raw.indexOf('%') !== -1 ? '%' : '');
+                        }
+                        return '<span title="Shopify B2C analytics — parent: ' + parent + ' (' + raw.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + ')">'
+                             + shown + '</span>';
                     }
                     // Sessions (live Shopify): grey "—" when unavailable, otherwise the plain value.
                     function formatLiveShopifyCell(cell) {
@@ -2561,7 +2570,14 @@
                         if (v === null || v === undefined || String(v).trim() === '') {
                             return '<span style="color:#9ca3af;">—</span>';
                         }
-                        return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+                        // Round off to whole numbers: "$1,782.57" → "$1,783".
+                        const raw = String(v).trim();
+                        const num = parseFloat(raw.replace(/[^\d.\-]/g, ''));
+                        if (isFinite(num)) {
+                            const rounded = Math.round(num).toLocaleString('en-US');
+                            return (raw.indexOf('$') !== -1 ? '$' : '') + rounded;
+                        }
+                        return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;');
                     }
                     // Columns whose cell should be painted with the
                     // matched ACOS-band colour (Sbgt only — Acos uses
@@ -2773,7 +2789,8 @@
                                 // Campaign ID is a green copy-dot. Field stays
                                 // "CAMPAIGN ID" so audit / bulk / export
                                 // lookups stay unchanged.
-                                title:          'Campaign ID',
+                                title:          'Cmp ID',
+                                headerTooltip:  'Campaign ID',
                                 field:          c.field,
                                 headerSort:     true,
                                 widthGrow:      0,
@@ -2898,6 +2915,8 @@
                             sorter:       sorter,
                         };
                         if (maxWidth) col.maxWidth = maxWidth;
+                        // Unchecked (hidden) by default in the Columns box; tick to show.
+                        if (['SPEND', 'SALES', 'SOLD', 'CVR', 'CPS'].includes(c.field)) col.visible = false;
                         // fitDataFill sizes columns to their content, and the
                         // campaign name text can be very long — give it a fixed
                         // width (the dot popup shows the full name on hover).
@@ -3704,7 +3723,12 @@
             tabulator.getColumns().forEach(col => {
                 const def = col.getDefinition();
                 if (!def.field) return;
-                if (savedColumnVisibility[def.field] === false) col.hide();
+                const saved = savedColumnVisibility[def.field];
+                if (saved === false) col.hide();
+                else if (saved === true) col.show();
+                // Never saved by this user → the column's designed default
+                // (visible:false = unchecked in the Columns box).
+                else if (def.visible === false) col.hide();
                 else col.show();
             });
         }
