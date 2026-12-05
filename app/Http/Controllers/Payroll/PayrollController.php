@@ -264,7 +264,9 @@ class PayrollController extends Controller
         // user_id => salary (PP + Incr) the user ended the previous month on.
         $carry = [];
 
-        $months = $allMonths->map(function (PayrollMonth $m) use ($salaryRows, $salaryUsers, &$carry) {
+        $monthsByLabel = $allMonths->keyBy('month_label');
+
+        $months = $allMonths->map(function (PayrollMonth $m) use ($salaryRows, $salaryUsers, $monthsByLabel, &$carry) {
             $employees = $salaryRows->get($m->id, collect())
                 ->map(function ($r) use ($m, $carry) {
                     // Same carry-forward the Salary tab applies: base pay = previous month's
@@ -311,6 +313,18 @@ class PayrollController extends Controller
                 ->map(fn ($e) => (float) $e['current_salary'])
                 ->all();
 
+            // The Increment column of month M is the raise that takes effect NEXT month, i.e. what
+            // is stored on month M+1's sheet (e.g. December filter shows January's increment).
+            $nextSheet = $this->nextSheetFor($m, $monthsByLabel);
+            $nextRows = $nextSheet ? $salaryRows->get($nextSheet->id, collect())->keyBy('user_id') : collect();
+            $employees = $employees->map(function ($e) use ($nextRows) {
+                $nextRow = $nextRows->get($e['user_id']);
+                $e['row_id'] = $nextRow?->id;
+                $e['increment'] = $nextRow ? round((float) $nextRow->increment, 2) : 0.0;
+
+                return $e;
+            });
+
             $employees = $employees
                 ->sortBy(fn ($e) => mb_strtolower($e['name']))
                 ->values();
@@ -327,7 +341,9 @@ class PayrollController extends Controller
             return [
                 'month_id' => $m->id,
                 'month_label' => $m->month_label,
-                'is_locked' => (bool) $m->is_locked,
+                // Edits land on the next month's sheet, so its lock decides whether they are allowed.
+                'is_locked' => (bool) ($nextSheet ? $nextSheet->is_locked : false),
+                'next_month_label' => $this->nextMonthLabel($m),
                 'users' => $employees,
                 'employees' => $employees,
                 'increment_count' => $count,
@@ -347,6 +363,14 @@ class PayrollController extends Controller
      */
     public function incrementsList(): JsonResponse
     {
+        if (Gate::allows('payroll.manage')) {
+            try {
+                $this->autofillIncrementsFromPreviousMonth();
+            } catch (\Throwable $e) {
+                \Log::warning('Payroll increment autofill failed', ['error' => $e->getMessage()]);
+            }
+        }
+
         ['months' => $months, 'salary_users' => $salaryUsers] = $this->incrementMonths();
 
         $defaultLabel = $this->payroll->defaultMonthLabel();
@@ -368,6 +392,105 @@ class PayrollController extends Controller
             'grand_totals' => (object) $grandTotals,
             'grand_count' => $grandCount,
         ]);
+    }
+
+    /** "December 2026" -> "January 2027". */
+    protected function nextMonthLabel(PayrollMonth $month): ?string
+    {
+        try {
+            return Carbon::parse('first day of '.$month->month_label)->addMonth()->format('F Y');
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** The sheet (month) that follows $month, from a label-keyed collection; null when it doesn't exist yet. */
+    protected function nextSheetFor(PayrollMonth $month, $monthsByLabel): ?PayrollMonth
+    {
+        $label = $this->nextMonthLabel($month);
+
+        return $label ? $monthsByLabel->get($label) : null;
+    }
+
+    /**
+     * The sheet an Increment-tab entry for $month is saved on: the following month.
+     * Created (as a draft, like Payroll → Add Month) when it doesn't exist and $create is true.
+     */
+    protected function incrementTargetSheet(PayrollMonth $month, bool $create): ?PayrollMonth
+    {
+        $label = $this->nextMonthLabel($month);
+        if (! $label) {
+            return null;
+        }
+
+        $sheet = PayrollMonth::where('month_label', $label)->first();
+        if ($sheet || ! $create) {
+            return $sheet;
+        }
+
+        [$start, $end] = $this->payroll->periodDatesFromLabel($label);
+
+        return PayrollMonth::create([
+            'month_label' => $label,
+            'period_start' => $start,
+            'period_end' => $end,
+            'status' => 'draft',
+            'payslip_format' => $month->payslip_format ?: 'standard',
+            'created_by' => auth()->id(),
+        ]);
+    }
+
+    /**
+     * Autofill: every open month up to next calendar month inherits the previous month's
+     * increment for employees who have none yet. Walks oldest -> newest so the amount rolls
+     * forward. Skips locked months and any employee whose increment was already set/cleared
+     * by hand (edited_at is stamped), so a deliberate 0 is never refilled.
+     */
+    protected function autofillIncrementsFromPreviousMonth(): void
+    {
+        $limit = now()->addMonth()->endOfMonth()->toDateString();
+        $months = PayrollMonth::orderBy('period_start')->orderBy('id')->get();
+        $editor = 'Auto (previous month)';
+
+        foreach ($months as $i => $month) {
+            if ($i === 0 || $month->is_locked) {
+                continue;
+            }
+            if ($month->period_start && $month->period_start->toDateString() > $limit) {
+                continue;
+            }
+
+            $previous = $months[$i - 1];
+
+            $sources = PayrollEmployeeSalary::where('payroll_month_id', $previous->id)
+                ->where('increment', '!=', 0)
+                ->whereHas('user', fn ($q) => $q->where('is_active', true)->where('show_in_salary', true))
+                ->get();
+            if ($sources->isEmpty()) {
+                continue;
+            }
+
+            $existing = PayrollEmployeeSalary::where('payroll_month_id', $month->id)
+                ->get()
+                ->keyBy('user_id');
+
+            $filled = 0;
+            foreach ($sources as $src) {
+                $current = $existing->get($src->user_id);
+                if ($current && ((float) $current->increment !== 0.0 || $current->edited_at !== null)) {
+                    continue;
+                }
+
+                if ($this->applyIncrement($month, (int) $src->user_id, (float) $src->increment, $editor)) {
+                    $filled++;
+                }
+            }
+
+            if ($filled > 0) {
+                $this->payroll->recalculateMonth($month);
+                $this->propagateCarryForward($month);
+            }
+        }
     }
 
     /**
@@ -450,9 +573,15 @@ class PayrollController extends Controller
         ]);
 
         $month = PayrollMonth::findOrFail($validated['payroll_month_id']);
+        $amount = (float) $validated['increment'];
+
+        // The increment shown for a month is saved on the following month's sheet.
+        $month = $this->incrementTargetSheet($month, $amount !== 0.0);
+        if (! $month) {
+            return response()->json(['success' => true]);
+        }
         $this->ensureUnlocked($month);
 
-        $amount = (float) $validated['increment'];
         $row = $this->applyIncrement($month, (int) $validated['user_id'], $amount, $request->user()?->name);
 
         if (! $row) {
@@ -490,9 +619,22 @@ class PayrollController extends Controller
         ]);
 
         $month = PayrollMonth::findOrFail($validated['payroll_month_id']);
-        $this->ensureUnlocked($month);
 
         $amount = (float) $validated['increment'];
+
+        // The increment shown for a month is saved on the following month's sheet.
+        $displayLabel = $month->month_label;
+        $month = $this->incrementTargetSheet($month, $amount !== 0.0);
+        if (! $month) {
+            return response()->json([
+                'success' => true,
+                'message' => "Increment cleared for {$displayLabel}.",
+                'updated' => 0,
+                'failed' => 0,
+            ]);
+        }
+        $this->ensureUnlocked($month);
+
         $editor = $request->user()?->name;
         $updated = 0;
         $failed = 0;
@@ -511,7 +653,7 @@ class PayrollController extends Controller
             $this->propagateCarryForward($month);
         }
 
-        $message = "Increment saved for {$updated} employee(s) in {$month->month_label}.";
+        $message = "Increment saved for {$updated} employee(s) in {$displayLabel}.";
         if ($failed > 0) {
             $message .= " {$failed} could not be added.";
         }
@@ -542,7 +684,20 @@ class PayrollController extends Controller
         ]);
 
         $from = PayrollMonth::findOrFail($validated['from_month_id']);
-        $to = PayrollMonth::findOrFail($validated['to_month_id']);
+        $toDisplay = PayrollMonth::findOrFail($validated['to_month_id']);
+
+        // Increments shown for a month live on the following month's sheet (source and target).
+        $from = $this->incrementTargetSheet($from, false);
+        $to = $this->incrementTargetSheet($toDisplay, true);
+        if (! $from) {
+            return response()->json([
+                'success' => true,
+                'message' => "0 increment(s) copied to {$toDisplay->month_label}.",
+                'copied' => 0,
+                'skipped' => 0,
+                'failed' => 0,
+            ]);
+        }
         $this->ensureUnlocked($to);
 
         $overwrite = (bool) ($validated['overwrite'] ?? false);
@@ -579,7 +734,7 @@ class PayrollController extends Controller
             $this->propagateCarryForward($to);
         }
 
-        $message = "{$copied} increment(s) copied to {$to->month_label}.";
+        $message = "{$copied} increment(s) copied to {$toDisplay->month_label}.";
         if ($skipped > 0) {
             $message .= " {$skipped} skipped (already had an increment).";
         }
