@@ -182,7 +182,10 @@
             min-width: 0; border-radius: 12px; padding: 0.55rem 0.6rem 0.65rem;
             background: #fef9c3; border: 1px solid #facc15; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
         }
-        .faas-card--yesterday, .faas-card--l30, .faas-card--projected { grid-column: span 4; }
+        /* Four cards: Yesterday | L30 Enabled | L30 All | Projected (2 × 2 on narrower screens). */
+        .faas-card--yesterday, .faas-card--l30, .faas-card--projected { grid-column: span 3; }
+        .faas-card--enabled { background: #dcfce7; border-color: #4ade80; }
+        .faas-card--enabled .faas-card-title { color: #166534; }
         .faas-card-title {
             font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
             line-height: 1; margin: 0 0 0.35rem; color: #854d0e;
@@ -698,10 +701,41 @@
                             </div>
                         </div>
 
-                        {{-- L30 card: live sums of the visible rows (after search /
+                        {{-- L30 ENABLED: same sums as L30 ALL, but only over the ACTIVE
+                             (enabled) campaigns of the visible rows. Filled by updateMetricBadges(). --}}
+                        <div class="faas-card faas-card--l30 faas-card--enabled">
+                            <div class="faas-card-title" title="Active (enabled) campaigns among the visible rows">L30 Enabled</div>
+                            <div class="faas-card-tiles">
+                                @foreach ([
+                                    ['count',   'Count',     'Enabled (active) campaigns among the visible rows', 'faas-kpi-tile--active'],
+                                    ['bgt',     'BGT',       'Sum of Sbgt across the enabled campaigns', ''],
+                                    ['avgbid',  'AVG BID',   'Avg bid = Spend / Clicks (enabled campaigns)', ''],
+                                    ['impr',    'Impr',      'Impressions (enabled campaigns)', ''],
+                                    ['clicks',  'Clicks',    'Clicks (enabled campaigns)', ''],
+                                    ['spend',   'Spend',     'Spend (enabled campaigns)', ''],
+                                    ['sales',   'Sales',     'Sales (enabled campaigns)', ''],
+                                    ['sold',    'Sold',      'Sold (enabled campaigns)', ''],
+                                    ['acos',    'Acos%',     'Spend ÷ Sales (enabled campaigns)', ''],
+                                    ['ctr',     'CTR',       'Clicks ÷ Impressions (enabled campaigns)', ''],
+                                    ['cvr',     'CVR%',      'Sold ÷ Clicks (enabled campaigns)', ''],
+                                    ['cps',     'CPS',       'Spend ÷ Sold (enabled campaigns)', ''],
+                                    ['ltspend', 'LT Spend',  'Lifetime spend of the enabled campaigns', 'faas-kpi-tile--lifetime'],
+                                    ['ltsales', 'LT Sales',  'Lifetime sales of the enabled campaigns', 'faas-kpi-tile--lifetime'],
+                                    ['ltacos',  'LT Acos%',  'Lifetime spend ÷ lifetime sales (enabled campaigns)', 'faas-kpi-tile--lifetime'],
+                                    ['ltctr',   'LT CTR',    'Lifetime clicks ÷ lifetime impressions (enabled campaigns)', 'faas-kpi-tile--lifetime'],
+                                    ['ltsold',  'LT Sold',   'Lifetime purchases of the enabled campaigns', 'faas-kpi-tile--lifetime'],
+                                    ['ltcvr',   'LT CVR',    'Lifetime purchases ÷ lifetime clicks (enabled campaigns)', 'faas-kpi-tile--lifetime'],
+                                    ['ltcps',   'LT CPS',    'Lifetime spend ÷ lifetime purchases (enabled campaigns)', 'faas-kpi-tile--lifetime'],
+                                ] as [$ek, $elabel, $etip, $ecls])
+                                    <span class="faas-kpi-tile {{ $ecls }}" title="{{ $etip }}">{{ $elabel }}:<span class="faas-kpi-val" id="faasEn_{{ $ek }}">—</span></span>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        {{-- L30 ALL: live sums of ALL the visible rows (after search /
                              header filters), updated by updateMetricBadges(). --}}
-                        <div class="faas-card faas-card--l30">
-                            <div class="faas-card-title">L30</div>
+                        <div class="faas-card faas-card--l30 faas-card--all">
+                            <div class="faas-card-title">L30 All</div>
                             <div class="faas-card-tiles">
                                 <span id="faasCountBadge" class="faas-kpi-tile faas-kpi-tile--count"
                                       title="Visible row count">Count:<span class="faas-kpi-val" id="faasCountValue">0</span></span>
@@ -3713,6 +3747,9 @@
             let ltImprSum = 0, ltClkSum = 0, ltSoldSum = 0;
             let visibleCount = 0;
             let activeCount = 0;
+            // Same sums, but only over the ENABLED (active) campaigns → "L30 Enabled" card.
+            const en = { n: 0, impr: 0, clk: 0, spend: 0, sales: 0, sold: 0, bgt: 0,
+                         ltSpend: 0, ltSales: 0, ltImpr: 0, ltClk: 0, ltSold: 0 };
             if (tabulator) {
                 // 'active' = rows after filters / search are applied,
                 // which is what users see in the table.
@@ -3720,6 +3757,20 @@
                 visibleCount = rows.filter(r => !r._unattributed).length;
                 rows.forEach(r => {
                     if (r._unattributed) return;   // not a campaign — keep it out of every total
+                    if (statusKey(r.Status) === 'active') {
+                        en.n++;
+                        en.impr    += toNumber(r.IMPR);
+                        en.clk     += toNumber(r.CLK);
+                        en.spend   += toNumber(r.SPEND);
+                        en.sales   += toNumber(r.SALES);
+                        en.sold    += toNumber(r.SOLD);
+                        en.bgt     += toNumber(r.Sbgt);
+                        en.ltSpend += Number(r._lt_spend) || 0;
+                        en.ltSales += Number(r._lt_sales) || 0;
+                        en.ltImpr  += Number(r._lt_impr)  || 0;
+                        en.ltClk   += Number(r._lt_clk)   || 0;
+                        en.ltSold  += Number(r._lt_sold)  || 0;
+                    }
                     ltSpendSum += Number(r._lt_spend) || 0;
                     ltSalesSum += Number(r._lt_sales) || 0;
                     ltImprSum  += Number(r._lt_impr)  || 0;
@@ -3790,6 +3841,34 @@
                 ltCpsEl.textContent = ltSpendSum <= 0 ? '$0'
                     : (ltSoldSum > 0 ? '$' + Math.round(ltSpendSum / ltSoldSum).toLocaleString() : '—');
             }
+
+            // "L30 Enabled" card — same formulas as above, over the active campaigns only.
+            const money0 = v => '$' + Math.round(v).toLocaleString();
+            const enText = {
+                count:   en.n.toLocaleString(),
+                bgt:     money0(en.bgt),
+                avgbid:  en.clk > 0 ? '$' + (en.spend / en.clk).toFixed(2) : '$0',
+                impr:    en.impr.toLocaleString(),
+                clicks:  en.clk.toLocaleString(),
+                spend:   money0(en.spend),
+                sales:   money0(en.sales),
+                sold:    en.sold.toLocaleString(),
+                acos:    divPct(en.spend, en.sales, 0),
+                ctr:     divPct(en.clk, en.impr, 1),
+                cvr:     divPct(en.sold, en.clk, 1),
+                cps:     en.spend <= 0 ? '$0' : (en.sold > 0 ? money0(en.spend / en.sold) : '—'),
+                ltspend: money0(en.ltSpend),
+                ltsales: money0(en.ltSales),
+                ltacos:  (en.ltSpend <= 0 ? 0 : (en.ltSales > 0 ? (en.ltSpend / en.ltSales) * 100 : 100)).toFixed(0) + '%',
+                ltctr:   divPct(en.ltClk, en.ltImpr, 1),
+                ltsold:  en.ltSold.toLocaleString(),
+                ltcvr:   divPct(en.ltSold, en.ltClk, 1),
+                ltcps:   en.ltSpend <= 0 ? '$0' : (en.ltSold > 0 ? money0(en.ltSpend / en.ltSold) : '—'),
+            };
+            Object.keys(enText).forEach(function (k) {
+                const el = document.getElementById('faasEn_' + k);
+                if (el) el.textContent = enText[k];
+            });
 
             // Totals the Yesterday / Projected cards compare themselves against.
             faasL30Totals = { impr: imprSum, clicks: clkSum, spend: spendSum, sales: salesSum,
