@@ -884,7 +884,8 @@
                 return '<li class="' + (x.status === 'failed' ? 'ace-fail' : '') + '">' + esc(x.label) + ' — ' +
                     (x.status === 'failed' ? 'failed: ' + esc(x.error || '') : (x.task_id ? 'task #' + x.task_id : 'scheduled')) + ' <span class="text-muted">(' + esc(x.at) + ')</span></li>';
             }).join('') + '</ul>' : '';
-            var actions = r.mine ? '<div class="d-flex gap-1 flex-wrap">' +
+            var canManage = (typeof r.can_manage !== 'undefined') ? r.can_manage : r.mine;
+            var actions = canManage ? '<div class="d-flex gap-1 flex-wrap">' +
                 '<button class="btn btn-sm btn-outline-dark" data-act="edit" data-id="' + r.id + '"><i class="ri-edit-line"></i> Edit</button>' +
                 '<button class="btn btn-sm btn-outline-secondary" data-act="toggle" data-id="' + r.id + '">' + (r.is_active ? 'Pause' : 'Resume') + '</button>' +
                 (r.trigger_type === 'badge' ? '' : '<button class="btn btn-sm btn-outline-primary" data-act="run" data-id="' + r.id + '">Run now</button>') +
