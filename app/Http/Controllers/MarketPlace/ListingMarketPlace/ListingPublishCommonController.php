@@ -18,6 +18,19 @@ class ListingPublishCommonController extends Controller
      */
     public function saveTemuAttributes(Request $request)
     {
+        return $this->saveChannelAttributes($request, 'temu_attributes');
+    }
+
+    /**
+     * Shein publish: same window, answers kept in Values.shein_attributes and read back by the next publish.
+     */
+    public function saveSheinAttributes(Request $request)
+    {
+        return $this->saveChannelAttributes($request, 'shein_attributes');
+    }
+
+    private function saveChannelAttributes(Request $request, string $valuesKey)
+    {
         $data = $request->validate([
             'sku' => 'required|string|max:191',
             'values' => 'required|array|min:1|max:60',
@@ -33,7 +46,7 @@ class ListingPublishCommonController extends Controller
         }
 
         $values = is_array($product->Values) ? $product->Values : [];
-        $saved = is_array($values['temu_attributes'] ?? null) ? $values['temu_attributes'] : [];
+        $saved = is_array($values[$valuesKey] ?? null) ? $values[$valuesKey] : [];
         $count = 0;
         foreach ($data['values'] as $name => $value) {
             $name = trim((string) $name);
@@ -50,7 +63,7 @@ class ListingPublishCommonController extends Controller
         if ($count === 0) {
             return response()->json(['success' => false, 'message' => 'Nothing to save: every value is blank.'], 422);
         }
-        $values['temu_attributes'] = $saved;
+        $values[$valuesKey] = $saved;
         // Straight update: saving the model would re-run the LP / CBM recalculation and status hooks for a note field.
         ProductMaster::query()->whereKey($product->getKey())->toBase()->update(['Values' => json_encode($values)]);
 

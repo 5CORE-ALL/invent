@@ -4785,7 +4785,12 @@ class SheinApiService
     public function transformListingImage(string $url, int $imageType = 2): ?string
     {
         $url = trim(str_replace(' ', '%20', $url));
-        if ($url === '' || ! preg_match('#^https?://#i', $url)) {
+        if ($url === '') {
+            return null;
+        }
+        if (! preg_match('#^https?://#i', $url)) {
+            $this->imageErrors[] = $url.': not a public http(s) image URL';
+
             return null;
         }
 
@@ -4796,6 +4801,7 @@ class SheinApiService
             ]);
         } catch (\Throwable $e) {
             Log::warning('Shein transform-pic failed', ['url' => $url, 'error' => $e->getMessage()]);
+            $this->imageErrors[] = $url.': '.$e->getMessage();
 
             return null;
         }
@@ -4803,15 +4809,31 @@ class SheinApiService
         $info = is_array($json['info'] ?? null) ? $json['info'] : [];
         $transformed = trim((string) ($info['transformed'] ?? $info['imageUrl'] ?? $info['image_url'] ?? ''));
         if ($transformed === '') {
+            $reason = trim((string) ($info['failure_reason'] ?? $info['msg'] ?? $json['msg'] ?? ''));
             Log::warning('Shein transform-pic empty', [
                 'url' => $url,
-                'reason' => $info['failure_reason'] ?? $info['msg'] ?? null,
+                'reason' => $reason !== '' ? $reason : null,
             ]);
+            $this->imageErrors[] = $url.': '.($reason !== '' ? $reason : 'Shein returned no hosted image');
 
             return null;
         }
 
         return $transformed;
+    }
+
+    /** @var list<string> "url: reason" for every image Shein did not take since the last reset */
+    private array $imageErrors = [];
+
+    public function resetImageErrors(): void
+    {
+        $this->imageErrors = [];
+    }
+
+    /** @return list<string> */
+    public function lastImageErrors(): array
+    {
+        return array_values(array_unique($this->imageErrors));
     }
 
     /**
@@ -5089,15 +5111,15 @@ class SheinApiService
      */
     public function listingAttributeTemplate(int $productTypeId): array
     {
-        $empty = ['sale' => [], 'product' => []];
+        $empty = ['sale' => [], 'product' => [], 'all' => []];
         if ($productTypeId <= 0) {
             return $empty;
         }
 
-        $cacheKey = 'shein_attr_template_v2:'.$productTypeId;
+        $cacheKey = 'shein_attr_template_v3:'.$productTypeId;
         try {
             $cached = Cache::get($cacheKey);
-            if (is_array($cached) && isset($cached['sale'], $cached['product'])) {
+            if (is_array($cached) && isset($cached['sale'], $cached['product'], $cached['all'])) {
                 return $cached;
             }
         } catch (\Throwable) {
@@ -5134,6 +5156,7 @@ class SheinApiService
 
         $sale = [];
         $product = [];
+        $all = [];
         foreach ($infos as $attr) {
             if (! is_array($attr)) {
                 continue;
@@ -5146,12 +5169,14 @@ class SheinApiService
                 $sale[] = $attr;
                 continue;
             }
+            // Every non-sale field of the category: the publish fills the ones it has data for.
+            $all[] = $attr;
             if ($status === 3 || $label === 1 || str_contains($name, 'model')) {
                 $product[] = $attr;
             }
         }
 
-        $out = ['sale' => $sale, 'product' => $product];
+        $out = ['sale' => $sale, 'product' => $product, 'all' => $all];
         try {
             Cache::put($cacheKey, $out, now()->addHours(12));
         } catch (\Throwable) {

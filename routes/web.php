@@ -4863,6 +4863,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/product-master', [ProductMasterController::class, 'product_master_index'])
         ->name('product.master');
     Route::get('/title-master', fn () => view('title-master'))->name('title.master');
+    Route::get('/msrp-master', [\App\Http\Controllers\ProductMaster\MsrpMasterController::class, 'index'])->name('msrp.master');
+    Route::get('/msrp-master/export', [\App\Http\Controllers\ProductMaster\MsrpMasterController::class, 'export'])->name('msrp.master.export');
     Route::get('/category-masters', [\App\Http\Controllers\ProductMaster\CategoryMastersController::class, 'index'])->name('category.masters');
     Route::get('/category-masters/data', [\App\Http\Controllers\ProductMaster\CategoryMastersController::class, 'getData'])->name('category.masters.data');
     Route::post('/category-masters/save-bulk', [\App\Http\Controllers\ProductMaster\CategoryMastersController::class, 'saveBulk'])->name('category.masters.save.bulk');
@@ -5889,6 +5891,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/listing_temu2/publish', [ListingTemu2Controller::class, 'publish'])->name('listing_temu2.publish');
     // Temu 1 / 2 / 3: attribute values picked in the "missing attributes" window before publishing again.
     Route::post('/listing-temu-attributes/save', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingPublishCommonController::class, 'saveTemuAttributes'])->name('listing.temu.attributes.save');
+    // Shein: same window for category attributes the SKU has no data for.
+    Route::post('/listing-shein-attributes/save', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingPublishCommonController::class, 'saveSheinAttributes'])->name('listing.shein.attributes.save');
     Route::post('/listing_temu2/publish-preview', [ListingTemu2Controller::class, 'publishPreview'])->name('listing_temu2.publish.preview');
     Route::get('/listing_temu2/export', [ListingTemu2Controller::class, 'export'])->name('listing_temu2.export');
 

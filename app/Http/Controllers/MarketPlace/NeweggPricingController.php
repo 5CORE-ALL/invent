@@ -806,6 +806,11 @@ class NeweggPricingController extends Controller
                 if (isset($msrpBySpn[$spn])) {
                     $item['msrp'] = $msrpBySpn[$spn];
                 }
+                // The Product Master MSRP is the maximum retail price: it wins over the value last pulled from Newegg.
+                $masterMsrp = \App\Support\Marketplace\MsrpCatalog::above($sku, (float) $item['price']);
+                if ($masterMsrp !== null) {
+                    $item['msrp'] = $masterMsrp;
+                }
                 $items[] = $item;
                 $skuBySpn[$spn] = $sku;
             }

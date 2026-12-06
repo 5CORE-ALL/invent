@@ -1184,4 +1184,6 @@
     </script>
     <script src="{{ asset('js/listing-page-tools.js') }}?v={{ @filemtime(public_path('js/listing-page-tools.js')) }}"></script>
 @include('partials.listing-sku-search')
+{{-- Category attributes the SKU has no data for: asked here before anything is sent to Shein. --}}
+@include('partials.temu-missing-attributes')
 @endsection

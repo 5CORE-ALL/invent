@@ -467,13 +467,28 @@ class WalmartService
 
         $endpoint = $this->baseUrl . "/v3/price";
 
-        $response = Http::withHeaders([
+        // MSRP (maximum retail price) as the comparison price, only when it is above our price.
+        $msrp = \App\Support\Marketplace\MsrpCatalog::above($sku, $price);
+        if ($msrp !== null) {
+            $payload['pricing'][0]['comparisonPrice'] = [
+                'currency' => 'USD',
+                'amount' => number_format($msrp, 2, '.', ''),
+            ];
+        }
+        $send = fn (array $body) => Http::withHeaders([
             'WM_QOS.CORRELATION_ID' => uniqid(),
             'WM_SEC.ACCESS_TOKEN' => $accessToken,
             'WM_SVC.NAME' => 'Walmart Marketplace',
             'Accept' => 'application/json',
             'Content-Type' => 'application/json',
-        ])->put($endpoint, $payload);
+        ])->put($endpoint, $body);
+        $response = $send($payload);
+        if ($response->failed() && $msrp !== null) {
+            // The price itself must never fail because of the MSRP.
+            Log::warning('Walmart price push with MSRP rejected, retrying without it', ['sku' => $sku, 'msrp' => $msrp]);
+            unset($payload['pricing'][0]['comparisonPrice']);
+            $response = $send($payload);
+        }
 
         if ($response->failed()) {
             throw new Exception('Failed to update Walmart price: ' . $response->body());

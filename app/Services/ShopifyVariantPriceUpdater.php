@@ -29,8 +29,48 @@ class ShopifyVariantPriceUpdater
             return ['status' => 'error', 'message' => $storeName.' credentials not configured'];
         }
 
+        // MSRP (maximum retail price) goes out as the compare-at price when it is above our price.
+        $compareAt = $this->compareAtPrice($catalogStore, $variantId, (float) $price);
+        $result = $this->pushPrice($storeUrl, $token, $storeName, $catalogStore, $store, $variantId, $price, $compareAt);
+        if (($result['status'] ?? '') !== 'success' && $compareAt !== null) {
+            // The price itself must never fail because of the MSRP.
+            Log::warning($storeName.' price push with compare-at rejected, retrying without it', [
+                'variant_id' => $variantId,
+                'compare_at' => $compareAt,
+                'error' => $result['message'] ?? null,
+            ]);
+            $result = $this->pushPrice($storeUrl, $token, $storeName, $catalogStore, $store, $variantId, $price, null);
+        }
+
+        return $result;
+    }
+
+    /** Product Master MSRP of the SKU on this variant, when it is above the price. */
+    private function compareAtPrice(string $catalogStore, string $variantId, float $price): ?string
+    {
         try {
-            $graphql = $this->updateViaGraphql($storeUrl, $token, $storeName, $catalogStore, $variantId, $price);
+            if (! Schema::hasTable('shopify_catalog_variants')) {
+                return null;
+            }
+            $sku = trim((string) ShopifyCatalogVariant::query()
+                ->where('store', $catalogStore)
+                ->where('shopify_variant_id', $variantId)
+                ->value('sku'));
+            $msrp = $sku !== '' ? \App\Support\Marketplace\MsrpCatalog::above($sku, $price) : null;
+
+            return $msrp !== null ? number_format($msrp, 2, '.', '') : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function pushPrice(string $storeUrl, string $token, string $storeName, string $catalogStore, string $store, string $variantId, string $price, ?string $compareAt): array
+    {
+        try {
+            $graphql = $this->updateViaGraphql($storeUrl, $token, $storeName, $catalogStore, $variantId, $price, $compareAt);
             if (($graphql['status'] ?? '') === 'success' || ! ($graphql['fallback'] ?? false)) {
                 unset($graphql['fallback']);
 
@@ -43,7 +83,7 @@ class ShopifyVariantPriceUpdater
             ]);
         }
 
-        return $this->updateViaRest($storeUrl, $token, $storeName, $store, $variantId, $price);
+        return $this->updateViaRest($storeUrl, $token, $storeName, $store, $variantId, $price, $compareAt);
     }
 
     /**
@@ -81,7 +121,8 @@ class ShopifyVariantPriceUpdater
         string $storeName,
         string $catalogStore,
         string $variantId,
-        string $price
+        string $price,
+        ?string $compareAt = null
     ): array {
         $productId = $this->catalogProductId($catalogStore, $variantId);
         if ($productId === '') {
@@ -108,12 +149,16 @@ class ShopifyVariantPriceUpdater
         }
 
         $mutation = 'mutation PricePush($productId: ID!, $variants: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $productId, variants: $variants) { productVariants { id price } userErrors { field message } } }';
+        $variantInput = [
+            'id' => 'gid://shopify/ProductVariant/'.$variantId,
+            'price' => $price,
+        ];
+        if ($compareAt !== null) {
+            $variantInput['compareAtPrice'] = $compareAt;
+        }
         $variables = [
             'productId' => 'gid://shopify/Product/'.$productId,
-            'variants' => [[
-                'id' => 'gid://shopify/ProductVariant/'.$variantId,
-                'price' => $price,
-            ]],
+            'variants' => [$variantInput],
         ];
 
         $json = $this->graphql($storeUrl, $token, $mutation, $variables);
@@ -172,10 +217,14 @@ class ShopifyVariantPriceUpdater
         string $storeName,
         string $store,
         string $variantId,
-        string $price
+        string $price,
+        ?string $compareAt = null
     ): array {
         $url = rtrim($storeUrl, '/').'/admin/api/2025-01/variants/'.$variantId.'.json';
         $payload = ['variant' => ['id' => $variantId, 'price' => $price]];
+        if ($compareAt !== null) {
+            $payload['variant']['compare_at_price'] = $compareAt;
+        }
         $response = null;
         $body = null;
 

@@ -2431,7 +2431,9 @@ trait MiraklMcmBulletImport
             $offer['product_description'] ?? null,
             $this->miraklMcmExistingAttributeValue($existing, 'productLongDescription')
         );
+        $pmMsrpForRow = \App\Support\Marketplace\MsrpCatalog::forSku((string) $sku);
         $row['msrp'] = $this->miraklMcmFirstNonEmptyString(
+            $pmMsrpForRow !== null ? number_format($pmMsrpForRow, 2, '.', '') : null,
             $row['msrp'] ?? null,
             $offer['msrp'] ?? null,
             $exactPriceRow?->original_price ?? null,
@@ -3083,7 +3085,10 @@ trait MiraklMcmBulletImport
             case 'country':
                 return $str($master['country_of_origin'] ?? null);
             case 'msrp':
-                return $str($master['list_price'] ?? null) ?: $str($master['price'] ?? null);
+                $pmMsrp = \App\Support\Marketplace\MsrpCatalog::forSku((string) ($master['sku'] ?? ''));
+
+                return ($pmMsrp !== null ? number_format($pmMsrp, 2, '.', '') : '')
+                    ?: $str($master['list_price'] ?? null) ?: $str($master['price'] ?? null);
             case 'condition':
                 return $str($master['condition'] ?? null) ?: 'New';
             case 'battery_flag':

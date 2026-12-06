@@ -1078,6 +1078,10 @@ class AmazonSpApiService
                     'min_price' => $minPrice,
                 ]);
 
+                // MSRP (maximum retail price) → list_price. Separate call after the price is confirmed, so it can
+                // never fail or delay the price push itself.
+                $this->pushAmazonListPrice((string) $sku, $endpoint, (string) $productType, (string) $accessToken, (float) $price);
+
                 $resolved = [
                     'our_price' => $price,
                     'sale_price' => $salePrice,
@@ -1121,6 +1125,60 @@ class AmazonSpApiService
                 'message' => 'Failed to update price after ' . $maxRetries . ' attempts.'
             ]]
         ];
+    }
+
+    /**
+     * Product Master MSRP as the Amazon list_price (only when it is above Your Price). Best effort: failures are
+     * logged and never change the result of the price push.
+     */
+    private function pushAmazonListPrice(string $sku, string $endpoint, string $productType, string $accessToken, float $yourPrice): void
+    {
+        try {
+            $msrp = \App\Support\Marketplace\MsrpCatalog::above($sku, $yourPrice);
+            if ($msrp === null || $productType === '') {
+                return;
+            }
+            foreach (['value_with_tax', 'value'] as $field) {
+                $response = Http::withToken($accessToken)
+                    ->withHeaders([
+                        'x-amz-access-token' => $accessToken,
+                        'content-type' => 'application/json',
+                        'accept' => 'application/json',
+                    ])
+                    ->timeout(30)
+                    ->patch($endpoint, [
+                        'productType' => $productType,
+                        'patches' => [[
+                            'op' => 'replace',
+                            'path' => '/attributes/list_price',
+                            'value' => [[
+                                'currency' => 'USD',
+                                $field => $msrp,
+                                'marketplace_id' => 'ATVPDKIKX0DER',
+                            ]],
+                        ]],
+                    ]);
+                $data = $response->json();
+                $data = is_array($data) ? $data : [];
+                $rejected = $response->failed()
+                    || ! empty($data['errors'])
+                    || $this->listingsPatchFailureFromResponseBody($data) !== null;
+                if (! $rejected) {
+                    Log::info('Amazon list_price (MSRP) set', ['sku' => $sku, 'msrp' => $msrp, 'field' => $field]);
+
+                    return;
+                }
+                Log::warning('Amazon list_price (MSRP) not accepted', [
+                    'sku' => $sku,
+                    'msrp' => $msrp,
+                    'field' => $field,
+                    'status' => $response->status(),
+                    'response' => mb_substr(json_encode($data) ?: '', 0, 600),
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Amazon list_price (MSRP) push failed', ['sku' => $sku, 'error' => $e->getMessage()]);
+        }
     }
 
     /**

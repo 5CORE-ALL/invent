@@ -2556,6 +2556,7 @@
             const fail = [];
             let submitted = false;
             let needsReload = false;
+            let asking = false;
             function next() {
                 if (index >= groups.length) {
                     // Take Listed / Missing L from the server when the push did not hand back a listing id.
@@ -2565,7 +2566,9 @@
                     $('#listing-publish-mode-box input').prop('disabled', false);
                     const progress = document.getElementById('listing-publish-progress');
                     if (progress) progress.textContent = '';
-                    if (fail.length) {
+                    if (asking && !ok.length && !fail.length) {
+                        hidePublishStatus(); // the "missing attributes" window is open instead
+                    } else if (fail.length) {
                         showPublishStatus('error', (ok.length ? ok.join('\n') + '\n\n' : '') + fail.join('\n'));
                     } else {
                         showPublishStatus('success', ok.join('\n') || 'Published.', submitted ? 'Sent to ' + (cfg().channelLabel || 'marketplace') : undefined);
@@ -2592,6 +2595,36 @@
                     ok.push((response && response.message) ? response.message : ('Published ' + group.parent + '.'));
                     next();
                 }).fail(function (xhr) {
+                    // Shein: category attributes the SKU has no data for are asked first (nothing was sent), saved on
+                    // the SKU in Product Master, then this group is published again.
+                    const body = xhr && xhr.responseJSON;
+                    if (isSheinChannel() && window.TemuMissingAttrs && body && Array.isArray(body.missing_attributes) && body.missing_attributes.length) {
+                        const asked = window.TemuMissingAttrs.handle(
+                            xhr,
+                            function () { return publishGroup(group.skus, group.parent, payload); },
+                            {
+                                title: group.parent,
+                                channelLabel: 'Shein',
+                                saveUrl: '/listing-shein-attributes/save',
+                                hideModal: 'listingPublishModal',
+                                onSuccess: function (response) {
+                                    const goodsId = String((response && response.goods_id) || '').trim();
+                                    if (goodsId) markListed(table, (response && response.skus) || group.skus, goodsId);
+                                    else reloadTableAfterPublish(table);
+                                    showPublishStatus('success', (response && response.message) ? response.message : ('Published ' + group.parent + '.'));
+                                },
+                                onError: function (message) {
+                                    reloadTableAfterPublish(table);
+                                    showPublishStatus('error', group.parent + ': ' + message);
+                                }
+                            }
+                        );
+                        if (asked) {
+                            asking = true;
+                            next();
+                            return;
+                        }
+                    }
                     // Part of a group may already be live even when the push reports an error.
                     needsReload = true;
                     fail.push(group.parent + ': ' + ajaxError(xhr));

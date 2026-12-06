@@ -103,7 +103,7 @@
 
         function post(sku, values) {
             return window.jQuery.ajax({
-                url: SAVE_URL, type: 'POST', contentType: 'application/json', dataType: 'json',
+                url: (ctx && ctx.opts && ctx.opts.saveUrl) || SAVE_URL, type: 'POST', contentType: 'application/json', dataType: 'json',
                 data: JSON.stringify({ sku: sku, values: values }),
                 headers: { 'X-CSRF-TOKEN': CSRF, 'Accept': 'application/json' },
             });
@@ -147,7 +147,7 @@
                 if (body && Array.isArray(body.missing_attributes) && body.missing_attributes.length) {
                     // The answers opened more attributes (for example the ones under the Power Mode just chosen).
                     render(body.missing_attributes);
-                    document.getElementById('tmaNote').textContent = 'Saved. Temu now needs these as well:';
+                    document.getElementById('tmaNote').textContent = 'Saved. ' + ((current.opts && current.opts.channelLabel) || 'Temu') + ' now needs these as well:';
                     return;
                 }
                 hide(MODAL_ID);
@@ -166,7 +166,7 @@
             render(list);
             document.getElementById('tmaError').textContent = '';
             document.getElementById('tmaNote').textContent = (opts.title ? opts.title + ': ' : '') +
-                'Temu requires these attributes for this category and nothing is stored for them on the SKU. ' +
+                (opts.channelLabel || 'Temu') + ' requires these attributes for this category and nothing is stored for them on the SKU. ' +
                 'Pick the right value (not guessed, to avoid a wrong compliance claim). It is saved on the SKU in Product Master and the listing is published again.';
             const btn = document.getElementById('tmaSave');
             btn.disabled = false;

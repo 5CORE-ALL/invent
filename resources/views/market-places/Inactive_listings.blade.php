@@ -1,4 +1,4 @@
-@extends('layouts.vertical', ['title' => 'Inactive Listings', 'sidenav' => 'condensed'])
+@extends('layouts.vertical', ['title' => 'Inactive Listings Compliance', 'sidenav' => 'condensed'])
 
 @section('css')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -152,7 +152,7 @@
 
 @section('content')
     @include('layouts.shared.page-title', [
-        'page_title' => 'Inactive Listings',
+        'page_title' => 'Inactive Listings Compliance',
         'sub_title'  => '',
     ])
 
@@ -164,6 +164,9 @@
                     <span class="badge text-white badge-il-stat flex-shrink-0 {{ $ilInitialTotal > 0 ? 'bg-danger' : 'bg-success' }}" id="stat-cp-inactive-listings" title="In-stock CP Master SKUs that exist on the marketplace with inactive status. Missing Listing and 0 Inv SKUs are excluded.">
                         Inactive Child SKUs: <span id="total-cp-inactive-listings">{{ number_format($ilInitialTotal) }}</span>
                         <button type="button" class="il-hist-dot" data-channel="all" data-name="All Channels" title="Inactive Child SKUs history" aria-label="Inactive Child SKUs history"></button>
+                    </span>
+                    <span class="badge text-white badge-il-stat flex-shrink-0 bg-secondary" id="stat-il-items-gt0" title="Channels with more than 0 inactive child SKUs">
+                        Items &gt; 0: <span id="total-il-items-gt0">—</span>
                     </span>
                     <button type="button" id="il-sync-btn" class="btn btn-sm btn-primary flex-shrink-0" title="Pull current marketplace listing statuses and rebuild this page">
                         <i class="fas fa-sync-alt me-1"></i> Sync
@@ -345,6 +348,13 @@
             .toggleClass('bg-danger', cpTotal > 0)
             .toggleClass('bg-success', cpTotal <= 0);
         updateSidebarInactiveCount(cpTotal);
+        // Items > 0: channels that still have at least one inactive child SKU.
+        const itemsGt0 = data.filter(r => Number(r.cp_inactive_child || 0) > 0).length;
+        $('#total-il-items-gt0').text(itemsGt0.toLocaleString('en-US'));
+        $('#stat-il-items-gt0')
+            .toggleClass('bg-danger', itemsGt0 > 0)
+            .toggleClass('bg-success', itemsGt0 <= 0)
+            .removeClass('bg-secondary');
     }
 
     function escapeHtml(s) {

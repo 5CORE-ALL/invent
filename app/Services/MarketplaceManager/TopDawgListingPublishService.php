@@ -450,6 +450,12 @@ class TopDawgListingPublishService
 
     private function resolveMsrp(string $sku, ProductMaster $product, float $price): float
     {
+        // Product Master MSRP (maximum retail price) first.
+        $master = \App\Support\Marketplace\MsrpCatalog::fromValues($product->Values);
+        if ($master !== null && $master >= $price) {
+            return round($master, 2);
+        }
+
         $map = $this->valuesNumber($this->productValues($product), 'map', 'MAP', 'msrp', 'MSRP');
         if ($map !== null && $map >= $price) {
             return round($map, 2);

@@ -461,7 +461,7 @@
             <li class="side-nav-item">
                 <a href="{{ url('/inactive-listings') }}" class="side-nav-link inactive-listings-nav">
                     <i class="ri-pause-circle-line"></i>
-                    <span>Inactive Listings</span>
+                    <span>Inactive Listings Compliance</span>
                     @php
                         $inactiveListingsCount = \App\Support\Marketplace\MappingChannelCounts::cachedCpInactiveTotalOrZero();
                     @endphp
@@ -3086,6 +3086,9 @@
                         </li>
                         <li>
                             <a href="{{ route('title.master') }}">Title Master</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('msrp.master') }}">MSRP Master</a>
                         </li>
                         <li>
                             <a href="{{ route('sku-images.push-status') }}">SKU Image Push Status</a>

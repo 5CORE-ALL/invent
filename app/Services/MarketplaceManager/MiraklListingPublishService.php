@@ -210,7 +210,8 @@ class MiraklListingPublishService
                 'bullets' => array_values(array_filter(array_map('trim', preg_split('/\R/', $bullets) ?: []))),
                 'images' => $images,
                 'upc' => (string) ($offerOptions['upc'] ?? ''),
-                'msrp' => $price,
+                // Product Master MSRP (maximum retail price); our own price only when the SKU has none above it.
+                'msrp' => \App\Support\Marketplace\MsrpCatalog::above($sku, $price) ?? $price,
             ]);
             if (empty($createRes['success'])) {
                 return [

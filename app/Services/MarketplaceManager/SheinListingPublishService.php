@@ -138,29 +138,41 @@ class SheinListingPublishService
             return ['success' => false, 'message' => 'Set Std Prc on LMP Overall for '.$primarySku.'.'];
         }
 
+        $skuRows = $mode === 'variation' && count($publishSkus) > 1
+            ? $publishSkus
+            : [$primarySku];
+
+        // Only the fields of this category are sent, and only with data the SKU really has (saved answers, Technical
+        // Specifications, specs pushed earlier). A required field with no data is asked for BEFORE anything is sent
+        // to Shein (images included): nothing is guessed.
+        $template = $this->api->listingAttributeTemplate((int) $category['product_type_id']);
+        [$productAttrs, $missingAttrs] = $this->resolveProductAttributes(
+            $template['all'] ?? ($template['product'] ?? []),
+            $primarySku,
+            $skuRows,
+            $this->knownConditionalTriggers((int) $category['product_type_id'])
+        );
+        [$saleChoices, $saleMissing] = $this->resolveSaleChoices($skuRows, $template['sale'] ?? []);
+        $missingAttrs = array_merge($missingAttrs, $saleMissing);
+        if ($missingAttrs !== []) {
+            return $this->needsAttributesResult($missingAttrs, (string) ($category['path'] ?? $category['name'] ?? ''));
+        }
+
+        $this->api->resetImageErrors();
         $hostedImages = $this->api->uploadListingImages($images);
         if ($hostedImages === []) {
             return [
                 'success' => false,
-                'message' => 'Shein image upload failed for '.$primarySku.'. Check that CP Master images are public https URLs.',
+                'message' => 'Not published: Shein did not take the images for '.$primarySku.'.'.$this->imageErrorText(),
             ];
         }
-
-        $skuRows = $mode === 'variation' && count($publishSkus) > 1
-            ? $publishSkus
-            : [$primarySku];
 
         $weightGrams = $this->resolveWeightGrams($details, $hydrated, $weightLb);
         $dims = $this->resolveDimensionsCm($details, $hydrated);
         $subSite = trim((string) config('services.shein.sub_site', 'shein-us')) ?: 'shein-us';
         $currency = trim((string) config('services.shein.currency', 'USD')) ?: 'USD';
 
-        $template = $this->api->listingAttributeTemplate((int) $category['product_type_id']);
-        $productAttrs = $this->productAttributePayload(
-            $template['product'] ?? [],
-            $primarySku,
-            $this->knownConditionalTriggers((int) $category['product_type_id'])
-        );
+        $imageProblems = [];
         $skcList = $this->buildSkcList(
             $skuRows,
             $hostedImages,
@@ -169,12 +181,20 @@ class SheinListingPublishService
             $dims,
             $subSite,
             $currency,
-            $template['sale'] ?? []
+            $template['sale'] ?? [],
+            $saleChoices,
+            $imageProblems
         );
+        if ($imageProblems !== []) {
+            return [
+                'success' => false,
+                'message' => 'Not published: Shein did not take the images for '.implode(', ', $imageProblems).'. Nothing was sent, so no listing without pictures is created.'.$this->imageErrorText(),
+            ];
+        }
         if ($skcList === []) {
             return [
                 'success' => false,
-                'message' => 'Could not build Shein SKU rows for '.$primarySku.'. The category may need sale attributes we cannot fill.',
+                'message' => 'Could not build Shein SKU rows for '.$primarySku.'. Check Std Prc on LMP Overall for the SKUs in this group.',
             ];
         }
 
@@ -224,10 +244,21 @@ class SheinListingPublishService
 
         $result = $this->api->publishOrEditProduct($payload);
         if (empty($result['success'])) {
-            return [
+            $fail = [
                 'success' => false,
                 'message' => $result['message'] ?? 'Shein rejected publishOrEdit.',
             ];
+            // "Because X selected Y, Z is required": ask for Z instead of guessing it.
+            $sent = [];
+            foreach ($productAttrs as $row) {
+                $sent[(int) ($row['attribute_id'] ?? 0)] = true;
+            }
+            $asks = $this->promptsFromValidation((array) ($result['validation'] ?? []), $template, $primarySku, $sent);
+            if ($asks !== []) {
+                $fail = $this->needsAttributesResult($asks, (string) ($category['path'] ?? $category['name'] ?? ''), (string) $fail['message']);
+            }
+
+            return $fail;
         }
 
         $spu = trim((string) ($result['spu_name'] ?? ''));
@@ -1060,8 +1091,12 @@ class SheinListingPublishService
         $fail = [];
         $listed = [];
         $lastId = null;
+        $missingAttrs = [];
         foreach ($skus as $sku) {
             $one = $this->publishSkus([$sku], false, 'single', $parentHint, $categoryId, $categoryName, $weightLb);
+            foreach ((array) ($one['missing_attributes'] ?? []) as $ask) {
+                $missingAttrs[] = $ask;
+            }
             if ($one['success'] ?? false) {
                 $ok[] = $one['message'] ?? ('Published '.$sku);
                 foreach ($one['skus'] ?? [$sku] as $listedSku) {
@@ -1081,6 +1116,7 @@ class SheinListingPublishService
             'goods_id' => $lastId,
             'sku_id' => $lastId,
             'skus' => array_values(array_unique($listed)),
+            'missing_attributes' => $missingAttrs,
         ];
     }
 
@@ -1304,13 +1340,10 @@ class SheinListingPublishService
         array $dims,
         string $subSite,
         string $currency,
-        array $saleAttrs
+        array $saleAttrs,
+        array $saleChoices = [],
+        array &$imageProblems = []
     ): array {
-        $mainSale = $this->pickSaleAttribute($saleAttrs, true);
-        $subSale = $this->pickSaleAttribute($saleAttrs, false);
-        $mainValues = $this->attributeValues($mainSale);
-        $subValues = $this->attributeValues($subSale);
-
         $out = [];
         foreach ($skuRows as $i => $sku) {
             $childHydrated = ListingManagerAmazonHydrator::hydrate($sku, false);
@@ -1339,29 +1372,31 @@ class SheinListingPublishService
                     'sub_site' => $subSite,
                 ]],
             ];
-            if ($subSale && $subValues !== []) {
-                $skuPayload['sale_attribute_list'] = [[
-                    'attribute_id' => (int) ($subSale['attribute_id'] ?? $subSale['attributeId'] ?? 0),
-                    'attribute_value_id' => (int) ($subValues[min($i, count($subValues) - 1)]['id'] ?? 0),
-                ]];
+            // Sale attributes come from the SKU's own data (resolveSaleChoices), never from the SKU's position.
+            $choice = $saleChoices[$sku] ?? [];
+            if (! empty($choice['sub'])) {
+                $skuPayload['sale_attribute_list'] = [$choice['sub']];
             }
 
-            $colorImages = \App\Support\Marketplace\VariationListingContent::active()
+            $variationImages = \App\Support\Marketplace\VariationListingContent::active();
+            $colorImages = $variationImages
                 ? ListingManagerAmazonHydrator::variationSkuImageUrls($sku, 8)
                 : ListingManagerAmazonHydrator::colorImageUrls($sku, null, 8);
             $imageInfo = $colorImages !== [] ? $this->api->uploadListingImages($colorImages) : [];
-            $imageList = $imageInfo !== []
-                ? $imageInfo
-                : (\App\Support\Marketplace\VariationListingContent::active() ? [] : $hostedImages);
+            // A variation keeps its own photos (another colour's pictures are not substituted); a single listing
+            // uses the listing images. No pictures at all stops the publish instead of creating an empty listing.
+            $imageList = $imageInfo !== [] ? $imageInfo : ($variationImages ? [] : $hostedImages);
+            if ($imageList === []) {
+                $imageProblems[] = $sku;
+
+                continue;
+            }
             $skc = [
                 'image_info' => ['image_info_list' => $imageList],
                 'sku_list' => [$skuPayload],
             ];
-            if ($mainSale && $mainValues !== []) {
-                $skc['sale_attribute'] = [
-                    'attribute_id' => (int) ($mainSale['attribute_id'] ?? $mainSale['attributeId'] ?? 0),
-                    'attribute_value_id' => (int) ($mainValues[min($i, count($mainValues) - 1)]['id'] ?? 0),
-                ];
+            if (! empty($choice['main'])) {
+                $skc['sale_attribute'] = $choice['main'];
             }
             $out[] = $skc;
         }
@@ -1424,6 +1459,328 @@ class SheinListingPublishService
         }
 
         return $out;
+    }
+
+    /** @var array<string, array<string, string>> */
+    private array $attributeAnswerCache = [];
+
+    /**
+     * Lookup keys for an attribute / specification name: letters and digits only, with and without a trailing
+     * "(W)"-style unit, colour spelled "color".
+     *
+     * @return list<string>
+     */
+    private static function attributeKeys(string $name): array
+    {
+        $norm = static fn (string $s): string => str_replace('colour', 'color', strtolower((string) preg_replace('/[^a-z0-9]+/i', '', $s)));
+        $keys = [$norm($name), $norm((string) preg_replace('/\([^)]*\)/', '', $name))];
+
+        return array_values(array_unique(array_filter($keys, static fn ($k) => $k !== '')));
+    }
+
+    /**
+     * Data this SKU really has for category fields, by attribute key. Later sources win:
+     * specs pushed to other marketplaces, Technical Specifications, answers saved from the "missing attributes" window.
+     *
+     * @return array<string, string>
+     */
+    private function attributeAnswers(string $sku): array
+    {
+        $sku = trim($sku);
+        if (isset($this->attributeAnswerCache[$sku])) {
+            return $this->attributeAnswerCache[$sku];
+        }
+        $out = [];
+        $add = static function ($name, $value) use (&$out): void {
+            $value = is_scalar($value) ? trim((string) $value) : '';
+            if ($value === '' || ! is_string($name)) {
+                return;
+            }
+            foreach (self::attributeKeys($name) as $key) {
+                $out[$key] = $value;
+            }
+        };
+        try {
+            foreach (app(\App\Services\ProductMaster\BackstageSpecificationStore::class)->latestForSku($sku, 'shein') as $row) {
+                $add($row['key'] ?? '', $row['value'] ?? '');
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Shein publish: could not read stored specifications', ['sku' => $sku, 'error' => $e->getMessage()]);
+        }
+        $product = $this->findProduct($sku);
+        if ($product) {
+            $specs = $product->description_v2_specifications ?? [];
+            if (is_array($specs)) {
+                foreach ($specs as $spec) {
+                    if (is_array($spec)) {
+                        $add((string) ($spec['key'] ?? ''), $spec['value'] ?? '');
+                    }
+                }
+            }
+            $values = is_array($product->Values) ? $product->Values : [];
+            $saved = $values['shein_attributes'] ?? [];
+            if (is_array($saved)) {
+                foreach ($saved as $name => $value) {
+                    $add((string) $name, $value);
+                }
+            }
+        }
+
+        return $this->attributeAnswerCache[$sku] = $out;
+    }
+
+    /**
+     * @param  list<array<string, string>>  $answerSets  answers of the SKUs to look in, best first
+     */
+    private function answerFor(array $answerSets, string $attributeName): string
+    {
+        foreach ($answerSets as $answers) {
+            foreach (self::attributeKeys($attributeName) as $key) {
+                if (($answers[$key] ?? '') !== '') {
+                    return $answers[$key];
+                }
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * The allowed value that is the given text: same words, or the only option containing / contained in it.
+     *
+     * @param  list<array{id: int, name: string}>  $options
+     * @return array{id: int, name: string}|null
+     */
+    private function matchOption(array $options, string $text): ?array
+    {
+        $key = static fn (string $s): string => strtolower((string) preg_replace('/[^a-z0-9]+/i', '', $s));
+        $want = $key($text);
+        if ($want === '') {
+            return null;
+        }
+        foreach ($options as $o) {
+            if ($key($o['name']) === $want) {
+                return $o;
+            }
+        }
+        $hits = [];
+        foreach ($options as $o) {
+            $k = $key($o['name']);
+            if (strlen($k) >= 3 && strlen($want) >= 3 && (str_contains($want, $k) || str_contains($k, $want))) {
+                $hits[] = $o;
+            }
+        }
+
+        return count($hits) === 1 ? $hits[0] : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $attr
+     * @return array<string, mixed>
+     */
+    private function attributePrompt(string $sku, array $attr, bool $required = true): array
+    {
+        $names = [];
+        foreach ($this->attributeValues($attr) as $v) {
+            if ($v['name'] !== '') {
+                $names[$v['name']] = true;
+            }
+        }
+
+        return [
+            'sku' => $sku,
+            'attribute_id' => (int) ($attr['attribute_id'] ?? $attr['attributeId'] ?? 0),
+            'name' => $this->attributeLabel($attr),
+            'control' => $names !== [] ? 'select' : 'text',
+            'options' => array_slice(array_keys($names), 0, 300),
+            'sensitive' => $required,
+            'unit' => '',
+        ];
+    }
+
+    /**
+     * Product (SPU) level fields of the category. A field is sent only with data this SKU has for it; a required
+     * field without data is returned as a question instead. Optional fields without data are left out.
+     *
+     * @param  list<array<string, mixed>>  $attrs
+     * @param  list<string>  $skuRows
+     * @param  array<int, list<int>>  $avoid  values Shein reported as triggering further required fields
+     * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>}
+     */
+    private function resolveProductAttributes(array $attrs, string $primarySku, array $skuRows, array $avoid): array
+    {
+        $sets = [$this->attributeAnswers($primarySku)];
+        foreach ($skuRows as $other) {
+            if ($other !== $primarySku) {
+                $sets[] = $this->attributeAnswers($other);
+            }
+        }
+
+        $out = [];
+        $missing = [];
+        foreach ($attrs as $attr) {
+            if (! is_array($attr)) {
+                continue;
+            }
+            $attrId = (int) ($attr['attribute_id'] ?? $attr['attributeId'] ?? 0);
+            if ($attrId <= 0) {
+                continue;
+            }
+            $label = $this->attributeLabel($attr);
+            $required = (int) ($attr['attribute_status'] ?? $attr['attributeStatus'] ?? 0) === 3;
+            $options = $this->attributeValues($attr);
+            $text = $this->answerFor($sets, $label);
+
+            if ($text !== '') {
+                if ($options === []) {
+                    $out[] = ['attribute_id' => $attrId, 'attribute_extra_value' => mb_substr($text, 0, 100)];
+
+                    continue;
+                }
+                $hit = $this->matchOption(
+                    array_values(array_filter($options, static fn ($o) => ! in_array($o['id'], $avoid[$attrId] ?? [], true))),
+                    $text
+                );
+                if ($hit !== null) {
+                    $out[] = ['attribute_id' => $attrId, 'attribute_value_id' => $hit['id']];
+
+                    continue;
+                }
+                if ($required) {
+                    $missing[] = $this->attributePrompt($primarySku, $attr);
+                }
+
+                continue;
+            }
+
+            // The SKU is its own model number (same as MPN on the other marketplaces).
+            if ($options === [] && str_contains(mb_strtolower($label), 'model')) {
+                $out[] = ['attribute_id' => $attrId, 'attribute_extra_value' => mb_substr($primarySku, 0, 100)];
+
+                continue;
+            }
+            if ($required) {
+                $missing[] = $this->attributePrompt($primarySku, $attr);
+            }
+        }
+
+        return [$out, $missing];
+    }
+
+    /**
+     * Colour / size style options (sale attributes) per SKU, from that SKU's own data. A SKU with no data for the
+     * main one is asked for; the secondary one is asked only when the category marks it required.
+     *
+     * @param  list<string>  $skuRows
+     * @param  list<array<string, mixed>>  $saleAttrs
+     * @return array{0: array<string, array{main?: array<string, int>, sub?: array<string, int>}>, 1: list<array<string, mixed>>}
+     */
+    private function resolveSaleChoices(array $skuRows, array $saleAttrs): array
+    {
+        $main = $this->pickSaleAttribute($saleAttrs, true);
+        $sub = $this->pickSaleAttribute($saleAttrs, false);
+        if ($main !== null && $sub !== null && $this->attributeLabel($main) === $this->attributeLabel($sub)
+            && (int) ($main['attribute_id'] ?? $main['attributeId'] ?? 0) === (int) ($sub['attribute_id'] ?? $sub['attributeId'] ?? 0)) {
+            $sub = null;
+        }
+
+        $choices = [];
+        $missing = [];
+        foreach ($skuRows as $sku) {
+            $sets = [$this->attributeAnswers($sku)];
+            foreach ([['main', $main, true], ['sub', $sub, false]] as [$slot, $attr, $isMain]) {
+                if (! is_array($attr)) {
+                    continue;
+                }
+                $options = $this->attributeValues($attr);
+                if ($options === []) {
+                    continue;
+                }
+                $id = (int) ($attr['attribute_id'] ?? $attr['attributeId'] ?? 0);
+                $hit = null;
+                $text = $this->answerFor($sets, $this->attributeLabel($attr));
+                if ($text !== '') {
+                    $hit = $this->matchOption($options, $text);
+                }
+                if ($hit !== null) {
+                    $choices[$sku][$slot] = ['attribute_id' => $id, 'attribute_value_id' => $hit['id']];
+
+                    continue;
+                }
+                $required = $isMain || (int) ($attr['attribute_status'] ?? $attr['attributeStatus'] ?? 0) === 3;
+                if ($required) {
+                    $missing[] = $this->attributePrompt($sku, $attr);
+                }
+            }
+        }
+
+        return [$choices, $missing];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $asks
+     * @return array{success: false, message: string, missing_attributes: list<array<string, mixed>>}
+     */
+    private function needsAttributesResult(array $asks, string $categoryPath, string $shieinNote = ''): array
+    {
+        $names = [];
+        foreach ($asks as $ask) {
+            $names[(string) ($ask['name'] ?? '')] = true;
+        }
+        $message = 'Not published yet: Shein category'.($categoryPath !== '' ? ' "'.$categoryPath.'"' : '').' needs '
+            .implode(', ', array_slice(array_keys($names), 0, 8)).(count($names) > 8 ? ' and more' : '')
+            .' and the SKU has no data for it. Fill it in the window that opens; nothing is guessed and nothing was sent to Shein.';
+        if ($shieinNote !== '') {
+            $message = $shieinNote.' | '.$message;
+        }
+
+        return ['success' => false, 'message' => $message, 'missing_attributes' => array_values($asks)];
+    }
+
+    /**
+     * Questions for "... Z(1002330) is required" answers from Shein, for fields of the category not sent yet.
+     *
+     * @param  list<string>  $validation
+     * @param  array<string, mixed>  $template
+     * @param  array<int, bool>  $alreadySent
+     * @return list<array<string, mixed>>
+     */
+    private function promptsFromValidation(array $validation, array $template, string $sku, array $alreadySent): array
+    {
+        $byId = [];
+        foreach (array_merge($template['all'] ?? [], $template['sale'] ?? []) as $attr) {
+            if (is_array($attr)) {
+                $id = (int) ($attr['attribute_id'] ?? $attr['attributeId'] ?? 0);
+                if ($id > 0) {
+                    $byId[$id] = $attr;
+                }
+            }
+        }
+        $asks = [];
+        foreach ($validation as $line) {
+            if (! preg_match_all('/([^,，|]+?)\((\d+)\)\s+is required/iu', (string) $line, $m, PREG_SET_ORDER)) {
+                continue;
+            }
+            foreach ($m as $hit) {
+                $id = (int) $hit[2];
+                if (! isset($byId[$id]) || isset($alreadySent[$id]) || isset($asks[$id])) {
+                    continue;
+                }
+                $asks[$id] = $this->attributePrompt($sku, $byId[$id]);
+            }
+        }
+
+        return array_values($asks);
+    }
+
+    private function imageErrorText(): string
+    {
+        $errors = $this->api->lastImageErrors();
+        if ($errors === []) {
+            return ' Check that the Image Master photos are public https URLs.';
+        }
+
+        return ' Shein said: '.implode(' | ', array_slice($errors, 0, 4)).(count($errors) > 4 ? ' (+'.(count($errors) - 4).' more)' : '');
     }
 
     /**

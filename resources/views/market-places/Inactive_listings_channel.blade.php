@@ -40,7 +40,7 @@
             <div class="card-body py-3">
                 <div class="d-flex align-items-center flex-wrap gap-2">
                     <a href="{{ url('/inactive-listings') }}" class="btn btn-sm btn-outline-secondary">
-                        <i class="fas fa-arrow-left me-1"></i> Inactive Listings
+                        <i class="fas fa-arrow-left me-1"></i> Inactive Listings Compliance
                     </a>
                     <span class="badge bg-warning text-dark badge-mmc-stat" title="CP Master child SKUs inactive on this marketplace (0 Inv excluded)">
                         Inactive Child SKUs: <span id="ilc-child-count">0</span>
