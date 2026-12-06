@@ -1950,6 +1950,327 @@ class Ebay1DataController extends Controller
         ]);
     }
 
+    // ---- CSV: Export CSV takes every row, category and item specific out; Import CSV puts them back (or enters them). ----
+
+    /** Hook: a cell set by Import CSV waits for Push / Auto Push (false on a page that cannot push to its marketplace). */
+    protected function importMarksPending(): bool
+    {
+        return true;
+    }
+
+    /**
+     * GET /ebay1-data/export-csv?category=
+     * Every row of the page (or of one category) with its category, title, price and every item specific as a column.
+     * The file can be changed and given back to Import CSV.
+     */
+    public function exportCsv(Request $request)
+    {
+        @set_time_limit(300);
+        @ini_set('memory_limit', '768M');
+
+        $payload = $this->rows($request)->getData(true);
+        if ((int) ($payload['status'] ?? 500) !== 200) {
+            abort(500, (string) ($payload['message'] ?? 'The data could not be loaded.'));
+        }
+        $category = trim((string) $request->query('category', ''));
+        $rows = array_values(array_filter(
+            (array) ($payload['data'] ?? []),
+            static fn ($row) => $category === '' || trim((string) ($row['category'] ?? '')) === $category
+        ));
+
+        // Columns: every item specific any exported row has, in the order they first appear.
+        $columns = [];
+        foreach ($rows as $row) {
+            foreach (array_keys((array) ($row['specifics'] ?? [])) as $name) {
+                $name = (string) $name;
+                $key = $this->aspectKey($name);
+                if ($key !== '' && ! str_starts_with($name, '__') && ! isset($columns[$key])) {
+                    $columns[$key] = $name;
+                }
+            }
+        }
+
+        $slug = $category === '' ? '' : '_'.trim((string) preg_replace('/[^a-z0-9]+/i', '_', $category), '_');
+        $fileName = $this->cfg()['key'].'_item_data'.mb_substr($slug, 0, 60).'.csv';
+        $header = array_merge(['SKU', 'Parent', 'Category', 'Listing ID', $this->titleName(), $this->priceName()], array_values($columns));
+
+        return response()->streamDownload(function () use ($rows, $columns, $header) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // so Excel reads the file as UTF-8
+            fputcsv($out, $header);
+            foreach ($rows as $row) {
+                $specifics = (array) ($row['specifics'] ?? []);
+                $byKey = [];
+                foreach ($specifics as $name => $value) {
+                    $byKey[$this->aspectKey((string) $name)] = is_scalar($value) ? (string) $value : '';
+                }
+                $line = [
+                    (string) ($row['sku'] ?? ''),
+                    (string) ($row['parent'] ?? ''),
+                    (string) ($row['category'] ?? ''),
+                    (string) ($row['item_id'] ?? ''),
+                    (string) ($row['ebay_title'] ?? ''),
+                    ($row['ebay_price'] ?? null) === null ? '' : (string) $row['ebay_price'],
+                ];
+                foreach (array_keys($columns) as $key) {
+                    $line[] = $byKey[$key] ?? '';
+                }
+                fputcsv($out, $line);
+            }
+            fclose($out);
+        }, $fileName, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * POST /ebay1-data/import-csv   (multipart: file)
+     * Enters data from a CSV: one row per SKU. Column "SKU" says which SKU, "Category" (optional) moves it to that tab,
+     * the title and price columns set the title and price, and every other column is an item specific (a new
+     * name becomes a new column). A blank cell leaves what the SKU has; a SKU that is not a CP Master SKU is skipped.
+     * The file Export CSV gives is accepted as it is.
+     */
+    public function importCsv(Request $request)
+    {
+        $request->validate(['file' => 'required|file|max:20480']);
+        if (! Schema::hasTable($this->t('item_specifics'))) {
+            return response()->json(['success' => false, 'message' => 'The data table of this page is missing.'], 500);
+        }
+        @set_time_limit(600);
+        @ini_set('memory_limit', '768M');
+
+        $handle = fopen($request->file('file')->getRealPath(), 'r');
+        if ($handle === false) {
+            return response()->json(['success' => false, 'message' => 'The file could not be read.'], 422);
+        }
+        $firstLine = ltrim((string) fgets($handle), "\xEF\xBB\xBF");
+        rewind($handle);
+        $delimiter = ',';
+        foreach ([';', "\t", '|'] as $candidate) {
+            if (substr_count($firstLine, $candidate) > substr_count($firstLine, $delimiter)) {
+                $delimiter = $candidate;
+            }
+        }
+        $utf8 = static function ($value): string {
+            $value = (string) $value;
+
+            return mb_check_encoding($value, 'UTF-8') ? $value : (string) mb_convert_encoding($value, 'UTF-8', 'Windows-1252');
+        };
+
+        $header = fgetcsv($handle, 0, $delimiter);
+        if (! is_array($header) || count($header) < 2) {
+            fclose($handle);
+
+            return response()->json(['success' => false, 'message' => 'The first row must be the column names (SKU, Category, and one column for each item specific).'], 422);
+        }
+
+        $skuAliases = ['sku', 'sellersku', 'itemsku', 'productsku', 'skucode', 'merchantsku', 'childsku'];
+        $catAliases = ['category', 'categorypath', 'producttype', 'categoryname', 'marketplacecategory'];
+        if (isset($this->cfg()['col_titles']['category'])) {
+            $catAliases[] = $this->aspectKey((string) $this->cfg()['col_titles']['category']);
+        }
+        $titleKeys = array_unique(array_filter([$this->aspectKey($this->titleName()), 'title', 'producttitle', 'listingtitle', 'ebaytitle', 'productname']));
+        $priceKeys = array_unique(array_filter([$this->aspectKey($this->priceName()), 'price']));
+        $ignoreKeys = ['parent', 'listingid', 'itemid', 'productid', 'goodsid', 'listed', 'inv', 'nrreq', 'upc', 'buyerlink'];
+
+        $skuCol = $catCol = $titleCol = $priceCol = null;
+        $specCols = [];
+        foreach ($header as $index => $label) {
+            $label = trim($utf8($index === 0 ? ltrim((string) $label, "\xEF\xBB\xBF") : $label));
+            $key = $this->aspectKey($label);
+            if ($key === '') {
+                continue;
+            }
+            if ($skuCol === null && in_array($key, $skuAliases, true)) {
+                $skuCol = $index;
+            } elseif ($catCol === null && in_array($key, $catAliases, true)) {
+                $catCol = $index;
+            } elseif ($titleCol === null && in_array($key, $titleKeys, true)) {
+                $titleCol = $index;
+            } elseif ($priceCol === null && in_array($key, $priceKeys, true)) {
+                $priceCol = $index;
+            } elseif (! in_array($key, $ignoreKeys, true) && ! preg_match('/[{}<>;]/', $label) && mb_strlen($label) <= 120) {
+                $specCols[$index] = $label;
+            }
+        }
+        if ($skuCol === null) {
+            fclose($handle);
+
+            return response()->json(['success' => false, 'message' => 'The file has no SKU column. The first row must hold the column names, and one of them must be "SKU".'], 422);
+        }
+
+        // The rows as the page shows them now: the SKUs that exist, and the value of each cell, so a file that repeats
+        // what the page shows (the file Export gives) changes nothing.
+        $shown = $this->rows($request)->getData(true);
+        if ((int) ($shown['status'] ?? 500) !== 200) {
+            fclose($handle);
+
+            return response()->json(['success' => false, 'message' => (string) ($shown['message'] ?? 'The current data could not be loaded.')], 500);
+        }
+        $known = [];
+        $shownRow = [];
+        foreach ((array) ($shown['data'] ?? []) as $entry) {
+            $sku = trim((string) ($entry['sku'] ?? ''));
+            if ($sku === '') {
+                continue;
+            }
+            $key = $this->skuKey($sku);
+            $known[$key] = $sku;
+            $cellsShown = [];
+            foreach ((array) ($entry['specifics'] ?? []) as $shownName => $shownValue) {
+                $cellsShown[$this->aspectKey((string) $shownName)] = is_scalar($shownValue) ? trim((string) $shownValue) : '';
+            }
+            $shownRow[$key] = [
+                'category' => trim((string) ($entry['category'] ?? '')),
+                'title' => trim((string) ($entry['ebay_title'] ?? '')),
+                'price' => $entry['ebay_price'] ?? null,
+                'cells' => $cellsShown,
+            ];
+        }
+        unset($shown);
+        $stored = [];
+        foreach (DB::table($this->t('item_specifics'))->select(['sku', 'category_path', 'specifics'])->get() as $row) {
+            $stored[$this->skuKey((string) $row->sku)] = $row;
+        }
+
+        $markPending = $this->importMarksPending();
+        $now = now();
+        $skusChanged = $cells = $categoriesChanged = $unchanged = $blank = 0;
+        $unknown = [];
+        $problems = [];
+        $seen = [];
+        $line = 1;
+        while (($cols = fgetcsv($handle, 0, $delimiter)) !== false) {
+            $line++;
+            $sku = trim($utf8($cols[$skuCol] ?? ''));
+            if ($sku === '') {
+                continue;
+            }
+            $key = $this->skuKey($sku);
+            if (! isset($known[$key])) {
+                $unknown[] = $sku;
+
+                continue;
+            }
+            $seen[$key] = true;
+            $realSku = $known[$key];
+            $category = $catCol !== null ? trim($utf8($cols[$catCol] ?? '')) : '';
+            $changes = [];
+            foreach ($specCols as $index => $name) {
+                $value = trim($utf8($cols[$index] ?? ''));
+                if ($value !== '') {
+                    $changes[$name] = mb_substr($value, 0, 2000);
+                }
+            }
+            $title = $titleCol !== null ? trim($utf8($cols[$titleCol] ?? '')) : '';
+            $priceText = $priceCol !== null ? str_replace([',', '$', ' '], '', trim($utf8($cols[$priceCol] ?? ''))) : '';
+            if ($category === '' && $changes === [] && $title === '' && $priceText === '') {
+                $blank++;
+
+                continue;
+            }
+
+            $row = $stored[$key] ?? null;
+            $decoded = $row ? json_decode((string) $row->specifics, true) : [];
+            $decoded = is_array($decoded) ? $decoded : [];
+            $rowCells = 0;
+            $changedNames = [];
+            foreach ($changes as $name => $value) {
+                $target = $name;
+                foreach (array_keys($decoded) as $existing) {
+                    if ($this->aspectKey((string) $existing) === $this->aspectKey($name)) {
+                        $target = (string) $existing;
+                        break;
+                    }
+                }
+                $shownValue = $shownRow[$key]['cells'][$this->aspectKey($name)] ?? null;
+                if ($shownValue === $value) {
+                    continue; // the page already shows this value
+                }
+                if (isset($decoded[$target]) && is_scalar($decoded[$target]) && trim((string) $decoded[$target]) === $value) {
+                    continue;
+                }
+                $decoded[$target] = $value;
+                $changedNames[] = $target;
+                $rowCells++;
+            }
+            if ($title !== '') {
+                if ($title === $shownRow[$key]['title']) {
+                    // already what the page shows
+                } elseif (mb_strlen($title) > $this->titleMax()) {
+                    $problems[] = 'Row '.$line.' ('.$realSku.'): '.$this->titleName().' is longer than '.$this->titleMax().' characters, not changed.';
+                } else {
+                    $decoded['__ebay_title'] = $title;
+                    $rowCells++;
+                }
+            }
+            if ($priceText !== '' && is_numeric($priceText) && (float) $priceText == 0.0) {
+                // a price of 0 means "no price": left as it is
+            } elseif ($priceText !== '') {
+                if (! is_numeric($priceText) || (float) $priceText < 0.01 || (float) $priceText > 100000) {
+                    $problems[] = 'Row '.$line.' ('.$realSku.'): '.$this->priceName().' "'.$priceText.'" is not a number above 0, not changed.';
+                } else {
+                    $price = number_format((float) $priceText, 2, '.', '');
+                    $shownPrice = $shownRow[$key]['price'];
+                    if (is_numeric($shownPrice) && abs((float) $shownPrice - (float) $price) < 0.005) {
+                        // already what the page shows
+                    } else {
+                        $decoded['__ebay_price'] = $price;
+                        $rowCells++;
+                    }
+                }
+            }
+            $currentPath = trim((string) ($row->category_path ?? ''));
+            // The category the page shows (the stored one, else Category Master / CAT-5C / Product Master) is not a change.
+            $categoryChanged = $category !== '' && $category !== $shownRow[$key]['category'];
+            if ($rowCells === 0 && ! $categoryChanged) {
+                $unchanged++;
+
+                continue;
+            }
+
+            $payload = ['specifics' => json_encode($decoded, JSON_UNESCAPED_UNICODE), 'updated_at' => $now];
+            if ($categoryChanged) {
+                $payload['category_path'] = mb_substr($category, 0, 500);
+                $categoriesChanged++;
+            }
+            if ($row) {
+                DB::table($this->t('item_specifics'))->where('sku', $key)->update($payload);
+            } else {
+                DB::table($this->t('item_specifics'))->insert($payload + ['sku' => $key, 'created_at' => $now]);
+            }
+            $stored[$key] = (object) [
+                'sku' => $key,
+                'category_path' => $payload['category_path'] ?? $currentPath,
+                'specifics' => $payload['specifics'],
+            ];
+            if ($markPending) {
+                foreach ($changedNames as $name) {
+                    $this->markPendingSpecific($realSku, $name);
+                }
+            }
+            $skusChanged++;
+            $cells += $rowCells;
+        }
+        fclose($handle);
+        Cache::forget($this->cacheKey('column_options'));
+
+        Log::info($this->cfg()['label'].' item data: CSV import', [
+            'user_id' => $request->user()?->id, 'skus' => $skusChanged, 'cells' => $cells, 'categories' => $categoriesChanged, 'unknown' => count($unknown),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'rows' => count($seen),
+            'skus_changed' => $skusChanged,
+            'cells' => $cells,
+            'categories_changed' => $categoriesChanged,
+            'unchanged' => $unchanged,
+            'blank_rows' => $blank,
+            'unknown_skus' => array_slice(array_values(array_unique($unknown)), 0, 50),
+            'unknown_count' => count(array_unique($unknown)),
+            'problems' => array_slice($problems, 0, 50),
+        ]);
+    }
+
     // ---- Missing item specifics history: one figure per day, over every category. ----
 
     /**

@@ -5,7 +5,11 @@
     // $isTemu is true for every channel that shows the marketplace's own categories and fields (Temu, Amazon).
     $isAmazon = ($ebayCfg['channel'] ?? 'ebay') === 'amazon';
     $isTikTok = ($ebayCfg['channel'] ?? 'ebay') === 'tiktok';
-    $isTemu = $isAmazon || $isTikTok || ($ebayCfg['channel'] ?? 'ebay') === 'temu';
+    // generic = every other marketplace (Walmart, Shein, Mercari ...): data entered with Import CSV and taken out with Export CSV.
+    $isGeneric = ($ebayCfg['channel'] ?? 'ebay') === 'generic';
+    $isTemu = $isAmazon || $isTikTok || $isGeneric || ($ebayCfg['channel'] ?? 'ebay') === 'temu';
+    // A generic page has no live push / pull until its marketplace's attribute API is wired (cfg 'live').
+    $noLive = $isGeneric && ! ($ebayCfg['live'] ?? false);
     $siteName = $ebayCfg['site'] ?? 'eBay';
     $idPattern = $ebayCfg['id_regex'] ?? ($isTemu ? '^\d{6,20}$' : '^\d{9,15}$');
     $pageName = $ebayCfg['page'] ?? ('Ebay'.$ebayNo.' Data');
@@ -274,7 +278,7 @@
 @section('content')
     @include('layouts.shared/page-title', [
         'page_title' => $pageName,
-        'sub_title' => 'Every '.$ebayCfg['label'].' listing row, category wise'.($isTemu ? ($isAmazon ? ' (product types and item specifics as Amazon holds them)' : ($isTikTok ? ' (category and item specifics as TikTok Shop holds them)' : ' (category and item specifics as Temu holds them)')) : ($ebayCfg['main'] ? ' (main page: changes here also go to eBay 2 and eBay 3)' : ' (follows the eBay 1 page)')),
+        'sub_title' => 'Every '.$ebayCfg['label'].' listing row, category wise'.($isGeneric ? ' (item specifics kept in the app'.(($ebayCfg['api'] ?? false) ? '; title, price and sales come from the '.$siteName.' API sync' : '').'; enter them with Import CSV, take them out with Export CSV)' : ($isTemu ? ($isAmazon ? ' (product types and item specifics as Amazon holds them)' : ($isTikTok ? ' (category and item specifics as TikTok Shop holds them)' : ' (category and item specifics as Temu holds them)')) : ($ebayCfg['main'] ? ' (main page: changes here also go to eBay 2 and eBay 3)' : ' (follows the eBay 1 page)'))),
     ])
 
     <div class="row">
@@ -283,7 +287,7 @@
                 <div class="card-body">
                     <div class="e1d-toolbar">
                         <div class="e1d-row">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="e1dAuto" aria-pressed="false" aria-label="Auto Push" title="Auto Push: when ON, the cells you edit and the cells autofill changes are pushed to the live {{ $ebayCfg['label'] }} listings by themselves (only those cells)">
+                        <button type="button" class="btn btn-sm btn-outline-secondary{{ $noLive ? ' d-none' : '' }}" id="e1dAuto" aria-pressed="false" aria-label="Auto Push" title="Auto Push: when ON, the cells you edit and the cells autofill changes are pushed to the live {{ $ebayCfg['label'] }} listings by themselves (only those cells)">
                             <i class="fas fa-bolt"></i> <b id="e1dAutoState">OFF</b>
                         </button>
                         <div class="btn-group btn-group-sm e1d-fmt" role="group" aria-label="Cell text colour">
@@ -320,9 +324,16 @@
                         <button type="button" class="btn btn-sm btn-outline-primary" id="e1dRefresh" title="Refresh: reload the data" aria-label="Refresh">
                             <i class="fas fa-sync-alt"></i>
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-success" id="e1dExport" title="CSV: download the rows of this tab" aria-label="CSV">
+                        <button type="button" class="btn btn-sm btn-outline-success" id="e1dExport" title="CSV: download the table as it is shown (the open tab)" aria-label="CSV">
                             <i class="fas fa-file-csv"></i>
                         </button>
+                        <button type="button" class="btn btn-sm btn-success" id="e1dExportAll" title="Export CSV: download every row of the open category tab (or of all tabs) with its category, title, price and every item specific. Change it and give it back with Import CSV." aria-label="Export CSV">
+                            <i class="fas fa-file-export"></i> Export
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-success" id="e1dImport" title="Import CSV: enter data from a CSV. One row per SKU; columns SKU, Category (optional), Title / Price (optional) and one column per item specific. A blank cell leaves what the SKU has. The file Export gives is accepted as it is." aria-label="Import CSV">
+                            <i class="fas fa-file-import"></i> Import
+                        </button>
+                        <input type="file" id="e1dImportFile" accept=".csv,.txt,text/csv" hidden>
                         </div>
                         <div class="e1d-row">
                         <span class="small text-muted" id="e1dPullStatus"></span>
@@ -331,7 +342,7 @@
                                 <i class="fas fa-cloud-download-alt"></i>
                             </button>
                         @endif
-                        <button type="button" class="btn btn-sm btn-primary" id="e1dPush" title="Push the item specifics of the ticked rows, or of the whole open tab, to the live {{ $ebayCfg['label'] }} listings" disabled>
+                        <button type="button" class="btn btn-sm btn-primary{{ $noLive ? ' d-none' : '' }}" id="e1dPush" title="Push the item specifics of the ticked rows, or of the whole open tab, to the live {{ $ebayCfg['label'] }} listings" disabled>
                             <i class="fas fa-cloud-upload-alt"></i> <span id="e1dPushLabel">0</span>
                         </button>
                         @unless($isTemu)
@@ -363,10 +374,10 @@
                             </button>
                         @endif
                         @if ($isTemu)
-                            <button type="button" class="btn btn-sm btn-outline-dark" id="e1dPull" title="Pull from {{ $siteName }}: read the {{ $isAmazon ? 'product type' : 'category' }} and the item specifics of the ticked rows (or of the open tab) from the live {{ $isAmazon ? 'Amazon listings' : $ebayCfg['label'].' products' }}, exactly as {{ $siteName }} holds them">
+                            <button type="button" class="btn btn-sm btn-outline-dark{{ $isGeneric ? ' d-none' : '' }}" id="e1dPull" title="Pull from {{ $siteName }}: read the {{ $isAmazon ? 'product type' : 'category' }} and the item specifics of the ticked rows (or of the open tab) from the live {{ $isAmazon ? 'Amazon listings' : $ebayCfg['label'].' products' }}, exactly as {{ $siteName }} holds them">
                                 <i class="fas fa-cloud-download-alt"></i> Pull
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-dark" id="e1dAllFields" title="One time: fetch the fields {{ $siteName }} defines for every {{ $isAmazon ? 'product type' : 'category' }} the SKUs are in, and save the columns in the app">
+                            <button type="button" class="btn btn-sm btn-outline-dark{{ $isGeneric ? ' d-none' : '' }}" id="e1dAllFields" title="One time: fetch the fields {{ $siteName }} defines for every {{ $isAmazon ? 'product type' : 'category' }} the SKUs are in, and save the columns in the app">
                                 <i class="fas fa-columns"></i> All fields
                             </button>
                             @if ($isAmazon)
@@ -382,7 +393,7 @@
                                     <a class="btn btn-outline-secondary {{ $ebayCfg['key'] === 'tiktok1' ? 'active' : '' }}" href="/tiktok1-item-data">TikTok 1</a>
                                     <a class="btn btn-outline-secondary {{ $ebayCfg['key'] === 'tiktok2' ? 'active' : '' }}" href="/tiktok2-item-data">TikTok 2</a>
                                 </span>
-                            @elseif (! $isAmazon)
+                            @elseif (! $isAmazon && ! $isGeneric)
                                 <span class="btn-group btn-group-sm" role="group" aria-label="Open Temu 1, 2 or 3">
                                     <a class="btn btn-outline-secondary {{ $ebayCfg['key'] === 'temu1' ? 'active' : '' }}" href="/temu1-item-data">Temu 1</a>
                                     <a class="btn btn-outline-secondary {{ $ebayCfg['key'] === 'temu2' ? 'active' : '' }}" href="/temu2-item-data">Temu 2</a>
@@ -626,6 +637,7 @@
             const E1_PRICE_NAME = @json($ebayCfg['price_name'] ?? 'Price');
             const E1_TITLE_MAX = @json((int) ($ebayCfg['title_max'] ?? 80));
             const E1_ITEM_URL = @json($ebayCfg['item_url'] ?? 'https://www.ebay.com/itm/');
+            const E1_CAN_PUSH = @json(! $noLive);
             const E1_ITEM_URL_SUFFIX = @json($ebayCfg['item_url_suffix'] ?? '');
             const E1_COL_TITLES = @json((object) ($ebayCfg['col_titles'] ?? []));
             const E1_COL_HIDE = @json($ebayCfg['hide'] ?? []);
@@ -3911,7 +3923,8 @@
                                 const id = String(cell.getValue() || '').trim();
                                 if (!id) return '<span class="e1d-muted">—</span>';
                                 const d = cell.getRow().getData();
-                                const href = /^https?:/i.test(d.buyer_link || '') ? d.buyer_link : E1_ITEM_URL + encodeURIComponent(id) + E1_ITEM_URL_SUFFIX;
+                                const href = /^https?:/i.test(d.buyer_link || '') ? d.buyer_link : (E1_ITEM_URL ? E1_ITEM_URL + encodeURIComponent(id) + E1_ITEM_URL_SUFFIX : '');
+                                if (!href) return esc(id);
                                 return '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(id) + '</a>';
                             },
                         },
@@ -4862,6 +4875,43 @@
                     if (!table) return;
                     const label = activeTab === ALL ? 'all' : catLabel(activeTab).replace(/[^a-z0-9]+/gi, '_').toLowerCase();
                     table.download('csv', '{{ $ebayCfg['key'] }}_data_' + label + '.csv');
+                });
+                // Export CSV: every row of the open category tab (all rows on the All tab) with all its item specifics, straight from the server.
+                document.getElementById('e1dExportAll').addEventListener('click', function () {
+                    const cat = (activeTab === ALL || activeTab === NO_CATEGORY) ? '' : String(activeTab);
+                    window.location.href = E1_BASE + '/export-csv' + (cat ? '?category=' + encodeURIComponent(cat) : '');
+                });
+                // Import CSV: enter data from a CSV file (also the file Export CSV gives).
+                const importBtn = document.getElementById('e1dImport');
+                const importFile = document.getElementById('e1dImportFile');
+                importBtn.addEventListener('click', function () { importFile.value = ''; importFile.click(); });
+                importFile.addEventListener('change', async function () {
+                    const file = importFile.files && importFile.files[0];
+                    if (!file) return;
+                    if (!window.confirm('Import "' + file.name + '" into {{ $ebayCfg['label'] }}?\n\nOne row per SKU. Cells in the file replace the value the SKU has; a blank cell leaves it as it is. SKUs that are not in the list are skipped.' + (E1_CAN_PUSH ? '\n\nThe changed cells wait for Push (or Auto Push) to reach the live listings.' : ''))) return;
+                    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    const form = new FormData();
+                    form.append('file', file);
+                    importBtn.disabled = true;
+                    jobShow('Importing ' + file.name + '…', 1, 0, 0, true, []);
+                    try {
+                        const res = await fetch(E1_BASE + '/import-csv', { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf }, body: form });
+                        const json = await res.json().catch(function () { return {}; });
+                        if (!res.ok || !json.success) {
+                            const first = json.errors ? Object.values(json.errors).flat()[0] : '';
+                            throw new Error(json.message || first || 'The import failed');
+                        }
+                        const notes = [];
+                        notes.push(json.skus_changed + ' SKU' + (json.skus_changed === 1 ? '' : 's') + ' changed, ' + json.cells + ' cell' + (json.cells === 1 ? '' : 's') + ', ' + json.categories_changed + ' category change' + (json.categories_changed === 1 ? '' : 's') + '; ' + json.unchanged + ' already the same.');
+                        if (json.unknown_count) notes.push(json.unknown_count + ' SKU' + (json.unknown_count === 1 ? ' is' : 's are') + ' not in this list and were skipped: ' + (json.unknown_skus || []).slice(0, 8).join(', ') + (json.unknown_count > 8 ? ', …' : ''));
+                        (json.problems || []).forEach(function (p) { notes.push(p); });
+                        jobShow('Import finished: ' + file.name, json.rows, json.skus_changed, (json.problems || []).length, false, notes);
+                        await loadData();
+                    } catch (e) {
+                        jobShow('Import failed', 1, 0, 1, false, [e.message || 'The import failed']);
+                    } finally {
+                        importBtn.disabled = false;
+                    }
                 });
                 loadData();
             });

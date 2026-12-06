@@ -5245,6 +5245,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/ebay1-data/column-groups', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'saveColumnGroups'])->name('ebay1.data.column.groups');
     Route::post('/ebay1-data/delete-specific', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'deleteSpecific'])->name('ebay1.data.delete.specific');
     Route::post('/ebay1-data/pull', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'pullFromEbay'])->name('ebay1.data.pull');
+    Route::get('/ebay1-data/export-csv', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'exportCsv'])->name('ebay1.data.export.csv');
+    Route::post('/ebay1-data/import-csv', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'importCsv'])->name('ebay1.data.import.csv');
     // eBay 2 and eBay 3 Data: the same page and endpoints for their own accounts. eBay 1 is the main page and repeats its changes on these.
     foreach ([2 => \App\Http\Controllers\MarketPlace\Ebay2DataController::class, 3 => \App\Http\Controllers\MarketPlace\Ebay3DataController::class] as $ebayNo => $ebayCtl) {
         $ebayBase = '/ebay'.$ebayNo.'-item-data';
@@ -5266,6 +5268,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post($ebayBase.'/column-groups', [$ebayCtl, 'saveColumnGroups'])->name($ebayName.'.column.groups');
         Route::post($ebayBase.'/delete-specific', [$ebayCtl, 'deleteSpecific'])->name($ebayName.'.delete.specific');
         Route::post($ebayBase.'/sync-from-main', [$ebayCtl, 'syncFromMain'])->name($ebayName.'.sync.from.main');
+        Route::get($ebayBase.'/export-csv', [$ebayCtl, 'exportCsv'])->name($ebayName.'.export.csv');
+        Route::post($ebayBase.'/import-csv', [$ebayCtl, 'importCsv'])->name($ebayName.'.import.csv');
     }
     // Temu 1, Temu 2 and Temu 3 Data: the same page for each Temu shop (category and item specifics as Temu holds them),
 
@@ -5306,9 +5310,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         ] as $temuPath => $temuMethod) {
 
             Route::post($temuBase.$temuPath, [$temuCtl, $temuMethod])->name('temu'.$temuNo.'.item.data.post'.str_replace('/', '.', $temuPath));
-
         }
-
+        Route::get($temuBase.'/export-csv', [$temuCtl, 'exportCsv'])->name('temu'.$temuNo.'.item.data.export.csv');
+        Route::post($temuBase.'/import-csv', [$temuCtl, 'importCsv'])->name('temu'.$temuNo.'.item.data.post.import.csv');
     }
 
     // TikTok 1 and TikTok 2 Data: the same page for each TikTok Shop (category and item specifics as TikTok holds them),
@@ -5331,6 +5335,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         ] as $ttPath => $ttMethod) {
             Route::post($ttBase.$ttPath, [$ttCtl, $ttMethod])->name('tiktok'.$ttNo.'.item.data.post'.str_replace('/', '.', $ttPath));
         }
+        Route::get($ttBase.'/export-csv', [$ttCtl, 'exportCsv'])->name('tiktok'.$ttNo.'.item.data.export.csv');
+        Route::post($ttBase.'/import-csv', [$ttCtl, 'importCsv'])->name('tiktok'.$ttNo.'.item.data.post.import.csv');
     }
 
     // Amz Data: the same page for Amazon (categories are product types, columns are the fields Amazon defines for each type).
@@ -5348,6 +5354,28 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         '/create-tab' => 'createTab', '/remove-tab' => 'removeTab',
     ] as $amzPath => $amzMethod) {
         Route::post('/amz-data'.$amzPath, [\App\Http\Controllers\MarketPlace\Amz1DataController::class, $amzMethod])->name('amz.item.data.post'.str_replace('/', '.', $amzPath));
+    }
+    Route::get('/amz-data/export-csv', [\App\Http\Controllers\MarketPlace\Amz1DataController::class, 'exportCsv'])->name('amz.item.data.export.csv');
+    Route::post('/amz-data/import-csv', [\App\Http\Controllers\MarketPlace\Amz1DataController::class, 'importCsv'])->name('amz.item.data.post.import.csv');
+
+    // Item Data of every other marketplace (Walmart, Shein, Reverb, Faire, Mercari ...): the same page, built from
+    // App\Support\Marketplace\ChannelItemData. Data is entered with Import CSV and taken out with Export CSV.
+    foreach (\App\Support\Marketplace\ChannelItemData::all() as $cidKey => $cid) {
+        $cidCtl = \App\Http\Controllers\MarketPlace\ChannelItemDataController::class;
+        foreach ([
+            '' => 'index', '/rows' => 'rows', '/column-options' => 'columnOptions', '/ebay-categories' => 'ebayCategories',
+            '/missing-history' => 'missingHistory', '/export-csv' => 'exportCsv',
+        ] as $cidPath => $cidMethod) {
+            Route::get($cid['base'].$cidPath, [$cidCtl, $cidMethod])->defaults('channel', $cidKey)->name($cid['route'].str_replace('/', '.', $cidPath));
+        }
+        foreach ([
+            '/add-column' => 'addColumn', '/push' => 'pushSpecifics', '/cell-styles' => 'saveCellStyles',
+            '/change-category' => 'changeCategory', '/missing-history' => 'saveMissingHistory', '/auto-push' => 'setAutoPush',
+            '/nr-req' => 'saveNrReq', '/save-source' => 'saveSource', '/edit-column' => 'editColumn',
+            '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific', '/import-csv' => 'importCsv',
+        ] as $cidPath => $cidMethod) {
+            Route::post($cid['base'].$cidPath, [$cidCtl, $cidMethod])->defaults('channel', $cidKey)->name($cid['route'].'.post'.str_replace('/', '.', $cidPath));
+        }
     }
     Route::get('/description-for-html', [DescriptionForHtmlController::class, 'index'])->name('description.for.html');
     Route::get('/description-for-html-data', [DescriptionForHtmlController::class, 'getData'])->name('description.for.html.data');

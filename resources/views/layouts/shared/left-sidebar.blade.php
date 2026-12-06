@@ -990,6 +990,31 @@
                 </div>
             </li>
 
+            {{-- Item Data of every marketplace: one page each, same page and functions as Ebay1 Data / Amz Data --}}
+            <li class="side-nav-item">
+                <a data-bs-toggle="collapse" href="#sidebarChannelItemData" aria-expanded="false" aria-controls="sidebarChannelItemData" class="side-nav-link">
+                    <i class="ri-database-2-line"></i>
+                    <span>Channel Item Data</span>
+                    <span class="menu-arrow"></span>
+                </a>
+                <div class="collapse" id="sidebarChannelItemData">
+                    <ul class="side-nav-second-level">
+                        <li><a href="{{ route('amz.item.data') }}">Amazon</a></li>
+                        <li><a href="{{ route('ebay1.data') }}">eBay 1</a></li>
+                        <li><a href="{{ route('ebay2.item.data') }}">eBay 2</a></li>
+                        <li><a href="{{ route('ebay3.item.data') }}">eBay 3</a></li>
+                        <li><a href="{{ route('temu1.item.data') }}">Temu 1</a></li>
+                        <li><a href="{{ route('temu2.item.data') }}">Temu 2</a></li>
+                        <li><a href="{{ route('temu3.item.data') }}">Temu 3</a></li>
+                        <li><a href="{{ route('tiktok1.item.data') }}">TikTok 1</a></li>
+                        <li><a href="{{ route('tiktok2.item.data') }}">TikTok 2</a></li>
+                        @foreach (\App\Support\Marketplace\ChannelItemData::all() as $channelItemData)
+                            <li><a href="{{ route($channelItemData['route']) }}">{{ $channelItemData['label'] }}</a></li>
+                        @endforeach
+                    </ul>
+                </div>
+            </li>
+
             {{-- Listing Mirror --}}
             <li class="side-nav-item">
                 <a href="{{ route('listing-mirror.index') }}" class="side-nav-link">
