@@ -1146,7 +1146,7 @@
     }
     const ntoParentFirstChild = new Map();
     const NTO_PARENT_AVG_FIELDS = [
-        't_price', 'temu_price', 'base_price', 'r_price', 'STANDARD_PRICE', 'lp', 'LP_productmaster',
+        't_price', 'temu_price', 'recommended_price', 'recommended_base_price', 'base_price', 'r_price', 'STANDARD_PRICE', 'lp', 'LP_productmaster',
         'temu_ship', 'Ship_productmaster', 'lmp_raw', 'lmp', 'a_price', 'e_price', 'e2_price'
     ];
     const NTO_PARENT_CALC_FIELDS = new Set([
@@ -3593,7 +3593,7 @@
             return 'basics';
         }
         if (
-            /^(_push|cvr_percent|cvr_30|cvr_45|cpn_pct|base_price|r_price|t_price|temu_price|standard_price|lmp_raw|lmp|sprc_dil|sprice|s_recovery|stemu_price|s_profit|temu_price_12|disc_amt|price_after_disc|ship_disc|promo_base_prc|lp|temu_ship|gpft_dollar|pm_discount|age_discount|dil_discount|lmp_discount|moq_m_discount|buss_discount|pricing_discount|roi_discount|zero_sold_discount|cvr_discount|review_discount|sum_discount|sum_discount_amt|profit_percent|roi_percent|npft_percent|nroi_percent|sgprft_percent|sgroi_percent|snpft_percent|snroi_percent|bs_discount|bs_gpft|bs_groi|bs_npft|bs_nroi|bs_status)$/i.test(f) ||
+            /^(_push|cvr_percent|cvr_30|cvr_45|cpn_pct|base_price|r_price|t_price|temu_price|recommended_price|recommended_base_price|standard_price|lmp_raw|lmp|sprc_dil|sprice|s_recovery|stemu_price|s_profit|temu_price_12|disc_amt|price_after_disc|ship_disc|promo_base_prc|lp|temu_ship|gpft_dollar|pm_discount|age_discount|dil_discount|lmp_discount|moq_m_discount|buss_discount|pricing_discount|roi_discount|zero_sold_discount|cvr_discount|review_discount|sum_discount|sum_discount_amt|profit_percent|roi_percent|npft_percent|nroi_percent|sgprft_percent|sgroi_percent|snpft_percent|snroi_percent|bs_discount|bs_gpft|bs_groi|bs_npft|bs_nroi|bs_status)$/i.test(f) ||
             /\b(cvr|cpn|price|prc|gpft|gprft|groi|npft|nroi|lmp|sprc\s*dil|s\s*prc|s\s*profit|s\s*r\s*prc|sgprft|sgroi|snpft|snroi)\b/i.test(tl)
         ) {
             return 'pricing';
@@ -4676,6 +4676,24 @@
                             ? PriceLt80LmpBadge.triangleHtml(live, lmp) : '');
                         return '<span style="font-weight: 600;">$' + tPrice.toFixed(2) + '</span>'
                             + redTri + purpleTri;
+                    }
+                },
+                {
+                    title: 'Rec Price',
+                    field: 'recommended_price',
+                    hozAlign: 'center',
+                    width: 78,
+                    sorter: 'number',
+                    headerTooltip: 'Temu recommended price, on the same scale as Price. Temu\'s recommended supply price run through Price = (recommended base + $2.99) ÷ 0.88 when that is under $30, else recommended base ÷ 0.88.',
+                    formatter: function(cell) {
+                        const row = cell.getRow().getData() || {};
+                        const rec = parseFloat(cell.getValue()) || 0;
+                        if (!(rec > 0)) return '<span style="color: #6c757d;">—</span>';
+                        const base = parseFloat(row.recommended_base_price) || 0;
+                        const tip = base > 0
+                            ? ('Temu recommended supply $' + base.toFixed(2) + ' → Rec Price $' + rec.toFixed(2))
+                            : ('Rec Price $' + rec.toFixed(2));
+                        return '<span style="font-weight: 600;" title="' + tip + '">$' + rec.toFixed(2) + '</span>';
                     }
                 },
                 ...ntoMarketPrcColumns(),

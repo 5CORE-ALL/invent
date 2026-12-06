@@ -1061,14 +1061,21 @@ class NewTemuoneController extends Controller
             };
 
             $temuMetricsBySku = [];
-            foreach (TemuMetric::query()->get(['sku', 'base_price', 'goods_id', 'sku_id', 'product_clicks_l30', 'quantity']) as $metric) {
+            foreach (TemuMetric::query()->get(['sku', 'base_price', 'recommended_base_price', 'goods_id', 'sku_id', 'product_clicks_l30', 'quantity']) as $metric) {
                 $key = $normalizeSku($metric->sku);
                 if ($key === '') {
                     continue;
                 }
                 $price = (float) ($metric->base_price ?? 0);
-                if (!isset($temuMetricsBySku[$key]) || ($price > 0 && (float) ($temuMetricsBySku[$key]->base_price ?? 0) <= 0)) {
+                $existing = $temuMetricsBySku[$key] ?? null;
+                if (!$existing || ($price > 0 && (float) ($existing->base_price ?? 0) <= 0)) {
+                    // Keep a recommended supply price from the row this one replaces.
+                    if ($existing && !((float) ($metric->recommended_base_price ?? 0) > 0) && (float) ($existing->recommended_base_price ?? 0) > 0) {
+                        $metric->recommended_base_price = $existing->recommended_base_price;
+                    }
                     $temuMetricsBySku[$key] = $metric;
+                } elseif (!((float) ($existing->recommended_base_price ?? 0) > 0) && (float) ($metric->recommended_base_price ?? 0) > 0) {
+                    $existing->recommended_base_price = $metric->recommended_base_price;
                 }
             }
 
@@ -1246,6 +1253,11 @@ class NewTemuoneController extends Controller
                 $rPrice = TemuShopifySalesService::computeRPrice($basePrice);
                 // Price = the S PRC that pushes this base (inverse of S Base Prc), so equal bases show equal S PRC and Price.
                 $tPrice = TemuShopifySalesService::newTemuonePriceFromBase($basePrice);
+                // Rec Price sits next to Price: Temu's recommended supply price, same formula as Price.
+                $recommendedBase = $temuMetric ? (float) ($temuMetric->recommended_base_price ?? 0) : 0.0;
+                $recommendedPrice = $recommendedBase > 0
+                    ? TemuShopifySalesService::newTemuonePriceFromBase($recommendedBase)
+                    : 0.0;
                 $amazonPrice = $this->lookupMappedPrice($amazonPriceBySku, $sku, $normalizeSku);
                 $ebayPrice = $this->lookupMappedPrice($ebayPriceBySku, $sku, $normalizeSku);
                 $ebay2Price = $this->lookupMappedPrice($ebay2PriceBySku, $sku, $normalizeSku);
@@ -1354,6 +1366,8 @@ class NewTemuoneController extends Controller
                     'r_price' => $rPrice,
                     't_price' => $tPrice,
                     'temu_price' => $tPrice,
+                    'recommended_base_price' => $recommendedBase > 0 ? round($recommendedBase, 2) : null,
+                    'recommended_price' => $recommendedPrice > 0 ? $recommendedPrice : null,
                     'STANDARD_PRICE' => $stdPrc,
                     'a_price' => $amazonPrice,
                     'e_price' => $ebayPrice,
