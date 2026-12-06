@@ -59,8 +59,8 @@ class TemuActionAlertsController extends Controller
                 'detail' => 'Products that can get extra traffic. Pick a boost tier in Seller Center and enroll them.',
                 'where' => 'Seller Center → Products → Traffic boost',
                 'fix_url' => $seller,
-                'app_url' => route('newtemuone.index'),
-                'app_label' => 'Temu 1 Analytics',
+                'app_url' => route('temu.traffic.boost'),
+                'app_label' => 'Temu Traffic Boost',
             ],
             [
                 'id' => 'low-stock',

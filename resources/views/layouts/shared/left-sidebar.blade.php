@@ -2094,6 +2094,9 @@
                                         <a href="{{ route('temu.action.alerts') }}">Temu Actionalerts</a>
                                     </li>
                                     <li>
+                                        <a href="{{ route('temu.traffic.boost') }}">Temu Traffic Boost</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ route('temu1.raw.data') }}">Temu 1 Raw Data</a>
                                     </li>
                                     <li>
@@ -3423,6 +3426,7 @@
                         </li>
 
                         <li><a href="{{ url('temu-tabulator') }}">Temu Sales Data</a></li>
+                        <li><a href="{{ route('temu.traffic.boost') }}">Temu Traffic Boost</a></li>
 
                         <li><a href="{{ url('temu2-tabulator') }}">Temu 2 Sales Data</a></li>
 

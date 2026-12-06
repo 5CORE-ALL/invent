@@ -242,6 +242,7 @@ use App\Http\Controllers\MarketPlace\TemuController;
 use App\Http\Controllers\MarketPlace\Temu3Controller;
 use App\Http\Controllers\MarketPlace\NewTemuoneController;
 use App\Http\Controllers\MarketPlace\TemuActionAlertsController;
+use App\Http\Controllers\MarketPlace\TemuTrafficBoostController;
 use App\Http\Controllers\MarketPlace\Temu1RawDataController;
 use App\Http\Controllers\MarketPlace\NewTemutwoController;
 use App\Http\Controllers\MarketPlace\TemuLowVisibilityController;
@@ -5940,6 +5941,13 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // Temu Actionalerts — Seller Center "Action needed" cards, with links to fix each one
     Route::get('/temu-action-alerts', [TemuActionAlertsController::class, 'index'])->name('temu.action.alerts');
     Route::get('/temu-action-alerts/data', [TemuActionAlertsController::class, 'data'])->name('temu.action.alerts.data');
+
+    // Temu Traffic Boost — pull almost-sold-out stock, approve with the modal rules, push pre-sale back
+    Route::get('/temu-traffic-boost', [TemuTrafficBoostController::class, 'index'])->name('temu.traffic.boost');
+    Route::get('/temu-traffic-boost/data', [TemuTrafficBoostController::class, 'data'])->name('temu.traffic.boost.data');
+    Route::post('/temu-traffic-boost/pull', [TemuTrafficBoostController::class, 'pull'])->name('temu.traffic.boost.pull');
+    Route::post('/temu-traffic-boost/push', [TemuTrafficBoostController::class, 'push'])->name('temu.traffic.boost.push');
+    Route::post('/temu-traffic-boost/rules', [TemuTrafficBoostController::class, 'saveRules'])->name('temu.traffic.boost.rules.save');
 
     // Temu 1 Raw Data — every Temu 1 API table, all columns as stored
     Route::get('/temu1-raw-data', [Temu1RawDataController::class, 'index'])->name('temu1.raw.data');

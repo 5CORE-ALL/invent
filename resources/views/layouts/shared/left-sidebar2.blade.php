@@ -1344,6 +1344,9 @@
                                             <a href="{{ route('temu.action.alerts') }}">Temu Actionalerts</a>
                                         </li>
                                         <li>
+                                            <a href="{{ route('temu.traffic.boost') }}">Temu Traffic Boost</a>
+                                        </li>
+                                        <li>
                                             <a href="{{ route('temu.ads.missing') }}" class="temu-ads-missing-nav">
                                                 Temu 1 Missing Ads
                                                 @php $temu1AdsMissingCount = \App\Http\Controllers\Campaigns\Temu1MissingAdsController::missingTotalCount(); @endphp
