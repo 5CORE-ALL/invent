@@ -6,6 +6,7 @@ use App\Http\Controllers\ProductMaster\Concerns\GuardsMarketplaceApiConfiguratio
 use App\Http\Controllers\ProductMaster\Concerns\RetriesMarketplacePush;
 use App\Http\Controllers\ApiController;
 use App\Http\Controllers\Controller;
+use App\Models\AmazonDatasheet;
 use App\Models\AmazonListingRaw;
 use App\Models\Ebay2Metric;
 use App\Models\Ebay3Metric;
@@ -242,6 +243,70 @@ class ProductMasterController extends Controller
         return $existing;
     }
 
+    /**
+     * Missing MSRP (the M cell) = Amazon listing price for the same SKU × 2, minus one cent.
+     * $10 × 2 = $20, shown as $19.99. Parent rows stay blank. A stored number is left alone.
+     *
+     * @param  \Illuminate\Support\Collection<string, \Illuminate\Support\Collection<int, AmazonDatasheet>>|null  $amazonSheets
+     */
+    protected function msrpFromAmazonPrice(string $sku, mixed $current, $amazonSheets): ?float
+    {
+        if ($amazonSheets === null || stripos($sku, 'PARENT') !== false || ! $this->msrpIsMissing($current)) {
+            return null;
+        }
+
+        $key = AmazonDatasheet::normalizeSkuForLookup($sku);
+        if ($key === '') {
+            return null;
+        }
+
+        $sheet = AmazonDatasheet::pickBestForProductSku($sku, $amazonSheets->get($key));
+        if (! $sheet || ! is_numeric($sheet->price) || (float) $sheet->price <= 0) {
+            return null;
+        }
+
+        return round(((float) $sheet->price * 2) - 0.01, 2);
+    }
+
+    protected function msrpIsMissing(mixed $value): bool
+    {
+        if ($value === null) {
+            return true;
+        }
+
+        $text = trim((string) $value);
+        if ($text === '' || $text === '-' || strcasecmp($text, 'null') === 0 || strcasecmp($text, 'undefined') === 0) {
+            return true;
+        }
+
+        return ! is_numeric($text);
+    }
+
+    /**
+     * Write filled MSRP into product_master.Values without a model save
+     * (a model save recalculates LP / freight).
+     *
+     * @param  array<int, float>  $saves  product id => msrp
+     */
+    protected function persistAutoMsrp(array $saves): void
+    {
+        if ($saves === []) {
+            return;
+        }
+
+        $now = now();
+        foreach (array_chunk($saves, 200, true) as $chunk) {
+            DB::transaction(function () use ($chunk, $now) {
+                foreach ($chunk as $id => $msrp) {
+                    DB::update(
+                        'UPDATE product_master SET `Values` = JSON_SET(IF(`Values` IS NULL, JSON_OBJECT(), `Values`), ?, CAST(? AS DECIMAL(12,2))), updated_at = ? WHERE id = ? AND deleted_at IS NULL AND (`Values` IS NULL OR JSON_VALID(`Values`))',
+                        ['$.msrp', $msrp, $now, $id]
+                    );
+                }
+            });
+        }
+    }
+
     protected function hasPositiveNumber(mixed $value): bool
     {
         if ($value === null || $value === '') {
@@ -292,6 +357,15 @@ class ProductMasterController extends Controller
                 return str_replace("\u{00a0}", ' ', (string) $item->sku);
             });
 
+        $amazonSheets = null;
+        if (! $lite) {
+            $amazonSheets = AmazonDatasheet::query()
+                ->whereNotNull('sku')
+                ->where('sku', '!=', '')
+                ->get(['id', 'sku', 'price', 'updated_at'])
+                ->groupBy(fn ($row) => AmazonDatasheet::normalizeSkuForLookup((string) $row->sku));
+        }
+
         $storePricesByNorm = [];
         if (! $lite && Schema::hasTable('store_listing_prices')) {
             foreach (StoreListingPrice::query()->get() as $storeRow) {
@@ -308,6 +382,7 @@ class ProductMasterController extends Controller
 
         // Prepare data in the same format as your sheet (flatten Values)
         $result = [];
+        $msrpSaves = [];
         foreach ($products as $product) {
             if ($lite) {
                 $row = [
@@ -394,6 +469,11 @@ class ProductMasterController extends Controller
             }
             if (! $lite) {
                 $row = $this->applyFreightAlias($row);
+                $filledMsrp = $this->msrpFromAmazonPrice($product->sku, $row['msrp'] ?? null, $amazonSheets);
+                if ($filledMsrp !== null) {
+                    $row['msrp'] = $filledMsrp;
+                    $msrpSaves[(int) $product->id] = $filledMsrp;
+                }
             }
 
             // Add Shopify inv and quantity if available
@@ -447,6 +527,7 @@ class ProductMasterController extends Controller
 
         if (! $lite) {
             $result = ProductMaster::applyComboFreightToRows($result);
+            $this->persistAutoMsrp($msrpSaves);
         }
 
         return response()->json([
