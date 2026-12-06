@@ -3253,6 +3253,9 @@
                             <a href="{{ route('forecast.analysis') }}">Purchase Forecast Analysis</a>
                         </li>
                         <li>
+                            <a href="{{ route('potential.sale.loss') }}">Potential Sale Loss</a>
+                        </li>
+                        <li>
                             <a href="{{ route('forecast.analysis.spare-parts') }}">Spare Parts Purchase Sheet</a>
                         </li>
                         <li>

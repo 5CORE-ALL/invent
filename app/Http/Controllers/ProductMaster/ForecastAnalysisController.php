@@ -3590,4 +3590,160 @@ class ForecastAnalysisController extends Controller
         ]));
     }
 
+    public function potentialSaleLoss(Request $request)
+    {
+        return view('purchase-master.potentialSaleLoss');
+    }
+
+    /**
+     * Same forecast rows as Purchase Forecast Analysis, plus the Price Increase
+     * avg price (latest pricing_master_daily_snapshots_sku.avg_price).
+     * Monthly sale = MSL / 4. Monthly loss = avg price × monthly sale.
+     */
+    public function potentialSaleLossData()
+    {
+        @ini_set('memory_limit', '1024M');
+        @set_time_limit(180);
+
+        try {
+            $processed = $this->forecastAnalysisRowsForToolbar(false);
+            $priceBook = $this->latestPriceIncreaseAvgBySku();
+            $prices = $priceBook['prices'];
+            $window = $this->forecastTrailingMonthWindow();
+
+            $rows = [];
+            foreach ($processed as $item) {
+                if ($item->is_parent ?? false) {
+                    continue;
+                }
+                $sku = trim((string) ($item->SKU ?? ''));
+                if ($sku === '' || stripos($sku, 'PARENT') !== false) {
+                    continue;
+                }
+
+                $inv = (float) ($item->INV ?? 0);
+                $l30 = (float) ($item->L30 ?? 0);
+                $msl = is_numeric($item->msl ?? null) ? (float) $item->msl : 0.0;
+                $monthlySale = $msl / 4;
+                $transit = (float) ($item->transit ?? 0);
+                $r2s = (float) ($item->readyToShipQty ?? 0);
+                $mip = (float) ($item->order_given ?? 0);
+                $avgPrice = $this->lookupAvgPrice($prices, $sku);
+                $monthlyLoss = round($avgPrice * $monthlySale, 2);
+
+                $months = [];
+                foreach ($window as $slot) {
+                    $name = (string) ($slot['name'] ?? '');
+                    if ($name === '') {
+                        continue;
+                    }
+                    $months[$name] = (int) ($item->{$name} ?? 0);
+                }
+
+                $rows[] = [
+                    'Image' => $item->Image ?? '',
+                    'has_image' => ! empty($item->Image) ? '1' : '0',
+                    'Parent' => (string) ($item->Parent ?? ''),
+                    'SKU' => $sku,
+                    'INV' => $inv,
+                    'L30' => $l30,
+                    'dil' => $inv > 0 ? round($l30 / $inv, 6) : null,
+                    'monthly_sale' => round($monthlySale, 2),
+                    'avg_price' => $avgPrice,
+                    'monthly_loss' => $monthlyLoss,
+                    'daily_loss' => round($monthlyLoss / 30, 2),
+                    'transit' => $transit,
+                    'containerName' => (string) ($item->containerName ?? ''),
+                    'readyToShipQty' => $r2s,
+                    'order_given' => $mip,
+                    'to_order' => (int) round($msl - $inv - $transit - $mip - $r2s),
+                    'months' => $months,
+                ];
+            }
+
+            usort($rows, function (array $a, array $b) {
+                return ($b['monthly_loss'] <=> $a['monthly_loss']) ?: strcmp($a['SKU'], $b['SKU']);
+            });
+
+            return response()->json([
+                'message' => 'Data fetched successfully',
+                'data' => $rows,
+                'month_window' => array_map(static function (array $slot) {
+                    return [
+                        'name' => $slot['name'] ?? '',
+                        'label' => $slot['label'] ?? '',
+                    ];
+                }, $window),
+                'price_as_of' => $priceBook['date'],
+                'status' => 200,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('potentialSaleLossData failed: '.$e->getMessage());
+
+            return response()->json([
+                'message' => 'Something went wrong!',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Latest avg price written by /price-increase (pricing master daily snapshot).
+     *
+     * @return array{date: ?string, prices: array<string, float>}
+     */
+    private function latestPriceIncreaseAvgBySku(): array
+    {
+        $table = 'pricing_master_daily_snapshots_sku';
+        if (! Schema::hasTable($table)) {
+            return ['date' => null, 'prices' => []];
+        }
+
+        try {
+            $date = DB::table($table)->max('snapshot_date');
+            if (! $date) {
+                return ['date' => null, 'prices' => []];
+            }
+
+            $prices = [];
+            foreach (DB::table($table)->where('snapshot_date', $date)->get(['sku', 'avg_price']) as $row) {
+                $key = strtoupper(preg_replace('/\s+/', ' ', trim((string) ($row->sku ?? ''))) ?? '');
+                if ($key === '') {
+                    continue;
+                }
+                $price = (is_numeric($row->avg_price ?? null) && (float) $row->avg_price > 0)
+                    ? round((float) $row->avg_price, 2)
+                    : 0.0;
+                $prices[$key] = $price;
+                $compact = str_replace(' ', '', $key);
+                if ($compact !== '' && $compact !== $key) {
+                    $prices[$compact] = $price;
+                }
+            }
+
+            return ['date' => (string) $date, 'prices' => $prices];
+        } catch (\Throwable $e) {
+            Log::warning('Potential sale loss avg price lookup failed: '.$e->getMessage());
+
+            return ['date' => null, 'prices' => []];
+        }
+    }
+
+    /**
+     * @param  array<string, float>  $prices
+     */
+    private function lookupAvgPrice(array $prices, string $sku): float
+    {
+        $key = strtoupper(preg_replace('/\s+/', ' ', trim($sku)) ?? '');
+        if ($key !== '' && isset($prices[$key])) {
+            return (float) $prices[$key];
+        }
+        $compact = str_replace(' ', '', $key);
+        if ($compact !== '' && isset($prices[$compact])) {
+            return (float) $prices[$compact];
+        }
+
+        return 0.0;
+    }
+
 }
