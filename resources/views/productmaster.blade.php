@@ -1633,6 +1633,7 @@
                                     <th class="pm-freeze-cp">CP$</th>
                                     <th title="Freight">FRG</th>
                                     <th>LP</th>
+                                    <th>MSRP</th>
                                     <th>SHIP</th>
                                     <th>TEMU SHIP</th>
                                     <th title="Minimum Order Quantity">MOQ</th>
@@ -1885,7 +1886,7 @@
             // Returns a number, a lowercase string, or null (missing -> always sorted last)
             function pmSortValue(item, colName) {
                 const field = getFieldNameFromColumn(colName);
-                const numericCols = ['Inventory', 'OV L30', 'CP$', 'LP', 'FRGHT', 'SHIP', 'TEMU SHIP', 'MOQ', 'EBAY2 SHIP',
+                const numericCols = ['Inventory', 'OV L30', 'CP$', 'LP', 'MSRP', 'FRGHT', 'SHIP', 'TEMU SHIP', 'MOQ', 'EBAY2 SHIP',
                     'Label QTY', 'WT ACT', 'WT DECL', 'Length', 'Width', 'Height', 'CBM', 'UPC'];
 
                 if (colName === 'DIL') {
@@ -2237,7 +2238,7 @@
                 // All available columns
                 const allColumns = [
                     "Image", "Parent", "SKU", "Status", "UPC", "Inventory", "OV L30", "DIL", "Unit", "CP$",
-                    "FRGHT", "LP", "SHIP", "TEMU SHIP", "MOQ", "EBAY2 SHIP", "Label QTY", "WT ACT", "WT DECL", "Length", "Width", "Height",
+                    "FRGHT", "LP", "MSRP", "SHIP", "TEMU SHIP", "MOQ", "EBAY2 SHIP", "Label QTY", "WT ACT", "WT DECL", "Length", "Width", "Height",
                     "CBM", "Url", "Verified", "Action"
                 ];
 
@@ -2381,6 +2382,10 @@
                                     cell.textContent = item.unit || '-';
                                     break;
                                 case "LP":
+                                    cell.className = 'text-center';
+                                    cell.textContent = '-';
+                                    break;
+                                case "MSRP":
                                     cell.className = 'text-center';
                                     cell.textContent = '-';
                                     break;
@@ -2644,6 +2649,17 @@
                                     ? '<span class="missing-data-indicator" title="Missing Data">M</span>'
                                     : lpFormatted;
                                 cell.innerHTML = `<span class="lp-value">${lpShown}</span>${lpPen}`;
+                                break;
+                            }
+                            case "MSRP": {
+                                cell.className = 'text-center';
+                                isMissing = isDataMissing(item.msrp, true);
+                                const msrpFormatted = formatNumber(item.msrp, 2);
+                                if (isMissing || msrpFormatted === '-') {
+                                    cell.innerHTML = '<span class="missing-data-indicator" title="Missing Data">M</span>';
+                                } else {
+                                    cell.textContent = msrpFormatted;
+                                }
                                 break;
                             }
                             case "CP$": {
@@ -3488,7 +3504,7 @@
                 // All available columns
                 const allColumns = [
                     "Images", "Parent", "SKU", "STATUS", "UPC", "Inventory", "OV L30", "DIL", "Unit", "CP$",
-                    "FRGHT", "LP", "SHIP", "TEMU SHIP", "MOQ", "EBAY2 SHIP", "Label QTY", "WT ACT", "WT DECL", "Length", "Width", "Height",
+                    "FRGHT", "LP", "MSRP", "SHIP", "TEMU SHIP", "MOQ", "EBAY2 SHIP", "Label QTY", "WT ACT", "WT DECL", "Length", "Width", "Height",
                     "CBM", "Url", "Verified", "Action"
                 ];
 
@@ -4938,7 +4954,7 @@
                             }
                             
                             // Determine if numeric based on column
-                            const numericColumns = ['LP', 'CP$', 'FRGHT', 'SHIP', 'TEMU SHIP', 'MOQ', 'EBAY2 SHIP', 'Label QTY', 'WT ACT', 'WT DECL', 'Length', 'Width', 'Height', 'CBM', 'UPC', 'Inventory', 'OV L30'];
+                            const numericColumns = ['LP', 'CP$', 'MSRP', 'FRGHT', 'SHIP', 'TEMU SHIP', 'MOQ', 'EBAY2 SHIP', 'Label QTY', 'WT ACT', 'WT DECL', 'Length', 'Width', 'Height', 'CBM', 'UPC', 'Inventory', 'OV L30'];
                             const isNumeric = numericColumns.includes(columnName);
                             
                             // Special handling for dimensions and weights - treat 0 as missing
@@ -6804,7 +6820,7 @@
                             }
                             
                             // Determine if numeric based on column
-                            const numericColumns = ['LP', 'CP$', 'FRGHT', 'SHIP', 'TEMU SHIP', 'MOQ', 'EBAY2 SHIP', 'Label QTY', 'WT ACT', 'WT DECL', 'Length', 'Width', 'Height', 'CBM', 'UPC', 'Inventory', 'OV L30'];
+                            const numericColumns = ['LP', 'CP$', 'MSRP', 'FRGHT', 'SHIP', 'TEMU SHIP', 'MOQ', 'EBAY2 SHIP', 'Label QTY', 'WT ACT', 'WT DECL', 'Length', 'Width', 'Height', 'CBM', 'UPC', 'Inventory', 'OV L30'];
                             const isNumeric = numericColumns.includes(columnName);
                             
                             // Special handling for dimensions and weights - treat 0 as missing
@@ -7746,6 +7762,7 @@
                     "OV L30": "shopify_quantity",
                     "Unit": "unit",
                     "LP": "lp",
+                    "MSRP": "msrp",
                     "CP$": "cp",
                     "FRGHT": "frght",
                     "FRG": "frght",
@@ -7778,6 +7795,7 @@
                     "shopify_quantity": "OV L30",
                     "unit": "Unit",
                     "lp": "LP",
+                    "msrp": "MSRP",
                     "cp": "CP$",
                     "frght": "FRGHT",
                     "ship": "SHIP",
