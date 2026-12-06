@@ -4628,6 +4628,16 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/vinted/analytics/column-visibility', [\App\Http\Controllers\MarketPlace\VintedAnalyticsController::class, 'getColumnVisibility'])->name('vinted.analytics.column.get');
     Route::post('/vinted/analytics/column-visibility', [\App\Http\Controllers\MarketPlace\VintedAnalyticsController::class, 'setColumnVisibility'])->name('vinted.analytics.column.set');
 
+    // Vinted Main Image: the main product image of every SKU for Vinted (upload / bulk upload / download / ZIP).
+    Route::get('/vinted/main-images', [\App\Http\Controllers\MarketPlace\VintedMainImageController::class, 'index'])->name('vinted.main.images');
+    Route::get('/vinted/main-images/data', [\App\Http\Controllers\MarketPlace\VintedMainImageController::class, 'data'])->name('vinted.main.images.data');
+    Route::post('/vinted/main-images/import-skus', [\App\Http\Controllers\MarketPlace\VintedMainImageController::class, 'importSkus'])->name('vinted.main.images.import');
+    Route::post('/vinted/main-images/upload', [\App\Http\Controllers\MarketPlace\VintedMainImageController::class, 'upload'])->name('vinted.main.images.upload');
+    Route::post('/vinted/main-images/bulk-upload', [\App\Http\Controllers\MarketPlace\VintedMainImageController::class, 'bulkUpload'])->name('vinted.main.images.bulk');
+    Route::post('/vinted/main-images/delete', [\App\Http\Controllers\MarketPlace\VintedMainImageController::class, 'destroy'])->name('vinted.main.images.delete');
+    Route::get('/vinted/main-images/download-zip', [\App\Http\Controllers\MarketPlace\VintedMainImageController::class, 'downloadZip'])->name('vinted.main.images.zip');
+    Route::get('/vinted/main-images/download/{id}', [\App\Http\Controllers\MarketPlace\VintedMainImageController::class, 'download'])->whereNumber('id')->name('vinted.main.images.download');
+
     // Instagram Shop Analytics — Depop-style Tabulator + CSV template (parent, sku, price, l30)
     Route::get('/instagram/analytics', [\App\Http\Controllers\MarketPlace\InstagramAnalyticsController::class, 'pricingView'])->name('instagram.analytics');
     Route::get('/instagram/analytics/data', [\App\Http\Controllers\MarketPlace\InstagramAnalyticsController::class, 'getPricingData'])->name('instagram.analytics.data');

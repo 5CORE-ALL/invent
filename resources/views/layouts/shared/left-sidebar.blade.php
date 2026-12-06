@@ -2001,6 +2001,9 @@
                                     <li>
                                         <a href="{{ route('vinted.sheet') }}">Vinted Sales Data</a>
                                     </li>
+                                    <li>
+                                        <a href="{{ route('vinted.main.images') }}">Vinted Main Image</a>
+                                    </li>
 <li><a href="{{ route('channel.ads.missing', ['channel' => 'vinted']) }}">Missing Ads</a></li>
                                 </ul>
                             </div>
