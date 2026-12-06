@@ -48,9 +48,88 @@ class NewTemuoneController extends Controller
     {
     }
 
+    /** channel_tabulator_column_settings row that holds the Recom rules (shared by all users). */
+    private const RECOM_RULES_CHANNEL = 'newtemuone_recom_rules';
+
+    /**
+     * Recom rules: when a SKU meets all of them, its Recom B Prc (Temu's recommended base) is pushed as the base price.
+     * A blank threshold is not checked.
+     *
+     * The Dil % band (Dil = OV L30 ÷ INV) is the first rule and starts at 0 to 25 %; both ends can be changed or cleared.
+     *
+     * Rule 2 is the Temu sales band (Temu L30 units) and starts at 0 to 0; both ends can be changed or cleared.
+     *
+     * @return array{min_dil: ?float, max_dil: ?float, min_sales: ?float, max_sales: ?float, min_groi: ?float, min_gprft: ?float, min_npft: ?float, min_nroi: ?float, direction: string, max_change_pct: ?float, need_inv: bool, set_sprice: bool}
+     */
+    public static function recomRules(): array
+    {
+        $rules = [
+            'min_dil' => 0.0,
+            'max_dil' => 25.0,
+            'min_sales' => 0.0,
+            'max_sales' => 0.0,
+            'min_groi' => null,
+            'min_gprft' => null,
+            'min_npft' => null,
+            'min_nroi' => null,
+            'direction' => 'any',
+            'max_change_pct' => null,
+            'need_inv' => true,
+            'set_sprice' => true,
+        ];
+
+        try {
+            $row = ChannelTabulatorColumnSetting::query()->where('channel_name', self::RECOM_RULES_CHANNEL)->first();
+            $saved = is_array($row?->visibility) ? $row->visibility : [];
+        } catch (\Throwable $e) {
+            return $rules;
+        }
+
+        return self::sanitizeRecomRules($saved) + $rules;
+    }
+
+    /** @return array<string, mixed> only the keys that are present and valid */
+    private static function sanitizeRecomRules(array $in): array
+    {
+        $out = [];
+        foreach (['min_dil', 'max_dil', 'min_sales', 'max_sales', 'min_groi', 'min_gprft', 'min_npft', 'min_nroi'] as $k) {
+            if (array_key_exists($k, $in)) {
+                $out[$k] = (is_numeric($in[$k]) && abs((float) $in[$k]) < 100000) ? round((float) $in[$k], 2) : null;
+            }
+        }
+        if (array_key_exists('max_change_pct', $in)) {
+            $out['max_change_pct'] = (is_numeric($in['max_change_pct']) && (float) $in['max_change_pct'] >= 0 && (float) $in['max_change_pct'] < 100000)
+                ? round((float) $in['max_change_pct'], 2)
+                : null;
+        }
+        if (array_key_exists('direction', $in)) {
+            $out['direction'] = in_array($in['direction'], ['any', 'lower', 'higher'], true) ? $in['direction'] : 'any';
+        }
+        foreach (['need_inv', 'set_sprice'] as $k) {
+            if (array_key_exists($k, $in)) {
+                $out[$k] = filter_var($in[$k], FILTER_VALIDATE_BOOLEAN);
+            }
+        }
+
+        return $out;
+    }
+
+    public function saveRecomRules(Request $request)
+    {
+        $rules = self::sanitizeRecomRules((array) $request->input('rules', [])) + self::recomRules();
+
+        ChannelTabulatorColumnSetting::query()->updateOrCreate(
+            ['channel_name' => self::RECOM_RULES_CHANNEL],
+            ['visibility' => $rules]
+        );
+
+        return response()->json(['success' => true, 'rules' => $rules]);
+    }
+
     public function index()
     {
         return view('market-places.new_temuone_tabulator_view', [
+            'newtemuoneRecomRules' => self::recomRules(),
             'temuMargin' => TemuShopifySalesService::temuMarginDecimal(),
             'temuAds' => $this->temuChannelAdsSummary(),
             'bigSaleToday' => Carbon::today()->toDateString(),

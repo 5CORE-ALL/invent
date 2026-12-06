@@ -5937,6 +5937,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/new-temuone-save-links', [NewTemuoneController::class, 'saveLinks'])->name('newtemuone.save.links');
     Route::post('/new-temuone-save-sprice', [NewTemuoneController::class, 'saveSprice'])->name('newtemuone.save.sprice');
     Route::post('/new-temuone-save-promo-base', [NewTemuoneController::class, 'savePromoBase'])->name('newtemuone.save.promo-base');
+    Route::post('/new-temuone-recom-rules', [NewTemuoneController::class, 'saveRecomRules'])->name('newtemuone.recom.rules.save');
     Route::post('/new-temuone-big-sale/save', [NewTemuoneController::class, 'saveBigSale'])->name('newtemuone.big-sale.save');
     Route::post('/new-temuone-big-sale/deactivate', [NewTemuoneController::class, 'deactivateBigSale'])->name('newtemuone.big-sale.deactivate');
     Route::post('/new-temuone-big-sale/temu-preview', [NewTemuoneController::class, 'bigSaleTemuPreview'])->name('newtemuone.big-sale.temu-preview');

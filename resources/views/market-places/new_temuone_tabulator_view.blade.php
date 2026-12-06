@@ -591,6 +591,10 @@
                     ])
                     @include('partials.temuone-lightning-prmt', ['tlPart' => 'button'])
                     @include('partials.temuone-big-sale', ['bsPart' => 'button'])
+                    <button type="button" class="btn btn-sm btn-warning" id="newtemuone-recom-btn"
+                        title="Recom rules: push Temu's recommended base (Recom B Prc) as the base price for the SKUs that meet the rules">
+                        <i class="fas fa-bolt"></i> Recom
+                    </button>
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
                             id="columnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside"
@@ -924,6 +928,125 @@
                         <tbody id="nto-mp-body"></tbody>
                     </table>
                     <div class="small text-muted mt-2" id="nto-mp-status"></div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Recom: rules for pushing Temu's recommended base (Recom B Prc) as the base price --}}
+    <div class="modal fade" id="ntoRecomModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header py-2" style="background:#fff3a3;">
+                    <h5 class="modal-title"><i class="fas fa-bolt"></i> Recom rules</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-2">
+                        A SKU is pushed only when it meets <strong>every</strong> rule below (a blank rule is not checked). The price pushed is its
+                        <strong>Recom B Prc</strong> as the base price, the same way S Base Prc is pushed. Recom GROI / GPRFT / NPFT / NROI are the
+                        yellow Recom columns (profit at the recommended base). SKUs whose live base already equals Recom B Prc are left out.
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold mb-0" for="nto-rc-mindil" title="Dil = OV L30 ÷ INV, the Dil% column">1 · Min Dil %</label>
+                            <input type="number" step="any" class="form-control form-control-sm nto-rc-input" id="nto-rc-mindil" placeholder="no min">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold mb-0" for="nto-rc-maxdil" title="Dil = OV L30 ÷ INV, the Dil% column">1 · Max Dil %</label>
+                            <input type="number" step="any" class="form-control form-control-sm nto-rc-input" id="nto-rc-maxdil" placeholder="no max">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold mb-0" for="nto-rc-minsales" title="Temu sales units in the last 30 days, the Temu L30 column">2 · Min Temu sales (L30)</label>
+                            <input type="number" step="any" class="form-control form-control-sm nto-rc-input" id="nto-rc-minsales" placeholder="no min">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold mb-0" for="nto-rc-maxsales" title="Temu sales units in the last 30 days, the Temu L30 column">2 · Max Temu sales (L30)</label>
+                            <input type="number" step="any" class="form-control form-control-sm nto-rc-input" id="nto-rc-maxsales" placeholder="no max">
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input nto-rc-input" type="checkbox" id="nto-rc-inv">
+                                <label class="form-check-label small fw-semibold" for="nto-rc-inv">3 · Skip SKUs with INV = 0</label>
+                            </div>
+                            <span class="small text-muted">Rule 1 is the Dil band (starts at 0 to 25 %), rule 2 the Temu L30 sales band (starts at 0 to 0, so no Temu sales), rule 3 skips SKUs with no inventory (on to begin with). Band ends are included. Change or clear any end, then Save rules.</span>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold mb-0" for="nto-rc-groi">Min Recom GROI %</label>
+                            <input type="number" step="any" class="form-control form-control-sm nto-rc-input" id="nto-rc-groi" placeholder="no rule">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold mb-0" for="nto-rc-gprft">Min Recom GPRFT %</label>
+                            <input type="number" step="any" class="form-control form-control-sm nto-rc-input" id="nto-rc-gprft" placeholder="no rule">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold mb-0" for="nto-rc-npft">Min Recom NPFT %</label>
+                            <input type="number" step="any" class="form-control form-control-sm nto-rc-input" id="nto-rc-npft" placeholder="no rule">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold mb-0" for="nto-rc-nroi">Min Recom NROI %</label>
+                            <input type="number" step="any" class="form-control form-control-sm nto-rc-input" id="nto-rc-nroi" placeholder="no rule">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold mb-0" for="nto-rc-direction">Recom B Prc vs live B Price</label>
+                            <select class="form-select form-select-sm nto-rc-input" id="nto-rc-direction">
+                                <option value="any">Any (higher or lower)</option>
+                                <option value="lower">Only lower than live</option>
+                                <option value="higher">Only higher than live</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold mb-0" for="nto-rc-maxchg">Max change % vs live B Price</label>
+                            <input type="number" step="any" min="0" class="form-control form-control-sm nto-rc-input" id="nto-rc-maxchg" placeholder="no limit">
+                        </div>
+                        <div class="col-12 col-md-6 d-flex flex-column justify-content-end">
+                            <div class="form-check">
+                                <input class="form-check-input nto-rc-input" type="checkbox" id="nto-rc-setsprice">
+                                <label class="form-check-label small" for="nto-rc-setsprice">Also set S PRC to Rec Recom, so the S Base Prc auto push does not push the old base back (undo with Clear S PRC)</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1 mb-2" id="nto-rc-totals"></div>
+                    <table class="table table-sm table-bordered align-middle mb-2" style="font-size:12.5px;">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Rule</th>
+                                <th>Setting</th>
+                                <th class="text-end" title="SKUs that pass this rule alone">Pass this rule</th>
+                                <th class="text-end" title="SKUs left after this rule and every rule above it">Left after this rule</th>
+                            </tr>
+                        </thead>
+                        <tbody id="nto-rc-counts"></tbody>
+                    </table>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <button type="button" class="btn btn-sm btn-dark" id="nto-rc-apply" title="Open the SKUs these rules apply to in a new tab"><i class="fas fa-up-right-from-square"></i> Apply</button>
+                        <button type="button" class="btn btn-sm btn-outline-dark" id="nto-rc-save"><i class="fas fa-save"></i> Save rules</button>
+                        <button type="button" class="btn btn-sm btn-warning fw-semibold" id="nto-rc-push"><i class="fas fa-bolt"></i> Push <span id="nto-rc-push-n">0</span> matching</button>
+                        <span class="small" id="nto-rc-summary"></span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered mb-0" style="font-size:12.5px;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>SKU</th>
+                                    <th class="text-end">Dil%</th>
+                                    <th class="text-end">Temu L30</th>
+                                    <th class="text-end">B Price</th>
+                                    <th class="text-end">Recom B Prc</th>
+                                    <th class="text-end">Change</th>
+                                    <th class="text-end">Recom GROI%</th>
+                                    <th class="text-end">GPRFT%</th>
+                                    <th class="text-end">NPFT%</th>
+                                    <th class="text-end">NROI%</th>
+                                </tr>
+                            </thead>
+                            <tbody id="nto-rc-body"></tbody>
+                        </table>
+                    </div>
+                    <div class="small text-muted mt-2" id="nto-rc-more"></div>
                 </div>
                 <div class="modal-footer py-2">
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
@@ -4285,6 +4408,371 @@
     $(document).on('click', '#newtemuone-clear-sprice-btn', function() { ntoClearAllSprice(); });
     $(document).on('click', '#nto-mp-body .nto-mp-apply', function() { ntoMpApply(this.getAttribute('data-field')); });
 
+    // ===================== Recom: push Recom B Prc as the base price for the SKUs that meet the rules =====================
+    const NTO_RECOM_RULES_URL = '{{ url("/new-temuone-recom-rules") }}';
+    let ntoRecomRules = @json($newtemuoneRecomRules ?? new \stdClass);
+    const NTO_RECOM_LIST_MAX = 300;
+
+    function ntoRecomNum(id) {
+        const raw = String(document.getElementById(id).value || '').trim();
+        const n = parseFloat(raw);
+        return (raw !== '' && isFinite(n)) ? n : null;
+    }
+    function ntoRecomReadForm() {
+        return {
+            min_dil: ntoRecomNum('nto-rc-mindil'),
+            max_dil: ntoRecomNum('nto-rc-maxdil'),
+            min_sales: ntoRecomNum('nto-rc-minsales'),
+            max_sales: ntoRecomNum('nto-rc-maxsales'),
+            min_groi: ntoRecomNum('nto-rc-groi'),
+            min_gprft: ntoRecomNum('nto-rc-gprft'),
+            min_npft: ntoRecomNum('nto-rc-npft'),
+            min_nroi: ntoRecomNum('nto-rc-nroi'),
+            direction: document.getElementById('nto-rc-direction').value || 'any',
+            max_change_pct: ntoRecomNum('nto-rc-maxchg'),
+            need_inv: document.getElementById('nto-rc-inv').checked,
+            set_sprice: document.getElementById('nto-rc-setsprice').checked
+        };
+    }
+    function ntoRecomFillForm(r) {
+        r = r || {};
+        const put = function(id, v) { document.getElementById(id).value = (v == null || v === '') ? '' : v; };
+        put('nto-rc-mindil', r.min_dil);
+        put('nto-rc-maxdil', r.max_dil);
+        put('nto-rc-minsales', r.min_sales);
+        put('nto-rc-maxsales', r.max_sales);
+        put('nto-rc-groi', r.min_groi);
+        put('nto-rc-gprft', r.min_gprft);
+        put('nto-rc-npft', r.min_npft);
+        put('nto-rc-nroi', r.min_nroi);
+        put('nto-rc-maxchg', r.max_change_pct);
+        document.getElementById('nto-rc-direction').value = r.direction || 'any';
+        document.getElementById('nto-rc-inv').checked = r.need_inv !== false;
+        document.getElementById('nto-rc-setsprice').checked = r.set_sprice !== false;
+    }
+
+    /** Every SKU with a Recom B Prc, with whether it meets the rules. Rows already at Recom B Prc are left out. */
+    const NTO_RECOM_RULE_ORDER = ['dil', 'sales', 'inv', 'groi', 'gprft', 'npft', 'nroi', 'direction', 'maxchg'];
+    function ntoRecomScan(rules) {
+        const out = { total: 0, withRec: 0, same: 0, candidates: 0, alone: {}, cumulative: {}, items: [] };
+        NTO_RECOM_RULE_ORDER.forEach(function(k) { out.alone[k] = 0; out.cumulative[k] = 0; });
+        chPromoEachTableRow(function(row, d) {
+            if (!chPromoIsChildRow(d)) return;
+            out.total++;
+            const rec = parseFloat(d.recommended_base_price) || 0;
+            if (!(rec > 0)) return;
+            out.withRec++;
+            const live = parseFloat(d.base_price) || 0;
+            if ((live > 0 && ntoMoneyEq(live, rec)) || ntoMoneyEq(d.nto_pushed_base, rec)) { out.same++; return; }
+            const inv = parseFloat(d.INV != null ? d.INV : d.inventory) || 0;
+            const change = live > 0 ? ((rec - live) / live) * 100 : null;
+            const m = {
+                groi: temuRecomGroiPercent(d),
+                gprft: temuRecomGpftPercent(d),
+                npft: temuRecomNpftPercent(d),
+                nroi: temuRecomNroiPercent(d)
+            };
+            // Which rules this SKU passes (a rule that is not set always passes).
+            const pass = {};
+            // Rule 1: the Dil% column value must sit inside the band (both ends included).
+            const dil = (typeof chPromoDil === 'function') ? chPromoDil(d) : (parseFloat(d['Dil%']) || 0);
+            pass.dil = !((rules.min_dil != null && dil < rules.min_dil - 0.0001) || (rules.max_dil != null && dil > rules.max_dil + 0.0001));
+            // Rule 2: Temu L30 sales (units) inside the band, both ends included.
+            const sales = parseFloat(d.temu_l30) || 0;
+            pass.sales = !((rules.min_sales != null && sales < rules.min_sales - 0.0001) || (rules.max_sales != null && sales > rules.max_sales + 0.0001));
+            // Rule 3: skip SKUs with INV = 0.
+            pass.inv = !(rules.need_inv && !(inv > 0));
+            [['min_groi', 'groi'], ['min_gprft', 'gprft'], ['min_npft', 'npft'], ['min_nroi', 'nroi']].forEach(function(p) {
+                pass[p[1]] = rules[p[0]] == null || (m[p[1]] != null && m[p[1]] >= rules[p[0]] - 0.0001);
+            });
+            pass.direction = !((rules.direction === 'lower' && !(live > 0 && rec < live)) || (rules.direction === 'higher' && !(live > 0 && rec > live)));
+            pass.maxchg = !(rules.max_change_pct != null && change != null && Math.abs(change) > rules.max_change_pct + 0.0001);
+            out.candidates++;
+            let allOk = true;
+            let stillIn = true;
+            NTO_RECOM_RULE_ORDER.forEach(function(k) {
+                if (pass[k]) out.alone[k]++;
+                stillIn = stillIn && pass[k];
+                if (stillIn) out.cumulative[k]++;
+                allOk = allOk && pass[k];
+            });
+            if (!allOk) return;
+            out.items.push({ row: row, d: d, sku: chPromoSku(d), parent: String(d.Parent || d.parent || ''), inv: inv, dil: dil, sales: sales, rec: +rec.toFixed(2), live: live, change: change, m: m, recPrice: parseFloat(d.recommended_price) || 0 });
+        });
+        return out;
+    }
+    function ntoRecomPct(v) { return v == null ? '<span class="text-muted">—</span>' : (Math.round(v) + '%'); }
+    /** Per-rule counts (alone and cumulative) with the totals. Only SKUs that have a Recom B Prc not yet live are counted. */
+    function ntoRecomCountsParts(rules, scan) {
+        const fmt = function(n) { return Number(n || 0).toLocaleString(); };
+        const band = function(lo, hi, unit) {
+            if (lo == null && hi == null) return null;
+            return (lo != null ? lo : '…') + ' to ' + (hi != null ? hi : '…') + unit;
+        };
+        const defs = {
+            dil: ['1 · Dil %', band(rules.min_dil, rules.max_dil, ' %')],
+            sales: ['2 · Temu L30 sales', band(rules.min_sales, rules.max_sales, '')],
+            inv: ['3 · Skip INV = 0', rules.need_inv ? 'on' : null],
+            groi: ['Min Recom GROI %', rules.min_groi != null ? '≥ ' + rules.min_groi + ' %' : null],
+            gprft: ['Min Recom GPRFT %', rules.min_gprft != null ? '≥ ' + rules.min_gprft + ' %' : null],
+            npft: ['Min Recom NPFT %', rules.min_npft != null ? '≥ ' + rules.min_npft + ' %' : null],
+            nroi: ['Min Recom NROI %', rules.min_nroi != null ? '≥ ' + rules.min_nroi + ' %' : null],
+            direction: ['Recom B Prc vs live', rules.direction === 'lower' ? 'only lower' : (rules.direction === 'higher' ? 'only higher' : null)],
+            maxchg: ['Max change %', rules.max_change_pct != null ? '≤ ' + rules.max_change_pct + ' %' : null]
+        };
+        const chip = function(label, n, cls) {
+            return '<span class="badge ' + cls + '" style="font-size:12px;">' + label + ': ' + fmt(n) + '</span>';
+        };
+        const totals = chip('All SKUs', scan.total, 'bg-secondary')
+            + chip('With Recom B Prc', scan.withRec, 'bg-secondary')
+            + chip('Already at Recom B Prc', scan.same, 'bg-secondary')
+            + chip('To check', scan.candidates, 'bg-dark')
+            + chip('Meet all rules', scan.items.length, 'bg-warning text-dark');
+        const rows = NTO_RECOM_RULE_ORDER.map(function(k) {
+            const def = defs[k];
+            const set = def[1] != null;
+            return '<tr' + (set ? '' : ' class="text-muted"') + '>'
+                + '<td class="fw-semibold">' + def[0] + '</td>'
+                + '<td>' + (set ? ntoPaEsc(def[1]) : 'not set') + '</td>'
+                + '<td class="text-end">' + fmt(scan.alone[k]) + ' <span class="text-muted">of ' + fmt(scan.candidates) + '</span></td>'
+                + '<td class="text-end fw-semibold">' + fmt(scan.cumulative[k]) + '</td></tr>';
+        }).join('');
+        return { totals: totals, rows: rows };
+    }
+    function ntoRecomRenderCounts(rules, scan) {
+        const parts = ntoRecomCountsParts(rules, scan);
+        document.getElementById('nto-rc-totals').innerHTML = parts.totals;
+        document.getElementById('nto-rc-counts').innerHTML = parts.rows;
+    }
+    function ntoRecomRender() {
+        const rules = ntoRecomReadForm();
+        const scan = ntoRecomScan(rules);
+        const items = scan.items.slice().sort(function(a, b) { return (b.m.nroi == null ? -1e9 : b.m.nroi) - (a.m.nroi == null ? -1e9 : a.m.nroi); });
+        ntoRecomRenderCounts(rules, scan);
+        document.getElementById('nto-rc-push-n').textContent = items.length.toLocaleString();
+        document.getElementById('nto-rc-push').disabled = !items.length;
+        document.getElementById('nto-rc-summary').innerHTML = '<strong>' + items.length.toLocaleString() + '</strong> of '
+            + scan.withRec.toLocaleString() + ' SKUs with a Recom B Prc meet the rules'
+            + (scan.same ? ' · ' + scan.same.toLocaleString() + ' already at Recom B Prc' : '');
+        document.getElementById('nto-rc-body').innerHTML = items.slice(0, NTO_RECOM_LIST_MAX).map(function(it) {
+            const chg = it.change == null ? '<span class="text-muted">—</span>'
+                : '<span class="' + (it.change < 0 ? 'text-success' : 'text-danger') + '">' + (it.change > 0 ? '+' : '') + it.change.toFixed(1) + '%</span>';
+            return '<tr><td>' + ntoPaEsc(it.sku) + '</td>'
+                + '<td class="text-end">' + Math.round(it.dil) + '%</td>'
+                + '<td class="text-end">' + it.sales.toLocaleString() + '</td>'
+                + '<td class="text-end">' + (it.live > 0 ? '$' + it.live.toFixed(2) : '<span class="text-muted">—</span>') + '</td>'
+                + '<td class="text-end fw-semibold" style="background:#fff3a3;">$' + it.rec.toFixed(2) + '</td>'
+                + '<td class="text-end">' + chg + '</td>'
+                + '<td class="text-end">' + ntoRecomPct(it.m.groi) + '</td>'
+                + '<td class="text-end">' + ntoRecomPct(it.m.gprft) + '</td>'
+                + '<td class="text-end">' + ntoRecomPct(it.m.npft) + '</td>'
+                + '<td class="text-end">' + ntoRecomPct(it.m.nroi) + '</td></tr>';
+        }).join('');
+        document.getElementById('nto-rc-more').textContent = items.length > NTO_RECOM_LIST_MAX
+            ? ('Showing the first ' + NTO_RECOM_LIST_MAX + ' of ' + items.length.toLocaleString() + ' (highest Recom NROI% first). All of them are pushed.')
+            : '';
+        return items;
+    }
+    function ntoRecomSaveRules() {
+        const rules = ntoRecomReadForm();
+        return $.ajax({
+            url: NTO_RECOM_RULES_URL,
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': ntoPushCsrf(), 'Accept': 'application/json' },
+            data: { _token: ntoPushCsrf(), rules: rules }
+        }).done(function(resp) {
+            if (resp && resp.rules) ntoRecomRules = resp.rules;
+        });
+    }
+    /**
+     * Send these SKUs' Recom B Prc to Temu as the base price. With the "set S PRC" rule their S PRC is first set to Rec Recom,
+     * so the S Base Prc auto push does not push the old base back. Shared by the modal Push and the new-tab Accept.
+     */
+    async function ntoRecomRunPush(items, rules, onStatus) {
+        if (rules.set_sprice) {
+            // Rows are looked up again here: the table may have been reloaded since the items were scanned.
+            const rowBySku = {};
+            chPromoEachTableRow(function(row, d) {
+                if (chPromoIsChildRow(d)) rowBySku[chPromoSku(d).toUpperCase()] = row;
+            });
+            const withPrice = items.filter(function(it) { return it.recPrice > 0; });
+            if (onStatus) onStatus('Setting S PRC on ' + withPrice.length.toLocaleString() + ' SKU(s)…');
+            await ntoSaveSpriceChunks(withPrice.map(function(it) {
+                return { sku: it.sku, sprice: it.recPrice, lp: parseFloat(it.d.lp) || 0, ship: parseFloat(it.d.temu_ship) || 0, sprc_dil: 0, manual: true };
+            }));
+            const blocked = table && typeof table.blockRedraw === 'function';
+            if (blocked) table.blockRedraw();
+            try {
+                withPrice.forEach(function(it) {
+                    const row = rowBySku[String(it.sku).toUpperCase()];
+                    if (row) row.update(Object.assign(chPromoSpricePatch(it.recPrice), { nto_manual_sprice: true, sprc_dil: it.recPrice }));
+                });
+            } finally {
+                if (blocked) table.restoreRedraw();
+            }
+            ntoRepaintNow();
+        }
+        queueNtoPushSpriceItems(items.map(function(it) { return { sku: it.sku, price: it.rec }; }));
+    }
+    // The SKUs shown in the Apply tab, so Accept in that tab can push the ticked ones.
+    const ntoRecomTabSnapshots = {};
+    let ntoRecomTabSeq = 0;
+    /** Called from an Apply tab (by its id): push the ticked SKUs at their Recom B Prc. */
+    window.ntoRecomAcceptFromTab = async function(tabId, skus) {
+        if (!NTO_PUSH_SPRICE_LIVE) return { ok: false, message: 'Live push is disabled on this environment' };
+        const snap = ntoRecomTabSnapshots[tabId];
+        if (!snap) return { ok: false, message: 'The Recom page has no list for this tab any more. Click Apply there again.' };
+        const want = {};
+        (skus || []).forEach(function(s) { want[String(s).trim().toUpperCase()] = true; });
+        const items = snap.items.filter(function(it) { return want[String(it.sku).trim().toUpperCase()]; });
+        if (!items.length) return { ok: false, message: 'None of the ticked SKUs is in the list' };
+        try {
+            await ntoRecomRunPush(items, snap.rules, null);
+        } catch (err) {
+            showToast('Recom accept failed: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
+            return { ok: false, message: 'Could not send: ' + ((err && err.statusText) || (err && err.message) || 'error') };
+        }
+        showToast('Recom: pushing ' + items.length.toLocaleString() + ' SKU(s) at their Recom B Prc', 'success');
+        return { ok: true, count: items.length, setSprice: !!snap.rules.set_sprice };
+    };
+    async function ntoRecomPush() {
+        if (!NTO_PUSH_SPRICE_LIVE) { showToast('Live push is disabled on this environment', 'error'); return; }
+        const rules = ntoRecomReadForm();
+        const items = ntoRecomScan(rules).items;
+        if (!items.length) { showToast('No SKU meets the rules', 'info'); return; }
+        const hasProfitRule = rules.min_groi != null || rules.min_gprft != null || rules.min_npft != null || rules.min_nroi != null;
+        if (!confirm('Push the Recom B Prc as the base price of ' + items.length.toLocaleString() + ' SKU(s) to Temu?'
+            + (hasProfitRule ? '' : '\n\nNo profit rule is set, so every SKU with a Recom B Prc that passes the other rules is included.')
+            + (rules.set_sprice ? '\n\nTheir S PRC is also set to Rec Recom (undo with Clear S PRC).' : ''))) return;
+        const btn = document.getElementById('nto-rc-push');
+        const status = document.getElementById('nto-rc-summary');
+        btn.disabled = true;
+        try {
+            await ntoRecomSaveRules();
+            await ntoRecomRunPush(items, rules, function(msg) { status.textContent = msg; });
+            showToast('Recom: pushing ' + items.length.toLocaleString() + ' SKU(s) at their Recom B Prc', 'success');
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('ntoRecomModal')).hide();
+        } catch (err) {
+            showToast('Recom push failed: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
+        } finally {
+            status.textContent = '';
+            btn.disabled = false;
+            ntoRecomRender();
+        }
+    }
+    /**
+     * Apply: open the SKUs the rules apply to (the same ones Push sends) in a new tab, as a snapshot of the numbers on this page:
+     * counts per rule, a sortable table and a CSV download. Nothing is pushed or changed.
+     */
+    function ntoRecomOpenTab() {
+        const rules = ntoRecomReadForm();
+        const scan = ntoRecomScan(rules);
+        if (!scan.items.length) { showToast('No SKU meets the rules, so there is nothing to show', 'info'); return; }
+        const items = scan.items.slice().sort(function(a, b) { return (b.m.nroi == null ? -1e9 : b.m.nroi) - (a.m.nroi == null ? -1e9 : a.m.nroi); });
+        const parts = ntoRecomCountsParts(rules, scan);
+        const tabId = ++ntoRecomTabSeq;
+        ntoRecomTabSnapshots[tabId] = { rules: rules, items: items };
+        const cols = [
+            ['SKU', 's'], ['Parent', 's'], ['INV', 'n'], ['Dil%', 'n'], ['Temu L30', 'n'], ['B Price', 'n'], ['Recom B Prc', 'n'],
+            ['Change %', 'n'], ['Rec Recom', 'n'], ['Recom GROI%', 'n'], ['Recom GPRFT%', 'n'], ['Recom NPFT%', 'n'], ['Recom NROI%', 'n']
+        ];
+        const rows = items.map(function(it) {
+            return [
+                it.sku, it.parent, it.inv, it.dil, it.sales, it.live > 0 ? it.live : null, it.rec,
+                it.change, it.recPrice > 0 ? it.recPrice : null, it.m.groi, it.m.gprft, it.m.npft, it.m.nroi
+            ];
+        });
+        const shown = function(v, i) {
+            if (v == null) return '—';
+            if (cols[i][1] === 's') return ntoPaEsc(v);
+            if (i === 2 || i === 4) return Number(v).toLocaleString();
+            if (i === 3 || i >= 9) return Math.round(v) + '%';
+            if (i === 7) return (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+            return '$' + v.toFixed(2);
+        };
+        const body = rows.map(function(r, ri) {
+            return '<tr data-r="' + ri + '"><td class="text-center"><input type="checkbox" class="sel"></td>' + r.map(function(v, i) {
+                const raw = v == null ? '' : (cols[i][1] === 's' ? ntoPaEsc(v) : Number(v).toFixed(4));
+                const hi = i === 6 || i === 8 ? ' style="background:#fff3a3;font-weight:600;"' : '';
+                return '<td data-v="' + raw + '" class="' + (cols[i][1] === 'n' ? 'text-end' : '') + '"' + hi + '>' + shown(v, i) + '</td>';
+            }).join('') + '</tr>';
+        }).join('');
+        const csvCell = function(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+        // One CSV line per row (index 0 = header); the tab downloads the ticked rows, or every row when none is ticked.
+        const csvLines = [cols.map(function(c) { return csvCell(c[0]); }).join(',')]
+            .concat(rows.map(function(r) { return r.map(function(v, i) { return csvCell(v == null ? '' : (cols[i][1] === 'n' ? Number(v).toFixed(2) : v)); }).join(','); }));
+        const head = '<th class="text-center" style="width:34px;"><input type="checkbox" id="all" title="Select all"></th>' + cols.map(function(c, i) {
+            return '<th data-i="' + i + '" data-t="' + c[1] + '" style="cursor:pointer;white-space:nowrap;"' + (i === 6 || i === 8 ? ' class="recom-y"' : '') + '>' + c[0] + '</th>';
+        }).join('');
+        const script = 'var L=' + JSON.stringify(csvLines).replace(/</g, '\\u003c') + ';'
+            + 'var TABID=' + tabId + ';'
+            + 'var tb=document.getElementById("b");var asc={};var csvBtn=document.getElementById("csv");var all=document.getElementById("all");var acc=document.getElementById("acc");'
+            + 'function picked(){return [].slice.call(tb.rows).filter(function(r){var c=r.querySelector(".sel");return c.checked&&!c.disabled;});}'
+            + 'function sync(){var open=[].slice.call(tb.rows).filter(function(r){return !r.querySelector(".sel").disabled;});var n=picked().length,t=open.length;'
+            + 'document.getElementById("cnt").textContent=n+" of "+tb.rows.length+" selected";'
+            + 'csvBtn.textContent=n?"Download CSV ("+n+" selected)":"Download CSV (all)";'
+            + 'acc.disabled=!n;acc.textContent=n?"Accept "+n+" selected: push base prc to Temu":"Accept (tick SKUs first)";'
+            + 'all.checked=n>0&&n===t;all.indeterminate=n>0&&n<t;}'
+            + 'tb.addEventListener("change",function(e){if(e.target.className==="sel")sync();});'
+            + 'all.onchange=function(){[].slice.call(tb.rows).forEach(function(r){var c=r.querySelector(".sel");if(!c.disabled)c.checked=all.checked;});sync();};'
+            + 'acc.onclick=function(){var rs=picked();if(!rs.length)return;'
+            + 'if(!window.opener||window.opener.closed||typeof window.opener.ntoRecomAcceptFromTab!=="function"){alert("The New Temu One page that opened this tab is closed or was reloaded. Open Recom there and click Apply again.");return;}'
+            + 'if(!confirm("Push the Recom B Prc as the base price of "+rs.length+" SKU(s) to Temu?"))return;'
+            + 'var skus=rs.map(function(r){return r.cells[1].getAttribute("data-v");});acc.disabled=true;acc.textContent="Sending...";'
+            + 'window.opener.ntoRecomAcceptFromTab(TABID,skus).then(function(res){'
+            + 'if(!res||!res.ok){alert((res&&res.message)||"Could not send");sync();return;}'
+            + 'rs.forEach(function(r){var c=r.querySelector(".sel");c.checked=false;c.disabled=true;r.cells[0].insertAdjacentHTML("beforeend","<div class=\\"small text-success\\">queued</div>");});'
+            + 'sync();document.getElementById("msg").textContent=res.count+" SKU(s) queued to push"+(res.setSprice?" (S PRC set to Rec Recom)":"")+". Progress shows on the New Temu One page.";'
+            + '}).catch(function(e){alert("Could not send: "+e);sync();});};'
+            + 'document.querySelectorAll("th[data-i]").forEach(function(th){th.onclick=function(){'
+            + 'var i=+th.getAttribute("data-i"),n=th.getAttribute("data-t")==="n";asc[i]=!asc[i];'
+            + 'var rs=[].slice.call(tb.rows);rs.sort(function(a,b){var x=a.cells[i+1].getAttribute("data-v"),y=b.cells[i+1].getAttribute("data-v");'
+            + 'if(n){x=x===""?-1e15:+x;y=y===""?-1e15:+y;return asc[i]?x-y:y-x;}return asc[i]?x.localeCompare(y):y.localeCompare(x);});'
+            + 'rs.forEach(function(r){tb.appendChild(r);});};});'
+            + 'csvBtn.onclick=function(){var rs=picked();if(!rs.length)rs=[].slice.call(tb.rows);'
+            + 'var out=[L[0]].concat(rs.map(function(r){return L[+r.getAttribute("data-r")+1];})).join("\\n");'
+            + 'var b=new Blob([out],{type:"text/csv"});var a=document.createElement("a");'
+            + 'a.href=URL.createObjectURL(b);a.download="recom-skus.csv";a.click();};sync();';
+        const stamp = new Date().toLocaleString();
+        const html = '<!doctype html><html><head><meta charset="utf-8"><title>Recom: ' + items.length + ' SKUs</title>'
+            + '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">'
+            + '<style>body{padding:14px;font-size:13px}th.recom-y{background:#fff3a3}thead th{position:sticky;top:0;background:#f8f9fa}</style></head><body>'
+            + '<div class="d-flex align-items-center gap-2 mb-2"><h5 class="mb-0">Recom: ' + items.length.toLocaleString() + ' SKU(s) the rules apply to</h5>'
+            + '<span class="text-muted small">snapshot ' + ntoPaEsc(stamp) + '</span>'
+            + '<button id="acc" class="btn btn-sm btn-warning fw-semibold ms-3" disabled title="Push the ticked SKUs: their Recom B Prc goes to Temu as the base price">Accept</button>'
+            + '<span id="msg" class="small text-success"></span>'
+            + '<span id="cnt" class="badge bg-info text-dark ms-auto"></span>'
+            + '<button id="csv" class="btn btn-sm btn-outline-dark">Download CSV</button></div>'
+            + '<div class="d-flex flex-wrap gap-1 mb-2">' + parts.totals + '</div>'
+            + '<table class="table table-sm table-bordered align-middle mb-3" style="width:auto;min-width:560px;"><thead class="table-light"><tr>'
+            + '<th>Rule</th><th>Setting</th><th class="text-end">Pass this rule</th><th class="text-end">Left after this rule</th></tr></thead><tbody>'
+            + parts.rows + '</tbody></table>'
+            + '<div class="table-responsive" style="max-height:75vh;"><table class="table table-sm table-bordered table-hover mb-0"><thead><tr>' + head + '</tr></thead>'
+            + '<tbody id="b">' + body + '</tbody></table></div>'
+            + '<script>' + script + '<\/script></body></html>';
+        const w = window.open('', '_blank');
+        if (!w) { showToast('The browser blocked the new tab. Allow pop-ups for this site and click Apply again.', 'error'); return; }
+        w.document.open();
+        w.document.write(html);
+        w.document.close();
+    }
+    $(document).on('click', '#nto-rc-apply', function() { ntoRecomOpenTab(); });
+    $(document).on('click', '#newtemuone-recom-btn', function() {
+        ntoRecomFillForm(ntoRecomRules);
+        ntoRecomRender();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('ntoRecomModal')).show();
+    });
+    let ntoRecomTimer = null;
+    $(document).on('input change', '.nto-rc-input', function() {
+        clearTimeout(ntoRecomTimer);
+        ntoRecomTimer = setTimeout(ntoRecomRender, 200);
+    });
+    $(document).on('click', '#nto-rc-save', function() {
+        ntoRecomSaveRules().done(function() { showToast('Recom rules saved', 'success'); })
+            .fail(function() { showToast('Could not save the Recom rules', 'error'); });
+    });
+    $(document).on('click', '#nto-rc-push', function() { ntoRecomPush(); });
+
     $(document).on('click', '#nto-pa-match-btn', function() { ntoPaMatchToEbay(); });
     $(document).on('click', '#newtemuone-price-alert-open-btn', function() { ntoOpenPriceAlertModal(); });
 
@@ -4923,6 +5411,7 @@
                 {
                     title: 'Recom GROI%',
                     field: 'recom_roi_percent',
+                    cssClass: 'nto-rec-yellow',
                     hozAlign: 'center',
                     width: 80,
                     sorter: temuComputedSorter(temuRecomGroiPercent),
@@ -4938,6 +5427,7 @@
                 {
                     title: 'Recom GPRFT%',
                     field: 'recom_profit_percent',
+                    cssClass: 'nto-rec-yellow',
                     hozAlign: 'center',
                     width: 80,
                     sorter: temuComputedSorter(temuRecomGpftPercent),
@@ -4953,6 +5443,7 @@
                 {
                     title: 'Recom NPFT%',
                     field: 'recom_npft_percent',
+                    cssClass: 'nto-rec-yellow',
                     hozAlign: 'center',
                     width: 80,
                     sorter: temuComputedSorter(temuRecomNpftPercent),
@@ -4969,6 +5460,7 @@
                 {
                     title: 'Recom NROI%',
                     field: 'recom_nroi_percent',
+                    cssClass: 'nto-rec-yellow',
                     hozAlign: 'center',
                     width: 80,
                     sorter: temuComputedSorter(temuRecomNroiPercent),
