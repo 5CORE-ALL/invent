@@ -1021,17 +1021,18 @@
                         <tbody id="nto-rc-counts"></tbody>
                     </table>
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <button type="button" class="btn btn-sm btn-warning fw-semibold" id="nto-rc-target" title="Target NROI %: fill Recom B Prc with the base price that reaches the NROI % you set, for the SKUs ticked in the grid (or the SKUs in this list when none is ticked)"><i class="fas fa-bullseye"></i> Target</button>
+                        <button type="button" class="btn btn-sm btn-warning fw-semibold" id="nto-rc-target" title="Target NROI %: fill Recom B Prc with the base price that reaches the NROI % you set, for the SKUs ticked in this list (else those ticked in the grid, else every SKU in the list)"><i class="fas fa-bullseye"></i> Target</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" id="nto-rc-refresh" title="Temu changes its recommended price during the day and the daily job only runs 12:05-16:05 IST. This pulls the current one from Temu for every SKU (takes about 2 minutes)."><i class="fas fa-rotate"></i> Refresh from Temu</button>
                         <button type="button" class="btn btn-sm btn-dark" id="nto-rc-apply" title="Open the SKUs these rules apply to in a new tab"><i class="fas fa-up-right-from-square"></i> Apply</button>
                         <button type="button" class="btn btn-sm btn-outline-dark" id="nto-rc-save"><i class="fas fa-save"></i> Save rules</button>
-                        <button type="button" class="btn btn-sm btn-warning fw-semibold" id="nto-rc-push"><i class="fas fa-bolt"></i> Push <span id="nto-rc-push-n">0</span> matching</button>
+                        <button type="button" class="btn btn-sm btn-warning fw-semibold" id="nto-rc-push"><i class="fas fa-bolt"></i> Push <span id="nto-rc-push-n">0</span> <span id="nto-rc-push-lbl">matching</span></button>
                         <span class="small" id="nto-rc-summary"></span>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-sm table-bordered mb-0" style="font-size:12.5px;">
                             <thead class="table-light">
                                 <tr>
+                                    <th class="text-center" style="width:34px;"><input type="checkbox" id="nto-rc-pick-all" title="Select all SKUs in this list"></th>
                                     <th>SKU</th>
                                     <th class="text-end">Dil%</th>
                                     <th class="text-end">Temu L30</th>
@@ -1066,7 +1067,7 @@
                 </div>
                 <div class="modal-body">
                     <div class="small text-muted mb-2">
-                        Works on the SKUs <strong>ticked in the grid</strong>, or on the SKUs in the Recom list when none is ticked. For each one it finds the lowest <strong>Recom B Prc</strong> whose
+                        Works on the SKUs <strong>ticked in the Recom list</strong>, else the ones ticked in the grid, else every SKU in the Recom list. For each one it finds the lowest <strong>Recom B Prc</strong> whose
                         <strong>Recom NROI %</strong> (same maths as the yellow Recom columns: LP, ship, margin and Ads %) reaches the target, and
                         <strong>Fill</strong> puts it into Recom B Prc. Change the target and the list below recalculates at once.
                         Close this to go back to the Recom list to review or push the result.
@@ -4644,13 +4645,32 @@
         document.getElementById('nto-rc-totals').innerHTML = parts.totals;
         document.getElementById('nto-rc-counts').innerHTML = parts.rows;
     }
+    // SKUs ticked in the Recom list (by SKU, upper case). With some ticked, Push / Apply / Target work on those only.
+    const ntoRecomPicked = {};
+    let ntoRecomLastItems = [];
+    /** The listed SKUs that are ticked; when none is ticked, every listed SKU. */
+    function ntoRecomPickedOrAll(items) {
+        const picked = items.filter(function(it) { return ntoRecomPicked[String(it.sku).toUpperCase()]; });
+        return picked.length ? picked : items;
+    }
+    /** Push button label / count and the select-all box, from the current list and ticks. */
+    function ntoRecomSyncPick() {
+        const items = ntoRecomLastItems;
+        const n = items.filter(function(it) { return ntoRecomPicked[String(it.sku).toUpperCase()]; }).length;
+        document.getElementById('nto-rc-push-n').textContent = (n || items.length).toLocaleString();
+        document.getElementById('nto-rc-push-lbl').textContent = n ? 'selected' : 'matching';
+        document.getElementById('nto-rc-push').disabled = !items.length;
+        const all = document.getElementById('nto-rc-pick-all');
+        all.checked = items.length > 0 && n === items.length;
+        all.indeterminate = n > 0 && n < items.length;
+    }
     function ntoRecomRender() {
         const rules = ntoRecomReadForm();
         const scan = ntoRecomScan(rules);
         const items = scan.items.slice().sort(function(a, b) { return (b.m.nroi == null ? -1e9 : b.m.nroi) - (a.m.nroi == null ? -1e9 : a.m.nroi); });
         ntoRecomRenderCounts(rules, scan);
-        document.getElementById('nto-rc-push-n').textContent = items.length.toLocaleString();
-        document.getElementById('nto-rc-push').disabled = !items.length;
+        ntoRecomLastItems = items;
+        ntoRecomSyncPick();
         document.getElementById('nto-rc-summary').innerHTML = '<strong>' + items.length.toLocaleString() + '</strong> of '
             + scan.withRec.toLocaleString() + ' SKUs with a Recom B Prc meet the rules'
             + (scan.same ? ' · ' + scan.same.toLocaleString() + ' already at Recom B Prc' : '')
@@ -4658,7 +4678,9 @@
         document.getElementById('nto-rc-body').innerHTML = items.slice(0, NTO_RECOM_LIST_MAX).map(function(it) {
             const chg = it.change == null ? '<span class="text-muted">—</span>'
                 : '<span class="' + (it.change < 0 ? 'text-success' : 'text-danger') + '">' + (it.change > 0 ? '+' : '') + it.change.toFixed(1) + '%</span>';
-            return '<tr><td>' + ntoPaEsc(it.sku) + '</td>'
+            return '<tr><td class="text-center"><input type="checkbox" class="nto-rc-pick" data-sku="' + ntoPaEsc(it.sku) + '"'
+                + (ntoRecomPicked[String(it.sku).toUpperCase()] ? ' checked' : '') + '></td>'
+                + '<td>' + ntoPaEsc(it.sku) + '</td>'
                 + '<td class="text-end">' + Math.round(it.dil) + '%</td>'
                 + '<td class="text-end">' + it.sales.toLocaleString() + '</td>'
                 + '<td class="text-end">' + (it.live > 0 ? '$' + it.live.toFixed(2) : '<span class="text-muted">—</span>') + '</td>'
@@ -4675,7 +4697,7 @@
                 + '<td class="text-end">' + ntoRecomPct(it.m.nroi) + '</td></tr>';
         }).join('');
         document.getElementById('nto-rc-more').textContent = items.length > NTO_RECOM_LIST_MAX
-            ? ('Showing the first ' + NTO_RECOM_LIST_MAX + ' of ' + items.length.toLocaleString() + ' (highest Recom NROI% first). All of them are pushed.')
+            ? ('Showing the first ' + NTO_RECOM_LIST_MAX + ' of ' + items.length.toLocaleString() + ' (highest Recom NROI% first). Select all and Push cover every one of them, shown or not.')
             : '';
         return items;
     }
@@ -4859,7 +4881,7 @@
     async function ntoRecomPush() {
         if (!NTO_PUSH_SPRICE_LIVE) { showToast('Live push is disabled on this environment', 'error'); return; }
         const rules = ntoRecomReadForm();
-        let items = ntoRecomScan(rules).items;
+        let items = ntoRecomPickedOrAll(ntoRecomScan(rules).items);
         if (!items.length) { showToast('No SKU meets the rules', 'info'); return; }
         // Re-check these SKUs against Temu's current recommendation first (the stored one can be hours old).
         const pushBtn = document.getElementById('nto-rc-push');
@@ -4895,6 +4917,7 @@
             await ntoRecomSaveRules();
             await ntoRecomRunPush(items, rules, function(msg) { status.textContent = msg; });
             showToast('Recom: pushing ' + items.length.toLocaleString() + ' SKU(s) at their Recom B Prc', 'success');
+            items.forEach(function(it) { delete ntoRecomPicked[String(it.sku).toUpperCase()]; });
             bootstrap.Modal.getOrCreateInstance(document.getElementById('ntoRecomModal')).hide();
         } catch (err) {
             showToast('Recom push failed: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
@@ -4912,7 +4935,7 @@
         const rules = ntoRecomReadForm();
         const scan = ntoRecomScan(rules);
         if (!scan.items.length) { showToast('No SKU meets the rules, so there is nothing to show', 'info'); return; }
-        const items = scan.items.slice().sort(function(a, b) { return (b.m.nroi == null ? -1e9 : b.m.nroi) - (a.m.nroi == null ? -1e9 : a.m.nroi); });
+        const items = ntoRecomPickedOrAll(scan.items).slice().sort(function(a, b) { return (b.m.nroi == null ? -1e9 : b.m.nroi) - (a.m.nroi == null ? -1e9 : a.m.nroi); });
         const parts = ntoRecomCountsParts(rules, scan);
         const tabId = ++ntoRecomTabSeq;
         ntoRecomTabSnapshots[tabId] = { rules: rules, items: items };
@@ -5003,6 +5026,21 @@
     }
     $(document).on('click', '#nto-rc-apply', function() { ntoRecomOpenTab(); });
     $(document).on('click', '#nto-rc-refresh', function() { ntoRecomRefreshAll(); });
+    // Tick boxes in the Recom list: Push, Apply and Target then work on the ticked SKUs only.
+    $(document).on('change', '#nto-rc-body .nto-rc-pick', function() {
+        const key = String(this.getAttribute('data-sku') || '').toUpperCase();
+        if (this.checked) ntoRecomPicked[key] = true; else delete ntoRecomPicked[key];
+        ntoRecomSyncPick();
+    });
+    $(document).on('change', '#nto-rc-pick-all', function() {
+        const on = this.checked;
+        ntoRecomLastItems.forEach(function(it) {
+            const key = String(it.sku).toUpperCase();
+            if (on) ntoRecomPicked[key] = true; else delete ntoRecomPicked[key];
+        });
+        $('#nto-rc-body .nto-rc-pick').prop('checked', on);
+        ntoRecomSyncPick();
+    });
     // Edit a Recom B Prc in the modal list: it is kept per SKU until reset, and feeds the rules, the Apply tab and the push.
     $(document).on('change', '#nto-rc-body .nto-rc-edit', function() {
         const key = String(this.getAttribute('data-sku') || '').toUpperCase();
@@ -5054,9 +5092,16 @@
         return { ok: true, base: base, nroi: nroi, groi: temuRecomGroiPercent(at(base)), floor: floor };
     }
     let ntoTargetScope = '';
-    /** Ticked grid rows; with none ticked, the SKUs in the Recom list (the ones meeting the rules). */
+    /** SKUs ticked in the Recom list; else the rows ticked in the grid; else every SKU in the Recom list (the ones meeting the rules). */
     function ntoTargetCollect() {
         ntoTargetRows = [];
+        const listed = ntoRecomScan(ntoRecomReadForm()).items;
+        const ticked = listed.filter(function(it) { return ntoRecomPicked[String(it.sku).toUpperCase()]; });
+        if (ticked.length) {
+            ticked.forEach(function(it) { ntoTargetRows.push({ row: it.row, d: it.row.getData() || it.d }); });
+            ntoTargetScope = 'selected in the Recom list';
+            return;
+        }
         const sel = (table && typeof table.getSelectedRows === 'function') ? table.getSelectedRows() : [];
         sel.forEach(function(row) {
             const d = row.getData() || {};
@@ -5064,7 +5109,7 @@
         });
         ntoTargetScope = 'ticked in the grid';
         if (!ntoTargetRows.length) {
-            ntoRecomScan(ntoRecomReadForm()).items.forEach(function(it) { ntoTargetRows.push({ row: it.row, d: it.row.getData() || it.d }); });
+            listed.forEach(function(it) { ntoTargetRows.push({ row: it.row, d: it.row.getData() || it.d }); });
             ntoTargetScope = 'in the Recom list';
         }
     }
