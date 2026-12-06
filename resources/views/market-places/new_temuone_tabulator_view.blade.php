@@ -594,12 +594,7 @@
                     <button type="button" class="btn btn-sm btn-warning" id="newtemuone-recom-btn"
                         title="Recom rules: push Temu's recommended base (Recom B Prc) as the base price for the SKUs that meet the rules">
                         <i class="fas fa-bolt"></i> Recom
-                    </button>
-                    <button type="button" class="btn btn-sm btn-warning" id="newtemuone-target-btn"
-                        title="Target NROI %: for the ticked SKUs, fill Recom B Prc with the base price that reaches the NROI % you set">
-                        <i class="fas fa-bullseye"></i> Target
-                    </button>
-                    <div class="dropdown d-inline-block">
+                    </button>                    <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
                             id="columnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside"
                             aria-expanded="false" title="Show / hide columns">
@@ -1026,6 +1021,7 @@
                         <tbody id="nto-rc-counts"></tbody>
                     </table>
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <button type="button" class="btn btn-sm btn-warning fw-semibold" id="nto-rc-target" title="Target NROI %: fill Recom B Prc with the base price that reaches the NROI % you set, for the SKUs ticked in the grid (or the SKUs in this list when none is ticked)"><i class="fas fa-bullseye"></i> Target</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" id="nto-rc-refresh" title="Temu changes its recommended price during the day and the daily job only runs 12:05-16:05 IST. This pulls the current one from Temu for every SKU (takes about 2 minutes)."><i class="fas fa-rotate"></i> Refresh from Temu</button>
                         <button type="button" class="btn btn-sm btn-dark" id="nto-rc-apply" title="Open the SKUs these rules apply to in a new tab"><i class="fas fa-up-right-from-square"></i> Apply</button>
                         <button type="button" class="btn btn-sm btn-outline-dark" id="nto-rc-save"><i class="fas fa-save"></i> Save rules</button>
@@ -1070,10 +1066,10 @@
                 </div>
                 <div class="modal-body">
                     <div class="small text-muted mb-2">
-                        Works on the SKUs <strong>ticked in the grid</strong>. For each one it finds the lowest <strong>Recom B Prc</strong> whose
+                        Works on the SKUs <strong>ticked in the grid</strong>, or on the SKUs in the Recom list when none is ticked. For each one it finds the lowest <strong>Recom B Prc</strong> whose
                         <strong>Recom NROI %</strong> (same maths as the yellow Recom columns: LP, ship, margin and Ads %) reaches the target, and
                         <strong>Fill</strong> puts it into Recom B Prc. Change the target and the list below recalculates at once.
-                        Review or push the result with <strong>Recom</strong>.
+                        Close this to go back to the Recom list to review or push the result.
                     </div>
                     <div class="row g-2 align-items-end mb-2">
                         <div class="col-6 col-md-2">
@@ -5057,6 +5053,8 @@
         if (nroi == null) return { ok: false, why: 'No NROI' };
         return { ok: true, base: base, nroi: nroi, groi: temuRecomGroiPercent(at(base)), floor: floor };
     }
+    let ntoTargetScope = '';
+    /** Ticked grid rows; with none ticked, the SKUs in the Recom list (the ones meeting the rules). */
     function ntoTargetCollect() {
         ntoTargetRows = [];
         const sel = (table && typeof table.getSelectedRows === 'function') ? table.getSelectedRows() : [];
@@ -5064,6 +5062,11 @@
             const d = row.getData() || {};
             if (chPromoIsChildRow(d)) ntoTargetRows.push({ row: row, d: d });
         });
+        ntoTargetScope = 'ticked in the grid';
+        if (!ntoTargetRows.length) {
+            ntoRecomScan(ntoRecomReadForm()).items.forEach(function(it) { ntoTargetRows.push({ row: it.row, d: it.row.getData() || it.d }); });
+            ntoTargetScope = 'in the Recom list';
+        }
     }
     function ntoTargetRender() {
         const target = parseFloat(document.getElementById('nto-tg-input').value);
@@ -5101,14 +5104,17 @@
         document.getElementById('nto-tg-fill').disabled = !ok;
         document.getElementById('nto-tg-reset').disabled = !ntoTargetRows.length;
         document.getElementById('nto-tg-summary').innerHTML = ntoTargetRows.length
-            ? '<strong>' + ntoTargetRows.length.toLocaleString() + '</strong> SKU(s) ticked · <strong>' + ok.toLocaleString() + '</strong> can reach '
+            ? '<strong>' + ntoTargetRows.length.toLocaleString() + '</strong> SKU(s) ' + ntoTargetScope + ' · <strong>' + ok.toLocaleString() + '</strong> can reach '
                 + (valid ? target + '% NROI' : 'the target') + (bad ? ' · <span class="text-danger">' + bad.toLocaleString() + ' cannot</span>' : '')
                 + (floorN ? ' · ' + floorN.toLocaleString() + ' already above target at the lowest price' : '')
-            : '<span class="text-danger">No SKU is ticked. Close this, tick SKUs in the grid, and click Target again.</span>';
+            : '<span class="text-danger">No SKU to work on: nothing is ticked in the grid and no SKU meets the Recom rules. Close this, tick SKUs (or loosen the rules) and click Target again.</span>';
         document.getElementById('nto-tg-more').textContent = ntoTargetRows.length > NTO_TARGET_LIST_MAX
             ? 'Showing the first ' + NTO_TARGET_LIST_MAX + ' of ' + ntoTargetRows.length.toLocaleString() + '. Fill applies to all of them.' : '';
     }
-    $(document).on('click', '#newtemuone-target-btn', function() {
+    // Target lives in the Recom modal: it hands over to the target panel and comes back (re-rendered) when that is closed.
+    let ntoTargetFromRecom = false;
+    $(document).on('click', '#nto-rc-target', function() {
+        const recomEl = document.getElementById('ntoRecomModal');
         ntoTargetCollect();
         let saved = null;
         try { saved = parseFloat(localStorage.getItem(NTO_TARGET_KEY)); } catch (e) { saved = null; }
@@ -5116,7 +5122,17 @@
         document.getElementById('nto-tg-input').value = v;
         document.getElementById('nto-tg-range').value = Math.max(0, Math.min(300, v));
         ntoTargetRender();
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('ntoTargetModal')).show();
+        ntoTargetFromRecom = true;
+        recomEl.addEventListener('hidden.bs.modal', function() {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('ntoTargetModal')).show();
+        }, { once: true });
+        bootstrap.Modal.getOrCreateInstance(recomEl).hide();
+    });
+    $(document).on('hidden.bs.modal', '#ntoTargetModal', function() {
+        if (!ntoTargetFromRecom) return;
+        ntoTargetFromRecom = false;
+        ntoRecomRender();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('ntoRecomModal')).show();
     });
     $(document).on('input', '#nto-tg-input', function() {
         const v = parseFloat(this.value);
@@ -5139,7 +5155,7 @@
         ntoRecomSetEdits(ch);
         try { localStorage.setItem(NTO_TARGET_KEY, String(target)); } catch (e) { /* storage may be blocked */ }
         ntoTargetRender();
-        showToast('Target ' + target + '% NROI: Recom B Prc filled for ' + n.toLocaleString() + ' SKU(s). Open Recom to review or push.', 'success');
+        showToast('Target ' + target + '% NROI: Recom B Prc filled for ' + n.toLocaleString() + ' SKU(s). Close this to review or push them in Recom.', 'success');
     });
     $(document).on('click', '#nto-tg-reset', function() {
         const ch = {};
