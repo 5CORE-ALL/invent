@@ -28,6 +28,12 @@
             height: 80px !important;
         }
 
+        /* Recom B Prc / Rec Recom: yellow header and cells */
+        #new-temuone-table.tabulator .tabulator-header .tabulator-col.nto-rec-yellow,
+        #new-temuone-table.tabulator .tabulator-row .tabulator-cell.nto-rec-yellow {
+            background-color: #fff3a3 !important;
+        }
+
         #new-temuone-table.tabulator .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title {
             padding-right: 0px !important;
         }
@@ -1153,7 +1159,8 @@
         'STANDARD_PRICE', 'std_prc_diff', 't_price', 'temu_price_12', 'disc_amt', 'price_after_disc', 'ship_disc',
         'promo_base_prc', 'temu_ship', 'gpft_dollar', 'roi_percent', 'profit_percent', 'npft_percent', 'nroi_percent',
         'lmp_raw', 'SPRC_DIL', 'sprice', 's_recovery', 'stemu_price', 's_profit', 'sgroi_percent', 'snroi_percent',
-        'sgprft_percent', 'snpft_percent', 'lp'
+        'sgprft_percent', 'snpft_percent', 'lp',
+        'recom_roi_percent', 'recom_profit_percent', 'recom_npft_percent', 'recom_nroi_percent'
     ]);
     function ntoIsParentCalcField(field) {
         const f = String(field || '');
@@ -1833,6 +1840,57 @@
     /** NROI% = NPFT$ ÷ LP. */
     function temuNroiPercent(row) {
         const npft = temuNpftDollars(row);
+        const lp = parseFloat(row && row.lp) || 0;
+        if (npft == null || !(lp > 0)) return null;
+        return (npft / lp) * 100;
+    }
+
+    /**
+     * Recom profit chain: the same GROI / GPRFT / NPFT / NROI math as the Price side, but on Temu's recommended base
+     * (Recom B Prc) instead of the live base. Recovery = rec base + $2.99 under $30, Basis = recovery ÷ 0.88.
+     */
+    function temuRecomRecovery(row) {
+        if (!row || row.is_parent_summary) return null;
+        const sku = (typeof ntoRowSku === 'function') ? ntoRowSku(row) : String(row.sku || '');
+        if (sku && sku.toUpperCase().indexOf('PARENT') === 0) return null;
+        return ntoRecoveryFromBase(row.recommended_base_price);
+    }
+    function temuRecomBasis(row) {
+        const recovery = temuRecomRecovery(row);
+        return recovery > 0 ? recovery / 0.88 : 0;
+    }
+    function temuRecomGpftDollars(row) {
+        const recovery = temuRecomRecovery(row);
+        if (recovery == null) return null;
+        const lp = parseFloat(row && row.lp) || 0;
+        const ship = parseFloat(row && row.temu_ship) || 0;
+        return (recovery * temuRowMargin(row)) - ship - lp;
+    }
+    function temuRecomNpftDollars(row) {
+        const gpft = temuRecomGpftDollars(row);
+        if (gpft == null) return null;
+        return gpft - (temuRecomBasis(row) * (temuAdsPercentForNet() / 100));
+    }
+    function temuRecomGroiPercent(row) {
+        const gpft = temuRecomGpftDollars(row);
+        const lp = parseFloat(row && row.lp) || 0;
+        if (gpft == null || !(lp > 0)) return null;
+        return (gpft / lp) * 100;
+    }
+    function temuRecomGpftPercent(row) {
+        const gpft = temuRecomGpftDollars(row);
+        const basis = temuRecomBasis(row);
+        if (gpft == null || !(basis > 0)) return null;
+        return (gpft / basis) * 100;
+    }
+    function temuRecomNpftPercent(row) {
+        const npft = temuRecomNpftDollars(row);
+        const basis = temuRecomBasis(row);
+        if (npft == null || !(basis > 0)) return null;
+        return (npft / basis) * 100;
+    }
+    function temuRecomNroiPercent(row) {
+        const npft = temuRecomNpftDollars(row);
         const lp = parseFloat(row && row.lp) || 0;
         if (npft == null || !(lp > 0)) return null;
         return (npft / lp) * 100;
@@ -3593,7 +3651,7 @@
             return 'basics';
         }
         if (
-            /^(_push|cvr_percent|cvr_30|cvr_45|cpn_pct|base_price|r_price|t_price|temu_price|recommended_price|recommended_base_price|standard_price|lmp_raw|lmp|sprc_dil|sprice|s_recovery|stemu_price|s_profit|temu_price_12|disc_amt|price_after_disc|ship_disc|promo_base_prc|lp|temu_ship|gpft_dollar|pm_discount|age_discount|dil_discount|lmp_discount|moq_m_discount|buss_discount|pricing_discount|roi_discount|zero_sold_discount|cvr_discount|review_discount|sum_discount|sum_discount_amt|profit_percent|roi_percent|npft_percent|nroi_percent|sgprft_percent|sgroi_percent|snpft_percent|snroi_percent|bs_discount|bs_gpft|bs_groi|bs_npft|bs_nroi|bs_status)$/i.test(f) ||
+            /^(_push|cvr_percent|cvr_30|cvr_45|cpn_pct|base_price|r_price|t_price|temu_price|recommended_price|recommended_base_price|recom_roi_percent|recom_profit_percent|recom_npft_percent|recom_nroi_percent|standard_price|lmp_raw|lmp|sprc_dil|sprice|s_recovery|stemu_price|s_profit|temu_price_12|disc_amt|price_after_disc|ship_disc|promo_base_prc|lp|temu_ship|gpft_dollar|pm_discount|age_discount|dil_discount|lmp_discount|moq_m_discount|buss_discount|pricing_discount|roi_discount|zero_sold_discount|cvr_discount|review_discount|sum_discount|sum_discount_amt|profit_percent|roi_percent|npft_percent|nroi_percent|sgprft_percent|sgroi_percent|snpft_percent|snroi_percent|bs_discount|bs_gpft|bs_groi|bs_npft|bs_nroi|bs_status)$/i.test(f) ||
             /\b(cvr|cpn|price|prc|gpft|gprft|groi|npft|nroi|lmp|sprc\s*dil|s\s*prc|s\s*profit|s\s*r\s*prc|sgprft|sgroi|snpft|snroi)\b/i.test(tl)
         ) {
             return 'pricing';
@@ -4679,20 +4737,35 @@
                     }
                 },
                 {
-                    title: 'Rec Price',
-                    field: 'recommended_price',
+                    title: 'Recom B Prc',
+                    field: 'recommended_base_price',
+                    cssClass: 'nto-rec-yellow',
                     hozAlign: 'center',
                     width: 78,
                     sorter: 'number',
-                    headerTooltip: 'Temu recommended price, on the same scale as Price. Temu\'s recommended supply price run through Price = (recommended base + $2.99) ÷ 0.88 when that is under $30, else recommended base ÷ 0.88.',
+                    headerTooltip: 'Recom B Prc = the base price Temu recommends (temu_metrics.recommended_base_price). Compare with B Price.',
+                    formatter: function(cell) {
+                        const base = parseFloat(cell.getValue()) || 0;
+                        if (!(base > 0)) return '<span style="color: #6c757d;">—</span>';
+                        return '<span style="font-weight: 600;">$' + base.toFixed(2) + '</span>';
+                    }
+                },
+                {
+                    title: 'Rec Recom',
+                    field: 'recommended_price',
+                    cssClass: 'nto-rec-yellow',
+                    hozAlign: 'center',
+                    width: 78,
+                    sorter: 'number',
+                    headerTooltip: 'Rec Recom = Temu\'s recommended base on the same scale as Price: (Recom B Prc + $2.99) ÷ 0.88 when that is under $30, else Recom B Prc ÷ 0.88.',
                     formatter: function(cell) {
                         const row = cell.getRow().getData() || {};
                         const rec = parseFloat(cell.getValue()) || 0;
                         if (!(rec > 0)) return '<span style="color: #6c757d;">—</span>';
                         const base = parseFloat(row.recommended_base_price) || 0;
                         const tip = base > 0
-                            ? ('Temu recommended supply $' + base.toFixed(2) + ' → Rec Price $' + rec.toFixed(2))
-                            : ('Rec Price $' + rec.toFixed(2));
+                            ? ('Recom B Prc $' + base.toFixed(2) + ' → Rec Recom $' + rec.toFixed(2))
+                            : ('Rec Recom $' + rec.toFixed(2));
                         return '<span style="font-weight: 600;" title="' + tip + '">$' + rec.toFixed(2) + '</span>';
                     }
                 },
@@ -4844,6 +4917,67 @@
                         const value = temuNroiPercent(row);
                         if (value == null) return '<span style="color: #6c757d;">—</span>';
                         const tip = 'NPFT $' + temuNpftDollars(row).toFixed(2) + ' ÷ LP $' + (parseFloat(row.lp) || 0).toFixed(2);
+                        return temuPercentCell(value, 'roi', tip);
+                    }
+                },
+                {
+                    title: 'Recom GROI%',
+                    field: 'recom_roi_percent',
+                    hozAlign: 'center',
+                    width: 80,
+                    sorter: temuComputedSorter(temuRecomGroiPercent),
+                    headerTooltip: 'Recom GROI% = Gpft ÷ LP, with Gpft = recovery of Recom B Prc (+ $2.99 under $30) × margin − Temu Ship − LP. Same as GROI% but on the recommended base.',
+                    formatter: function(cell) {
+                        const row = cell.getRow().getData() || {};
+                        const value = temuRecomGroiPercent(row);
+                        if (value == null) return '<span style="color: #6c757d;">—</span>';
+                        const tip = 'Gpft $' + temuRecomGpftDollars(row).toFixed(2) + ' ÷ LP $' + (parseFloat(row.lp) || 0).toFixed(2);
+                        return temuPercentCell(value, 'roi', tip);
+                    }
+                },
+                {
+                    title: 'Recom GPRFT%',
+                    field: 'recom_profit_percent',
+                    hozAlign: 'center',
+                    width: 80,
+                    sorter: temuComputedSorter(temuRecomGpftPercent),
+                    headerTooltip: 'Recom GPRFT% = Gpft ÷ Rec Recom, on the recommended base. Same as GPRFT% but on Recom B Prc.',
+                    formatter: function(cell) {
+                        const row = cell.getRow().getData() || {};
+                        const value = temuRecomGpftPercent(row);
+                        if (value == null) return '<span style="color: #6c757d;">—</span>';
+                        const tip = 'Gpft $' + temuRecomGpftDollars(row).toFixed(2) + ' ÷ Rec Recom $' + temuRecomBasis(row).toFixed(2);
+                        return temuPercentCell(value, 'pft', tip);
+                    }
+                },
+                {
+                    title: 'Recom NPFT%',
+                    field: 'recom_npft_percent',
+                    hozAlign: 'center',
+                    width: 80,
+                    sorter: temuComputedSorter(temuRecomNpftPercent),
+                    headerTooltip: 'Recom NPFT% = (Gpft − Rec Recom × Ads%) ÷ Rec Recom, on the recommended base. Ads% is the header Ads badge.',
+                    formatter: function(cell) {
+                        const row = cell.getRow().getData() || {};
+                        const value = temuRecomNpftPercent(row);
+                        if (value == null) return '<span style="color: #6c757d;">—</span>';
+                        const tip = 'NPFT $' + temuRecomNpftDollars(row).toFixed(2) + ' (Gpft $' + temuRecomGpftDollars(row).toFixed(2)
+                            + ' − Ads ' + temuAdsPercentForNet().toFixed(1) + '% of Rec Recom) ÷ Rec Recom $' + temuRecomBasis(row).toFixed(2);
+                        return temuPercentCell(value, 'pft', tip);
+                    }
+                },
+                {
+                    title: 'Recom NROI%',
+                    field: 'recom_nroi_percent',
+                    hozAlign: 'center',
+                    width: 80,
+                    sorter: temuComputedSorter(temuRecomNroiPercent),
+                    headerTooltip: 'Recom NROI% = NPFT$ ÷ LP, on the recommended base. Ads% is the header Ads badge.',
+                    formatter: function(cell) {
+                        const row = cell.getRow().getData() || {};
+                        const value = temuRecomNroiPercent(row);
+                        if (value == null) return '<span style="color: #6c757d;">—</span>';
+                        const tip = 'NPFT $' + temuRecomNpftDollars(row).toFixed(2) + ' ÷ LP $' + (parseFloat(row.lp) || 0).toFixed(2);
                         return temuPercentCell(value, 'roi', tip);
                     }
                 },
