@@ -241,6 +241,7 @@ use App\Http\Controllers\MarketPlace\Shopifyb2cZeroController;
 use App\Http\Controllers\MarketPlace\TemuController;
 use App\Http\Controllers\MarketPlace\Temu3Controller;
 use App\Http\Controllers\MarketPlace\NewTemuoneController;
+use App\Http\Controllers\MarketPlace\TemuActionAlertsController;
 use App\Http\Controllers\MarketPlace\Temu1RawDataController;
 use App\Http\Controllers\MarketPlace\NewTemutwoController;
 use App\Http\Controllers\MarketPlace\TemuLowVisibilityController;
@@ -5935,6 +5936,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/new-temuone-big-sale/deactivate', [NewTemuoneController::class, 'deactivateBigSale'])->name('newtemuone.big-sale.deactivate');
     Route::post('/new-temuone-big-sale/temu-preview', [NewTemuoneController::class, 'bigSaleTemuPreview'])->name('newtemuone.big-sale.temu-preview');
     Route::post('/new-temuone-big-sale/temu-enroll', [NewTemuoneController::class, 'bigSaleTemuEnroll'])->name('newtemuone.big-sale.temu-enroll');
+
+    // Temu Actionalerts — Seller Center "Action needed" cards, with links to fix each one
+    Route::get('/temu-action-alerts', [TemuActionAlertsController::class, 'index'])->name('temu.action.alerts');
+    Route::get('/temu-action-alerts/data', [TemuActionAlertsController::class, 'data'])->name('temu.action.alerts.data');
 
     // Temu 1 Raw Data — every Temu 1 API table, all columns as stored
     Route::get('/temu1-raw-data', [Temu1RawDataController::class, 'index'])->name('temu1.raw.data');

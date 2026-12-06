@@ -2091,6 +2091,9 @@
                                         <a href="{{ route('newtemuone.index') }}">Temu 1 Analytics</a>
                                     </li>
                                     <li>
+                                        <a href="{{ route('temu.action.alerts') }}">Temu Actionalerts</a>
+                                    </li>
+                                    <li>
                                         <a href="{{ route('temu1.raw.data') }}">Temu 1 Raw Data</a>
                                     </li>
                                     <li>
