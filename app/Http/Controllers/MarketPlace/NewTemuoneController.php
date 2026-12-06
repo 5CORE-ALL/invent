@@ -32,6 +32,7 @@ use App\Services\Support\ChannelPushSpriceRunner;
 use App\Services\Support\NewTemuoneSuggestedPriceStore;
 use App\Services\TemuApiService;
 use App\Services\TemuPromotionApiService;
+use App\Services\TemuRecommendedPriceService;
 use App\Services\TemuShopifySalesService;
 use App\Support\ProductMasterTemuShip;
 use App\Support\TemuGoodsIdHelper;
@@ -124,6 +125,36 @@ class NewTemuoneController extends Controller
         );
 
         return response()->json(['success' => true, 'rules' => $rules]);
+    }
+
+    /**
+     * Live-refresh Temu's recommended base price for the given rows (Temu changes it through the day, the
+     * scheduled job only runs 12:05–16:05 IST). Body: items:[{goods_id, sku_id}] (max 200 per call).
+     * Returns prices keyed by sku_id.
+     */
+    public function refreshRecomPrices(Request $request, TemuRecommendedPriceService $service)
+    {
+        @set_time_limit(180);
+        $items = array_slice((array) $request->input('items', []), 0, 200);
+        $goodsIds = [];
+        foreach ($items as $it) {
+            $g = trim((string) ($it['goods_id'] ?? ''));
+            if ($g !== '') {
+                $goodsIds[$g] = true;
+            }
+        }
+        if ($goodsIds === []) {
+            return response()->json(['success' => true, 'prices' => (object) [], 'failed_batches' => 0]);
+        }
+
+        $res = $service->refreshForGoods(array_keys($goodsIds));
+
+        return response()->json([
+            'success' => $res['prices'] !== [] || $res['failed_batches'] === 0,
+            'prices' => (object) $res['prices'],
+            'failed_batches' => $res['failed_batches'],
+            'message' => $res['last_error'],
+        ]);
     }
 
     public function index()

@@ -164,6 +164,57 @@ class TemuRecommendedPriceService
     }
 
     /**
+     * Live-refresh recommended prices for specific goods (same rules as `temu:fetch-recommended-prices --both`:
+     * type 10 first, type 20 overwrites when present) and store them in temu_metrics.
+     *
+     * @param  array<int, int|string>  $goodsIds
+     * @return array{prices: array<string, float>, failed_batches: int, last_error: ?string}
+     */
+    public function refreshForGoods(array $goodsIds, int $batchSize = 20): array
+    {
+        $goodsIds = array_values(array_unique(array_filter(array_map('strval', $goodsIds), static fn ($g) => $g !== '')));
+        $prices = [];
+        $failed = 0;
+        $lastError = null;
+
+        foreach (array_chunk($goodsIds, max(1, $batchSize)) as $chunk) {
+            foreach ([10, 20] as $type) {
+                $result = $this->fetchBatch($chunk, $type);
+                if (! $result['ok']) {
+                    $failed++;
+                    $lastError = '['.($result['error_code'] ?? '?').'] '.($result['error_msg'] ?? 'unknown');
+                    usleep(200000);
+
+                    continue;
+                }
+                foreach ($result['goodsList'] as $goods) {
+                    $goodsId = (string) ($goods['goodsId'] ?? '');
+                    foreach ($goods['skuList'] ?? [] as $skuRow) {
+                        $skuId = isset($skuRow['skuId']) ? (string) $skuRow['skuId'] : '';
+                        $amount = $this->extractRecommendedAmount(is_array($skuRow) ? $skuRow : []);
+                        if ($skuId === '' || $amount === null) {
+                            continue;
+                        }
+                        $n = TemuMetric::where('sku_id', $skuId)->update(['recommended_base_price' => $amount]);
+                        if (! $n && $goodsId !== '') {
+                            TemuMetric::where('goods_id', $goodsId)
+                                ->where(function ($q) use ($skuId) {
+                                    $q->whereNull('sku_id')->orWhere('sku_id', $skuId);
+                                })
+                                ->limit(1)
+                                ->update(['recommended_base_price' => $amount]);
+                        }
+                        $prices[$skuId] = $amount;
+                    }
+                }
+                usleep(200000);
+            }
+        }
+
+        return ['prices' => $prices, 'failed_batches' => $failed, 'last_error' => $lastError];
+    }
+
+    /**
      * Fetch all goods and update temu_metrics.recommended_base_price by sku_id.
      *
      * @return array{total_goods: int, upserted: int, batches_ok: int, batches_fail: int, last_error: ?string, empty_ok_batches: int}

@@ -1022,6 +1022,7 @@
                         <tbody id="nto-rc-counts"></tbody>
                     </table>
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="nto-rc-refresh" title="Temu changes its recommended price during the day and the daily job only runs 12:05-16:05 IST. This pulls the current one from Temu for every SKU (takes about 2 minutes)."><i class="fas fa-rotate"></i> Refresh from Temu</button>
                         <button type="button" class="btn btn-sm btn-dark" id="nto-rc-apply" title="Open the SKUs these rules apply to in a new tab"><i class="fas fa-up-right-from-square"></i> Apply</button>
                         <button type="button" class="btn btn-sm btn-outline-dark" id="nto-rc-save"><i class="fas fa-save"></i> Save rules</button>
                         <button type="button" class="btn btn-sm btn-warning fw-semibold" id="nto-rc-push"><i class="fas fa-bolt"></i> Push <span id="nto-rc-push-n">0</span> matching</button>
@@ -4453,12 +4454,19 @@
 
     /** Every SKU with a Recom B Prc, with whether it meets the rules. Rows already at Recom B Prc are left out. */
     const NTO_RECOM_RULE_ORDER = ['dil', 'sales', 'inv', 'groi', 'gprft', 'npft', 'nroi', 'direction', 'maxchg'];
+    // Recom B Prc typed into the modal list (by SKU, upper case). It replaces Temu's value for this session only:
+    // the rules, the profit % columns, the Apply tab and the push all use it.
+    const ntoRecomEdits = {};
     function ntoRecomScan(rules) {
         const out = { total: 0, withRec: 0, same: 0, candidates: 0, alone: {}, cumulative: {}, items: [] };
         NTO_RECOM_RULE_ORDER.forEach(function(k) { out.alone[k] = 0; out.cumulative[k] = 0; });
-        chPromoEachTableRow(function(row, d) {
-            if (!chPromoIsChildRow(d)) return;
+        chPromoEachTableRow(function(row, d0) {
+            if (!chPromoIsChildRow(d0)) return;
             out.total++;
+            const ov = ntoRecomEdits[String(chPromoSku(d0)).toUpperCase()];
+            const edited = ov > 0;
+            // d is what the profit helpers read; with an edit it carries the edited Recom B Prc.
+            const d = edited ? Object.assign({}, d0, { recommended_base_price: ov }) : d0;
             const rec = parseFloat(d.recommended_base_price) || 0;
             if (!(rec > 0)) return;
             out.withRec++;
@@ -4497,7 +4505,8 @@
                 allOk = allOk && pass[k];
             });
             if (!allOk) return;
-            out.items.push({ row: row, d: d, sku: chPromoSku(d), parent: String(d.Parent || d.parent || ''), inv: inv, dil: dil, sales: sales, rec: +rec.toFixed(2), live: live, change: change, m: m, recPrice: parseFloat(d.recommended_price) || 0 });
+            out.items.push({ row: row, d: d, sku: chPromoSku(d), parent: String(d.Parent || d.parent || ''), inv: inv, dil: dil, sales: sales, rec: +rec.toFixed(2), live: live, change: change, m: m,
+                edited: edited, recPrice: edited ? ntoRecomPriceFromBase(rec) : (parseFloat(d.recommended_price) || 0) });
         });
         return out;
     }
@@ -4553,7 +4562,8 @@
         document.getElementById('nto-rc-push').disabled = !items.length;
         document.getElementById('nto-rc-summary').innerHTML = '<strong>' + items.length.toLocaleString() + '</strong> of '
             + scan.withRec.toLocaleString() + ' SKUs with a Recom B Prc meet the rules'
-            + (scan.same ? ' · ' + scan.same.toLocaleString() + ' already at Recom B Prc' : '');
+            + (scan.same ? ' · ' + scan.same.toLocaleString() + ' already at Recom B Prc' : '')
+            + (Object.keys(ntoRecomEdits).length ? ' · <span class="text-danger">' + Object.keys(ntoRecomEdits).length.toLocaleString() + ' price(s) edited</span> <a href="#" id="nto-rc-edit-reset-all" class="small">reset all</a>' : '');
         document.getElementById('nto-rc-body').innerHTML = items.slice(0, NTO_RECOM_LIST_MAX).map(function(it) {
             const chg = it.change == null ? '<span class="text-muted">—</span>'
                 : '<span class="' + (it.change < 0 ? 'text-success' : 'text-danger') + '">' + (it.change > 0 ? '+' : '') + it.change.toFixed(1) + '%</span>';
@@ -4561,7 +4571,12 @@
                 + '<td class="text-end">' + Math.round(it.dil) + '%</td>'
                 + '<td class="text-end">' + it.sales.toLocaleString() + '</td>'
                 + '<td class="text-end">' + (it.live > 0 ? '$' + it.live.toFixed(2) : '<span class="text-muted">—</span>') + '</td>'
-                + '<td class="text-end fw-semibold" style="background:#fff3a3;">$' + it.rec.toFixed(2) + '</td>'
+                + '<td class="text-end" style="background:#fff3a3;white-space:nowrap;">'
+                + '<input type="number" step="0.01" min="0.01" class="form-control form-control-sm text-end d-inline-block nto-rc-edit fw-semibold" style="width:84px;'
+                + (it.edited ? 'border-color:#dc3545;' : '') + '" data-sku="' + ntoPaEsc(it.sku) + '" value="' + it.rec.toFixed(2) + '"'
+                + ' title="Edit the Recom B Prc to push for this SKU. Empty it to go back to Temu\'s value.">'
+                + (it.edited ? ' <a href="#" class="nto-rc-edit-reset small text-danger" data-sku="' + ntoPaEsc(it.sku) + '" title="Back to Temu\'s value">reset</a>' : '')
+                + '</td>'
                 + '<td class="text-end">' + chg + '</td>'
                 + '<td class="text-end">' + ntoRecomPct(it.m.groi) + '</td>'
                 + '<td class="text-end">' + ntoRecomPct(it.m.gprft) + '</td>'
@@ -4614,6 +4629,83 @@
         }
         queueNtoPushSpriceItems(items.map(function(it) { return { sku: it.sku, price: it.rec }; }));
     }
+    const NTO_RECOM_REFRESH_URL = '{{ url("/new-temuone-recom-refresh") }}';
+    function ntoRecomPriceFromBase(b) {
+        const r = ntoRecoveryFromBase(b);
+        return r > 0 ? Math.round((r / 0.88) * 100) / 100 : 0;
+    }
+    /**
+     * Temu changes its recommended price during the day, and the stored copy is only refreshed by the daily job.
+     * This asks Temu for the current one (which is also saved) and updates Recom B Prc / Rec Recom on the grid.
+     * targets: [{ row, d }]. Resolves with { total, failed, changed, verified: { skuId: true } }.
+     */
+    async function ntoRecomRefreshTargets(targets, onProgress) {
+        const bySkuId = {};
+        const list = [];
+        targets.forEach(function(t) {
+            const gid = String(t.d.temu_goods_id || '').trim();
+            const sid = String(t.d.temu_sku_id || '').trim();
+            if (!gid || !sid) return;
+            list.push({ goods_id: gid, sku_id: sid });
+            (bySkuId[sid] = bySkuId[sid] || []).push(t);
+        });
+        const out = { total: list.length, failed: 0, changed: 0, verified: {} };
+        for (let i = 0; i < list.length; i += 100) {
+            const chunk = list.slice(i, i + 100);
+            let resp = null;
+            try {
+                resp = await $.ajax({
+                    url: NTO_RECOM_REFRESH_URL,
+                    method: 'POST',
+                    timeout: 175000,
+                    headers: { 'X-CSRF-TOKEN': ntoPushCsrf(), 'Accept': 'application/json' },
+                    data: { _token: ntoPushCsrf(), items: chunk }
+                });
+            } catch (err) {
+                resp = null;
+            }
+            const prices = (resp && resp.prices) || {};
+            const blocked = table && typeof table.blockRedraw === 'function';
+            if (blocked) table.blockRedraw();
+            try {
+                Object.keys(prices).forEach(function(sid) {
+                    const amount = parseFloat(prices[sid]);
+                    if (!(amount > 0)) return;
+                    out.verified[sid] = true;
+                    (bySkuId[sid] || []).forEach(function(t) {
+                        if (!ntoMoneyEq(parseFloat(t.d.recommended_base_price) || 0, amount)) out.changed++;
+                        t.row.update({ recommended_base_price: amount, recommended_price: ntoRecomPriceFromBase(amount) });
+                    });
+                });
+            } finally {
+                if (blocked) table.restoreRedraw();
+            }
+            chunk.forEach(function(c) { if (!out.verified[c.sku_id]) out.failed++; });
+            if (onProgress) onProgress(Math.min(i + 100, list.length), list.length);
+        }
+        return out;
+    }
+    async function ntoRecomRefreshAll() {
+        const btn = document.getElementById('nto-rc-refresh');
+        const status = document.getElementById('nto-rc-summary');
+        const targets = [];
+        chPromoEachTableRow(function(row, d) { if (chPromoIsChildRow(d)) targets.push({ row: row, d: d }); });
+        if (!targets.length) { showToast('No SKU to refresh', 'info'); return; }
+        btn.disabled = true;
+        try {
+            const r = await ntoRecomRefreshTargets(targets, function(done, total) {
+                status.textContent = 'Refreshing from Temu… ' + done.toLocaleString() + ' of ' + total.toLocaleString();
+            });
+            showToast('Recom: refreshed from Temu — ' + r.changed.toLocaleString() + ' changed'
+                + (r.failed ? ', ' + r.failed.toLocaleString() + ' not returned by Temu' : ''), r.failed ? 'info' : 'success');
+        } catch (err) {
+            showToast('Refresh failed: ' + ((err && err.statusText) || (err && err.message) || 'error'), 'error');
+        } finally {
+            status.textContent = '';
+            btn.disabled = false;
+            ntoRecomRender();
+        }
+    }
     // The SKUs shown in the Apply tab, so Accept in that tab can push the ticked ones.
     const ntoRecomTabSnapshots = {};
     let ntoRecomTabSeq = 0;
@@ -4624,22 +4716,81 @@
         if (!snap) return { ok: false, message: 'The Recom page has no list for this tab any more. Click Apply there again.' };
         const want = {};
         (skus || []).forEach(function(s) { want[String(s).trim().toUpperCase()] = true; });
-        const items = snap.items.filter(function(it) { return want[String(it.sku).trim().toUpperCase()]; });
-        if (!items.length) return { ok: false, message: 'None of the ticked SKUs is in the list' };
+        const ticked = snap.items.filter(function(it) { return want[String(it.sku).trim().toUpperCase()]; });
+        if (!ticked.length) return { ok: false, message: 'None of the ticked SKUs is in the list' };
+
+        // The tab is a snapshot and Temu's recommendation moves during the day: ask Temu again for the ticked SKUs and
+        // re-run the rules on the fresh numbers. Only SKUs that are confirmed and still meet the rules are pushed.
+        const rowBySku = {};
+        chPromoEachTableRow(function(row, d) { if (chPromoIsChildRow(d)) rowBySku[chPromoSku(d).toUpperCase()] = { row: row, d: d }; });
+        const targets = [];
+        ticked.forEach(function(it) { const t = rowBySku[String(it.sku).toUpperCase()]; if (t) targets.push(t); });
+        let ref;
+        try {
+            ref = await ntoRecomRefreshTargets(targets, null);
+        } catch (err) {
+            return { ok: false, message: 'Could not check the current Temu recommended prices, so nothing was pushed.' };
+        }
+        if ((!ref.total || !Object.keys(ref.verified).length) && !ticked.some(function(it) { return it.edited; })) {
+            return { ok: false, message: 'Temu did not return current recommended prices for these SKUs, so nothing was pushed.' };
+        }
+        const fresh = ntoRecomScan(snap.rules).items;
+        const freshBySku = {};
+        fresh.forEach(function(it) { freshBySku[String(it.sku).toUpperCase()] = it; });
+        const items = [];
+        const skipped = [];
+        const changed = [];
+        ticked.forEach(function(old) {
+            const key = String(old.sku).toUpperCase();
+            const t = rowBySku[key];
+            const it = freshBySku[key];
+            if (!t || !it || !(it.edited || ref.verified[String(t.d.temu_sku_id || '').trim()])) { skipped.push(key); return; }
+            if (!ntoMoneyEq(old.rec, it.rec)) changed.push(key);
+            items.push(it);
+        });
+        if (!items.length) {
+            return { ok: false, message: 'Temu\'s current recommended prices no longer meet the rules for any ticked SKU, so nothing was pushed.', skipped: skipped };
+        }
         try {
             await ntoRecomRunPush(items, snap.rules, null);
         } catch (err) {
             showToast('Recom accept failed: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
             return { ok: false, message: 'Could not send: ' + ((err && err.statusText) || (err && err.message) || 'error') };
         }
-        showToast('Recom: pushing ' + items.length.toLocaleString() + ' SKU(s) at their Recom B Prc', 'success');
-        return { ok: true, count: items.length, setSprice: !!snap.rules.set_sprice };
+        showToast('Recom: pushing ' + items.length.toLocaleString() + ' SKU(s) at Temu\'s current recommended base price', 'success');
+        let note = '';
+        if (changed.length) note += changed.length + ' had a new Temu recommendation and were pushed at the new price. ';
+        if (skipped.length) note += skipped.length + ' skipped (no longer meet the rules or Temu did not confirm a price): ' + skipped.slice(0, 8).join(', ') + (skipped.length > 8 ? '…' : '') + '. ';
+        return { ok: true, count: items.length, setSprice: !!snap.rules.set_sprice, skipped: skipped, note: note };
     };
     async function ntoRecomPush() {
         if (!NTO_PUSH_SPRICE_LIVE) { showToast('Live push is disabled on this environment', 'error'); return; }
         const rules = ntoRecomReadForm();
-        const items = ntoRecomScan(rules).items;
+        let items = ntoRecomScan(rules).items;
         if (!items.length) { showToast('No SKU meets the rules', 'info'); return; }
+        // Re-check these SKUs against Temu's current recommendation first (the stored one can be hours old).
+        const pushBtn = document.getElementById('nto-rc-push');
+        const sum = document.getElementById('nto-rc-summary');
+        pushBtn.disabled = true;
+        try {
+            const ref = await ntoRecomRefreshTargets(items.map(function(it) { return { row: it.row, d: it.d }; }), function(done, total) {
+                sum.textContent = 'Checking current Temu recommended prices… ' + done.toLocaleString() + ' of ' + total.toLocaleString();
+            });
+            const freshBySku = {};
+            ntoRecomScan(rules).items.forEach(function(it) { freshBySku[String(it.sku).toUpperCase()] = it; });
+            const before = items.length;
+            items = items.map(function(it) { return freshBySku[String(it.sku).toUpperCase()]; })
+                .filter(function(it) { return it && (it.edited || ref.verified[String(it.d.temu_sku_id || '').trim()]); });
+            if (items.length !== before) showToast((before - items.length).toLocaleString() + ' SKU(s) dropped: no longer meet the rules at Temu\'s current price, or Temu did not confirm one', 'info');
+        } catch (err) {
+            showToast('Could not check the current Temu recommended prices: ' + ((err && err.statusText) || (err && err.message) || 'error'), 'error');
+            sum.textContent = '';
+            ntoRecomRender();
+            return;
+        }
+        sum.textContent = '';
+        ntoRecomRender();
+        if (!items.length) { showToast('No SKU meets the rules at Temu\'s current recommended prices', 'info'); return; }
         const hasProfitRule = rules.min_groi != null || rules.min_gprft != null || rules.min_npft != null || rules.min_nroi != null;
         if (!confirm('Push the Recom B Prc as the base price of ' + items.length.toLocaleString() + ' SKU(s) to Temu?'
             + (hasProfitRule ? '' : '\n\nNo profit rule is set, so every SKU with a Recom B Prc that passes the other rules is included.')
@@ -4717,12 +4868,13 @@
             + 'all.onchange=function(){[].slice.call(tb.rows).forEach(function(r){var c=r.querySelector(".sel");if(!c.disabled)c.checked=all.checked;});sync();};'
             + 'acc.onclick=function(){var rs=picked();if(!rs.length)return;'
             + 'if(!window.opener||window.opener.closed||typeof window.opener.ntoRecomAcceptFromTab!=="function"){alert("The New Temu One page that opened this tab is closed or was reloaded. Open Recom there and click Apply again.");return;}'
-            + 'if(!confirm("Push the Recom B Prc as the base price of "+rs.length+" SKU(s) to Temu?"))return;'
-            + 'var skus=rs.map(function(r){return r.cells[1].getAttribute("data-v");});acc.disabled=true;acc.textContent="Sending...";'
+            + 'if(!confirm("Push the Recom B Prc as the base price of "+rs.length+" SKU(s) to Temu?\\n\\nTemu is asked for its current recommended price first; SKUs that no longer meet the rules are skipped."))return;'
+            + 'var skus=rs.map(function(r){return r.cells[1].getAttribute("data-v");});acc.disabled=true;acc.textContent="Checking Temu, then sending...";'
             + 'window.opener.ntoRecomAcceptFromTab(TABID,skus).then(function(res){'
-            + 'if(!res||!res.ok){alert((res&&res.message)||"Could not send");sync();return;}'
-            + 'rs.forEach(function(r){var c=r.querySelector(".sel");c.checked=false;c.disabled=true;r.cells[0].insertAdjacentHTML("beforeend","<div class=\\"small text-success\\">queued</div>");});'
-            + 'sync();document.getElementById("msg").textContent=res.count+" SKU(s) queued to push"+(res.setSprice?" (S PRC set to Rec Recom)":"")+". Progress shows on the New Temu One page.";'
+            + 'var sk={};((res&&res.skipped)||[]).forEach(function(s){sk[String(s).toUpperCase()]=1;});'
+            + 'if(!res||!res.ok){if(res&&res.skipped){rs.forEach(function(r){if(sk[String(r.cells[1].getAttribute("data-v")).toUpperCase()]){var c=r.querySelector(".sel");c.checked=false;c.disabled=true;r.cells[0].insertAdjacentHTML("beforeend","<div class=\\"small text-danger\\">skipped</div>");}});}alert((res&&res.message)||"Could not send");sync();return;}'
+            + 'rs.forEach(function(r){var c=r.querySelector(".sel");var no=sk[String(r.cells[1].getAttribute("data-v")).toUpperCase()];c.checked=false;c.disabled=true;r.cells[0].insertAdjacentHTML("beforeend",no?"<div class=\\"small text-danger\\">skipped</div>":"<div class=\\"small text-success\\">queued</div>");});'
+            + 'sync();document.getElementById("msg").textContent=res.count+" SKU(s) queued to push"+(res.setSprice?" (S PRC set to Rec Recom)":"")+". "+(res.note||"")+"Progress shows on the New Temu One page.";'
             + '}).catch(function(e){alert("Could not send: "+e);sync();});};'
             + 'document.querySelectorAll("th[data-i]").forEach(function(th){th.onclick=function(){'
             + 'var i=+th.getAttribute("data-i"),n=th.getAttribute("data-t")==="n";asc[i]=!asc[i];'
@@ -4757,6 +4909,24 @@
         w.document.close();
     }
     $(document).on('click', '#nto-rc-apply', function() { ntoRecomOpenTab(); });
+    $(document).on('click', '#nto-rc-refresh', function() { ntoRecomRefreshAll(); });
+    // Edit a Recom B Prc in the modal list: it is kept per SKU until reset, and feeds the rules, the Apply tab and the push.
+    $(document).on('change', '#nto-rc-body .nto-rc-edit', function() {
+        const key = String(this.getAttribute('data-sku') || '').toUpperCase();
+        const v = parseFloat(this.value);
+        if (v > 0) ntoRecomEdits[key] = Math.round(v * 100) / 100; else delete ntoRecomEdits[key];
+        ntoRecomRender();
+    });
+    $(document).on('click', '#nto-rc-body .nto-rc-edit-reset', function(e) {
+        e.preventDefault();
+        delete ntoRecomEdits[String(this.getAttribute('data-sku') || '').toUpperCase()];
+        ntoRecomRender();
+    });
+    $(document).on('click', '#nto-rc-edit-reset-all', function(e) {
+        e.preventDefault();
+        Object.keys(ntoRecomEdits).forEach(function(k) { delete ntoRecomEdits[k]; });
+        ntoRecomRender();
+    });
     $(document).on('click', '#newtemuone-recom-btn', function() {
         ntoRecomFillForm(ntoRecomRules);
         ntoRecomRender();
