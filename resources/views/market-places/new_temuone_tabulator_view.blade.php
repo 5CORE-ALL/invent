@@ -595,6 +595,10 @@
                         title="Recom rules: push Temu's recommended base (Recom B Prc) as the base price for the SKUs that meet the rules">
                         <i class="fas fa-bolt"></i> Recom
                     </button>
+                    <button type="button" class="btn btn-sm btn-warning" id="newtemuone-target-btn"
+                        title="Target NROI %: for the ticked SKUs, fill Recom B Prc with the base price that reaches the NROI % you set">
+                        <i class="fas fa-bullseye"></i> Target
+                    </button>
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
                             id="columnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside"
@@ -1048,6 +1052,62 @@
                         </table>
                     </div>
                     <div class="small text-muted mt-2" id="nto-rc-more"></div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Target NROI %: the ticked SKUs get the Recom B Prc that reaches the target NROI %. --}}
+    <div class="modal fade" id="ntoTargetModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header py-2" style="background:#fff3a3;">
+                    <h5 class="modal-title"><i class="fas fa-bullseye"></i> Target NROI %</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-2">
+                        Works on the SKUs <strong>ticked in the grid</strong>. For each one it finds the lowest <strong>Recom B Prc</strong> whose
+                        <strong>Recom NROI %</strong> (same maths as the yellow Recom columns: LP, ship, margin and Ads %) reaches the target, and
+                        <strong>Fill</strong> puts it into Recom B Prc. Change the target and the list below recalculates at once.
+                        Review or push the result with <strong>Recom</strong>.
+                    </div>
+                    <div class="row g-2 align-items-end mb-2">
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small fw-semibold mb-0" for="nto-tg-input">Target NROI %</label>
+                            <input type="number" step="any" class="form-control form-control-sm" id="nto-tg-input" value="30">
+                        </div>
+                        <div class="col-12 col-md-5">
+                            <input type="range" class="form-range" id="nto-tg-range" min="0" max="300" step="1" value="30" title="Drag to change the target">
+                        </div>
+                        <div class="col-12 col-md-5 d-flex flex-wrap gap-2 align-items-center">
+                            <button type="button" class="btn btn-sm btn-warning fw-semibold" id="nto-tg-fill"><i class="fas fa-wand-magic-sparkles"></i> Fill <span id="nto-tg-fill-n">0</span> Recom B Prc</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="nto-tg-reset" title="Put the ticked SKUs back to Temu's recommended base price">Reset to Temu</button>
+                        </div>
+                    </div>
+                    <div class="small mb-2" id="nto-tg-summary"></div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered mb-0" style="font-size:12.5px;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>SKU</th>
+                                    <th class="text-end">LP</th>
+                                    <th class="text-end">Ship</th>
+                                    <th class="text-end">B Price</th>
+                                    <th class="text-end">Recom B Prc now</th>
+                                    <th class="text-end" style="background:#fff3a3;">Target B Prc</th>
+                                    <th class="text-end">Change vs live</th>
+                                    <th class="text-end">GROI% at target</th>
+                                    <th class="text-end">NROI% at target</th>
+                                </tr>
+                            </thead>
+                            <tbody id="nto-tg-body"></tbody>
+                        </table>
+                    </div>
+                    <div class="small text-muted mt-2" id="nto-tg-more"></div>
                 </div>
                 <div class="modal-footer py-2">
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
@@ -4457,6 +4517,41 @@
     // Recom B Prc typed into the modal list (by SKU, upper case). It replaces Temu's value for this session only:
     // the rules, the profit % columns, the Apply tab and the push all use it.
     const ntoRecomEdits = {};
+    /**
+     * Set (value > 0) or clear (null) edited Recom B Prc values, { SKU_UPPER: value|null }. The grid row is updated too so the
+     * Recom B Prc / Rec Recom / Recom profit columns show it; Temu's own value is kept in nto_rec_orig so Reset can restore it.
+     */
+    function ntoRecomSetEdits(changes) {
+        const found = {};
+        chPromoEachTableRow(function(row, d) {
+            if (!chPromoIsChildRow(d)) return;
+            const k = String(chPromoSku(d)).toUpperCase();
+            if (Object.prototype.hasOwnProperty.call(changes, k)) found[k] = { row: row, d: d };
+        });
+        const blocked = table && typeof table.blockRedraw === 'function';
+        if (blocked) table.blockRedraw();
+        try {
+            Object.keys(changes).forEach(function(k) {
+                const v = changes[k];
+                const t = found[k];
+                if (v > 0) {
+                    ntoRecomEdits[k] = v;
+                    if (t) {
+                        const orig = t.d.nto_rec_orig != null ? t.d.nto_rec_orig : (parseFloat(t.d.recommended_base_price) || 0);
+                        t.row.update({ nto_rec_orig: orig, recommended_base_price: v, recommended_price: ntoRecomPriceFromBase(v) });
+                    }
+                } else {
+                    delete ntoRecomEdits[k];
+                    if (t && t.d.nto_rec_orig != null) {
+                        const o = parseFloat(t.d.nto_rec_orig) || 0;
+                        t.row.update({ recommended_base_price: o > 0 ? o : null, recommended_price: o > 0 ? ntoRecomPriceFromBase(o) : null, nto_rec_orig: null });
+                    }
+                }
+            });
+        } finally {
+            if (blocked) table.restoreRedraw();
+        }
+    }
     function ntoRecomScan(rules) {
         const out = { total: 0, withRec: 0, same: 0, candidates: 0, alone: {}, cumulative: {}, items: [] };
         NTO_RECOM_RULE_ORDER.forEach(function(k) { out.alone[k] = 0; out.cumulative[k] = 0; });
@@ -4673,6 +4768,8 @@
                     if (!(amount > 0)) return;
                     out.verified[sid] = true;
                     (bySkuId[sid] || []).forEach(function(t) {
+                        // An edited Recom B Prc stays as typed; only the Temu value kept for Reset moves on.
+                        if (ntoRecomEdits[String(chPromoSku(t.d)).toUpperCase()]) { t.row.update({ nto_rec_orig: amount }); return; }
                         if (!ntoMoneyEq(parseFloat(t.d.recommended_base_price) || 0, amount)) out.changed++;
                         t.row.update({ recommended_base_price: amount, recommended_price: ntoRecomPriceFromBase(amount) });
                     });
@@ -4914,18 +5011,142 @@
     $(document).on('change', '#nto-rc-body .nto-rc-edit', function() {
         const key = String(this.getAttribute('data-sku') || '').toUpperCase();
         const v = parseFloat(this.value);
-        if (v > 0) ntoRecomEdits[key] = Math.round(v * 100) / 100; else delete ntoRecomEdits[key];
+        const ch = {};
+        ch[key] = v > 0 ? Math.round(v * 100) / 100 : null;
+        ntoRecomSetEdits(ch);
         ntoRecomRender();
     });
     $(document).on('click', '#nto-rc-body .nto-rc-edit-reset', function(e) {
         e.preventDefault();
-        delete ntoRecomEdits[String(this.getAttribute('data-sku') || '').toUpperCase()];
+        const ch = {};
+        ch[String(this.getAttribute('data-sku') || '').toUpperCase()] = null;
+        ntoRecomSetEdits(ch);
         ntoRecomRender();
     });
     $(document).on('click', '#nto-rc-edit-reset-all', function(e) {
         e.preventDefault();
-        Object.keys(ntoRecomEdits).forEach(function(k) { delete ntoRecomEdits[k]; });
+        const ch = {};
+        Object.keys(ntoRecomEdits).forEach(function(k) { ch[k] = null; });
+        ntoRecomSetEdits(ch);
         ntoRecomRender();
+    });
+    // ===================== Target NROI %: fill Recom B Prc for the ticked SKUs so they reach a target NROI % =====================
+    const NTO_TARGET_KEY = 'nto_target_nroi';
+    const NTO_TARGET_LIST_MAX = 500;
+    let ntoTargetRows = [];
+    let ntoTargetResults = [];
+    /**
+     * Lowest Recom B Prc whose Recom NROI % reaches targetPct. Recom NROI = (recovery * (margin - Ads%/0.88) - ship - LP) / LP,
+     * so recovery = (LP * (1 + target) + ship) / (margin - Ads%/0.88); the base is recovery - $2.99 when recovery < $30, else recovery.
+     */
+    function ntoTargetCalc(d, targetPct) {
+        const lp = parseFloat(d.lp) || 0;
+        if (!(lp > 0)) return { ok: false, why: 'No LP' };
+        const ship = parseFloat(d.temu_ship) || 0;
+        const k = temuRowMargin(d) - (temuAdsPercentForNet() / 100) / 0.88;
+        if (!(k > 0)) return { ok: false, why: 'Margin does not cover Ads %' };
+        const recovery = (lp * (1 + targetPct / 100) + ship) / k;
+        let base = recovery < 30 ? recovery - 2.99 : recovery;
+        let floor = false;
+        if (!(base >= 0.01)) { base = 0.01; floor = true; }
+        base = Math.ceil(base * 100 - 1e-6) / 100;
+        const at = function(b) { return Object.assign({}, d, { recommended_base_price: b }); };
+        // Cents rounding (and the $30 step) can leave it a hair short: nudge up until it reaches the target.
+        for (let i = 0; i < 6 && temuRecomNroiPercent(at(base)) < targetPct - 0.005; i++) base = Math.round((base + 0.01) * 100) / 100;
+        const nroi = temuRecomNroiPercent(at(base));
+        if (nroi == null) return { ok: false, why: 'No NROI' };
+        return { ok: true, base: base, nroi: nroi, groi: temuRecomGroiPercent(at(base)), floor: floor };
+    }
+    function ntoTargetCollect() {
+        ntoTargetRows = [];
+        const sel = (table && typeof table.getSelectedRows === 'function') ? table.getSelectedRows() : [];
+        sel.forEach(function(row) {
+            const d = row.getData() || {};
+            if (chPromoIsChildRow(d)) ntoTargetRows.push({ row: row, d: d });
+        });
+    }
+    function ntoTargetRender() {
+        const target = parseFloat(document.getElementById('nto-tg-input').value);
+        const valid = isFinite(target);
+        ntoTargetResults = [];
+        let ok = 0;
+        let bad = 0;
+        let floorN = 0;
+        const html = [];
+        ntoTargetRows.forEach(function(t, idx) {
+            // Re-read the row: a Fill (or a Temu refresh) may have changed it since the modal opened.
+            const d = t.row.getData() || t.d;
+            const live = parseFloat(d.base_price) || 0;
+            const cur = parseFloat(d.recommended_base_price) || 0;
+            const r = valid ? ntoTargetCalc(d, target) : { ok: false, why: 'Enter a target' };
+            ntoTargetResults.push({ row: t.row, sku: chPromoSku(d), res: r });
+            if (r.ok) { ok++; if (r.floor) floorN++; } else bad++;
+            if (idx >= NTO_TARGET_LIST_MAX) return;
+            const chg = (r.ok && live > 0) ? ((r.base - live) / live) * 100 : null;
+            html.push('<tr><td>' + ntoPaEsc(chPromoSku(d)) + '</td>'
+                + '<td class="text-end">' + ((parseFloat(d.lp) || 0) > 0 ? '$' + (parseFloat(d.lp)).toFixed(2) : '<span class="text-muted">—</span>') + '</td>'
+                + '<td class="text-end">$' + (parseFloat(d.temu_ship) || 0).toFixed(2) + '</td>'
+                + '<td class="text-end">' + (live > 0 ? '$' + live.toFixed(2) : '<span class="text-muted">—</span>') + '</td>'
+                + '<td class="text-end">' + (cur > 0 ? '$' + cur.toFixed(2) : '<span class="text-muted">—</span>') + '</td>'
+                + (r.ok
+                    ? '<td class="text-end fw-semibold" style="background:#fff3a3;">$' + r.base.toFixed(2) + (r.floor ? ' <span class="text-muted" title="Even $0.01 is above the target">min</span>' : '') + '</td>'
+                        + '<td class="text-end">' + (chg == null ? '<span class="text-muted">—</span>' : '<span class="' + (chg < 0 ? 'text-success' : 'text-danger') + '">' + (chg > 0 ? '+' : '') + chg.toFixed(1) + '%</span>') + '</td>'
+                        + '<td class="text-end">' + ntoRecomPct(r.groi) + '</td>'
+                        + '<td class="text-end fw-semibold">' + r.nroi.toFixed(1) + '%</td>'
+                    : '<td colspan="4" class="text-danger small">' + ntoPaEsc(r.why) + '</td>')
+                + '</tr>');
+        });
+        document.getElementById('nto-tg-body').innerHTML = html.join('');
+        document.getElementById('nto-tg-fill-n').textContent = ok.toLocaleString();
+        document.getElementById('nto-tg-fill').disabled = !ok;
+        document.getElementById('nto-tg-reset').disabled = !ntoTargetRows.length;
+        document.getElementById('nto-tg-summary').innerHTML = ntoTargetRows.length
+            ? '<strong>' + ntoTargetRows.length.toLocaleString() + '</strong> SKU(s) ticked · <strong>' + ok.toLocaleString() + '</strong> can reach '
+                + (valid ? target + '% NROI' : 'the target') + (bad ? ' · <span class="text-danger">' + bad.toLocaleString() + ' cannot</span>' : '')
+                + (floorN ? ' · ' + floorN.toLocaleString() + ' already above target at the lowest price' : '')
+            : '<span class="text-danger">No SKU is ticked. Close this, tick SKUs in the grid, and click Target again.</span>';
+        document.getElementById('nto-tg-more').textContent = ntoTargetRows.length > NTO_TARGET_LIST_MAX
+            ? 'Showing the first ' + NTO_TARGET_LIST_MAX + ' of ' + ntoTargetRows.length.toLocaleString() + '. Fill applies to all of them.' : '';
+    }
+    $(document).on('click', '#newtemuone-target-btn', function() {
+        ntoTargetCollect();
+        let saved = null;
+        try { saved = parseFloat(localStorage.getItem(NTO_TARGET_KEY)); } catch (e) { saved = null; }
+        const v = isFinite(saved) ? saved : 30;
+        document.getElementById('nto-tg-input').value = v;
+        document.getElementById('nto-tg-range').value = Math.max(0, Math.min(300, v));
+        ntoTargetRender();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('ntoTargetModal')).show();
+    });
+    $(document).on('input', '#nto-tg-input', function() {
+        const v = parseFloat(this.value);
+        if (isFinite(v)) document.getElementById('nto-tg-range').value = Math.max(0, Math.min(300, v));
+        ntoTargetRender();
+    });
+    $(document).on('input', '#nto-tg-range', function() {
+        document.getElementById('nto-tg-input').value = this.value;
+        ntoTargetRender();
+    });
+    $(document).on('click', '#nto-tg-fill', function() {
+        const target = parseFloat(document.getElementById('nto-tg-input').value);
+        if (!isFinite(target)) return;
+        const ch = {};
+        let n = 0;
+        ntoTargetResults.forEach(function(r) {
+            if (r.res.ok) { ch[String(r.sku).toUpperCase()] = r.res.base; n++; }
+        });
+        if (!n) return;
+        ntoRecomSetEdits(ch);
+        try { localStorage.setItem(NTO_TARGET_KEY, String(target)); } catch (e) { /* storage may be blocked */ }
+        ntoTargetRender();
+        showToast('Target ' + target + '% NROI: Recom B Prc filled for ' + n.toLocaleString() + ' SKU(s). Open Recom to review or push.', 'success');
+    });
+    $(document).on('click', '#nto-tg-reset', function() {
+        const ch = {};
+        ntoTargetRows.forEach(function(t) { ch[String(chPromoSku(t.row.getData() || t.d)).toUpperCase()] = null; });
+        ntoRecomSetEdits(ch);
+        ntoTargetRender();
+        showToast('Recom B Prc put back to Temu\'s value for the ticked SKUs', 'info');
     });
     $(document).on('click', '#newtemuone-recom-btn', function() {
         ntoRecomFillForm(ntoRecomRules);
