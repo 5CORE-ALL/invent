@@ -9,9 +9,9 @@
         .mx-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
         .mx-toolbar input[type=search] { width: 220px; }
         /* Parent summary rows: the app's parent colour (cream, bold), as on the Amazon / Walmart / TikTok tabulator pages */
-        .tabulator-row.mx-parent, .tabulator-row.mx-parent .tabulator-cell { background-color: #fffef2 !important; font-weight: 700; }
-        .tabulator-row.mx-parent { border-top: 1px solid #e5e0b8; }
-        .tabulator-row.mx-parent.tabulator-selected, .tabulator-row.mx-parent.tabulator-selected .tabulator-cell { background-color: #fde68a !important; }
+        /* Two colours only: yellow parent row, white child rows */
+        .tabulator-row:not(.mx-parent):not(.tabulator-selected), .tabulator-row:not(.mx-parent):not(.tabulator-selected) .tabulator-cell { background-color: #fff !important; }
+        .tabulator-row.mx-parent, .tabulator-row.mx-parent .tabulator-cell { background-color: #fff3a8 !important; font-weight: 700; }
         .mx-cat-suggested { color: #b45309; font-style: italic; }
         .mx-src { font-size: 10px; padding: 1px 6px; border-radius: 8px; color: #fff; white-space: nowrap; }
         .mx-src.typed { background: #0d6efd; } .mx-src.master { background: #198754; } .mx-src.fixed { background: #6f42c1; }

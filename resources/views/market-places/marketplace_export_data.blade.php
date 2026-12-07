@@ -19,9 +19,10 @@
         #mxdCols[hidden] { display: none; }
         #mxdCols label { display: block; font-size: 12px; margin: 0; padding: 1px 0; }
         /* Parent summary rows: the app's parent colour (cream, bold) */
-        .tabulator-row.mx-parent, .tabulator-row.mx-parent .tabulator-cell { background-color: #fffef2 !important; font-weight: 700; }
-        .tabulator-row.mx-parent { border-top: 1px solid #e5e0b8; }
-        .tabulator-row.mx-parent.tabulator-selected, .tabulator-row.mx-parent.tabulator-selected .tabulator-cell { background-color: #fde68a !important; }
+        /* Two row colours only: yellow parent row, white child rows (the colours inside the value cells show where a value comes from) */
+        .tabulator-row:not(.mx-parent):not(.tabulator-selected) { background-color: #fff !important; }
+        .tabulator-row:not(.mx-parent):not(.tabulator-selected) .tabulator-cell.tabulator-frozen { background-color: #fff; }
+        .tabulator-row.mx-parent, .tabulator-row.mx-parent .tabulator-cell { background-color: #fff3a8 !important; font-weight: 700; }
     </style>
 @endsection
 
