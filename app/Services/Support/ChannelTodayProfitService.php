@@ -75,6 +75,21 @@ class ChannelTodayProfitService
         }
         try {
             $map = Cache::get(self::CACHE_PREFIX.$ymd, []);
+            // Today's entry is empty until channel:refresh-today-profit has run for this Eastern day
+            // (new day, cache cleared, scheduler down). Rather than show 0.0% everywhere, borrow the
+            // previous Eastern day's measured margins and flag them like the other "yesterday" basis.
+            if (! is_array($map) || $map === []) {
+                $prev = Cache::get(self::CACHE_PREFIX.Carbon::parse($ymd, ChannelTodaySalesService::TZ)->subDay()->toDateString(), []);
+                $map = [];
+                if (is_array($prev)) {
+                    foreach ($prev as $k => $entry) {
+                        if (is_array($entry)) {
+                            $entry['basis'] = 'yesterday';
+                            $map[$k] = $entry;
+                        }
+                    }
+                }
+            }
         } catch (\Throwable $e) {
             $map = [];
         }
