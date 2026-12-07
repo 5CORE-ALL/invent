@@ -453,6 +453,125 @@ class MarketplaceExportService
         if (! is_file($path)) {
             throw new \RuntimeException('The uploaded template file is missing. Upload the template again.');
         }
+
+        // The marketplace's own file is kept byte for byte and only the data rows are added to its Data sheet. Going through
+        // a spreadsheet library rewrites the header cells (rich text, shared strings) and a marketplace importer such as
+        // Mirakl then answers "XLSX header is invalid".
+        try {
+            return $this->patchTemplate($path, $tpl, $rows);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Marketplace export: direct template patch failed, using the library writer', ['error' => $e->getMessage()]);
+        }
+
+        return $this->buildWorkbookWithLibrary($path, $tpl, $rows);
+    }
+
+    /**
+     * @param  array<string, mixed>  $tpl
+     * @param  list<array{sku: string, resolved: array<string, array<string, mixed>>}>  $rows
+     */
+    private function patchTemplate(string $path, array $tpl, array $rows): string
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'mexp_').'.xlsx';
+        if (! copy($path, $tmp)) {
+            throw new \RuntimeException('Could not copy the template.');
+        }
+        $zip = new \ZipArchive;
+        if ($zip->open($tmp) !== true) {
+            throw new \RuntimeException('Could not open the template as a zip.');
+        }
+
+        // Data sheet: workbook.xml name -> r:id -> workbook.xml.rels target.
+        $workbook = (string) $zip->getFromName('xl/workbook.xml');
+        $rels = (string) $zip->getFromName('xl/_rels/workbook.xml.rels');
+        $rid = null;
+        if (preg_match_all('#<sheet\b[^>]*>#', $workbook, $sheets)) {
+            foreach ($sheets[0] as $tag) {
+                if (preg_match('#\bname="([^"]*)"#', $tag, $n) && html_entity_decode($n[1]) === (string) $tpl['data_sheet'] && preg_match('#\br:id="([^"]*)"#', $tag, $r)) {
+                    $rid = $r[1];
+                    break;
+                }
+            }
+        }
+        $target = null;
+        if ($rid !== null && preg_match_all('#<Relationship\b[^>]*>#', $rels, $relTags)) {
+            foreach ($relTags[0] as $tag) {
+                if (preg_match('#\bId="'.preg_quote($rid, '#').'"#', $tag) && preg_match('#\bTarget="([^"]*)"#', $tag, $t)) {
+                    $target = ltrim($t[1], '/');
+                    break;
+                }
+            }
+        }
+        if ($target === null) {
+            throw new \RuntimeException('Data sheet not found in the template.');
+        }
+        $name = str_starts_with($target, 'xl/') ? $target : 'xl/'.$target;
+        $xml = $zip->getFromName($name);
+        if ($xml === false || ! str_contains($xml, '</sheetData>')) {
+            throw new \RuntimeException('Data sheet XML not readable.');
+        }
+
+        // Column styles of the sheet (kept on every new cell, as Excel does when typing into the column).
+        $style = [];
+        if (preg_match_all('#<col\b[^>]*>#', $xml, $cols)) {
+            foreach ($cols[0] as $tag) {
+                if (preg_match('#\bmin="(\d+)"#', $tag, $a) && preg_match('#\bmax="(\d+)"#', $tag, $b) && preg_match('#\bstyle="(\d+)"#', $tag, $s)) {
+                    for ($i = (int) $a[1]; $i <= min((int) $b[1], 1000); $i++) {
+                        $style[$i] = $s[1];
+                    }
+                }
+            }
+        }
+
+        $first = (int) $tpl['first_row'];
+        // Rows from the first data row on are replaced (a template normally has none).
+        $xml = preg_replace_callback('#<row\b[^>]*\br="(\d+)"[^>]*?(?:/>|>.*?</row>)#s', static fn ($m) => (int) $m[1] >= $first ? '' : $m[0], $xml) ?? $xml;
+
+        $escape = static function (string $text): string {
+            $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $text) ?? $text;
+
+            return htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        };
+        $out = '';
+        $line = $first;
+        foreach ($rows as $row) {
+            $cells = '';
+            foreach ($tpl['fields'] as $f) {
+                $r = $row['resolved'][$f['code']] ?? null;
+                if (! $r || ! $r['applicable'] || $r['value'] === '') {
+                    continue;
+                }
+                $col = $f['col'];
+                $idx = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($col);
+                $s = isset($style[$idx]) ? ' s="'.$style[$idx].'"' : '';
+                if ($r['numeric'] && is_numeric($r['value'])) {
+                    $cells .= '<c r="'.$col.$line.'"'.$s.'><v>'.(float) $r['value'].'</v></c>';
+                } else {
+                    $cells .= '<c r="'.$col.$line.'"'.$s.' t="inlineStr"><is><t xml:space="preserve">'.$escape((string) $r['value']).'</t></is></c>';
+                }
+            }
+            $out .= '<row r="'.$line.'">'.$cells.'</row>';
+            $line++;
+        }
+        $xml = str_replace('</sheetData>', $out.'</sheetData>', $xml);
+        $last = max($first, $line - 1);
+        $xml = preg_replace_callback('#<dimension\b[^>]*\bref="([A-Z]+)(\d+):([A-Z]+)(\d+)"#', static fn ($m) => '<dimension ref="'.$m[1].$m[2].':'.$m[3].max((int) $m[4], $last).'"', $xml, 1) ?? $xml;
+
+        if (! $zip->addFromString($name, $xml) || ! $zip->close()) {
+            throw new \RuntimeException('Could not write the export.');
+        }
+
+        return $tmp;
+    }
+
+    /**
+     * Fallback: load and save the template with PhpSpreadsheet (required cells without a value are filled red).
+     *
+     * @param  array<string, mixed>  $tpl
+     * @param  list<array{sku: string, resolved: array<string, array<string, mixed>>}>  $rows
+     */
+    private function buildWorkbookWithLibrary(string $path, array $tpl, array $rows): string
+    {
         $book = IOFactory::load($path);
         $sheet = $book->getSheetByName($tpl['data_sheet']) ?? $book->getSheet(0);
         $book->setActiveSheetIndex($book->getIndex($sheet));
