@@ -794,10 +794,21 @@
                         </ul>
                     </div>
 
-                    <button id="ebay-price-mode-btn" type="button" class="btn btn-sm btn-secondary pricing-filter-item"
-                        title="Cycle: Off → Decrease → Increase → Same Price → Target SNROI% → Target SGROI% → Off">
-                        <i class="fas fa-percent"></i> % Prc Mode
-                    </button>
+                    {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
+                    <div class="btn-group pricing-filter-item">
+                        <button type="button" id="ebay-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                            <i class="fas fa-percent"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="ebay-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
 
                     {{-- Export / Import actions merged into one dropdown (matches /amazon-tabulator-view) --}}
                     <div class="btn-group pricing-filter-item">
@@ -3883,32 +3894,11 @@
                 const $btn = $('#ebay-price-mode-btn');
                 const selectColumn = table.getColumn('_select');
                 syncEbayDiscountBarForMode();
-                if (decreaseModeActive) {
-                    $btn.removeClass('btn-secondary btn-success btn-outline-primary').addClass('btn-danger')
-                        .html('<i class="fas fa-arrow-down"></i> Decrease ON');
+                ebayPrcModeBtnUi($btn);
+                if (decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) {
                     selectColumn.show();
                     return;
                 }
-                if (increaseModeActive) {
-                    $btn.removeClass('btn-secondary btn-danger btn-outline-primary').addClass('btn-success')
-                        .html('<i class="fas fa-arrow-up"></i> Increase ON');
-                    selectColumn.show();
-                    return;
-                }
-                if (samePriceModeActive) {
-                    $btn.removeClass('btn-secondary btn-danger btn-success').addClass('btn-outline-primary')
-                        .html('<i class="fas fa-equals"></i> Same Price ON');
-                    selectColumn.show();
-                    return;
-                }
-                if (targetSnroiModeActive || targetSgroiModeActive) {
-                    $btn.removeClass('btn-secondary btn-danger btn-success').addClass('btn-outline-primary')
-                        .html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%') + ' ON');
-                    selectColumn.show();
-                    return;
-                }
-                $btn.removeClass('btn-danger btn-success btn-outline-primary').addClass('btn-secondary')
-                    .html('<i class="fas fa-percent"></i> % Prc Mode');
                 selectColumn.hide();
                 selectedSkus.clear();
                 $('.sku-select-checkbox').prop('checked', false);
@@ -3918,25 +3908,30 @@
                 updateSelectAllCheckbox();
             }
 
-            $('#ebay-price-mode-btn').on('click', function() {
-                // Cycle: Off → Decrease → Increase → Same Price → Target SNROI% → Target SGROI% → Off
-                if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive && !targetSnroiModeActive && !targetSgroiModeActive) {
-                    decreaseModeActive = true;
-                } else if (decreaseModeActive) {
-                    decreaseModeActive = false;
-                    increaseModeActive = true;
+            // Prc Mode dropdown (same as /amazon-tabulator-view): pick Decrease / Increase / Same Price / Target SNROI% / Target SGROI% / Cancel
+            function ebayPrcModeBtnUi($btn) {
+                $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info btn-outline-primary');
+                if (decreaseModeActive) {
+                    $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
                 } else if (increaseModeActive) {
-                    increaseModeActive = false;
-                    samePriceModeActive = true;
+                    $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
                 } else if (samePriceModeActive) {
-                    samePriceModeActive = false;
-                    targetSnroiModeActive = true;
-                } else if (targetSnroiModeActive) {
-                    targetSnroiModeActive = false;
-                    targetSgroiModeActive = true;
+                    $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+                } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                    $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
                 } else {
-                    targetSgroiModeActive = false;
+                    $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
                 }
+            }
+            $(document).on('click', '#ebay-price-pct-dropdown a[data-mode]', function(e) {
+                e.preventDefault();
+                const mode = $(this).data('mode');
+                decreaseModeActive = (mode === 'decrease');
+                increaseModeActive = (mode === 'increase');
+                samePriceModeActive = (mode === 'same');
+                targetSnroiModeActive = (mode === 'target_snroi');
+                targetSgroiModeActive = (mode === 'target_sgroi');
+                $('#discount-percentage-input').val('');
                 syncEbayPriceModeUi();
             });
 
