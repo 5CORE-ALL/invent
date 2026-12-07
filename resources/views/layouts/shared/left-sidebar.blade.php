@@ -397,6 +397,13 @@
             </li>
 
             <li class="side-nav-item">
+                <a href="{{ route('marketplace.export') }}" class="side-nav-link {{ request()->routeIs('marketplace.export') ? 'active' : '' }}">
+                    <i class="ri-file-excel-2-line"></i>
+                    <span>Marketplace Export</span>
+                </a>
+            </li>
+
+            <li class="side-nav-item">
                 <a href="{{ route('missing.listing.c2c') }}" class="side-nav-link {{ request()->routeIs('missing.listing.c2c') ? 'active' : '' }}">
                     <i class="ri-group-line"></i>
                     <span>Missing Listing C2C</span>

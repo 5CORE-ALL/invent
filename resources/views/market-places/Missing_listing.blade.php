@@ -283,6 +283,12 @@
         'sub_title'  => '',
     ])
 
+    <div class="mb-2">
+        <a href="{{ route('marketplace.export') }}" class="btn btn-sm btn-success" title="For marketplaces with no API (or an API that does not work): fill the marketplace's own upload sheet from our masters and download it.">
+            <i class="fas fa-file-export"></i> Marketplace Export (upload sheets)
+        </a>
+    </div>
+
     <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1080;"></div>
 
     <div class="row">

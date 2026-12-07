@@ -1,0 +1,520 @@
+<?php
+
+namespace App\Services\MarketplaceExport;
+
+use App\Support\Marketplace\ListingManagerAmazonHydrator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+
+/**
+ * Fills a marketplace upload template from our masters.
+ *
+ * Value of a template column for a SKU, first hit wins:
+ *   1. a value typed for this SKU (export_sku_data.values)       -> source "typed"
+ *   2. the column's mapping (export_template_mappings):
+ *        a master field (title, UPC, bullets, images, dimensions ...) -> "master"
+ *        a fixed value (same for every SKU)                           -> "fixed"
+ *        the SKU's category                                           -> "category"
+ *   3. nothing                                                        -> "empty"
+ * Nothing is guessed: a required column that stays empty is reported and highlighted in the file.
+ */
+class MarketplaceExportService
+{
+    /** Master fields a column can take its value from (key => label). */
+    public const SOURCES = [
+        '' => '— nothing (fill by hand) —',
+        'fixed' => 'Fixed value (same for every SKU)',
+        'category' => 'Category of the SKU',
+        'sku' => 'SKU',
+        'variant_group' => 'Variant group (parent, else the SKU)',
+        'parent' => 'Parent SKU',
+        'title' => 'Title (best available)',
+        'title_150' => 'Title 150',
+        'title_100' => 'Title 100',
+        'title_80' => 'Title 80',
+        'title_60' => 'Title 60',
+        'upc' => 'UPC',
+        'brand' => 'Brand',
+        'mpn' => 'MPN / model',
+        'description' => 'Description (plain text)',
+        'description_500' => 'Description cut to 500 characters',
+        'bullet_1' => 'Bullet 1', 'bullet_2' => 'Bullet 2', 'bullet_3' => 'Bullet 3', 'bullet_4' => 'Bullet 4', 'bullet_5' => 'Bullet 5',
+        'image_1' => 'Image 1 (main)', 'image_2' => 'Image 2', 'image_3' => 'Image 3', 'image_4' => 'Image 4', 'image_5' => 'Image 5',
+        'image_6' => 'Image 6', 'image_7' => 'Image 7', 'image_8' => 'Image 8', 'image_9' => 'Image 9', 'image_10' => 'Image 10', 'image_11' => 'Image 11',
+        'color' => 'Colour',
+        'origin_label' => 'Country of origin (Imported / Made in USA)',
+        'country_code' => 'Country of origin code (US, CN ...)',
+        'package_length' => 'Package length (in)',
+        'package_width' => 'Package width (in)',
+        'package_height' => 'Package height (in)',
+        'weight_lb' => 'Package weight (lb)',
+        'price' => 'Price',
+        'list_price' => 'List price',
+        'msrp' => 'MSRP (list price, else price)',
+    ];
+
+    /** Sources written to the sheet as numbers; everything else is written as text so codes keep their zeros. */
+    private const NUMERIC_SOURCES = ['package_length', 'package_width', 'package_height', 'weight_lb', 'price', 'list_price', 'msrp'];
+
+    /** @var array<string, array<string, mixed>> */
+    private array $templates = [];
+
+    // ---------------------------------------------------------------- templates
+
+    /** @return array<string, mixed>|null */
+    public function template(string $key): ?array
+    {
+        $key = trim($key);
+        if (isset($this->templates[$key])) {
+            return $this->templates[$key];
+        }
+        if (! Schema::hasTable('export_templates')) {
+            return null;
+        }
+        $row = DB::table('export_templates')->where('key', $key)->first();
+        if (! $row) {
+            return null;
+        }
+
+        return $this->templates[$key] = [
+            'key' => $row->key,
+            'name' => $row->name,
+            'file_path' => $row->file_path,
+            'data_sheet' => $row->data_sheet,
+            'first_row' => (int) $row->first_row,
+            'fields' => json_decode((string) $row->fields, true) ?: [],
+            'categories' => json_decode((string) $row->categories, true) ?: [],
+            'updated_at' => (string) $row->updated_at,
+        ];
+    }
+
+    /** @return list<array{key: string, name: string, fields: int, categories: int}> */
+    public function templateList(): array
+    {
+        if (! Schema::hasTable('export_templates')) {
+            return [];
+        }
+        $out = [];
+        foreach (DB::table('export_templates')->orderBy('name')->get(['key', 'name', 'fields', 'categories']) as $row) {
+            $out[] = [
+                'key' => (string) $row->key,
+                'name' => (string) $row->name,
+                'fields' => count(json_decode((string) $row->fields, true) ?: []),
+                'categories' => count(json_decode((string) $row->categories, true) ?: []),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Guess where each column takes its value from, by its label / code. Only used to seed a new template; the
+     * mapping screen changes anything afterwards.
+     *
+     * @param  list<array<string, mixed>>  $fields
+     * @return array<string, array{source: string, fixed: string}>
+     */
+    public function defaultMapping(array $fields): array
+    {
+        $out = [];
+        foreach ($fields as $f) {
+            $code = (string) $f['code'];
+            $text = strtolower($code.' '.(string) $f['label']);
+            $source = '';
+            $fixed = '';
+            if (preg_match('/in.?house|internal use|do not complete|appeal|republish|onboarding|gem rule/', $text)) {
+                $source = '';
+            } elseif (str_contains($text, 'category') && str_contains($text, 'code')) {
+                $source = 'category';
+            } elseif (preg_match('/^(shop ?sku|seller ?sku|sku|item ?sku)\b/', strtolower((string) $f['label'])) || strtolower($code) === 'shopsku') {
+                $source = 'sku';
+            } elseif (preg_match('/variant group|\bpid\b|group code/', $text)) {
+                $source = 'variant_group';
+            } elseif (preg_match('/\bupc\b/', $text)) {
+                $source = 'upc';
+            } elseif (preg_match('/product ?name|^title|\btitle$/', strtolower((string) $f['label'])) && ! str_contains($text, 'harmonize')) {
+                $source = 'title';
+            } elseif (preg_match('/\bbrand\b/', $text)) {
+                $source = 'brand';
+            } elseif (preg_match('/long description|productlongdescription/', $text)) {
+                $source = str_contains($text, '500') ? 'description_500' : 'description';
+            } elseif (preg_match('/(?:bullet|fnb)\s*(\d)\b/', $text, $m) && (int) $m[1] >= 1 && (int) $m[1] <= 5 && ! str_contains($text, 'fnb20')) {
+                $source = 'bullet_'.$m[1];
+            } elseif (preg_match('/shipping.*length|dimensions-length/', $text)) {
+                $source = 'package_length';
+            } elseif (preg_match('/shipping.*width|dimensions-width/', $text)) {
+                $source = 'package_width';
+            } elseif (preg_match('/shipping.*height|dimensions-height/', $text)) {
+                $source = 'package_height';
+            } elseif (preg_match('/shipping dimension.*unit|dimensions-units/', $text)) {
+                $source = 'fixed';
+                $fixed = 'inches';
+            } elseif (preg_match('/shipping weight.*unit|weight-units/', $text)) {
+                $source = 'fixed';
+                $fixed = 'lbs';
+            } elseif (preg_match('/shipping weight/', $text)) {
+                $source = 'weight_lb';
+            } elseif (str_contains($text, 'msrp')) {
+                $source = 'msrp';
+            } elseif (preg_match('/main image/', $text)) {
+                $source = 'image_1';
+            } elseif (preg_match('/second image/', $text)) {
+                $source = 'image_2';
+            } elseif (preg_match('/third image/', $text)) {
+                $source = 'image_3';
+            } elseif (preg_match('/additional image\s*(\d+)/', $text, $m) && (int) $m[1] <= 8) {
+                $source = 'image_'.(3 + (int) $m[1]);
+            } elseif (preg_match('/color description|site color/', $text)) {
+                $source = 'color';
+            } elseif (preg_match('/country of origin|^origin/', $text)) {
+                $source = 'origin_label';
+            } elseif (str_contains($text, 'warranty')) {
+                $source = 'fixed';
+                $fixed = 'N';
+            } elseif (str_contains($text, 'harmonize')) {
+                $source = 'fixed';
+                $fixed = 'No';
+            } elseif (str_contains($text, 'ai generated')) {
+                $source = 'fixed';
+                $fixed = 'N';
+            }
+            if ($source !== '') {
+                $out[$code] = ['source' => $source, 'fixed' => $fixed];
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, array{source: string, fixed: string}> */
+    public function mapping(string $key): array
+    {
+        $out = [];
+        if (! Schema::hasTable('export_template_mappings')) {
+            return $out;
+        }
+        foreach (DB::table('export_template_mappings')->where('template_key', $key)->get() as $row) {
+            $out[(string) $row->field_code] = ['source' => (string) $row->source, 'fixed' => (string) ($row->fixed_value ?? '')];
+        }
+
+        return $out;
+    }
+
+    // ------------------------------------------------------------- master data
+
+    /**
+     * Everything our masters know about one SKU, by source key.
+     *
+     * @return array<string, string>
+     */
+    public function masterValues(string $sku): array
+    {
+        $sku = trim($sku);
+        $out = array_fill_keys(array_diff(array_keys(self::SOURCES), ['', 'fixed', 'category']), '');
+        $out['sku'] = $sku;
+
+        $pm = [];
+        try {
+            $row = DB::table('product_master')->where('sku', $sku)->first();
+            $pm = $row ? (array) $row : [];
+        } catch (\Throwable) {
+        }
+
+        $hydrated = [];
+        $details = [];
+        try {
+            $hydrated = ListingManagerAmazonHydrator::hydrate($sku, false);
+            $details = ListingManagerAmazonHydrator::detailsFromHydration($hydrated, [], null);
+        } catch (\Throwable) {
+        }
+
+        $parent = trim((string) ($pm['parent'] ?? ''));
+        $realParent = $parent !== '' && stripos($parent, 'PARENT') !== 0 ? $parent : '';
+        $out['parent'] = $realParent;
+        $out['variant_group'] = $realParent !== '' ? $realParent : $sku;
+
+        foreach (['60', '80', '100', '150'] as $n) {
+            $out['title_'.$n] = trim((string) ($pm['title'.$n] ?? ''));
+        }
+        $out['title'] = trim((string) ($hydrated['title'] ?? '')) ?: ($out['title_150'] ?: ($out['title_100'] ?: ($out['title_80'] ?: $out['title_60'])));
+        if ($out['title'] === $sku) {
+            $out['title'] = '';
+        }
+
+        $out['upc'] = trim((string) ($details['upc'] ?? $hydrated['upc'] ?? ''));
+        $out['brand'] = trim((string) ($details['brand'] ?? $hydrated['brand'] ?? ''));
+        $out['mpn'] = trim((string) ($details['mpn'] ?? $sku));
+        $desc = $this->plainText((string) ($details['description'] ?? $hydrated['description'] ?? ''));
+        $out['description'] = $desc;
+        $out['description_500'] = $this->clip($desc, 500);
+        for ($i = 1; $i <= 5; $i++) {
+            $out['bullet_'.$i] = $this->plainText((string) ($details['bullet_'.$i] ?? ($hydrated['bullets'][$i - 1] ?? '')));
+        }
+        $images = array_values(array_filter(array_map('trim', (array) ($details['images'] ?? $hydrated['images'] ?? [])), static fn ($u) => preg_match('#^https?://#i', $u)));
+        for ($i = 1; $i <= 11; $i++) {
+            $out['image_'.$i] = $images[$i - 1] ?? '';
+        }
+        $out['color'] = trim((string) ($details['color'] ?? $hydrated['color'] ?? ''));
+        $code = strtoupper(trim((string) ($details['country_of_origin'] ?? $hydrated['country_of_origin'] ?? '')));
+        $out['country_code'] = $code;
+        $out['origin_label'] = $code === '' ? '' : (in_array($code, ['US', 'USA'], true) ? 'Made in USA' : 'Imported');
+
+        foreach (['package_length', 'package_width', 'package_height'] as $k) {
+            $out[$k] = $this->number($details[$k] ?? $hydrated[$k] ?? '');
+        }
+        $lb = (float) ($details['package_weight_lb'] ?? $hydrated['package_weight_lb'] ?? 0);
+        $oz = (float) ($details['package_weight_oz'] ?? $hydrated['package_weight_oz'] ?? 0);
+        $out['weight_lb'] = ($lb + $oz / 16) > 0 ? $this->number(round($lb + $oz / 16, 2)) : '';
+
+        $price = isset($hydrated['price']) && $hydrated['price'] !== null ? (float) $hydrated['price'] : 0.0;
+        $list = (float) ($hydrated['list_price'] ?? 0);
+        $out['price'] = $price > 0 ? $this->number($price) : '';
+        $out['list_price'] = $list > 0 ? $this->number($list) : '';
+        $out['msrp'] = $out['list_price'] !== '' ? $out['list_price'] : $out['price'];
+
+        return $out;
+    }
+
+    // ----------------------------------------------------------------- resolve
+
+    /**
+     * Value of every template column for one SKU.
+     *
+     * @param  array<string, mixed>  $tpl
+     * @param  array<string, array{source: string, fixed: string}>  $mapping
+     * @param  array<string, string>  $typed
+     * @param  array<string, string>  $master
+     * @return array<string, array{value: string, source: string, required: bool, applicable: bool, invalid: bool, numeric: bool}>
+     */
+    public function resolve(array $tpl, ?string $category, array $mapping, array $typed, array $master): array
+    {
+        $out = [];
+        foreach ($tpl['fields'] as $f) {
+            $code = (string) $f['code'];
+            $flag = $category !== null && $category !== '' ? ($f['req'][$category] ?? 'O') : 'O';
+            $applicable = $flag !== 'N';
+            $value = '';
+            $source = 'empty';
+            $numeric = false;
+
+            if (isset($typed[$code]) && trim((string) $typed[$code]) !== '') {
+                $value = trim((string) $typed[$code]);
+                $source = 'typed';
+            } else {
+                $map = $mapping[$code] ?? ['source' => '', 'fixed' => ''];
+                $src = $map['source'];
+                if ($src === 'fixed') {
+                    $value = trim($map['fixed']);
+                    $source = $value !== '' ? 'fixed' : 'empty';
+                } elseif ($src === 'category') {
+                    $value = (string) $category;
+                    $source = $value !== '' ? 'category' : 'empty';
+                } elseif ($src !== '' && array_key_exists($src, $master)) {
+                    $value = trim((string) $master[$src]);
+                    $source = $value !== '' ? 'master' : 'empty';
+                    $numeric = in_array($src, self::NUMERIC_SOURCES, true);
+                }
+            }
+
+            $invalid = false;
+            if ($value !== '' && ! empty($f['options'])) {
+                $hit = $this->matchOption($f['options'], $value);
+                if ($hit !== null) {
+                    $value = $hit;
+                } else {
+                    $invalid = true;
+                }
+            }
+
+            $out[$code] = [
+                'value' => $applicable ? $value : '',
+                'source' => $applicable ? $source : 'empty',
+                'required' => $applicable && $flag === 'R',
+                'applicable' => $applicable,
+                'invalid' => $applicable && $invalid,
+                'numeric' => $numeric,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Required columns that have no (valid) value.
+     *
+     * @param  array<string, mixed>  $tpl
+     * @param  array<string, array<string, mixed>>  $resolved
+     * @return list<string> column labels
+     */
+    public function missingLabels(array $tpl, array $resolved): array
+    {
+        $out = [];
+        foreach ($tpl['fields'] as $f) {
+            $r = $resolved[$f['code']] ?? null;
+            if ($r && $r['required'] && ($r['value'] === '' || $r['invalid'])) {
+                $out[] = (string) $f['label'].($r['invalid'] ? ' (not an allowed value)' : '');
+            }
+        }
+
+        return $out;
+    }
+
+    /** @param  list<string>  $options */
+    private function matchOption(array $options, string $value): ?string
+    {
+        $norm = static fn (string $s): string => strtolower((string) preg_replace('/[^a-z0-9]+/i', '', $s));
+        $want = $norm($value);
+        foreach ($options as $o) {
+            if ((string) $o === $value) {
+                return (string) $o;
+            }
+        }
+        foreach ($options as $o) {
+            if ($want !== '' && $norm((string) $o) === $want) {
+                return (string) $o;
+            }
+        }
+
+        return null;
+    }
+
+    // ---------------------------------------------------------------- category
+
+    /**
+     * Best category for a SKU: the one its siblings (same parent) already have, else the category whose path words
+     * best match the product's title. Returns null when nothing matches well enough to suggest.
+     *
+     * @param  list<string>  $categories
+     * @param  list<string>  $siblingCategories
+     */
+    public function suggestCategory(string $title, array $categories, array $siblingCategories = []): ?string
+    {
+        $counts = array_count_values(array_filter($siblingCategories, static fn ($c) => in_array($c, $categories, true)));
+        if ($counts !== []) {
+            arsort($counts);
+
+            return (string) array_key_first($counts);
+        }
+
+        $stop = ['and', 'the', 'for', 'with', 'of', 'all', 'set', 'pcs', 'pc', 'pack', 'inch', 'new'];
+        $tokens = static function (string $s) use ($stop): array {
+            $words = preg_split('/[^a-z0-9]+/', strtolower($s), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $out = [];
+            foreach ($words as $w) {
+                $w = strlen($w) > 3 && str_ends_with($w, 's') ? substr($w, 0, -1) : $w;
+                if (strlen($w) >= 3 && ! in_array($w, $stop, true)) {
+                    $out[$w] = true;
+                }
+            }
+
+            return array_keys($out);
+        };
+        $titleTokens = $tokens($title);
+        if ($titleTokens === []) {
+            return null;
+        }
+
+        $best = null;
+        $bestScore = 0;
+        foreach ($categories as $cat) {
+            $parts = explode('/', $cat);
+            $score = 0;
+            foreach ($parts as $depth => $part) {
+                $weight = $depth >= count($parts) - 2 ? 3 : 1; // the last two levels say what the product is
+                foreach ($tokens($part) as $t) {
+                    if (in_array($t, $titleTokens, true)) {
+                        $score += $weight;
+                    }
+                }
+            }
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $best = $cat;
+            }
+        }
+
+        return $bestScore >= 3 ? $best : null;
+    }
+
+    // ------------------------------------------------------------------ export
+
+    /**
+     * Writes the filled template and returns the path of the temporary .xlsx.
+     *
+     * @param  array<string, mixed>  $tpl
+     * @param  list<array{sku: string, resolved: array<string, array<string, mixed>>}>  $rows
+     */
+    public function buildWorkbook(array $tpl, array $rows): string
+    {
+        $path = is_file((string) $tpl['file_path']) ? (string) $tpl['file_path'] : Storage::disk('local')->path((string) $tpl['file_path']);
+        if (! is_file($path)) {
+            throw new \RuntimeException('The uploaded template file is missing. Upload the template again.');
+        }
+        $book = IOFactory::load($path);
+        $sheet = $book->getSheetByName($tpl['data_sheet']) ?? $book->getSheet(0);
+        $book->setActiveSheetIndex($book->getIndex($sheet));
+
+        $line = (int) $tpl['first_row'];
+        $red = 'FFFFC7CE';
+        foreach ($rows as $row) {
+            foreach ($tpl['fields'] as $f) {
+                $cell = $f['col'].$line;
+                $r = $row['resolved'][$f['code']] ?? null;
+                if (! $r || ! $r['applicable']) {
+                    continue;
+                }
+                if ($r['value'] !== '') {
+                    if ($r['numeric'] && is_numeric($r['value'])) {
+                        $sheet->setCellValueExplicit($cell, (float) $r['value'], DataType::TYPE_NUMERIC);
+                    } else {
+                        $sheet->setCellValueExplicit($cell, $r['value'], DataType::TYPE_STRING);
+                    }
+                }
+                if ($r['required'] && ($r['value'] === '' || $r['invalid'])) {
+                    $sheet->getStyle($cell)->getFill()->setFillType('solid')->getStartColor()->setARGB($red);
+                }
+            }
+            $line++;
+        }
+
+        $tmp = tempnam(sys_get_temp_dir(), 'mexp_').'.xlsx';
+        IOFactory::createWriter($book, 'Xlsx')->save($tmp);
+        $book->disconnectWorksheets();
+
+        return $tmp;
+    }
+
+    // ----------------------------------------------------------------- helpers
+
+    private function plainText(string $html): string
+    {
+        $text = preg_replace('#<\s*(br|/p|/div|/li|/h[1-6])\s*/?>#i', ' ', $html) ?? $html;
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES, 'UTF-8');
+
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
+    }
+
+    private function clip(string $text, int $max): string
+    {
+        if (mb_strlen($text) <= $max) {
+            return $text;
+        }
+        $cut = mb_substr($text, 0, $max);
+        $space = mb_strrpos($cut, ' ');
+
+        return rtrim($space !== false && $space > $max * 0.6 ? mb_substr($cut, 0, $space) : $cut, " \t,;-");
+    }
+
+    private function number(mixed $value): string
+    {
+        $v = trim((string) $value);
+        if ($v === '' || ! is_numeric($v) || (float) $v <= 0) {
+            return '';
+        }
+
+        return rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
+    }
+}
