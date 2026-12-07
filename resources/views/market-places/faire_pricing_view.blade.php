@@ -268,43 +268,6 @@
                             <i class="fas fa-upload"></i> Push to Faire
                         </button>
 
-                        {{-- Target ROI% bulk control — back-solves S PRC for selected rows so SROI = Target ROI%.
-                             Faire's server-side SGPFT / SROI formula does NOT include shipping (matches FaireController::saveFaireSpriceUpdates lines 1060-1061).
-                             Formula: sprice = LP × (1 + ROI%/100) / margin   (margin = per-row `_margin`, default 0.75 for Faire) --}}
-                        <div class="d-inline-flex align-items-center gap-1 ms-2 p-1 border rounded bg-light pricing-filter-item"
-                            id="fr-target-roi-controls"
-                            title="Target ROI% — sets S PRC = LP × (1 + Target ROI%/100) / margin on every checked row (back-solves so SROI column equals the target)">
-                            <label for="fr-target-roi-input" class="form-label mb-0 small fw-bold text-nowrap">
-                                <span style="font-size:1em;" aria-hidden="true">🎯</span> ROI%:
-                            </label>
-                            <input type="number" id="fr-target-roi-input" class="form-control form-control-sm text-end"
-                                placeholder="30" step="0.1" style="width: 56px;"
-                                title="Target ROI% applied to all checked rows when you click 'Apply S PRC'">
-                            <button id="fr-apply-target-roi-btn" class="btn btn-sm btn-success" type="button"
-                                title="Apply S PRC = LP × (1 + Target ROI%/100) / margin for every checked row"
-                                aria-label="Apply S PRC">
-                                <i class="fas fa-calculator"></i>
-                            </button>
-                        </div>
-
-                        {{-- Target GPFT% bulk control — back-solves S PRC for selected rows so SGPFT = Target GPFT%.
-                             Formula: sprice = LP / (margin − GPFT%/100). Target GPFT% must be < margin*100. --}}
-                        <div class="d-inline-flex align-items-center gap-1 ms-2 p-1 border rounded bg-light pricing-filter-item"
-                            id="fr-target-gpft-controls"
-                            title="Target GPFT% — sets S PRC = LP / (margin − Target GPFT%/100) on every checked row (back-solves so SGPFT column equals the target)">
-                            <label for="fr-target-gpft-input" class="form-label mb-0 small fw-bold text-nowrap">
-                                <span style="font-size:1em;" aria-hidden="true">🎯</span> GPFT%:
-                            </label>
-                            <input type="number" id="fr-target-gpft-input" class="form-control form-control-sm text-end"
-                                placeholder="30" step="0.1" style="width: 56px;"
-                                title="Target GPFT% applied to all checked rows when you click 'Apply S PRC'. Must be less than the Faire take-home margin (typically < 75%).">
-                            <button id="fr-apply-target-gpft-btn" class="btn btn-sm btn-success" type="button"
-                                title="Apply S PRC = LP / (margin − Target GPFT%/100) for every checked row"
-                                aria-label="Apply S PRC">
-                                <i class="fas fa-calculator"></i>
-                            </button>
-                        </div>
-
                         <!-- Play / Pause parent navigation -->
                         <div class="btn-group align-items-center pricing-filter-item" role="group" aria-label="Parent navigation">
                             <button type="button" id="play-backward" class="btn btn-sm btn-light" title="Previous parent" disabled>
@@ -2794,53 +2757,6 @@
                 if (skippedHigh.length) note += ' (' + skippedHigh.length + ' skipped — target ≥ margin)';
                 if (window.toastr) toastr.success(labelPrefix + ' applied to ' + updatedCount + ' SKU(s)' + note);
             }
-
-            $('#fr-apply-target-roi-btn').on('click', function () {
-                const rawInput = $('#fr-target-roi-input').val();
-                const targetRoiPct = parseFloat(String(rawInput).replace(',', '.'));
-
-                if (rawInput === '' || rawInput == null) {
-                    if (window.toastr) toastr.error('Please enter a Target ROI%');
-                    return;
-                }
-                if (!isFinite(targetRoiPct)) {
-                    if (window.toastr) toastr.error('Target ROI% must be a number');
-                    return;
-                }
-
-                const roiMultiplier = 1 + (targetRoiPct / 100);
-                frApplyTargetBackSolve(function (lp, margin) {
-                    return (lp * roiMultiplier) / margin;
-                }, 'Target ROI ' + targetRoiPct + '%');
-            });
-
-            $('#fr-apply-target-gpft-btn').on('click', function () {
-                const rawInput = $('#fr-target-gpft-input').val();
-                const targetGpftPct = parseFloat(String(rawInput).replace(',', '.'));
-
-                if (rawInput === '' || rawInput == null) {
-                    if (window.toastr) toastr.error('Please enter a Target GPFT%');
-                    return;
-                }
-                if (!isFinite(targetGpftPct)) {
-                    if (window.toastr) toastr.error('Target GPFT% must be a number');
-                    return;
-                }
-
-                const targetFraction = targetGpftPct / 100;
-                frApplyTargetBackSolve(function (lp, margin) {
-                    const denom = margin - targetFraction;
-                    if (denom <= 0) return null; // signals "target ≥ margin" skip
-                    return lp / denom;
-                }, 'Target GPFT ' + targetGpftPct + '%');
-            });
-
-            $('#fr-target-roi-input').on('keypress', function (e) {
-                if (e.which === 13) $('#fr-apply-target-roi-btn').click();
-            });
-            $('#fr-target-gpft-input').on('keypress', function (e) {
-                if (e.which === 13) $('#fr-apply-target-gpft-btn').click();
-            });
 
             $(document).on('change', '#fr-select-all', function() {
                 const checked = $(this).prop('checked');
