@@ -2024,7 +2024,7 @@
                 } },
                 { key: 'supplier', label: 'R2S Supplier', type: 'text', source: 'r2s', column: 'supplier', hidden: true },
                 { key: 'stage', label: 'Stage', type: 'select', source: 'forecast', column: 'Stage', hidden: true, options: function () { return STAGE_OPTS; } },
-                { key: 'nr', label: 'NRP', type: 'select', source: 'forecast', column: 'NR', options: function () { return NR_OPTS; } },
+                { key: 'nr', label: 'NRP', type: 'select', source: 'forecast', column: 'NR', hidden: true, options: function () { return NR_OPTS; } },
                 { key: 'or_qty', label: 'Or. QTY', type: 'number', source: 'r2s', column: 'qty' },
                 { key: 'rec_qty', label: 'Rec. QTY', type: 'number', source: 'r2s', column: 'rec_qty' },
                 { key: 'rate', label: 'Rate', type: 'number', source: 'r2s', column: 'rate' },
