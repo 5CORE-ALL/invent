@@ -237,7 +237,7 @@
                 formatter: function (cell) {
                     const d = cell.getRow().getData();
                     if (d.isParent) return '<b>' + esc(d.label) + '</b> <span class="text-muted fw-normal">(parent)</span>';
-                    return (d.isChild ? '<span class="text-muted ps-2">└</span> ' : '') + esc(d.label);
+                    return (d.isChild ? '<span class="ps-3"></span>' : '') + esc(d.label);
                 },
             },
             {
