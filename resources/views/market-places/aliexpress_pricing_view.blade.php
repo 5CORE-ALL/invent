@@ -271,6 +271,24 @@
                             <option value="gt125">125%+</option>
                         </select>
 
+                        {{-- NROI% / NPFT% band filters (same bands as the colours; AliExpress has no Ads%, so NROI = GROI and NPFT = GPFT) --}}
+                        <select id="ae-nroi-filter" class="form-select form-select-sm" style="width:130px;"
+                            title="NROI% — same bands as the NROI% colours">
+                            <option value="all">NROI%</option>
+                            <option value="lt-40">&lt; 40%</option>
+                            <option value="40-70">40–70%</option>
+                            <option value="70-125">70–125%</option>
+                            <option value="gte-125">≥ 125%</option>
+                        </select>
+                        <select id="ae-npft-filter" class="form-select form-select-sm" style="width:130px;"
+                            title="NPFT% — same bands as the NPFT% colours">
+                            <option value="all">NPFT%</option>
+                            <option value="lte-10">≤ 10%</option>
+                            <option value="10-20">10–20%</option>
+                            <option value="20-33">20–33%</option>
+                            <option value="gte-33">≥ 33%</option>
+                        </select>
+
                         {{-- AL30 filter — hidden (badge removed; Sold % still uses AL30) --}}
                         <select id="ae-al30-filter" class="form-select form-select-sm" style="width:130px;display:none;" title="Excludes 0 inventory items">
                             <option value="all">AL30</option>
@@ -315,6 +333,36 @@
                         <a href="{{ route('aliexpress.lmp') }}" class="btn btn-sm btn-outline-info">
                             <i class="fas fa-table"></i> LMP sheet
                         </a>
+
+                        {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view). Acts on the rows ticked in the left checkbox column. --}}
+                        <div class="btn-group ms-2">
+                            <button type="button" id="ae-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                                <i class="fas fa-percent"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end" id="ae-price-pct-dropdown">
+                                <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                            </ul>
+                        </div>
+                        <span id="ae-discount-container" class="ms-1" style="display:none;">
+                            <span class="d-inline-flex align-items-center gap-1">
+                                <span id="ae-discount-type-wrap">
+                                    <select id="ae-discount-type" class="form-select form-select-sm" style="width:110px;">
+                                        <option value="percentage">Percent (%)</option>
+                                        <option value="value">Value ($)</option>
+                                    </select>
+                                </span>
+                                <label id="ae-discount-input-label" for="ae-discount-input" class="form-label mb-0 small fw-bold text-nowrap d-none">Value:</label>
+                                <input type="number" id="ae-discount-input" class="form-control form-control-sm" step="0.01" style="width:120px;" placeholder="Enter %">
+                                <button type="button" id="ae-apply-discount-btn" class="btn btn-sm btn-primary">Apply</button>
+                                <span id="ae-selected-skus-count" class="small text-muted text-nowrap"></span>
+                            </span>
+                        </span>
 
                         {{-- Target ROI% / GPFT% — Amazon-style 🎯 + icon-only Apply --}}
                         <div class="d-inline-flex align-items-center gap-1 ms-2 p-1 border rounded bg-light"
@@ -1157,6 +1205,8 @@
         let decreaseModeActive = false;
         let increaseModeActive = false;
         let samePriceModeActive = false;
+        let targetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
+        let targetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
         let selectedSkus = new Set();
 
         function roundToRetailPrice(price) {
@@ -1170,9 +1220,14 @@
             const $input = $('#ae-discount-input');
             if (samePriceModeActive) {
                 $('#ae-discount-type-wrap').hide();
-                $('#ae-discount-input-label').removeClass('d-none');
+                $('#ae-discount-input-label').text('Price ($):').removeClass('d-none');
                 $input.attr('placeholder', 'Enter price (e.g. 19.99)').attr('step', '0.01');
                 $('#ae-apply-discount-btn').text('Apply Same Price');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $('#ae-discount-type-wrap').hide();
+                $('#ae-discount-input-label').text('Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' (%):').removeClass('d-none');
+                $input.attr('placeholder', 'e.g. 25 (can be negative)').attr('step', '0.01');
+                $('#ae-apply-discount-btn').text('Apply Target');
             } else {
                 $('#ae-discount-type-wrap').show();
                 $('#ae-discount-input-label').addClass('d-none');
@@ -1182,15 +1237,44 @@
             }
         }
 
+        // Prc Mode dropdown button look (same as /amazon-tabulator-view)
+        function aePrcModeBtnUi($btn) {
+            $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info btn-outline-primary');
+            if (decreaseModeActive) {
+                $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+            } else if (increaseModeActive) {
+                $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+            } else if (samePriceModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
+            } else {
+                $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+            }
+        }
+
         function syncPriceModeUi() {
+            aePrcModeBtnUi($('#ae-price-mode-btn'));
             syncAeDiscountInputUi();
             updateSelectedCount();
         }
 
+        $(document).on('click', '#ae-price-pct-dropdown a[data-mode]', function(e) {
+            e.preventDefault();
+            const mode = $(this).data('mode');
+            decreaseModeActive = (mode === 'decrease');
+            increaseModeActive = (mode === 'increase');
+            samePriceModeActive = (mode === 'same');
+            targetSnroiModeActive = (mode === 'target_snroi');
+            targetSgroiModeActive = (mode === 'target_sgroi');
+            $('#ae-discount-input').val('');
+            syncPriceModeUi();
+        });
+
         function updateSelectedCount() {
             const cnt = selectedSkus.size;
             $('#ae-selected-skus-count').text(`${cnt} SKU${cnt !== 1 ? 's' : ''} selected`);
-            $('#ae-discount-container').toggle(decreaseModeActive || increaseModeActive || samePriceModeActive);
+            $('#ae-discount-container').toggle(decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive);
         }
 
         function saveSpriceUpdates(updates, opts) {
@@ -1254,23 +1338,32 @@
             else post();
         }
 
+        /** Prc Mode acts on the rows ticked in the left checkbox column (child rows only). */
         function aeSamePriceTargetRows() {
             if (!table) return [];
-            const visible = (typeof table.getRows === 'function' ? table.getRows('active') : []) || [];
-            return visible.filter(function(row) {
-                const d = row.getData() || {};
-                return !d.is_parent && d.sku;
+            const rows = [];
+            selectedSkus.forEach(function(sku) {
+                let found = [];
+                try { found = table.searchRows('sku', '=', sku) || []; } catch (e) { found = []; }
+                if (found.length && !(found[0].getData() || {}).is_parent) rows.push(found[0]);
             });
+            return rows;
         }
 
         function applyAeDiscount() {
             const discountType = $('#ae-discount-type').val();
             const discountVal  = parseFloat($('#ae-discount-input').val());
             if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) return;
-            if (isNaN(discountVal) || discountVal <= 0) return;
+            if (isNaN(discountVal) || discountVal <= 0) {
+                aeNotify('Please enter a valid positive number', 'error');
+                return;
+            }
 
             const targetRows = aeSamePriceTargetRows();
-            if (!targetRows.length) return;
+            if (!targetRows.length) {
+                aeNotify('Please check at least one SKU first', 'warning');
+                return;
+            }
 
             let updatedCount = 0;
             const updates = [];
@@ -1302,7 +1395,10 @@
                 updatedCount++;
             });
 
-            if (updates.length) saveSpriceUpdates(updates);
+            if (updates.length) {
+                saveSpriceUpdates(updates);
+                aeNotify('Prc Mode applied to ' + updatedCount + ' SKU(s)', 'success');
+            }
             $('#ae-discount-input').val('');
         }
 
@@ -1779,6 +1875,24 @@
                 if (roiFilter === '40-75' && !(roi >= 40 && roi < 75)) return false;
                 if (roiFilter === '75-125' && !(roi >= 75 && roi < 125)) return false;
                 if (roiFilter === 'gt125' && !(roi >= 125)) return false;
+            }
+
+            // NROI% / NPFT% bands (no Ads% on AliExpress, so these are the GROI% / GPFT% values)
+            const nroiBand = $('#ae-nroi-filter').val() || 'all';
+            if (nroiBand !== 'all') {
+                const n = parseFloat(d.groi) || 0;
+                if (nroiBand === 'lt-40' && !(n < 40)) return false;
+                if (nroiBand === '40-70' && !(n >= 40 && n < 70)) return false;
+                if (nroiBand === '70-125' && !(n >= 70 && n < 125)) return false;
+                if (nroiBand === 'gte-125' && !(n >= 125)) return false;
+            }
+            const npftBand = $('#ae-npft-filter').val() || 'all';
+            if (npftBand !== 'all') {
+                const n = parseFloat(d.gpft) || 0;
+                if (npftBand === 'lte-10' && !(n <= 10)) return false;
+                if (npftBand === '10-20' && !(n > 10 && n < 20)) return false;
+                if (npftBand === '20-33' && !(n >= 20 && n < 33)) return false;
+                if (npftBand === 'gte-33' && !(n >= 33)) return false;
             }
 
             if (sgroiFilter !== 'all') {
@@ -2816,7 +2930,7 @@
             $('#ae-row-type-filter').on('change', function() { applyFilters(); });
             $('#ae-inv-filter').on('change',    function() { applyFilters(); });
             $('#ae-gpft-filter, #ae-cvr-filter').on('change',   function() { applyFilters(); });
-            $('#ae-roi-filter').on('change',    function() { applyFilters(); });
+            $('#ae-roi-filter, #ae-nroi-filter, #ae-npft-filter').on('change', function() { applyFilters(); });
             $('#ae-al30-filter').on('change',   function() { applyFilters(); });
             $('#ae-sold-filter').on('change', function() {
                 const v = $(this).val() || 'all';
@@ -2845,8 +2959,29 @@
             });
 
             $('#ae-discount-type').on('change', function() { syncAeDiscountInputUi(); });
-            $('#ae-apply-discount-btn').on('click', function() { applyAeDiscount(); });
-            $('#ae-discount-input').on('keypress', function(e) { if (e.which === 13) applyAeDiscount(); });
+            // Prc Mode apply: target modes back-solve the exact S PRC (no Ads% on AliExpress, so SNROI = SGROI); the rest use applyAeDiscount().
+            function aeApplyPrcMode() {
+                if (targetSnroiModeActive || targetSgroiModeActive) {
+                    const raw = String($('#ae-discount-input').val() || '').trim().replace(',', '.');
+                    const t = parseFloat(raw);
+                    if (raw === '' || !isFinite(t)) {
+                        aeNotify('Please enter the target %', 'error');
+                        return;
+                    }
+                    aeApplyTargetBackSolve(function (lp, ship, margin) {
+                        return (lp * (1 + t / 100) + ship) / margin;
+                    }, 'Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' ' + t + '%');
+                    $('#ae-discount-input').val('');
+                    return;
+                }
+                if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
+                    aeNotify('Pick a Prc Mode first', 'warning');
+                    return;
+                }
+                applyAeDiscount();
+            }
+            $('#ae-apply-discount-btn').on('click', function() { aeApplyPrcMode(); });
+            $('#ae-discount-input').on('keypress', function(e) { if (e.which === 13) aeApplyPrcMode(); });
 
             function aeApplyTargetBackSolve(computeFn, labelPrefix) {
                 if (selectedSkus.size === 0) {
