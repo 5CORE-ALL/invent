@@ -692,6 +692,26 @@
                         <option value="gt125">125%+</option>
                     </select>
 
+                    <select id="nroi-filter" class="form-select form-select-sm pricing-filter-item"
+                        style="width: auto; display: inline-block;"
+                        title="Filter by NROI% band (same bands as the NROI% colours)">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+
+                    <select id="npft-filter" class="form-select form-select-sm pricing-filter-item"
+                        style="width: auto; display: inline-block;"
+                        title="Filter by NPFT% band (same bands as the NPFT% colours)">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     <select id="cvr-trend-filter" class="form-select form-select-sm pricing-filter-item"
                         style="width: auto; display: inline-block;"
                         title="CVR L30 vs prior period L31–L60 (CVR L60)">
@@ -775,7 +795,7 @@
                     </div>
 
                     <button id="ebay-price-mode-btn" type="button" class="btn btn-sm btn-secondary pricing-filter-item"
-                        title="Cycle: Off → Decrease → Increase → Same Price → Off">
+                        title="Cycle: Off → Decrease → Increase → Same Price → Target SNROI% → Target SGROI% → Off">
                         <i class="fas fa-percent"></i> % Prc Mode
                     </button>
 
@@ -2416,7 +2436,30 @@
         let decreaseModeActive = false; // Track decrease mode state
         let increaseModeActive = false; // Track increase mode state
         let samePriceModeActive = false;
+        let targetSnroiModeActive = false; // S PRC solved so SNROI% = the entered %
+        let targetSgroiModeActive = false; // S PRC solved so SGROI% = the entered %
         let selectedSkus = new Set(); // Track selected SKUs across all pages
+
+        /**
+         * S PRC that makes SNROI% or SGROI% equal `targetPct` (inverse of the SNROI% / SGROI% formulas on this page).
+         *   SGROI: price = (LP × (1 + T/100) + ship) / margin
+         *   SNROI: price = (LP × (1 + T/100) + ship) / (margin − Ads%/100)
+         * margin = the row's take-home (`percentage`), else the eBay take-home. Returns 0 when LP is missing or it can't be solved.
+         */
+        function ebayPriceForTargetRoi(rowData, targetPct, kind) {
+            const t = parseFloat(targetPct);
+            const lp = parseFloat(rowData && rowData.LP_productmaster);
+            if (!isFinite(t) || !(lp > 0)) return 0;
+            const ship = parseFloat(rowData.Ship_productmaster) || 0;
+            const marginRaw = parseFloat(rowData.percentage);
+            let margin = (isFinite(marginRaw) && marginRaw > 0) ? marginRaw : EBAY_TAKEHOME;
+            if (margin > 1) margin = margin / 100;
+            const adsFrac = (kind === 'snroi') ? ((parseFloat(EBAY_CHANNEL_ADS_PCT) || 0) / 100) : 0;
+            const denom = margin - adsFrac;
+            if (!(denom > 0)) return 0;
+            const price = (lp * (1 + t / 100) + ship) / denom;
+            return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
+        }
         /** Shared with /ebay/campaign-ads SBID Rule (ebay_sbid_rules.key = ebay1). */
         let currentSbidRule = { bands: [] };
 
@@ -3812,6 +3855,12 @@
                     $inp.attr('placeholder', 'Enter price for all selected');
                     $inp.prop('disabled', false);
                     $inp.removeAttr('max');
+                } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                    $('#ebay-discount-type-block').addClass('d-none');
+                    $('#discount-input-label').text('Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' (%):');
+                    $inp.attr('placeholder', 'e.g. 25 (can be negative)');
+                    $inp.prop('disabled', false);
+                    $inp.removeAttr('max');
                 } else {
                     $('#ebay-discount-type-block').removeClass('d-none');
                     $('#discount-input-label').text('Value:');
@@ -3852,6 +3901,12 @@
                     selectColumn.show();
                     return;
                 }
+                if (targetSnroiModeActive || targetSgroiModeActive) {
+                    $btn.removeClass('btn-secondary btn-danger btn-success').addClass('btn-outline-primary')
+                        .html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%') + ' ON');
+                    selectColumn.show();
+                    return;
+                }
                 $btn.removeClass('btn-danger btn-success btn-outline-primary').addClass('btn-secondary')
                     .html('<i class="fas fa-percent"></i> % Prc Mode');
                 selectColumn.hide();
@@ -3864,7 +3919,8 @@
             }
 
             $('#ebay-price-mode-btn').on('click', function() {
-                if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
+                // Cycle: Off → Decrease → Increase → Same Price → Target SNROI% → Target SGROI% → Off
+                if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive && !targetSnroiModeActive && !targetSgroiModeActive) {
                     decreaseModeActive = true;
                 } else if (decreaseModeActive) {
                     decreaseModeActive = false;
@@ -3872,8 +3928,14 @@
                 } else if (increaseModeActive) {
                     increaseModeActive = false;
                     samePriceModeActive = true;
-                } else {
+                } else if (samePriceModeActive) {
                     samePriceModeActive = false;
+                    targetSnroiModeActive = true;
+                } else if (targetSnroiModeActive) {
+                    targetSnroiModeActive = false;
+                    targetSgroiModeActive = true;
+                } else {
+                    targetSgroiModeActive = false;
                 }
                 syncEbayPriceModeUi();
             });
@@ -4136,7 +4198,7 @@
                         : '(select SKUs in table)'
                 );
                     $('#discount-input-container').toggle(count > 0 || decreaseModeActive || increaseModeActive ||
-                        samePriceModeActive);
+                        samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive);
             }
 
             // Header checkbox reflects selection on the current page only (Amazon-style)
@@ -4314,10 +4376,12 @@
 
             // Apply discount to selected SKUs (same flow as Amazon: validate, round .99/.49, re-find row on save)
             function applyDiscount() {
-                if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
-                    showToast('Turn on Price % (Decrease, Increase, or Same Price)', 'error');
+                if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive && !targetSnroiModeActive && !targetSgroiModeActive) {
+                    showToast('Turn on Price % (Decrease, Increase, Same Price, Target SNROI% or Target SGROI%)', 'error');
                     return;
                 }
+                const targetModeOn = targetSnroiModeActive || targetSgroiModeActive;
+                const targetLabel = targetSnroiModeActive ? 'SNROI%' : 'SGROI%';
                 if (selectedSkus.size === 0) {
                     showToast('Please select at least one SKU', 'error');
                     return;
@@ -4328,10 +4392,15 @@
                 const discountType = $('#discount-type-select').val();
 
                     if (rawInput === '' || rawInput == null) {
-                    showToast(samePriceModeActive ? 'Please enter a price' : 'Please enter a value (% or $)', 'error');
+                    showToast(samePriceModeActive ? 'Please enter a price' : (targetModeOn ? 'Please enter the target %' : 'Please enter a value (% or $)'), 'error');
                         return;
                     }
-                if (samePriceModeActive) {
+                if (targetModeOn) {
+                    if (isNaN(inputValue)) {
+                        showToast('Please enter a valid target %', 'error');
+                        return;
+                    }
+                } else if (samePriceModeActive) {
                     if (isNaN(inputValue) || inputValue <= 0) {
                         showToast('Please enter a valid positive price', 'error');
                         return;
@@ -4352,6 +4421,7 @@
                 let errorCount = 0;
                 const totalSkus = selectedSkus.size;
                 const appliedAsSamePrice = samePriceModeActive;
+                const appliedAsTarget = targetModeOn;
 
                 allData.forEach(row => {
                     const isParent = row.Parent && row.Parent.startsWith('PARENT');
@@ -4362,12 +4432,22 @@
                         const originalPrice = parseFloat(row['eBay Price']) || 0;
                         // Same Price mode applies a flat entered price to every selected row,
                         // so it doesn't need an existing eBay price; other modes do.
-                        if (!samePriceModeActive && originalPrice <= 0) {
+                        if (!samePriceModeActive && !targetModeOn && originalPrice <= 0) {
                             return;
                         }
 
                         let newPriceNum;
-                        if (samePriceModeActive) {
+                        if (targetModeOn) {
+                            // Solve S PRC so SNROI% / SGROI% hits the target; exact cents so the ROI lands on it.
+                            newPriceNum = ebayPriceForTargetRoi(row, inputValue, targetSnroiModeActive ? 'snroi' : 'sgroi');
+                            if (!(newPriceNum > 0)) {
+                                errorCount++;
+                                if (updatedCount + errorCount === totalSkus) {
+                                    showToast(`Target ${targetLabel} set for ${updatedCount} SKU(s), ${errorCount} failed (missing LP or not solvable)`, 'error');
+                                }
+                                return;
+                            }
+                        } else if (samePriceModeActive) {
                             // Apply the exact price the user typed to all selected rows.
                             newPriceNum = parseFloat(inputValue.toFixed(2));
                         } else {
@@ -4413,6 +4493,8 @@
                                 if (updatedCount + errorCount === totalSkus) {
                                     if (errorCount === 0) {
                                         showToast(
+                                            appliedAsTarget ?
+                                            `S PRC set for Target ${targetLabel} ${inputValue}% on ${updatedCount} SKU(s)` :
                                             appliedAsSamePrice ?
                                             `SPRICE set to $${inputValue.toFixed(2)} for ${updatedCount} SKU(s)` :
                                             `Discount applied to ${updatedCount} SKU(s)`,
@@ -4420,7 +4502,7 @@
                                         );
                                     } else {
                                         showToast(
-                                            appliedAsSamePrice ?
+                                            (appliedAsSamePrice || appliedAsTarget) ?
                                             `SPRICE updated for ${updatedCount} SKU(s), ${errorCount} failed` :
                                             `Discount applied to ${updatedCount} SKU(s), ${errorCount} failed`,
                                             'error'
@@ -4435,7 +4517,7 @@
                                 });
                                 if (updatedCount + errorCount === totalSkus) {
                                     showToast(
-                                        appliedAsSamePrice ?
+                                        (appliedAsSamePrice || appliedAsTarget) ?
                                         `SPRICE updated for ${updatedCount} SKU(s), ${errorCount} failed` :
                                         `Discount applied to ${updatedCount} SKU(s), ${errorCount} failed`,
                                         'error'
@@ -6577,6 +6659,8 @@
                 const nrlFilter = $('#nrl-filter').val();
                 const gpftFilter = $('#gpft-filter').val();
                 const roiFilter = $('#roi-filter').val();
+                const nroiFilter = $('#nroi-filter').val() || 'all';
+                const npftFilter = $('#npft-filter').val() || 'all';
                 const cvrFilter = $('#cvr-filter').val();
                 const cvrTrendFilter = $('#cvr-trend-filter').val();
                 const spriceFilter = $('#sprice-filter').val();
@@ -6694,6 +6778,32 @@
                         if (roiFilter === '40-75') return roiVal >= 40 && roiVal < 75;
                         if (roiFilter === '75-125') return roiVal >= 75 && roiVal < 125;
                         if (roiFilter === 'gt125') return roiVal >= 125;
+                        return true;
+                    });
+                }
+
+                if (nroiFilter !== 'all') {
+                    table.addFilter(function(data) {
+                        // Same value the NROI% column shows. Parent rows have no LP/price of their own, so they pass.
+                        const net = ebayComputeNetRoi(data, 'eBay Price');
+                        if (net == null || !isFinite(net)) return ebayIsParentRowData(data);
+                        if (nroiFilter === 'lt-40') return net < 40;
+                        if (nroiFilter === '40-70') return net >= 40 && net < 70;
+                        if (nroiFilter === '70-125') return net >= 70 && net < 125;
+                        if (nroiFilter === 'gte-125') return net >= 125;
+                        return true;
+                    });
+                }
+
+                if (npftFilter !== 'all') {
+                    table.addFilter(function(data) {
+                        // Same value the NPFT% column shows: GPFT% − channel Ads%.
+                        const ads = parseFloat(EBAY_CHANNEL_ADS_PCT) || 0;
+                        const v = (parseFloat(data['GPFT%']) || 0) - ads;
+                        if (npftFilter === 'lte-10') return v <= 10;
+                        if (npftFilter === '10-20') return v > 10 && v < 20;
+                        if (npftFilter === '20-33') return v >= 20 && v < 33;
+                        if (npftFilter === 'gte-33') return v >= 33;
                         return true;
                     });
                 }
@@ -6909,7 +7019,7 @@
                 }, 100);
             }
 
-            $('#view-type-filter, #inventory-filter, #el30-filter, #nrl-filter, #gpft-filter, #roi-filter, #cvr-filter, #cvr-trend-filter, #sprice-filter, #sprice-lmp-filter, #prc-lmp-filter, #lmp-filter, #dil-filter, #l7-views-filter')
+            $('#view-type-filter, #inventory-filter, #el30-filter, #nrl-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #cvr-filter, #cvr-trend-filter, #sprice-filter, #sprice-lmp-filter, #prc-lmp-filter, #lmp-filter, #dil-filter, #l7-views-filter')
                 .on('change', function() {
                     applyFilters();
                 });
