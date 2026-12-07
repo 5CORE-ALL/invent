@@ -6729,6 +6729,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post('/quotations-container/drafts', 'saveDraft')->name('container.quotations.drafts.save');
         Route::post('/quotations-container/drafts/delete', 'deleteDraft')->name('container.quotations.drafts.delete');
         Route::post('/quotations-container/drafts/select', 'selectDraft')->name('container.quotations.drafts.select');
+        Route::get('/quotations-container/history', 'history')->name('container.quotations.history');
+        Route::post('/quotations-container/history', 'saveHistory')->name('container.quotations.history.save');
+        Route::post('/quotations-container/history/delete', 'deleteHistory')->name('container.quotations.history.delete');
         Route::get('/quotations-container/mail-text', 'getText')->name('container.quotations.text');
         Route::post('/quotations-container/mail-text', 'saveText')->name('container.quotations.text.save');
         Route::get('/quotations-container/form-data', 'formData')->name('container.quotations.form.data');

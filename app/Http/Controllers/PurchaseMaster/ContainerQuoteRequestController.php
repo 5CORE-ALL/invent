@@ -174,6 +174,10 @@ class ContainerQuoteRequestController extends Controller
         DB::transaction(function () use ($supplier, $oldName, $name) {
             $supplier->save();
 
+            if ($oldName !== $name && Schema::hasTable(self::HISTORY_TABLE)) {
+                DB::table(self::HISTORY_TABLE)->where('forwarder_id', $supplier->id)->update(['forwarder_name' => $name]);
+            }
+
             // Quotes and requests keep a copy of the forwarder's name: rename it there too.
             if ($supplier->type === self::FORWARDER_TYPE && $oldName !== $name) {
                 $requestIds = ContainerQuoteRequest::where('forwarder_id', $supplier->id)->pluck('id')->all();
@@ -191,6 +195,203 @@ class ContainerQuoteRequestController extends Controller
         });
 
         return response()->json($this->forwarderPayload((string) $supplier->type));
+    }
+
+    // ── Forwarder history (issues logged per forwarder: commitment / performance) ──
+
+    private const HISTORY_TABLE = 'container_forwarder_history';
+
+    private const DEFAULT_ISSUE_TYPES = [
+        'Late reply', 'Quote changed after submitting', 'Shipment delay', 'Wrong charges / extra charges',
+        'Documentation issue', 'Did not honour quote', 'Poor communication', 'Other',
+    ];
+
+    /** @return array{0: int|null, 1: string} forwarder id (when it is on the Suppliers list) and its name */
+    private function resolveHistoryForwarder(?int $id, string $name): array
+    {
+        $sup = null;
+        if ($id) {
+            $sup = Supplier::whereNull('deleted_at')->find($id);
+        }
+        if (! $sup && trim($name) !== '') {
+            $sup = Supplier::whereNull('deleted_at')->where('type', self::FORWARDER_TYPE)
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($name))])->first();
+        }
+
+        return [$sup ? (int) $sup->id : null, $sup ? (string) $sup->name : trim($name)];
+    }
+
+    private function historyQuery(?int $id, string $name)
+    {
+        $q = DB::table(self::HISTORY_TABLE);
+        $lname = mb_strtolower(trim($name));
+        if ($id) {
+            return $q->where(function ($w) use ($id, $lname) {
+                $w->where('forwarder_id', $id)
+                    ->orWhere(fn ($x) => $x->whereNull('forwarder_id')->whereRaw('LOWER(forwarder_name) = ?', [$lname]));
+            });
+        }
+
+        return $q->whereRaw('LOWER(forwarder_name) = ?', [$lname]);
+    }
+
+    /** Issue counts for the History column: by forwarder id and by (lower-case) name. @return array{byId: array, byName: array} */
+    public function historyCounts(): array
+    {
+        $out = ['byId' => (object) [], 'byName' => (object) []];
+        if (! Schema::hasTable(self::HISTORY_TABLE)) {
+            return $out;
+        }
+        $byId = [];
+        $byName = [];
+        foreach (DB::table(self::HISTORY_TABLE)->select('forwarder_id', 'forwarder_name')->get() as $r) {
+            if ($r->forwarder_id) {
+                $byId[(string) $r->forwarder_id] = ($byId[(string) $r->forwarder_id] ?? 0) + 1;
+            }
+            $k = mb_strtolower(trim((string) $r->forwarder_name));
+            $byName[$k] = ($byName[$k] ?? 0) + 1;
+        }
+
+        return ['byId' => (object) $byId, 'byName' => (object) $byName];
+    }
+
+    /** @return array<int, string> issue types already used, most used first, then the suggested ones */
+    private function issueTypes(): array
+    {
+        $used = [];
+        if (Schema::hasTable(self::HISTORY_TABLE)) {
+            $used = DB::table(self::HISTORY_TABLE)->select('issue_type', DB::raw('COUNT(*) as c'))
+                ->groupBy('issue_type')->orderByDesc('c')->pluck('issue_type')->all();
+        }
+        $seen = array_map('mb_strtolower', $used);
+        foreach (self::DEFAULT_ISSUE_TYPES as $t) {
+            if (! in_array(mb_strtolower($t), $seen, true)) {
+                $used[] = $t;
+            }
+        }
+
+        return array_values($used);
+    }
+
+    private function historyPayload(?int $id, string $name): array
+    {
+        [$fid, $fname] = $this->resolveHistoryForwarder($id, $name);
+        $entries = [];
+        if (Schema::hasTable(self::HISTORY_TABLE)) {
+            $entries = $this->historyQuery($fid, $fname)->orderByDesc('id')->get()->map(fn ($r) => [
+                'id' => (int) $r->id,
+                'issue_type' => $r->issue_type,
+                'container_number' => $r->container_number,
+                'note' => $r->note,
+                'created_by' => $r->created_by,
+                'created_at' => $r->created_at ? \Illuminate\Support\Carbon::parse($r->created_at)->format('d M Y, H:i') : null,
+            ])->all();
+        }
+
+        return [
+            'success' => true,
+            'forwarder_id' => $fid,
+            'forwarder' => $fname,
+            'entries' => $entries,
+            'types' => $this->issueTypes(),
+            'counts' => $this->historyCounts(),
+        ];
+    }
+
+    public function history(Request $request): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+
+        $data = $request->validate(['forwarder_id' => 'nullable|integer', 'name' => 'nullable|string|max:255']);
+        if (empty($data['forwarder_id']) && trim((string) ($data['name'] ?? '')) === '') {
+            return response()->json(['success' => false, 'message' => 'Forwarder not found.'], 404);
+        }
+
+        return response()->json($this->historyPayload(
+            ! empty($data['forwarder_id']) ? (int) $data['forwarder_id'] : null,
+            (string) ($data['name'] ?? '')
+        ));
+    }
+
+    private function historyMissing(): ?JsonResponse
+    {
+        if (Schema::hasTable(self::HISTORY_TABLE)) {
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Forwarder history is not set up on the server yet — run: php artisan migrate',
+        ], 500);
+    }
+
+    public function saveHistory(Request $request): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+        if ($missing = $this->historyMissing()) {
+            return $missing;
+        }
+
+        $data = $request->validate([
+            'forwarder_id' => 'nullable|integer',
+            'name' => 'nullable|string|max:255',
+            'container_number' => 'nullable|string|max:255',
+            'issue_type' => 'required|string|max:100',
+            'note' => 'nullable|string|max:5000',
+        ]);
+
+        [$fid, $fname] = $this->resolveHistoryForwarder(
+            ! empty($data['forwarder_id']) ? (int) $data['forwarder_id'] : null,
+            (string) ($data['name'] ?? '')
+        );
+        if ($fname === '') {
+            return response()->json(['success' => false, 'message' => 'Forwarder not found.'], 404);
+        }
+
+        // Reuse the spelling of an existing type that only differs in letter case.
+        $type = trim($data['issue_type']);
+        foreach ($this->issueTypes() as $t) {
+            if (mb_strtolower($t) === mb_strtolower($type)) {
+                $type = $t;
+                break;
+            }
+        }
+
+        DB::table(self::HISTORY_TABLE)->insert([
+            'forwarder_id' => $fid,
+            'forwarder_name' => $fname,
+            'container_number' => trim((string) ($data['container_number'] ?? '')) ?: null,
+            'issue_type' => $type,
+            'note' => trim((string) ($data['note'] ?? '')) ?: null,
+            'created_by' => trim((string) (Auth::user()->name ?? '')) ?: 'System',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return response()->json($this->historyPayload($fid, $fname));
+    }
+
+    public function deleteHistory(Request $request): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+        if ($missing = $this->historyMissing()) {
+            return $missing;
+        }
+
+        $data = $request->validate(['id' => 'required|integer']);
+        $row = DB::table(self::HISTORY_TABLE)->where('id', (int) $data['id'])->first();
+        if (! $row) {
+            return response()->json(['success' => false, 'message' => 'Entry not found.'], 404);
+        }
+        DB::table(self::HISTORY_TABLE)->where('id', (int) $data['id'])->delete();
+
+        return response()->json($this->historyPayload($row->forwarder_id ? (int) $row->forwarder_id : null, (string) $row->forwarder_name));
     }
 
     /** Save which forwarders are selected (used by the Send button). */
@@ -424,6 +625,7 @@ class ContainerQuoteRequestController extends Controller
             'details' => $this->containerDetails($container),
             'requests' => $this->requestRows($container, true),
             'manual_quotes' => app(ContainerQuotationController::class)->manualQuoteRows($container),
+            'history' => $this->historyCounts(),
         ]);
     }
 
@@ -504,6 +706,21 @@ class ContainerQuoteRequestController extends Controller
         $map = $this->placeholderMap($req->forwarder_name, $container, $d, $url);
         $from = $this->resolveSender($data['sender'] ?? null);
 
+        // A forwarder who has already filled in a quote gets that quote shown instead of a form link
+        // (so there is no way to submit a new one), and no blank form PDF.
+        $quote = ContainerQuoteReceived::where('request_id', $req->id)->first();
+        $hasQuote = $quote && $quote->total !== null;
+        if ($hasQuote) {
+            $rawBody = $this->replaceLinkParagraph($text['body'], '{QUOTE_BLOCK}');
+            $body = $this->fillText($rawBody, $map, (string) $req->forwarder_name);
+            $block = $this->quoteBlock($quote);
+            $body = str_contains($body, '{QUOTE_BLOCK}')
+                ? str_replace('{QUOTE_BLOCK}', $block, $body)
+                : rtrim($body)."\n\n".$block;
+        } else {
+            $body = $this->draftBody($this->fillText($text['body'], $map, (string) $req->forwarder_name), $url, (string) $req->forwarder_name, $container);
+        }
+
         return response()->json([
             'success' => true,
             'request_id' => (int) $req->id,
@@ -511,7 +728,8 @@ class ContainerQuoteRequestController extends Controller
             'to' => implode(', ', $emails),
             'from' => $from['name'].' <'.$from['email'].'>',
             'subject' => $this->fillText($text['subject'], $map, (string) $req->forwarder_name),
-            'body' => $this->draftBody($this->fillText($text['body'], $map, (string) $req->forwarder_name), $url, (string) $req->forwarder_name, $container),
+            'body' => $body,
+            'has_quote' => (bool) $hasQuote,
             'has_details' => $d['has_details'],
         ]);
     }
@@ -565,7 +783,8 @@ class ContainerQuoteRequestController extends Controller
             }
             $url = route('container.quote.form', $req->token);
             $body = (string) $m['body'];
-            if (! str_contains($body, $url)) {
+            $answered = ContainerQuoteReceived::where('request_id', $req->id)->whereNotNull('total')->exists();
+            if (! $answered && ! str_contains($body, $url)) {
                 // The forwarder must keep their personal form link, whatever was edited.
                 $body = rtrim($body)."\n\nPlease fill in your quote using this secure form:\n".$url;
             }
@@ -584,6 +803,8 @@ class ContainerQuoteRequestController extends Controller
                 $this->sendOne($sender, $emails, $req->forwarder_name, $container, $details, [], $url, [
                     'subject' => trim((string) $m['subject']),
                     'body' => $body,
+                    // already quoted: no blank form PDF (it carries the link to submit a new quote)
+                    'no_pdf' => $answered,
                 ]);
                 $req->update(['sent_at' => now(), 'sent_by' => $user, 'last_error' => null]);
                 $results[] = ['forwarder' => $req->forwarder_name, 'email' => implode(', ', $emails), 'ok' => true];
@@ -618,6 +839,49 @@ class ContainerQuoteRequestController extends Controller
         $name = trim($toName) === '' ? '-' : trim($toName);
 
         return (string) preg_replace('/[\[\{]\s*forwarder(?:[\x{2019}\'`]?s)?(?:\s+name)?\s*[\]\}]/iu', addcslashes($name, '\\$'), $text);
+    }
+
+    /** Replace the paragraph(s) holding the {link} placeholder with $replacement (first one) and drop the others. */
+    private function replaceLinkParagraph(string $body, string $replacement): string
+    {
+        $parts = preg_split('/(\R[ \t]*\R)/', $body, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$body];
+        $out = [];
+        $placed = false;
+        foreach ($parts as $i => $part) {
+            if ($i % 2 === 1) {
+                $out[] = $part; // the blank-line separator
+                continue;
+            }
+            if (str_contains($part, '{link}')) {
+                if (! $placed) {
+                    $out[] = $replacement;
+                    $placed = true;
+                } else {
+                    array_pop($out); // drop the separator that belonged to the removed paragraph
+                }
+                continue;
+            }
+            $out[] = $part;
+        }
+
+        return implode('', $out);
+    }
+
+    /** The quote the forwarder already filled in, as plain text for the email. */
+    private function quoteBlock(ContainerQuoteReceived $q): string
+    {
+        $usd = fn ($v) => $v === null || $v === '' ? '-' : '$'.number_format((float) $v, 2);
+        $lines = [
+            'Your quotation as received:',
+            'Shipping line: '.(trim((string) $q->shipping_line) !== '' ? $q->shipping_line : '-'),
+            'Est. date of sailing: '.($q->est_dt_sail ? date('d M Y', strtotime((string) $q->est_dt_sail)) : '-'),
+            'Pickup charges: '.$usd($q->pickup_charges),
+            'Document charges: '.$usd($q->document_charges),
+            'Freight: '.$usd($q->freight),
+            'Total: '.$usd($q->total),
+        ];
+
+        return implode("\n", $lines);
     }
 
     /** The draft as shown / edited: makes sure it has the forwarder's personal link and names the attached PDF. */
@@ -1277,8 +1541,12 @@ class ContainerQuoteRequestController extends Controller
 
         // The quotation form (container details filled in from our Quotations page) goes along as a PDF.
         $pdf = null;
+        $skipPdf = $custom !== null && ! empty($custom['no_pdf']);
         $filename = 'Quotation-Form-'.(preg_replace('/[^A-Za-z0-9_-]+/', '-', $container) ?: 'container').'.pdf';
         try {
+            if ($skipPdf) {
+                throw new \RuntimeException('skip');
+            }
             $logoPath = public_path('images/5core_logo_tight.png');
             $logo = is_file($logoPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoPath)) : '';
             $pdf = Pdf::loadView('purchase-master.container_quotations.form-pdf', [
@@ -1294,7 +1562,9 @@ class ContainerQuoteRequestController extends Controller
                 $html .= '<br><br><small>Attached: quotation form (PDF) with the container details filled in.</small>';
             }
         } catch (\Throwable $e) {
-            Log::warning('Quote form PDF could not be generated: '.$e->getMessage());
+            if (! $skipPdf) {
+                Log::warning('Quote form PDF could not be generated: '.$e->getMessage());
+            }
             $pdf = null;
         }
 

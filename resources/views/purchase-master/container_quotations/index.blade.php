@@ -197,6 +197,7 @@
         .qz-page .modal .table thead th { background: var(--qz-soft); color: var(--qz-ink); border-bottom: 1px solid var(--qz-line); font-weight: 700; }
         #draftsModal { z-index: 1090; }
         #sdModal { z-index: 1080; }
+        #fhModal { z-index: 1090; }
         /* QR Form "Requests sent" table: dark blue header */
         .qz-page #qfModal #qfRequestsWrap table thead th { background: #1e3a8a !important; color: #fff !important; border-bottom: 1px solid #172554; }
         .qz-page .modal .table > :not(caption) > * > * { border-color: #eef3f6; }
@@ -473,7 +474,7 @@
                         <table class="table table-sm align-middle mb-0">
                             <thead class="table-light"><tr>
                                 <th style="width:34px;"><input type="checkbox" class="form-check-input" id="qfSelAll" title="Select all"></th><th>Rank</th><th>Forwarder</th><th>Email</th><th>Sent</th><th>Status</th>
-                                <th>Shipping<br>Line</th><th>Est Dt<br>Sail</th><th>Pickup<br>Charges ($)</th><th>Document<br>Charges ($)</th><th>Freight<br>($)</th><th>Total<br>($)</th><th>Link</th><th style="min-width:120px;">Approved</th>
+                                <th>Shipping<br>Line</th><th>Est Dt<br>Sail</th><th>Pickup<br>Charges ($)</th><th>Document<br>Charges ($)</th><th>Freight<br>($)</th><th>Total<br>($)</th><th>Link</th><th style="min-width:120px;">Approved</th><th style="min-width:100px;">History</th>
                             </tr></thead>
                             <tbody id="qfRequests"></tbody>
                         </table>
@@ -668,6 +669,54 @@
                     <span class="badge bg-light text-dark me-auto" id="fwSelectedCount">0 selected</span>
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
                     <button type="button" class="btn btn-primary" id="fwSave"><i class="fas fa-save me-1"></i> Save selection</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {{-- Forwarder history: issues logged per forwarder (commitment / performance) --}}
+    <div class="modal fade" id="fhModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-clock-rotate-left me-2"></i>History — <span id="fhName"></span></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-danger py-2 d-none" id="fhError"></div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                        <span class="badge bg-secondary" id="fhTotal">0 issues</span>
+                        <span id="fhChips" class="d-flex gap-1 flex-wrap"></span>
+                        @if ($canEdit)
+                            <button type="button" class="btn btn-primary btn-sm ms-auto" id="fhAddToggle"><i class="fas fa-plus"></i> Add issue</button>
+                        @endif
+                    </div>
+                    @if ($canEdit)
+                    <div class="border rounded p-3 bg-light mb-3 d-none" id="fhForm">
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-0">Type of issue *</label>
+                                <select id="fhType" class="form-select form-select-sm"></select>
+                            </div>
+                            <div class="col-md-6 d-none" id="fhNewTypeWrap">
+                                <label class="form-label small fw-semibold mb-0">New type *</label>
+                                <input type="text" id="fhNewType" class="form-control form-control-sm" maxlength="100" placeholder="e.g. Container not available">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-0">Container</label>
+                                <input type="text" id="fhContainer" class="form-control form-control-sm" maxlength="255">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold mb-0">Notes</label>
+                                <textarea id="fhNote" class="form-control form-control-sm" rows="3" maxlength="5000" placeholder="What happened?"></textarea>
+                            </div>
+                            <div class="col-12 d-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-success" id="fhSave">Save</button>
+                                <button type="button" class="btn btn-sm btn-light" id="fhCancel">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                    @endif
+                    <div id="fhList" class="list-group"></div>
                 </div>
             </div>
         </div>
@@ -1538,6 +1587,9 @@
                 forwarders: @json(route('container.quotations.forwarders')),
                 forwarderUpdate: @json(route('container.quotations.forwarders.update')),
                 quoteUpdate: @json(route('container.quotations.quotes.update')),
+                history: @json(route('container.quotations.history')),
+                historySave: @json(route('container.quotations.history.save')),
+                historyDelete: @json(route('container.quotations.history.delete')),
                 requestDraft: @json(route('container.quotations.request.draft')),
                 sendDraft: @json(route('container.quotations.send.draft')),
                 drafts: @json(route('container.quotations.drafts')),
@@ -1691,6 +1743,7 @@
                         '<div class="col-12"><label class="form-label small fw-semibold">Address</label>' +
                         '<textarea class="form-control qf-locked" rows="1" style="resize:none;" title="' + esc(d.pickup_address || '') + '" disabled>' + esc(d.pickup_address || '') + '</textarea></div>';
                     qfManual = j.manual_quotes || [];
+                    qfHist = j.history || { byId: {}, byName: {} };
                     renderRequestRows(j.requests);
                 } catch (err) {
                     qBox.innerHTML = '<div class="col-12 text-danger">' + esc(err.message) + '</div>';
@@ -1713,7 +1766,7 @@
                 reqs = (reqs || []).concat((qfManual || []).map(manualAsRequest));
                 qfAllReqs = reqs;
                 if (!reqs.length) {
-                    reqBody.innerHTML = '<tr><td colspan="14" class="text-muted">Nothing sent yet — use the Send button.</td></tr>';
+                    reqBody.innerHTML = '<tr><td colspan="15" class="text-muted">Nothing sent yet — use the Send button.</td></tr>';
                     return;
                 }
                 const hasTotal = r => r.total !== null && r.total !== undefined && r.total !== '';
@@ -1762,7 +1815,7 @@
                             const num2 = v => (v === null || v === undefined) ? '' : v;
                             const fld = (label, cls, html) => '<div class="col-6 col-md-3 col-lg-2"><label class="form-label small fw-semibold mb-0">' + label + '</label>' + html + '</div>';
                             const inp = (cls, type, val, extra) => '<input type="' + type + '" class="form-control ' + cls + '" value="' + esc(String(val ?? '')) + '" ' + (extra || '') + '>';
-                            return '<tr class="qf-fe-row"><td colspan="14" class="qf-fe-box" data-totalmanual="0" style="text-align:left !important;background:#f1f5f9;"><div class="row g-2 align-items-end">' +
+                            return '<tr class="qf-fe-row"><td colspan="15" class="qf-fe-box" data-totalmanual="0" style="text-align:left !important;background:#f1f5f9;"><div class="row g-2 align-items-end">' +
                                 fld('Forwarder *', '', inp('qf-fe-name', 'text', p ? p.name : r.forwarder, 'maxlength="100" placeholder="Name"')) +
                                 (p ? fld('Company', '', inp('qf-fe-company', 'text', p.company || '', 'maxlength="100" placeholder="Company"')) +
                                      fld('Email', '', inp('qf-fe-email', 'text', p.email || '', 'maxlength="255" placeholder="Email"')) : '') +
@@ -1778,7 +1831,7 @@
                         })()
                         : '';
                     const alertRow = r.changed
-                        ? '<tr class="table-danger"><td colspan="14"><i class="fas fa-triangle-exclamation qc-alert-tri"></i>' +
+                        ? '<tr class="table-danger"><td colspan="15"><i class="fas fa-triangle-exclamation qc-alert-tri"></i>' +
                           '<b>' + esc(r.forwarder) + ' changed the quote after saving</b> <span class="small text-muted">(' + esc(dayOf(r.changed_at || '')) + ')</span>' +
                           '<div class="small mt-1">' + (r.changes || []).map(c =>
                               '<span class="me-3">' + esc(c.label) + ': <s>' + show(c.label, c.old) + '</s> → <b>' + show(c.label, c.new) + '</b></span>').join('') + '</div>' +
@@ -1792,7 +1845,7 @@
                             ' title="' + (!r.quote_id ? 'No quote received from this forwarder yet' : (anyApproved ? 'Another quote is already approved' : 'Tick to approve this quote (cannot be undone)')) + '"></td>';
                     // Manual quote: its screenshot and the pasted mail text show right under the row.
                     const extraRow = (r.manual && (r.mail_text || r.screenshot_url))
-                        ? '<tr class="qf-extra-row"><td colspan="14"><div class="d-flex gap-3 align-items-start flex-wrap">' +
+                        ? '<tr class="qf-extra-row"><td colspan="15"><div class="d-flex gap-3 align-items-start flex-wrap">' +
                           (r.screenshot_url ? '<a href="' + esc(r.screenshot_url) + '" target="_blank" rel="noopener" title="Open screenshot full size"><img class="qf-extra-img" src="' + esc(r.screenshot_url) + '" alt="Screenshot"></a>' : '') +
                           (r.mail_text ? '<div class="flex-fill"><div class="small fw-semibold text-muted">Mail text</div><div class="qf-extra-text">' + esc(r.mail_text) + '</div></div>' : '') +
                           '</div></td></tr>'
@@ -1807,7 +1860,7 @@
                         '<td>' + (r.shipping_line ? esc(r.shipping_line) : '—') + '</td>' +
                         '<td class="text-nowrap">' + (r.est_dt_sail ? esc(fmtDate(r.est_dt_sail)) : '—') + '</td>' +
                         amt(r, 'pickup_charges') + amt(r, 'document_charges') + amt(r, 'freight') + amt(r, 'total', 'fw-bold') +
-                        linkCell + apprCell + '</tr>' + fwEditRow + alertRow + extraRow;
+                        linkCell + apprCell + histCell(r) + '</tr>' + fwEditRow + alertRow + extraRow;
                 }).join('');
                 qfSelSync();
             }
@@ -1838,6 +1891,21 @@
                 if (cb.checked) qfSel.add(cb.dataset.key); else qfSel.delete(cb.dataset.key);
                 qfSelSync();
             });
+            // History column: issues logged per forwarder (commitment / performance)
+            let qfHist = { byId: {}, byName: {} };
+            function histCount(r) {
+                const byId = (qfHist && qfHist.byId) || {}, byName = (qfHist && qfHist.byName) || {};
+                if (r.forwarder_id && byId[String(r.forwarder_id)] !== undefined) return Number(byId[String(r.forwarder_id)]);
+                return Number(byName[String(r.forwarder || '').trim().toLowerCase()] || 0);
+            }
+            function histCell(r) {
+                const n = histCount(r);
+                const attrs = ' data-fid="' + (r.forwarder_id || '') + '" data-name="' + esc(r.forwarder || '') + '"';
+                return '<td class="text-center text-nowrap">' +
+                    '<button type="button" class="btn btn-sm qf-hist-open ' + (n ? 'btn-outline-danger' : 'btn-outline-secondary') + '"' + attrs + ' title="View ' + esc(r.forwarder || '') + ' history" style="min-width:34px;padding:1px 8px;">' + n + '</button>' +
+                    (canEdit ? ' <button type="button" class="btn btn-sm btn-primary qf-hist-add"' + attrs + ' title="Add an issue for ' + esc(r.forwarder || '') + '" style="padding:1px 7px;"><i class="fas fa-plus" style="font-size:.7rem"></i></button>' : '') +
+                    '</td>';
+            }
             // Edit a forwarder (name / company / email) right from the QR Form
             let qfFwEdit = null;      // { key, party|null }
             let qfLastReqs = [];
@@ -1847,6 +1915,7 @@
                 const cn = document.getElementById('qfContainer').textContent;
                 const j = await api(urls.formData + '?container=' + encodeURIComponent(cn));
                 qfManual = j.manual_quotes || [];
+                qfHist = j.history || qfHist;
                 qfLastReqs = j.requests || [];
                 table.setData();
                 qfRerender();
@@ -2438,6 +2507,105 @@
                 showMsg(textErr, '');
                 try { fillText(await api(urls.text, 'POST', { reset: true })); } catch (err) { showMsg(textErr, err.message); }
             });
+            // Forwarder history modal
+            const fhModalEl = document.getElementById('fhModal');
+            const fhErr = document.getElementById('fhError');
+            const fhList = document.getElementById('fhList');
+            const fhForm = document.getElementById('fhForm');
+            let fhCur = null;     // { id, name }
+            let fhTypes = [];
+            function fhRenderTypes(selected) {
+                const sel = document.getElementById('fhType');
+                if (!sel) return;
+                sel.innerHTML = '<option value="">Select type…</option>' +
+                    fhTypes.map(t => '<option value="' + esc(t) + '">' + esc(t) + '</option>').join('') +
+                    '<option value="__new__">+ Add new type…</option>';
+                sel.value = selected && fhTypes.includes(selected) ? selected : '';
+                document.getElementById('fhNewTypeWrap').classList.toggle('d-none', sel.value !== '__new__');
+            }
+            function fhApply(j) {
+                fhCur = { id: j.forwarder_id || null, name: j.forwarder };
+                fhTypes = j.types || [];
+                document.getElementById('fhName').textContent = j.forwarder;
+                const entries = j.entries || [];
+                document.getElementById('fhTotal').textContent = entries.length + ' issue' + (entries.length === 1 ? '' : 's');
+                document.getElementById('fhTotal').className = 'badge ' + (entries.length ? 'bg-danger' : 'bg-success');
+                const byType = {};
+                entries.forEach(e => { byType[e.issue_type] = (byType[e.issue_type] || 0) + 1; });
+                document.getElementById('fhChips').innerHTML = Object.keys(byType).sort((a, b) => byType[b] - byType[a])
+                    .map(t => '<span class="badge bg-light text-dark border">' + esc(t) + ' × ' + byType[t] + '</span>').join('');
+                fhList.innerHTML = entries.length ? entries.map(function (e) {
+                    return '<div class="list-group-item"><div class="d-flex align-items-start gap-2">' +
+                        '<div class="flex-grow-1" style="min-width:0">' +
+                            '<div><span class="badge bg-warning text-dark">' + esc(e.issue_type) + '</span>' +
+                            (e.container_number ? ' <span class="small text-muted">Container ' + esc(e.container_number) + '</span>' : '') + '</div>' +
+                            (e.note ? '<div class="mt-1" style="white-space:pre-wrap;word-break:break-word;">' + esc(e.note) + '</div>' : '') +
+                            '<div class="small text-muted mt-1">' + esc(e.created_at || '') + (e.created_by ? ' · ' + esc(e.created_by) : '') + '</div>' +
+                        '</div>' +
+                        (canEdit ? '<button type="button" class="btn btn-sm btn-link text-danger p-0 fh-del" data-id="' + e.id + '" title="Delete this entry"><i class="fas fa-trash-alt"></i></button>' : '') +
+                        '</div></div>';
+                }).join('') : '<div class="list-group-item text-muted">No issues logged for this forwarder.</div>';
+                if (j.counts) { qfHist = j.counts; qfRerender(); }
+                fhRenderTypes('');
+            }
+            async function fhOpen(fid, name, openForm) {
+                showMsg(fhErr, '');
+                fhList.innerHTML = '<div class="list-group-item text-muted">Loading…</div>';
+                document.getElementById('fhName').textContent = name;
+                if (fhForm) fhForm.classList.add('d-none');
+                bootstrap.Modal.getOrCreateInstance(fhModalEl).show();
+                try {
+                    fhApply(await api(urls.history + '?forwarder_id=' + encodeURIComponent(fid || '') + '&name=' + encodeURIComponent(name || '')));
+                    if (openForm && fhForm) {
+                        document.getElementById('fhContainer').value = document.getElementById('qfContainer').textContent;
+                        document.getElementById('fhNote').value = '';
+                        document.getElementById('fhNewType').value = '';
+                        fhRenderTypes('');
+                        fhForm.classList.remove('d-none');
+                    }
+                } catch (err) { showMsg(fhErr, err.message); fhList.innerHTML = ''; }
+            }
+            qfModalEl.addEventListener('click', function (e) {
+                const b = e.target.closest('.qf-hist-open, .qf-hist-add');
+                if (!b) return;
+                fhOpen(b.dataset.fid, b.dataset.name, b.classList.contains('qf-hist-add'));
+            });
+            document.getElementById('fhAddToggle')?.addEventListener('click', function () {
+                document.getElementById('fhContainer').value = document.getElementById('qfContainer').textContent;
+                fhForm.classList.toggle('d-none');
+            });
+            document.getElementById('fhCancel')?.addEventListener('click', function () { fhForm.classList.add('d-none'); });
+            document.getElementById('fhType')?.addEventListener('change', function () {
+                document.getElementById('fhNewTypeWrap').classList.toggle('d-none', this.value !== '__new__');
+                if (this.value === '__new__') document.getElementById('fhNewType').focus();
+            });
+            document.getElementById('fhSave')?.addEventListener('click', async function () {
+                showMsg(fhErr, '');
+                let type = document.getElementById('fhType').value;
+                if (type === '__new__') type = document.getElementById('fhNewType').value.trim();
+                if (!type) { showMsg(fhErr, 'Select the type of issue, or add a new type.'); return; }
+                const btn = this;
+                btn.disabled = true;
+                try {
+                    fhApply(await api(urls.historySave, 'POST', {
+                        forwarder_id: fhCur.id,
+                        name: fhCur.name,
+                        container_number: document.getElementById('fhContainer').value.trim(),
+                        issue_type: type,
+                        note: document.getElementById('fhNote').value.trim(),
+                    }));
+                    fhForm.classList.add('d-none');
+                } catch (err) { showMsg(fhErr, err.message); }
+                finally { btn.disabled = false; }
+            });
+            fhList.addEventListener('click', async function (e) {
+                const del = e.target.closest('.fh-del');
+                if (!del) return;
+                if (!confirm('Delete this history entry?')) return;
+                showMsg(fhErr, '');
+                try { fhApply(await api(urls.historyDelete, 'POST', { id: Number(del.dataset.id) })); }
+                catch (err) { showMsg(fhErr, err.message); }
+            });
             // Show draft: edit the email for the ticked forwarder(s) of this container and send it only to them
             const sdModalEl = document.getElementById('sdModal');
             const sdErr = document.getElementById('sdError');
@@ -2458,7 +2626,9 @@
                 document.getElementById('sdTo').innerHTML = it.to ? esc(it.to) : '<span class="text-danger">No email address saved for ' + esc(it.forwarder) + '</span>';
                 document.getElementById('sdSubject').value = it.subject;
                 document.getElementById('sdBody').value = it.body;
-                document.getElementById('sdAttach').textContent = 'Attachment: Quotation-Form-' + (sdContainer.replace(/[^A-Za-z0-9_-]+/g, '-') || 'container') + '.pdf (sent with this email)';
+                document.getElementById('sdAttach').textContent = it.has_quote
+                    ? 'This forwarder has already submitted a quote — it is shown in the email. No form link and no blank form PDF are sent, so they cannot submit a new quote.'
+                    : 'Attachment: Quotation-Form-' + (sdContainer.replace(/[^A-Za-z0-9_-]+/g, '-') || 'container') + '.pdf (sent with this email)';
             }
             function sdLabel() {
                 document.getElementById('sdCount').textContent = sdItems.length + ' forwarder' + (sdItems.length === 1 ? '' : 's') + ' selected';
@@ -2481,7 +2651,7 @@
                     const from = document.getElementById('sdFrom').value;
                     for (const id of ids) {
                         const j = await api(urls.requestDraft + '?container=' + encodeURIComponent(sdContainer) + '&request_id=' + encodeURIComponent(id) + '&sender=' + encodeURIComponent(from));
-                        sdItems.push({ request_id: j.request_id, forwarder: j.forwarder, to: j.to, subject: j.subject, body: j.body });
+                        sdItems.push({ request_id: j.request_id, forwarder: j.forwarder, to: j.to, subject: j.subject, body: j.body, has_quote: !!j.has_quote });
                     }
                     sdWho.innerHTML = sdItems.map((it, i) => '<option value="' + i + '">' + esc(it.forwarder) + '</option>').join('');
                     sdLabel();
