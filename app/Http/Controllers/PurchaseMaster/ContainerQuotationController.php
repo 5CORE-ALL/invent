@@ -410,6 +410,94 @@ class ContainerQuotationController extends Controller
         ]);
     }
 
+    /**
+     * Edit ONE received quote (the row's pencil in the QR Form): forwarder name, shipping line, sail date and charges.
+     * Without a quote id but with a request id, the quote is created for that request. Approved quotes are locked.
+     */
+    public function updateQuote(Request $request): JsonResponse
+    {
+        if (! $this->canFill()) {
+            return $this->forbidden();
+        }
+
+        $data = $request->validate([
+            'container_number' => 'required|string|max:255',
+            'quote_id' => 'nullable|integer',
+            'request_id' => 'nullable|integer',
+            'forwarder' => 'required|string|max:255',
+            'shipping_line' => 'required|string|max:255',
+            'est_dt_sail' => 'required|date',
+            'pickup_charges' => 'required|numeric|min:0',
+            'document_charges' => 'nullable|numeric|min:0',
+            'freight' => 'required|numeric|min:0',
+            'total' => 'required|numeric|min:0',
+        ]);
+
+        $container = trim($data['container_number']);
+        if (! in_array($container, $this->readyToShipContainers(), true)) {
+            return response()->json(['success' => false, 'message' => 'Unknown container.'], 422);
+        }
+
+        $pickup = (float) $data['pickup_charges'];
+        $document = ($data['document_charges'] ?? '') === '' || $data['document_charges'] === null ? null : (float) $data['document_charges'];
+        $freight = (float) $data['freight'];
+        $total = round((float) $data['total'], 2);
+        if ($total < round($pickup + (float) $document + $freight, 2)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Total must include all charges (at least Pickup + Document Charges + Freight).',
+            ], 422);
+        }
+
+        $user = trim((string) (Auth::user()->name ?? '')) ?: 'System';
+        $quote = null;
+        if (! empty($data['quote_id'])) {
+            $quote = ContainerQuoteReceived::where('container_number', $container)->where('id', (int) $data['quote_id'])->first();
+            if (! $quote) {
+                return response()->json(['success' => false, 'message' => 'Quote not found.'], 404);
+            }
+            if (! empty($quote->approved_at)) {
+                return response()->json(['success' => false, 'message' => 'This quote is approved and locked.'], 422);
+            }
+        } elseif (! empty($data['request_id'])) {
+            $req = ContainerQuoteRequest::where('container_number', $container)->where('id', (int) $data['request_id'])->first();
+            if (! $req) {
+                return response()->json(['success' => false, 'message' => 'Request not found.'], 404);
+            }
+            $quote = ContainerQuoteReceived::where('request_id', $req->id)->first();
+            if ($quote && ! empty($quote->approved_at)) {
+                return response()->json(['success' => false, 'message' => 'This quote is approved and locked.'], 422);
+            }
+            if (! $quote) {
+                $quote = new ContainerQuoteReceived();
+                $quote->container_number = $container;
+                $quote->request_id = $req->id;
+                $quote->source = 'forwarder';
+            }
+        } else {
+            return response()->json(['success' => false, 'message' => 'Quote not found.'], 404);
+        }
+
+        $quote->forwarder = trim($data['forwarder']);
+        $quote->shipping_line = trim($data['shipping_line']);
+        $quote->est_dt_sail = date('Y-m-d', strtotime($data['est_dt_sail']));
+        $quote->pickup_charges = $pickup;
+        $quote->document_charges = $document;
+        $quote->freight = $freight;
+        $quote->total = $total;
+        $quote->updated_by = $user;
+        $quote->save();
+
+        return response()->json([
+            'success' => true,
+            'container_number' => $container,
+            'quotes' => $this->quoteRows(
+                ContainerQuoteReceived::where('container_number', $container)->orderBy('id')->get()
+            ),
+            'requests' => app(ContainerQuoteRequestController::class)->requestRows($container, true),
+        ]);
+    }
+
     /** Upload one screenshot for a manual quote; the returned name is sent back with the quote on Save. */
     public function uploadScreenshot(Request $request): JsonResponse
     {

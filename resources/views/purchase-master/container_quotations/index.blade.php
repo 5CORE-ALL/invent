@@ -1411,6 +1411,7 @@
             const urls = {
                 forwarders: @json(route('container.quotations.forwarders')),
                 forwarderUpdate: @json(route('container.quotations.forwarders.update')),
+                quoteUpdate: @json(route('container.quotations.quotes.update')),
                 forwarderSelection: @json(route('container.quotations.forwarders.selection')),
                 forwarderSelected: @json(route('container.quotations.forwarders.selected')),
                 text: @json(route('container.quotations.text')),
@@ -1577,6 +1578,7 @@
                 const reqBody = document.getElementById('qfRequests');
                 qfLastReqs = reqs || [];
                 reqs = (reqs || []).concat((qfManual || []).map(manualAsRequest));
+                qfAllReqs = reqs;
                 if (!reqs.length) {
                     reqBody.innerHTML = '<tr><td colspan="13" class="text-muted">Nothing sent yet — use the Send button.</td></tr>';
                     return;
@@ -1620,12 +1622,27 @@
                     const show = (f, v) => (v === null || v === undefined || v === '') ? '<i>empty</i>'
                         : esc(money(f) ? '$' + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : (f === 'Est Dt Sail' ? fmtDate(v) : v));
                     const fwEditRow = (qfFwEdit && qfFwEdit.key === String(r.id))
-                        ? '<tr class="qf-fe-row"><td colspan="13" class="qf-fe-box" style="text-align:left !important;background:#f1f5f9;"><div class="row g-2 align-items-center">' +
-                          '<div class="col-md-3"><input type="text" class="form-control qf-fe-name" maxlength="100" placeholder="Name *" value="' + esc(qfFwEdit.party.name) + '"></div>' +
-                          '<div class="col-md-3"><input type="text" class="form-control qf-fe-company" maxlength="100" placeholder="Company" value="' + esc(qfFwEdit.party.company || '') + '"></div>' +
-                          '<div class="col-md-3"><input type="text" class="form-control qf-fe-email" maxlength="255" placeholder="Email" value="' + esc(qfFwEdit.party.email || '') + '"></div>' +
-                          '<div class="col-md-3 d-flex gap-1"><button type="button" class="btn btn-sm btn-success qf-fe-save">Save</button><button type="button" class="btn btn-sm btn-light qf-fe-cancel">Cancel</button></div>' +
-                          '<div class="col-12 small text-danger qf-fe-msg"></div></div></td></tr>'
+                        ? (function () {
+                            const p = qfFwEdit.party;
+                            const locked = !!r.approved_at;
+                            const lk = locked ? ' disabled' : '';
+                            const num2 = v => (v === null || v === undefined) ? '' : v;
+                            const fld = (label, cls, html) => '<div class="col-6 col-md-3 col-lg-2"><label class="form-label small fw-semibold mb-0">' + label + '</label>' + html + '</div>';
+                            const inp = (cls, type, val, extra) => '<input type="' + type + '" class="form-control ' + cls + '" value="' + esc(String(val ?? '')) + '" ' + (extra || '') + '>';
+                            return '<tr class="qf-fe-row"><td colspan="13" class="qf-fe-box" data-totalmanual="0" style="text-align:left !important;background:#f1f5f9;"><div class="row g-2 align-items-end">' +
+                                fld('Forwarder *', '', inp('qf-fe-name', 'text', p ? p.name : r.forwarder, 'maxlength="100" placeholder="Name"')) +
+                                (p ? fld('Company', '', inp('qf-fe-company', 'text', p.company || '', 'maxlength="100" placeholder="Company"')) +
+                                     fld('Email', '', inp('qf-fe-email', 'text', p.email || '', 'maxlength="255" placeholder="Email"')) : '') +
+                                fld('Shipping Line', '', inp('qf-fe-line', 'text', r.shipping_line || '', 'maxlength="255" list="qcShippingLineList" autocomplete="off"' + lk)) +
+                                fld('Est Dt Sail', '', inp('qf-fe-sail', 'date', r.est_dt_sail || '', lk)) +
+                                fld('Pickup ($)', '', inp('qf-fe-pickup', 'number', num2(r.pickup_charges), 'step="0.01" min="0"' + lk)) +
+                                fld('Document ($)', '', inp('qf-fe-document', 'number', num2(r.document_charges), 'step="0.01" min="0"' + lk)) +
+                                fld('Freight ($)', '', inp('qf-fe-freight', 'number', num2(r.freight), 'step="0.01" min="0"' + lk)) +
+                                fld('Total ($)', '', inp('qf-fe-total', 'number', num2(r.total), 'step="0.01" min="0" placeholder="Incl. all charges"' + lk)) +
+                                '<div class="col-12 d-flex gap-2 align-items-center"><button type="button" class="btn btn-sm btn-success qf-fe-save">Save</button><button type="button" class="btn btn-sm btn-light qf-fe-cancel">Cancel</button>' +
+                                (locked ? '<span class="small text-muted">Approved quote — charges are locked; only the forwarder details can be changed.</span>' : '<span class="small text-muted">Total is incl. of all charges. Leave the charges empty to change only the forwarder details.</span>') +
+                                '<span class="small text-danger qf-fe-msg"></span></div></div></td></tr>';
+                        })()
                         : '';
                     const alertRow = r.changed
                         ? '<tr class="table-danger"><td colspan="13"><i class="fas fa-triangle-exclamation qc-alert-tri"></i>' +
@@ -1661,8 +1678,9 @@
                 }).join('');
             }
             // Edit a forwarder (name / company / email) right from the QR Form
-            let qfFwEdit = null;      // { key, party }
+            let qfFwEdit = null;      // { key, party|null }
             let qfLastReqs = [];
+            let qfAllReqs = [];
             function qfRerender() { renderRequestRows(qfLastReqs); }
             async function qfReloadForm() {
                 const cn = document.getElementById('qfContainer').textContent;
@@ -1672,6 +1690,19 @@
                 table.setData();
                 qfRerender();
             }
+            // Total follows Pickup + Document + Freight until it is typed over by hand.
+            qfModalEl.addEventListener('input', function (e) {
+                const box = e.target.closest('.qf-fe-box');
+                if (!box) return;
+                const g = c => box.querySelector(c);
+                if (e.target.classList.contains('qf-fe-total')) {
+                    box.dataset.totalmanual = e.target.value.trim() === '' ? '0' : '1';
+                }
+                if (box.dataset.totalmanual !== '1' && (e.target.classList.contains('qf-fe-pickup') || e.target.classList.contains('qf-fe-document') || e.target.classList.contains('qf-fe-freight') || e.target.classList.contains('qf-fe-total'))) {
+                    const p = g('.qf-fe-pickup').value, d = g('.qf-fe-document').value, f = g('.qf-fe-freight').value;
+                    g('.qf-fe-total').value = (String(p).trim() === '' && String(d).trim() === '' && String(f).trim() === '') ? '' : round2(num(p) + num(d) + num(f));
+                }
+            });
             qfModalEl.addEventListener('click', async function (e) {
                 const ed = e.target.closest('.qf-fw-edit');
                 if (ed) {
@@ -1679,10 +1710,16 @@
                     try {
                         const j = await api(urls.forwarders + '?type=Forwarders');
                         const fid = Number(ed.dataset.fid || 0), nm = String(ed.dataset.name || '').toLowerCase();
-                        const p = (j.forwarders || []).find(f => (fid && f.id === fid) || (!fid && String(f.name).toLowerCase() === nm));
-                        if (!p) { alert('This forwarder was not found in the Forwarders list.'); ed.disabled = false; return; }
+                        const p = (j.forwarders || []).find(f => (fid && f.id === fid) || (!fid && String(f.name).toLowerCase() === nm)) || null;
                         qfFwEdit = { key: ed.dataset.key, party: p };
                         qfRerender();
+                        // the total is a manual one when it differs from the sum of the charges
+                        const box = qfModalEl.querySelector('.qf-fe-box');
+                        if (box) {
+                            const v = c => box.querySelector(c).value;
+                            const t = v('.qf-fe-total');
+                            box.dataset.totalmanual = (t !== '' && round2(num(t)) !== round2(num(v('.qf-fe-pickup')) + num(v('.qf-fe-document')) + num(v('.qf-fe-freight')))) ? '1' : '0';
+                        }
                         qfModalEl.querySelector('.qf-fe-name')?.focus();
                     } catch (err) { alert(err.message); ed.disabled = false; }
                     return;
@@ -1691,19 +1728,47 @@
                 const sv = e.target.closest('.qf-fe-save');
                 if (!sv) return;
                 const box = sv.closest('.qf-fe-box');
-                const name = box.querySelector('.qf-fe-name').value.trim();
-                const msg = box.querySelector('.qf-fe-msg');
-                if (!name) { msg.textContent = 'Enter a name.'; return; }
-                sv.disabled = true;
+                const g = c => box.querySelector(c);
+                const msg = g('.qf-fe-msg');
+                const r = qfAllReqs.find(x => String(x.id) === qfFwEdit.key);
+                const name = g('.qf-fe-name').value.trim();
+                if (!name) { msg.textContent = 'Enter a forwarder name.'; return; }
                 msg.textContent = '';
+                const locked = !!(r && r.approved_at);
+                const vals = ['.qf-fe-line', '.qf-fe-sail', '.qf-fe-pickup', '.qf-fe-document', '.qf-fe-freight', '.qf-fe-total'].map(c => g(c).value.trim());
+                const anyQuote = vals.some(v => v !== '');
+                const saveQuote = !locked && r && (anyQuote || r.quote_id);
+                if (saveQuote) {
+                    const bad = ['.qf-fe-line', '.qf-fe-sail', '.qf-fe-pickup', '.qf-fe-freight', '.qf-fe-total'].find(c => g(c).value.trim() === '' || !g(c).checkValidity());
+                    if (bad) { msg.textContent = 'Fill Shipping Line, Est Dt Sail, Pickup, Freight and Total (Document is optional).'; g(bad).focus(); return; }
+                }
+                sv.disabled = true;
                 try {
-                    const j = await api(urls.forwarderUpdate, 'POST', {
-                        id: qfFwEdit.party.id,
-                        name: name,
-                        company: box.querySelector('.qf-fe-company').value.trim(),
-                        email: box.querySelector('.qf-fe-email').value.trim(),
-                    });
-                    if (j.type === 'Forwarders') FORWARDER_NAMES.splice(0, FORWARDER_NAMES.length, ...(j.forwarders || []).map(f => f.name));
+                    // 1) forwarder details (shared Suppliers record; the new name is copied onto the quotes)
+                    if (qfFwEdit.party) {
+                        const j = await api(urls.forwarderUpdate, 'POST', {
+                            id: qfFwEdit.party.id,
+                            name: name,
+                            company: g('.qf-fe-company').value.trim(),
+                            email: g('.qf-fe-email').value.trim(),
+                        });
+                        if (j.type === 'Forwarders') FORWARDER_NAMES.splice(0, FORWARDER_NAMES.length, ...(j.forwarders || []).map(f => f.name));
+                    }
+                    // 2) the quote itself
+                    if (saveQuote) {
+                        await api(urls.quoteUpdate, 'POST', {
+                            container_number: document.getElementById('qfContainer').textContent,
+                            quote_id: r.quote_id || null,
+                            request_id: r.manual ? null : r.id,
+                            forwarder: name,
+                            shipping_line: vals[0],
+                            est_dt_sail: vals[1],
+                            pickup_charges: vals[2],
+                            document_charges: vals[3],
+                            freight: vals[4],
+                            total: vals[5],
+                        });
+                    }
                     qfFwEdit = null;
                     await qfReloadForm();
                 } catch (err) { msg.textContent = err.message; sv.disabled = false; }
