@@ -298,11 +298,9 @@ class ContainerQuoteRequestController extends Controller
             'body' => 'required|string|max:10000',
         ]);
 
+        // The forwarder needs their personal form link: add it at the end when the draft does not have it.
         if (! str_contains($data['body'], '{link}')) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Keep {link} in the email — it is the forwarder\'s personal form link.',
-            ], 422);
+            $data['body'] = rtrim($data['body'])."\n\nPlease fill in your quote using this secure form:\n{link}";
         }
 
         if (! empty($data['id'])) {

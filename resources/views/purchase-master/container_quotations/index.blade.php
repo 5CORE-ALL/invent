@@ -668,7 +668,7 @@
                         </div>
                         <div class="small text-muted mb-2">
                             Placeholders replaced for each email: <span id="dmPlaceholders"></span>.
-                            Keep <code>{link}</code> — it is the forwarder's personal form link.
+                            <code>{link}</code> is the forwarder's personal form link — it is added at the end automatically if you leave it out.
                         </div>
                         <div class="d-flex gap-1">
                             <button type="button" class="btn btn-sm btn-success" id="dmSave">Save</button>
