@@ -170,6 +170,7 @@
         .qz-page .modal-body { background: #fff; padding: 22px 24px; }
         .qz-page .modal-footer { background: var(--qz-soft); border-top: 1px solid var(--qz-line); padding: 14px 24px; }
         .qz-page .modal .table thead th { background: var(--qz-soft); color: var(--qz-ink); border-bottom: 1px solid var(--qz-line); font-weight: 700; }
+        #draftsModal { z-index: 1090; }
         /* QR Form "Requests sent" table: dark blue header */
         .qz-page #qfModal #qfRequestsWrap table thead th { background: #1e3a8a !important; color: #fff !important; border-bottom: 1px solid #172554; }
         .qz-page .modal .table > :not(caption) > * > * { border-color: #eef3f6; }
@@ -404,6 +405,7 @@
             <div class="modal-content border-0 shadow-lg">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title fw-bold"><i class="fas fa-file-lines me-2"></i>QR Form — <span id="qfContainer"></span><span class="fw-normal ms-3" id="qfSub" style="font-size:.85rem;opacity:.9;"></span></h5>
+                    <button type="button" class="btn btn-sm btn-light ms-auto me-2 qc-open-drafts" title="Saved email drafts — tick the one to send"><i class="fas fa-envelope-open-text me-1"></i>Draft emails</button>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -457,6 +459,7 @@
             <div class="modal-content border-0 shadow-lg">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title fw-bold"><i class="fas fa-paper-plane me-2"></i>Send quote request — <span id="sendContainer"></span></h5>
+                    <button type="button" class="btn btn-sm btn-light ms-auto me-2 qc-open-drafts" title="Saved email drafts — tick the one to send"><i class="fas fa-envelope-open-text me-1"></i>Draft emails</button>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -556,6 +559,7 @@
             <div class="modal-content border-0 shadow-lg">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title fw-bold"><i class="fas fa-envelope-open-text me-2"></i>Draft email — <span id="draftContainer"></span></h5>
+                    <button type="button" class="btn btn-sm btn-light ms-auto me-2 qc-open-drafts" title="Saved email drafts — tick the one to send"><i class="fas fa-envelope-open-text me-1"></i>Draft emails</button>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -685,6 +689,7 @@
             <div class="modal-content border-0 shadow-lg">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title fw-bold"><i class="fas fa-pen-to-square me-2"></i>Email text sent to forwarders</h5>
+                    <button type="button" class="btn btn-sm btn-light ms-auto me-2 qc-open-drafts" title="Saved email drafts — tick the one to send"><i class="fas fa-envelope-open-text me-1"></i>Draft emails</button>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -2388,13 +2393,15 @@
                 dmForm.classList.remove('d-none');
                 document.getElementById('dmSubject').focus();
             }
-            document.getElementById('qc-drafts-btn')?.addEventListener('click', async function () {
+            async function dmOpen() {
                 showMsg(dmErr, '');
                 dmForm.classList.add('d-none');
                 dmList.innerHTML = '<div class="list-group-item text-muted">Loading…</div>';
                 bootstrap.Modal.getOrCreateInstance(dmModalEl).show();
                 try { dmApply(await api(urls.drafts)); } catch (err) { showMsg(dmErr, err.message); dmList.innerHTML = ''; }
-            });
+            }
+            document.getElementById('qc-drafts-btn')?.addEventListener('click', dmOpen);
+            document.addEventListener('click', function (e) { if (e.target.closest('.qc-open-drafts')) dmOpen(); });
             document.getElementById('dmAddToggle').addEventListener('click', function () { dmOpenForm(null); });
             document.getElementById('dmCancel').addEventListener('click', function () { dmForm.classList.add('d-none'); });
             document.getElementById('dmSave').addEventListener('click', async function () {
