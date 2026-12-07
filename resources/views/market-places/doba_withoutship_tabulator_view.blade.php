@@ -444,6 +444,23 @@
                         <option value="125plus">125%+</option>
                     </select>
 
+                    <select id="dws-nroi-filter" class="form-select form-select-sm" style="width:100px;"
+                            title="NROI% — same bands as the NROI% colours">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+                    <select id="dws-npft-filter" class="form-select form-select-sm" style="width:100px;"
+                            title="NPFT% — same bands as the NPFT% colours">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     {{-- Sold dropdown (mirrors Amazon tabulator + /doba page). Backed by `doba L30`;
                          when filtering Sold > 0 / 0 Sold, only child rows with INV > 0 are shown.
                          IDs/values are unchanged so existing applyFilters() logic still matches. --}}
@@ -488,10 +505,21 @@
                             <div class="dropdown-divider"></div>
                         </div>
                     </div>
-                    <button id="dws-price-mode-btn" type="button" class="btn btn-sm btn-secondary"
-                            title="Cycle: Off → Decrease → Increase → Same Price → Off">
-                        <i class="fas fa-exchange-alt"></i> Price %
-                    </button>
+                    {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
+                    <div class="btn-group">
+                        <button type="button" id="dws-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                            <i class="fas fa-percent"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="dws-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'doba_withoutship'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'doba_withoutship'])
 
@@ -654,7 +682,9 @@
         let allTableData = [];
         let decreaseModeActive = false; // Track decrease mode state
         let increaseModeActive = false; // Track increase mode state
-        let samePriceModeActive = false; // Fixed SPRICE for all selected (merged into Price % cycle)
+        let samePriceModeActive = false; // Fixed SPRICE for all selected
+        let targetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
+        let targetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
         let selectedSkus = new Set(); // Track selected SKUs across all pages
         let discVsAmzFilterActive = false; // Track DISC VS AMZ filter state
         let missingBadgeFilterActive = false; // Missing badge: INV > 0 and Doba L30 === 0
@@ -726,6 +756,20 @@
             return copied > 0 ? Math.round(copied * 100) / 100 : 0;
         }
         window.chPromoSpriceFromTargetRoi = chPromoSpriceFromTargetRoi;
+        /**
+         * Prc Mode target: exact S PRC (to the cent) that makes SGROI% or SNROI% equal the target.
+         *   SGROI% = (S × margin − Ship − LP) ÷ LP,  SNROI% = SGROI% − Ads% × S ÷ LP
+         */
+        function dwsPriceForTargetRoi(d, targetPct, kind) {
+            const t = parseFloat(targetPct);
+            const lp = parseFloat(d && (d.LP_productmaster != null ? d.LP_productmaster : d.lp)) || 0;
+            if (!isFinite(t) || !(lp > 0)) return 0;
+            const adsFrac = (kind === 'snroi') ? (dwsAdsPercentForNet() / 100) : 0;
+            const denom = FORMULA_PERCENT - adsFrac;
+            if (!(denom > 0)) return 0;
+            const price = (lp * (1 + t / 100) + FORMULA_SHIP) / denom;
+            return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
+        }
         function dwsSnroiFromRule(row) {
             if (!row || isDobaWithoutshipParentRow(row)) return null;
             if (typeof ebayDilGroiTargetGroi !== 'function') return null;
@@ -858,7 +902,7 @@
 
             // Discount type dropdown change handler
             $('#discount-type-select').on('change', function() {
-                if (samePriceModeActive) {
+                if (samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) {
                     return;
                 }
                 const type = $(this).val();
@@ -880,6 +924,11 @@
                     $('#discount-input-label').text('Price ($):');
                     $inp.attr('placeholder', 'Enter SPRICE for all selected');
                     $inp.removeAttr('max');
+                } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                    $('#dws-discount-type-block').addClass('d-none');
+                    $('#discount-input-label').text('Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' (%):');
+                    $inp.attr('placeholder', 'e.g. 25 (can be negative)');
+                    $inp.removeAttr('max');
                 } else {
                     $('#dws-discount-type-block').removeClass('d-none');
                     $('#discount-input-label').text('Value:');
@@ -894,30 +943,31 @@
                 }
             }
 
+            // Prc Mode dropdown button look (same as /amazon-tabulator-view)
+            function dwsPrcModeBtnUi($btn) {
+                $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info btn-outline-primary');
+                if (decreaseModeActive) {
+                    $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+                } else if (increaseModeActive) {
+                    $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+                } else if (samePriceModeActive) {
+                    $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+                } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                    $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
+                } else {
+                    $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+                }
+            }
+
             function syncDwsPriceModeUi() {
                 const $btn = $('#dws-price-mode-btn');
                 const selectColumn = table.getColumn('_select');
                 syncDwsDiscountBarForMode();
-                if (decreaseModeActive) {
-                    $btn.removeClass('btn-secondary btn-success btn-outline-primary').addClass('btn-danger')
-                        .html('<i class="fas fa-arrow-down"></i> Decrease ON');
+                dwsPrcModeBtnUi($btn);
+                if (decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) {
                     selectColumn.show();
                     return;
                 }
-                if (increaseModeActive) {
-                    $btn.removeClass('btn-secondary btn-danger btn-outline-primary').addClass('btn-success')
-                        .html('<i class="fas fa-arrow-up"></i> Increase ON');
-                    selectColumn.show();
-                    return;
-                }
-                if (samePriceModeActive) {
-                    $btn.removeClass('btn-secondary btn-danger btn-success').addClass('btn-outline-primary')
-                        .html('<i class="fas fa-equals"></i> Same Price ON');
-                    selectColumn.show();
-                    return;
-                }
-                $btn.removeClass('btn-danger btn-success btn-outline-primary').addClass('btn-secondary')
-                    .html('<i class="fas fa-exchange-alt"></i> Price %');
                 // Selection column is now always visible (moved to the first column,
                 // before Img). Don't hide it on mode-off — just clear the selection.
                 if (selectColumn && !selectColumn.isVisible()) selectColumn.show();
@@ -928,19 +978,15 @@
                 updateSelectedCount();
             }
 
-            // Single control: Off → Decrease → Increase → Same Price → Off
-            $('#dws-price-mode-btn').on('click', function() {
-                if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
-                    decreaseModeActive = true;
-                } else if (decreaseModeActive) {
-                    decreaseModeActive = false;
-                    increaseModeActive = true;
-                } else if (increaseModeActive) {
-                    increaseModeActive = false;
-                    samePriceModeActive = true;
-                } else {
-                    samePriceModeActive = false;
-                }
+            $(document).on('click', '#dws-price-pct-dropdown a[data-mode]', function(e) {
+                e.preventDefault();
+                const mode = $(this).data('mode');
+                decreaseModeActive = (mode === 'decrease');
+                increaseModeActive = (mode === 'increase');
+                samePriceModeActive = (mode === 'same');
+                targetSnroiModeActive = (mode === 'target_snroi');
+                targetSgroiModeActive = (mode === 'target_sgroi');
+                $('#discount-percentage-input').val('');
                 syncDwsPriceModeUi();
             });
 
@@ -1095,20 +1141,21 @@
                     return;
                 }
 
-                if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
-                    showToast('danger', 'Turn on Price % (Decrease, Increase, or Same Price)');
+                if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive && !targetSnroiModeActive && !targetSgroiModeActive) {
+                    showToast('danger', 'Pick a Prc Mode (Decrease, Increase, Same Price, Target SNROI% or Target SGROI%)');
                     return;
                 }
 
-                if (samePriceModeActive) {
+                if (samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) {
+                    const isTargetMode = targetSnroiModeActive || targetSgroiModeActive;
+                    const targetKind = targetSnroiModeActive ? 'snroi' : 'sgroi';
                     const inputValue = parseFloat($('#discount-percentage-input').val());
-                    if (isNaN(inputValue) || inputValue < 0) {
-                        showToast('danger', 'Please enter a valid price');
+                    if (isNaN(inputValue) || (!isTargetMode && inputValue < 0)) {
+                        showToast('danger', isTargetMode ? 'Please enter the target %' : 'Please enter a valid price');
                         return;
                     }
-                    const newPrice = parseFloat(inputValue.toFixed(2));
+                    const fixedPrice = isTargetMode ? 0 : parseFloat(inputValue.toFixed(2));
                     const ship = FORMULA_SHIP;
-                    const selfPickValue = parseFloat(Math.max(0, newPrice - ship).toFixed(2));
                     const skusToProcess = Array.from(selectedSkus);
                     let currentIndex = 0;
                     let successCount = 0;
@@ -1119,7 +1166,9 @@
                         if (currentIndex >= skusToProcess.length) {
                             $applyBtn.prop('disabled', false).html('<i class="fas fa-check"></i> Apply');
                             if (successCount > 0) {
-                                showToast('success', `Same price $${newPrice.toFixed(2)} applied to ${successCount} SKU(s)`);
+                                showToast('success', isTargetMode
+                                    ? `Target ${targetSnroiModeActive ? 'SNROI' : 'SGROI'} ${inputValue}% applied to ${successCount} SKU(s)`
+                                    : `Same price $${fixedPrice.toFixed(2)} applied to ${successCount} SKU(s)`);
                             }
                             if (errorCount > 0) {
                                 showToast('warning', `${errorCount} SKU(s) could not be updated`);
@@ -1141,6 +1190,15 @@
                             return;
                         }
                         const rowData = row.getData();
+                        // Target modes: exact S PRC that makes SNROI% / SGROI% equal the typed target
+                        const newPrice = isTargetMode ? dwsPriceForTargetRoi(rowData, inputValue, targetKind) : fixedPrice;
+                        if (isTargetMode && !(newPrice > 0)) {
+                            errorCount++;
+                            currentIndex++;
+                            setTimeout(processNextSamePrice, 50);
+                            return;
+                        }
+                        const selfPickValue = parseFloat(Math.max(0, newPrice - ship).toFixed(2));
                         row.update({ apply_status: 'applying' });
                         const lp = parseFloat(rowData.LP_productmaster) || 0;
                         let spftValue = 0;
@@ -2346,6 +2404,8 @@
                 const invFilter = $('#dws-inv-filter').val();
                 const gpftFilter = $('#dws-gpft-filter').val();
                 const roiFilter = $('#dws-roi-filter').val();
+                const nroiBand = $('#dws-nroi-filter').val();
+                const npftBand = $('#dws-npft-filter').val();
                 const al30Filter = $('#dws-al30-filter').val();
                 const dilColor = $('.dws-dil-item.active').data('color') || 'all';
                 const skuSearch = ($('#dws-sku-search').val() || '').trim().toLowerCase();
@@ -2386,6 +2446,30 @@
                         const min = parseFloat(parts[0]);
                         const max = parseFloat(parts[1]);
                         return gpft >= min && gpft < max;
+                    });
+                }
+
+                // NROI% / NPFT% band filters (same bands as the column colours)
+                if (nroiBand && nroiBand !== 'all') {
+                    table.addFilter(function(data) {
+                        if (data.is_parent) return true;
+                        const n = parseFloat(data.Roi) || 0;
+                        if (nroiBand === 'lt-40') return n < 40;
+                        if (nroiBand === '40-70') return n >= 40 && n < 70;
+                        if (nroiBand === '70-125') return n >= 70 && n < 125;
+                        if (nroiBand === 'gte-125') return n >= 125;
+                        return true;
+                    });
+                }
+                if (npftBand && npftBand !== 'all') {
+                    table.addFilter(function(data) {
+                        if (data.is_parent) return true;
+                        const n = parseFloat(data.NPFT_pct) || 0;
+                        if (npftBand === 'lte-10') return n <= 10;
+                        if (npftBand === '10-20') return n > 10 && n < 20;
+                        if (npftBand === '20-33') return n >= 20 && n < 33;
+                        if (npftBand === 'gte-33') return n >= 33;
+                        return true;
                     });
                 }
 
@@ -2506,7 +2590,7 @@
                 if (el) el.textContent = 'Visible rows: ' + n;
             }
 
-            $('#dws-row-type-filter, #dws-inv-filter, #dws-gpft-filter, #dws-roi-filter, #dws-al30-filter').on('change', function() {
+            $('#dws-row-type-filter, #dws-inv-filter, #dws-gpft-filter, #dws-roi-filter, #dws-nroi-filter, #dws-npft-filter, #dws-al30-filter').on('change', function() {
                 applyFilters();
             });
 
