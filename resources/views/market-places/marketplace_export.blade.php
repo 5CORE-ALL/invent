@@ -37,6 +37,7 @@
                             @endforeach
                         </select>
                         <button type="button" class="btn btn-sm btn-outline-primary" id="mxUploadBtn" title="Upload the marketplace's blank template (.xlsx) once. A new upload of the same name replaces the old one and keeps your mapping."><i class="fas fa-file-excel"></i> Upload template</button>
+                        <a href="#" class="btn btn-sm btn-success d-none" id="mxSheetLink" title="The full data page of this marketplace: every template column per SKU, editable, same values as Details"><i class="fas fa-table"></i> <span id="mxSheetName"></span></a>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="mxMappingBtn" title="Choose where each template column takes its value from"><i class="fas fa-link"></i> Column mapping</button>
                     </div>
 
@@ -49,7 +50,7 @@
                         </div>
 
                         <div class="mx-toolbar">
-                            <input type="search" id="mxSearch" class="form-control form-control-sm" placeholder="Search SKU, parent or title…" autocomplete="off">
+                            <input type="search" id="mxSearch" class="form-control form-control-sm" placeholder="Search parent, SKU or title…" autocomplete="off">
                             <select id="mxFilter" class="form-select form-select-sm" style="width:auto">
                                 <option value="all">All</option>
                                 <option value="none">No category</option>
@@ -60,9 +61,9 @@
                             <span class="text-muted small ms-2">Selected: <b id="mxSel">0</b></span>
                         </div>
                         <div class="mx-toolbar">
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="mxSuggest" title="Suggest a category for the selected SKUs that have none (all of them when none is ticked). Same parent as an already-categorised SKU wins; otherwise the title is matched to the category names."><i class="fas fa-magic"></i> Suggest categories</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="mxSuggest" title="Suggest a category for the ticked parents that have none (all such parents when none is ticked), by matching the titles of their SKUs to the category names. Every SKU of a parent gets the same category."><i class="fas fa-magic"></i> Suggest categories</button>
                             <button type="button" class="btn btn-sm btn-outline-success" id="mxConfirm" title="Accept the suggested category of the selected SKUs"><i class="fas fa-check"></i> Confirm suggestions</button>
-                            <select id="mxSetCat" class="form-select form-select-sm" style="width:auto;max-width:300px"><option value="">Set category of selected…</option></select>
+                            <select id="mxSetCat" class="form-select form-select-sm" style="width:auto;max-width:300px"><option value="">Set category of ticked parents…</option></select>
                             <button type="button" class="btn btn-sm btn-outline-dark" id="mxApplyCat">Apply</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="mxBulkField" title="Type one value for a column on all selected SKUs (for example Warranty, Hazmat, Legal Warnings)"><i class="fas fa-edit"></i> Fill a column for selected</button>
                             <button type="button" class="btn btn-sm btn-success" id="mxExport" title="Check the selected SKUs and download the filled template"><i class="fas fa-file-export"></i> Export selected</button>
@@ -155,6 +156,7 @@
         sku: @json(route('marketplace.export.sku')),
         values: @json(route('marketplace.export.values')),
         check: @json(route('marketplace.export.check')),
+        sheet: @json(route('marketplace.export.sheet')),
     };
     const SOURCES = @json($sources);
     let tpl = '';
@@ -187,91 +189,172 @@
     function say(text) { const b = $('mxJob'); b.hidden = !text; b.textContent = text || ''; }
 
     // ---------------------------------------------------------------- table
-    function selectedSkus() { return table ? table.getSelectedData().map(function (r) { return r.sku; }) : []; }
-    function stateOf(r) { return !r.category ? 'none' : (r.state === 'suggested' ? 'suggested' : 'confirmed'); }
+    // Category is chosen per PARENT: the parent row is followed by its child SKUs, which only show it.
+    let skuMap = {};        // sku -> { sku, parent, title, category, state, typed }
+    let groups = [];        // [{ parent, children: [sku] }]; a SKU without a parent is a group of its own (parent '')
+    let groupByParent = {};
+    let tplName = '';
+    let syncing = false;
+    const stateOf = function (r) { return !r.category ? 'none' : (r.state === 'suggested' ? 'suggested' : 'confirmed'); };
+
+    function groupInfo(g) {
+        const kids = g.children.map(function (s) { return skuMap[s]; });
+        const first = kids[0].category || '';
+        const same = kids.every(function (k) { return (k.category || '') === first; });
+        const any = kids.some(function (k) { return k.category; });
+        return {
+            category: same ? first : '',
+            mixed: !same && any,
+            state: kids.some(function (k) { return k.category && k.state === 'suggested'; }) ? 'suggested' : (any ? 'confirmed' : ''),
+        };
+    }
+    function childRow(s, isChild) {
+        const r = skuMap[s];
+        return { id: s, label: s, isParent: false, isChild: isChild, sku: s, parent: r.parent, title: r.title, category: r.category, state: r.state, typed: r.typed };
+    }
+    function parentRow(g) {
+        const i = groupInfo(g);
+        return { id: 'P::' + g.parent, label: g.parent, isParent: true, isChild: false, sku: '', parent: g.parent, title: g.children.length + ' SKUs', category: i.category, mixed: i.mixed, state: i.state, typed: 0, _children: g.children.map(function (s) { return childRow(s, true); }) };
+    }
+    function buildTree() { return groups.map(function (g) { return g.parent ? parentRow(g) : childRow(g.children[0], false); }); }
+
+    function selectedData() { return table ? table.getSelectedData() : []; }
+    function selectedSkus() {
+        const set = {};
+        selectedData().forEach(function (d) {
+            if (d.isParent) groupByParent[d.parent].children.forEach(function (s) { set[s] = 1; });
+            else set[d.sku] = 1;
+        });
+        return Object.keys(set);
+    }
+    // Parents (and stand-alone SKUs) a category action applies to: a ticked child counts as its parent.
+    function selectedTargets() {
+        const parents = {}; const skus = {};
+        selectedData().forEach(function (d) {
+            if (d.isParent) parents[d.parent] = 1;
+            else if (d.isChild) parents[d.parent] = 1;
+            else skus[d.sku] = 1;
+        });
+        return { parents: Object.keys(parents), skus: Object.keys(skus) };
+    }
 
     function badges() {
         const n = { none: 0, suggested: 0, confirmed: 0 };
-        rows.forEach(function (r) { n[stateOf(r)]++; });
-        $('mxBadgeAll').textContent = 'SKUs: ' + rows.length.toLocaleString();
+        groups.forEach(function (g) { const i = groupInfo(g); n[!i.category ? 'none' : (i.state === 'suggested' ? 'suggested' : 'confirmed')]++; });
+        $('mxBadgeAll').textContent = 'Parents: ' + groups.length.toLocaleString() + ' · SKUs: ' + Object.keys(skuMap).length.toLocaleString();
         $('mxBadgeOk').textContent = 'Category set: ' + n.confirmed.toLocaleString();
         $('mxBadgeSug').textContent = 'Suggested: ' + n.suggested.toLocaleString();
         $('mxBadgeNone').textContent = 'No category: ' + n.none.toLocaleString();
     }
 
-    function applyFilters() {
-        if (!table) return;
+    function childPasses(row) {
+        const d = skuMap[row.sku] || row; // current values (a parent's _children copy can be stale)
         const q = $('mxSearch').value.trim().toLowerCase();
         const cat = $('mxCatFilter').value;
-        table.setFilter(function (r) {
-            if (filterMode !== 'all' && stateOf(r) !== filterMode) return false;
-            if (cat && r.category !== cat) return false;
-            if (q && (String(r.sku).toLowerCase().indexOf(q) === -1 && String(r.parent).toLowerCase().indexOf(q) === -1 && String(r.title).toLowerCase().indexOf(q) === -1)) return false;
-            return true;
+        if (filterMode !== 'all' && stateOf(d) !== filterMode) return false;
+        if (cat && d.category !== cat) return false;
+        if (q && String(d.sku).toLowerCase().indexOf(q) === -1 && String(d.parent).toLowerCase().indexOf(q) === -1 && String(d.title).toLowerCase().indexOf(q) === -1) return false;
+        return true;
+    }
+    function applyFilters() {
+        if (!table) return;
+        table.setFilter(function (d) {
+            if (d.isParent) return (d._children || []).some(childPasses);
+            return childPasses(d);
         });
     }
     function setFilter(mode) { filterMode = mode; $('mxFilter').value = mode; applyFilters(); }
 
-    function patch(skus, fields) {
-        const set = {};
-        skus.forEach(function (s) { set[s] = true; });
-        const updates = [];
-        rows.forEach(function (r) { if (set[r.sku]) { Object.assign(r, fields(r)); updates.push({ sku: r.sku, category: r.category, state: r.state, typed: r.typed }); } });
-        table.updateData(updates);
+    // Push the model into the rows that are on screen (keeps the ticked rows ticked).
+    function refreshRows() {
+        syncing = true;
+        table.getRows().forEach(function (row) {
+            const d = row.getData();
+            if (d.isParent) {
+                const g = groupByParent[d.parent]; const i = groupInfo(g);
+                row.update({ category: i.category, mixed: i.mixed, state: i.state });
+                row.getTreeChildren().forEach(function (c) { const s = skuMap[c.getData().sku]; c.update({ category: s.category, state: s.state, typed: s.typed }); });
+            } else {
+                const s = skuMap[d.sku]; row.update({ category: s.category, state: s.state, typed: s.typed });
+            }
+        });
+        syncing = false;
         badges();
         applyFilters();
+    }
+    function setSkuCategory(skus, category, state) {
+        skus.forEach(function (s) { if (skuMap[s]) { skuMap[s].category = category; skuMap[s].state = category ? state : ''; } });
+        refreshRows();
     }
 
     function build() {
         if (table) { table.destroy(); table = null; }
         table = new Tabulator('#mx-table', {
-            data: rows, index: 'sku', layout: 'fitColumns', height: '66vh', selectableRows: true, placeholder: 'No SKU',
+            data: buildTree(), index: 'id', layout: 'fitColumns', height: '66vh', selectableRows: true, placeholder: 'No SKU',
+            dataTree: true, dataTreeChildField: '_children', dataTreeStartExpanded: true, dataTreeElementColumn: 'label', dataTreeFilter: true, dataTreeSelectPropagate: false,
+            rowFormatter: function (row) { const d = row.getData(); row.getElement().style.background = d.isParent ? '#eef2f7' : ''; row.getElement().style.fontWeight = d.isParent ? '600' : ''; },
             columns: [
                 { formatter: 'rowSelection', titleFormatter: 'rowSelection', hozAlign: 'center', headerSort: false, width: 40 },
-                { title: 'Parent', field: 'parent', width: 130, sorter: 'string' },
-                { title: 'SKU', field: 'sku', width: 170, sorter: 'string' },
-                { title: 'Title', field: 'title', minWidth: 220, sorter: 'string', tooltip: true },
+                { title: 'Parent / SKU', field: 'label', width: 250, sorter: 'string' },
+                { title: 'Title', field: 'title', minWidth: 220, tooltip: true },
                 {
-                    title: 'Category (click to change)', field: 'category', width: 330, sorter: 'string',
+                    title: 'Category (chosen on the parent)', field: 'category', width: 360,
+                    editable: function (cell) { return !cell.getRow().getData().isChild; },
                     editor: 'list', editorParams: { values: categories, autocomplete: true, listOnEmpty: true, clearable: true, freetext: false },
                     formatter: function (cell) {
                         const r = cell.getRow().getData();
-                        if (!r.category) return '<span class="text-muted">— choose —</span>';
+                        if (r.mixed) return '<span class="text-danger">mixed — choose one for the parent</span>';
+                        if (!r.category) return r.isChild ? '<span class="text-muted">—</span>' : '<span class="text-muted">— choose —</span>';
                         const t = esc(shortCat(r.category));
                         return r.state === 'suggested' ? '<span class="mx-cat-suggested" title="Suggested — confirm it: ' + esc(r.category) + '">' + t + ' (suggested)</span>' : '<span title="' + esc(r.category) + '">' + t + '</span>';
                     },
                 },
-                { title: 'Typed', field: 'typed', width: 70, hozAlign: 'center', sorter: 'number', formatter: function (c) { return c.getValue() ? '<span class="badge bg-primary">' + c.getValue() + '</span>' : ''; } },
+                { title: 'Typed', field: 'typed', width: 70, hozAlign: 'center', formatter: function (c) { return c.getValue() ? '<span class="badge bg-primary">' + c.getValue() + '</span>' : ''; } },
                 {
                     title: '', width: 90, headerSort: false, hozAlign: 'center',
-                    formatter: function () { return '<button type="button" class="btn btn-sm btn-outline-secondary py-0">Details</button>'; },
-                    cellClick: function (e, cell) { openSku(cell.getRow().getData().sku); },
+                    formatter: function (cell) { return cell.getRow().getData().isParent ? '' : '<button type="button" class="btn btn-sm btn-outline-secondary py-0">Details</button>'; },
+                    cellClick: function (e, cell) { const d = cell.getRow().getData(); if (!d.isParent) openSku(d.sku); },
                 },
             ],
         });
-        table.on('rowSelectionChanged', function () { $('mxSel').textContent = String(table.getSelectedData().length); });
+        // Ticking a parent ticks its children (and the reverse).
+        table.on('rowSelected', function (row) { if (syncing) return; const d = row.getData(); if (d.isParent) { syncing = true; row.getTreeChildren().forEach(function (c) { c.select(); }); syncing = false; } $('mxSel').textContent = String(selectedSkus().length); });
+        table.on('rowDeselected', function (row) { if (syncing) return; const d = row.getData(); if (d.isParent) { syncing = true; row.getTreeChildren().forEach(function (c) { c.deselect(); }); syncing = false; } $('mxSel').textContent = String(selectedSkus().length); });
         table.on('cellEdited', async function (cell) {
             if (cell.getField() !== 'category') return;
-            const sku = cell.getRow().getData().sku;
+            const d = cell.getRow().getData();
             const value = cell.getValue() || '';
             try {
-                await post(URLS.category, { skus: [sku], category: value });
-                patch([sku], function () { return { category: value, state: value ? 'confirmed' : '' }; });
-            } catch (err) { say(err.message); load(); }
+                const body = d.isParent ? { parents: [d.parent], category: value } : { skus: [d.sku], category: value };
+                const json = await post(URLS.category, body);
+                setSkuCategory(json.skus, value, 'confirmed');
+            } catch (err) { say(err.message); refreshRows(); }
         });
         badges();
     }
 
     async function load() {
-        if (!tpl) { $('mxWork').hidden = true; $('mxEmpty').hidden = false; return; }
+        if (!tpl) { $('mxWork').hidden = true; $('mxEmpty').hidden = false; $('mxSheetLink').classList.add('d-none'); return; }
         say('Loading…');
         try {
             const json = await api(URLS.data + '?template=' + encodeURIComponent(tpl));
-            rows = json.data; categories = json.template.categories;
+            categories = json.template.categories; tplName = json.template.name;
+            skuMap = {}; groups = []; groupByParent = {};
+            const order = {};
+            json.data.forEach(function (r) {
+                skuMap[r.sku] = r;
+                const gk = r.parent ? 'p:' + r.parent.toLowerCase() : 's:' + r.sku.toLowerCase();
+                if (!order[gk]) { order[gk] = { parent: r.parent || '', children: [] }; groups.push(order[gk]); if (r.parent) groupByParent[r.parent] = order[gk]; }
+                order[gk].children.push(r.sku);
+            });
+            groups.sort(function (a, b) { return (a.parent || a.children[0]).toLowerCase() < (b.parent || b.children[0]).toLowerCase() ? -1 : 1; });
             ['mxSetCat', 'mxCatFilter'].forEach(function (id) {
                 const sel = $(id); const first = sel.options[0].outerHTML;
                 sel.innerHTML = first + categories.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
             });
+            $('mxSheetLink').href = URLS.sheet + '?template=' + encodeURIComponent(tpl);
+            $('mxSheetName').textContent = tplName + ' Data';
+            $('mxSheetLink').classList.remove('d-none');
             $('mxWork').hidden = false; $('mxEmpty').hidden = true;
             build(); applyFilters(); say('');
         } catch (err) { say(err.message); }
@@ -291,36 +374,42 @@
     $('mxBadgeNone').addEventListener('click', function () { setFilter('none'); });
 
     $('mxSuggest').addEventListener('click', async function () {
-        const sel = selectedSkus();
-        const pool = (sel.length ? rows.filter(function (r) { return sel.indexOf(r.sku) !== -1; }) : rows).filter(function (r) { return !r.category; });
-        if (!pool.length) { say('Every SKU here already has a category.'); return; }
-        say('Suggesting categories for ' + pool.length + ' SKUs…');
+        const t = selectedTargets();
+        let parents = t.parents; let skus = t.skus;
+        if (!parents.length && !skus.length) { // nothing ticked: every parent without a category
+            groups.forEach(function (g) { if (!groupInfo(g).category) { if (g.parent) parents.push(g.parent); else skus.push(g.children[0]); } });
+        }
+        if (!parents.length && !skus.length) { say('Every parent already has a category.'); return; }
+        say('Suggesting categories for ' + (parents.length + skus.length) + ' parents…');
         try {
-            const json = await post(URLS.suggest, { skus: pool.map(function (r) { return r.sku; }) });
-            const items = json.items || {};
-            patch(Object.keys(items), function (r) { return { category: items[r.sku], state: 'suggested' }; });
-            say(json.suggested + ' suggested (shown in orange). ' + (json.no_match ? json.no_match + ' had no good match: choose their category by hand. ' : '') + 'Check them, change any that is wrong, then click "Confirm suggestions".');
+            const json = await post(URLS.suggest, { parents: parents, skus: skus });
+            const items = json.items || {}; const byCat = {};
+            Object.keys(items).forEach(function (s) { (byCat[items[s]] = byCat[items[s]] || []).push(s); });
+            Object.keys(byCat).forEach(function (c) { byCat[c].forEach(function (s) { skuMap[s].category = c; skuMap[s].state = 'suggested'; }); });
+            refreshRows();
+            say(json.suggested + ' parents got a suggestion (orange). ' + (json.no_match ? json.no_match + ' had no good match: choose their category by hand. ' : '') + 'Check them, change any that is wrong, then click "Confirm suggestions".');
         } catch (err) { say(err.message); }
     });
 
     $('mxConfirm').addEventListener('click', async function () {
         const sel = selectedSkus();
-        const skus = (sel.length ? sel : rows.map(function (r) { return r.sku; }));
+        const skus = sel.length ? sel : Object.keys(skuMap);
         try {
             const json = await post(URLS.confirm, { skus: skus });
-            patch(skus, function (r) { return r.state === 'suggested' ? { state: 'confirmed' } : {}; });
-            say(json.confirmed + ' suggestions confirmed.');
+            skus.forEach(function (s) { if (skuMap[s] && skuMap[s].state === 'suggested') skuMap[s].state = 'confirmed'; });
+            refreshRows();
+            say(json.confirmed + ' SKUs confirmed.');
         } catch (err) { say(err.message); }
     });
 
     $('mxApplyCat').addEventListener('click', async function () {
-        const skus = selectedSkus(); const cat = $('mxSetCat').value;
-        if (!skus.length) { say('Tick the SKUs first.'); return; }
+        const t = selectedTargets(); const cat = $('mxSetCat').value;
+        if (!t.parents.length && !t.skus.length) { say('Tick the parents first.'); return; }
         if (!cat) { say('Choose the category to set.'); return; }
         try {
-            await post(URLS.category, { skus: skus, category: cat });
-            patch(skus, function () { return { category: cat, state: 'confirmed' }; });
-            say('Category set on ' + skus.length + ' SKUs.');
+            const json = await post(URLS.category, { parents: t.parents, skus: t.skus, category: cat });
+            setSkuCategory(json.skus, cat, 'confirmed');
+            say('Category set on ' + (t.parents.length + t.skus.length) + ' parents (' + json.count + ' SKUs).');
         } catch (err) { say(err.message); }
     });
 
@@ -381,7 +470,7 @@
         modal('mxSkuModal').show();
         try {
             const json = await api(URLS.sku + '?template=' + encodeURIComponent(tpl) + '&sku=' + encodeURIComponent(sku));
-            $('mxSkuNote').textContent = 'Category: ' + json.category + '. Red = required and empty. Type a value to use it for this SKU instead of the master value; clear it to go back to the master value.';
+            $('mxSkuNote').textContent = 'Category: ' + json.category + '. These are the same values as on the ' + tplName + ' Data page. Red = required and empty. Type a value to use it for this SKU instead of the master value; clear it to go back to the master value.';
             $('mxSkuBody').innerHTML = json.fields.map(function (f, i) {
                 let input;
                 const cls = f.required && (f.value === '' || f.invalid) ? ' is-invalid' : '';

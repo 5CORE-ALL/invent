@@ -1965,7 +1965,6 @@
                                     <li>
                                         <a href="{{ route('macys.listing.variation.verify') }}">Macys Listing Variation Verify</a>
                                     </li>
-
                                     <li>
                                         <a href="{{ url('/macys-pricing') }}">Macys - Analytics</a>
                                     </li>

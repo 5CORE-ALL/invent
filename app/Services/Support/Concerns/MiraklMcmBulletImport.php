@@ -1044,6 +1044,24 @@ trait MiraklMcmBulletImport
         return $rows;
     }
 
+    /** H11 tree read again from the operator (the 12h cache is dropped first). */
+    public function refreshMiraklMcmHierarchies(): array
+    {
+        Cache::forget($this->miraklMcmConfigKey().'_mcm_h11_hierarchies');
+
+        return $this->fetchMiraklMcmHierarchies();
+    }
+
+    /**
+     * PM11 attributes of one category (hierarchy code), read-only; used to list the columns a category needs.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function miraklMcmCategoryAttributes(?string $hierarchy = null): array
+    {
+        return $this->fetchMiraklMcmPm11Attributes($hierarchy);
+    }
+
     /**
      * A failed PM11 call is only remembered for a minute: caching [] for an hour silently removed
      * every required attribute (and the fnb* bullet codes) from the next P41 rows.

@@ -4651,6 +4651,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/marketplace-export/values', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'saveValues'])->name('marketplace.export.values');
     Route::post('/marketplace-export/check', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'check'])->name('marketplace.export.check');
     Route::post('/marketplace-export/download', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'download'])->name('marketplace.export.download');
+    Route::get('/marketplace-export/sheet', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'sheet'])->name('marketplace.export.sheet');
+    Route::post('/marketplace-export/rows', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'rows'])->name('marketplace.export.rows');
 
     // Instagram Shop Analytics — Depop-style Tabulator + CSV template (parent, sku, price, l30)
     Route::get('/instagram/analytics', [\App\Http\Controllers\MarketPlace\InstagramAnalyticsController::class, 'pricingView'])->name('instagram.analytics');
@@ -5399,6 +5401,13 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
             '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific', '/import-csv' => 'importCsv',
         ] as $cidPath => $cidMethod) {
             Route::post($cid['base'].$cidPath, [$cidCtl, $cidMethod])->defaults('channel', $cidKey)->name($cid['route'].'.post'.str_replace('/', '.', $cidPath));
+        }
+        // Macy's Data: categories and columns from Macy's (API or the template sheet), values filled from the masters.
+        if ($cidKey === 'macys') {
+            Route::get($cid['base'].'/category-field-targets', [$cidCtl, 'macysFieldTargets'])->defaults('channel', $cidKey)->name($cid['route'].'.category.field.targets');
+            Route::post($cid['base'].'/load-attributes', [$cidCtl, 'macysLoadFields'])->defaults('channel', $cidKey)->name($cid['route'].'.post.load.attributes');
+            Route::post($cid['base'].'/import-template', [$cidCtl, 'macysImportTemplate'])->defaults('channel', $cidKey)->name($cid['route'].'.post.import.template');
+            Route::post($cid['base'].'/fill-masters', [$cidCtl, 'macysFillMasters'])->defaults('channel', $cidKey)->name($cid['route'].'.post.fill.masters');
         }
     }
     Route::get('/description-for-html', [DescriptionForHtmlController::class, 'index'])->name('description.for.html');

@@ -188,7 +188,8 @@ class MarketplaceExportController extends Controller
         if (! $tpl) {
             return response()->json(['success' => false, 'message' => 'Template not found.'], 404);
         }
-        $skus = $this->skus($request);
+        // Category is chosen per parent: every child SKU of the given parents gets it.
+        $skus = array_values(array_unique(array_merge($this->skus($request), $this->childrenOf((array) $request->input('parents', [])))));
         $category = trim((string) $request->input('category', ''));
         if ($category !== '' && ! in_array($category, $tpl['categories'], true)) {
             return response()->json(['success' => false, 'message' => 'That is not a category of this template.'], 422);
@@ -200,7 +201,7 @@ class MarketplaceExportController extends Controller
             ]);
         }
 
-        return response()->json(['success' => true, 'count' => count($skus), 'category' => $category]);
+        return response()->json(['success' => true, 'count' => count($skus), 'category' => $category, 'skus' => $skus]);
     }
 
     /** Suggest a category for the given SKUs that have none (nothing is exported until it is confirmed). */
@@ -210,42 +211,47 @@ class MarketplaceExportController extends Controller
         if (! $tpl) {
             return response()->json(['success' => false, 'message' => 'Template not found.'], 404);
         }
-        $skus = $this->skus($request);
-        $products = [];
+        // One suggestion per parent (a SKU without a parent is its own group); every child of the parent gets it.
+        $wantedParents = array_map('strval', (array) $request->input('parents', []));
+        $wantedSkus = array_flip(array_map([$this, 'key'], $this->skus($request)));
+        $groups = [];
         foreach ($this->productRows() as $p) {
-            $products[$this->key($p['sku'])] = $p;
+            $groupKey = $p['parent'] !== '' ? 'p:'.$this->key($p['parent']) : 's:'.$this->key($p['sku']);
+            $groups[$groupKey]['label'] = $p['parent'] !== '' ? $p['parent'] : $p['sku'];
+            $groups[$groupKey]['children'][] = $p;
+            $groups[$groupKey]['wanted'] = ($groups[$groupKey]['wanted'] ?? false)
+                || isset($wantedSkus[$this->key($p['sku'])])
+                || ($p['parent'] !== '' && in_array($p['parent'], $wantedParents, true));
         }
         $assigned = [];
         foreach (DB::table('export_sku_data')->where('template_key', $tpl['key'])->whereNotNull('category_code')->get(['sku', 'category_code']) as $row) {
             $assigned[$this->key((string) $row->sku)] = (string) $row->category_code;
         }
-        $byParent = [];
-        foreach ($products as $k => $p) {
-            if ($p['parent'] !== '' && isset($assigned[$k])) {
-                $byParent[$p['parent']][] = $assigned[$k];
-            }
-        }
 
         $done = 0;
         $none = 0;
         $items = [];
-        foreach ($skus as $sku) {
-            $k = $this->key($sku);
-            if (isset($assigned[$k]) || ! isset($products[$k])) {
+        foreach ($groups as $g) {
+            if (empty($g['wanted'])) {
                 continue;
             }
-            $p = $products[$k];
-            $cat = $this->service->suggestCategory($p['title'] !== '' ? $p['title'] : $sku, $tpl['categories'], $byParent[$p['parent']] ?? []);
+            $hasOne = false;
+            foreach ($g['children'] as $c) {
+                $hasOne = $hasOne || isset($assigned[$this->key($c['sku'])]);
+            }
+            if ($hasOne) {
+                continue; // already has a category: not overwritten
+            }
+            $titles = implode(' ', array_slice(array_filter(array_map(static fn ($c) => $c['title'], $g['children'])), 0, 3));
+            $cat = $this->service->suggestCategory($titles !== '' ? $titles : (string) $g['label'], $tpl['categories']);
             if ($cat === null) {
                 $none++;
 
                 continue;
             }
-            $this->saveSku($tpl['key'], $p['sku'], ['category_code' => $cat, 'category_state' => 'suggested']);
-            $assigned[$k] = $cat;
-            $items[$p['sku']] = $cat;
-            if ($p['parent'] !== '') {
-                $byParent[$p['parent']][] = $cat;
+            foreach ($g['children'] as $c) {
+                $this->saveSku($tpl['key'], $c['sku'], ['category_code' => $cat, 'category_state' => 'suggested']);
+                $items[$c['sku']] = $cat;
             }
             $done++;
         }
@@ -276,10 +282,14 @@ class MarketplaceExportController extends Controller
         }
         $saved = DB::table('export_sku_data')->where('template_key', $tpl['key'])->where('sku', $sku)->first();
         $category = trim((string) ($saved->category_code ?? ''));
+        $over = $this->pageOverlay($tpl, [$sku])[$this->key($sku)] ?? null;
+        if (! in_array($category, $tpl['categories'], true) && $over !== null) {
+            $category = $over['category'];
+        }
         if ($category === '') {
             return response()->json(['success' => false, 'message' => 'Choose a category for this SKU first.'], 422);
         }
-        $typed = json_decode((string) ($saved->values ?? ''), true) ?: [];
+        $typed = array_merge($over['values'] ?? [], json_decode((string) ($saved->values ?? ''), true) ?: []);
         $resolved = $this->service->resolve($tpl, $category, $this->service->mapping($tpl['key']), $typed, $this->service->masterValues($sku));
 
         $fields = [];
@@ -334,7 +344,119 @@ class MarketplaceExportController extends Controller
             $this->saveSku($tpl['key'], $sku, ['values' => json_encode($current, JSON_UNESCAPED_UNICODE)]);
         }
 
-        return response()->json(['success' => true, 'count' => count($skus)]);
+        // The data page shows the new value of the edited cells straight away.
+        $rows = count($skus) <= 5 ? $this->cellRows($tpl, $skus, false) : [];
+
+        return response()->json(['success' => true, 'count' => count($skus), 'rows' => $rows]);
+    }
+
+    /** The "<Marketplace> Data" page: every column of the template, one row per SKU under its parent. */
+    public function sheet(Request $request)
+    {
+        $tpl = $this->template($request);
+        if (! $tpl) {
+            return redirect()->route('marketplace.export')->with('error', 'Upload the template first.');
+        }
+        $columns = [];
+        foreach ($tpl['fields'] as $i => $f) {
+            $columns[] = [
+                'i' => $i,
+                'code' => $f['code'],
+                'label' => $f['label'],
+                'options' => count($f['options']) <= 400 ? $f['options'] : [],
+                'many' => count($f['options']) > 400,
+                'req' => count(array_filter($f['req'], static fn ($r) => $r === 'R')),
+                'description' => $f['description'],
+            ];
+        }
+
+        return view('market-places.marketplace_export_data', [
+            'tplKey' => $tpl['key'],
+            'tplName' => $tpl['name'],
+            'columns' => $columns,
+            'categories' => $tpl['categories'],
+        ]);
+    }
+
+    /**
+     * Resolved cells (value + where it comes from) of some SKUs, for the data page. Master data is cached for a few
+     * minutes because reading it per SKU is the slow part; "fresh" re-reads it.
+     */
+    public function rows(Request $request): JsonResponse
+    {
+        $tpl = $this->template($request);
+        if (! $tpl) {
+            return response()->json(['success' => false, 'message' => 'Template not found.'], 404);
+        }
+        @set_time_limit(300);
+
+        return response()->json(['success' => true, 'rows' => $this->cellRows($tpl, $this->skus($request), (bool) $request->input('fresh', false))]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $tpl
+     * @param  list<string>  $skus
+     * @return list<array<string, mixed>>
+     */
+    private function cellRows(array $tpl, array $skus, bool $fresh): array
+    {
+        $mapping = $this->service->mapping($tpl['key']);
+        $saved = [];
+        foreach (DB::table('export_sku_data')->where('template_key', $tpl['key'])->whereIn('sku', $skus)->get() as $row) {
+            $saved[$this->key((string) $row->sku)] = $row;
+        }
+        $page = $this->pageOverlay($tpl, $skus);
+        $out = [];
+        foreach ($skus as $sku) {
+            $row = $saved[$this->key($sku)] ?? null;
+            $category = trim((string) ($row->category_code ?? ''));
+            if (! in_array($category, $tpl['categories'], true)) {
+                $category = '';
+            }
+            $over = $page[$this->key($sku)] ?? null;
+            if ($category === '' && $over !== null) {
+                $category = $over['category'];
+            }
+            $typed = array_merge($over['values'] ?? [], json_decode((string) ($row->values ?? ''), true) ?: []);
+            $cacheKey = 'mx_master_'.md5($this->key($sku));
+            if ($fresh) {
+                \Illuminate\Support\Facades\Cache::forget($cacheKey);
+            }
+            $master = \Illuminate\Support\Facades\Cache::remember($cacheKey, 900, fn () => $this->service->masterValues($sku));
+            $resolved = $this->service->resolve($tpl, $category, $mapping, $typed, $master);
+
+            $values = [];
+            $meta = [];
+            foreach ($tpl['fields'] as $f) {
+                $r = $resolved[$f['code']];
+                $values[] = $r['value'];
+                // s: t typed, m master, f fixed, c category, e empty; flags: r required, i invalid value, n not used by the category
+                $meta[] = ($r['applicable'] ? substr($r['source'], 0, 1) : 'n').($r['required'] ? 'r' : '').($r['invalid'] ? 'i' : '');
+            }
+            $out[] = ['sku' => $sku, 'category' => $category, 'state' => (string) ($row->category_state ?? ''), 'v' => $values, 'm' => $meta];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  mixed  $parents
+     * @return list<string> child SKUs of the given parent names
+     */
+    private function childrenOf(mixed $parents): array
+    {
+        $wanted = array_flip(array_map(fn ($p) => $this->key((string) $p), (array) $parents));
+        if ($wanted === []) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->productRows() as $p) {
+            if ($p['parent'] !== '' && isset($wanted[$this->key($p['parent'])])) {
+                $out[] = $p['sku'];
+            }
+        }
+
+        return $out;
     }
 
     /** What an export of these SKUs would give: ready, skipped (no category), missing required columns. */
@@ -400,12 +522,18 @@ class MarketplaceExportController extends Controller
         foreach (DB::table('export_sku_data')->where('template_key', $tpl['key'])->whereIn('sku', $skus)->get() as $row) {
             $saved[$this->key((string) $row->sku)] = $row;
         }
+        $page = $this->pageOverlay($tpl, $skus);
         $rows = [];
         $noCategory = [];
         $suggested = 0;
         foreach ($skus as $sku) {
             $row = $saved[$this->key($sku)] ?? null;
+            $over = $page[$this->key($sku)] ?? null;
             $category = trim((string) ($row->category_code ?? ''));
+            if (! in_array($category, $tpl['categories'], true) && $over !== null) {
+                $category = $over['category']; // the category chosen on the Macy's Data page
+                $row = null;
+            }
             if ($category === '' || ! in_array($category, $tpl['categories'], true)) {
                 $noCategory[] = $sku;
 
@@ -414,7 +542,7 @@ class MarketplaceExportController extends Controller
             if (($row->category_state ?? '') === 'suggested') {
                 $suggested++;
             }
-            $typed = json_decode((string) ($row->values ?? ''), true) ?: [];
+            $typed = array_merge($over['values'] ?? [], json_decode((string) ($saved[$this->key($sku)]->values ?? ''), true) ?: []);
             $rows[] = [
                 'sku' => $sku,
                 'category' => $category,
@@ -481,6 +609,55 @@ class MarketplaceExportController extends Controller
         }
 
         return $memo = $out;
+    }
+
+    /**
+     * The Macy's Data page (/macys-item-data) and this export are one data set: its category and the values typed or
+     * filled there are used here too (a value typed on the export page wins).
+     *
+     * @param  array<string, mixed>  $tpl
+     * @param  list<string>  $skus
+     * @return array<string, array{category: string, values: array<string, string>}>  by lower case SKU
+     */
+    private function pageOverlay(array $tpl, array $skus): array
+    {
+        if (($tpl['key'] ?? '') !== 'macys' || $skus === [] || ! Schema::hasTable('cid_macys_item_specifics')) {
+            return [];
+        }
+        $aspect = static fn (string $n): string => strtolower(preg_replace('/[^a-z0-9]+/i', '', $n) ?? $n);
+        $codeByLabel = [];
+        foreach ($tpl['fields'] as $f) {
+            $codeByLabel[$aspect((string) $f['label'])] = (string) $f['code'];
+        }
+        $out = [];
+        $wanted = array_values(array_unique(array_map(static fn ($s) => strtoupper(trim(str_replace("\u{00a0}", ' ', (string) $s))), $skus)));
+        foreach (array_chunk($wanted, 500) as $chunk) {
+            foreach (DB::table('cid_macys_item_specifics')->whereIn('sku', $chunk)->get(['sku', 'category_path', 'specifics']) as $row) {
+                $category = $this->canonicalCategory($tpl, trim((string) $row->category_path));
+                $values = [];
+                foreach ((array) json_decode((string) $row->specifics, true) as $name => $value) {
+                    $code = $codeByLabel[$aspect((string) $name)] ?? null;
+                    if ($code !== null && is_scalar($value) && trim((string) $value) !== '') {
+                        $values[$code] = trim((string) $value);
+                    }
+                }
+                $out[$this->key((string) $row->sku)] = ['category' => $category, 'values' => $values];
+            }
+        }
+
+        return $out;
+    }
+
+    /** @param  array<string, mixed>  $tpl */
+    private function canonicalCategory(array $tpl, string $category): string
+    {
+        foreach ($tpl['categories'] as $c) {
+            if (strcasecmp((string) $c, $category) === 0) {
+                return (string) $c;
+            }
+        }
+
+        return '';
     }
 
     private function key(string $sku): string
