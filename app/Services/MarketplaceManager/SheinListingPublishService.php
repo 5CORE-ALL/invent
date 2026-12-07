@@ -1061,7 +1061,81 @@ class SheinListingPublishService
             return '';
         }
 
-        return trim((string) ($attr['attribute_name_en'] ?? $attr['attribute_name'] ?? $attr['attributeName'] ?? ''));
+        foreach (['attribute_name_en', 'attributeNameEn', 'attribute_name', 'attributeName', 'name', 'attribute_label_name', 'attributeLabelName'] as $key) {
+            $v = $attr[$key] ?? null;
+            if (is_string($v) && trim($v) !== '') {
+                return trim($v);
+            }
+        }
+        // Names sent as a per-language list: prefer English, then whatever language is there.
+        foreach ($attr as $key => $list) {
+            if (! is_string($key) || ! is_array($list) || ! preg_match('/name/i', $key) || preg_match('/value/i', $key)) {
+                continue;
+            }
+            $first = '';
+            foreach ($list as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $text = trim((string) ($row['name'] ?? $row['attribute_name'] ?? $row['value'] ?? ''));
+                if ($text === '') {
+                    continue;
+                }
+                if (strtolower(substr((string) ($row['language'] ?? ''), 0, 2)) === 'en') {
+                    return $text;
+                }
+                $first = $first !== '' ? $first : $text;
+            }
+            if ($first !== '') {
+                return $first;
+            }
+        }
+        // Any other text field that holds the attribute's name.
+        foreach ($attr as $key => $v) {
+            if (is_string($key) && is_string($v) && trim($v) !== '' && preg_match('/name/i', $key) && ! preg_match('/value|unit|group/i', $key)) {
+                return trim($v);
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * What to tell the user about a field: Shein's own remark for it plus how the value is entered.
+     *
+     * @param  array<string, mixed>  $attr
+     */
+    private function attributeHint(array $attr, bool $hasOptions): string
+    {
+        $parts = [];
+        foreach ($attr as $key => $v) {
+            if (! is_string($key) || ! preg_match('/remark|tip|desc|explain|doc/i', $key)) {
+                continue;
+            }
+            $texts = [];
+            if (is_string($v)) {
+                $texts[] = $v;
+            } elseif (is_array($v)) {
+                array_walk_recursive($v, static function ($item, $k) use (&$texts): void {
+                    if (is_string($item) && preg_match('/[A-Za-z]{3}/', $item) && ! preg_match('/^https?:/i', $item) && ! in_array($k, ['language', 'lang'], true)) {
+                        $texts[] = $item;
+                    }
+                });
+            }
+            foreach ($texts as $t) {
+                $t = trim(strip_tags($t));
+                if ($t !== '' && ! in_array($t, $parts, true)) {
+                    $parts[] = mb_substr($t, 0, 300);
+                }
+            }
+        }
+        $max = (int) ($attr['attribute_input_num'] ?? $attr['attributeInputNum'] ?? 0);
+        $isMulti = (int) ($attr['attribute_type'] ?? $attr['attributeType'] ?? 0) === 3;
+        $parts[] = $hasOptions
+            ? 'Pick the value that matches this SKU from the list.'.($isMulti ? ' (more than one may apply)' : '')
+            : 'Type the value exactly as it is on the product'.($max > 0 ? ' (up to '.$max.' characters)' : '').'.';
+
+        return implode(' ', $parts);
     }
 
     /** @param  array<string, mixed>|null  $attr */
@@ -1587,10 +1661,18 @@ class SheinListingPublishService
             }
         }
 
+        $id = (int) ($attr['attribute_id'] ?? $attr['attributeId'] ?? 0);
+        $name = $this->attributeLabel($attr);
+        if ($name === '') {
+            Log::warning('Shein publish: attribute without a readable name', ['attribute_id' => $id, 'keys' => array_keys($attr)]);
+            $name = 'Shein attribute #'.$id;
+        }
+
         return [
             'sku' => $sku,
-            'attribute_id' => (int) ($attr['attribute_id'] ?? $attr['attributeId'] ?? 0),
-            'name' => $this->attributeLabel($attr),
+            'attribute_id' => $id,
+            'name' => $name,
+            'hint' => $this->attributeHint($attr, $names !== []),
             'control' => $names !== [] ? 'select' : 'text',
             'options' => array_slice(array_keys($names), 0, 300),
             'sensitive' => $required,
@@ -1627,6 +1709,9 @@ class SheinListingPublishService
                 continue;
             }
             $label = $this->attributeLabel($attr);
+            if ($label === '') {
+                $label = 'Shein attribute #'.$attrId;
+            }
             $required = (int) ($attr['attribute_status'] ?? $attr['attributeStatus'] ?? 0) === 3;
             $options = $this->attributeValues($attr);
             $text = $this->answerFor($sets, $label);
@@ -1698,7 +1783,7 @@ class SheinListingPublishService
                 }
                 $id = (int) ($attr['attribute_id'] ?? $attr['attributeId'] ?? 0);
                 $hit = null;
-                $text = $this->answerFor($sets, $this->attributeLabel($attr));
+                $text = $this->answerFor($sets, $this->attributeLabel($attr) ?: 'Shein attribute #'.$id);
                 if ($text !== '') {
                     $hit = $this->matchOption($options, $text);
                 }

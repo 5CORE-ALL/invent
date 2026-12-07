@@ -69,6 +69,7 @@
                     html += '<div class="row g-2 align-items-center mb-2">' +
                         '<label class="col-sm-5 col-form-label" for="' + id + '">' + esc(a.name) +
                         (need ? ' <span class="badge bg-danger">required</span>' : ' <span class="badge bg-secondary">optional</span>') +
+                        (a.hint ? '<div class="text-muted" style="font-size:11px;font-weight:normal;line-height:1.3;">' + esc(a.hint) + '</div>' : '') +
                         '</label><div class="col-sm-7">';
                     if (a.control === 'select' && (a.options || []).length) {
                         html += '<select class="form-select form-select-sm" id="' + id + '" data-sku="' + esc(sku) + '" data-name="' + esc(a.name) + '" data-required="' + (need ? 1 : 0) + '">' +
