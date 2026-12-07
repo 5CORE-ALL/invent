@@ -3200,7 +3200,7 @@
             var botLoaded = false;
             var botLoading = false;
             var BOT_URL = @json(route('tasks.botTasks'));
-            var BOT_CAN_MANAGE = @json(in_array(strtolower((string) (auth()->user()->email ?? '')), ['president@5core.com', 'tech-support@5core.com'], true));
+            var BOT_CAN_MANAGE = {{ in_array(strtolower((string) (auth()->user()->email ?? '')), ['president@5core.com', 'tech-support@5core.com'], true) ? 'true' : 'false' }};
 
             function botEsc(s) {
                 return $('<div>').text(s == null ? '' : String(s)).html();
