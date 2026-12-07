@@ -8,6 +8,10 @@
         .tabulator .tabulator-header { background: #f8f9fa; border-bottom: 1px solid #dee2e6; }
         .mx-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
         .mx-toolbar input[type=search] { width: 220px; }
+        /* Parent summary rows: the app's parent colour (cream, bold), as on the Amazon / Walmart / TikTok tabulator pages */
+        .tabulator-row.mx-parent, .tabulator-row.mx-parent .tabulator-cell { background-color: #fffef2 !important; font-weight: 700; }
+        .tabulator-row.mx-parent { border-top: 1px solid #e5e0b8; }
+        .tabulator-row.mx-parent.tabulator-selected, .tabulator-row.mx-parent.tabulator-selected .tabulator-cell { background-color: #fde68a !important; }
         .mx-cat-suggested { color: #b45309; font-style: italic; }
         .mx-src { font-size: 10px; padding: 1px 6px; border-radius: 8px; color: #fff; white-space: nowrap; }
         .mx-src.typed { background: #0d6efd; } .mx-src.master { background: #198754; } .mx-src.fixed { background: #6f42c1; }
@@ -50,7 +54,12 @@
                         </div>
 
                         <div class="mx-toolbar">
-                            <input type="search" id="mxSearch" class="form-control form-control-sm" placeholder="Search parent, SKU or title…" autocomplete="off">
+                            <select id="mxScope" class="form-select form-select-sm" style="width:auto" title="What the search looks in">
+                                <option value="all">All</option>
+                                <option value="parent">Parent</option>
+                                <option value="sku">SKU</option>
+                            </select>
+                            <input type="search" id="mxSearch" class="form-control form-control-sm" placeholder="Search…" autocomplete="off">
                             <select id="mxFilter" class="form-select form-select-sm" style="width:auto">
                                 <option value="all">All</option>
                                 <option value="none">No category</option>
@@ -214,9 +223,21 @@
     }
     function parentRow(g) {
         const i = groupInfo(g);
-        return { id: 'P::' + g.parent, label: g.parent, isParent: true, isChild: false, sku: '', parent: g.parent, title: g.children.length + ' SKUs', category: i.category, mixed: i.mixed, state: i.state, typed: 0, _children: g.children.map(function (s) { return childRow(s, true); }) };
+        return { id: 'P::' + g.parent, label: g.parent, isParent: true, isChild: false, sku: '', parent: g.parent, title: g.children.length + ' SKUs', category: i.category, mixed: i.mixed, state: i.state, typed: 0 };
     }
-    function buildTree() { return groups.map(function (g) { return g.parent ? parentRow(g) : childRow(g.children[0], false); }); }
+    // Flat list: the child SKUs of a parent first, then the parent row itself (its summary row, in the parent colour).
+    function buildTree() {
+        const out = [];
+        groups.forEach(function (g) {
+            if (!g.parent) { out.push(childRow(g.children[0], false)); return; }
+            g.children.forEach(function (s) { out.push(childRow(s, true)); });
+            out.push(parentRow(g));
+        });
+        return out;
+    }
+    function childRowsOf(parent) {
+        return groupByParent[parent].children.map(function (s) { return table.getRow(s); }).filter(Boolean);
+    }
 
     function selectedData() { return table ? table.getSelectedData() : []; }
     function selectedSkus() {
@@ -250,16 +271,22 @@
     function childPasses(row) {
         const d = skuMap[row.sku] || row; // current values (a parent's _children copy can be stale)
         const q = $('mxSearch').value.trim().toLowerCase();
+        const scope = $('mxScope').value; // all | parent | sku
         const cat = $('mxCatFilter').value;
         if (filterMode !== 'all' && stateOf(d) !== filterMode) return false;
         if (cat && d.category !== cat) return false;
-        if (q && String(d.sku).toLowerCase().indexOf(q) === -1 && String(d.parent).toLowerCase().indexOf(q) === -1 && String(d.title).toLowerCase().indexOf(q) === -1) return false;
+        if (q) {
+            const has = function (v) { return String(v || '').toLowerCase().indexOf(q) !== -1; };
+            if (scope === 'parent' && !has(d.parent)) return false;
+            if (scope === 'sku' && !has(d.sku)) return false;
+            if (scope === 'all' && !has(d.sku) && !has(d.parent) && !has(d.title)) return false;
+        }
         return true;
     }
     function applyFilters() {
         if (!table) return;
         table.setFilter(function (d) {
-            if (d.isParent) return (d._children || []).some(childPasses);
+            if (d.isParent) return groupByParent[d.parent].children.some(function (s) { return childPasses({ sku: s }); });
             return childPasses(d);
         });
     }
@@ -273,7 +300,6 @@
             if (d.isParent) {
                 const g = groupByParent[d.parent]; const i = groupInfo(g);
                 row.update({ category: i.category, mixed: i.mixed, state: i.state });
-                row.getTreeChildren().forEach(function (c) { const s = skuMap[c.getData().sku]; c.update({ category: s.category, state: s.state, typed: s.typed }); });
             } else {
                 const s = skuMap[d.sku]; row.update({ category: s.category, state: s.state, typed: s.typed });
             }
@@ -291,11 +317,18 @@
         if (table) { table.destroy(); table = null; }
         table = new Tabulator('#mx-table', {
             data: buildTree(), index: 'id', layout: 'fitColumns', height: '66vh', selectableRows: true, placeholder: 'No SKU',
-            dataTree: true, dataTreeChildField: '_children', dataTreeStartExpanded: true, dataTreeElementColumn: 'label', dataTreeFilter: true, dataTreeSelectPropagate: false,
-            rowFormatter: function (row) { const d = row.getData(); row.getElement().style.background = d.isParent ? '#eef2f7' : ''; row.getElement().style.fontWeight = d.isParent ? '600' : ''; },
+            columnDefaults: { headerSort: false },
+            rowFormatter: function (row) { row.getElement().classList.toggle('mx-parent', !!row.getData().isParent); },
             columns: [
                 { formatter: 'rowSelection', titleFormatter: 'rowSelection', hozAlign: 'center', headerSort: false, width: 40 },
-                { title: 'Parent / SKU', field: 'label', width: 250, sorter: 'string' },
+                {
+                    title: 'Parent / SKU', field: 'label', width: 250,
+                    formatter: function (cell) {
+                        const d = cell.getRow().getData();
+                        if (d.isParent) return '<b>' + esc(d.label) + '</b> <span class="text-muted fw-normal">(parent)</span>';
+                        return (d.isChild ? '<span class="text-muted ps-2">└</span> ' : '') + esc(d.label);
+                    },
+                },
                 { title: 'Title', field: 'title', minWidth: 220, tooltip: true },
                 {
                     title: 'Category (chosen on the parent)', field: 'category', width: 360,
@@ -318,8 +351,8 @@
             ],
         });
         // Ticking a parent ticks its children (and the reverse).
-        table.on('rowSelected', function (row) { if (syncing) return; const d = row.getData(); if (d.isParent) { syncing = true; row.getTreeChildren().forEach(function (c) { c.select(); }); syncing = false; } $('mxSel').textContent = String(selectedSkus().length); });
-        table.on('rowDeselected', function (row) { if (syncing) return; const d = row.getData(); if (d.isParent) { syncing = true; row.getTreeChildren().forEach(function (c) { c.deselect(); }); syncing = false; } $('mxSel').textContent = String(selectedSkus().length); });
+        table.on('rowSelected', function (row) { if (syncing) return; const d = row.getData(); if (d.isParent) { syncing = true; childRowsOf(d.parent).forEach(function (c) { c.select(); }); syncing = false; } $('mxSel').textContent = String(selectedSkus().length); });
+        table.on('rowDeselected', function (row) { if (syncing) return; const d = row.getData(); if (d.isParent) { syncing = true; childRowsOf(d.parent).forEach(function (c) { c.deselect(); }); syncing = false; } $('mxSel').textContent = String(selectedSkus().length); });
         table.on('cellEdited', async function (cell) {
             if (cell.getField() !== 'category') return;
             const d = cell.getRow().getData();
@@ -367,6 +400,7 @@
         load();
     });
     $('mxSearch').addEventListener('input', applyFilters);
+    $('mxScope').addEventListener('change', applyFilters);
     $('mxFilter').addEventListener('change', function () { setFilter(this.value); });
     $('mxCatFilter').addEventListener('change', applyFilters);
     $('mxBadgeOk').addEventListener('click', function () { setFilter('confirmed'); });

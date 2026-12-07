@@ -18,6 +18,10 @@
         #mxdCols { position: absolute; z-index: 30; background: #fff; border: 1px solid #ced4da; border-radius: 8px; padding: 8px; width: 340px; max-height: 360px; overflow: auto; box-shadow: 0 6px 18px rgba(0,0,0,.15); }
         #mxdCols[hidden] { display: none; }
         #mxdCols label { display: block; font-size: 12px; margin: 0; padding: 1px 0; }
+        /* Parent summary rows: the app's parent colour (cream, bold) */
+        .tabulator-row.mx-parent, .tabulator-row.mx-parent .tabulator-cell { background-color: #fffef2 !important; font-weight: 700; }
+        .tabulator-row.mx-parent { border-top: 1px solid #e5e0b8; }
+        .tabulator-row.mx-parent.tabulator-selected, .tabulator-row.mx-parent.tabulator-selected .tabulator-cell { background-color: #fde68a !important; }
     </style>
 @endsection
 
@@ -39,7 +43,8 @@
                     </div>
 
                     <div class="mxd-toolbar">
-                        <input type="search" id="mxdSearch" class="form-control form-control-sm" placeholder="Search parent, SKU or title…" autocomplete="off">
+                        <select id="mxdScope" class="form-select form-select-sm" style="width:auto" title="What the search looks in"><option value="all">All</option><option value="parent">Parent</option><option value="sku">SKU</option></select>
+                        <input type="search" id="mxdSearch" class="form-control form-control-sm" placeholder="Search…" autocomplete="off">
                         <select id="mxdFilter" class="form-select form-select-sm" style="width:auto">
                             <option value="all">All</option>
                             <option value="missing">Missing required</option>
@@ -157,9 +162,21 @@
     }
     function parentRow(g) {
         const i = groupInfo(g);
-        return { id: 'P::' + g.parent, label: g.parent, isParent: true, isChild: false, sku: '', parent: g.parent, title: g.children.length + ' SKUs', category: i.category, mixed: i.mixed, state: i.state, missing: i.missing, m: null, _children: g.children.map(function (k) { return childRow(k, true); }) };
+        return { id: 'P::' + g.parent, label: g.parent, isParent: true, isChild: false, sku: '', parent: g.parent, title: g.children.length + ' SKUs', category: i.category, mixed: i.mixed, state: i.state, missing: i.missing, m: null };
     }
-    function buildTree() { return groups.map(function (g) { return g.parent ? parentRow(g) : childRow(g.children[0], false); }); }
+    // Flat list: the child SKUs of a parent first, then the parent row itself (summary row, in the parent colour).
+    function buildTree() {
+        const out = [];
+        groups.forEach(function (g) {
+            if (!g.parent) { out.push(childRow(g.children[0], false)); return; }
+            g.children.forEach(function (k) { out.push(childRow(k, true)); });
+            out.push(parentRow(g));
+        });
+        return out;
+    }
+    function childRowsOf(parent) {
+        return groupByParent[parent].children.map(function (k) { return table.getRow(k); }).filter(Boolean);
+    }
 
     function skuState(s) {
         if (!s.category) return 'none';
@@ -177,14 +194,21 @@
 
     function childPasses(d) {
         const q = $('mxdSearch').value.trim().toLowerCase();
-        const st = skuState(skuMap[d.sku]);
+        const scope = $('mxdScope').value; // all | parent | sku
+        d = skuMap[d.sku] || d;
+        const st = skuState(d);
         if (filterMode !== 'all' && st !== filterMode) return false;
-        if (q && String(d.sku).toLowerCase().indexOf(q) === -1 && String(d.parent).toLowerCase().indexOf(q) === -1 && String(d.title).toLowerCase().indexOf(q) === -1) return false;
+        if (q) {
+            const has = function (v) { return String(v || '').toLowerCase().indexOf(q) !== -1; };
+            if (scope === 'parent' && !has(d.parent)) return false;
+            if (scope === 'sku' && !has(d.sku)) return false;
+            if (scope === 'all' && !has(d.sku) && !has(d.parent) && !has(d.title)) return false;
+        }
         return true;
     }
     function applyFilters() {
         if (!table) return;
-        table.setFilter(function (d) { return d.isParent ? (d._children || []).some(childPasses) : childPasses(d); });
+        table.setFilter(function (d) { return d.isParent ? groupByParent[d.parent].children.some(function (k) { return childPasses({ sku: k }); }) : childPasses(d); });
     }
     function setFilter(mode) { filterMode = mode; $('mxdFilter').value = mode; applyFilters(); }
 
@@ -195,7 +219,6 @@
             if (d.isParent) {
                 const i = groupInfo(groupByParent[d.parent]);
                 row.update({ category: i.category, mixed: i.mixed, state: i.state, missing: i.missing });
-                row.getTreeChildren().forEach(function (c) { c.update(flat(skuMap[c.getData().sku])); });
             } else {
                 row.update(flat(skuMap[d.sku]));
             }
@@ -209,7 +232,14 @@
     function colDefs() {
         const defs = [
             { formatter: 'rowSelection', titleFormatter: 'rowSelection', hozAlign: 'center', headerSort: false, width: 40, frozen: true },
-            { title: 'Parent / SKU', field: 'label', width: 230, frozen: true },
+            {
+                title: 'Parent / SKU', field: 'label', width: 230, frozen: true,
+                formatter: function (cell) {
+                    const d = cell.getRow().getData();
+                    if (d.isParent) return '<b>' + esc(d.label) + '</b> <span class="text-muted fw-normal">(parent)</span>';
+                    return (d.isChild ? '<span class="text-muted ps-2">└</span> ' : '') + esc(d.label);
+                },
+            },
             {
                 title: 'Category (set on the parent)', field: 'category', width: 300, frozen: true,
                 editable: function (cell) { return !cell.getRow().getData().isChild; },
@@ -261,12 +291,12 @@
         if (table) { table.destroy(); table = null; }
         table = new Tabulator('#mxd-table', {
             data: buildTree(), index: 'id', layout: 'fitData', height: '68vh', selectableRows: true, placeholder: 'No SKU',
-            dataTree: true, dataTreeChildField: '_children', dataTreeStartExpanded: true, dataTreeElementColumn: 'label', dataTreeFilter: true, dataTreeSelectPropagate: false,
-            rowFormatter: function (row) { const d = row.getData(); row.getElement().style.fontWeight = d.isParent ? '600' : ''; if (d.isParent) row.getElement().style.background = '#eef2f7'; },
+            columnDefaults: { headerSort: false },
+            rowFormatter: function (row) { row.getElement().classList.toggle('mx-parent', !!row.getData().isParent); },
             columns: colDefs(),
         });
-        table.on('rowSelected', function (row) { if (syncing) return; const d = row.getData(); if (d.isParent) { syncing = true; row.getTreeChildren().forEach(function (c) { c.select(); }); syncing = false; } $('mxdSel').textContent = String(selectedSkus().length); });
-        table.on('rowDeselected', function (row) { if (syncing) return; const d = row.getData(); if (d.isParent) { syncing = true; row.getTreeChildren().forEach(function (c) { c.deselect(); }); syncing = false; } $('mxdSel').textContent = String(selectedSkus().length); });
+        table.on('rowSelected', function (row) { if (syncing) return; const d = row.getData(); if (d.isParent) { syncing = true; childRowsOf(d.parent).forEach(function (c) { c.select(); }); syncing = false; } $('mxdSel').textContent = String(selectedSkus().length); });
+        table.on('rowDeselected', function (row) { if (syncing) return; const d = row.getData(); if (d.isParent) { syncing = true; childRowsOf(d.parent).forEach(function (c) { c.deselect(); }); syncing = false; } $('mxdSel').textContent = String(selectedSkus().length); });
         table.on('cellEdited', onEdit);
         badges();
     }
@@ -371,6 +401,7 @@
 
     // -------------------------------------------------------------- toolbar
     $('mxdSearch').addEventListener('input', applyFilters);
+    $('mxdScope').addEventListener('change', applyFilters);
     $('mxdFilter').addEventListener('change', function () { setFilter(this.value); });
     $('mxdBadgeOk').addEventListener('click', function () { setFilter('complete'); });
     $('mxdBadgeMiss').addEventListener('click', function () { setFilter('missing'); });
