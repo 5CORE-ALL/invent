@@ -2022,7 +2022,7 @@
                 { key: 'zone_x', label: 'Zone', type: 'select', source: 'r2s', column: 'zone_x', options: function () {
                     return [['', '— (clear)']].concat(zones.map(function (z) { return [z, z]; }));
                 } },
-                { key: 'supplier', label: 'R2S Supplier', type: 'text', source: 'r2s', column: 'supplier' },
+                { key: 'supplier', label: 'R2S Supplier', type: 'text', source: 'r2s', column: 'supplier', hidden: true },
                 { key: 'stage', label: 'Stage', type: 'select', source: 'forecast', column: 'Stage', hidden: true, options: function () { return STAGE_OPTS; } },
                 { key: 'nr', label: 'NRP', type: 'select', source: 'forecast', column: 'NR', options: function () { return NR_OPTS; } },
                 { key: 'or_qty', label: 'Or. QTY', type: 'number', source: 'r2s', column: 'qty' },
