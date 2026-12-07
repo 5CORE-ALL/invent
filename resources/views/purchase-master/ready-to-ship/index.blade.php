@@ -1177,6 +1177,7 @@
                             </div>
                             <div class="modal-body">
                                 <p class="text-muted small mb-3" id="r2sRowEditSubtitle"></p>
+                                <div id="r2sRowEditPhoto" class="mb-3 text-center" style="display:none;"></div>
                                 <div id="r2sRowEditForm" class="row g-3"></div>
                                 <div id="r2sRowEditStatus" class="small mt-2"></div>
                             </div>
@@ -1292,8 +1293,17 @@
                                         $supplierZoneListOpts = array_values(array_unique(array_merge([$zoneXSelected], $supplierZoneListOpts)));
                                     }
                                     $r2sStageNorm = strtolower(trim((string) ($item->stage ?? '')));
+                                    // Photo shown in the edit modal: CP master (product master) photo first, else the row image.
+                                    $r2sModalPhoto = (string) (($item->pm_image ?? null) ?: ($item->Image ?? ''));
+                                    if ($r2sModalPhoto !== '') {
+                                        if (strpos($r2sModalPhoto, 'storage/') === 0 || strpos($r2sModalPhoto, '/storage/') === 0) {
+                                            $r2sModalPhoto = asset($r2sModalPhoto);
+                                        } elseif (strpos($r2sModalPhoto, 'http') !== 0 && strpos($r2sModalPhoto, '//') !== 0) {
+                                            $r2sModalPhoto = asset($r2sModalPhoto);
+                                        }
+                                    }
                                 @endphp
-                            <tr data-stage="{{ e($r2sStageNorm) }}" class="stage-row" data-sku="{{ e($item->sku) }}" data-r2s-supplier="{{ e($item->supplier ?? '') }}" data-mfrg-supplier="{{ e($mfrgSup) }}" data-nr="{{ e(strtoupper(trim((string) ($item->nr ?? '')))) }}" data-pm-id="{{ e($item->pm_id ?? '') }}" data-dim-l="{{ e($item->dim_l ?? '') }}" data-dim-w="{{ e($item->dim_w ?? '') }}" data-dim-h="{{ e($item->dim_h ?? '') }}" data-dim-l-cm="{{ e($item->dim_l_cm ?? '') }}" data-dim-w-cm="{{ e($item->dim_w_cm ?? '') }}" data-dim-h-cm="{{ e($item->dim_h_cm ?? '') }}">
+                            <tr data-stage="{{ e($r2sStageNorm) }}" class="stage-row" data-sku="{{ e($item->sku) }}" data-r2s-supplier="{{ e($item->supplier ?? '') }}" data-mfrg-supplier="{{ e($mfrgSup) }}" data-nr="{{ e(strtoupper(trim((string) ($item->nr ?? '')))) }}" data-pm-id="{{ e($item->pm_id ?? '') }}" data-photo="{{ e($r2sModalPhoto) }}" data-dim-l="{{ e($item->dim_l ?? '') }}" data-dim-w="{{ e($item->dim_w ?? '') }}" data-dim-h="{{ e($item->dim_h ?? '') }}" data-dim-l-cm="{{ e($item->dim_l_cm ?? '') }}" data-dim-w-cm="{{ e($item->dim_w_cm ?? '') }}" data-dim-h-cm="{{ e($item->dim_h_cm ?? '') }}">
                                 <td data-column="27" class="text-center align-middle">
                                     @if(!empty($item->Image))
                                         @php
@@ -2008,6 +2018,7 @@
                     pay_term: paySel ? paySel.value : (payDisp ? payDisp.textContent.trim() : 'EXW'),
                     payment_confirmation: advSel ? advSel.value : 'No',
                     photo_mail_send: photoDot ? (photoDot.getAttribute('data-value') || 'No') : 'No',
+                    photo: tr.getAttribute('data-photo') || '',
                     dim_l: tr.getAttribute('data-dim-l') || '',
                     dim_w: tr.getAttribute('data-dim-w') || '',
                     dim_h: tr.getAttribute('data-dim-h') || '',
@@ -2042,7 +2053,7 @@
                 { key: 'packing_list_link', label: 'Packing URL', type: 'url', source: 'r2s', column: 'packing_list_link' },
                 { key: 'pay_term', label: 'Terms', type: 'select', source: 'r2s', column: 'pay_term', options: function () { return PAY_OPTS; } },
                 { key: 'payment_confirmation', label: 'ADV Confirm', type: 'select', source: 'r2s', column: 'payment_confirmation', hidden: true, options: function () { return YESNO; } },
-                { key: 'photo_mail_send', label: 'New Photo', type: 'select', source: 'r2s', column: 'photo_mail_send', options: function () { return YESNO; } },
+                { key: 'photo_mail_send', label: 'New Photo', type: 'select', source: 'r2s', column: 'photo_mail_send', showOnlyIfNoPhoto: true, options: function () { return YESNO; } },
                 // Item dimensions — product master (same data + inch<->cm conversion as /shipping-master).
                 { key: 'dim_l', label: 'Length (inch)', type: 'number', source: 'dims', column: 'l', pair: 'dim_l_cm', toPair: 2.54 },
                 { key: 'dim_w', label: 'Width (inch)', type: 'number', source: 'dims', column: 'w', pair: 'dim_w_cm', toPair: 2.54 },
@@ -2061,6 +2072,7 @@
                 let html = '';
                 R2S_EDIT_FIELDS.forEach(function (f) {
                     if (f.hidden) return; // not shown (and so never saved) from this modal
+                    if (f.showOnlyIfNoPhoto && baseline.photo) return; // SKU already has a photo -> no 'New Photo' needed
                     const id = 'r2s-edit-' + f.key;
                     let val = baseline[f.key] == null ? '' : baseline[f.key];
                     let input = '';
@@ -2075,6 +2087,18 @@
                     html += '<div class="col-md-4 col-lg-3"><label class="form-label small fw-semibold mb-1" for="' + id + '">' + r2sEscForm(f.label) + '</label>' + input + '</div>';
                 });
                 formEl.innerHTML = html;
+
+                // CP master photo at the top of the modal (single-row edit only).
+                const photoBox = document.getElementById('r2sRowEditPhoto');
+                if (photoBox) {
+                    if (baseline.photo && !baseline.isBulk) {
+                        photoBox.innerHTML = '<img src="' + r2sEscForm(baseline.photo) + '" alt="" style="max-height:180px;max-width:100%;border-radius:6px;border:1px solid #e5e7eb;object-fit:contain;" onerror="this.parentNode.style.display=\'none\'">';
+                        photoBox.style.display = '';
+                    } else {
+                        photoBox.innerHTML = '';
+                        photoBox.style.display = 'none';
+                    }
+                }
 
                 // inch <-> CM auto conversion (same behaviour as /shipping-master edit form).
                 R2S_EDIT_FIELDS.forEach(function (f) {
@@ -2107,6 +2131,7 @@
                     if (subEl) subEl.textContent = baseline.parent ? (baseline.sku + ' · ' + baseline.parent) : (baseline.sku || '');
                 }
                 if (statusEl) statusEl.innerHTML = '';
+                baseline.isBulk = isBulk;
                 renderEditForm(baseline);
                 if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
                     bootstrap.Modal.getOrCreateInstance(modalEl).show();

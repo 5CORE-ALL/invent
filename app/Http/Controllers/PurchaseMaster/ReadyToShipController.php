@@ -373,6 +373,9 @@ class ReadyToShipController extends Controller
                         $cp = (float) $values['cp'];
                     }
 
+                    // CP master (product master) photo, used in the edit modal.
+                    $item->pm_image = ! empty($values['image_path']) ? 'storage/'.ltrim((string) $values['image_path'], '/') : null;
+
                     // Item L/W/H — same product_master.Values source as /shipping-master (inch + cm).
                     // CM falls back to inch x 2.54 when only inches are stored (same as Shipping Master).
                     foreach (['l', 'w', 'h'] as $dim) {
