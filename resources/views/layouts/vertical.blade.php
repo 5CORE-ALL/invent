@@ -1512,6 +1512,9 @@
     {{-- Floating "Penalty" icon (every page; opt out with 'hidePenaltyFab' => true) --}}
     @include('layouts.shared.penalty-fab')
 
+    {{-- Floating "SOP" icon: SOP / Do's / Don'ts of the current page (every page; opt out with 'hideSopFab' => true) --}}
+    @include('layouts.shared.sop-fab')
+
     {{-- Shared dock that lays the four floating buttons above out in a wrapping row (must come after them) --}}
     @include('layouts.shared.fab-dock')
 

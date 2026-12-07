@@ -388,6 +388,7 @@
                                 <tr>
                                     <th style="min-width:200px;">Forwarder</th>
                                     <th style="min-width:150px;">Shipping Line</th>
+                                    <th style="min-width:150px;">Landing Sea Port</th>
                                     <th style="min-width:150px;">Est Dt Sail</th>
                                     <th>Pickup Charges ($)</th>
                                     <th>Document Charges ($)</th>
@@ -1391,6 +1392,7 @@
                 tr.innerHTML =
                     '<td><select class="form-select form-select-sm qr-forwarder" required></select></td>' +
                     '<td><input type="text" class="form-control form-control-sm qr-line" list="qcShippingLineList" maxlength="255" placeholder="Shipping line" autocomplete="off" required></td>' +
+                    '<td><input type="text" class="form-control form-control-sm qr-port" maxlength="255" placeholder="Landing sea port" autocomplete="off"' + (q.request_id ? '' : ' required') + '></td>' +
                     '<td><input type="date" class="form-control form-control-sm qr-sail" required></td>' +
                     '<td><input type="number" step="0.01" min="0" class="form-control form-control-sm qr-pickup" required></td>' +
                     '<td><input type="number" step="0.01" min="0" class="form-control form-control-sm qr-document"></td>' +
@@ -1433,6 +1435,7 @@
                     fwNames.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
                 fwSel.value = fwNames.find(n => n.toLowerCase() === fwCur.toLowerCase()) || '';
                 tr.querySelector('.qr-line').value = q.shipping_line ?? '';
+                tr.querySelector('.qr-port').value = q.landing_sea_port ?? '';
                 tr.querySelector('.qr-sail').value = q.est_dt_sail ?? '';
                 tr.querySelector('.qr-pickup').value = q.pickup_charges ?? '';
                 tr.querySelector('.qr-document').value = q.document_charges ?? '';
@@ -1529,6 +1532,7 @@
                     request_id: tr.dataset.requestId || null,
                     forwarder: tr.querySelector('.qr-forwarder').value,
                     shipping_line: tr.querySelector('.qr-line').value,
+                    landing_sea_port: tr.querySelector('.qr-port').value,
                     est_dt_sail: tr.querySelector('.qr-sail').value,
                     pickup_charges: tr.querySelector('.qr-pickup').value,
                     document_charges: tr.querySelector('.qr-document').value,
@@ -1754,7 +1758,7 @@
             function manualAsRequest(q) {
                 return {
                     manual: true, id: 'm' + q.id, forwarder: q.forwarder, email: '', sent_at: null, submitted_at: null, last_error: null,
-                    shipping_line: q.shipping_line, est_dt_sail: q.est_dt_sail, pickup_charges: q.pickup_charges,
+                    shipping_line: q.shipping_line, landing_sea_port: q.landing_sea_port, est_dt_sail: q.est_dt_sail, pickup_charges: q.pickup_charges,
                     document_charges: q.document_charges, freight: q.freight, total: q.total, quote_id: q.id,
                     approved_by: q.approved_by, approved_at: q.approved_at, changed: false, url: null,
                     mail_text: q.mail_text, screenshot_url: q.screenshot_url, updated_by: q.updated_by,
@@ -1820,6 +1824,7 @@
                                 (p ? fld('Company', '', inp('qf-fe-company', 'text', p.company || '', 'maxlength="100" placeholder="Company"')) +
                                      fld('Email', '', inp('qf-fe-email', 'text', p.email || '', 'maxlength="255" placeholder="Email"')) : '') +
                                 fld('Shipping Line', '', inp('qf-fe-line', 'text', r.shipping_line || '', 'maxlength="255" list="qcShippingLineList" autocomplete="off"' + lk)) +
+                                fld('Landing Sea Port' + (r.manual ? ' *' : ''), '', inp('qf-fe-port', 'text', r.landing_sea_port || '', 'maxlength="255" autocomplete="off"' + lk)) +
                                 fld('Est Dt Sail', '', inp('qf-fe-sail', 'date', r.est_dt_sail || '', lk)) +
                                 fld('Pickup ($)', '', inp('qf-fe-pickup', 'number', num2(r.pickup_charges), 'step="0.01" min="0"' + lk)) +
                                 fld('Document ($)', '', inp('qf-fe-document', 'number', num2(r.document_charges), 'step="0.01" min="0"' + lk)) +
@@ -1857,7 +1862,7 @@
                         (canEdit ? ' <button type="button" class="btn btn-sm btn-link p-0 ms-1 qf-fw-edit" data-key="' + esc(String(r.id)) + '" data-fid="' + (r.forwarder_id || '') + '" data-name="' + esc(r.forwarder) + '" title="Edit forwarder name / company / email"><i class="fas fa-pen" style="font-size:.7rem"></i></button>' : '') +
                         '</td><td>' + (String(r.email || '').trim() ? '<span class="qc-addr-dot" title="' + esc(r.email) + '"></span><button type="button" class="qc-copy-btn" data-copy="' + esc(r.email) + '" title="Copy email"><i class="far fa-copy"></i></button>' : '<span class="text-muted">—</span>') + '</td>' +
                         '<td class="small text-nowrap">' + (r.sent_at ? '<span title="' + esc(r.sent_at) + '">' + esc(dayOf(r.sent_at)) + '</span>' : '—') + '</td><td>' + status + '</td>' +
-                        '<td>' + (r.shipping_line ? esc(r.shipping_line) : '—') + '</td>' +
+                        '<td>' + (r.shipping_line ? esc(r.shipping_line) : '—') + (r.landing_sea_port ? '<div class="small text-muted" title="Landing sea port"><i class="fas fa-anchor me-1"></i>' + esc(r.landing_sea_port) + '</div>' : '') + '</td>' +
                         '<td class="text-nowrap">' + (r.est_dt_sail ? esc(fmtDate(r.est_dt_sail)) : '—') + '</td>' +
                         amt(r, 'pickup_charges') + amt(r, 'document_charges') + amt(r, 'freight') + amt(r, 'total', 'fw-bold') +
                         linkCell + apprCell + histCell(r) + '</tr>' + fwEditRow + alertRow + extraRow;
@@ -1965,12 +1970,12 @@
                 if (!name) { msg.textContent = 'Enter a forwarder name.'; return; }
                 msg.textContent = '';
                 const locked = !!(r && r.approved_at);
-                const vals = ['.qf-fe-line', '.qf-fe-sail', '.qf-fe-pickup', '.qf-fe-document', '.qf-fe-freight', '.qf-fe-total'].map(c => g(c).value.trim());
+                const vals = ['.qf-fe-line', '.qf-fe-sail', '.qf-fe-pickup', '.qf-fe-document', '.qf-fe-freight', '.qf-fe-total', '.qf-fe-port'].map(c => g(c).value.trim());
                 const anyQuote = vals.some(v => v !== '');
                 const saveQuote = !locked && r && (anyQuote || r.quote_id);
                 if (saveQuote) {
-                    const bad = ['.qf-fe-line', '.qf-fe-sail', '.qf-fe-pickup', '.qf-fe-freight', '.qf-fe-total'].find(c => g(c).value.trim() === '' || !g(c).checkValidity());
-                    if (bad) { msg.textContent = 'Fill Shipping Line, Est Dt Sail, Pickup, Freight and Total (Document is optional).'; g(bad).focus(); return; }
+                    const bad = ['.qf-fe-line', '.qf-fe-sail', '.qf-fe-pickup', '.qf-fe-freight', '.qf-fe-total'].concat(r.manual ? ['.qf-fe-port'] : []).find(c => g(c).value.trim() === '' || !g(c).checkValidity());
+                    if (bad) { msg.textContent = 'Fill Shipping Line' + (r.manual ? ', Landing Sea Port' : '') + ', Est Dt Sail, Pickup, Freight and Total (Document is optional).'; g(bad).focus(); return; }
                 }
                 sv.disabled = true;
                 try {
@@ -1992,6 +1997,7 @@
                             request_id: r.manual ? null : r.id,
                             forwarder: name,
                             shipping_line: vals[0],
+                            landing_sea_port: vals[6],
                             est_dt_sail: vals[1],
                             pickup_charges: vals[2],
                             document_charges: vals[3],

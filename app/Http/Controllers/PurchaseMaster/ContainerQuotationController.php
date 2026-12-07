@@ -299,6 +299,7 @@ class ContainerQuotationController extends Controller
             'quotes.*.request_id' => 'nullable|integer',
             'quotes.*.forwarder' => 'nullable|string|max:255',
             'quotes.*.shipping_line' => 'nullable|string|max:255',
+            'quotes.*.landing_sea_port' => 'nullable|string|max:255',
             'quotes.*.est_dt_sail' => 'nullable|date',
             'quotes.*.pickup_charges' => 'nullable|numeric|min:0',
             'quotes.*.document_charges' => 'nullable|numeric|min:0',
@@ -319,6 +320,7 @@ class ContainerQuotationController extends Controller
         $approvedIds = Schema::hasColumn('container_quote_received', 'approved_at')
             ? ContainerQuoteReceived::where('container_number', $container)->whereNotNull('approved_at')->pluck('id')->all()
             : [];
+        $hasLanding = Schema::hasColumn('container_quote_received', 'landing_sea_port');
         // Mail text + screenshot only exist once the migration has run.
         $hasExtra = Schema::hasColumn('container_quote_received', 'screenshot_path')
             && Schema::hasColumn('container_quote_received', 'mail_text');
@@ -340,9 +342,17 @@ class ContainerQuotationController extends Controller
             $reqId = isset($q['request_id']) && in_array((int) $q['request_id'], $validRequestIds, true)
                 ? (int) $q['request_id'] : null;
             $line = trim((string) ($q['shipping_line'] ?? ''));
+            $port = trim((string) ($q['landing_sea_port'] ?? ''));
             $sail = trim((string) ($q['est_dt_sail'] ?? ''));
             if ($fwd === '' && $line === '' && $sail === '' && $pickup === null && $document === null && $freight === null && $total === null) {
                 continue; // completely empty row
+            }
+            // Landing Sea Port is mandatory on quotes typed in by us; quotes that came through the forwarder's form keep theirs as is.
+            if ($hasLanding && $reqId === null && $port === '') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Row '.($i + 1).': Landing Sea Port is mandatory.',
+                ], 422);
             }
             if ($fwd === '' || $line === '' || $sail === '' || $pickup === null || $freight === null || $total === null) {
                 return response()->json([
@@ -371,6 +381,9 @@ class ContainerQuotationController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ];
+            if ($hasLanding) {
+                $row['landing_sea_port'] = $port === '' ? null : $port;
+            }
             if ($hasExtra) {
                 // Only manual quotes (no forwarder form link) carry a pasted mail text / screenshot.
                 $mailText = $reqId ? '' : trim((string) ($q['mail_text'] ?? ''));
@@ -426,6 +439,7 @@ class ContainerQuotationController extends Controller
             'request_id' => 'nullable|integer',
             'forwarder' => 'required|string|max:255',
             'shipping_line' => 'required|string|max:255',
+            'landing_sea_port' => 'nullable|string|max:255',
             'est_dt_sail' => 'required|date',
             'pickup_charges' => 'required|numeric|min:0',
             'document_charges' => 'nullable|numeric|min:0',
@@ -480,6 +494,13 @@ class ContainerQuotationController extends Controller
 
         $quote->forwarder = trim($data['forwarder']);
         $quote->shipping_line = trim($data['shipping_line']);
+        if (Schema::hasColumn('container_quote_received', 'landing_sea_port')) {
+            $port = trim((string) ($data['landing_sea_port'] ?? ''));
+            if ($port === '' && empty($quote->request_id)) {
+                return response()->json(['success' => false, 'message' => 'Landing Sea Port is mandatory.'], 422);
+            }
+            $quote->landing_sea_port = $port === '' ? null : $port;
+        }
         $quote->est_dt_sail = date('Y-m-d', strtotime($data['est_dt_sail']));
         $quote->pickup_charges = $pickup;
         $quote->document_charges = $document;
@@ -593,6 +614,7 @@ class ContainerQuotationController extends Controller
             'updated_by' => $r->updated_by ?? null,
             'forwarder' => $r->forwarder,
             'shipping_line' => $r->shipping_line,
+            'landing_sea_port' => $r->landing_sea_port ?? null,
             'est_dt_sail' => $r->est_dt_sail ? substr((string) $r->est_dt_sail, 0, 10) : null,
             'pickup_charges' => $r->pickup_charges !== null ? (float) $r->pickup_charges : null,
             'document_charges' => $r->document_charges !== null ? (float) $r->document_charges : null,

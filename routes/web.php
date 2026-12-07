@@ -8661,6 +8661,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/salary-fab/dar-history', [\App\Http\Controllers\SalaryFabController::class, 'darHistory'])->middleware('auth')->name('salaryFab.darHistory');
     Route::get('/salary-fab/overdue-history', [\App\Http\Controllers\SalaryFabController::class, 'overdueHistory'])->middleware('auth')->name('salaryFab.overdueHistory');
     Route::post('/salary-fab/future', [\App\Http\Controllers\SalaryFabController::class, 'setFuture'])->middleware('auth')->name('salaryFab.setFuture');
+    // Floating "SOP" icon: the SOP / Do's / Don'ts of the current page (5Core users edit)
+    Route::get('/page-sop', [\App\Http\Controllers\PageSopController::class, 'show'])->middleware('auth')->name('pageSop.show');
+    Route::post('/page-sop', [\App\Http\Controllers\PageSopController::class, 'save'])->middleware('auth')->name('pageSop.save');
     // Floating "Penalty" icon: users see their own; only president@5core.com adds points, rules and slabs
     Route::get('/penalty-fab', [\App\Http\Controllers\PenaltyFabController::class, 'show'])->middleware('auth')->name('penaltyFab.show');
     Route::get('/penalty-fab/history', [\App\Http\Controllers\PenaltyFabController::class, 'history'])->middleware('auth')->name('penaltyFab.history');

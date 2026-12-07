@@ -867,6 +867,7 @@ class ContainerQuoteRequestController extends Controller
         $lines = [
             'Your quotation as received:',
             'Shipping line: '.(trim((string) $q->shipping_line) !== '' ? $q->shipping_line : '-'),
+            'Landing sea port: '.(trim((string) ($q->landing_sea_port ?? '')) !== '' ? $q->landing_sea_port : '-'),
             'Est. date of sailing: '.($q->est_dt_sail ? date('d M Y', strtotime((string) $q->est_dt_sail)) : '-'),
             'Pickup charges: '.$usd($q->pickup_charges),
             'Document charges: '.$usd($q->document_charges),
@@ -1049,6 +1050,7 @@ class ContainerQuoteRequestController extends Controller
 
         $data = $request->validate([
             'shipping_line' => 'required|string|max:255',
+            'landing_sea_port' => 'required|string|max:255',
             'est_dt_sail' => 'required|date',
             'pickup_charges' => 'required|numeric|min:0|max:99999999',
             'document_charges' => 'nullable|numeric|min:0|max:99999999',
@@ -1066,6 +1068,7 @@ class ContainerQuoteRequestController extends Controller
             ]);
         }
         $line = trim((string) $data['shipping_line']);
+        $port = trim((string) $data['landing_sea_port']);
         $sail = trim((string) $data['est_dt_sail']);
 
         $values = [
@@ -1079,6 +1082,9 @@ class ContainerQuoteRequestController extends Controller
             'source' => 'forwarder',
             'updated_by' => $req->forwarder_name.' (forwarder)',
         ];
+        if (Schema::hasColumn('container_quote_received', 'landing_sea_port')) {
+            $values['landing_sea_port'] = $port === '' ? null : $port;
+        }
 
         DB::transaction(function () use ($req, $values) {
             $row = ContainerQuoteReceived::where('request_id', $req->id)->first();
@@ -1134,6 +1140,7 @@ class ContainerQuoteRequestController extends Controller
     {
         $labels = [
             'shipping_line' => 'Shipping Line',
+            'landing_sea_port' => 'Landing Sea Port',
             'est_dt_sail' => 'Est Dt Sail',
             'pickup_charges' => 'Pickup Charges',
             'document_charges' => 'Document Charges',
@@ -1153,6 +1160,11 @@ class ContainerQuoteRequestController extends Controller
             $new = $values[$field] ?? null;
             $oldNorm = $this->normalizeValue($field, $old);
             $newNorm = $this->normalizeValue($field, $new);
+
+            // A quote saved before the Landing Sea Port field existed is not a "change" once it is filled in.
+            if ($field === 'landing_sea_port' && $oldNorm === null && ! array_key_exists($field, $pending)) {
+                continue;
+            }
 
             $original = array_key_exists($field, $pending) ? $pending[$field]['old'] : $oldNorm;
             if ($original === $newNorm) {
@@ -1335,6 +1347,7 @@ class ContainerQuoteRequestController extends Controller
                     'submitted_at' => $r->submitted_at ? $r->submitted_at->format('d M Y, H:i') : null,
                     'last_error' => $r->last_error,
                     'shipping_line' => $q && trim((string) $q->shipping_line) !== '' ? $q->shipping_line : null,
+                    'landing_sea_port' => $q && trim((string) ($q->landing_sea_port ?? '')) !== '' ? $q->landing_sea_port : null,
                     'est_dt_sail' => $q && $q->est_dt_sail ? substr((string) $q->est_dt_sail, 0, 10) : null,
                     'pickup_charges' => $q && $q->pickup_charges !== null ? (float) $q->pickup_charges : null,
                     'document_charges' => $q && $q->document_charges !== null ? (float) $q->document_charges : null,

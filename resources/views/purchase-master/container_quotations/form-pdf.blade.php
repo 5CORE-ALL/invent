@@ -63,7 +63,7 @@
         </tr>
         <tr>
             <td><div class="lbl">Total ($)</div><div class="blank"></div></td>
-            <td></td>
+            <td><div class="lbl">Landing Sea Port</div><div class="blank"></div></td>
             <td></td>
         </tr>
     </table>

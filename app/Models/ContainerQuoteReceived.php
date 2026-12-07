@@ -14,6 +14,7 @@ class ContainerQuoteReceived extends Model
         'source',
         'forwarder',
         'shipping_line',
+        'landing_sea_port',
         'est_dt_sail',
         'pickup_charges',
         'document_charges',

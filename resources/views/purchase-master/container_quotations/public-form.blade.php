@@ -96,7 +96,11 @@
                             <input type="date" name="est_dt_sail" class="form-control" required
                                 value="{{ old('est_dt_sail', $existing && $existing->est_dt_sail ? substr((string) $existing->est_dt_sail, 0, 10) : '') }}">
                         </div>
-                        <div class="col-md-6"></div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small">Landing Sea Port <span class="text-danger">*</span></label>
+                            <input type="text" name="landing_sea_port" class="form-control" maxlength="255" required
+                                value="{{ old('landing_sea_port', $existing->landing_sea_port ?? '') }}">
+                        </div>
                         <div class="col-md-3">
                             <label class="form-label fw-semibold small">Pickup Charges ($) <span class="text-danger">*</span></label>
                             <input type="number" step="0.01" min="0" name="pickup_charges" id="qfPickup" class="form-control" required
