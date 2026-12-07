@@ -944,6 +944,8 @@
                             <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
                             <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
                             <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
@@ -1483,6 +1485,8 @@
         let decreaseModeActive = false; // Track decrease mode state
         let increaseModeActive = false; // Track increase mode state
         let samePriceModeActive = false; // Track Same Price mode (one price for all selected rows)
+        let targetSnroiModeActive = false; // S PRC solved so SNROI% = the entered %
+        let targetSgroiModeActive = false; // S PRC solved so SGROI% = the entered %
         // Single selection set for the leftmost row_select column (Prc Mode + bulk actions)
         let selectedRows = new Set();
         let selectedSkus = selectedRows; // alias — keep older call sites working
@@ -1671,6 +1675,31 @@
             const ship = parseFloat(rowData.Ship_productmaster) || 0;
             return ((sprice * 0.80 - ship - lp) / lp) * 100;
         }
+        /**
+         * S PRC that makes SNROI% or SGROI% equal `targetPct` (inverse of the SNROI% / SGROI% column formulas).
+         *   SGROI: price = (LP × (1 + T/100) + ship) / 0.80
+         *   SNROI: price = (LP × (1 + T/100) + ship) / (margin − Ads%/100)   (margin = row `percentage`, default 0.80)
+         * Returns 0 when LP is missing or the price cannot be solved.
+         */
+        function amazonPriceForTargetRoi(rowData, targetPct, kind) {
+            const t = parseFloat(targetPct);
+            const lp = parseFloat(rowData && rowData.LP_productmaster);
+            if (!isFinite(t) || !(lp > 0)) return 0;
+            const ship = parseFloat(rowData.Ship_productmaster) || 0;
+            const need = lp * (1 + t / 100) + ship;
+            let denom;
+            if (kind === 'snroi') {
+                const marginRaw = parseFloat(rowData.percentage);
+                const margin = (isFinite(marginRaw) && marginRaw > 0) ? marginRaw : 0.80;
+                denom = margin - amazonAdsPctAtPrice() / 100;
+            } else {
+                denom = 0.80;
+            }
+            if (!(denom > 0)) return 0;
+            const price = need / denom;
+            return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
+        }
+        window.amazonPriceForTargetRoi = amazonPriceForTargetRoi;
         /** The LMP rule was removed: S PRC is never lowered to LMP. Kept as a function so existing callers keep working. */
         function amazonShouldCapSpriceToLmp(rowData, sprice) {
             return false;
@@ -4097,6 +4126,8 @@
                 decreaseModeActive = false;
                 increaseModeActive = false;
                 samePriceModeActive = false;
+                targetSnroiModeActive = false;
+                targetSgroiModeActive = false;
                 $('#discount-input-container').hide();
                 $('#price-pct-btn').removeClass('btn-danger btn-warning btn-success btn-info').addClass('btn-primary')
                     .html('<i class="fas fa-percent"></i> Prc Mode');
@@ -4118,6 +4149,8 @@
                 decreaseModeActive = (mode === 'decrease');
                 increaseModeActive = (mode === 'increase');
                 samePriceModeActive  = (mode === 'same');
+                targetSnroiModeActive = (mode === 'target_snroi');
+                targetSgroiModeActive = (mode === 'target_sgroi');
                 $('#discount-input-container').show();
                 $('#discount-percentage-input').val('');
 
@@ -4148,6 +4181,16 @@
                     $('#price-pct-btn').removeClass('btn-primary btn-warning btn-success').addClass('btn-info')
                         .html('<i class="fas fa-equals"></i> Same Price');
                     $('#apply-discount-btn').html('<i class="fas fa-check"></i> Apply Same Price');
+                } else if (mode === 'target_snroi' || mode === 'target_sgroi') {
+                    const lbl = (mode === 'target_snroi') ? 'SNROI' : 'SGROI';
+                    $('#discount-type-select-wrap').hide();
+                    $('#discount-input-label').text('Target ' + lbl + ' (%):');
+                    $('#discount-percentage-input')
+                        .attr('placeholder', 'e.g. 25 (can be negative)')
+                        .attr('title', 'S PRC of every selected SKU is set so that ' + lbl + '% equals this value, then saved');
+                    $('#price-pct-btn').removeClass('btn-primary btn-warning btn-success btn-info').addClass('btn-info')
+                        .html('<i class="fas fa-bullseye"></i> Target ' + lbl + '%');
+                    $('#apply-discount-btn').html('<i class="fas fa-check"></i> Apply Target ' + lbl + '%');
                 }
                 updateSelectedCount();
             }
@@ -4170,7 +4213,7 @@
                     $('#clear-selection-btn').hide();
                     $('#bulk-actions-container').hide();
                 }
-                if (decreaseModeActive || increaseModeActive || samePriceModeActive) {
+                if (decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) {
                     $('#discount-input-container').show();
                 }
                 $('#selected-skus-count').text(
@@ -4317,16 +4360,17 @@
                 const inputValue = parseFloat(String(rawInput).replace(',', '.'));
                 
                 if (rawInput === '' || rawInput == null) {
-                    showToast('error', samePriceModeActive ? 'Please enter a price' : 'Please enter a value (% or $)');
+                    showToast('error', samePriceModeActive ? 'Please enter a price' : ((targetSnroiModeActive || targetSgroiModeActive) ? 'Please enter the target %' : 'Please enter a value (% or $)'));
                     return;
                 }
-                if (isNaN(inputValue) || inputValue < 0) {
+                const targetModeOn = targetSnroiModeActive || targetSgroiModeActive;
+                if (isNaN(inputValue) || (!targetModeOn && inputValue < 0)) {
                     showToast('error', 'Please enter a valid positive number');
                     return;
                 }
                 
                 const discountType = $('#discount-type-select').val();
-                if (!samePriceModeActive && discountType === 'percentage' && inputValue > 100) {
+                if (!samePriceModeActive && !targetModeOn && discountType === 'percentage' && inputValue > 100) {
                     showToast('error', 'Percentage cannot exceed 100');
                     return;
                 }
@@ -4336,12 +4380,21 @@
                     return;
                 }
                 
-                if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
-                    showToast('error', 'Please activate Decrease, Increase, or Same Price mode first');
+                if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive && !targetModeOn) {
+                    showToast('error', 'Please activate Decrease, Increase, Same Price, Target SNROI% or Target SGROI% mode first');
                     return;
                 }
                 
-                const mode = samePriceModeActive ? 'same' : (increaseModeActive ? 'increase' : 'decrease');
+                const mode = targetSnroiModeActive ? 'target_snroi'
+                    : (targetSgroiModeActive ? 'target_sgroi'
+                    : (samePriceModeActive ? 'same' : (increaseModeActive ? 'increase' : 'decrease')));
+                const isTargetMode = (mode === 'target_snroi' || mode === 'target_sgroi');
+                const modeActionText = function(m) {
+                    return m === 'same' ? 'Same Price'
+                        : (m === 'increase' ? 'Increase'
+                        : (m === 'target_snroi' ? 'Target SNROI%'
+                        : (m === 'target_sgroi' ? 'Target SGROI%' : 'Discount')));
+                };
                 let successCount = 0;
                 let errorCount = 0;
                 let totalToProcess = selectedSkus.size;
@@ -4364,10 +4417,21 @@
                         const originalPrice = parseFloat(rowData.price) || 0;
                         
                         // Same Price mode applies even when the live price column is empty.
-                        if (mode === 'same' || originalPrice > 0) {
+                        if (mode === 'same' || isTargetMode || originalPrice > 0) {
                             let newPrice;
 
-                            if (mode === 'same') {
+                            if (isTargetMode) {
+                                // Solve S PRC so SNROI% / SGROI% hits the target (same formulas as the SNROI% / SGROI% columns).
+                                newPrice = amazonPriceForTargetRoi(rowData, inputValue, mode === 'target_snroi' ? 'snroi' : 'sgroi');
+                                if (!(newPrice > 0)) {
+                                    errorCount++;
+                                    if (successCount + errorCount === totalToProcess) {
+                                        $('#apply-discount-btn').prop('disabled', false).html(`<i class="fas fa-check"></i> Apply ${modeActionText(mode)}`);
+                                        showToast('error', `Applied to ${successCount} SKU${successCount > 1 ? 's' : ''}, ${errorCount} failed (missing LP or price not solvable for ${errorCount > 1 ? 'some SKUs' : 'a SKU'})`);
+                                    }
+                                    return;
+                                }
+                            } else if (mode === 'same') {
                                 // One fixed price for every selected row, regardless of current price.
                                 newPrice = Math.max(0.01, inputValue);
                             } else if (discountType === 'percentage') {
@@ -4388,9 +4452,12 @@
                             }
 
                             // Round to retail .99; when that would match current price, use .49 so S PRC doesn’t show blank
-                            newPrice = roundToRetailPrice(newPrice);
-                            if (mode !== 'same' && newPrice.toFixed(2) === originalPrice.toFixed(2)) {
-                                newPrice = roundToRetailPrice49(newPrice);
+                            // Target SNROI% / SGROI%: keep the exact price (cents) so the ROI lands on the target.
+                            if (!isTargetMode) {
+                                newPrice = roundToRetailPrice(newPrice);
+                                if (mode !== 'same' && newPrice.toFixed(2) === originalPrice.toFixed(2)) {
+                                    newPrice = roundToRetailPrice49(newPrice);
+                                }
                             }
                             const newPriceNum = amazonCapSpriceToLmp(row.getData(), parseFloat(newPrice.toFixed(2)));
                             
@@ -4422,7 +4489,7 @@
                                     
                                     // Check if all requests are complete
                                     if (successCount + errorCount === totalToProcess) {
-                                        const actionText = mode === 'same' ? 'Same Price' : (mode === 'increase' ? 'Increase' : 'Discount');
+                                        const actionText = modeActionText(mode);
                                         $('#apply-discount-btn').prop('disabled', false).html(`<i class="fas fa-check"></i> Apply ${actionText}`);
                                         if (errorCount === 0) {
                                             showToast('success', `${actionText} applied successfully to ${successCount} SKU${successCount > 1 ? 's' : ''}`);
@@ -4434,7 +4501,7 @@
                                 .fail(function() {
                                     errorCount++;
                                     if (successCount + errorCount === totalToProcess) {
-                                        const actionText = mode === 'same' ? 'Same Price' : (mode === 'increase' ? 'Increase' : 'Discount');
+                                        const actionText = modeActionText(mode);
                                         $('#apply-discount-btn').prop('disabled', false).html(`<i class="fas fa-check"></i> Apply ${actionText}`);
                                         showToast('error', `Applied to ${successCount} SKU${successCount > 1 ? 's' : ''}, ${errorCount} failed`);
                                     }
@@ -4442,7 +4509,7 @@
                         } else {
                             errorCount++;
                             if (successCount + errorCount === totalToProcess) {
-                                const actionText = mode === 'same' ? 'Same Price' : (mode === 'increase' ? 'Increase' : 'Discount');
+                                const actionText = modeActionText(mode);
                                 $('#apply-discount-btn').prop('disabled', false).html(`<i class="fas fa-check"></i> Apply ${actionText}`);
                                 showToast('error', `Applied to ${successCount} SKU${successCount > 1 ? 's' : ''}, ${errorCount} failed`);
                             }
@@ -4450,7 +4517,7 @@
                     } else {
                         errorCount++;
                         if (successCount + errorCount === totalToProcess) {
-                            const actionText = mode === 'same' ? 'Same Price' : (mode === 'increase' ? 'Increase' : 'Discount');
+                            const actionText = modeActionText(mode);
                             $('#apply-discount-btn').prop('disabled', false).html(`<i class="fas fa-check"></i> Apply ${actionText}`);
                             showToast('error', `Applied to ${successCount} SKU${successCount > 1 ? 's' : ''}, ${errorCount} failed`);
                         }
