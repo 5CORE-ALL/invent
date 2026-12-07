@@ -216,7 +216,7 @@ class ReadyToShipController extends Controller
         $productMaster = [];
         $transitProductValuesMap = [];
         $transitSkusSeen = [];
-        foreach (DB::table('product_master')->select('sku', 'parent', 'Values')->cursor() as $pm) {
+        foreach (DB::table('product_master')->select('id', 'sku', 'parent', 'Values')->cursor() as $pm) {
             $norm = $normalizeSku($pm->sku ?? '');
             if ($norm !== '') {
                 foreach (array_unique([$norm, str_replace(' ', '', $norm)]) as $k) {
@@ -372,7 +372,27 @@ class ReadyToShipController extends Controller
                     if (isset($values['cp'])) {
                         $cp = (float) $values['cp'];
                     }
+
+                    // Item L/W/H — same product_master.Values source as /shipping-master (inch + cm).
+                    // CM falls back to inch x 2.54 when only inches are stored (same as Shipping Master).
+                    foreach (['l', 'w', 'h'] as $dim) {
+                        $inch = $values[$dim] ?? null;
+                        $cm = $values[$dim.'_cm'] ?? null;
+                        $inchOk = $inch !== null && $inch !== '' && is_numeric($inch);
+                        $cmOk = $cm !== null && $cm !== '' && is_numeric($cm);
+                        if (! $cmOk && $inchOk) {
+                            $cm = round((float) $inch * 2.54, 2);
+                            $cmOk = true;
+                        }
+                        if (! $inchOk && $cmOk) {
+                            $inch = round((float) $cm / 2.54, 2);
+                            $inchOk = true;
+                        }
+                        $item->{'dim_'.$dim} = $inchOk ? (float) $inch : null;
+                        $item->{'dim_'.$dim.'_cm'} = $cmOk ? (float) $cm : null;
+                    }
                 }
+                $item->pm_id = $productRow->id ?? null;
             }
 
             // Get nr from forecast_analysis; stage on this page is always r2s for listed rows.

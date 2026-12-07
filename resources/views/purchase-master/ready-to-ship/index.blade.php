@@ -1293,7 +1293,7 @@
                                     }
                                     $r2sStageNorm = strtolower(trim((string) ($item->stage ?? '')));
                                 @endphp
-                            <tr data-stage="{{ e($r2sStageNorm) }}" class="stage-row" data-sku="{{ e($item->sku) }}" data-r2s-supplier="{{ e($item->supplier ?? '') }}" data-mfrg-supplier="{{ e($mfrgSup) }}" data-nr="{{ e(strtoupper(trim((string) ($item->nr ?? '')))) }}">
+                            <tr data-stage="{{ e($r2sStageNorm) }}" class="stage-row" data-sku="{{ e($item->sku) }}" data-r2s-supplier="{{ e($item->supplier ?? '') }}" data-mfrg-supplier="{{ e($mfrgSup) }}" data-nr="{{ e(strtoupper(trim((string) ($item->nr ?? '')))) }}" data-pm-id="{{ e($item->pm_id ?? '') }}" data-dim-l="{{ e($item->dim_l ?? '') }}" data-dim-w="{{ e($item->dim_w ?? '') }}" data-dim-h="{{ e($item->dim_h ?? '') }}" data-dim-l-cm="{{ e($item->dim_l_cm ?? '') }}" data-dim-w-cm="{{ e($item->dim_w_cm ?? '') }}" data-dim-h-cm="{{ e($item->dim_h_cm ?? '') }}">
                                 <td data-column="27" class="text-center align-middle">
                                     @if(!empty($item->Image))
                                         @php
@@ -2008,6 +2008,12 @@
                     pay_term: paySel ? paySel.value : (payDisp ? payDisp.textContent.trim() : 'EXW'),
                     payment_confirmation: advSel ? advSel.value : 'No',
                     photo_mail_send: photoDot ? (photoDot.getAttribute('data-value') || 'No') : 'No',
+                    dim_l: tr.getAttribute('data-dim-l') || '',
+                    dim_w: tr.getAttribute('data-dim-w') || '',
+                    dim_h: tr.getAttribute('data-dim-h') || '',
+                    dim_l_cm: tr.getAttribute('data-dim-l-cm') || '',
+                    dim_w_cm: tr.getAttribute('data-dim-w-cm') || '',
+                    dim_h_cm: tr.getAttribute('data-dim-h-cm') || '',
                     model_number: cellText(tr, '12'),
                     followup_delivery: cellText(tr, '14'),
                     container_rfq: cellText(tr, '16'),
@@ -2037,6 +2043,13 @@
                 { key: 'pay_term', label: 'Terms', type: 'select', source: 'r2s', column: 'pay_term', options: function () { return PAY_OPTS; } },
                 { key: 'payment_confirmation', label: 'ADV Confirm', type: 'select', source: 'r2s', column: 'payment_confirmation', options: function () { return YESNO; } },
                 { key: 'photo_mail_send', label: 'New Photo', type: 'select', source: 'r2s', column: 'photo_mail_send', options: function () { return YESNO; } },
+                // Item dimensions — product master (same data + inch<->cm conversion as /shipping-master).
+                { key: 'dim_l', label: 'Length (inch)', type: 'number', source: 'dims', column: 'l', pair: 'dim_l_cm', toPair: 2.54 },
+                { key: 'dim_w', label: 'Width (inch)', type: 'number', source: 'dims', column: 'w', pair: 'dim_w_cm', toPair: 2.54 },
+                { key: 'dim_h', label: 'Height (inch)', type: 'number', source: 'dims', column: 'h', pair: 'dim_h_cm', toPair: 2.54 },
+                { key: 'dim_l_cm', label: 'Length (CM)', type: 'number', source: 'dims', column: 'l_cm', pair: 'dim_l', toPair: 1 / 2.54 },
+                { key: 'dim_w_cm', label: 'Width (CM)', type: 'number', source: 'dims', column: 'w_cm', pair: 'dim_w', toPair: 1 / 2.54 },
+                { key: 'dim_h_cm', label: 'Height (CM)', type: 'number', source: 'dims', column: 'h_cm', pair: 'dim_h', toPair: 1 / 2.54 },
                 { key: 'model_number', label: 'Model Number', type: 'text', readonly: true },
                 { key: 'followup_delivery', label: 'Followup Delivery', type: 'text', readonly: true },
                 { key: 'container_rfq', label: 'Container RFQ', type: 'text', readonly: true },
@@ -2057,11 +2070,23 @@
                         }).join('');
                         input = '<select class="form-select form-select-sm" id="' + id + '" data-key="' + r2sEscForm(f.key) + '"' + (f.readonly ? ' disabled' : '') + '>' + opts + '</select>';
                     } else {
-                        input = '<input type="' + (f.type === 'number' ? 'number' : f.type === 'url' ? 'url' : 'text') + '" class="form-control form-control-sm" id="' + id + '" data-key="' + r2sEscForm(f.key) + '" value="' + r2sEscForm(val) + '"' + (f.readonly ? ' readonly' : '') + '>';
+                        input = '<input type="' + (f.type === 'number' ? 'number' : f.type === 'url' ? 'url' : 'text') + '"' + (f.source === 'dims' ? ' step="0.01" min="0"' : '') + ' class="form-control form-control-sm" id="' + id + '" data-key="' + r2sEscForm(f.key) + '" value="' + r2sEscForm(val) + '"' + (f.readonly ? ' readonly' : '') + '>';
                     }
                     html += '<div class="col-md-4 col-lg-3"><label class="form-label small fw-semibold mb-1" for="' + id + '">' + r2sEscForm(f.label) + '</label>' + input + '</div>';
                 });
                 formEl.innerHTML = html;
+
+                // inch <-> CM auto conversion (same behaviour as /shipping-master edit form).
+                R2S_EDIT_FIELDS.forEach(function (f) {
+                    if (f.source !== 'dims' || !f.pair) return;
+                    const src = document.getElementById('r2s-edit-' + f.key);
+                    const dst = document.getElementById('r2s-edit-' + f.pair);
+                    if (!src || !dst) return;
+                    src.addEventListener('input', function () {
+                        const n = parseFloat(src.value);
+                        dst.value = Number.isFinite(n) && n !== 0 ? (n * f.toPair).toFixed(2) : '';
+                    });
+                });
             }
 
             function openR2sRowEditModal(anchorTr) {
@@ -2146,11 +2171,48 @@
                         const sku = rowSku(row);
                         if (!sku) continue;
                         let rowOk = true;
+                        let dimsSaved = false;
 
                         for (let c = 0; c < changes.length; c++) {
                             const ch = changes[c];
                             try {
-                                if (ch.source === 'r2s') {
+                                if (ch.source === 'dims') {
+                                    // All L/W/H (inch + CM) changes for this row go in ONE product-master save.
+                                    if (dimsSaved) continue;
+                                    dimsSaved = true;
+                                    const pmId = parseInt(row.getAttribute('data-pm-id') || '', 10);
+                                    if (!Number.isFinite(pmId) || pmId <= 0) {
+                                        rowOk = false;
+                                        errors.push(sku + ' · dimensions: SKU not found in product master');
+                                        continue;
+                                    }
+                                    const dimPayload = { product_id: pmId, sku: sku };
+                                    changes.forEach(function (d) {
+                                        if (d.source !== 'dims') return;
+                                        const n = d.newVal === '' ? null : parseFloat(d.newVal);
+                                        dimPayload[d.column] = (n === null || !Number.isFinite(n)) ? null : n;
+                                    });
+                                    const dimRes = await fetch('/dim-wt-master/update', {
+                                        method: 'POST',
+                                        headers: {
+                                            'Content-Type': 'application/json',
+                                            'Accept': 'application/json',
+                                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+                                            'X-Requested-With': 'XMLHttpRequest'
+                                        },
+                                        body: JSON.stringify(dimPayload)
+                                    });
+                                    const dimData = await dimRes.json().catch(function () { return {}; });
+                                    if (!dimRes.ok || dimData.success === false) {
+                                        rowOk = false;
+                                        errors.push(sku + ' · dimensions: ' + (dimData.message || 'failed'));
+                                    } else {
+                                        changes.forEach(function (d) {
+                                            if (d.source !== 'dims') return;
+                                            row.setAttribute('data-' + d.key.replace(/_/g, '-'), d.newVal);
+                                        });
+                                    }
+                                } else if (ch.source === 'r2s') {
                                     let sendVal = ch.newVal;
                                     if ((ch.column === 'rec_qty' || ch.column === 'qty') && sendVal !== '' && !isNaN(Number(sendVal))) {
                                         sendVal = parseInt(sendVal, 10);
