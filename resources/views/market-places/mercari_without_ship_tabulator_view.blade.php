@@ -272,6 +272,7 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                     <div id="discount-input-container" class="align-items-center gap-2" style="display: none;">
                         <span id="adjust-input-label" class="text-muted small d-none">Same Price ($):</span>
                         <span id="adjust-type-select-wrap">
@@ -1010,6 +1011,54 @@
                 });
             }
 
+            /** Clear SPRICE for the rows ticked in the checkbox column (same selection as Prc Mode Apply). */
+            function clearSpriceForSelected() {
+                const selectedRows = table.getSelectedRows().filter(function(row) {
+                    const d = row.getData() || {};
+                    if (!d.sku || d.is_parent || String(d.sku).toUpperCase().indexOf('PARENT') === 0) return false;
+                    return !(typeof chPromoIsChildRow === 'function') || chPromoIsChildRow(d);
+                });
+                if (selectedRows.length === 0) {
+                    const m = 'Please select SKUs first (pick a Prc Mode to show the checkboxes)';
+                    if (window.toastr) toastr.error(m); else alert(m);
+                    return;
+                }
+                if (!confirm('Are you sure you want to clear SPRICE for ' + selectedRows.length + ' selected SKU(s)?')) return;
+
+                // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs
+                // (shared Set, cleared by the rule switch): they stay blank until a rule switch or reload.
+                const clearedSet = window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
+                const updates = [];
+                selectedRows.forEach(function(row) {
+                    const sku = row.getData().sku;
+                    clearedSet.add(String(sku).trim().toUpperCase());
+                    row.update({
+                        sprice: 0, SPRICE: 0, has_custom_sprice: false,
+                        SPFT: null, SROI: null, SGPFT: null, SGROI: null, SNROI: null,
+                        SPRICE_STATUS: null, SPRICE_PUSHED_VALUE: null
+                    });
+                    try { row.reformat(); } catch (e) { /* ignore */ }
+                    updates.push({ sku: sku, sprice: 0 });
+                });
+
+                const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+                fetch("{{ route('mercari.woship.tabulator.save-status') }}", {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token },
+                    body: JSON.stringify({ updates: updates })
+                }).then(function(res) {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const m = 'SPRICE cleared for ' + updates.length + ' SKU(s)';
+                    if (window.toastr) toastr.success(m); else console.info(m);
+                }).catch(function(err) {
+                    console.error('Failed to clear SPRICE', err);
+                    if (window.toastr) toastr.error('Failed to clear SPRICE data'); else alert('Failed to clear SPRICE data');
+                });
+                if (typeof mercWosRefreshSpriceCells === 'function') mercWosRefreshSpriceCells();
+            }
+            const clearSpriceBtn = document.getElementById('clear-sprice-btn');
+            if (clearSpriceBtn) clearSpriceBtn.addEventListener('click', clearSpriceForSelected);
+
             /*
              * Target SNROI% / Target SGROI% (Prc Mode dropdown). Inverts this page's S ROI formula
              * (mercWosSpriceMetrics: ship is NOT used): SGROI% = (S*factor - LP) / LP * 100
@@ -1123,6 +1172,11 @@
         function mercWosDisplayedSprice(data) {
             if (!data) return 0;
             if (typeof chPromoIsChildRow === 'function' && !chPromoIsChildRow(data)) return 0;
+            // SKUs cleared with the Clear SPRICE button stay blank (no rule repaint) until a rule switch / reload,
+            // or until a new S PRC is saved for them.
+            if (window.amzSpriceClearedSkus && window.amzSpriceClearedSkus.size
+                && window.amzSpriceClearedSkus.has(String(data.sku || '').trim().toUpperCase())
+                && !(parseFloat(data.sprice != null ? data.sprice : data.SPRICE) > 0)) return 0;
             // Both switches OFF: no rule prices anything, the page shows the saved S PRC as it is.
             if (mercWosSpriceRule() === 'none') {
                 if (typeof chPromoTableSprice === 'function') {

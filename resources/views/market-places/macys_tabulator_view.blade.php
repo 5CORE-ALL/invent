@@ -242,6 +242,7 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'macys'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'macys'])
                 </div>
@@ -505,6 +506,9 @@
             const manual = parseFloat(data.SPRICE != null && data.SPRICE !== '' ? data.SPRICE : data.sprice) || 0;
             if (manual > 0) return Math.round(manual * 100) / 100;
         }
+        // Cleared with the Clear SPRICE button: stays blank (no rule repaint) until reload or a rule switch.
+        if (window.macysSpriceClearedSkus && window.macysSpriceClearedSkus.size > 0
+            && window.macysSpriceClearedSkus.has(String(data['(Child) sku'] || '').trim().toUpperCase())) return 0;
         const live = macysLiveRuleSprice(data);
         if (live > 0) return live;
         if (typeof chPromoTableSprice === 'function') {
@@ -614,6 +618,8 @@
     window.macysRefreshSpriceCells = macysRefreshSpriceCells;
     // Switch Sprc Dil <-> Std prc vs dil: repaint at once from the ON rule. The server re-saves S PRC right after the switch is saved.
     window.spriceOnRuleSwitched = function() {
+        // A rule switch refills S PRC: SKUs cleared with the Clear SPRICE button are included again.
+        if (window.macysSpriceClearedSkus) window.macysSpriceClearedSkus.clear();
         macysRefreshSpriceCells();
         if (typeof showToast === 'function') showToast((typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none') ? 'S PRC rules are OFF, S PRC is left as it is' : 'S PRC now follows ' + (macysDilOn() ? 'Sprc Dil' : 'Std prc vs dil'), 'info');
     };
@@ -1402,6 +1408,76 @@
             }
             runNextBatch();
         });
+
+        // ========== Clear SPRICE for the ticked rows (same as /amazon-tabulator-view) ==========
+        $('#clear-sprice-btn').on('click', function() {
+            clearSpriceForSelected();
+        });
+
+        function clearSpriceForSelected() {
+            const skus = Array.from(selectedSkus).filter(function(sku) {
+                if (!sku) return false;
+                const row = macysFindRowBySku(sku);
+                return !(row && isMacysParentRow(row.getData() || {}));
+            });
+            if (skus.length === 0) {
+                showToast('Please select SKUs first (pick a Prc Mode to show the checkboxes)', 'error');
+                return;
+            }
+            if (!confirm('Are you sure you want to clear SPRICE for ' + skus.length + ' selected SKU(s)?')) return;
+
+            // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs:
+            // they stay blank until the page reloads or the ON rule is switched.
+            const clearedSet = window.macysSpriceClearedSkus || (window.macysSpriceClearedSkus = new Set());
+            const updates = [];
+            skus.forEach(function(sku) {
+                const key = String(sku).trim().toUpperCase();
+                clearedSet.add(key);
+                // The full-data copy the page re-reads (ParentExpand / redraws).
+                (allTableData || []).some(function(r) {
+                    if (String((r && r['(Child) sku']) || '').trim().toUpperCase() !== key) return false;
+                    r.SPRICE = 0; r.sprice = 0; r.has_custom_sprice = false; r.sprice_manual = false;
+                    r.SGPFT = 0; r.SPFT = 0; r.SROI = 0; r.SPRICE_STATUS = null;
+                    return true;
+                });
+                const row = macysFindRowBySku(sku);
+                if (row) {
+                    if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
+                    try {
+                        row.update({
+                            SPRICE: 0, sprice: 0, has_custom_sprice: false, sprice_manual: false,
+                            SGPFT: 0, SPFT: 0, SROI: 0, SGROI: 0, SNROI: 0, SNPFT: 0,
+                            SPRICE_STATUS: null, push_status: null
+                        });
+                    } catch (e) { /* ignore */ }
+                    try { row.reformat(); } catch (e) { /* ignore */ }
+                }
+                updates.push({ sku: sku, sprice: 0 });
+            });
+            if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e) { /* ignore */ } }
+
+            // Persist: sprice 0 clears the saved S PRC. Exact save (no rule caps), saved only, no push to Macy.
+            const BATCH = 50;
+            let okCount = 0;
+            let failCount = 0;
+            let index = 0;
+            function next() {
+                if (index >= updates.length) {
+                    if (okCount > 0) showToast('SPRICE cleared for ' + okCount + ' SKU(s)', 'success');
+                    if (failCount > 0) showToast('Failed to clear SPRICE for ' + failCount + ' SKU(s)', 'error');
+                    return;
+                }
+                const batch = updates.slice(index, index + BATCH);
+                index += BATCH;
+                saveSpriceUpdates(batch, {
+                    clearFirst: false,
+                    skip_push: true,
+                    done: function() { okCount += batch.length; setTimeout(next, 50); },
+                    fail: function() { failCount += batch.length; setTimeout(next, 50); }
+                });
+            }
+            next();
+        }
 
         // ========== LMP + Sku Link LMP (MacySkuCompetitor source) ==========
         let currentLmpData = { sku: null, competitors: [], lowestPrice: null, linkedLmpSkus: [] };

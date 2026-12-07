@@ -300,6 +300,7 @@
                                 <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                             </ul>
                         </div>
+                        <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'alibaba'])
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'alibaba'])
                         <span class="badge bg-secondary" id="ab-selected-count" title="SKUs checked for bulk Push Prc">0 selected</span>
@@ -410,6 +411,9 @@
                 const manual = parseFloat(data.SPRICE != null ? data.SPRICE : data.sprice) || 0;
                 if (manual > 0) return Math.round(manual * 100) / 100;
             }
+            // Cleared with the Clear SPRICE button: stays blank (no rule price) until reload or a rule switch.
+            if (window.amzSpriceClearedSkus && window.amzSpriceClearedSkus.size > 0
+                && window.amzSpriceClearedSkus.has(String(data.sku || '').trim().toUpperCase())) return 0;
             // Just after a switch / rule edit the server is still re-saving S PRC: show the live rule price until the rows are re-read.
             if (window._abRulePending === true) {
                 const pending = abLiveRuleSprice(data);
@@ -1551,6 +1555,67 @@
                 if (failed > 0) abToast('warning', failed + ' SKU(s) could not be saved');
             });
         }
+        // Clear SPRICE for the ticked rows (checkbox column = selectedSkus), saved through alibaba.analytics.save.sprice with sprice 0
+        // (the controller stores 0 as NULL).
+        $('#clear-sprice-btn').on('click', function () {
+            const $btn = $(this);
+            if ($btn.prop('disabled')) return;
+            if (selectedSkus.size === 0) { abToast('danger', 'Please select SKUs first (pick a Prc Mode to show the checkboxes)'); return; }
+            const byKey = {};
+            (abAllRows || []).forEach(function (r) {
+                if (!r || isAbParentRow(r)) return;
+                const k = String(r.sku || '').trim().toUpperCase();
+                if (k) byKey[k] = r;
+            });
+            const targets = [];
+            Array.from(selectedSkus).forEach(function (sku) {
+                const data = byKey[String(sku || '').trim().toUpperCase()];
+                if (data) targets.push(data);
+            });
+            if (!targets.length) { abToast('warning', 'No child SKUs selected'); return; }
+            if (!confirm('Are you sure you want to clear SPRICE for ' + targets.length + ' selected SKU(s)?')) return;
+
+            // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs:
+            // they stay blank until the page reloads or the ON rule is switched (sprice-rule-switch clears this Set).
+            const clearedSet = window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
+            const wipe = { sprice: 0, SPRICE: 0, sprice_manual: false, has_custom_sprice: false, SPRICE_STATUS: null,
+                sgroi: 0, snroi: 0, sgpft: 0, sngpft: 0 };
+            targets.forEach(function (data) {
+                const key = String(data.sku).trim().toUpperCase();
+                clearedSet.add(key);
+                Object.assign(data, wipe);
+                (abTable.getRows() || []).forEach(function (tr) {
+                    const d = tr.getData() || {};
+                    if (String(d.sku || '').trim().toUpperCase() !== key) return;
+                    try { tr.update(wipe); } catch (e1) { /* ignore */ }
+                    try { tr.reformat(); } catch (e2) { /* ignore */ }
+                });
+            });
+            try { updateSummary(); } catch (e) { /* ignore */ }
+
+            $btn.prop('disabled', true);
+            const CHUNK = 100;
+            let saved = 0, failed = 0;
+            let chain = Promise.resolve();
+            for (let i = 0; i < targets.length; i += CHUNK) {
+                (function (chunk) {
+                    chain = chain.then(function () {
+                        return abPostSpriceChunk(chunk.map(function (d) { return { sku: String(d.sku), sprice: 0 }; }))
+                            .then(function () { saved += chunk.length; })
+                            .catch(function (err) {
+                                console.error('Alibaba clear S PRC error:', err);
+                                failed += chunk.length;
+                            });
+                    });
+                })(targets.slice(i, i + CHUNK));
+            }
+            chain.then(function () {
+                $btn.prop('disabled', false);
+                if (failed > 0 && saved > 0) abToast('warning', 'SPRICE cleared for ' + saved + ' SKU(s); ' + failed + ' failed to save');
+                else if (failed > 0) abToast('danger', 'Failed to clear SPRICE data');
+                else abToast('success', 'SPRICE cleared for ' + saved + ' SKU(s)');
+            });
+        });
         $('#ab-apply-discount-btn').on('click', abApplyPrcMode);
         $('#ab-discount-input').on('keypress', function (e) {
             if (e.which === 13) { e.preventDefault(); abApplyPrcMode(); }

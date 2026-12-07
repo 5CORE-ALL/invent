@@ -541,6 +541,8 @@
                         </ul>
                     </div>
 
+                    <button id="clear-sprice-btn" class="btn btn-sm btn-danger pricing-filter-item" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
+
                     <button type="button" class="btn btn-sm btn-success pricing-filter-item" data-bs-toggle="modal" data-bs-target="#exportModal" title="Export">
                         <i class="fa fa-file-excel"></i>
                     </button>
@@ -989,8 +991,15 @@
             return (isFinite(n) && n > 0) ? Math.round(n * 100) / 100 : 0;
         }
         /** The rule price before the LMP cap and the Std Prc maximum: Sprc Dil price (switch ON) or the Std prc vs dil price. 0 when none. */
+        /** SKUs cleared with the Clear SPRICE button stay blank (no rule repaint) until reload or a rule switch (the switch script empties the Set). Upper-case SKU keys. */
+        window.amzSpriceClearedSkus = window.amzSpriceClearedSkus || new Set();
+        function ebay2SpriceIsCleared(rowData) {
+            if (!rowData || !window.amzSpriceClearedSkus || window.amzSpriceClearedSkus.size === 0) return false;
+            return window.amzSpriceClearedSkus.has(String(rowData['(Child) sku'] || '').trim().toUpperCase());
+        }
         function ebay2LiveRuleSprice(rowData) {
             if (!rowData || rowData.is_parent_summary || rowData.is_parent_row || rowData.is_parent) return 0;
+            if (ebay2SpriceIsCleared(rowData)) return 0;
             // Sprc Dil and Std prc vs dil both switched OFF: no rule price, the saved S PRC stays as it is.
             if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none') return 0;
             try {
@@ -1020,6 +1029,7 @@
         function ebay2DisplayedSprice(rowData) {
             const base = ebay2DisplayedSpriceBase(rowData);
             if (!rowData || rowData.is_parent_summary || rowData.is_parent_row || rowData.is_parent) return base;
+            if (ebay2SpriceIsCleared(rowData)) return 0;
             // Both S PRC switches OFF: only the CVR Price Rule prices (off Std Prc). Other SKUs keep their saved S PRC.
             if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none') {
                 const onlyP = (typeof window.ebayCvrOnlyPrice === 'function') ? window.ebayCvrOnlyPrice(rowData, ebay2CapSpriceToLmp) : 0;
@@ -2715,6 +2725,80 @@
                     applyDiscount();
                 }
             });
+
+            // Clear SPRICE for the ticked SKUs (same as Amazon's Clear SPRICE button)
+            $('#clear-sprice-btn').on('click', function() {
+                clearSpriceForSelected();
+            });
+
+            function clearSpriceForSelected() {
+                if (!table || selectedSkus.size === 0) {
+                    showToast('error', 'Please select SKUs first (pick a Prc Mode to show the checkboxes)');
+                    return;
+                }
+                if (!confirm('Are you sure you want to clear SPRICE for ' + selectedSkus.size + ' selected SKU(s)?')) {
+                    return;
+                }
+
+                // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs:
+                // they stay blank until the page reloads or the ON rule is switched.
+                const clearedSet = window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
+                const updates = [];
+
+                table.getRows('all').forEach(function(row) {
+                    const rowData = row.getData() || {};
+                    if (isEbay2TabulatorParentRow(rowData)) return;
+                    const sku = rowData['(Child) sku'];
+                    if (!sku || !selectedSkus.has(sku)) return;
+                    const key = String(sku).trim().toUpperCase();
+                    clearedSet.add(key);
+                    // Also the full-data copy the page re-reads when it redraws.
+                    (typeof allTableData !== 'undefined' && allTableData ? allTableData : []).some(function(r) {
+                        if (String((r && r['(Child) sku']) || '').trim().toUpperCase() !== key) return false;
+                        r.SPRICE = 0; r.SPRICE_SERVER = 0; r.has_custom_sprice = false; r.SPRICE_STATUS = null;
+                        return true;
+                    });
+                    if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
+                    try {
+                        row.update({
+                            SPRICE: 0,
+                            SPRICE_SERVER: 0,
+                            SPFT: 0,
+                            'Spft%': 0,
+                            SROI: 0,
+                            SGROI: 0,
+                            SGPFT: 0,
+                            SPRICE_STATUS: null,
+                            has_custom_sprice: false
+                        });
+                    } catch (e) { ebay2SafeRowUpdate(row, { SPRICE: 0, SPRICE_SERVER: 0, SPRICE_STATUS: null, has_custom_sprice: false }); }
+                    try { row.reformat(); } catch (e) { /* ignore */ }
+                    updates.push({ sku: sku, sprice: 0 });
+                });
+
+                if (updates.length === 0) {
+                    showToast('warning', 'No SPRICE values to clear for selected SKUs');
+                    return;
+                }
+
+                // Existing S PRC save route in batch form ({ updates: [{ sku, sprice }] }), sprice 0 = cleared. No push.
+                $.ajax({
+                    url: '/save-ebay2-sprice',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: { updates: updates, _token: '{{ csrf_token() }}' },
+                    success: function(res) {
+                        const n = (res && res.saved != null) ? res.saved : updates.length;
+                        const skipped = (res && res.skipped) ? res.skipped : 0;
+                        showToast(skipped > 0 ? 'warning' : 'success',
+                            'SPRICE cleared for ' + n + ' SKU(s)' + (skipped > 0 ? (', ' + skipped + ' failed') : ''));
+                    },
+                    error: function(xhr) {
+                        console.error('Failed to clear SPRICE:', xhr);
+                        showToast('error', 'Failed to clear SPRICE data');
+                    }
+                });
+            }
 
             // Badge filter click handlers - Work together with other filters
             $('.sold-filter-badge[data-filter="zero"], #zero-sold-count-badge').on('click', function() {

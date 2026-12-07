@@ -213,6 +213,7 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'walmart'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'walmart'])
                 </div>
@@ -1381,6 +1382,64 @@
                     try { row.reformat(); } catch (e) { /* ignore */ }
                 });
             }
+
+            // Clear SPRICE for the ticked rows (checkbox column = selectedSkus), saved through /save-walmart-sprice with sprice 0.
+            // Walmart's S PRC cell shows the saved SPRICE only (chPromoTableSprice), so no rule-repaint guard is needed.
+            $('#clear-sprice-btn').on('click', function() {
+                const $btn = $(this);
+                if (selectedSkus.size === 0) {
+                    showToast('error', 'Please select SKUs first (pick a Prc Mode to show the checkboxes)');
+                    return;
+                }
+                const rowByKey = {};
+                (table.getRows('all') || []).forEach(function(r) {
+                    const d = r.getData() || {};
+                    if (walmartRowIsChild(d)) rowByKey[String(d['(Child) sku']).trim().toUpperCase()] = r;
+                });
+                const skus = Array.from(selectedSkus).filter(function(s) { return rowByKey[String(s).trim().toUpperCase()]; });
+                if (skus.length === 0) {
+                    showToast('error', 'No child SKUs selected');
+                    return;
+                }
+                if (!confirm('Are you sure you want to clear SPRICE for ' + skus.length + ' selected SKU(s)?')) return;
+
+                let idx = 0, ok = 0, failed = 0;
+                $btn.prop('disabled', true);
+
+                function wipeRow(row) {
+                    if (typeof chPromoWipeSpriceRow === 'function') {
+                        chPromoWipeSpriceRow(row);
+                    } else {
+                        row.update({ SPRICE: 0, sprice: 0, has_custom_sprice: false, SGPFT: 0, SGROI: 0, SROI: 0, SPFT: 0, 'Spft%': 0 });
+                        try { row.reformat(); } catch (e) { /* ignore */ }
+                    }
+                    row.update({ SPRICE_STATUS: null });
+                }
+
+                function finish() {
+                    $btn.prop('disabled', false);
+                    if (ok > 0 && failed === 0) showToast('success', 'SPRICE cleared for ' + ok + ' SKU(s)');
+                    else if (ok > 0) showToast('error', 'SPRICE cleared for ' + ok + ' SKU(s); ' + failed + ' failed to save');
+                    else showToast('error', 'Failed to clear SPRICE data');
+                    if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e) { /* ignore */ } }
+                }
+
+                function next() {
+                    if (idx >= skus.length) { finish(); return; }
+                    const sku = String(skus[idx++]).trim();
+                    const row = rowByKey[sku.toUpperCase()];
+                    wipeRow(row);
+                    $.ajax({
+                        url: '/save-walmart-sprice',
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                        data: { sku: sku, sprice: 0 }
+                    }).done(function() { ok++; })
+                      .fail(function(xhr) { console.error('Clear SPRICE failed:', sku, xhr && xhr.responseText); failed++; })
+                      .always(function() { setTimeout(next, 40); });
+                }
+                next();
+            });
 
             $('#walmart-prc-apply-btn').on('click', function() {
                 const $applyBtn = $(this);

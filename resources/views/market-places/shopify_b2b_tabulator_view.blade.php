@@ -662,6 +662,7 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
 
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shopify_b2b'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shopify_b2b'])
@@ -819,6 +820,9 @@
         if (!data || isShopifyB2bParentRow(data)) return 0;
         // Set by hand in the Price Increase modal: the page shows the saved price, not the rule price
         if (data.sprice_manual && (parseFloat(data.SPRICE) || 0) > 0) return parseFloat(data.SPRICE);
+        // Cleared with the Clear SPRICE button: stays blank (no rule price) until reload or a rule switch.
+        if (window.amzSpriceClearedSkus && window.amzSpriceClearedSkus.size > 0
+            && window.amzSpriceClearedSkus.has(String(data['(Child) sku'] || '').trim().toUpperCase())) return 0;
         // Both switches OFF: no rule prices anything, the page shows the saved S PRC as it is.
         if (shopifyB2bSpriceRule() === 'none') {
             if (typeof chPromoTableSprice === 'function') {
@@ -1624,6 +1628,63 @@
             targetSgroiModeActive = (mode === 'target_sgroi');
             $('#sb2b-prc-input').val('');
             syncSb2bPriceModeUi();
+        });
+
+        // Clear SPRICE for the ticked rows (checkbox column = selectedSkus), saved through /shopify-b2b/save-sprice with sprice 0.
+        $('#clear-sprice-btn').on('click', function() {
+            if (!table) return;
+            if (selectedSkus.size === 0) {
+                showToast('Please select SKUs first (pick a Prc Mode to show the checkboxes)', 'error');
+                return;
+            }
+            const rowByKey = {};
+            (table.getRows('all') || []).forEach(function(r) {
+                const d = r.getData() || {};
+                if (!isShopifyB2bParentRow(d) && d['(Child) sku']) rowByKey[String(d['(Child) sku']).trim().toUpperCase()] = r;
+            });
+            const targets = [];
+            Array.from(selectedSkus).forEach(function(sku) {
+                const row = rowByKey[String(sku).trim().toUpperCase()];
+                if (row) targets.push({ sku: String(row.getData()['(Child) sku']).trim(), row: row });
+            });
+            if (!targets.length) {
+                showToast('No child SKUs selected', 'error');
+                return;
+            }
+            if (!confirm('Are you sure you want to clear SPRICE for ' + targets.length + ' selected SKU(s)?')) return;
+
+            // Rule-driven S PRC repaints the rule price when nothing is stored, so remember the cleared SKUs:
+            // they stay blank until the page reloads or the ON rule is switched (sprice-rule-switch clears this Set).
+            const clearedSet = window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
+            targets.forEach(function(t) {
+                clearedSet.add(t.sku.toUpperCase());
+                if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(t.row);
+                t.row.update({
+                    SPRICE: 0, sprice: 0, calc_price: 0, has_custom_sprice: false,
+                    SGPFT: 0, SNPFT: 0, SPFT: 0, SROI: 0, SNROI: 0,
+                    sprice_manual: false, SPRICE_MANUAL: false, SPRICE_STATUS: null
+                });
+                try { t.row.reformat(); } catch (e) { /* ignore */ }
+            });
+
+            const $btn = $(this).prop('disabled', true);
+            $.ajax({
+                url: '/shopify-b2b/save-sprice',
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                data: { updates: targets.map(function(t) { return { sku: t.sku, sprice: 0 }; }) }
+            }).done(function(resp) {
+                const failN = ((resp && resp.errors) || []).length;
+                const okN = targets.length - failN;
+                if (failN > 0) showToast('SPRICE cleared for ' + okN + ' SKU(s); ' + failN + ' failed to save', 'error');
+                else showToast('SPRICE cleared for ' + okN + ' SKU(s)', 'success');
+                if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e2) { /* ignore */ } }
+            }).fail(function(xhr) {
+                console.error('Failed to clear SPRICE:', xhr && xhr.responseText);
+                showToast('Failed to clear SPRICE data', 'error');
+            }).always(function() {
+                $btn.prop('disabled', false);
+            });
         });
 
         $('#sb2b-prc-apply-btn').on('click', function() {

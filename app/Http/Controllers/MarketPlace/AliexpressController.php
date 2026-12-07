@@ -2278,7 +2278,23 @@ class AliexpressController extends Controller
                 if (!$sku || $sprice === null) continue;
 
                 $sprice = (float) $sprice;
-                if ($sprice <= 0) continue;
+                if ($sprice < 0) continue;
+
+                // sprice = 0 means "Clear SPRICE": wipe the stored S PRC and its derived metrics.
+                if ($sprice == 0.0) {
+                    $view   = AliexpressDataView::firstOrNew(['sku' => $sku]);
+                    $stored = is_array($view->value) ? $view->value
+                            : (json_decode($view->value, true) ?: []);
+                    $stored['SPRICE'] = 0;
+                    $stored['SGPFT']  = 0;
+                    $stored['SROI']   = 0;
+                    $stored['SPRICE_STATUS'] = null;
+                    $stored['SPRICE_PUSHED_VALUE'] = null;
+                    $view->value = $stored;
+                    $view->save();
+                    $updatedCount++;
+                    continue;
+                }
 
                 // Get LP / Ship from ProductMaster
                 $productMaster = ProductMaster::where('sku', $sku)->first();

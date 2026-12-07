@@ -349,6 +349,7 @@
                                 <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                             </ul>
                         </div>
+                        <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                         <span id="ae-discount-container" class="ms-1" style="display:none;">
                             <span class="d-inline-flex align-items-center gap-1">
                                 <span id="ae-discount-type-wrap">
@@ -900,10 +901,21 @@
             return 0;
         }
         window.aeLiveRuleSprice = aeLiveRuleSprice;
+        /** Shared with partials/sprice-rule-switch, which clears this Set when the ON rule is switched. */
+        function aeSpriceClearedSet() {
+            return window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
+        }
+        function aeIsSpriceCleared(data) {
+            const set = window.amzSpriceClearedSkus;
+            if (!set || !set.size || !data) return false;
+            return set.has(String(data.sku || '').trim().toUpperCase());
+        }
         /** Live rule price first (so a switch or rule edit repaints at once), else the saved S PRC. */
         function aeRuleSpriceRaw(data) {
             if (!data || data.is_parent) return 0;
             // A SKU under clearance is priced by the Clearance Target NROI% only (aeLiveRuleSprice); until the rules load, the saved S PRC.
+            // SKUs cleared with the Clear SPRICE button stay blank until a rule switch (partial clears the set) or reload.
+            if (aeIsSpriceCleared(data)) return 0;
             const live = aeLiveRuleSprice(data);
             if (live > 0) return live;
             return aeSavedSprice(data);
@@ -1281,6 +1293,8 @@
             opts = opts || {};
             updates = (updates || []).map(function(u) {
                 const next = Object.assign({}, u);
+                // A new S PRC for a SKU cleared earlier: let it show again.
+                if (Number(next.sprice) > 0 && next.sku && window.amzSpriceClearedSkus) window.amzSpriceClearedSkus.delete(String(next.sku).trim().toUpperCase());
                 if (!(Number(next.sprice) > 0) || !next.sku || !table) return next;
                 let row = null;
                 try {
@@ -1349,6 +1363,58 @@
             });
             return rows;
         }
+
+        /** Clear SPRICE for the rows ticked in the left checkbox column (same selection as Prc Mode Apply). */
+        function clearSpriceForSelected() {
+            const targetRows = aeSamePriceTargetRows();
+            if (!targetRows.length) {
+                aeNotify('Please select SKUs first (pick a Prc Mode to show the checkboxes)', 'error');
+                return;
+            }
+            if (!confirm('Are you sure you want to clear SPRICE for ' + targetRows.length + ' selected SKU(s)?')) return;
+
+            // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs:
+            // they stay blank until a rule switch or reload.
+            const clearedSet = aeSpriceClearedSet();
+            const updates = [];
+            targetRows.forEach(function(row) {
+                const sku = (row.getData() || {}).sku;
+                if (!sku) return;
+                clearedSet.add(String(sku).trim().toUpperCase());
+                if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
+                // Also the full-data copies the page re-reads on filter / redraw, and the table rows.
+                aeApplyPushPatchToSku(sku, {
+                    SPRICE: 0, sprice: 0, has_custom_sprice: false,
+                    SGPFT: 0, sgpft: 0, SROI: 0, sroi: 0, SGROI: 0, sgroi: 0, SNROI: 0, snroi: 0,
+                    SPFT: 0, spft: 0, 'Spft%': 0,
+                    SPRICE_STATUS: null, SPRICE_PUSHED_VALUE: null
+                });
+                updates.push({ sku: sku, sprice: 0 });
+            });
+            if (!updates.length) {
+                aeNotify('No SPRICE values to clear for selected SKUs', 'warning');
+                return;
+            }
+            const post = function() {
+                return $.ajax({
+                    url: '{{ route("aliexpress.pricing.save.sprice") }}',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: { updates: updates },
+                    success: function() { aeNotify('SPRICE cleared for ' + updates.length + ' SKU(s)', 'success'); },
+                    error: function(xhr) {
+                        console.error('Failed to clear SPRICE:', xhr);
+                        aeNotify('Failed to clear SPRICE data', 'error');
+                    }
+                });
+            };
+            if (typeof chPromoEnqueueSpriceSave === 'function') chPromoEnqueueSpriceSave(post);
+            else post();
+        }
+        $(document).on('click', '#clear-sprice-btn', function(e) {
+            e.preventDefault();
+            clearSpriceForSelected();
+        });
 
         function applyAeDiscount() {
             const discountType = $('#ae-discount-type').val();
