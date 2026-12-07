@@ -1058,6 +1058,7 @@
             min-height: 260px;
         }
         #dim-wt-master-datatable { transform-origin: top left; }
+        #dim-wt-master-datatable td.dimwt-missing-cell { color: #dc2626 !important; font-weight: 700; }
         @media (max-width: 1400px) {
             #dimWtTableWrap thead th { padding: 6px 3px; min-width: 0; }
             #dimWtTableWrap tbody td { padding: 4px 4px; }
@@ -2397,8 +2398,10 @@
                     if (pkg.isExtraPackage) row.classList.add('dim-wt-package-extra');
                     row.setAttribute('data-package-index', String(pkg.packageIndex));
                     row.setAttribute('data-package-count', String(pkg.packageCount));
-                    const cellVal = (val, decimals) => isParentRow ? '--' : formatNumber(val || 0, decimals);
-                    const cellDim = (val) => isParentRow ? '--' : formatDimNumber(val || 0);
+                    // A SKU row with no data in a cell shows "M" (missing) instead of 0; parent rows show "--".
+                    const noData = (val) => isMissing(val) || (typeof val === 'number' && !Number.isFinite(val));
+                    const cellVal = (val, decimals) => isParentRow ? '--' : (noData(val) ? 'M' : formatNumber(val || 0, decimals));
+                    const cellDim = (val) => isParentRow ? '--' : (noData(val) ? 'M' : formatDimNumber(val || 0));
 
                     // Checkbox column (not shown for parent / extra package rows)
                     const checkboxCell = document.createElement('td');
@@ -2596,7 +2599,7 @@
                     const itmCbmCell = document.createElement('td');
                     itmCbmCell.className = 'text-center';
                     itmCbmCell.title = 'Item CBM';
-                    itmCbmCell.textContent = isParentRow ? '--' : formatNumber(getItemCbm(item), 4);
+                    itmCbmCell.textContent = isParentRow ? '--' : (noData(getItemCbm(item)) ? 'M' : formatNumber(getItemCbm(item), 4));
                     row.appendChild(itmCbmCell);
 
                     // Length (CM) column (use stored value or convert from inch) - hidden
@@ -2789,6 +2792,15 @@
                             const sku = this.getAttribute('data-sku');
                             openDimWtHistoryModal(id, sku);
                         });
+                    }
+
+                    // "M" cells: red and bold so missing data stands out
+                    for (let ci = 0; ci < row.cells.length; ci++) {
+                        const mc = row.cells[ci];
+                        if (mc.textContent === 'M') {
+                            mc.classList.add('dimwt-missing-cell');
+                            if (!mc.title) mc.title = 'Missing';
+                        }
                     }
 
                     tbody.appendChild(row);
