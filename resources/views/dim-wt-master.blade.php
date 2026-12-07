@@ -1050,6 +1050,18 @@
                 font-size: 10px;
             }
         }
+
+        /* Fit to screen: the table area takes the height left below the filters (set by the script at the end of the
+           page, so it follows the window size) and the table is scaled down until every column fits the width. */
+        #dimWtTableWrap {
+            max-height: var(--dimwt-avail, 600px);
+            min-height: 260px;
+        }
+        #dim-wt-master-datatable { transform-origin: top left; }
+        @media (max-width: 1400px) {
+            #dimWtTableWrap thead th { padding: 6px 3px; min-width: 0; }
+            #dimWtTableWrap tbody td { padding: 4px 4px; }
+        }
     </style>
 @endsection
 
@@ -1153,7 +1165,7 @@
                         </div>
                     </div>
 
-                    <div class="table-responsive">
+                    <div class="table-responsive" id="dimWtTableWrap">
                         <table id="dim-wt-master-datatable" class="table dt-responsive nowrap w-100">
                             <thead>
                                 <tr>
@@ -5103,6 +5115,52 @@
             }
 
         });
+    </script>
+    <script>
+        // Fit to screen (any window size): height = what is left of the window below the table's top edge, width = the table is
+        // scaled down (CSS zoom) just enough that all visible columns fit without a sideways scrollbar.
+        (function () {
+            const wrap = document.getElementById('dimWtTableWrap');
+            const table = document.getElementById('dim-wt-master-datatable');
+            if (!wrap || !table) return;
+            const MIN_ZOOM = 0.5;
+            let timer = null;
+
+            function fit() {
+                if (wrap.clientWidth === 0) return;
+                // Height
+                const top = wrap.getBoundingClientRect().top + (window.pageYOffset || 0);
+                const avail = Math.max(260, Math.floor(window.innerHeight - top - 16)) + 'px';
+                if (wrap.style.getPropertyValue('--dimwt-avail') !== avail) wrap.style.setProperty('--dimwt-avail', avail);
+
+                // Width: measure at normal size, then scale down only when the columns are wider than the area.
+                if (table.style.zoom) table.style.zoom = '';
+                const area = wrap.clientWidth;
+                const natural = Math.max(table.scrollWidth, table.offsetWidth);
+                let zoom = '';
+                if (natural > area + 1) {
+                    zoom = String(Math.max(MIN_ZOOM, (area / natural) * 0.995).toFixed(3));
+                }
+                if (zoom) table.style.zoom = zoom;
+            }
+
+            function schedule() {
+                clearTimeout(timer);
+                timer = setTimeout(fit, 200);
+            }
+
+            window.addEventListener('resize', schedule);
+            window.addEventListener('load', schedule);
+            if (window.ResizeObserver) new ResizeObserver(schedule).observe(wrap);
+            if (window.MutationObserver) {
+                const head = table.querySelector('thead');
+                const body = document.getElementById('table-body');
+                const mo = new MutationObserver(schedule);
+                if (head) mo.observe(head, { attributes: true, attributeFilter: ['class', 'style'], subtree: true });
+                if (body) mo.observe(body, { childList: true });
+            }
+            schedule();
+        })();
     </script>
 @endsection
 
