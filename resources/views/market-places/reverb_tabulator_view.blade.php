@@ -650,6 +650,23 @@
                         <option value="error">Error</option>
                     </select>
 
+                    <select id="nroi-filter" class="form-select form-select-sm flex-shrink-0" style="width: 110px;"
+                            title="NROI% — same bands as the NROI% colours">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+                    <select id="npft-filter" class="form-select form-select-sm flex-shrink-0" style="width: 110px;"
+                            title="NPFT% — same bands as the NPFT% colours">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     <select id="roi-filter" class="form-select form-select-sm flex-shrink-0" style="width: 110px;">
                         <option value="all">ROI%</option>
                         <option value="lt40">&lt; 40%</option>
@@ -699,6 +716,22 @@
                         <i class="fas fa-file-excel"></i>
                     </button>
 
+                    {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
+                    <div class="btn-group flex-shrink-0">
+                        <button type="button" id="reverb-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                            <i class="fas fa-percent"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="reverb-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
+
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'reverb'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'reverb'])
 
@@ -734,6 +767,26 @@
 
             </div>
             <div class="card-body" style="padding: 0;">
+                <!-- Prc Mode apply bar (shown while a Prc Mode is picked) -->
+                <div id="reverb-prc-bar" class="p-2 bg-light border-bottom" style="display: none;">
+                    <div class="d-flex align-items-center gap-2">
+                        <span id="reverb-prc-type-block">
+                            <label class="mb-0 fw-bold me-1" for="reverb-prc-type-select">Type:</label>
+                            <select id="reverb-prc-type-select" class="form-select form-select-sm" style="width: 130px; display: inline-block;">
+                                <option value="percentage">Percent (%)</option>
+                                <option value="value">Value ($)</option>
+                            </select>
+                        </span>
+                        <label class="mb-0 fw-bold" id="reverb-prc-input-label" for="reverb-prc-input">Value:</label>
+                        <input type="number" id="reverb-prc-input" class="form-control form-control-sm"
+                            placeholder="Enter percentage" step="0.01" min="0"
+                            style="width: 190px; display: inline-block;">
+                        <button type="button" id="reverb-prc-apply-btn" class="btn btn-sm btn-primary">
+                            <i class="fas fa-check"></i> Apply
+                        </button>
+                        <span id="reverb-prc-selected-count" class="text-muted ms-2">(0 SKUs selected)</span>
+                    </div>
+                </div>
                 <div id="reverb-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
                     <!-- Table body -->
                     <div id="reverb-table" style="flex: 1;"></div>
@@ -2840,7 +2893,26 @@
                 }
             },
             columns: [
-               
+                {
+                    // Prc Mode selection column: visible only while a Prc Mode is picked. Uses the page's selectedSkus set.
+                    title: "",
+                    field: "_select",
+                    hozAlign: "center",
+                    headerSort: false,
+                    frozen: true,
+                    visible: false,
+                    width: 40,
+                    titleFormatter: function() {
+                        return '<input type="checkbox" id="reverb-select-all-checkbox" style="cursor: pointer;" title="Select all filtered SKUs">';
+                    },
+                    formatter: function(cell) {
+                        const d = cell.getRow().getData();
+                        if (!reverbRowIsChild(d)) return '';
+                        const sku = reverbRowSku(d);
+                        const checked = selectedSkus.has(sku) ? ' checked' : '';
+                        return '<input type="checkbox" class="sku-select-checkbox" data-sku="' + sku.replace(/"/g, '&quot;') + '"' + checked + ' style="cursor: pointer;">';
+                    }
+                },
                 {
                     title: "Parent",
                     field: "Parent",
@@ -3594,6 +3666,250 @@
             ParentExpand.bind();
         }
 
+        // ==================== Prc Mode (Decrease / Increase / Same / Target SNROI% / Target SGROI%) ====================
+        let decreaseModeActive = false;
+        let increaseModeActive = false;
+        let samePriceModeActive = false;
+        let targetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
+        let targetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
+
+        function reverbAnyPrcModeActive() {
+            return decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive;
+        }
+
+        /**
+         * Exact S PRC (to the cent, no retail rounding) that makes the page's own SGROI% / SNROI% equal the target.
+         *   SGROI% = (S × margin − Ship − LP) / LP × 100        => S = (LP × (1 + T/100) + Ship) / margin
+         *   SNROI% = SGROI% − Ads% × S / LP                     => S = (LP × (1 + T/100) + Ship) / (margin − Ads/100)
+         * margin = reverbTakeRate(row), Ads% = REVERB_CHANNEL_ADS_PCT (same as reverbComputePriceMetrics).
+         */
+        function reverbPriceForTargetRoi(d, targetPct, kind) {
+            const t = parseFloat(targetPct);
+            const lp = parseFloat(d && (d.LP_productmaster != null && d.LP_productmaster !== '' ? d.LP_productmaster : d.LP)) || 0;
+            if (!isFinite(t) || !(lp > 0)) return 0;
+            const ship = parseFloat(d && (d.Ship_productmaster != null && d.Ship_productmaster !== '' ? d.Ship_productmaster : d.Ship)) || 0;
+            const adsFrac = (kind === 'snroi') ? ((parseFloat(REVERB_CHANNEL_ADS_PCT) || 0) / 100) : 0;
+            const denom = reverbTakeRate(d) - adsFrac;
+            if (!(denom > 0)) return 0;
+            const price = (lp * (1 + t / 100) + ship) / denom;
+            return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
+        }
+
+        /** Retail rounding for Decrease / Increase: < 20.99 as is; else ceil − 0.01 (ceil − 0.51 when that equals the current price). */
+        function reverbRetailRound(price, currentPrice) {
+            let p = Math.max(0.01, +Number(price).toFixed(2));
+            if (p < 20.99) return p;
+            let r = +(Math.ceil(p) - 0.01).toFixed(2);
+            if (Math.abs(r - (parseFloat(currentPrice) || 0)) < 0.005) r = +(Math.ceil(p) - 0.51).toFixed(2);
+            return Math.max(0.01, r);
+        }
+
+        function reverbUpdatePrcSelectedCount() {
+            const n = selectedSkus.size;
+            $('#reverb-prc-selected-count').text('(' + n + ' SKU' + (n === 1 ? '' : 's') + ' selected)');
+        }
+
+        function reverbUpdateSelectAllCheckbox() {
+            if (!table) return;
+            const keys = (table.getData('active') || []).filter(reverbRowIsChild).map(reverbRowSku);
+            $('#reverb-select-all-checkbox').prop('checked', keys.length > 0 && keys.every(function(s) { return selectedSkus.has(s); }));
+        }
+
+        function reverbSyncPrcBar() {
+            const $inp = $('#reverb-prc-input');
+            if (samePriceModeActive) {
+                $('#reverb-prc-type-block').hide();
+                $('#reverb-prc-input-label').text('Price ($):');
+                $inp.attr('placeholder', 'Enter SPRICE for all selected').attr('min', '0').removeAttr('max');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $('#reverb-prc-type-block').hide();
+                $('#reverb-prc-input-label').text('Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' (%):');
+                $inp.attr('placeholder', 'e.g. 25 (can be negative)').removeAttr('min').removeAttr('max');
+            } else {
+                $('#reverb-prc-type-block').show();
+                $('#reverb-prc-input-label').text('Value:');
+                $inp.attr('min', '0').attr('placeholder', $('#reverb-prc-type-select').val() === 'percentage' ? 'Enter percentage' : 'Enter value');
+                if ($('#reverb-prc-type-select').val() === 'percentage') $inp.attr('max', '100'); else $inp.removeAttr('max');
+            }
+        }
+
+        // Prc Mode button look (same as /amazon-tabulator-view)
+        function reverbPrcModeBtnUi($btn) {
+            $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info btn-outline-primary btn-outline-secondary btn-outline-danger');
+            if (decreaseModeActive) {
+                $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+            } else if (increaseModeActive) {
+                $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+            } else if (samePriceModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
+            } else {
+                $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+            }
+        }
+
+        function reverbSyncPriceModeUi() {
+            reverbPrcModeBtnUi($('#reverb-price-mode-btn'));
+            reverbSyncPrcBar();
+            const selectColumn = table.getColumn('_select');
+            if (reverbAnyPrcModeActive()) {
+                if (selectColumn) selectColumn.show();
+                $('#reverb-prc-bar').show();
+                reverbUpdatePrcSelectedCount();
+                reverbUpdateSelectAllCheckbox();
+                return;
+            }
+            if (selectColumn) selectColumn.hide();
+            selectedSkus.clear();
+            $('.sku-select-checkbox').prop('checked', false);
+            $('#reverb-select-all-checkbox').prop('checked', false);
+            $('#reverb-prc-bar').hide();
+            reverbUpdatePrcSelectedCount();
+        }
+
+        $(document).on('click', '#reverb-price-pct-dropdown a[data-mode]', function(e) {
+            e.preventDefault();
+            const mode = $(this).data('mode');
+            decreaseModeActive = (mode === 'decrease');
+            increaseModeActive = (mode === 'increase');
+            samePriceModeActive = (mode === 'same');
+            targetSnroiModeActive = (mode === 'target_snroi');
+            targetSgroiModeActive = (mode === 'target_sgroi');
+            $('#reverb-prc-input').val('');
+            reverbSyncPriceModeUi();
+        });
+
+        // Type (Percent / Value) change: no effect in Same Price / Target modes (their type selector is hidden)
+        $('#reverb-prc-type-select').on('change', function() {
+            if (samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) return;
+            reverbSyncPrcBar();
+        });
+
+        // Row checkboxes
+        $(document).on('change', '.sku-select-checkbox', function() {
+            const sku = $(this).data('sku');
+            if ($(this).prop('checked')) selectedSkus.add(sku); else selectedSkus.delete(sku);
+            reverbUpdatePrcSelectedCount();
+            reverbUpdateSelectAllCheckbox();
+        });
+        // Select all (filtered, child rows only)
+        $(document).on('change', '#reverb-select-all-checkbox', function() {
+            const isChecked = $(this).prop('checked');
+            (table.getData('active') || []).filter(reverbRowIsChild).forEach(function(d) {
+                const sku = reverbRowSku(d);
+                if (isChecked) selectedSkus.add(sku); else selectedSkus.delete(sku);
+            });
+            $('.sku-select-checkbox').each(function() {
+                $(this).prop('checked', selectedSkus.has($(this).data('sku')));
+            });
+            reverbUpdatePrcSelectedCount();
+        });
+        // Keep the header checkbox right after a filter / page change re-renders the header
+        table.on('renderComplete', function() {
+            if (reverbAnyPrcModeActive()) reverbUpdateSelectAllCheckbox();
+        });
+
+        /** Save one S PRC through /reverb-save-sprice and repaint the row (SPRICE + SPFT / SROI / SNROI columns). */
+        function reverbSaveHandSprice(row, sku, price) {
+            return $.ajax({
+                url: '/reverb-save-sprice',
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                data: { sku: sku, sprice: price, _token: '{{ csrf_token() }}' }
+            }).done(function() {
+                const d = row.getData();
+                // sprice_manual: reverbLiveRuleSprice() then leaves the saved price alone, so the cell shows exactly what was applied
+                row.update(Object.assign({
+                    SPRICE: price,
+                    sprice: price,
+                    has_custom_sprice: true,
+                    sprice_manual: true
+                }, reverbSpriceMetricPatch(price, d)));
+                try { row.reformat(); } catch (e) { /* ignore */ }
+                if (typeof reverbSyncRowInDataset === 'function') {
+                    reverbSyncRowInDataset(sku, { SPRICE: price, sprice: price, has_custom_sprice: true, sprice_manual: true });
+                }
+            });
+        }
+
+        $('#reverb-prc-apply-btn').on('click', function() {
+            const $applyBtn = $(this);
+            if (!reverbAnyPrcModeActive()) {
+                showToast('Pick a Prc Mode (Decrease, Increase, Same Price, Target SNROI% or Target SGROI%)', 'error');
+                return;
+            }
+            if (selectedSkus.size === 0) {
+                showToast('Please select at least one SKU', 'error');
+                return;
+            }
+            const isTargetMode = targetSnroiModeActive || targetSgroiModeActive;
+            const targetKind = targetSnroiModeActive ? 'snroi' : 'sgroi';
+            const inputValue = parseFloat($('#reverb-prc-input').val());
+            if (!isFinite(inputValue)) {
+                showToast(isTargetMode ? 'Please enter the target %' : (samePriceModeActive ? 'Please enter a valid price' : 'Please enter a valid number'), 'error');
+                return;
+            }
+            if (!isTargetMode && inputValue < 0) {
+                showToast('Please enter a valid positive number', 'error');
+                return;
+            }
+            const discountType = $('#reverb-prc-type-select').val();
+            const mode = isTargetMode ? targetKind : (samePriceModeActive ? 'same' : (increaseModeActive ? 'increase' : 'decrease'));
+
+            // Child rows of the selected SKUs (parent / summary rows are skipped)
+            const rowByKey = {};
+            (table.getRows() || []).forEach(function(r) {
+                const d = r.getData() || {};
+                if (reverbRowIsChild(d)) rowByKey[reverbRowSkuKey(reverbRowSku(d))] = r;
+            });
+            const skus = Array.from(selectedSkus);
+            let idx = 0, ok = 0, failed = 0, skipped = 0;
+            $applyBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Applying...');
+
+            function finish() {
+                $applyBtn.prop('disabled', false).html('<i class="fas fa-check"></i> Apply');
+                const parts = [];
+                if (ok > 0) {
+                    if (isTargetMode) parts.push('Target ' + (targetKind === 'snroi' ? 'SNROI' : 'SGROI') + ' ' + inputValue + '% applied to ' + ok + ' SKU(s)');
+                    else if (mode === 'same') parts.push('Same price $' + inputValue.toFixed(2) + ' applied to ' + ok + ' SKU(s)');
+                    else parts.push('SPRICE ' + (mode === 'decrease' ? 'decreased' : 'increased') + ' for ' + ok + ' SKU(s)');
+                }
+                if (skipped > 0) parts.push(skipped + ' skipped (LP / price missing or no valid price)');
+                if (failed > 0) parts.push(failed + ' failed');
+                showToast(parts.length ? parts.join('. ') : 'Nothing was applied', ok > 0 && failed === 0 ? 'success' : 'error');
+                if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e) { /* ignore */ } }
+            }
+
+            function next() {
+                if (idx >= skus.length) { finish(); return; }
+                const sku = skus[idx++];
+                const row = rowByKey[reverbRowSkuKey(sku)];
+                if (!row) { skipped++; setTimeout(next, 0); return; }
+                const d = row.getData();
+                let newPrice = 0;
+                if (isTargetMode) {
+                    newPrice = reverbPriceForTargetRoi(d, inputValue, targetKind);
+                } else if (mode === 'same') {
+                    newPrice = +inputValue.toFixed(2);
+                } else {
+                    const cur = parseFloat(d['RV Price']) || 0;
+                    if (!(cur > 0)) { skipped++; setTimeout(next, 0); return; }
+                    const delta = discountType === 'percentage' ? cur * (inputValue / 100) : inputValue;
+                    newPrice = reverbRetailRound(mode === 'decrease' ? cur - delta : cur + delta, cur);
+                }
+                if (!(newPrice > 0)) { skipped++; setTimeout(next, 0); return; }
+                reverbSaveHandSprice(row, reverbRowSku(d), newPrice)
+                    .done(function() { ok++; })
+                    .fail(function(xhr) { console.error('Prc Mode save error:', sku, xhr && xhr.responseText); failed++; })
+                    .always(function() { setTimeout(next, 60); });
+            }
+            next();
+        });
+        $('#reverb-prc-input').on('keypress', function(e) {
+            if (e.which === 13) $('#reverb-prc-apply-btn').click();
+        });
+
         // SKU Search functionality
         $('#sku-search, #parent-search').on('keyup', function() {
             table.setFilter([
@@ -3840,6 +4156,32 @@
                 });
             }
 
+            // NROI% / NPFT% band filters (same bands as the column colours)
+            const nroiBand = $('#nroi-filter').val();
+            if (nroiBand && nroiBand !== 'all') {
+                table.addFilter(function(data) {
+                    const v = reverbComputeNetRoi(data);
+                    const n = (v == null || !isFinite(v)) ? 0 : v;
+                    if (nroiBand === 'lt-40') return n < 40;
+                    if (nroiBand === '40-70') return n >= 40 && n < 70;
+                    if (nroiBand === '70-125') return n >= 70 && n < 125;
+                    if (nroiBand === 'gte-125') return n >= 125;
+                    return true;
+                });
+            }
+            const npftBand = $('#npft-filter').val();
+            if (npftBand && npftBand !== 'all') {
+                table.addFilter(function(data) {
+                    const g = parseFloat(data['GPFT%']);
+                    const n = (isFinite(g) ? g : 0) - (parseFloat(REVERB_CHANNEL_ADS_PCT) || 0);
+                    if (npftBand === 'lte-10') return n <= 10;
+                    if (npftBand === '10-20') return n > 10 && n < 20;
+                    if (npftBand === '20-33') return n >= 20 && n < 33;
+                    if (npftBand === 'gte-33') return n >= 33;
+                    return true;
+                });
+            }
+
             // CVR filter — RV L30 ÷ Views × 100
             const cvrFilter = $('#cvr-filter').val();
             if (cvrFilter !== 'all') {
@@ -3964,7 +4306,7 @@
             applyFilters();
         });
 
-        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #cvr-filter, #reverb-stock-filter, #sold-filter, #status-filter').on('change', function() {
+        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #cvr-filter, #reverb-stock-filter, #sold-filter, #status-filter').on('change', function() {
             applyFilters();
         });
 

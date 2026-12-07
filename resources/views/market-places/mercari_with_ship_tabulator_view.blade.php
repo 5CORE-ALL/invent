@@ -232,6 +232,24 @@
                         <option value="gt125">125%+</option>
                     </select>
 
+                    <select id="nroi-filter" class="form-select form-select-sm" style="width: 120px;"
+                        title="Filter rows by NROI% band (no Ads% on this page: NROI = GROI%)">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+
+                    <select id="npft-filter" class="form-select form-select-sm" style="width: 120px;"
+                        title="Filter rows by NPFT% band (NPFT = GPFT%)">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     {{-- DIL% slabs — match /ebay-tabulator-view: red &lt;25, green 25–50, pink 50%+ --}}
                     <select id="dil-filter" class="form-select form-select-sm" style="width: 120px;"
                         title="Filter rows by Dil% (OV L30 / INV × 100)">
@@ -252,10 +270,18 @@
                     </select>
 
                     <!-- Increase / Decrease / Same Price S Price controls -->
-                    <button id="price-mode-btn" type="button" class="btn btn-sm btn-secondary"
-                        title="Cycle: Off → Decrease → Increase → Same Price → Off">
-                        <i class="fas fa-exchange-alt"></i> Price %
-                    </button>
+                    <div class="btn-group">
+                        <button type="button" id="price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="mercwship-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
                     <div id="discount-input-container" class="align-items-center gap-2" style="display: none;">
                         <span id="adjust-input-label" class="text-muted small d-none">Same Price ($):</span>
                         <span id="adjust-type-select-wrap">
@@ -270,41 +296,6 @@
                             <i class="fas fa-check"></i> Apply
                         </button>
                         <span id="adjust-selected-count" class="text-muted small"></span>
-                    </div>
-
-                    {{-- Target ROI% bulk control — back-solves S PRC for selected rows so SROI = Target ROI%.
-                         Mercari W Ship's SPFT / SROI include shipping (matches inline cellEdited + applyBtn handler).
-                         Formula: sprice = (LP × (1 + ROI%/100) + Ship) / factor   (factor = per-row `factor`, default 1) --}}
-                    <div class="d-inline-flex align-items-center gap-1 p-1 border rounded bg-light"
-                        id="target-roi-controls"
-                        title="Target ROI% — sets S Price = (LP × (1 + Target ROI%/100) + Ship) / factor on every selected row (back-solves so SROI column equals the target)">
-                        <label for="target-roi-input" class="form-label mb-0 small fw-bold text-nowrap">
-                            Target ROI%:
-                        </label>
-                        <input type="number" id="target-roi-input" class="form-control form-control-sm text-end"
-                            placeholder="e.g. 30" step="0.1" style="width: 80px;"
-                            title="Target ROI% applied to all selected rows when you click 'Apply S Price'">
-                        <button id="apply-target-roi-btn" class="btn btn-sm btn-success" type="button"
-                            title="Compute & save S Price = (LP × (1 + Target ROI%/100) + Ship) / factor for every selected row">
-                            <i class="fas fa-calculator"></i> Apply S Price
-                        </button>
-                    </div>
-
-                    {{-- Target GPFT% bulk control — back-solves S PRC for selected rows so SPFT = Target GPFT%.
-                         Formula: sprice = (LP + Ship) / (factor − GPFT%/100). Target GPFT% must be < factor*100. --}}
-                    <div class="d-inline-flex align-items-center gap-1 p-1 border rounded bg-light"
-                        id="target-gpft-controls"
-                        title="Target GPFT% — sets S Price = (LP + Ship) / (factor − Target GPFT%/100) on every selected row (back-solves so SPFT column equals the target)">
-                        <label for="target-gpft-input" class="form-label mb-0 small fw-bold text-nowrap">
-                            Target GPFT%:
-                        </label>
-                        <input type="number" id="target-gpft-input" class="form-control form-control-sm text-end"
-                            placeholder="e.g. 30" step="0.1" style="width: 80px;"
-                            title="Target GPFT% applied to all selected rows when you click 'Apply S Price'. Must be less than each row's take-home factor.">
-                        <button id="apply-target-gpft-btn" class="btn btn-sm btn-success" type="button"
-                            title="Compute & save S Price = (LP + Ship) / (factor − Target GPFT%/100) for every selected row">
-                            <i class="fas fa-calculator"></i> Apply S Price
-                        </button>
                     </div>
 
                     <button type="button" id="export-btn" class="btn btn-sm btn-warning ms-auto"
@@ -1152,6 +1143,10 @@
             if (gpftFilterEl) gpftFilterEl.addEventListener('change', applyAllFilters);
             const roiFilterEl = document.getElementById('roi-filter');
             if (roiFilterEl) roiFilterEl.addEventListener('change', applyAllFilters);
+            const nroiFilterEl = document.getElementById('nroi-filter');
+            if (nroiFilterEl) nroiFilterEl.addEventListener('change', applyAllFilters);
+            const npftFilterEl = document.getElementById('npft-filter');
+            if (npftFilterEl) npftFilterEl.addEventListener('change', applyAllFilters);
             const dilFilterEl = document.getElementById('dil-filter');
             if (dilFilterEl) dilFilterEl.addEventListener('change', applyAllFilters);
             const soldFilterEl = document.getElementById('sold-filter');
@@ -1167,27 +1162,32 @@
                 });
             }
 
-            // Price % toggle — cycle Off → Decrease → Increase → Same Price → Off
-            const priceModeBtn = document.getElementById('price-mode-btn');
-            if (priceModeBtn) {
-                priceModeBtn.addEventListener('click', function() {
-                    if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
-                        decreaseModeActive = true;  increaseModeActive = false; samePriceModeActive = false;
-                    } else if (decreaseModeActive) {
-                        decreaseModeActive = false; increaseModeActive = true;  samePriceModeActive = false;
-                    } else if (increaseModeActive) {
-                        decreaseModeActive = false; increaseModeActive = false; samePriceModeActive = true;
-                    } else {
-                        decreaseModeActive = false; increaseModeActive = false; samePriceModeActive = false;
-                    }
-                    syncPriceModeUi();
-                });
-            }
+            // Prc Mode dropdown: Decrease / Increase / Same Price / Target SNROI% / Target SGROI% / Cancel
+            $(document).on('click', '#mercwship-price-pct-dropdown a[data-mode]', function(e) {
+                e.preventDefault();
+                const m = $(this).data('mode');
+                decreaseModeActive = (m === 'decrease');
+                increaseModeActive = (m === 'increase');
+                samePriceModeActive = (m === 'same');
+                targetSnroiModeActive = (m === 'target_snroi');
+                targetSgroiModeActive = (m === 'target_sgroi');
+                const amtEl = document.getElementById('adjust-amount-input');
+                if (amtEl) amtEl.value = '';
+                syncPriceModeUi();
+            });
 
             // Increase / Decrease / Same Price S Price — apply to selected rows
             const applyBtn = document.getElementById('apply-adjust-btn');
             if (applyBtn) {
                 applyBtn.addEventListener('click', function() {
+                    if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive && !targetSnroiModeActive && !targetSgroiModeActive) {
+                        alert('Turn on a Prc Mode first.');
+                        return;
+                    }
+                    if (targetSnroiModeActive || targetSgroiModeActive) {
+                        applyMercWsTargetPrice();
+                        return;
+                    }
                     const mode = samePriceModeActive ? 'same' : (increaseModeActive ? 'increase' : 'decrease');
                     const type = document.getElementById('adjust-type-select').value;
                     const amount = parseFloat(document.getElementById('adjust-amount-input').value);
@@ -1245,47 +1245,41 @@
             }
 
             /*
-             * Target ROI% / Target GPFT% bulk apply (Mercari w Ship, margin = per-row `factor`, default 1)
-             * --------------------------------------------------------------------------------------------
-             * Back-solves S Price so the resulting SROI / SPFT column matches the entered target.
-             * Mercari w Ship's SPFT / SROI formulas (used in the inline cellEdited handler and
-             * the Apply % / Same Price button above) INCLUDE shipping:
-             *     SPFT% = ((sprice * factor − lp − ship) / sprice) * 100
-             *     SROI% = ((sprice * factor − lp − ship) / lp)     * 100
-             *   → sprice = (lp * (1 + ROI%/100)  + ship) / factor
-             *   → sprice = (lp + ship) / (factor − GPFT%/100)
-             * Selection uses Tabulator's native getSelectedRows() (matches the existing
-             * Apply % flow). Each row is persisted via saveMercariStatus(sku, { sprice })
-             * so the same /mercari-with-ship-tabulator/save-status endpoint stores the new
-             * S Price. Plain 2-decimal rounding — no .99 / .49 retail snapping — because
-             * snapping would shift the achieved SROI / SPFT off the user-typed target.
+             * Target SNROI% / Target SGROI% (Prc Mode dropdown). Inverts the page's SGROI% formula
+             * (mercWsSgroiAtPrice): SGROI% = (S*margin - ship - LP) / LP * 100
+             *   -> S = (LP*(1+T/100) + ship) / margin
+             * SNROI% = SGROI% - Ads% * S / LP (Ads% = row ads_pct, as in the Offer Sprice modal)
+             *   -> S = (LP*(1+T/100) + ship) / (margin - Ads/100)
+             * Exact 2-decimal price (no .99 retail snapping), saved via saveMercariStatus(sku, { sprice }).
              */
-            function applyMercariWshipTargetBackSolve(computeFn, labelPrefix) {
+            function applyMercWsTargetPrice() {
+                const isSnroi = targetSnroiModeActive;
+                const label = isSnroi ? 'SNROI%' : 'SGROI%';
+                const rawInput = document.getElementById('adjust-amount-input').value;
+                const target = parseFloat(String(rawInput).replace(',', '.'));
                 const selectedRows = table.getSelectedRows();
                 if (selectedRows.length === 0) {
-                    alert('Please select at least one row first (turn on Price % to reveal checkboxes).');
+                    alert('Please select at least one row.');
                     return;
                 }
+                if (rawInput === '' || rawInput == null || !isFinite(target)) {
+                    alert('Please enter a valid Target ' + label + ' (a number, can be negative).');
+                    return;
+                }
+                let updatedCount = 0, skippedCount = 0;
+                selectedRows.forEach(function(row) {
+                    const d = row.getData();
+                    const lp = (typeof ebayDgLp === 'function') ? ebayDgLp(d) : (parseFloat(d.lp) || 0);
+                    const ship = (typeof ebayDgShip === 'function') ? ebayDgShip(d) : (parseFloat(d.ship) || 0);
+                    const margin = (typeof ebayDilTakehomeMargin === 'function') ? ebayDilTakehomeMargin(d) : (parseFloat(d.factor) || 1);
+                    const ads = isSnroi ? (parseFloat(d.ads_pct) || 0) : 0;
+                    const denom = margin - ads / 100;
+                    if (!(lp > 0) || !(denom > 0)) { skippedCount++; return; }
+                    const newPrice = +((lp * (1 + target / 100) + ship) / denom).toFixed(2);
+                    if (!isFinite(newPrice) || newPrice <= 0) { skippedCount++; return; }
 
-                let updatedCount  = 0;
-                let skippedNoLp   = 0;
-                let skippedHigh   = 0;
-
-                selectedRows.forEach(function (row) {
-                    const d  = row.getData();
-                    const lp = parseFloat(d.lp) || 0;
-                    if (lp <= 0) { skippedNoLp++; return; }
-                    const ship   = parseFloat(d.ship)   || 0;
-                    const factor = parseFloat(d.factor) || 1;
-
-                    const computed = computeFn(lp, ship, factor);
-                    if (computed == null) { skippedHigh++; return; }
-                    const newPrice = +computed.toFixed(2);
-                    if (!isFinite(newPrice) || newPrice <= 0) return;
-
-                    const spft = newPrice > 0 ? ((newPrice * factor - lp - ship) / newPrice) * 100 : 0;
-                    const sroi = lp > 0       ? ((newPrice * factor - lp - ship) / lp)     * 100 : 0;
-
+                    const spft = ((newPrice * margin - lp - ship) / newPrice) * 100;
+                    const sroi = ((newPrice * margin - lp - ship) / lp) * 100;
                     row.update({
                         sprice: newPrice,
                         SPFT: Math.round(spft * 100) / 100,
@@ -1296,69 +1290,12 @@
                 });
 
                 if (updatedCount === 0) {
-                    if (skippedHigh > 0) {
-                        alert(labelPrefix + ' too high — must be less than each row\'s take-home factor.');
-                    } else {
-                        alert('No selected rows have a usable LP > 0.');
-                    }
+                    alert('No selected rows have a usable LP > 0 (' + skippedCount + ' skipped).');
                     return;
                 }
-
-                let note = '';
-                if (skippedNoLp > 0) note += ' (' + skippedNoLp + ' skipped — no LP)';
-                if (skippedHigh > 0) note += ' (' + skippedHigh + ' skipped — target ≥ factor)';
-                if (window.toastr) {
-                    toastr.success(labelPrefix + ' applied to ' + updatedCount + ' SKU(s)' + note);
-                } else {
-                    console.info(labelPrefix + ' applied to ' + updatedCount + ' SKU(s)' + note);
-                }
-            }
-
-            const applyTargetRoiBtn = document.getElementById('apply-target-roi-btn');
-            if (applyTargetRoiBtn) {
-                applyTargetRoiBtn.addEventListener('click', function () {
-                    const rawInput = document.getElementById('target-roi-input').value;
-                    const targetRoiPct = parseFloat(String(rawInput).replace(',', '.'));
-
-                    if (rawInput === '' || rawInput == null) { alert('Please enter a Target ROI%.'); return; }
-                    if (!isFinite(targetRoiPct))             { alert('Target ROI% must be a number.'); return; }
-
-                    const roiMultiplier = 1 + (targetRoiPct / 100);
-                    applyMercariWshipTargetBackSolve(function (lp, ship, factor) {
-                        return (lp * roiMultiplier + ship) / factor;
-                    }, 'Target ROI ' + targetRoiPct + '%');
-                });
-            }
-
-            const applyTargetGpftBtn = document.getElementById('apply-target-gpft-btn');
-            if (applyTargetGpftBtn) {
-                applyTargetGpftBtn.addEventListener('click', function () {
-                    const rawInput = document.getElementById('target-gpft-input').value;
-                    const targetGpftPct = parseFloat(String(rawInput).replace(',', '.'));
-
-                    if (rawInput === '' || rawInput == null) { alert('Please enter a Target GPFT%.'); return; }
-                    if (!isFinite(targetGpftPct))            { alert('Target GPFT% must be a number.'); return; }
-
-                    const targetFraction = targetGpftPct / 100;
-                    applyMercariWshipTargetBackSolve(function (lp, ship, factor) {
-                        const denom = factor - targetFraction;
-                        if (denom <= 0) return null; // signals "target ≥ factor" skip
-                        return (lp + ship) / denom;
-                    }, 'Target GPFT ' + targetGpftPct + '%');
-                });
-            }
-
-            const targetRoiInput = document.getElementById('target-roi-input');
-            if (targetRoiInput) {
-                targetRoiInput.addEventListener('keypress', function (e) {
-                    if (e.which === 13 || e.keyCode === 13) applyTargetRoiBtn && applyTargetRoiBtn.click();
-                });
-            }
-            const targetGpftInput = document.getElementById('target-gpft-input');
-            if (targetGpftInput) {
-                targetGpftInput.addEventListener('keypress', function (e) {
-                    if (e.which === 13 || e.keyCode === 13) applyTargetGpftBtn && applyTargetGpftBtn.click();
-                });
+                const msg = 'Target ' + label + ' ' + target + '% applied to ' + updatedCount + ' SKU(s)'
+                    + (skippedCount > 0 ? ' (' + skippedCount + ' skipped)' : '');
+                if (window.toastr) toastr.success(msg); else console.info(msg);
             }
 
             // Missing L badge — click to toggle Missing-L filter (composes with other filters)
@@ -1404,6 +1341,12 @@
 
             const roiEl = document.getElementById('roi-filter');
             const roiFilter = roiEl ? roiEl.value : 'all';
+
+            const nroiEl = document.getElementById('nroi-filter');
+            const nroiFilter = nroiEl ? nroiEl.value : 'all';
+
+            const npftEl = document.getElementById('npft-filter');
+            const npftFilter = npftEl ? npftEl.value : 'all';
 
             const dilEl = document.getElementById('dil-filter');
             const dilFilter = dilEl ? dilEl.value : 'all';
@@ -1458,6 +1401,24 @@
                     if (roiFilter === '40-75'   && !(roiVal >= 40 && roiVal < 75))  return false;
                     if (roiFilter === '75-125'  && !(roiVal >= 75 && roiVal < 125)) return false;
                     if (roiFilter === 'gt125'   && !(roiVal >= 125))               return false;
+                }
+
+                // NROI% bands — no Ads% on this page, so NROI = GROI% column (ROI field)
+                if (nroiFilter && nroiFilter !== 'all') {
+                    const nroi = parseFloat(row.ROI) || 0;
+                    if (nroiFilter === 'lt-40'   && !(nroi < 40))                 return false;
+                    if (nroiFilter === '40-70'   && !(nroi >= 40 && nroi < 70))   return false;
+                    if (nroiFilter === '70-125'  && !(nroi >= 70 && nroi < 125))  return false;
+                    if (nroiFilter === 'gte-125' && !(nroi >= 125))               return false;
+                }
+
+                // NPFT% bands — NPFT = GPFT% column (PFT field)
+                if (npftFilter && npftFilter !== 'all') {
+                    const npft = parseFloat(row.PFT) || 0;
+                    if (npftFilter === 'lte-10' && !(npft <= 10))                 return false;
+                    if (npftFilter === '10-20'  && !(npft > 10 && npft < 20))     return false;
+                    if (npftFilter === '20-33'  && !(npft >= 20 && npft < 33))    return false;
+                    if (npftFilter === 'gte-33' && !(npft >= 33))                 return false;
                 }
 
                 // DIL% — ebay slabs: red <25, green 25–50, pink 50%+
@@ -1537,6 +1498,8 @@
         let decreaseModeActive = false;
         let increaseModeActive = false;
         let samePriceModeActive = false;
+        let targetSnroiModeActive = false;
+        let targetSgroiModeActive = false;
 
         // Show the adjust panel only when a mode is active AND rows are selected
         function updateAdjustPanel() {
@@ -1545,7 +1508,7 @@
             const selectedCount = (typeof table !== 'undefined' && table.getSelectedRows)
                 ? table.getSelectedRows().length
                 : 0;
-            const modeOn = decreaseModeActive || increaseModeActive || samePriceModeActive;
+            const modeOn = decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive;
             if (countEl) countEl.textContent = selectedCount ? (selectedCount + ' selected') : '';
             if (container) container.style.display = (modeOn && selectedCount > 0) ? 'flex' : 'none';
         }
@@ -1556,9 +1519,22 @@
             const label = document.getElementById('adjust-input-label');
             const input = document.getElementById('adjust-amount-input');
             const applyBtn = document.getElementById('apply-adjust-btn');
-            if (samePriceModeActive) {
+            if (targetSnroiModeActive || targetSgroiModeActive) {
                 if (wrap) wrap.style.display = 'none';
-                if (label) label.classList.remove('d-none');
+                if (label) {
+                    label.classList.remove('d-none');
+                    label.textContent = targetSnroiModeActive ? 'Target SNROI (%):' : 'Target SGROI (%):';
+                }
+                if (input) {
+                    input.setAttribute('placeholder', 'e.g. 25 (can be negative)');
+                    input.setAttribute('step', '0.1');
+                    input.removeAttribute('min');
+                    input.removeAttribute('max');
+                }
+                if (applyBtn) applyBtn.innerHTML = '<i class="fas fa-check"></i> Apply ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%');
+            } else if (samePriceModeActive) {
+                if (wrap) wrap.style.display = 'none';
+                if (label) { label.classList.remove('d-none'); label.textContent = 'Same Price ($):'; }
                 if (input) {
                     input.setAttribute('placeholder', 'Enter price (e.g. 19.99)');
                     input.setAttribute('step', '0.01');
@@ -1570,6 +1546,7 @@
                 if (input) {
                     input.setAttribute('placeholder', 'e.g. 10 or 2.50');
                     input.setAttribute('step', '0.1');
+                    input.setAttribute('min', '0');
                 }
                 if (applyBtn) applyBtn.innerHTML = '<i class="fas fa-check"></i> Apply';
             }
@@ -1579,23 +1556,28 @@
             const btn = document.getElementById('price-mode-btn');
             const selectCol = (typeof table !== 'undefined' && table.getColumn) ? table.getColumn('_select') : null;
 
-            btn.classList.remove('btn-secondary', 'btn-danger', 'btn-success', 'btn-info');
+            btn.classList.remove('btn-primary', 'btn-secondary', 'btn-danger', 'btn-success', 'btn-info', 'btn-warning',
+                'btn-outline-primary', 'btn-outline-secondary', 'btn-outline-danger', 'btn-outline-success');
 
             if (decreaseModeActive) {
-                btn.classList.add('btn-danger');
-                btn.innerHTML = '<i class="fas fa-arrow-down"></i> Decrease ON';
+                btn.classList.add('btn-warning');
+                btn.innerHTML = '<i class="fas fa-minus-circle"></i> Decrease';
                 if (selectCol) selectCol.show();
             } else if (increaseModeActive) {
                 btn.classList.add('btn-success');
-                btn.innerHTML = '<i class="fas fa-arrow-up"></i> Increase ON';
+                btn.innerHTML = '<i class="fas fa-plus-circle"></i> Increase';
                 if (selectCol) selectCol.show();
             } else if (samePriceModeActive) {
                 btn.classList.add('btn-info');
-                btn.innerHTML = '<i class="fas fa-equals"></i> Same Price ON';
+                btn.innerHTML = '<i class="fas fa-equals"></i> Same Price';
+                if (selectCol) selectCol.show();
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                btn.classList.add('btn-info');
+                btn.innerHTML = '<i class="fas fa-bullseye"></i> ' + (targetSnroiModeActive ? 'Target SNROI%' : 'Target SGROI%');
                 if (selectCol) selectCol.show();
             } else {
-                btn.classList.add('btn-secondary');
-                btn.innerHTML = '<i class="fas fa-exchange-alt"></i> Price %';
+                btn.classList.add('btn-primary');
+                btn.innerHTML = '<i class="fas fa-percent"></i>';
                 // Keep the selection checkbox column always visible (do not hide or clear selection).
                 if (selectCol) selectCol.show();
             }

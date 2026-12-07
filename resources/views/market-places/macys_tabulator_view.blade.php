@@ -183,6 +183,26 @@
                         <option value="gt125">125%+</option>
                     </select>
 
+                    <select id="nroi-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;"
+                        title="Filter by NROI% band (same bands as the NROI% colours; Macys has no Ads%, so NROI = GROI)">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+
+                    <select id="npft-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;"
+                        title="Filter by NPFT% band (same bands as the NPFT% colours; Macys has no Ads%, so NPFT = GPFT)">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     <select id="dil-filter" class="form-select form-select-sm"
                         style="width: 90px; display: inline-block;">
                         <option value="all">DIL%</option>
@@ -207,11 +227,46 @@
                     <button id="export-btn" class="btn btn-sm btn-info" title="Export CSV">
                         <i class="fas fa-file-excel"></i>
                     </button>
+                    {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
+                    <div class="btn-group">
+                        <button type="button" id="macys-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                            <i class="fas fa-percent"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="macys-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'macys'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'macys'])
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
+                <!-- Prc Mode apply bar (hidden until a mode is picked) -->
+                <div id="discount-input-container" class="px-2 py-2 bg-light border-bottom" style="display: none;">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <span id="macys-discount-type-block">
+                            <label class="mb-0 fw-bold me-1" for="discount-type-select">Type:</label>
+                            <select id="discount-type-select" class="form-select form-select-sm" style="width: 130px; display: inline-block;">
+                                <option value="percentage">Percent (%)</option>
+                                <option value="value">Value ($)</option>
+                            </select>
+                        </span>
+                        <label class="mb-0 fw-bold" id="discount-input-label" for="discount-percentage-input">Value:</label>
+                        <input type="number" id="discount-percentage-input" class="form-control form-control-sm"
+                            placeholder="Enter percentage" step="0.01" min="0"
+                            style="width: 170px; display: inline-block;">
+                        <button type="button" id="apply-discount-btn" class="btn btn-sm btn-primary">
+                            <i class="fas fa-check"></i> Apply
+                        </button>
+                        <span id="selected-skus-count" class="text-muted ms-2">0 SKUs selected</span>
+                    </div>
+                </div>
                 <div id="macys-table-wrapper" style="height: calc(100vh - 160px); display: flex; flex-direction: column;">
                     <!-- SKU & Parent Search -->
                     <div class="px-2 py-1 bg-light border-bottom d-flex flex-wrap gap-2 align-items-center">
@@ -345,9 +400,12 @@
     let blueTriangleFilterActive = false;
     let amzCapFilterActive = false;
     let allTableData = []; // Full dataset for ParentExpand
-    let decreaseModeActive = true;
+    // Prc Mode dropdown: none active until one is picked (then the checkbox column + apply bar show).
+    let decreaseModeActive = false;
     let increaseModeActive = false;
     let samePriceModeActive = false;
+    let targetSnroiModeActive = false;
+    let targetSgroiModeActive = false;
     let selectedSkus = new Set();
     // Must match MarketplacePercentage for Macys (and row.percentage from API) — NOT a hardcoded 0.80.
     // Using 0.80 here while GPFT uses 0.75 made SPFT ≠ GPFT when SPRICE === MC Price.
@@ -442,6 +500,11 @@
      */
     function macysDisplayedSprice(data) {
         if (!data || isMacysParentRow(data)) return 0;
+        // Prc Mode Apply (Decrease / Increase / Same Price / Target %): the hand-saved S PRC is shown exactly, the rule price does not hide it.
+        if (data.sprice_manual) {
+            const manual = parseFloat(data.SPRICE != null && data.SPRICE !== '' ? data.SPRICE : data.sprice) || 0;
+            if (manual > 0) return Math.round(manual * 100) / 100;
+        }
         const live = macysLiveRuleSprice(data);
         if (live > 0) return live;
         if (typeof chPromoTableSprice === 'function') {
@@ -760,47 +823,89 @@
         // Aggregate daily-sales badge row was removed (badges now match BestBuy); no fetch needed.
         // loadMacysDailySalesSummary();
 
-        // Mode button visual resets — keep each in their idle styling.
-        function resetDecreaseBtn() {
-            $('#decrease-btn').removeClass('btn-danger').addClass('btn-warning')
-                .html('<i class="fas fa-arrow-down"></i> Decrease Mode');
-        }
-        function resetIncreaseBtn() {
-            $('#increase-btn').removeClass('btn-danger').addClass('btn-success')
-                .html('<i class="fas fa-arrow-up"></i> Increase Mode');
-        }
-        function resetSamePriceBtn() {
-            $('#same-price-btn').removeClass('btn-danger').addClass('btn-info')
-                .html('<i class="fas fa-equals"></i> Same Price Mode');
+        // ========== Prc Mode dropdown (same UI as /amazon-tabulator-view) ==========
+        function macysAnyPriceModeActive() {
+            return decreaseModeActive || increaseModeActive || samePriceModeActive
+                || targetSnroiModeActive || targetSgroiModeActive;
         }
 
-        // Single toggle that cycles: Prc Mode (off) → Decrease → Increase → Same Price → off
-        $('#mode-toggle-btn').on('click', function() {
-            const selectColumn = table.getColumn('_select');
-            const $btn = $(this);
+        // Discount type (Percent / Value) change: keep the placeholder in step. Ignored in Same Price / Target modes.
+        $('#discount-type-select').on('change', function() {
+            if (samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) return;
+            syncMacysDiscountBarForMode();
+        });
 
-            if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
-                // off → Decrease
-                decreaseModeActive = true; increaseModeActive = false; samePriceModeActive = false;
-                $btn.removeClass('btn-secondary btn-success btn-info').addClass('btn-danger').text('Decrease ON');
-                selectColumn.show();
-            } else if (decreaseModeActive) {
-                // Decrease → Increase
-                decreaseModeActive = false; increaseModeActive = true; samePriceModeActive = false;
-                $btn.removeClass('btn-secondary btn-danger btn-info').addClass('btn-success').text('Increase ON');
-                selectColumn.show();
-            } else if (increaseModeActive) {
-                // Increase → Same Price
-                decreaseModeActive = false; increaseModeActive = false; samePriceModeActive = true;
-                $btn.removeClass('btn-secondary btn-danger btn-success').addClass('btn-info').text('Same Price ON');
-                selectColumn.show();
+        function syncMacysDiscountBarForMode() {
+            const $inp = $('#discount-percentage-input');
+            if (samePriceModeActive) {
+                $('#macys-discount-type-block').addClass('d-none');
+                $('#discount-input-label').text('Price ($):');
+                $inp.attr('placeholder', 'Enter SPRICE for all selected').attr('min', '0');
+                $inp.removeAttr('max');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $('#macys-discount-type-block').addClass('d-none');
+                $('#discount-input-label').text('Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' (%):');
+                $inp.attr('placeholder', 'e.g. 25 (can be negative)');
+                $inp.removeAttr('min').removeAttr('max');
             } else {
-                // Same Price → off
-                decreaseModeActive = false; increaseModeActive = false; samePriceModeActive = false;
-                $btn.removeClass('btn-danger btn-success btn-info').addClass('btn-secondary').text('Prc Mode');
-                if (selectColumn) selectColumn.show();
-                updateSelectedCount();
+                $('#macys-discount-type-block').removeClass('d-none');
+                $('#discount-input-label').text('Value:');
+                $inp.attr('min', '0');
+                if ($('#discount-type-select').val() === 'percentage') {
+                    $inp.attr('placeholder', 'Enter percentage').attr('max', '100');
+                } else {
+                    $inp.attr('placeholder', 'Enter value').removeAttr('max');
+                }
             }
+        }
+
+        // Prc Mode button look: none = primary percent icon, otherwise the active mode.
+        function macysPrcModeBtnUi($btn) {
+            $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info btn-outline-primary btn-outline-secondary btn-outline-danger btn-outline-success btn-outline-warning btn-outline-info');
+            if (decreaseModeActive) {
+                $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+            } else if (increaseModeActive) {
+                $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+            } else if (samePriceModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
+            } else {
+                $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+            }
+        }
+
+        // Shows / hides the checkbox column and the apply bar for the active mode.
+        function syncMacysPriceModeUi() {
+            const $btn = $('#macys-price-mode-btn');
+            const selectColumn = table ? table.getColumn('_select') : null;
+            syncMacysDiscountBarForMode();
+            macysPrcModeBtnUi($btn);
+            if (macysAnyPriceModeActive()) {
+                if (selectColumn) selectColumn.show();
+                $('#discount-input-container').show();
+                updateSelectedCount();
+                updateSelectAllCheckbox();
+                return;
+            }
+            if (selectColumn) selectColumn.hide();
+            selectedSkus.clear();
+            $('.sku-select-checkbox').prop('checked', false);
+            $('#select-all-checkbox').prop('checked', false);
+            $('#discount-input-container').hide();
+            updateSelectedCount();
+        }
+
+        $(document).on('click', '#macys-price-pct-dropdown a[data-mode]', function(e) {
+            e.preventDefault();
+            const mode = $(this).data('mode');
+            decreaseModeActive = (mode === 'decrease');
+            increaseModeActive = (mode === 'increase');
+            samePriceModeActive = (mode === 'same');
+            targetSnroiModeActive = (mode === 'target_snroi');
+            targetSgroiModeActive = (mode === 'target_sgroi');
+            $('#discount-percentage-input').val('');
+            syncMacysPriceModeUi();
         });
 
         // Select all checkbox handler
@@ -911,6 +1016,7 @@
             if (!(val > 0)) {
                 if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
                 else row.update({ SPRICE: 0, sprice: 0, has_custom_sprice: false, SGPFT: 0, SPFT: 0, SROI: 0 });
+                try { row.update({ sprice_manual: false }); } catch (e) { /* ignore */ }
                 return;
             }
             const percentage = getMacysMargin(d);
@@ -1102,6 +1208,7 @@
                         if (response.errors && response.errors.length > 0) {
                             console.warn('Some updates had errors:', response.errors);
                         }
+                        if (typeof opts.done === 'function') opts.done(response);
                         if (response.price_push_success_count !== undefined || response.price_push_failed_count !== undefined) {
                             const pushOk = Number(response.price_push_success_count || 0);
                             const pushFail = Number(response.price_push_failed_count || 0);
@@ -1118,10 +1225,13 @@
                         if (Array.isArray(response.price_push_results)) {
                             macysApplyPushResults(response.price_push_results);
                         }
+                    } else if (typeof opts.fail === 'function') {
+                        opts.fail(null);
                     }
                 },
                 error: function(xhr) {
                     console.error('Error saving SPRICE updates:', xhr);
+                    if (typeof opts.fail === 'function') opts.fail(xhr);
                     let errorMessage = 'Error saving SPRICE updates to database';
                     if (xhr.responseJSON && xhr.responseJSON.error) {
                         errorMessage += ': ' + xhr.responseJSON.error;
@@ -1130,6 +1240,168 @@
                 }
             });
         }
+
+        // ========== Prc Mode Apply (Decrease / Increase / Same Price / Target SNROI% / Target SGROI%) ==========
+        /** Retail rounding (same as other pages): below $20.99 as is, else the next dollar minus 1 cent. */
+        function macysRoundToRetailPrice(price) {
+            price = parseFloat(price) || 0;
+            if (price < 20.99) return +price.toFixed(2);
+            return +(Math.ceil(price) - 0.01).toFixed(2);
+        }
+        /** .49-style fallback, used when the .99 price equals the current price. */
+        function macysRoundToRetailPrice49(price) {
+            price = parseFloat(price) || 0;
+            if (price < 20.99) return +price.toFixed(2);
+            return +(Math.ceil(price) - 0.51).toFixed(2);
+        }
+        /**
+         * Target SNROI% / SGROI%: exact S PRC (2 decimals, no retail rounding). Macys has no Ads%, so SNROI = SGROI:
+         *   SGROI% = (S x take-home - Ship - LP) / LP x 100  =>  S = (LP x (1 + T/100) + Ship) / take-home
+         * Same take-home (getMacysMargin), Ship and LP as macysSMetrics / the SNROI + SGROI columns. 0 when it cannot be solved.
+         */
+        function macysPriceForTargetRoi(d, targetPct) {
+            const t = parseFloat(targetPct);
+            const lp = parseFloat(d && d.LP_productmaster) || 0;
+            if (!isFinite(t) || !(lp > 0)) return 0;
+            const ship = parseFloat(d && d.Ship_productmaster) || 0;
+            const denom = getMacysMargin(d);
+            if (!(denom > 0)) return 0;
+            const price = (lp * (1 + t / 100) + ship) / denom;
+            return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
+        }
+        window.macysPriceForTargetRoi = macysPriceForTargetRoi;
+
+        $('#apply-discount-btn').on('click', function() {
+            const $applyBtn = $(this);
+            if ($applyBtn.prop('disabled')) return;
+
+            if (!macysAnyPriceModeActive()) {
+                showToast('Pick a Prc Mode (Decrease, Increase, Same Price, Target SNROI% or Target SGROI%)', 'error');
+                return;
+            }
+            if (selectedSkus.size === 0) {
+                showToast('Please select at least one SKU', 'error');
+                return;
+            }
+
+            const isTargetMode = targetSnroiModeActive || targetSgroiModeActive;
+            const isSameMode = samePriceModeActive;
+            const inputValue = parseFloat($('#discount-percentage-input').val());
+            if (!isFinite(inputValue)) {
+                showToast(isTargetMode ? 'Please enter the target %' : (isSameMode ? 'Please enter a valid price' : 'Please enter a valid number'), 'error');
+                return;
+            }
+            if (isSameMode && !(inputValue > 0)) {
+                showToast('Please enter a valid price', 'error');
+                return;
+            }
+            if (!isTargetMode && !isSameMode && inputValue < 0) {
+                showToast('Please enter a valid positive number', 'error');
+                return;
+            }
+            const discountType = $('#discount-type-select').val();
+            const isIncrease = increaseModeActive;
+
+            // Work out the new S PRC for every selected child row.
+            const updates = [];
+            let skipped = 0;
+            Array.from(selectedSkus).forEach(function(sku) {
+                const row = macysFindRowBySku(sku);
+                if (!row) { skipped++; return; }
+                const rowData = row.getData() || {};
+                if (isMacysParentRow(rowData)) { skipped++; return; }
+                let newPrice = 0;
+                if (isTargetMode) {
+                    newPrice = macysPriceForTargetRoi(rowData, inputValue);
+                } else if (isSameMode) {
+                    newPrice = +inputValue.toFixed(2);
+                } else {
+                    const currentPrice = parseFloat(rowData['MC Price']) || 0;
+                    if (!(currentPrice > 0)) { skipped++; return; }
+                    let raw = discountType === 'percentage'
+                        ? currentPrice * (1 + (isIncrease ? 1 : -1) * inputValue / 100)
+                        : currentPrice + (isIncrease ? 1 : -1) * inputValue;
+                    raw = Math.max(0.01, raw);
+                    newPrice = macysRoundToRetailPrice(raw);
+                    if (Math.round(newPrice * 100) === Math.round(currentPrice * 100)) {
+                        newPrice = macysRoundToRetailPrice49(raw);
+                    }
+                    newPrice = Math.max(0.01, +newPrice.toFixed(2));
+                }
+                if (!(newPrice > 0)) { skipped++; return; }
+                updates.push({ sku: sku, sprice: newPrice });
+            });
+
+            if (!updates.length) {
+                showToast(`Nothing to apply${skipped ? ` (${skipped} SKU(s) skipped)` : ''}`, 'error');
+                return;
+            }
+
+            const label = isTargetMode
+                ? ('Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' ' + inputValue + '%')
+                : (isSameMode ? ('Same price $' + inputValue.toFixed(2)) : (isIncrease ? 'Increase' : 'Decrease'));
+            const BATCH = 50;
+            let index = 0;
+            let successCount = 0;
+            let errorCount = 0;
+            $applyBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Applying...');
+
+            function finish() {
+                $applyBtn.prop('disabled', false).html('<i class="fas fa-check"></i> Apply');
+                if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e) { /* ignore */ } }
+                if (successCount > 0) {
+                    showToast(`${label} applied to ${successCount} SKU(s)` + (skipped ? ` (${skipped} skipped)` : ''), 'success');
+                } else if (skipped > 0) {
+                    showToast(`${skipped} SKU(s) skipped`, 'info');
+                }
+                if (errorCount > 0) showToast(`${errorCount} SKU(s) could not be saved`, 'error');
+                // Selections stay checked (like Amazon) so the next mode can be applied to the same rows.
+            }
+
+            function runNextBatch() {
+                if (index >= updates.length) { finish(); return; }
+                const batch = updates.slice(index, index + BATCH);
+                index += BATCH;
+                batch.forEach(function(u) {
+                    const row = macysFindRowBySku(u.sku);
+                    if (row) { try { row.update({ SPRICE_STATUS: 'applying' }); } catch (e) { /* ignore */ } }
+                });
+                // Exact save (clearFirst:false skips the rule caps). skip_push: saved only, the Push column pushes it to Macy.
+                saveSpriceUpdates(batch, {
+                    clearFirst: false,
+                    skip_push: true,
+                    done: function(response) {
+                        const errs = (response && Array.isArray(response.errors)) ? response.errors.map(String) : [];
+                        batch.forEach(function(u) {
+                            const failed = errs.some(function(msg) { return msg.toUpperCase().indexOf(String(u.sku).toUpperCase()) !== -1; });
+                            const row = macysFindRowBySku(u.sku);
+                            if (failed) {
+                                errorCount++;
+                                if (row) { try { row.update({ SPRICE_STATUS: 'error' }); } catch (e) { /* ignore */ } }
+                                return;
+                            }
+                            successCount++;
+                            // Paint SPRICE + SGPFT/SPFT/SROI, then pin the hand-saved price so the rule price does not hide it.
+                            macysPaintSavedSprice(u.sku, u.sprice);
+                            if (row) {
+                                try { row.update({ sprice_manual: true, SPRICE: u.sprice, sprice: u.sprice }); } catch (e) { /* ignore */ }
+                                try { row.reformat(); } catch (e) { /* ignore */ }
+                            }
+                        });
+                        setTimeout(runNextBatch, 50);
+                    },
+                    fail: function() {
+                        batch.forEach(function(u) {
+                            errorCount++;
+                            const row = macysFindRowBySku(u.sku);
+                            if (row) { try { row.update({ SPRICE_STATUS: 'error' }); } catch (e) { /* ignore */ } }
+                        });
+                        setTimeout(runNextBatch, 50);
+                    }
+                });
+            }
+            runNextBatch();
+        });
 
         // ========== LMP + Sku Link LMP (MacySkuCompetitor source) ==========
         let currentLmpData = { sku: null, competitors: [], lowestPrice: null, linkedLmpSkus: [] };
@@ -2171,9 +2443,10 @@
                     hozAlign: "center",
                     headerSort: false,
                     width: 40,
-                    visible: true,
+                    visible: false, // shown while a Prc Mode is active
                     formatter: function(cell) {
                         const rowData = cell.getRow().getData();
+                        if (isMacysParentRow(rowData)) return '';
                         const sku = rowData['(Child) sku'];
                         const isChecked = selectedSkus.has(sku) ? 'checked' : '';
                         return `<input type='checkbox' class='sku-select-checkbox' data-sku='${sku}' ${isChecked}>`;
@@ -2540,6 +2813,8 @@
             const nrlFilter = $('#nrl-filter').val();
             const gpftFilter = $('#gpft-filter').val();
             const roiFilter = $('#roi-filter').val();
+            const nroiFilter = $('#nroi-filter').val() || 'all';
+            const npftFilter = $('#npft-filter').val() || 'all';
             const dilFilter = $('#dil-filter').val();
 
             // Clear all filters first
@@ -2580,6 +2855,30 @@
                     if (roiFilter === '40-75') return roiVal >= 40 && roiVal < 75;
                     if (roiFilter === '75-125') return roiVal >= 75 && roiVal < 125;
                     if (roiFilter === 'gt125') return roiVal >= 125;
+                    return true;
+                });
+            }
+
+            // NROI% filter — the NROI% column shows ROI% (no Ads% on Macys). Missing/NaN counts as 0.
+            if (nroiFilter !== 'all') {
+                table.addFilter(function(data) {
+                    const net = parseFloat(data['ROI%']) || 0;
+                    if (nroiFilter === 'lt-40') return net < 40;
+                    if (nroiFilter === '40-70') return net >= 40 && net < 70;
+                    if (nroiFilter === '70-125') return net >= 70 && net < 125;
+                    if (nroiFilter === 'gte-125') return net >= 125;
+                    return true;
+                });
+            }
+
+            // NPFT% filter — the NPFT column shows GPFT% (no Ads% on Macys). Missing/NaN counts as 0.
+            if (npftFilter !== 'all') {
+                table.addFilter(function(data) {
+                    const v = parseFloat(data['GPFT%']) || 0;
+                    if (npftFilter === 'lte-10') return v <= 10;
+                    if (npftFilter === '10-20') return v > 10 && v < 20;
+                    if (npftFilter === '20-33') return v >= 20 && v < 33;
+                    if (npftFilter === 'gte-33') return v >= 33;
                     return true;
                 });
             }
@@ -2729,7 +3028,7 @@
             applyFilters();
         });
 
-        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #dil-filter, #sold-filter').on('change', function() {
+        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #dil-filter, #sold-filter').on('change', function() {
             applyFilters();
         });
 
@@ -2957,6 +3256,7 @@
         function macysWipeAllSpriceCells() {
             function wipeData(d) {
                 if (!d || isMacysParentRow(d)) return;
+                d.sprice_manual = false;
                 if (typeof chPromoSpricePatch === 'function') {
                     Object.assign(d, chPromoSpricePatch(0), {
                         has_custom_sprice: false,
@@ -2982,6 +3282,7 @@
                     if (isMacysParentRow(d)) return;
                     if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
                     else wipeData(d);
+                    if (d.sprice_manual) { try { row.update({ sprice_manual: false }); } catch (e) { /* ignore */ } }
                 });
             } finally {
                 if (blocked) table.restoreRedraw();

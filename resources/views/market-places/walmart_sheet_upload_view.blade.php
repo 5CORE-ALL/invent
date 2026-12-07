@@ -347,6 +347,20 @@
                         <option value="50-60">50-60%</option>
                         <option value="50plus">50%+</option>
                     </select>
+                    <select id="nroi-filter" class="form-select form-select-sm" title="Filter by NROI% band">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+                    <select id="npft-filter" class="form-select form-select-sm" title="Filter by NPFT% band">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
                     <select id="cvr-filter" class="form-select form-select-sm">
                         <option value="all">All CVR%</option>
                         <option value="0-0">0%</option>
@@ -403,6 +417,18 @@
                     <button type="button" class="btn btn-sm btn-secondary" id="toggle-ads-columns-btn">
                         <i class="fa fa-ad"></i> Show Ads Columns
                     </button>
+                    <div class="btn-group">
+                        <button type="button" id="walmart-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="walmart-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
                     <div id="summary-stats">
                     <div class="d-flex flex-wrap gap-2">
                         <!-- Top Metrics -->
@@ -589,6 +615,8 @@
     let decreaseModeActive = false;
     let increaseModeActive = false;
     let samePriceModeActive = false;
+    let targetSnroiModeActive = false;
+    let targetSgroiModeActive = false;
     let selectedSkus = new Set();
     
     // Badge filter states
@@ -1118,104 +1146,79 @@
             $('#skuMetricsModal').modal('show');
         });
 
-        // Mode button visual resets — keep each in their idle styling.
-        function resetDecreaseBtn() {
-            $('#decrease-btn').removeClass('btn-danger').addClass('btn-warning')
-                .html('<i class="fas fa-arrow-down"></i> Decrease Mode');
+        function walmartAnyPriceModeActive() {
+            return decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive;
         }
-        function resetIncreaseBtn() {
-            $('#increase-btn').removeClass('btn-danger').addClass('btn-success')
-                .html('<i class="fas fa-arrow-up"></i> Increase Mode');
+        function walmartTargetModeActive() {
+            return targetSnroiModeActive || targetSgroiModeActive;
         }
-        function resetSamePriceBtn() {
-            $('#same-price-btn').removeClass('btn-danger').addClass('btn-info')
-                .html('<i class="fas fa-equals"></i> Same Price Mode');
+        // Prc Mode button look (Amazon style)
+        function walmartPrcModeBtnUi() {
+            const $b = $('#walmart-price-mode-btn');
+            $b.removeClass('btn-primary btn-warning btn-success btn-info btn-secondary btn-danger btn-outline-primary btn-outline-secondary btn-outline-danger');
+            if (decreaseModeActive) {
+                $b.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+            } else if (increaseModeActive) {
+                $b.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+            } else if (samePriceModeActive) {
+                $b.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+            } else if (targetSnroiModeActive) {
+                $b.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target SNROI%');
+            } else if (targetSgroiModeActive) {
+                $b.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target SGROI%');
+            } else {
+                $b.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+            }
         }
-        // Swap the discount-input panel between %/$ and Same Price modes.
+        // Swap the discount-input panel between %/$, Same Price and Target modes.
         function syncDiscountInputUi() {
             const $input = $('#discount-percentage-input');
-            if (samePriceModeActive) {
+            if (targetSnroiModeActive || targetSgroiModeActive) {
                 $('#discount-type-select-wrap').hide();
-                $('#discount-input-label').removeClass('d-none');
-                $input.attr('placeholder', 'Enter price (e.g. 19.99)').attr('step', '0.01');
+                $('#discount-input-label').removeClass('d-none').text(targetSnroiModeActive ? 'Target SNROI (%):' : 'Target SGROI (%):');
+                $input.attr('placeholder', 'e.g. 25 (can be negative)').attr('step', '0.01').removeAttr('min').removeAttr('max');
+                $('#apply-discount-btn').html('<i class="fas fa-check"></i> Apply Target');
+            } else if (samePriceModeActive) {
+                $('#discount-type-select-wrap').hide();
+                $('#discount-input-label').removeClass('d-none').text('Same Price ($):');
+                $input.attr('placeholder', 'Enter price (e.g. 19.99)').attr('step', '0.01').attr('min', '0');
                 $('#apply-discount-btn').html('<i class="fas fa-check"></i> Apply Same Price');
             } else {
                 $('#discount-type-select-wrap').show();
                 $('#discount-input-label').addClass('d-none');
                 const t = $('#discount-type-select').val();
-                $input.attr('placeholder', t === 'percentage' ? 'Enter %' : 'Enter $');
+                $input.attr('placeholder', t === 'percentage' ? 'Enter %' : 'Enter $').attr('step', '0.01').attr('min', '0');
                 $('#apply-discount-btn').html('<i class="fas fa-check"></i> Apply');
             }
         }
 
         // Discount type dropdown change handler
-        $('#discount-type-select').on('change', function() { syncDiscountInputUi(); });
-
-        $('#decrease-btn').on('click', function() {
-            decreaseModeActive = !decreaseModeActive;
-            increaseModeActive = false;
-            samePriceModeActive = false;
-            const selectColumn = table.getColumn('_select');
-
-            resetIncreaseBtn();
-            resetSamePriceBtn();
-            if (decreaseModeActive) {
-                selectColumn.show();
-                $(this).removeClass('btn-warning').addClass('btn-danger')
-                    .html('<i class="fas fa-times"></i> Cancel Decrease');
-            } else {
-                resetDecreaseBtn();
-                selectColumn.hide();
-                selectedSkus.clear();
-                updateSelectedCount();
-                updateSelectAllCheckbox();
-            }
+        $('#discount-type-select').on('change', function() {
+            if (samePriceModeActive || walmartTargetModeActive()) return;
             syncDiscountInputUi();
         });
 
-        // Increase Mode Toggle
-        $('#increase-btn').on('click', function() {
-            increaseModeActive = !increaseModeActive;
-            decreaseModeActive = false;
-            samePriceModeActive = false;
-            const selectColumn = table.getColumn('_select');
+        // Prc Mode dropdown (Decrease / Increase / Same Price / Target SNROI% / Target SGROI% / Cancel)
+        $(document).on('click', '#walmart-price-pct-dropdown a[data-mode]', function(e) {
+            e.preventDefault();
+            const mode = $(this).data('mode');
+            decreaseModeActive = (mode === 'decrease');
+            increaseModeActive = (mode === 'increase');
+            samePriceModeActive = (mode === 'same');
+            targetSnroiModeActive = (mode === 'target_snroi');
+            targetSgroiModeActive = (mode === 'target_sgroi');
+            $('#discount-percentage-input').val('');
 
-            resetDecreaseBtn();
-            resetSamePriceBtn();
-            if (increaseModeActive) {
+            const selectColumn = table.getColumn('_select');
+            if (walmartAnyPriceModeActive()) {
                 selectColumn.show();
-                $(this).removeClass('btn-success').addClass('btn-danger')
-                    .html('<i class="fas fa-times"></i> Cancel Increase');
             } else {
-                resetIncreaseBtn();
                 selectColumn.hide();
                 selectedSkus.clear();
                 updateSelectedCount();
                 updateSelectAllCheckbox();
             }
-            syncDiscountInputUi();
-        });
-
-        // Same Price Mode Toggle — entered price applies to ALL selected SKUs.
-        $('#same-price-btn').on('click', function() {
-            samePriceModeActive = !samePriceModeActive;
-            decreaseModeActive = false;
-            increaseModeActive = false;
-            const selectColumn = table.getColumn('_select');
-
-            resetDecreaseBtn();
-            resetIncreaseBtn();
-            if (samePriceModeActive) {
-                selectColumn.show();
-                $(this).removeClass('btn-info').addClass('btn-danger')
-                    .html('<i class="fas fa-equals"></i> Same Price ON');
-            } else {
-                resetSamePriceBtn();
-                selectColumn.hide();
-                selectedSkus.clear();
-                updateSelectedCount();
-                updateSelectAllCheckbox();
-            }
+            walmartPrcModeBtnUi();
             syncDiscountInputUi();
         });
 
@@ -1376,8 +1379,20 @@
             const discountValue = parseFloat($('#discount-percentage-input').val());
             const discountType = $('#discount-type-select').val();
 
-            if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
-                showToast('Turn on Decrease, Increase, or Same Price mode first', 'error');
+            if (!walmartAnyPriceModeActive()) {
+                showToast('Choose a Prc Mode first (Decrease, Increase, Same Price or Target)', 'error');
+                return;
+            }
+            if (walmartTargetModeActive()) {
+                if (!isFinite(discountValue)) {
+                    showToast('Please enter a valid target % (can be negative)', 'error');
+                    return;
+                }
+                if (selectedSkus.size === 0) {
+                    showToast('Please select at least one SKU', 'error');
+                    return;
+                }
+                applyTargetPrice(discountValue, targetSnroiModeActive ? 'snroi' : 'sgroi');
                 return;
             }
             if (isNaN(discountValue) || discountValue <= 0) {
@@ -1443,6 +1458,70 @@
             const suffix = samePriceModeActive ? '' : ' based on API Price';
             showToast(`${action} applied to ${updatedCount} SKU(s)${suffix}`, 'success');
             $('#discount-percentage-input').val('');
+        }
+
+        // Target SNROI% / SGROI%: exact S PRC (2 decimals, no .99 rounding), inverted from the SROI% / SNROI% columns.
+        //   SROI%  = (S*0.80 - LP - Ship) / LP * 100        => S = (LP*(1+T/100) + Ship) / 0.80
+        //   SNROI% = SROI% - ADS%                           => S = (LP*(1+(T+ADS)/100) + Ship) / 0.80
+        function applyTargetPrice(target, kind) {
+            const margin = 0.80;
+            let updatedCount = 0;
+            let skippedCount = 0;
+            let failedCount = 0;
+            const pending = [];
+
+            selectedSkus.forEach(sku => {
+                const rows = table.searchRows("sku", "=", sku);
+                if (rows.length === 0) { skippedCount++; return; }
+                const row = rows[0];
+                const rowData = row.getData();
+                const lp = parseFloat(rowData['lp']) || 0;
+                const ship = parseFloat(rowData['ship']) || 0;
+                const adsPercent = kind === 'snroi' ? (parseFloat(rowData['ads_percent']) || 0) : 0;
+                if (lp <= 0) { skippedCount++; return; }
+                const newSPrice = parseFloat(((lp * (1 + (target + adsPercent) / 100) + ship) / margin).toFixed(2));
+                if (!isFinite(newSPrice) || newSPrice <= 0) { skippedCount++; return; }
+                pending.push({ sku, row, newSPrice });
+            });
+
+            if (pending.length === 0) {
+                showToast(`No SKUs updated (${skippedCount} skipped: missing LP or invalid price)`, 'warning');
+                return;
+            }
+
+            let done = 0;
+            const finish = () => {
+                done++;
+                if (done < pending.length) return;
+                let msg = `Target ${kind === 'snroi' ? 'SNROI%' : 'SGROI%'} applied to ${updatedCount} SKU(s)`;
+                if (skippedCount > 0) msg += `, ${skippedCount} skipped (LP <= 0 / invalid)`;
+                if (failedCount > 0) msg += `, ${failedCount} failed to save`;
+                showToast(msg, updatedCount > 0 && failedCount === 0 ? 'success' : 'warning');
+                $('#discount-percentage-input').val('');
+            };
+
+            pending.forEach(item => {
+                fetch('/walmart-sheet-update-cell', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                    },
+                    body: JSON.stringify({ sku: item.sku, field: 'sprice', value: item.newSPrice })
+                })
+                .then(response => response.json())
+                .then(result => {
+                    if (result.success) {
+                        item.row.update({ sprice: item.newSPrice });
+                        item.row.reformat();
+                        updatedCount++;
+                    } else {
+                        failedCount++;
+                    }
+                })
+                .catch(() => { failedCount++; })
+                .finally(finish);
+            });
         }
 
         function applySuggestAmazonPrice() {
@@ -2803,6 +2882,8 @@
         function applyFilters() {
             const inventoryFilter = $('#inventory-filter').val();
             const gpftFilter = $('#gpft-filter').val();
+            const nroiFilter = $('#nroi-filter').val();
+            const npftFilter = $('#npft-filter').val();
             const cvrFilter = $('#cvr-filter').val();
             const bbIssueFilter = $('#bb-issue-filter').val();
             const dilFilter = $('.column-filter[data-column="dil_percent"].active')?.data('color') || 'all';
@@ -2842,6 +2923,30 @@
                     if (gpftFilter === '40-50') return gpft >= 40 && gpft < 50;
                     if (gpftFilter === '50-60') return gpft >= 50 && gpft < 60;
                     if (gpftFilter === '50plus') return gpft >= 50;
+                    return true;
+                });
+            }
+
+            // NROI% Filter (uses the NROI % column value)
+            if (nroiFilter !== 'all') {
+                table.addFilter(function(data) {
+                    const nroi = parseFloat(data.roi) || 0;
+                    if (nroiFilter === 'lt-40') return nroi < 40;
+                    if (nroiFilter === '40-70') return nroi >= 40 && nroi < 70;
+                    if (nroiFilter === '70-125') return nroi >= 70 && nroi < 125;
+                    if (nroiFilter === 'gte-125') return nroi >= 125;
+                    return true;
+                });
+            }
+
+            // NPFT% Filter (uses the NPFT % column value)
+            if (npftFilter !== 'all') {
+                table.addFilter(function(data) {
+                    const npft = parseFloat(data.pft) || 0;
+                    if (npftFilter === 'lte-10') return npft <= 10;
+                    if (npftFilter === '10-20') return npft > 10 && npft < 20;
+                    if (npftFilter === '20-33') return npft >= 20 && npft < 33;
+                    if (npftFilter === 'gte-33') return npft >= 33;
                     return true;
                 });
             }
@@ -2997,7 +3102,7 @@
             });
         }
 
-        $('#inventory-filter, #gpft-filter, #cvr-filter, #bb-issue-filter, #rl-nrl-filter').on('change', function() {
+        $('#inventory-filter, #gpft-filter, #nroi-filter, #npft-filter, #cvr-filter, #bb-issue-filter, #rl-nrl-filter').on('change', function() {
             applyFilters();
         });
         

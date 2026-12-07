@@ -171,6 +171,20 @@
                             <option value="80-100">80–100%</option>
                             <option value="gt100">100%+</option>
                         </select>
+                        <select id="wf-nroi-filter" class="form-select form-select-sm" style="width:auto; display:inline-block;" title="NROI% — same bands as the NROI% colours">
+                            <option value="all">NROI%</option>
+                            <option value="lt-40">&lt; 40%</option>
+                            <option value="40-70">40–70%</option>
+                            <option value="70-125">70–125%</option>
+                            <option value="gte-125">≥ 125%</option>
+                        </select>
+                        <select id="wf-npft-filter" class="form-select form-select-sm" style="width:auto; display:inline-block;" title="NPFT% — same bands as the NPFT% colours">
+                            <option value="all">NPFT%</option>
+                            <option value="lte-10">≤ 10%</option>
+                            <option value="10-20">10–20%</option>
+                            <option value="20-33">20–33%</option>
+                            <option value="gte-33">≥ 33%</option>
+                        </select>
                         <select id="wf-dil-filter" class="form-select form-select-sm" style="width:auto; display:inline-block;">
                             <option value="all">DIL%</option>
                             <option value="red">Red &lt;25%</option>
@@ -191,9 +205,19 @@
                             <ul class="dropdown-menu column-dropdown-multicol" aria-labelledby="wfColumnVisibilityDropdown" id="wf-column-dropdown-menu">
                             </ul>
                         </div>
-                        <button id="wf-price-mode-btn" type="button" class="btn btn-sm btn-secondary" title="Cycle: Off → Decrease → Increase → Same SPRICE (enter one price, applies to all selected rows)">
-                            <i class="fas fa-exchange-alt"></i> Prc M
-                        </button>
+                        {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
+                        <div class="btn-group">
+                            <button type="button" id="wf-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
+                            <ul class="dropdown-menu dropdown-menu-end" id="wf-price-pct-dropdown">
+                                <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                            </ul>
+                        </div>
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'wayfair'])
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'wayfair'])
 
@@ -325,6 +349,8 @@
         let wfDecreaseModeActive = false;
         let wfIncreaseModeActive = false;
         let wfUniformPriceModeActive = false;
+        let wfTargetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
+        let wfTargetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
         let wfSelectedSkus = new Set();
 
         /** Std Prc vs channel price: reduce / hold / increase → red / yellow / green. */
@@ -822,43 +848,74 @@
             el.indeterminate = selected > 0 && selected < skuRows.length;
         }
 
+        /** True while a Target SNROI% / SGROI% Prc Mode is selected. */
+        function wfIsTargetModeActive() {
+            return wfTargetSnroiModeActive || wfTargetSgroiModeActive;
+        }
+
+        /**
+         * S PRC that makes the displayed SGROI% (= SNROI%, Wayfair has no Ads%) equal targetPct.
+         * Inverts wayfairLiveSpriceMetrics: SGROI% = (S*margin - LP) / LP * 100  =>  S = LP*(1+T/100) / margin.
+         * Exact to 2 decimals (no retail .99 rounding). Returns 0 when LP <= 0 or the price would be <= 0.
+         */
+        function wfPriceForTargetRoi(d, targetPct) {
+            const margin = wayfairMarginFromRow(d);
+            const lp = parseFloat(d && (d.lp != null && d.lp !== '' && d.lp !== '-' ? d.lp : d.LP_productmaster)) || 0;
+            if (!(lp > 0) || !(margin > 0) || !isFinite(targetPct)) return 0;
+            const price = (lp * (1 + targetPct / 100)) / margin;
+            if (!isFinite(price) || price <= 0) return 0;
+            const rounded = parseFloat(price.toFixed(2));
+            return rounded > 0 ? rounded : 0;
+        }
+
+        // Prc Mode dropdown button look (same as /amazon-tabulator-view)
+        function wfPrcModeBtnUi($btn) {
+            $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info btn-outline-primary btn-outline-secondary btn-outline-danger');
+            if (wfDecreaseModeActive) {
+                $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+            } else if (wfIncreaseModeActive) {
+                $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+            } else if (wfUniformPriceModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+            } else if (wfIsTargetModeActive()) {
+                $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (wfTargetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
+            } else {
+                $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+            }
+        }
+
         function wfSyncPriceModeUi() {
             const $btn = $('#wf-price-mode-btn');
             const selectCol = table ? table.getColumn('_wf_select') : null;
-            $('#wf-discount-type-wrap').toggle(!wfUniformPriceModeActive);
+            const $inp = $('#wf-discount-input');
+            $('#wf-discount-type-wrap').toggle(!wfUniformPriceModeActive && !wfIsTargetModeActive());
+            wfPrcModeBtnUi($btn);
             if (wfUniformPriceModeActive) {
-                $btn.removeClass('btn-secondary btn-danger btn-primary').addClass('btn-warning')
-                    .html('<i class="fas fa-equals"></i> Same SPRICE');
                 if (selectCol) selectCol.show();
-                $('#wf-discount-input').attr('placeholder', 'Enter price (e.g. 19.99)');
+                $inp.attr('placeholder', 'Enter price (e.g. 19.99)').removeAttr('max').removeAttr('min');
                 wfUpdateSelectedCount();
                 return;
             }
-            $('#wf-discount-input').attr('placeholder', $('#wf-discount-type').val() === 'percentage' ? 'Enter %' : 'Enter $');
-            if (wfDecreaseModeActive) {
-                $btn.removeClass('btn-secondary btn-primary btn-warning').addClass('btn-danger')
-                    .html('<i class="fas fa-arrow-down"></i> Decrease ON');
+            if (wfIsTargetModeActive()) {
                 if (selectCol) selectCol.show();
+                $inp.attr('placeholder', 'e.g. 25 (can be negative)').removeAttr('max').removeAttr('min');
                 wfUpdateSelectedCount();
                 return;
             }
-            if (wfIncreaseModeActive) {
-                $btn.removeClass('btn-secondary btn-danger btn-warning').addClass('btn-primary')
-                    .html('<i class="fas fa-arrow-up"></i> Increase ON');
+            $inp.attr('placeholder', $('#wf-discount-type').val() === 'percentage' ? 'Enter %' : 'Enter $');
+            if (wfDecreaseModeActive || wfIncreaseModeActive) {
                 if (selectCol) selectCol.show();
                 wfUpdateSelectedCount();
                 return;
             }
-            $btn.removeClass('btn-danger btn-primary btn-warning').addClass('btn-secondary')
-                .html('<i class="fas fa-exchange-alt"></i> Prc M');
             if (selectCol) selectCol.hide();
             wfSelectedSkus.clear();
             wfUpdateSelectedCount();
         }
 
         function wfUpdateSelectedCount() {
+            const cnt = wfSelectedSkus.size;
             if (wfUniformPriceModeActive) {
-                const cnt = wfSelectedSkus.size;
                 if (cnt > 0) {
                     $('#wf-selected-skus-count').text(
                         'Same SPRICE: ' + cnt + ' SKU' + (cnt !== 1 ? 's' : '') + ' selected — enter a price and click Apply to set the SAME SPRICE on these rows.'
@@ -866,11 +923,20 @@
                 } else {
                     $('#wf-selected-skus-count').text('Same SPRICE: check the rows you want to update, enter a price, then click Apply.');
                 }
+            } else if (wfIsTargetModeActive()) {
+                const lbl = 'Target ' + (wfTargetSnroiModeActive ? 'SNROI' : 'SGROI') + ' (%)';
+                if (cnt > 0) {
+                    $('#wf-selected-skus-count').text(
+                        lbl + ': ' + cnt + ' SKU' + (cnt !== 1 ? 's' : '') + ' selected — enter the target % and click Apply to set S PRC on these rows.'
+                    );
+                } else {
+                    $('#wf-selected-skus-count').text(lbl + ': check the rows you want to update, enter the target %, then click Apply.');
+                }
             } else {
-                const cnt = wfSelectedSkus.size;
                 $('#wf-selected-skus-count').text(cnt + ' SKU' + (cnt !== 1 ? 's' : '') + ' selected');
             }
             const showPanel = wfUniformPriceModeActive
+                || wfIsTargetModeActive()
                 || (wfSelectedSkus.size > 0 && (wfDecreaseModeActive || wfIncreaseModeActive));
             $('#wf-discount-container').toggle(showPanel);
         }
@@ -917,6 +983,45 @@
                     if (window.toastr) toastr.success('SPRICE set to $' + newSprice.toFixed(2) + ' for ' + updates.length + ' SKU(s)');
                 } else if (window.toastr) {
                     toastr.warning('No matching SKU rows in the current view.');
+                }
+                $('#wf-discount-input').val('');
+                return;
+            }
+
+            if (wfIsTargetModeActive()) {
+                if (!table) return;
+                const targetLbl = wfTargetSnroiModeActive ? 'SNROI' : 'SGROI';
+                if (!isFinite(discountVal)) {
+                    if (window.toastr) toastr.warning('Enter the target ' + targetLbl + ' % first (e.g. 25)');
+                    return;
+                }
+                if (wfSelectedSkus.size === 0) {
+                    if (window.toastr) toastr.warning('Check the rows you want to apply this target to first.');
+                    return;
+                }
+                const tUpdates = [];
+                let tSkipped = 0;
+                wfSelectedSkus.forEach(function(sku) {
+                    const row = wfFindActiveSkuRow(sku);
+                    if (!row) { tSkipped++; return; }
+                    const d = row.getData();
+                    const newSprice = wfPriceForTargetRoi(d, discountVal);
+                    if (!(newSprice > 0)) { tSkipped++; return; }
+                    const margin = wayfairMarginFromRow(d);
+                    const lp = parseFloat(d.lp) || 0;
+                    const sgpft = Math.round(((newSprice * margin - lp) / newSprice) * 100);
+                    const sroi = lp > 0 ? Math.round(((newSprice * margin - lp) / lp) * 100) : 0;
+                    row.update({ sprice: newSprice, sgpft: sgpft, sroi: sroi });
+                    tUpdates.push({ sku: d.sku, sprice: newSprice });
+                });
+                if (tUpdates.length) {
+                    saveWayfairSpriceUpdates(tUpdates);
+                    if (window.toastr) {
+                        toastr.success('Target ' + targetLbl + ' ' + discountVal + '% applied to ' + tUpdates.length + ' SKU(s)'
+                            + (tSkipped ? ' (' + tSkipped + ' skipped: LP/price not valid)' : ''));
+                    }
+                } else if (window.toastr) {
+                    toastr.warning('No SKUs updated' + (tSkipped ? ' (' + tSkipped + ' skipped: LP/price not valid)' : ''));
                 }
                 $('#wf-discount-input').val('');
                 return;
@@ -1317,6 +1422,30 @@
                     if (roiFilter === 'gt100') return roi > 100;
                     const parts = roiFilter.split('-').map(Number);
                     return roi >= parts[0] && roi <= parts[1];
+                });
+            }
+            const nroiBand = $('#wf-nroi-filter').val();
+            if (nroiBand && nroiBand !== 'all') {
+                table.addFilter(function(d) {
+                    if (d.is_parent) return true;
+                    const n = parseFloat(d.groi) || 0; // Wayfair has no Ads% — NROI% = GROI%
+                    if (nroiBand === 'lt-40') return n < 40;
+                    if (nroiBand === '40-70') return n >= 40 && n < 70;
+                    if (nroiBand === '70-125') return n >= 70 && n < 125;
+                    if (nroiBand === 'gte-125') return n >= 125;
+                    return true;
+                });
+            }
+            const npftBand = $('#wf-npft-filter').val();
+            if (npftBand && npftBand !== 'all') {
+                table.addFilter(function(d) {
+                    if (d.is_parent) return true;
+                    const n = parseFloat(d.gpft) || 0; // Wayfair has no Ads% — NPFT% = GPFT%
+                    if (npftBand === 'lte-10') return n <= 10;
+                    if (npftBand === '10-20') return n > 10 && n < 20;
+                    if (npftBand === '20-33') return n >= 20 && n < 33;
+                    if (npftBand === 'gte-33') return n >= 33;
+                    return true;
                 });
             }
             if (wfSoldFilter === '0') {
@@ -2123,28 +2252,20 @@
 
             wfSyncPriceModeUi();
 
-            $('#wf-price-mode-btn').on('click', function() {
-                if (!wfDecreaseModeActive && !wfIncreaseModeActive && !wfUniformPriceModeActive) {
-                    wfDecreaseModeActive = true;
-                    wfIncreaseModeActive = false;
-                    wfUniformPriceModeActive = false;
-                } else if (wfDecreaseModeActive) {
-                    wfDecreaseModeActive = false;
-                    wfIncreaseModeActive = true;
-                    wfUniformPriceModeActive = false;
-                } else if (wfIncreaseModeActive) {
-                    wfDecreaseModeActive = false;
-                    wfIncreaseModeActive = false;
-                    wfUniformPriceModeActive = true;
-                } else {
-                    wfDecreaseModeActive = false;
-                    wfIncreaseModeActive = false;
-                    wfUniformPriceModeActive = false;
-                }
+            $(document).on('click', '#wf-price-pct-dropdown a[data-mode]', function(e) {
+                e.preventDefault();
+                const mode = $(this).data('mode');
+                wfDecreaseModeActive = (mode === 'decrease');
+                wfIncreaseModeActive = (mode === 'increase');
+                wfUniformPriceModeActive = (mode === 'same');
+                wfTargetSnroiModeActive = (mode === 'target_snroi');
+                wfTargetSgroiModeActive = (mode === 'target_sgroi');
+                $('#wf-discount-input').val('');
                 wfSyncPriceModeUi();
             });
 
             $('#wf-discount-type').on('change', function() {
+                if (wfUniformPriceModeActive || wfIsTargetModeActive()) return;
                 $('#wf-discount-input').attr('placeholder', $(this).val() === 'percentage' ? 'Enter %' : 'Enter $');
             });
             $('#wf-apply-discount-btn').on('click', function() { wfApplyDiscount(); });
@@ -2384,7 +2505,7 @@
             });
 
             $('#wf-pricing-parent-search, #wf-pricing-sku-search').on('input', function() { applyFilters(); });
-            $('#wf-row-type-filter, #wf-inv-filter, #wf-gpft-filter, #wf-cvr-filter, #wf-roi-filter, #wf-dil-filter').on('change', function() {
+            $('#wf-row-type-filter, #wf-inv-filter, #wf-gpft-filter, #wf-cvr-filter, #wf-roi-filter, #wf-nroi-filter, #wf-npft-filter, #wf-dil-filter').on('change', function() {
                 wfClearSkuSelections();
                 applyFilters();
             });

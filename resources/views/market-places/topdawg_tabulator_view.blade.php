@@ -137,6 +137,23 @@
                             <option value="75-125">75–125%</option>
                             <option value="125plus">125%+</option>
                         </select>
+                        {{-- NROI% / NPFT% band filters (TopDawg has no Ads% — NROI% = GROI%, NPFT% = GPFT%). --}}
+                        <select id="nroi-filter" class="form-select form-select-sm" style="width:90px;"
+                                title="NROI% — same bands as the NROI% colours">
+                            <option value="all">NROI%</option>
+                            <option value="lt-40">&lt; 40%</option>
+                            <option value="40-70">40–70%</option>
+                            <option value="70-125">70–125%</option>
+                            <option value="gte-125">≥ 125%</option>
+                        </select>
+                        <select id="npft-filter" class="form-select form-select-sm" style="width:90px;"
+                                title="NPFT% — same bands as the NPFT% colours">
+                            <option value="all">NPFT%</option>
+                            <option value="lte-10">≤ 10%</option>
+                            <option value="10-20">10–20%</option>
+                            <option value="20-33">20–33%</option>
+                            <option value="gte-33">≥ 33%</option>
+                        </select>
                         {{-- DIL% bracket filter — backed by the per-row `Dil` field
                              ((L30 ÷ INV) × 100, controller-computed at fetch time).
                              Buckets were 4 (red / yellow / green / pink) but the
@@ -184,13 +201,19 @@
                         </button>
                         <button id="export-btn" class="btn btn-sm btn-info" title="Export CSV" aria-label="Export CSV"><i class="fas fa-download"></i></button>
 
-                        {{-- Single price-mode cycle button — same UX as /doba-tabulator and other
-                             marketplace pricing pages. Click to cycle through:
-                               Off → Decrease → Increase → Same Price → Off --}}
-                        <button id="td-price-mode-btn" type="button" class="btn btn-sm btn-secondary"
-                                title="Cycle pricing mode: Off → Decrease → Increase → Same Price → Off">
-                            <i class="fas fa-exchange-alt"></i> Price %
-                        </button>
+                        {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
+                        <div class="btn-group">
+                            <button type="button" id="td-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
+                            <ul class="dropdown-menu dropdown-menu-end" id="td-price-pct-dropdown">
+                                <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                            </ul>
+                        </div>
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'topdawg'])
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'topdawg'])
                         <button id="clear-sprice-btn" class="btn btn-danger btn-sm">
@@ -446,6 +469,8 @@
     let tdDecreaseModeActive = false;
     let tdIncreaseModeActive = false;
     let tdSamePriceModeActive = false;
+    let tdTargetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
+    let tdTargetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
     let tdSelectedSkus = new Set();
 
     /** Std Prc vs channel price: reduce / hold / increase → red / yellow / green. */
@@ -510,37 +535,59 @@
         applyTdStandardPriceToLinkedRows(sku, saved, detail.applied_skus);
     });
 
-    function tdAnyModeActive() {
-        return tdDecreaseModeActive || tdIncreaseModeActive || tdSamePriceModeActive;
+    function tdIsTargetModeActive() {
+        return tdTargetSnroiModeActive || tdTargetSgroiModeActive;
     }
 
-    // Update the single #td-price-mode-btn to reflect the current mode state.
-    // Replaces the old per-button reset helpers (tdResetDecreaseBtn / …Increase / …SamePrice)
-    // — now a single sync function owns the button's color + icon + label for every state.
+    function tdAnyModeActive() {
+        return tdDecreaseModeActive || tdIncreaseModeActive || tdSamePriceModeActive || tdIsTargetModeActive();
+    }
+
+    /**
+     * S PRC that makes the displayed SGROI% (= SNROI%, TopDawg has no Ads% / ship) equal targetPct.
+     * Inverts tdLiveSpriceMetrics: SGROI% = (S*margin - LP) / LP * 100  =>  S = LP*(1+T/100) / margin,
+     * margin = row.percentage (fallback TD_PERCENTAGE). Exact 2 decimals, no retail rounding.
+     * Returns 0 when LP <= 0 / margin <= 0 / resulting price <= 0.
+     */
+    function tdPriceForTargetRoi(d, targetPct) {
+        const lp = parseFloat(d && d.LP_productmaster) || 0;
+        let margin = parseFloat(d && d.percentage) || 0;
+        if (!(margin > 0)) margin = TD_PERCENTAGE;
+        if (!(lp > 0) || !(margin > 0) || !isFinite(targetPct)) return 0;
+        const price = (lp * (1 + targetPct / 100)) / margin;
+        if (!isFinite(price) || price <= 0) return 0;
+        const rounded = parseFloat(price.toFixed(2));
+        return rounded > 0 ? rounded : 0;
+    }
+
+    // Update the #td-price-mode-btn (Prc Mode dropdown toggle) look — same as /amazon-tabulator-view.
     function tdSyncPriceModeUi() {
         const $btn = $('#td-price-mode-btn');
         if (!$btn.length) return;
-        const allColorClasses = 'btn-secondary btn-warning btn-success btn-info btn-danger';
+        $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info btn-outline-primary btn-outline-secondary btn-outline-danger');
         if (tdDecreaseModeActive) {
-            $btn.removeClass(allColorClasses).addClass('btn-danger')
-                .html('<i class="fas fa-arrow-down"></i> Decrease ON');
+            $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
         } else if (tdIncreaseModeActive) {
-            $btn.removeClass(allColorClasses).addClass('btn-danger')
-                .html('<i class="fas fa-arrow-up"></i> Increase ON');
+            $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
         } else if (tdSamePriceModeActive) {
-            $btn.removeClass(allColorClasses).addClass('btn-danger')
-                .html('<i class="fas fa-equals"></i> Same Price ON');
+            $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+        } else if (tdIsTargetModeActive()) {
+            $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (tdTargetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
         } else {
-            $btn.removeClass(allColorClasses).addClass('btn-secondary')
-                .html('<i class="fas fa-exchange-alt"></i> Price %');
+            $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
         }
     }
 
     function tdSyncDiscountInputUi() {
         const $input = $('#discount-percentage-input');
-        if (tdSamePriceModeActive) {
+        if (tdIsTargetModeActive()) {
             $('#discount-type-select-wrap').hide();
-            $('#discount-input-label').removeClass('d-none');
+            $('#discount-input-label').removeClass('d-none').text('Target ' + (tdTargetSnroiModeActive ? 'SNROI' : 'SGROI') + ' (%):');
+            $input.attr('placeholder', 'e.g. 25 (can be negative)').attr('step', '0.01').removeAttr('min').removeAttr('max');
+            $('#apply-discount-btn').text('Apply');
+        } else if (tdSamePriceModeActive) {
+            $('#discount-type-select-wrap').hide();
+            $('#discount-input-label').removeClass('d-none').text('Same Price ($):');
             $input.attr('placeholder', 'Enter price (e.g. 19.99)').attr('step', '0.01');
             $('#apply-discount-btn').text('Apply Same Price');
         } else {
@@ -660,7 +707,37 @@
         const discountType = $('#discount-type-select').val();
         const discountValue = parseFloat($('#discount-percentage-input').val());
 
-        if (!tdAnyModeActive()) { tdShowToast('Turn on Decrease, Increase, or Same Price mode first', 'error'); return; }
+        if (!tdAnyModeActive()) { tdShowToast('Pick a Prc Mode (Decrease, Increase, Same Price, Target SNROI% or Target SGROI%) first', 'error'); return; }
+        if (tdIsTargetModeActive()) {
+            const targetLbl = tdTargetSnroiModeActive ? 'SNROI' : 'SGROI';
+            if (!isFinite(discountValue)) { tdShowToast('Please enter the target ' + targetLbl + ' % (e.g. 25)', 'error'); return; }
+            if (tdSelectedSkus.size === 0) { tdShowToast('Please select at least one SKU', 'error'); return; }
+            const tUpdates = [];
+            let tSkipped = 0;
+            table.getRows('active').forEach(function(row) {
+                const d = row.getData();
+                const sku = d && d['(Child) sku'] != null ? String(d['(Child) sku']) : '';
+                if (!sku || !tdSelectedSkus.has(sku)) return;
+                const newSprice = tdPriceForTargetRoi(d, discountValue);
+                if (!(newSprice > 0)) { tSkipped++; return; }
+                const lp = parseFloat(d.LP_productmaster) || 0;
+                let margin = parseFloat(d.percentage) || 0;
+                if (!(margin > 0)) margin = TD_PERCENTAGE;
+                const sgpft = Math.round(((newSprice * margin - lp) / newSprice) * 100);
+                const sroi = lp > 0 ? Math.round(((newSprice * margin - lp) / lp) * 100) : 0;
+                row.update({ SPRICE: newSprice, SGPFT: sgpft, SROI: sroi });
+                tUpdates.push({ sku: sku, sprice: newSprice });
+            });
+            if (!tUpdates.length) {
+                tdShowToast('No SKUs updated' + (tSkipped ? ' (' + tSkipped + ' skipped: LP/price not valid)' : ''), 'warning');
+                return;
+            }
+            tdSaveSpriceUpdates(tUpdates);
+            tdShowToast('Target ' + targetLbl + ' ' + discountValue + '% applied to ' + tUpdates.length + ' SKU(s)'
+                + (tSkipped ? ' (' + tSkipped + ' skipped: LP/price not valid)' : ''), 'success');
+            $('#discount-percentage-input').val('');
+            return;
+        }
         if (isNaN(discountValue) || discountValue <= 0) {
             tdShowToast(tdSamePriceModeActive ? 'Please enter a price (e.g. 19.99)' : 'Please enter a valid value', 'error');
             return;
@@ -904,6 +981,33 @@
             });
         }
 
+        // NROI% / NPFT% band filters (TopDawg has no Ads% — NROI% = GROI% (`ROI%`), NPFT% = GPFT% (`PFT %`)).
+        const nroiBand = $('#nroi-filter').val();
+        if (nroiBand && nroiBand !== 'all') {
+            table.addFilter(data => {
+                if (tdIsParentRow(data)) return true;
+                const n = parseFloat(data['ROI%']) || 0;
+                if (nroiBand === 'lt-40') return n < 40;
+                if (nroiBand === '40-70') return n >= 40 && n < 70;
+                if (nroiBand === '70-125') return n >= 70 && n < 125;
+                if (nroiBand === 'gte-125') return n >= 125;
+                return true;
+            });
+        }
+        const npftBand = $('#npft-filter').val();
+        if (npftBand && npftBand !== 'all') {
+            table.addFilter(data => {
+                if (tdIsParentRow(data)) return true;
+                const pv = parseFloat(data['PFT %']);
+                const n = isNaN(pv) ? (parseFloat(data['GPFT%']) || 0) : pv;
+                if (npftBand === 'lte-10') return n <= 10;
+                if (npftBand === '10-20') return n > 10 && n < 20;
+                if (npftBand === '20-33') return n >= 20 && n < 33;
+                if (npftBand === 'gte-33') return n >= 33;
+                return true;
+            });
+        }
+
         // DIL% bracket filter — three buckets after merging yellow into red:
         // red < 25, green 25–50, pink ≥ 50. Computes DIL live from INV + L30
         // so the filter always agrees with the cell-color formatter (no
@@ -995,7 +1099,7 @@
                 {
                     // Selection column — always visible. Checkboxes let the user
                     // pre-select SKUs before turning on Decrease / Increase / Same Price
-                    // / Target ROI% / Target GPFT% (instead of having to toggle a mode
+                    // / Target SNROI% / Target SGROI% (instead of having to toggle a mode
                     // first just to reveal the checkbox column).
                     title: '<div style="display:flex;align-items:center;justify-content:center;"><input type="checkbox" id="td-select-all" title="Select / clear all filtered SKUs"></div>',
                     field: '_select',
@@ -1581,7 +1685,7 @@
             // SPRICE is not editable — auto-saved from Sprc Dil (same as TikTok).
         });
 
-        $('#inventory-filter, #nrl-filter, #gpft-filter, #groi-filter, #dil-filter, #sold-filter').on('change', function() {
+        $('#inventory-filter, #nrl-filter, #gpft-filter, #groi-filter, #nroi-filter, #npft-filter, #dil-filter, #sold-filter').on('change', function() {
             // Keep badge "active-filter" styling in sync when the Sold dropdown changes
             // directly (not via badge click). Other handlers call setActiveBadges() themselves.
             setActiveBadges();
@@ -1618,25 +1722,18 @@
         // ─── Pricing-mode toggles ─────────────────────────────────────────
         $('#discount-type-select').on('change', function() { tdSyncDiscountInputUi(); });
 
-        // Cycle pricing modes on a single button:
-        //   Off → Decrease → Increase → Same Price → Off
-        // Each click advances exactly one step. When we cycle BACK to Off, the
-        // selected SKUs are cleared (same behavior as the old per-button toggle
-        // that cleared on turn-off) — but moving between modes keeps the selection
-        // intact so users can re-apply different math to the same set of SKUs.
-        $('#td-price-mode-btn').on('click', function() {
-            if (!tdDecreaseModeActive && !tdIncreaseModeActive && !tdSamePriceModeActive) {
-                tdDecreaseModeActive = true;
-            } else if (tdDecreaseModeActive) {
-                tdDecreaseModeActive = false;
-                tdIncreaseModeActive = true;
-            } else if (tdIncreaseModeActive) {
-                tdIncreaseModeActive = false;
-                tdSamePriceModeActive = true;
-            } else {
-                tdSamePriceModeActive = false;
-                tdSelectedSkus.clear();
-            }
+        // Prc Mode dropdown (same as /amazon-tabulator-view). Switching modes keeps the
+        // selection; "Cancel" turns the mode off and clears the selected SKUs.
+        $(document).on('click', '#td-price-pct-dropdown a[data-mode]', function(e) {
+            e.preventDefault();
+            const mode = $(this).data('mode');
+            tdDecreaseModeActive = (mode === 'decrease');
+            tdIncreaseModeActive = (mode === 'increase');
+            tdSamePriceModeActive = (mode === 'same');
+            tdTargetSnroiModeActive = (mode === 'target_snroi');
+            tdTargetSgroiModeActive = (mode === 'target_sgroi');
+            if (mode === 'cancel') tdSelectedSkus.clear();
+            $('#discount-percentage-input').val('');
             tdShowSelectColumn(true);
             tdUpdateSelectedCount();
             tdSyncPriceModeUi();

@@ -251,6 +251,20 @@
                             <option value="75-125">75–125%</option>
                             <option value="gt125">125%+</option>
                         </select>
+                        <select id="ab-nroi-filter" class="form-select form-select-sm" style="width:130px;" title="NROI% — same bands as the NROI% colours (no Ads%: NROI = GROI)">
+                            <option value="all">NROI%</option>
+                            <option value="lt-40">&lt; 40%</option>
+                            <option value="40-70">40–70%</option>
+                            <option value="70-125">70–125%</option>
+                            <option value="gte-125">≥ 125%</option>
+                        </select>
+                        <select id="ab-npft-filter" class="form-select form-select-sm" style="width:130px;" title="NPFT% — same bands as the NPFT% colours (no Ads%: NPFT = GPFT)">
+                            <option value="all">NPFT%</option>
+                            <option value="lte-10">≤ 10%</option>
+                            <option value="10-20">10–20%</option>
+                            <option value="20-33">20–33%</option>
+                            <option value="gte-33">≥ 33%</option>
+                        </select>
                         <select id="ab-dil-filter" class="form-select form-select-sm" style="width:150px;">
                             <option value="all">DIL%</option>
                             <option value="red">Red (&lt;25%)</option>
@@ -271,6 +285,21 @@
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end" id="ab-column-dropdown-menu"></ul>
                         </div>
+                        {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
+                        <div class="btn-group">
+                            <button type="button" id="ab-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                                <i class="fas fa-percent"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end" id="ab-price-pct-dropdown">
+                                <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                            </ul>
+                        </div>
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'alibaba'])
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'alibaba'])
                         <span class="badge bg-secondary" id="ab-selected-count" title="SKUs checked for bulk Push Prc">0 selected</span>
@@ -288,6 +317,25 @@
                         <button type="button" class="btn btn-sm btn-primary" id="ab-sync-btn">
                             <i class="fas fa-sync"></i> Sync from API
                         </button>
+                    </div>
+
+                    {{-- Prc Mode apply bar (hidden until a mode is picked) --}}
+                    <div id="ab-prc-bar" class="d-none mb-3">
+                        <div class="d-flex align-items-center flex-wrap gap-2 p-2 bg-light border rounded">
+                            <span id="ab-discount-type-block">
+                                <select id="ab-discount-type-select" class="form-select form-select-sm" style="width:130px;" title="Percent or dollar amount">
+                                    <option value="percentage">Percent (%)</option>
+                                    <option value="value">Value ($)</option>
+                                </select>
+                            </span>
+                            <span class="fw-bold" id="ab-discount-input-label">Value:</span>
+                            <input type="number" id="ab-discount-input" class="form-control form-control-sm" step="0.01" placeholder="Enter percentage" style="width:170px;">
+                            <button type="button" id="ab-apply-discount-btn" class="btn btn-sm btn-primary">
+                                <i class="fas fa-check"></i> Apply
+                            </button>
+                            <span id="ab-prc-selected-count" class="text-muted">0 SKUs selected</span>
+                            <span class="text-muted small">Saved as S PRC. The Sprc Dil / Std prc rules may re-save it on their next server run.</span>
+                        </div>
                     </div>
 
                     <div id="alibaba-analytics-wrap">
@@ -357,6 +405,11 @@
 
         function abShownSprice(data) {
             if (!data || isAbParentRow(data)) return 0;
+            // Set by hand with Prc Mode: shown exactly as saved (the live rule price must not repaint it)
+            if (data.sprice_manual) {
+                const manual = parseFloat(data.SPRICE != null ? data.SPRICE : data.sprice) || 0;
+                if (manual > 0) return Math.round(manual * 100) / 100;
+            }
             // Just after a switch / rule edit the server is still re-saving S PRC: show the live rule price until the rows are re-read.
             if (window._abRulePending === true) {
                 const pending = abLiveRuleSprice(data);
@@ -517,6 +570,16 @@
             if (roiF === '40-75' && !(roi >= 40 && roi < 75)) return false;
             if (roiF === '75-125' && !(roi >= 75 && roi < 125)) return false;
             if (roiF === 'gt125' && !(roi >= 125)) return false;
+            const nroiF = document.getElementById('ab-nroi-filter').value;
+            if (nroiF === 'lt-40' && !(roi < 40)) return false;
+            if (nroiF === '40-70' && !(roi >= 40 && roi < 70)) return false;
+            if (nroiF === '70-125' && !(roi >= 70 && roi < 125)) return false;
+            if (nroiF === 'gte-125' && !(roi >= 125)) return false;
+            const npftF = document.getElementById('ab-npft-filter').value;
+            if (npftF === 'lte-10' && !(gpft <= 10)) return false;
+            if (npftF === '10-20' && !(gpft > 10 && gpft < 20)) return false;
+            if (npftF === '20-33' && !(gpft >= 20 && gpft < 33)) return false;
+            if (npftF === 'gte-33' && !(gpft >= 33)) return false;
             const dil = abDilValue(data);
             const dilF = document.getElementById('ab-dil-filter').value;
             if (dilF === 'red' && !(dil < 25)) return false;
@@ -602,6 +665,8 @@
             const n = selectedSkus.size;
             const countEl = document.getElementById('ab-selected-count');
             if (countEl) countEl.textContent = n + ' selected';
+            const prcCountEl = document.getElementById('ab-prc-selected-count');
+            if (prcCountEl) prcCountEl.textContent = n + ' SKU' + (n === 1 ? '' : 's') + ' selected';
             const clearBtn = document.getElementById('ab-clear-selection-btn');
             if (clearBtn) clearBtn.style.display = n > 0 ? '' : 'none';
             const pushBtn = document.getElementById('ab-bulk-push-btn');
@@ -1156,7 +1221,7 @@
             abBlueAlertFilter = false;
             applyFilters();
         }
-        ['ab-row-type', 'ab-inventory-filter', 'ab-sold-filter', 'ab-gpft-filter', 'ab-cvr-filter', 'ab-roi-filter', 'ab-dil-filter', 'ab-status-filter'].forEach(function (id) {
+        ['ab-row-type', 'ab-inventory-filter', 'ab-sold-filter', 'ab-gpft-filter', 'ab-cvr-filter', 'ab-roi-filter', 'ab-nroi-filter', 'ab-npft-filter', 'ab-dil-filter', 'ab-status-filter'].forEach(function (id) {
             document.getElementById(id).addEventListener('change', abApplyFiltersClearingBlue);
         });
         document.getElementById('ab-search').addEventListener('input', abApplyFiltersClearingBlue);
@@ -1246,6 +1311,251 @@
             if (typeof bulkPushChannelPrcSelected === 'function') bulkPushChannelPrcSelected();
         });
         abUpdateSelectionUi();
+
+        // ---------- Prc Mode (Decrease / Increase / Same Price / Target SNROI% / Target SGROI%) ----------
+        // Saves the S PRC of the checked SKUs through alibaba.analytics.save.sprice (alibaba_pricing_prices.sprice).
+        let decreaseModeActive = false;
+        let increaseModeActive = false;
+        let samePriceModeActive = false;
+        let targetSnroiModeActive = false; // S PRC set so SNROI% = typed target
+        let targetSgroiModeActive = false; // S PRC set so SGROI% = typed target
+
+        function abToast(type, msg) {
+            if (typeof chPromoToast === 'function') chPromoToast(type, msg);
+            else alert(msg);
+        }
+
+        function abAnyPrcModeActive() {
+            return decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive;
+        }
+
+        /** Exact S PRC (2 decimals, no retail rounding) so the SGROI% / SNROI% columns equal the target.
+         *  Columns here: SGROI = ((S × margin) − LP) ÷ LP and SNROI = SGROI (no Ads%, Ship already taken off S PRC).
+         *  So S = LP × (1 + T/100) ÷ margin for both targets. Returns 0 when LP <= 0 or margin <= 0. */
+        function abPriceForTargetRoi(data, targetPct) {
+            const lp = parseFloat(data && data.lp) || 0;
+            const t = parseFloat(targetPct);
+            if (!(lp > 0) || !(AB_MARGIN > 0) || !isFinite(t)) return 0;
+            const s = (lp * (1 + t / 100)) / AB_MARGIN;
+            if (!isFinite(s) || !(s > 0)) return 0;
+            return Math.round(s * 100) / 100;
+        }
+
+        function abRoundToRetailPrice(price) {
+            if (price < 20.99) return +price.toFixed(2);
+            return +(Math.ceil(price) - 0.01).toFixed(2);
+        }
+        function abRoundToRetailPrice49(price) {
+            if (price < 20.99) return +price.toFixed(2);
+            return +(Math.ceil(price) - 0.51).toFixed(2);
+        }
+
+        function abSyncDiscountBarForMode() {
+            const $inp = $('#ab-discount-input');
+            if (samePriceModeActive) {
+                $('#ab-discount-type-block').addClass('d-none');
+                $('#ab-discount-input-label').text('Price ($):');
+                $inp.attr('placeholder', 'Enter S PRC for all selected');
+                $inp.removeAttr('max').attr('min', '0');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $('#ab-discount-type-block').addClass('d-none');
+                $('#ab-discount-input-label').text('Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' (%):');
+                $inp.attr('placeholder', 'e.g. 25 (can be negative)');
+                $inp.removeAttr('max').removeAttr('min');
+            } else {
+                $('#ab-discount-type-block').removeClass('d-none');
+                $('#ab-discount-input-label').text('Value:');
+                $inp.attr('min', '0');
+                if ($('#ab-discount-type-select').val() === 'percentage') {
+                    $inp.attr('placeholder', 'Enter percentage').attr('max', '100');
+                } else {
+                    $inp.attr('placeholder', 'Enter value').removeAttr('max');
+                }
+            }
+        }
+
+        // Prc Mode dropdown button look (same as /amazon-tabulator-view)
+        function abPrcModeBtnUi($btn) {
+            $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info btn-outline-primary btn-outline-secondary btn-outline-danger');
+            if (decreaseModeActive) {
+                $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+            } else if (increaseModeActive) {
+                $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+            } else if (samePriceModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
+            } else {
+                $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+            }
+        }
+
+        function abSyncPriceModeUi() {
+            abSyncDiscountBarForMode();
+            abPrcModeBtnUi($('#ab-price-mode-btn'));
+            // The checkbox column is always shown on this page; the apply bar only while a mode is picked.
+            $('#ab-prc-bar').toggleClass('d-none', !abAnyPrcModeActive());
+            abUpdateSelectionUi();
+        }
+
+        $(document).on('click', '#ab-price-pct-dropdown a[data-mode]', function (e) {
+            e.preventDefault();
+            const mode = $(this).data('mode');
+            decreaseModeActive = (mode === 'decrease');
+            increaseModeActive = (mode === 'increase');
+            samePriceModeActive = (mode === 'same');
+            targetSnroiModeActive = (mode === 'target_snroi');
+            targetSgroiModeActive = (mode === 'target_sgroi');
+            $('#ab-discount-input').val('');
+            abSyncPriceModeUi();
+        });
+
+        // Type select (Percent / Value) only matters for Decrease / Increase.
+        $('#ab-discount-type-select').on('change', function () {
+            if (samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) return;
+            abSyncDiscountBarForMode();
+        });
+
+        /** Local patch for a saved S PRC: SPRICE + the SGROI / SGPFT / SNROI / SNGPFT values, shown exactly (sprice_manual). */
+        function abLocalSpricePatch(data, price) {
+            const lp = parseFloat(data && data.lp) || 0;
+            const patch = { sprice: price, SPRICE: price, sprice_manual: true, has_custom_sprice: true };
+            if (price > 0 && lp > 0) {
+                const profit = (price * AB_MARGIN) - lp;
+                patch.sgroi = (profit / lp) * 100;
+                patch.snroi = patch.sgroi;
+                patch.sgpft = (profit / price) * 100;
+                patch.sngpft = patch.sgpft;
+            }
+            return patch;
+        }
+
+        function abPostSpriceChunk(updates) {
+            return fetch("{{ route('alibaba.analytics.save.sprice') }}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
+                body: JSON.stringify({ updates: updates })
+            }).then(function (r) {
+                return r.json().catch(function () { return {}; }).then(function (j) {
+                    if (!r.ok || !j || j.success === false) throw new Error((j && j.message) || ('Save failed (' + r.status + ')'));
+                    return j;
+                });
+            });
+        }
+
+        function abApplyPrcMode() {
+            const $btn = $('#ab-apply-discount-btn');
+            if ($btn.prop('disabled')) return;
+            if (selectedSkus.size === 0) { abToast('danger', 'Please select at least one SKU'); return; }
+            if (!abAnyPrcModeActive()) {
+                abToast('danger', 'Pick a Prc Mode (Decrease, Increase, Same Price, Target SNROI% or Target SGROI%)');
+                return;
+            }
+            const isTargetMode = targetSnroiModeActive || targetSgroiModeActive;
+            const inputValue = parseFloat($('#ab-discount-input').val());
+            if (!isFinite(inputValue)) {
+                abToast('danger', isTargetMode ? 'Please enter the target %' : (samePriceModeActive ? 'Please enter a valid price' : 'Please enter a valid positive number'));
+                return;
+            }
+            if (!isTargetMode && inputValue < 0) {
+                abToast('danger', samePriceModeActive ? 'Please enter a valid price' : 'Please enter a valid positive number');
+                return;
+            }
+            if (samePriceModeActive && !(inputValue >= 0.01)) {
+                abToast('danger', 'Please enter a valid price');
+                return;
+            }
+            const mode = increaseModeActive ? 'increase' : 'decrease';
+            const discountType = $('#ab-discount-type-select').val();
+
+            // Selected child rows -> { sku, price } (skip parents / missing rows / rows that cannot be priced)
+            const byKey = {};
+            (abAllRows || []).forEach(function (r) {
+                if (!r || isAbParentRow(r)) return;
+                const k = String(r.sku || '').trim().toUpperCase();
+                if (k) byKey[k] = r;
+            });
+            const updates = [];
+            let skipped = 0;
+            Array.from(selectedSkus).forEach(function (sku) {
+                const data = byKey[String(sku || '').trim().toUpperCase()];
+                if (!data) { skipped++; return; }
+                let newPrice = 0;
+                if (samePriceModeActive) {
+                    newPrice = Math.round(inputValue * 100) / 100;
+                } else if (isTargetMode) {
+                    newPrice = abPriceForTargetRoi(data, inputValue); // 0 when LP <= 0
+                } else {
+                    const current = parseFloat(data.price) || 0;
+                    if (!(current > 0)) { skipped++; return; }
+                    let p = discountType === 'percentage'
+                        ? (mode === 'decrease' ? current - current * (inputValue / 100) : current + current * (inputValue / 100))
+                        : (mode === 'decrease' ? current - inputValue : current + inputValue);
+                    p = Math.max(0.01, p);
+                    p = abRoundToRetailPrice(p);
+                    if (p.toFixed(2) === current.toFixed(2)) p = abRoundToRetailPrice49(p);
+                    newPrice = parseFloat(p.toFixed(2));
+                }
+                if (!(newPrice >= 0.01)) { skipped++; return; }
+                updates.push({ sku: String(data.sku), price: newPrice, data: data });
+            });
+            if (!updates.length) {
+                abToast('warning', skipped ? (skipped + ' SKU(s) skipped (no LP / price)') : 'Nothing to apply');
+                return;
+            }
+
+            $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Applying...');
+            const CHUNK = 100;
+            let saved = 0, failed = 0;
+            let chain = Promise.resolve();
+            for (let i = 0; i < updates.length; i += CHUNK) {
+                (function (chunk) {
+                    chain = chain.then(function () {
+                        return abPostSpriceChunk(chunk.map(function (u) { return { sku: u.sku, sprice: u.price }; }))
+                            .then(function () {
+                                chunk.forEach(function (u) {
+                                    const patch = abLocalSpricePatch(u.data, u.price);
+                                    Object.assign(u.data, patch);
+                                    const key = String(u.sku).trim().toUpperCase();
+                                    (abTable.getRows() || []).forEach(function (tr) {
+                                        const d = tr.getData() || {};
+                                        if (String(d.sku || '').trim().toUpperCase() !== key) return;
+                                        try { tr.update(patch); } catch (e1) { /* ignore */ }
+                                        try { tr.reformat(); } catch (e2) { /* ignore */ }
+                                    });
+                                });
+                                saved += chunk.length;
+                            })
+                            .catch(function (err) {
+                                console.error('Alibaba S PRC save error:', err);
+                                failed += chunk.length;
+                            });
+                    });
+                })(updates.slice(i, i + CHUNK));
+            }
+            chain.then(function () {
+                $btn.prop('disabled', false).html('<i class="fas fa-check"></i> Apply');
+                try { updateSummary(); } catch (e) { /* ignore */ }
+                if (saved > 0) {
+                    let label;
+                    if (isTargetMode) label = 'Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' ' + inputValue + '% applied to ' + saved + ' SKU(s)';
+                    else if (samePriceModeActive) label = 'Same price $' + inputValue.toFixed(2) + ' applied to ' + saved + ' SKU(s)';
+                    else label = 'Successfully ' + (mode === 'decrease' ? 'decreased' : 'increased') + ' S PRC for ' + saved + ' SKU(s)';
+                    abToast('success', label);
+                }
+                if (skipped > 0) abToast('warning', skipped + ' SKU(s) skipped (no LP / price)');
+                if (failed > 0) abToast('warning', failed + ' SKU(s) could not be saved');
+            });
+        }
+        $('#ab-apply-discount-btn').on('click', abApplyPrcMode);
+        $('#ab-discount-input').on('keypress', function (e) {
+            if (e.which === 13) { e.preventDefault(); abApplyPrcMode(); }
+        });
+        abSyncPriceModeUi();
 
         // Push now: every SKU whose S PRC differs from the live Price, same list the 10-minute job sends.
         document.getElementById('ab-push-now-btn').addEventListener('click', function () {

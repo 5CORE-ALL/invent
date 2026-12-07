@@ -122,6 +122,24 @@
                         <option value="gt250">&gt; 250%</option>
                     </select>
 
+                    <select id="nroi-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;" title="Filter by NROI% (GROI% − TCOS%, same value as the NROI% column)">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+
+                    <select id="npft-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;" title="Filter by NPFT% (GPFT% − channel Ads%, same value as the PFT % column)">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     <select id="cvr-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;">
                         <option value="all">CVR</option>
@@ -216,13 +234,18 @@
                         <i class="fas fa-download"></i>
                     </a>
                     
-                    <button id="decrease-btn" class="btn btn-sm btn-warning">
-                        <i class="fas fa-percent"></i> Decrease
-                    </button>
-                    
-                    <button id="increase-btn" class="btn btn-sm btn-success">
-                        <i class="fas fa-percent"></i> Increase
-                    </button>
+                    <div class="btn-group">
+                        <button type="button" id="price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="apc-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
 
                     <button id="clear-sprice-btn" class="btn btn-sm btn-danger" style="display: none;" title="Clear SPRICE" aria-label="Clear SPRICE">
                         <i class="fas fa-eraser"></i>
@@ -439,6 +462,9 @@
         let table = null; // Global table reference
         let decreaseModeActive = false; // Track decrease mode state
         let increaseModeActive = false; // Track increase mode state
+        let samePriceModeActive = false; // Same Price mode
+        let targetSnroiModeActive = false; // Target SNROI% mode
+        let targetSgroiModeActive = false; // Target SGROI% mode
         let selectedSkus = new Set(); // Track selected SKUs across all pages
         let soldFilterActive = 'all'; // Track sold filter state: 'all', 'sold', 'zero'
         let priceFilterActive = false; // Track price filter state: true = show only Prc > LMP
@@ -884,8 +910,14 @@
                 $('#seo-count').text(filteredData.length);
             }
 
+            function apcAnyPriceMode() {
+                return decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive;
+            }
+
             // Discount type dropdown change handler
             $('#discount-type-select').on('change', function() {
+                // Same Price / Target modes hide this selector and own the input UI.
+                if (samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) return;
                 const type = $(this).val();
                 const $input = $('#discount-percentage-input');
                 
@@ -898,66 +930,71 @@
                 }
             });
 
-            // Decrease Mode Toggle
-            $('#decrease-btn').on('click', function() {
-                decreaseModeActive = !decreaseModeActive;
-                const selectColumn = table.getColumn('_select');
-                
+            // Paint the Prc Mode button + discount bar for the current mode
+            function syncPriceModeUi() {
+                const $btn = $('#price-mode-btn');
+                $btn.removeClass('btn-primary btn-secondary btn-warning btn-success btn-info btn-danger btn-outline-primary btn-outline-secondary btn-outline-danger btn-outline-warning btn-outline-success btn-outline-info');
                 if (decreaseModeActive) {
-                    // Disable increase mode if active
-                    if (increaseModeActive) {
-                        increaseModeActive = false;
-                        $('#increase-btn').removeClass('btn-danger').addClass('btn-success');
-                        $('#increase-btn').html('<i class="fas fa-percent"></i> Increase');
-                    }
-                    selectColumn.show();
-                    $(this).removeClass('btn-warning').addClass('btn-danger');
-                    $(this).html('<i class="fas fa-times"></i> Cancel Decrease');
-                    // Show Clear SPRICE button
-                    $('#clear-sprice-btn').show();
+                    $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+                } else if (increaseModeActive) {
+                    $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+                } else if (samePriceModeActive) {
+                    $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+                } else if (targetSnroiModeActive) {
+                    $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target SNROI%');
+                } else if (targetSgroiModeActive) {
+                    $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target SGROI%');
                 } else {
-                    selectColumn.hide();
-                    $(this).removeClass('btn-danger').addClass('btn-warning');
-                    $(this).html('<i class="fas fa-percent"></i> Decrease');
-                    // Clear all selections
-                    selectedSkus.clear();
-                    $('.sku-select-checkbox').prop('checked', false);
-                    $('#select-all-checkbox').prop('checked', false);
-                    $('#discount-input-container').hide();
-                    // Hide Clear SPRICE button
-                    $('#clear-sprice-btn').hide();
+                    $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
                 }
-            });
 
-            // Increase Mode Toggle
-            $('#increase-btn').on('click', function() {
-                increaseModeActive = !increaseModeActive;
-                const selectColumn = table.getColumn('_select');
-                
-                if (increaseModeActive) {
-                    // Disable decrease mode if active
-                    if (decreaseModeActive) {
-                        decreaseModeActive = false;
-                        $('#decrease-btn').removeClass('btn-danger').addClass('btn-warning');
-                        $('#decrease-btn').html('<i class="fas fa-percent"></i> Decrease');
+                const $input = $('#discount-percentage-input');
+                const isTarget = targetSnroiModeActive || targetSgroiModeActive;
+                const $typeSelect = $('#discount-type-select');
+                const $typeLabel = $typeSelect.prev('label');
+                if (isTarget || samePriceModeActive) {
+                    $typeSelect.hide();
+                    $typeLabel.hide();
+                    if (isTarget) {
+                        $('#discount-input-label').text(targetSgroiModeActive ? 'Target SGROI (%):' : 'Target SNROI (%):');
+                        $input.attr('placeholder', 'e.g. 25 (can be negative)').attr('step', '0.01').removeAttr('min').removeAttr('max');
+                    } else {
+                        $('#discount-input-label').text('Same Price ($):');
+                        $input.attr('placeholder', 'Enter price (e.g. 19.99)').attr('step', '0.01').attr('min', '0').removeAttr('max');
                     }
+                } else {
+                    $typeSelect.show();
+                    $typeLabel.show();
+                    $('#discount-input-label').text('Value:');
+                    $input.attr('step', '0.1').attr('min', '0');
+                    $typeSelect.trigger('change');
+                }
+
+                const selectColumn = table.getColumn('_select');
+                if (apcAnyPriceMode()) {
                     selectColumn.show();
-                    $(this).removeClass('btn-success').addClass('btn-danger');
-                    $(this).html('<i class="fas fa-times"></i> Cancel Increase');
-                    // Show Clear SPRICE button
                     $('#clear-sprice-btn').show();
                 } else {
                     selectColumn.hide();
-                    $(this).removeClass('btn-danger').addClass('btn-success');
-                    $(this).html('<i class="fas fa-percent"></i> Increase');
-                    // Clear all selections
                     selectedSkus.clear();
                     $('.sku-select-checkbox').prop('checked', false);
                     $('#select-all-checkbox').prop('checked', false);
                     $('#discount-input-container').hide();
-                    // Hide Clear SPRICE button
                     $('#clear-sprice-btn').hide();
                 }
+            }
+
+            // Prc Mode dropdown
+            $(document).on('click', '#apc-price-pct-dropdown a[data-mode]', function(e) {
+                e.preventDefault();
+                const mode = String($(this).data('mode') || '');
+                decreaseModeActive = (mode === 'decrease');
+                increaseModeActive = (mode === 'increase');
+                samePriceModeActive = (mode === 'same');
+                targetSnroiModeActive = (mode === 'target_snroi');
+                targetSgroiModeActive = (mode === 'target_sgroi');
+                $('#discount-percentage-input').val('');
+                syncPriceModeUi();
             });
 
             // Checkbox change handler - track selected SKUs
@@ -1386,6 +1423,44 @@
                 }
             }
 
+            // Channel Ads% (same number the server uses for PFT% / SROI): PFT% = GPFT% - Ads%, so Ads% = GPFT% - PFT%.
+            let apcChannelAdsPctCache = null;
+            function apcChannelAdsPct() {
+                if (apcChannelAdsPctCache !== null) return apcChannelAdsPctCache;
+                try {
+                    const rows = table.getData('all');
+                    for (let i = 0; i < rows.length; i++) {
+                        const r = rows[i];
+                        if (!r || r.is_parent_summary) continue;
+                        const g = parseFloat(r['GPFT%']);
+                        const n = parseFloat(r['PFT%']);
+                        if (isFinite(g) && isFinite(n)) {
+                            apcChannelAdsPctCache = Math.max(0, +(g - n).toFixed(2));
+                            return apcChannelAdsPctCache;
+                        }
+                    }
+                } catch (e) { /* table not ready */ }
+                return 0;
+            }
+
+            /**
+             * S PRC so the S column equals targetPct. Inverse of the server formulas in saveSpriceToDatabase:
+             *   SGROI% = (S*0.80 - ship - LP) / LP * 100           => S = (LP*(1+T/100) + ship) / 0.80
+             *   SNROI% = SGROI% - Ads% * S / LP  (the "SROI" col)  => S = (LP*(1+T/100) + ship) / (0.80 - Ads/100)
+             * Returns 0 when LP <= 0 or the price is not solvable.
+             */
+            function apcPriceForTargetRoi(rowData, targetPct, kind) {
+                const t = parseFloat(targetPct);
+                const lp = parseFloat(rowData && rowData.LP_productmaster);
+                if (!isFinite(t) || !(lp > 0)) return 0;
+                const ship = parseFloat(rowData.Ship_productmaster) || 0;
+                const need = lp * (1 + t / 100) + ship;
+                const denom = kind === 'snroi' ? (0.80 - apcChannelAdsPct() / 100) : 0.80;
+                if (!(denom > 0)) return 0;
+                const price = need / denom;
+                return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
+            }
+
             // Helper: round to retail (.99 endings)
             function roundToRetailPrice(price) {
                 if (price < 20.99) {
@@ -1398,9 +1473,21 @@
             // Apply Discount/Increase Button
             $('#apply-discount-btn').on('click', function() {
                 const inputValue = parseFloat($('#discount-percentage-input').val());
+                const isTargetMode = targetSnroiModeActive || targetSgroiModeActive;
                 
-                if (isNaN(inputValue) || inputValue < 0) {
-                    showToast('error', 'Please enter a valid positive number');
+                if (!apcAnyPriceMode()) {
+                    showToast('error', 'Select a Prc Mode (Decrease, Increase, Same Price, Target SNROI% or Target SGROI%) first');
+                    return;
+                }
+
+                if (isTargetMode) {
+                    // Negative targets are allowed; just require a finite number.
+                    if (!isFinite(inputValue)) {
+                        showToast('error', 'Please enter a finite target % (e.g. 25, negative allowed)');
+                        return;
+                    }
+                } else if (isNaN(inputValue) || inputValue < 0 || (samePriceModeActive && inputValue <= 0)) {
+                    showToast('error', samePriceModeActive ? 'Please enter a valid price (e.g. 19.99)' : 'Please enter a valid positive number');
                     return;
                 }
                 
@@ -1409,12 +1496,14 @@
                     return;
                 }
                 
-                if (!decreaseModeActive && !increaseModeActive) {
-                    showToast('error', 'Please activate Decrease or Increase mode first');
-                    return;
-                }
-                
-                const mode = increaseModeActive ? 'increase' : 'decrease';
+                const mode = targetSnroiModeActive ? 'target_snroi'
+                    : (targetSgroiModeActive ? 'target_sgroi'
+                    : (samePriceModeActive ? 'same' : (increaseModeActive ? 'increase' : 'decrease')));
+                const modeActionText = (m) => m === 'increase' ? 'Increase'
+                    : (m === 'same' ? 'Same Price'
+                    : (m === 'target_snroi' ? 'Target SNROI%'
+                    : (m === 'target_sgroi' ? 'Target SGROI%' : 'Discount')));
+                let skippedCount = 0; // target mode: LP <= 0 / unsolvable price
                 const discountType = $('#discount-type-select').val(); // Get selected type
                 let successCount = 0;
                 let errorCount = 0;
@@ -1437,11 +1526,25 @@
                         const rowData = row.getData();
                         const originalPrice = parseFloat(rowData.price) || 0;
                         
-                        if (originalPrice > 0) {
+                        if (mode === 'same' || isTargetMode || originalPrice > 0) {
                             let newPrice;
                             
-                            // Use selected type (percentage or value)
-                            if (discountType === 'percentage') {
+                            if (isTargetMode) {
+                                // Exact price (2 decimals, no retail rounding) so the S column lands on the target.
+                                newPrice = apcPriceForTargetRoi(rowData, inputValue, mode === 'target_snroi' ? 'snroi' : 'sgroi');
+                                if (!(newPrice > 0)) {
+                                    errorCount++;
+                                    skippedCount++;
+                                    if (successCount + errorCount === totalToProcess) {
+                                        $('#apply-discount-btn').prop('disabled', false).html(`<i class="fas fa-check"></i> Apply ${modeActionText(mode)}`);
+                                        showToast('error', `Applied to ${successCount} SKU${successCount > 1 ? 's' : ''}, ${skippedCount} skipped (LP <= 0 or price not solvable)`);
+                                    }
+                                    return;
+                                }
+                            } else if (mode === 'same') {
+                                // One fixed price for every selected row, regardless of current price.
+                                newPrice = Math.max(0.01, inputValue);
+                            } else if (discountType === 'percentage') {
                                 // Treat as percentage
                                 const decimal = inputValue / 100;
                                 if (mode === 'decrease') {
@@ -1458,8 +1561,10 @@
                                 }
                             }
 
-                            // Round to retail .99 endings
-                            newPrice = roundToRetailPrice(newPrice);
+                            // Round to retail .99 endings (Target SNROI% / SGROI%: keep the exact cents)
+                            if (!isTargetMode) {
+                                newPrice = roundToRetailPrice(newPrice);
+                            }
                             
                             // Update SPRICE via AJAX
                             $.ajax({
@@ -1500,19 +1605,19 @@
                                     
                                     // Check if all requests are complete
                                     if (successCount + errorCount === totalToProcess) {
-                                        const actionText = mode === 'increase' ? 'Increase' : 'Discount';
+                                        const actionText = modeActionText(mode);
                                         $('#apply-discount-btn').prop('disabled', false).html(`<i class="fas fa-check"></i> Apply ${actionText}`);
                                         if (errorCount === 0) {
                                             showToast('success', `${actionText} applied successfully to ${successCount} SKU${successCount > 1 ? 's' : ''}`);
                                         } else {
-                                            showToast('error', `Applied to ${successCount} SKU${successCount > 1 ? 's' : ''}, ${errorCount} failed`);
+                                            showToast('error', `Applied to ${successCount} SKU${successCount > 1 ? 's' : ''}, ${errorCount} failed` + (skippedCount ? ` (${skippedCount} skipped: LP <= 0)` : ''));
                                         }
                                     }
                                 },
                                 error: function(xhr) {
                                     errorCount++;
                                     if (successCount + errorCount === totalToProcess) {
-                                        const actionText = mode === 'increase' ? 'Increase' : 'Discount';
+                                        const actionText = modeActionText(mode);
                                         $('#apply-discount-btn').prop('disabled', false).html(`<i class="fas fa-check"></i> Apply ${actionText}`);
                                         showToast('error', `Applied to ${successCount} SKU${successCount > 1 ? 's' : ''}, ${errorCount} failed`);
                                     }
@@ -1521,7 +1626,7 @@
                         } else {
                             errorCount++;
                             if (successCount + errorCount === totalToProcess) {
-                                const actionText = mode === 'increase' ? 'Increase' : 'Discount';
+                                const actionText = modeActionText(mode);
                                 $('#apply-discount-btn').prop('disabled', false).html(`<i class="fas fa-check"></i> Apply ${actionText}`);
                                 showToast('error', `Applied to ${successCount} SKU${successCount > 1 ? 's' : ''}, ${errorCount} failed`);
                             }
@@ -1529,7 +1634,7 @@
                     } else {
                         errorCount++;
                         if (successCount + errorCount === totalToProcess) {
-                            const actionText = mode === 'increase' ? 'Increase' : 'Discount';
+                            const actionText = modeActionText(mode);
                             $('#apply-discount-btn').prop('disabled', false).html(`<i class="fas fa-check"></i> Apply ${actionText}`);
                             showToast('error', `Applied to ${successCount} SKU${successCount > 1 ? 's' : ''}, ${errorCount} failed`);
                         }
@@ -3195,6 +3300,8 @@
                 const nrlFilter = $('#nrl-filter').val();
                 const gpftFilter = $('#gpft-filter').val();
                 const roiFilter = $('#roi-filter').val();
+                const nroiFilter = $('#nroi-filter').val();
+                const npftFilter = $('#npft-filter').val();
                 const cvrFilter = $('#cvr-filter').val();
                 const dilFilter = $('#dil-filter').val();
                 const ratingFilter = $('#rating-filter').val();
@@ -3291,6 +3398,41 @@
                         if (roiFilter === 'gt250') return roiVal > 250;
                         const [min, max] = roiFilter.split('-').map(Number);
                         return roiVal >= min && roiVal <= max;
+                    });
+                }
+
+                if (nroiFilter !== 'all') {
+                    table.addFilter(function(data) {
+                        if (data.is_parent_summary) return parentFilter === 'show';
+                        // Same value as the NROI% column: GROI% - TCOS%.
+                        const roi = parseFloat(data.ROI_percentage) || 0;
+                        const adSpend = parseFloat(data.AD_Spend_L30) || 0;
+                        const price = parseFloat(data.price) || 0;
+                        const aL30 = parseFloat(data.A_L30) || 0;
+                        const totalSales = price * aL30;
+                        const tcos = totalSales > 0 ? (adSpend / totalSales) * 100 : 0;
+                        let v = roi - tcos;
+                        if (!isFinite(v)) v = 0;
+
+                        if (nroiFilter === 'lt-40') return v < 40;
+                        if (nroiFilter === '40-70') return v >= 40 && v < 70;
+                        if (nroiFilter === '70-125') return v >= 70 && v < 125;
+                        if (nroiFilter === 'gte-125') return v >= 125;
+                        return true;
+                    });
+                }
+
+                if (npftFilter !== 'all') {
+                    table.addFilter(function(data) {
+                        if (data.is_parent_summary) return parentFilter === 'show';
+                        // NPFT% = the PFT % column (GPFT% - Ads%).
+                        const v = parseFloat(data['PFT%']) || 0;
+
+                        if (npftFilter === 'lte-10') return v <= 10;
+                        if (npftFilter === '10-20') return v > 10 && v < 20;
+                        if (npftFilter === '20-33') return v >= 20 && v < 33;
+                        if (npftFilter === 'gte-33') return v >= 33;
+                        return true;
                     });
                 }
 
@@ -3461,7 +3603,7 @@
                 }, 100);
             }
 
-            $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #cvr-filter, #dil-filter, #rating-filter, #parent-filter, #status-filter, #sold-filter, #sprice-filter').on('change', function() {
+            $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #cvr-filter, #dil-filter, #rating-filter, #parent-filter, #status-filter, #sold-filter, #sprice-filter').on('change', function() {
                 applyFilters();
             });
 

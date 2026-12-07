@@ -227,6 +227,24 @@
                             <option value="gt125">125%+</option>
                         </select>
 
+                        <select id="ae-nroi-filter" class="form-select form-select-sm pricing-filter-item"
+                            title="NROI% — same bands as the NROI% colours (Shein has no Ads%, so NROI = GROI)">
+                            <option value="all">NROI%</option>
+                            <option value="lt-40">&lt; 40%</option>
+                            <option value="40-70">40–70%</option>
+                            <option value="70-125">70–125%</option>
+                            <option value="gte-125">≥ 125%</option>
+                        </select>
+
+                        <select id="ae-npft-filter" class="form-select form-select-sm pricing-filter-item"
+                            title="NPFT% — same bands as the NPFT% colours (Shein has no Ads%, so NPFT = GPFT)">
+                            <option value="all">NPFT%</option>
+                            <option value="lte-10">≤ 10%</option>
+                            <option value="10-20">10–20%</option>
+                            <option value="20-33">20–33%</option>
+                            <option value="gte-33">≥ 33%</option>
+                        </select>
+
                         <select id="ae-sprice-filter" class="form-select form-select-sm pricing-filter-item">
                             <option value="all">SPRICE</option>
                             <option value="blank">Blank SPRICE only</option>
@@ -256,48 +274,26 @@
                             </ul>
                         </div>
 
-                        <button id="ae-price-mode-btn" type="button" class="btn btn-sm btn-secondary pricing-filter-item"
-                            title="Cycle: Off → Decrease → Increase">
-                            <i class="fas fa-exchange-alt"></i> Price %
-                        </button>
+                        {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
+                        <div class="btn-group pricing-filter-item">
+                            <button type="button" id="ae-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                                <i class="fas fa-percent"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end" id="ae-price-pct-dropdown">
+                                <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                            </ul>
+                        </div>
 
                         <button type="button" id="export-pricing-btn" class="btn btn-sm btn-success pricing-filter-item" title="Export">
                             <i class="fas fa-file-excel"></i>
                         </button>
                         @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shein'])
                         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shein'])
-
-                        {{-- Target ROI% (compact — same UX as /ebay2-tabulator-view) --}}
-                        <div class="d-inline-flex align-items-center gap-1 ms-2 p-1 border rounded bg-light pricing-filter-item"
-                            id="ae-target-roi-controls"
-                            title="Target ROI% — sets SPRICE = (LP × (1 + Target ROI%/100) + Ship) / margin on every selected row">
-                            <label for="ae-target-roi-input" class="form-label mb-0 small fw-bold text-nowrap">
-                                <span style="font-size:1em;" aria-hidden="true">🎯</span> ROI%:
-                            </label>
-                            <input type="number" id="ae-target-roi-input" class="form-control form-control-sm text-end"
-                                placeholder="30" step="0.1" style="width: 56px;"
-                                title="Target ROI% applied to all selected rows when you click Apply">
-                            <button id="ae-apply-target-roi-btn" class="btn btn-sm btn-success" type="button"
-                                title="Compute & save SPRICE for every selected row">
-                                <i class="fas fa-calculator"></i>
-                            </button>
-                        </div>
-
-                        {{-- Target GPFT% (compact — same UX as /ebay2-tabulator-view) --}}
-                        <div class="d-inline-flex align-items-center gap-1 ms-2 p-1 border rounded bg-light pricing-filter-item"
-                            id="ae-target-gpft-controls"
-                            title="Target GPFT% — sets SPRICE = (LP + Ship) / (margin − Target GPFT%/100) on every selected row">
-                            <label for="ae-target-gpft-input" class="form-label mb-0 small fw-bold text-nowrap">
-                                <span style="font-size:1em;" aria-hidden="true">🎯</span> GPFT%:
-                            </label>
-                            <input type="number" id="ae-target-gpft-input" class="form-control form-control-sm text-end"
-                                placeholder="30" step="0.1" style="width: 56px;"
-                                title="Target GPFT% applied to all selected rows when you click Apply">
-                            <button id="ae-apply-target-gpft-btn" class="btn btn-sm btn-success" type="button"
-                                title="Compute & save SPRICE for every selected row">
-                                <i class="fas fa-calculator"></i>
-                            </button>
-                        </div>
 
                         <button type="button" id="refresh-pricing-table" class="btn btn-sm btn-outline-primary pricing-filter-item" title="Reload table">
                             <i class="fa fa-refresh"></i>
@@ -330,10 +326,13 @@
                     <div id="ae-discount-container" class="p-2 bg-light border rounded mb-2" style="display:none;">
                         <div class="d-flex align-items-center gap-2">
                             <span id="ae-selected-skus-count" class="fw-bold text-secondary"></span>
+                            <span id="ae-discount-input-label" class="text-muted small d-none"></span>
+                            <span id="ae-discount-type-wrap">
                             <select id="ae-discount-type" class="form-select form-select-sm" style="width:120px;">
                                 <option value="percentage">Percentage</option>
                                 <option value="value">Value ($)</option>
                             </select>
+                            </span>
                             <input type="number" id="ae-discount-input" class="form-control form-control-sm"
                                 placeholder="Enter %" step="0.01" style="width:110px;">
                             <button id="ae-apply-discount-btn" class="btn btn-primary btn-sm">Apply</button>
@@ -964,6 +963,8 @@
         // Price Mode (mirrors TikTok exactly)
         let decreaseModeActive = false;
         let increaseModeActive = false;
+        let targetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
+        let targetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
         let selectedSkus = new Set();
 
         function roundToRetailPrice(price) {
@@ -982,30 +983,50 @@
             return roundToRetailPrice(clamped);
         }
 
-        function syncPriceModeUi() {
-            const $btn = $('#ae-price-mode-btn');
-            // Select column stays visible at all times (ebay-tabulator-view pattern);
-            // we only toggle the Price Mode button label / selection state here.
+        function syncAeDiscountInputUi() {
+            const $input = $('#ae-discount-input');
+            if (targetSnroiModeActive || targetSgroiModeActive) {
+                $('#ae-discount-type-wrap').hide();
+                $('#ae-discount-input-label').text('Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' (%):').removeClass('d-none');
+                $input.attr('placeholder', 'e.g. 25 (can be negative)').attr('step', '0.01').removeAttr('min').removeAttr('max');
+                $('#ae-apply-discount-btn').text('Apply Target');
+            } else {
+                $('#ae-discount-type-wrap').show();
+                $('#ae-discount-input-label').addClass('d-none');
+                $input.attr('placeholder', $('#ae-discount-type').val() === 'percentage' ? 'Enter %' : 'Enter $');
+                $('#ae-apply-discount-btn').text('Apply');
+            }
+        }
+
+        // Prc Mode dropdown button look (same as /amazon-tabulator-view)
+        function aePrcModeBtnUi($btn) {
+            $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info btn-outline-primary btn-outline-secondary btn-outline-danger');
             if (decreaseModeActive) {
-                $btn.removeClass('btn-secondary btn-primary').addClass('btn-danger')
-                    .html('<i class="fas fa-arrow-down"></i> Decrease ON');
-                return;
+                $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+            } else if (increaseModeActive) {
+                $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
+            } else {
+                $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
             }
-            if (increaseModeActive) {
-                $btn.removeClass('btn-secondary btn-danger').addClass('btn-primary')
-                    .html('<i class="fas fa-arrow-up"></i> Increase ON');
-                return;
+        }
+
+        function syncPriceModeUi() {
+            // Select column stays visible at all times (ebay-tabulator-view pattern);
+            // we only toggle the Prc Mode button label / selection state here.
+            aePrcModeBtnUi($('#ae-price-mode-btn'));
+            syncAeDiscountInputUi();
+            if (!(decreaseModeActive || increaseModeActive || targetSnroiModeActive || targetSgroiModeActive)) {
+                selectedSkus.clear();
             }
-            $btn.removeClass('btn-danger btn-primary').addClass('btn-secondary')
-                .html('<i class="fas fa-exchange-alt"></i> Price %');
-            selectedSkus.clear();
             updateSelectedCount();
         }
 
         function updateSelectedCount() {
             const cnt = selectedSkus.size;
             $('#ae-selected-skus-count').text(`${cnt} SKU${cnt !== 1 ? 's' : ''} selected`);
-            $('#ae-discount-container').toggle(cnt > 0 && (decreaseModeActive || increaseModeActive));
+            $('#ae-discount-container').toggle(cnt > 0 && (decreaseModeActive || increaseModeActive || targetSnroiModeActive || targetSgroiModeActive));
         }
 
         function saveSpriceUpdates(updates, opts) {
@@ -1059,12 +1080,46 @@
             });
         }
 
+        /**
+         * Prc Mode target: exact S PRC (to the cent, no .99 / retail rounding) that makes SGROI% (= SNROI%, Shein has no Ads%) equal the target.
+         * Same margin / LP / Ship as sheinSpriceMetrics (the SGROI / SNROI columns):
+         *   SGROI% = (S x margin - Ship - LP) / LP x 100  =>  S = (LP x (1 + T/100) + Ship) / margin
+         * Returns 0 when LP <= 0 or margin <= 0 (row is skipped).
+         */
+        function sheinPriceForTargetRoi(data, targetPct) {
+            const t = parseFloat(targetPct);
+            if (!isFinite(t) || !data) return 0;
+            const zeroSold = typeof chPromoIsZeroSoldRow === 'function' && chPromoIsZeroSoldRow(data);
+            const margin = Number(zeroSold && typeof chPromoZeroSoldTakehomeMargin === 'function'
+                ? chPromoZeroSoldTakehomeMargin(data)
+                : ((typeof chPromoTakehomeMargin === 'function')
+                    ? chPromoTakehomeMargin(data)
+                    : (parseFloat(data._margin) || 1)));
+            const lp = Number((typeof chPromoLp === 'function') ? chPromoLp(data) : (parseFloat(data.lp) || 0)) || 0;
+            const ship = Number((typeof chPromoShipCost === 'function') ? chPromoShipCost(data) : (parseFloat(data.ship) || 0)) || 0;
+            if (!(lp > 0) || !(margin > 0)) return 0;
+            const price = (lp * (1 + t / 100) + ship) / margin;
+            return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
+        }
+
         function applyAeDiscount() {
             const discountType = $('#ae-discount-type').val();
             const discountVal  = parseFloat($('#ae-discount-input').val());
-            if (isNaN(discountVal) || discountVal === 0 || selectedSkus.size === 0) return;
+            const isTargetMode = targetSnroiModeActive || targetSgroiModeActive;
+            if (selectedSkus.size === 0) return;
+            if (!decreaseModeActive && !increaseModeActive && !isTargetMode) return;
+            if (isTargetMode) {
+                // Negative targets are allowed; just require a finite number.
+                if (!isFinite(discountVal)) {
+                    sheinLinksNotify('Please enter the target % (e.g. 25, can be negative)', 'error');
+                    return;
+                }
+            } else if (isNaN(discountVal) || discountVal === 0) {
+                return;
+            }
 
             let updatedCount = 0;
+            let skippedCount = 0;
             const updates = [];
 
             selectedSkus.forEach(sku => {
@@ -1074,6 +1129,18 @@
                 const rowData = row.getData();
                 // Base on Sp. Price (special_offer) first — same as GPFT/calc_price on server.
                 // Using original_price first made "decrease" raise SPRICE when original ≫ listing.
+                if (isTargetMode) {
+                    if (rowData.is_parent) return;
+                    // Exact price (2 decimals, no .99 / retail rounding) so SGROI% / SNROI% equals the target
+                    const exact = sheinPriceForTargetRoi(rowData, discountVal);
+                    if (!(exact > 0)) { skippedCount++; return; }
+                    const preparedT = sheinPrepareSpriceToSave(rowData, exact);
+                    if (!(preparedT.sprice > 0)) { skippedCount++; return; }
+                    row.update({ sprice: preparedT.sprice, sgpft: preparedT.sgpft, sroi: preparedT.sroi });
+                    updates.push({ sku: sku, sprice: preparedT.sprice });
+                    updatedCount++;
+                    return;
+                }
                 const currentPrice = parseFloat(rowData.special_offer) || parseFloat(rowData.original_price) || 0;
                 if (currentPrice <= 0) return;
 
@@ -1097,6 +1164,11 @@
             });
 
             if (updates.length) saveSpriceUpdates(updates);
+            if (isTargetMode) {
+                let msg = `Target ${targetSnroiModeActive ? 'SNROI' : 'SGROI'} ${discountVal}% applied to ${updatedCount} SKU(s)`;
+                if (skippedCount > 0) msg += ` (${skippedCount} skipped: LP ≤ 0 or margin ≤ 0)`;
+                sheinLinksNotify(msg, updatedCount > 0 ? 'success' : 'error');
+            }
             $('#ae-discount-input').val('');
         }
 
@@ -1332,6 +1404,33 @@
                     if (roiFilter === '40-75' && !(roi >= 40 && roi < 75)) return false;
                     if (roiFilter === '75-125' && !(roi >= 75 && roi < 125)) return false;
                     if (roiFilter === 'gt125' && !(roi >= 125)) return false;
+                }
+            }
+
+            const nroiBand = $('#ae-nroi-filter').val() || 'all';
+            if (nroiBand !== 'all') {
+                if (isParent) {
+                    if (rowType === 'skus') return false;
+                } else {
+                    // Shein has no Ads%: NROI = GROI (the GROI% column)
+                    const n = parseFloat(d.groi) || 0;
+                    if (nroiBand === 'lt-40' && !(n < 40)) return false;
+                    if (nroiBand === '40-70' && !(n >= 40 && n < 70)) return false;
+                    if (nroiBand === '70-125' && !(n >= 70 && n < 125)) return false;
+                    if (nroiBand === 'gte-125' && !(n >= 125)) return false;
+                }
+            }
+            const npftBand = $('#ae-npft-filter').val() || 'all';
+            if (npftBand !== 'all') {
+                if (isParent) {
+                    if (rowType === 'skus') return false;
+                } else {
+                    // Shein has no Ads%: NPFT = GPFT (the GPFT% column)
+                    const n = parseFloat(d.gpft) || 0;
+                    if (npftBand === 'lte-10' && !(n <= 10)) return false;
+                    if (npftBand === '10-20' && !(n > 10 && n < 20)) return false;
+                    if (npftBand === '20-33' && !(n >= 20 && n < 33)) return false;
+                    if (npftBand === 'gte-33' && !(n >= 33)) return false;
                 }
             }
 
@@ -2537,24 +2636,27 @@
             $('#ae-stock-filter').on('change',  function() { applyFilters(); });
             $('#ae-gpft-filter').on('change',   function() { applyFilters(); });
             $('#ae-roi-filter').on('change',    function() { applyFilters(); });
+            $('#ae-nroi-filter').on('change',   function() { applyFilters(); });
+            $('#ae-npft-filter').on('change',   function() { applyFilters(); });
             $('#ae-al30-filter').on('change',   function() { applyFilters(); });
             $('#ae-nrl-filter').on('change',    function() { applyFilters(); });
             $('#ae-sprice-filter').on('change', function() { applyFilters(); });
             $('#ae-dil-filter').on('change',    function() { applyFilters(); });
 
             // ── Price % (Increase / Decrease) ─────────────────────
-            $('#ae-price-mode-btn').on('click', function() {
-                if (!decreaseModeActive && !increaseModeActive) {
-                    decreaseModeActive = true; increaseModeActive = false;
-                } else if (decreaseModeActive) {
-                    decreaseModeActive = false; increaseModeActive = true;
-                } else {
-                    decreaseModeActive = false; increaseModeActive = false;
-                }
+            $(document).on('click', '#ae-price-pct-dropdown a[data-mode]', function(e) {
+                e.preventDefault();
+                const mode = $(this).data('mode');
+                decreaseModeActive = (mode === 'decrease');
+                increaseModeActive = (mode === 'increase');
+                targetSnroiModeActive = (mode === 'target_snroi');
+                targetSgroiModeActive = (mode === 'target_sgroi');
+                $('#ae-discount-input').val('');
                 syncPriceModeUi();
             });
 
             $('#ae-discount-type').on('change', function() {
+                if (targetSnroiModeActive || targetSgroiModeActive) return;
                 $('#ae-discount-input').attr('placeholder', $(this).val() === 'percentage' ? 'Enter %' : 'Enter $');
             });
             $('#ae-apply-discount-btn').on('click', function() { applyAeDiscount(); });
@@ -2760,164 +2862,6 @@
                 }
 
                 if (field === 'sprice') return;
-            });
-
-            /*
-             * ============================================================================
-             * Target ROI% / Target GPFT% bulk apply for SPRICE (mirrors ebay-tabulator-view)
-             * ----------------------------------------------------------------------------
-             * Pick rows (via Price Mode), type the target %, click Apply SPRICE → back-solve
-             * a sale price that makes the on-page SROI / SGPFT column match the target after
-             * Shein margin + shipping are paid out.
-             *
-             * Math (mirrors the backend's SGPFT / SROI formulas):
-             *   SROI%  = ((sprice * margin - lp - ship) / lp) * 100
-             *      -> sprice = (lp * (1 + roi%/100) + ship) / margin
-             *
-             *   SGPFT% = ((sprice * margin - ship - lp) / sprice) * 100
-             *      -> sprice = (lp + ship) / (margin - gpft%/100)
-             *      Constraint: (margin - gpft%/100) must be > 0.
-             *
-             * `margin` is the per-row take-home rate (row._margin) with a 1 fallback.
-             * Saving goes through /shein/save-sprice exactly like an inline SPRICE edit.
-             * Rounding is plain 2-decimal — no .99 retail snapping — because snapping
-             * would shift the achieved SROI / SGPFT off the user-typed target (same as ebay2).
-             * ============================================================================
-             */
-            function aeApplyTargetSpriceBatch(opts) {
-                const $btn = opts.$btn;
-                if (selectedSkus.size === 0) {
-                    sheinLinksNotify('Please select at least one SKU first.', 'error');
-                    return;
-                }
-
-                const rowsToProcess = [];
-                const skipped = [];
-                table.getRows().forEach(function(r) {
-                    const rd = r.getData();
-                    const sku = rd.sku;
-                    if (!sku || !selectedSkus.has(sku)) return;
-                    if (rd.is_parent) return;
-                    const res = opts.computeSprice(rd);
-                    if (!res || res.skipReason) {
-                        if (res && res.skipReason) skipped.push({ sku: sku, reason: res.skipReason });
-                        return;
-                    }
-                    let sprice = +Number(res.sprice).toFixed(2);
-                    if (!isFinite(sprice) || sprice <= 0) return;
-                    const prepared = sheinPrepareSpriceToSave(rd, sprice);
-                    if (!(prepared.sprice > 0)) return;
-                    rowsToProcess.push({ row: r, sku: sku, sprice: prepared.sprice });
-                });
-
-                if (rowsToProcess.length === 0) {
-                    if (skipped.length > 0) {
-                        sheinLinksNotify('Cannot apply: ' + skipped[0].reason, 'error');
-                    } else {
-                        sheinLinksNotify('No selected rows have a usable LP > 0', 'error');
-                    }
-                    return;
-                }
-
-                let confirmMsg = `Compute & save SPRICE for ${rowsToProcess.length} selected SKU(s) using ${opts.label}?`;
-                if (skipped.length > 0) {
-                    confirmMsg += `\n\nNote: ${skipped.length} row(s) will be skipped (${skipped[0].reason}).`;
-                }
-                if (!confirm(confirmMsg)) return;
-
-                $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Applying...');
-
-                // Update rows client-side immediately (matches inline cellEdited handler)
-                const updates = [];
-                rowsToProcess.forEach(function(item) {
-                    const rd = item.row.getData();
-                    const prepared = sheinPrepareSpriceToSave(rd, item.sprice);
-                    item.row.update({ sprice: prepared.sprice, sgpft: prepared.sgpft, sroi: prepared.sroi });
-                    updates.push({ sku: item.sku, sprice: prepared.sprice });
-                });
-
-                $.ajax({
-                    url: '{{ route("shein.pricing.save.sprice") }}',
-                    method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
-                    data: { updates: updates },
-                    success: function(res) {
-                        if (res && res.success) {
-                            sheinLinksNotify(`SPRICE saved for ${updates.length} SKU(s) @ ${opts.label}`, 'success');
-                        } else {
-                            sheinLinksNotify('Failed to save SPRICE updates', 'error');
-                        }
-                    },
-                    error: function() {
-                        sheinLinksNotify('Error saving SPRICE updates', 'error');
-                    },
-                    complete: function() {
-                        $btn.prop('disabled', false).html(opts.btnHtml);
-                        // Wipe selection so the next batch starts clean.
-                        selectedSkus.clear();
-                        $('.ae-sku-chk').prop('checked', false);
-                        $('#ae-select-all').prop('checked', false);
-                        updateSelectedCount();
-                    }
-                });
-            }
-
-            // Target ROI%
-            $('#ae-apply-target-roi-btn').on('click', function() {
-                const $btn = $(this);
-                const raw = $('#ae-target-roi-input').val();
-                const targetRoiPct = parseFloat(String(raw).replace(',', '.'));
-                if (raw === '' || raw == null) { sheinLinksNotify('Please enter a Target ROI%', 'error'); return; }
-                if (!isFinite(targetRoiPct)) { sheinLinksNotify('Target ROI% must be a number', 'error'); return; }
-                const roiMultiplier = 1 + (targetRoiPct / 100);
-                aeApplyTargetSpriceBatch({
-                    targetPct: targetRoiPct,
-                    label: `Target ROI ${targetRoiPct}%`,
-                    $btn: $btn,
-                    btnHtml: '<i class="fas fa-calculator"></i> Apply SPRICE',
-                    computeSprice: function(rd) {
-                        const lp = parseFloat(rd.lp) || 0;
-                        if (lp <= 0) return null;
-                        const ship = parseFloat(rd.ship) || 0;
-                        const marginRaw = parseFloat(rd._margin);
-                        const margin = (isFinite(marginRaw) && marginRaw > 0) ? marginRaw : 1;
-                        return { sprice: (lp * roiMultiplier + ship) / margin };
-                    }
-                });
-            });
-            $('#ae-target-roi-input').on('keypress', function(e) {
-                if (e.which === 13) $('#ae-apply-target-roi-btn').click();
-            });
-
-            // Target GPFT%
-            $('#ae-apply-target-gpft-btn').on('click', function() {
-                const $btn = $(this);
-                const raw = $('#ae-target-gpft-input').val();
-                const targetGpftPct = parseFloat(String(raw).replace(',', '.'));
-                if (raw === '' || raw == null) { sheinLinksNotify('Please enter a Target GPFT%', 'error'); return; }
-                if (!isFinite(targetGpftPct)) { sheinLinksNotify('Target GPFT% must be a number', 'error'); return; }
-                const targetFraction = targetGpftPct / 100;
-                aeApplyTargetSpriceBatch({
-                    targetPct: targetGpftPct,
-                    label: `Target GPFT ${targetGpftPct}%`,
-                    $btn: $btn,
-                    btnHtml: '<i class="fas fa-calculator"></i> Apply SPRICE',
-                    computeSprice: function(rd) {
-                        const lp = parseFloat(rd.lp) || 0;
-                        if (lp <= 0) return null;
-                        const ship = parseFloat(rd.ship) || 0;
-                        const marginRaw = parseFloat(rd._margin);
-                        const margin = (isFinite(marginRaw) && marginRaw > 0) ? marginRaw : 1;
-                        const denom = margin - targetFraction;
-                        if (denom <= 0) {
-                            return { skipReason: `Target GPFT% ${targetGpftPct}% ≥ Shein take-home margin (~${Math.round(margin * 100)}%)` };
-                        }
-                        return { sprice: (lp + ship) / denom };
-                    }
-                });
-            });
-            $('#ae-target-gpft-input').on('keypress', function(e) {
-                if (e.which === 13) $('#ae-apply-target-gpft-btn').click();
             });
 
             /*

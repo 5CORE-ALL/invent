@@ -1410,6 +1410,7 @@
             // ── QR Form / Send / Text ─────────────────────────────────────
             const urls = {
                 forwarders: @json(route('container.quotations.forwarders')),
+                forwarderUpdate: @json(route('container.quotations.forwarders.update')),
                 forwarderSelection: @json(route('container.quotations.forwarders.selection')),
                 forwarderSelected: @json(route('container.quotations.forwarders.selected')),
                 text: @json(route('container.quotations.text')),
@@ -1739,6 +1740,7 @@
             const fwList = document.getElementById('fwList');
             const fwSelected = new Set();
             let fwRows = [];
+            let fwEditId = null;
 
             function fwUpdateCount() {
                 document.getElementById('fwSelectedCount').textContent = fwSelected.size + ' selected';
@@ -1753,13 +1755,22 @@
                     fwList.innerHTML = '<div class="list-group-item text-muted">' + (fwRows.length ? 'Nothing matches your search.' : 'No entries of this type yet.') + '</div>';
                 } else {
                     fwList.innerHTML = rows.map(function (r) {
+                        if (r.id === fwEditId) {
+                            return '<div class="list-group-item bg-light" data-fw-edit="' + r.id + '"><div class="row g-2">' +
+                                '<div class="col-md-3"><input type="text" class="form-control form-control-sm fw-ed-name" placeholder="Name *" maxlength="100" value="' + esc(r.name) + '"></div>' +
+                                '<div class="col-md-3"><input type="text" class="form-control form-control-sm fw-ed-company" placeholder="Company" maxlength="100" value="' + esc(r.company || '') + '"></div>' +
+                                '<div class="col-md-3"><input type="text" class="form-control form-control-sm fw-ed-email" placeholder="Email" maxlength="255" value="' + esc(r.email || '') + '"></div>' +
+                                '<div class="col-md-3 d-flex gap-1"><button type="button" class="btn btn-sm btn-success flex-fill fw-ed-save">Save</button>' +
+                                '<button type="button" class="btn btn-sm btn-light fw-ed-cancel">Cancel</button></div></div></div>';
+                        }
                         const dis = r.has_email ? '' : ' disabled';
                         return '<label class="list-group-item d-flex align-items-center gap-2' + (r.has_email ? '' : ' text-muted') + '">' +
                             '<input class="form-check-input fw-cb m-0" type="checkbox" value="' + r.id + '"' + dis + (fwSelected.has(r.id) ? ' checked' : '') + '>' +
                             '<span class="flex-grow-1"><b>' + esc(r.name) + '</b>' +
                             (r.company ? ' <span class="small text-muted">· ' + esc(r.company) + '</span>' : '') +
                             '<div class="small ' + (r.has_email ? 'text-muted' : 'text-danger') + '">' +
-                            (r.has_email ? esc(r.email) : 'No email saved — add it on the Suppliers page to send') + '</div></span></label>';
+                            (r.has_email ? esc(r.email) : 'No email saved — click the pencil to add one') + '</div></span>' +
+                            '<button type="button" class="btn btn-sm btn-link p-0 fw-edit" data-id="' + r.id + '" title="Edit name / company / email"><i class="fas fa-pen"></i></button></label>';
                     }).join('');
                 }
                 fwUpdateCount();
@@ -1776,6 +1787,7 @@
                 if (b) b.textContent = String(n);
             }
             async function fwLoad() {
+                fwEditId = null;
                 showMsg(fwErr, '');
                 fwList.innerHTML = '<div class="list-group-item text-muted">Loading…</div>';
                 try {
@@ -1790,6 +1802,47 @@
             });
             document.getElementById('fwTypeFilter').addEventListener('change', fwLoad);
             document.getElementById('fwSearch').addEventListener('input', fwRender);
+            // Edit a forwarder's name / company / email (updates the same row used on the Suppliers page)
+            fwList.addEventListener('click', async function (e) {
+                const ed = e.target.closest('.fw-edit');
+                if (ed) {
+                    e.preventDefault();
+                    fwEditId = Number(ed.dataset.id);
+                    showMsg(fwErr, '');
+                    fwRender();
+                    fwList.querySelector('.fw-ed-name')?.focus();
+                    return;
+                }
+                if (e.target.closest('.fw-ed-cancel')) {
+                    fwEditId = null;
+                    fwRender();
+                    return;
+                }
+                const sv = e.target.closest('.fw-ed-save');
+                if (!sv) return;
+                const box = sv.closest('[data-fw-edit]');
+                const name = box.querySelector('.fw-ed-name').value.trim();
+                if (!name) { showMsg(fwErr, 'Enter a name.'); return; }
+                sv.disabled = true;
+                showMsg(fwErr, '');
+                try {
+                    // keep the current ticks, then update the party
+                    await api(urls.forwarderSelection, 'POST', { ids: [...fwSelected] });
+                    const j = await api(urls.forwarderUpdate, 'POST', {
+                        id: Number(box.dataset.fwEdit),
+                        name: name,
+                        company: box.querySelector('.fw-ed-company').value.trim(),
+                        email: box.querySelector('.fw-ed-email').value.trim(),
+                    });
+                    fwEditId = null;
+                    fwApply(j);
+                    // The name is copied onto the quotes: refresh the table and the Forwarder dropdown names.
+                    if (j.type === 'Forwarders') {
+                        FORWARDER_NAMES.splice(0, FORWARDER_NAMES.length, ...(j.forwarders || []).map(f => f.name));
+                    }
+                    table.setData();
+                } catch (err) { showMsg(fwErr, err.message); sv.disabled = false; }
+            });
             fwList.addEventListener('change', function (e) {
                 const cb = e.target.closest('.fw-cb');
                 if (!cb) return;

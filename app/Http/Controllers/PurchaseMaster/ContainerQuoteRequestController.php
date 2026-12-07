@@ -127,6 +127,71 @@ class ContainerQuoteRequestController extends Controller
         return response()->json($this->forwarderPayload($data['type']));
     }
 
+    /** Edit the name / company / email of a party listed in the Forwarder modal (same `suppliers` row). */
+    public function updateForwarder(Request $request): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+
+        $data = $request->validate([
+            'id' => 'required|integer',
+            'name' => 'required|string|max:100',
+            'company' => 'nullable|string|max:100',
+            'email' => 'nullable|string|max:255',
+        ]);
+
+        $supplier = Supplier::whereNull('deleted_at')->where('id', (int) $data['id'])->first();
+        if (! $supplier || ! in_array($supplier->type, self::TYPES, true)) {
+            return response()->json(['success' => false, 'message' => 'Not found.'], 404);
+        }
+
+        $name = trim($data['name']);
+        $dup = Supplier::whereNull('deleted_at')->where('type', $supplier->type)
+            ->where('id', '!=', $supplier->id)->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->exists();
+        if ($dup) {
+            return response()->json([
+                'success' => false,
+                'message' => 'A '.$supplier->type.' with this name already exists.',
+            ], 422);
+        }
+
+        $email = trim((string) ($data['email'] ?? ''));
+        if ($email !== '') {
+            $valid = $this->extractEmails($email);
+            $tokens = array_filter(preg_split('/[;,\s]+/', $email) ?: [], fn ($t) => trim($t) !== '');
+            if (! $valid || count($valid) !== count($tokens)) {
+                return response()->json(['success' => false, 'message' => 'Enter a valid email address.'], 422);
+            }
+        }
+
+        $oldName = trim((string) $supplier->name);
+        $supplier->name = $name;
+        $supplier->company = ! empty($data['company']) ? trim($data['company']) : null;
+        $supplier->email = $email === '' ? null : $email;
+
+        DB::transaction(function () use ($supplier, $oldName, $name) {
+            $supplier->save();
+
+            // Quotes and requests keep a copy of the forwarder's name: rename it there too.
+            if ($supplier->type === self::FORWARDER_TYPE && $oldName !== $name) {
+                $requestIds = ContainerQuoteRequest::where('forwarder_id', $supplier->id)->pluck('id')->all();
+                ContainerQuoteRequest::where('forwarder_id', $supplier->id)->update(['forwarder_name' => $name]);
+                ContainerQuoteReceived::where(function ($q) use ($requestIds, $oldName) {
+                    $q->where('forwarder', $oldName);
+                    if ($requestIds) {
+                        $q->orWhereIn('request_id', $requestIds);
+                    }
+                })->update(['forwarder' => $name]);
+                if (\Illuminate\Support\Facades\Schema::hasColumn('container_quotations', 'forwarder')) {
+                    ContainerQuotation::where('forwarder', $oldName)->update(['forwarder' => $name]);
+                }
+            }
+        });
+
+        return response()->json($this->forwarderPayload((string) $supplier->type));
+    }
+
     /** Save which forwarders are selected (used by the Send button). */
     public function saveSelection(Request $request): JsonResponse
     {

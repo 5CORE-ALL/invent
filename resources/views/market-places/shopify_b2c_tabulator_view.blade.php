@@ -655,6 +655,22 @@
                         <option value="gt100">100%+</option>
                     </select>
 
+                    <select id="nroi-filter" class="form-select form-select-sm" title="Filter by NROI% band">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+
+                    <select id="npft-filter" class="form-select form-select-sm" title="Filter by NPFT% band">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     {{-- Row type filter (All Rows / Parents / SKUs) – same as Amazon tabulator --}}
                     <select id="parent-filter" class="form-select form-select-sm" title="Filter by row type">
                         <option value="all">All Rows</option>
@@ -755,6 +771,18 @@
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shopify_b2c'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shopify_b2c'])
                     @include('partials.ebay-cvr-price-rule', ['ebayCvrRulePart' => 'buttons', 'ebayCvrRuleChannel' => 'shopify_b2c'])
+                    <div class="btn-group">
+                        <button type="button" id="price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="shopifyb2c-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
                     {{-- Push SPRICE to Shopify B2C for selected rows (same API as /amazon-tabulator-view) --}}
                     <button type="button" id="push-shopify-prices-btn" class="btn btn-sm btn-success"
                         title="Push SPRICE to Shopify for selected SKUs">
@@ -765,9 +793,10 @@
 
                 {{-- Always visible (not hidden until selection) — same actions as the old overlay bar --}}
                 <div id="discount-input-container" class="d-flex align-items-center gap-2 flex-wrap">
-                    {{-- Removed from the UI (kept hidden in the DOM so the page JS that references these ids keeps working) --}}
-                    <div class="d-none" aria-hidden="true">
-                    <span id="selected-skus-count" class="fw-bold">0 SKUs selected</span>
+                    {{-- Selected count / Clear SPRICE stay hidden in the DOM so the page JS that references these ids keeps working --}}
+                    <span id="selected-skus-count" class="fw-bold d-none">0 SKUs selected</span>
+                    {{-- Shown only while a Prc Mode is active (see syncDiscountInputUi) --}}
+                    <div id="shopifyb2c-discount-bar" class="align-items-center gap-2 flex-wrap" style="display: none;">
                     <span id="discount-input-label" class="text-muted small d-none">Same Price ($):</span>
                     <span id="discount-type-select-wrap">
                     <select id="discount-type-select" class="form-select form-select-sm" style="width: 120px;">
@@ -776,8 +805,10 @@
                     </select>
                     </span>
                     <input type="number" id="discount-percentage-input" class="form-control form-control-sm"
-                        placeholder="Enter %" step="0.01" style="width: 100px;">
+                        placeholder="Enter %" step="0.01" style="width: 150px;">
                     <button id="apply-discount-btn" class="btn btn-primary btn-sm">Apply Decrease</button>
+                    </div>
+                    <div class="d-none" aria-hidden="true">
                     <button id="clear-sprice-btn" class="btn btn-danger btn-sm">
                         <i class="fas fa-eraser"></i> Clear SPRICE
                     </button>
@@ -1777,9 +1808,11 @@
     let priceLt80LmpFilterActive = false;
     let blueTriangleFilterActive = false;
     let purpleTriangleFilterActive = false;
-    let decreaseModeActive = true;
+    let decreaseModeActive = false;
     let increaseModeActive = false;
     let samePriceModeActive = false;
+    let targetSnroiModeActive = false;
+    let targetSgroiModeActive = false;
     let selectedSkus = new Set();
     
     // Accepts showToast(message, type) or showToast(type, message) — Dil vs PRMT / CVR Disc
@@ -2022,12 +2055,41 @@
         initSkuLinkLmpModal();
         bindShopifyB2cBadgeHistory();
 
-        // Show the discount-type dropdown only for % / $ modes; hide it for Same Price.
+        function shopifyB2cAnyPriceModeActive() {
+            return decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive;
+        }
+
+        // Prc Mode button look (Amazon style)
+        function shopifyB2cPrcModeBtnUi() {
+            const $b = $('#price-mode-btn');
+            $b.removeClass('btn-primary btn-warning btn-success btn-info btn-secondary btn-danger btn-outline-primary btn-outline-secondary btn-outline-danger');
+            if (decreaseModeActive) {
+                $b.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+            } else if (increaseModeActive) {
+                $b.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+            } else if (samePriceModeActive) {
+                $b.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+            } else if (targetSnroiModeActive) {
+                $b.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target SNROI%');
+            } else if (targetSgroiModeActive) {
+                $b.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target SGROI%');
+            } else {
+                $b.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+            }
+        }
+
+        // Show the discount-type dropdown only for % / $ modes; hide it for Same Price and Target modes.
         function syncDiscountInputUi() {
             const $input = $('#discount-percentage-input');
-            if (samePriceModeActive) {
+            $('#shopifyb2c-discount-bar').css('display', shopifyB2cAnyPriceModeActive() ? 'flex' : 'none');
+            if (targetSnroiModeActive || targetSgroiModeActive) {
                 $('#discount-type-select-wrap').hide();
-                $('#discount-input-label').removeClass('d-none');
+                $('#discount-input-label').removeClass('d-none').text(targetSnroiModeActive ? 'Target SNROI (%):' : 'Target SGROI (%):');
+                $input.attr('placeholder', 'e.g. 25 (can be negative)').attr('step', '0.01').removeAttr('min').removeAttr('max');
+                $('#apply-discount-btn').text('Apply Target');
+            } else if (samePriceModeActive) {
+                $('#discount-type-select-wrap').hide();
+                $('#discount-input-label').removeClass('d-none').text('Same Price ($):');
                 $input.attr('placeholder', 'Enter price (e.g. 19.99)').attr('step', '0.01');
                 $('#apply-discount-btn').text('Apply Same Price');
             } else {
@@ -2044,13 +2106,14 @@
             decreaseModeActive = false;
             increaseModeActive = false;
             samePriceModeActive = false;
+            targetSnroiModeActive = false;
+            targetSgroiModeActive = false;
             // Keep _select visible so Push can still use row checkboxes
             selectedSkus.clear();
             $('.sku-select-checkbox').prop('checked', false);
             if ($('#select-all-checkbox').length) $('#select-all-checkbox').prop('checked', false);
             updateSelectedCount();
-            $('#price-mode-btn').removeClass('btn-danger btn-warning btn-success btn-info').addClass('btn-primary')
-                .html('<i class="fas fa-percent"></i> Prc M');
+            shopifyB2cPrcModeBtnUi();
             syncDiscountInputUi();
         }
 
@@ -2067,30 +2130,26 @@
             decreaseModeActive = (mode === 'decrease');
             increaseModeActive = (mode === 'increase');
             samePriceModeActive = (mode === 'same');
+            targetSnroiModeActive = (mode === 'target_snroi');
+            targetSgroiModeActive = (mode === 'target_sgroi');
             selectColumn.show();
             $('#discount-percentage-input').val('');
 
-            if (mode === 'decrease') {
-                $('#price-mode-btn').removeClass('btn-primary btn-success btn-info').addClass('btn-warning')
-                    .html('<i class="fas fa-arrow-down"></i> Decrease');
-            } else if (mode === 'increase') {
-                $('#price-mode-btn').removeClass('btn-primary btn-warning btn-info').addClass('btn-success')
-                    .html('<i class="fas fa-arrow-up"></i> Increase');
-            } else if (mode === 'same') {
-                $('#price-mode-btn').removeClass('btn-primary btn-warning btn-success').addClass('btn-info')
-                    .html('<i class="fas fa-equals"></i> Same Price');
-            }
+            shopifyB2cPrcModeBtnUi();
             syncDiscountInputUi();
             updateSelectedCount();
         }
 
-        $(document).on('click', '#price-mode-dropdown a[data-mode]', function(e) {
+        $(document).on('click', '#shopifyb2c-price-pct-dropdown a[data-mode]', function(e) {
             e.preventDefault();
             setPriceMode($(this).data('mode'));
         });
 
         // Keep placeholder in sync when the user toggles % vs $.
-        $('#discount-type-select').on('change', function() { syncDiscountInputUi(); });
+        $('#discount-type-select').on('change', function() {
+            if (samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) return;
+            syncDiscountInputUi();
+        });
 
         // Select all checkbox handler
         $(document).on('change', '#select-all-checkbox', function() {
@@ -2508,13 +2567,73 @@
             return roundedDollar - 0.01;
         }
 
+        // Target SNROI% / SGROI%: exact S PRC (2 decimals, no .99 rounding), inverted from the SGROI% / SNROI% columns.
+        //   SGROI% = (S*0.95 - Ship - LP) / LP * 100                 => S = (LP*(1+T/100) + Ship) / 0.95
+        //   SNROI% = (S*0.95 - Ship - LP - S*Ads%/100) / LP * 100    => S = (LP*(1+T/100) + Ship) / (0.95 - Ads%/100)
+        function applyShopifyB2cTargetPrice(target, kind) {
+            const margin = 0.95;
+            const ads = shopifyChannelAdsPct();
+            const denom = margin - (kind === 'snroi' ? ads / 100 : 0);
+            let updatedCount = 0;
+            let skippedCount = 0;
+            const updates = [];
+
+            selectedSkus.forEach(sku => {
+                const rows = table.searchRows("(Child) sku", "=", sku);
+                if (!rows.length) { skippedCount++; return; }
+                const row = rows[0];
+                const rowData = row.getData();
+                if (isShopifyB2cParentRow(rowData)) { skippedCount++; return; }
+                const lp = parseFloat(rowData['LP_productmaster']) || 0;
+                const ship = parseFloat(rowData['Ship_productmaster']) || 0;
+                if (!(lp > 0) || !(denom > 0)) { skippedCount++; return; }
+                const newSprice = parseFloat(((lp * (1 + target / 100) + ship) / denom).toFixed(2));
+                if (!isFinite(newSprice) || newSprice <= 0) { skippedCount++; return; }
+
+                const gross = (newSprice * margin) - lp - ship;
+                const sgpft = (gross / newSprice) * 100;
+                row.update({
+                    SPRICE: newSprice,
+                    SGPFT: sgpft,
+                    SNPFT: sgpft - ads,
+                    SROI: (gross / lp) * 100,
+                    SNROI: shopifyComputeSnroi(newSprice, lp, ship, ads),
+                    has_custom_sprice: true,
+                    AMZ_SUGG_APPLIED: false
+                });
+                updates.push({ sku: sku, sprice: newSprice, amz_sugg: 0 });
+                updatedCount++;
+            });
+
+            if (updates.length > 0) {
+                saveSpriceUpdates(updates);
+            }
+            let msg = `Target ${kind === 'snroi' ? 'SNROI%' : 'SGROI%'} applied to ${updatedCount} SKU(s)`;
+            if (skippedCount > 0) msg += `, ${skippedCount} skipped (LP <= 0 / invalid)`;
+            showToast(msg, updatedCount > 0 ? 'success' : 'warning');
+            $('#discount-percentage-input').val('');
+            if (typeof window.updateShopifyB2cSummary === 'function') window.updateShopifyB2cSummary();
+        }
+
         // Apply discount / same price to selected SKUs (based on Price column).
         function applyDiscount() {
             const discountType = $('#discount-type-select').val();
             const discountValue = parseFloat($('#discount-percentage-input').val());
 
-            if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
-                showToast('Choose Decrease, Increase, or Same Price from Price Mode first', 'error');
+            if (!shopifyB2cAnyPriceModeActive()) {
+                showToast('Choose a Prc Mode first (Decrease, Increase, Same Price or Target)', 'error');
+                return;
+            }
+            if (targetSnroiModeActive || targetSgroiModeActive) {
+                if (!isFinite(discountValue)) {
+                    showToast('Please enter a valid target % (can be negative)', 'error');
+                    return;
+                }
+                if (selectedSkus.size === 0) {
+                    showToast('Please select at least one SKU', 'error');
+                    return;
+                }
+                applyShopifyB2cTargetPrice(discountValue, targetSnroiModeActive ? 'snroi' : 'sgroi');
                 return;
             }
             if (isNaN(discountValue) || discountValue <= 0) {
@@ -3860,6 +3979,34 @@
                 });
             }
 
+            // NROI% filter — same value as the NROI% column
+            const nroiFilter = $('#nroi-filter').val();
+            if (nroiFilter !== 'all') {
+                table.addFilter(function(data) {
+                    let nroi = shopifyComputeNetRoi(data['Price'], data['LP_productmaster'], data['Ship_productmaster'], shopifyChannelAdsPct());
+                    if (!isFinite(nroi)) nroi = 0;
+                    if (nroiFilter === 'lt-40') return nroi < 40;
+                    if (nroiFilter === '40-70') return nroi >= 40 && nroi < 70;
+                    if (nroiFilter === '70-125') return nroi >= 70 && nroi < 125;
+                    if (nroiFilter === 'gte-125') return nroi >= 125;
+                    return true;
+                });
+            }
+
+            // NPFT% filter — same value as the NPFT% column (GPFT% − channel Ads%)
+            const npftFilter = $('#npft-filter').val();
+            if (npftFilter !== 'all') {
+                table.addFilter(function(data) {
+                    let npft = (parseFloat(data['GPFT%']) || 0) - (parseFloat(SHOPIFY_DIRECT_TCOS_PCT) || 0);
+                    if (!isFinite(npft)) npft = 0;
+                    if (npftFilter === 'lte-10') return npft <= 10;
+                    if (npftFilter === '10-20') return npft > 10 && npft < 20;
+                    if (npftFilter === '20-33') return npft >= 20 && npft < 33;
+                    if (npftFilter === 'gte-33') return npft >= 33;
+                    return true;
+                });
+            }
+
             // CVR filter — B2C L30 ÷ Views
             const cvrFilter = $('#cvr-filter').val();
             if (cvrFilter !== 'all') {
@@ -4008,6 +4155,8 @@
             $('#sold-filter').val('all');
             $('#gpft-filter').val('all');
             $('#roi-filter').val('all');
+            $('#nroi-filter').val('all');
+            $('#npft-filter').val('all');
             $('#cvr-filter').val('all');
             $('#inventory-filter').val('more');
             $('#parent-filter').val('skus');
@@ -4084,7 +4233,7 @@
             applyFilters();
         });
 
-        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #cvr-filter, #sold-filter, #parent-filter').on('change', function() {
+        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #cvr-filter, #sold-filter, #parent-filter').on('change', function() {
             applyFilters();
         });
 

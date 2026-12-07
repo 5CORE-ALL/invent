@@ -6721,6 +6721,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::controller(\App\Http\Controllers\PurchaseMaster\ContainerQuoteRequestController::class)->group(function () {
         Route::get('/quotations-container/forwarders', 'forwarders')->name('container.quotations.forwarders');
         Route::post('/quotations-container/forwarders', 'saveForwarder')->name('container.quotations.forwarders.save');
+        Route::post('/quotations-container/forwarders/update', 'updateForwarder')->name('container.quotations.forwarders.update');
         Route::post('/quotations-container/forwarders/selection', 'saveSelection')->name('container.quotations.forwarders.selection');
         Route::get('/quotations-container/forwarders/selected', 'selectedForwarders')->name('container.quotations.forwarders.selected');
         Route::get('/quotations-container/mail-text', 'getText')->name('container.quotations.text');

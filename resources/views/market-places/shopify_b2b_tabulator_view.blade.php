@@ -573,6 +573,23 @@
                         <option value="zero">0 Sold</option>
                     </select>
 
+                    <select id="nroi-filter" class="form-select form-select-sm"
+                            title="NROI% — same bands as the NROI% colours">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+                    <select id="npft-filter" class="form-select form-select-sm"
+                            title="NPFT% — same bands as the NPFT% colours">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     <select id="roi-filter" class="form-select form-select-sm">
                         <option value="all">GROI%</option>
                         <option value="lt40">&lt; 40%</option>
@@ -630,8 +647,44 @@
                         <i class="fas fa-cloud-download-alt"></i> Pull Price
                     </button>
 
+                    {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
+                    <div class="btn-group">
+                        <button type="button" id="shopify-b2b-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                            <i class="fas fa-percent"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="shopify-b2b-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
+
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'shopify_b2b'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'shopify_b2b'])
+                </div>
+
+                {{-- Prc Mode apply bar (hidden until a mode is picked) --}}
+                <div id="sb2b-prc-bar" class="d-none p-2 bg-light border rounded">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <span id="sb2b-prc-type-block" class="d-flex align-items-center gap-2">
+                            <label class="mb-0 fw-bold" for="sb2b-prc-type-select">Type:</label>
+                            <select id="sb2b-prc-type-select" class="form-select form-select-sm" style="width: 130px; max-width: none;">
+                                <option value="percentage">Percent (%)</option>
+                                <option value="value">Value ($)</option>
+                            </select>
+                        </span>
+                        <label class="mb-0 fw-bold" id="sb2b-prc-label" for="sb2b-prc-input">Value:</label>
+                        <input type="number" id="sb2b-prc-input" class="form-control form-control-sm"
+                               placeholder="Enter percentage" step="0.01" min="0" style="width: 170px;">
+                        <button type="button" id="sb2b-prc-apply-btn" class="btn btn-sm btn-primary">
+                            <i class="fas fa-check"></i> Apply
+                        </button>
+                        <span id="sb2b-prc-selected-count" class="text-muted ms-2">(0 SKUs selected)</span>
+                    </div>
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
@@ -973,6 +1026,38 @@
     let priceLt80LmpFilterActive = false;
     let blueTriangleFilterActive = false;
     let selectedSkus = new Set();
+    // Prc Mode (Amazon style dropdown): only one is true at a time
+    let decreaseModeActive = false;
+    let increaseModeActive = false;
+    let samePriceModeActive = false;
+    let targetSnroiModeActive = false; // S PRC set so SNROI% = typed target
+    let targetSgroiModeActive = false; // S PRC set so SGROI% = typed target
+
+    /**
+     * Prc Mode target: exact S PRC (to the cent) that makes SGROI% or SNROI% equal the target.
+     * Inverts the page's own S columns (B2B unit: take-home 0.95, no Ship):
+     *   SGROI% = (S × 0.95 − LP) ÷ LP × 100            =>  S = LP × (1 + T/100) ÷ 0.95
+     *   SNROI% = SGROI% − Ads% × S ÷ LP                 =>  S = LP × (1 + T/100) ÷ (0.95 − Ads/100)
+     * Returns 0 when LP <= 0, the target is not finite or the denominator <= 0.
+     */
+    function shopifyB2bPriceForTarget(d, targetPct, kind) {
+        const t = parseFloat(targetPct);
+        const lp = parseFloat(d && d.LP_productmaster) || 0;
+        if (!isFinite(t) || !(lp > 0)) return 0;
+        const adsFrac = (kind === 'snroi') ? (shopifyChannelAdsPct() / 100) : 0;
+        const denom = 0.95 - adsFrac;
+        if (!(denom > 0)) return 0;
+        const price = (lp * (1 + t / 100)) / denom;
+        return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
+    }
+    /** Retail rounding for Decrease / Increase: < 20.99 as is; else ceil(price) - 0.01 (or ceil - 0.51 when that equals the current price). */
+    function shopifyB2bRetailRound(price, current) {
+        price = Math.max(0.01, parseFloat(price) || 0);
+        if (price < 20.99) return +price.toFixed(2);
+        let r = Math.ceil(price) - 0.01;
+        if (Math.abs(r - (parseFloat(current) || 0)) < 0.005) r = Math.ceil(price) - 0.51;
+        return +Math.max(0.01, r).toFixed(2);
+    }
     
     // Toast notification function
     function showToast(message, type = 'info') {
@@ -1462,7 +1547,185 @@
             $('.manual-dropdown-container').removeClass('show');
         });
 
-        function updateSelectedCount() {}
+        function updateSelectedCount() {
+            const n = selectedSkus.size;
+            $('#sb2b-prc-selected-count').text('(' + n + ' SKU' + (n === 1 ? '' : 's') + ' selected)');
+        }
+
+        // ========== PRC MODE (Decrease / Increase / Same Price / Target SNROI% / Target SGROI%) ==========
+        function sb2bAnyPrcModeActive() {
+            return decreaseModeActive || increaseModeActive || samePriceModeActive
+                || targetSnroiModeActive || targetSgroiModeActive;
+        }
+
+        function sb2bPrcModeBtnUi($btn) {
+            $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info btn-outline-primary');
+            if (decreaseModeActive) {
+                $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+            } else if (increaseModeActive) {
+                $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+            } else if (samePriceModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
+            } else {
+                $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+            }
+        }
+
+        function sb2bSyncPrcBarForMode() {
+            const $inp = $('#sb2b-prc-input');
+            if (samePriceModeActive) {
+                $('#sb2b-prc-type-block').addClass('d-none');
+                $('#sb2b-prc-label').text('Price ($):');
+                $inp.attr('placeholder', 'Enter S PRC for all selected').attr('min', '0').removeAttr('max');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $('#sb2b-prc-type-block').addClass('d-none');
+                $('#sb2b-prc-label').text('Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' (%):');
+                $inp.attr('placeholder', 'e.g. 25 (can be negative)').removeAttr('min').removeAttr('max');
+            } else {
+                $('#sb2b-prc-type-block').removeClass('d-none');
+                $('#sb2b-prc-label').text('Value:');
+                $inp.attr('min', '0');
+                if ($('#sb2b-prc-type-select').val() === 'percentage') {
+                    $inp.attr('placeholder', 'Enter percentage').attr('max', '100');
+                } else {
+                    $inp.attr('placeholder', 'Enter value').removeAttr('max');
+                }
+            }
+        }
+
+        function syncSb2bPriceModeUi() {
+            sb2bPrcModeBtnUi($('#shopify-b2b-price-mode-btn'));
+            sb2bSyncPrcBarForMode();
+            const selectColumn = table ? table.getColumn('_select') : null;
+            if (sb2bAnyPrcModeActive()) {
+                if (selectColumn) selectColumn.show();
+                $('#sb2b-prc-bar').removeClass('d-none');
+                updateSelectedCount();
+                return;
+            }
+            // Cancel: hide the apply bar. The checkbox column stays (Pull Price / Push Price use the same selection).
+            $('#sb2b-prc-bar').addClass('d-none');
+        }
+
+        $('#sb2b-prc-type-select').on('change', function() {
+            if (samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) return;
+            sb2bSyncPrcBarForMode();
+        });
+
+        $(document).on('click', '#shopify-b2b-price-pct-dropdown a[data-mode]', function(e) {
+            e.preventDefault();
+            const mode = $(this).data('mode');
+            decreaseModeActive = (mode === 'decrease');
+            increaseModeActive = (mode === 'increase');
+            samePriceModeActive = (mode === 'same');
+            targetSnroiModeActive = (mode === 'target_snroi');
+            targetSgroiModeActive = (mode === 'target_sgroi');
+            $('#sb2b-prc-input').val('');
+            syncSb2bPriceModeUi();
+        });
+
+        $('#sb2b-prc-apply-btn').on('click', function() {
+            const $applyBtn = $(this);
+            if (!table) return;
+            if (!sb2bAnyPrcModeActive()) {
+                showToast('Pick a Prc Mode (Decrease, Increase, Same Price, Target SNROI% or Target SGROI%)', 'error');
+                return;
+            }
+            if (selectedSkus.size === 0) {
+                showToast('Please select at least one SKU', 'error');
+                return;
+            }
+            const isTargetMode = targetSnroiModeActive || targetSgroiModeActive;
+            const targetKind = targetSnroiModeActive ? 'snroi' : 'sgroi';
+            const inputValue = parseFloat($('#sb2b-prc-input').val());
+            if (!isFinite(inputValue)) {
+                showToast(isTargetMode ? 'Please enter the target %' : 'Please enter a valid number', 'error');
+                return;
+            }
+            if (!isTargetMode && inputValue < 0) {
+                showToast('Please enter a valid positive number', 'error');
+                return;
+            }
+            const discountType = $('#sb2b-prc-type-select').val();
+
+            const planned = []; // { sku, row, price }
+            let skipped = 0;
+            Array.from(selectedSkus).forEach(function(sku) {
+                const found = table.searchRows('(Child) sku', '=', sku);
+                const row = found && found.length ? found[0] : null;
+                const d = row ? row.getData() : null;
+                if (!d || isShopifyB2bParentRow(d)) { skipped++; return; }
+                let newPrice = 0;
+                if (isTargetMode) {
+                    newPrice = shopifyB2bPriceForTarget(d, inputValue, targetKind);
+                } else if (samePriceModeActive) {
+                    newPrice = +inputValue.toFixed(2);
+                } else {
+                    const current = parseFloat(d.Price) || 0;
+                    if (!(current > 0)) { skipped++; return; }
+                    const raw = discountType === 'percentage'
+                        ? (increaseModeActive ? current * (1 + inputValue / 100) : current * (1 - inputValue / 100))
+                        : (increaseModeActive ? current + inputValue : current - inputValue);
+                    newPrice = shopifyB2bRetailRound(raw, current);
+                }
+                if (!(newPrice > 0)) { skipped++; return; }
+                planned.push({ sku: sku, row: row, price: newPrice });
+            });
+
+            if (!planned.length) {
+                showToast('No SKUs could be updated' + (skipped ? ' (' + skipped + ' skipped: LP/price missing)' : ''), 'error');
+                return;
+            }
+
+            const applyHtml = '<i class="fas fa-check"></i> Apply';
+            $applyBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Applying...');
+            $.ajax({
+                url: '/shopify-b2b/save-sprice',
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                data: { updates: planned.map(function(p) { return { sku: p.sku, sprice: p.price }; }) }
+            }).done(function(resp) {
+                const failedSkus = new Set(((resp && resp.errors) || []).map(function(er) { return er && er.sku; }));
+                let ok = 0;
+                planned.forEach(function(p) {
+                    if (failedSkus.has(p.sku)) return;
+                    const lp = p.row.getData().LP_productmaster;
+                    const m = shopifyB2bSpriceMetrics(p.price, lp);
+                    const patch = (typeof chPromoSpricePatch === 'function')
+                        ? chPromoSpricePatch(p.price)
+                        : { SPRICE: p.price, sprice: p.price, has_custom_sprice: true, calc_price: p.price };
+                    p.row.update(Object.assign(patch, {
+                        SGPFT: m.sgpft,
+                        SNPFT: m.snpft,
+                        SROI: m.sroi,
+                        SNROI: m.snroi,
+                        sprice_manual: true, // shown exactly as saved, not replaced by the rule price
+                        SPRICE_STATUS: 'applied'
+                    }));
+                    try { p.row.reformat(); } catch (e) { /* ignore */ }
+                    ok++;
+                });
+                const failN = planned.length - ok;
+                if (ok > 0) {
+                    const label = isTargetMode
+                        ? ('Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' ' + inputValue + '%')
+                        : (samePriceModeActive ? ('Same price $' + inputValue.toFixed(2))
+                            : (increaseModeActive ? 'Increase' : 'Decrease'));
+                    showToast(label + ' applied to ' + ok + ' SKU(s)'
+                        + (skipped ? ' · ' + skipped + ' skipped' : ''), 'success');
+                }
+                if (failN > 0) showToast(failN + ' SKU(s) could not be saved', 'error');
+                if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e2) { /* ignore */ } }
+            }).fail(function(xhr) {
+                const msg = (xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.error))
+                    || 'Error saving S PRC';
+                showToast(msg, 'error');
+            }).always(function() {
+                $applyBtn.prop('disabled', false).html(applyHtml);
+            });
+        });
 
         // Update select all checkbox state
         function updateSelectAllCheckbox() {
@@ -2530,6 +2793,34 @@
                 });
             }
 
+            // NROI% / NPFT% band filters (same values as the NROI% / NPFT% columns)
+            const nroiBand = $('#nroi-filter').val();
+            if (nroiBand && nroiBand !== 'all') {
+                table.addFilter(function(data) {
+                    if (isShopifyB2bParentRow(data)) return true;
+                    const v = shopifyB2bRowPriceMetrics(data).snroi;
+                    const n = (v == null || !isFinite(v)) ? 0 : v;
+                    if (nroiBand === 'lt-40') return n < 40;
+                    if (nroiBand === '40-70') return n >= 40 && n < 70;
+                    if (nroiBand === '70-125') return n >= 70 && n < 125;
+                    if (nroiBand === 'gte-125') return n >= 125;
+                    return true;
+                });
+            }
+            const npftBand = $('#npft-filter').val();
+            if (npftBand && npftBand !== 'all') {
+                table.addFilter(function(data) {
+                    if (isShopifyB2bParentRow(data)) return true;
+                    const v = shopifyB2bRowPriceMetrics(data).snpft;
+                    const n = (v == null || !isFinite(v)) ? 0 : v;
+                    if (npftBand === 'lte-10') return n <= 10;
+                    if (npftBand === '10-20') return n > 10 && n < 20;
+                    if (npftBand === '20-33') return n >= 20 && n < 33;
+                    if (npftBand === 'gte-33') return n >= 33;
+                    return true;
+                });
+            }
+
             // CVR filter — B2B L30 ÷ Views
             const cvrFilter = $('#cvr-filter').val();
             if (cvrFilter !== 'all') {
@@ -2661,7 +2952,7 @@
             applyFilters();
         });
 
-        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #cvr-filter, #sold-filter, #parent-filter').on('change', function() {
+        $('#inventory-filter, #nrl-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #cvr-filter, #sold-filter, #parent-filter').on('change', function() {
             applyFilters();
         });
 

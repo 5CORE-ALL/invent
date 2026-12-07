@@ -118,6 +118,23 @@
                         <option value="50plus">50%+</option>
                     </select>
 
+                    <select id="nroi-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;"
+                            title="NROI% — same bands as the ROI% colours (this page's ROI% column)">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+                    <select id="npft-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;"
+                            title="NPFT% — same value as the PFT % column (GPFT% − AD%)">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     <select id="ads-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;">
                         <option value="all">AD%</option>
                         <option value="0-10">Below 10%</option>
@@ -180,6 +197,22 @@
                     <button id="refresh-btn" class="btn btn-sm btn-warning">
                         <i class="fas fa-sync-alt"></i> Refresh
                     </button>
+
+                    {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
+                    <div class="btn-group">
+                        <button type="button" id="walmart-price-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                            <i class="fas fa-percent"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="walmart-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'walmart'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'walmart'])
                 </div>
@@ -211,6 +244,26 @@
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
+                <!-- Prc Mode apply bar (shown while a Prc Mode is picked) -->
+                <div id="walmart-prc-bar" class="p-2 bg-light border-bottom" style="display: none;">
+                    <div class="d-flex align-items-center gap-2">
+                        <span id="walmart-prc-type-block">
+                            <label class="mb-0 fw-bold me-1" for="walmart-prc-type-select">Type:</label>
+                            <select id="walmart-prc-type-select" class="form-select form-select-sm" style="width: 130px; display: inline-block;">
+                                <option value="percentage">Percent (%)</option>
+                                <option value="value">Value ($)</option>
+                            </select>
+                        </span>
+                        <label class="mb-0 fw-bold" id="walmart-prc-input-label" for="walmart-prc-input">Value:</label>
+                        <input type="number" id="walmart-prc-input" class="form-control form-control-sm"
+                            placeholder="Enter percentage" step="0.01" min="0"
+                            style="width: 190px; display: inline-block;">
+                        <button type="button" id="walmart-prc-apply-btn" class="btn btn-sm btn-primary">
+                            <i class="fas fa-check"></i> Apply
+                        </button>
+                        <span id="walmart-prc-selected-count" class="text-muted ms-2">(0 SKUs selected)</span>
+                    </div>
+                </div>
                 <div id="walmart-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
                     <div id="walmart-table" style="flex: 1;"></div>
                 </div>
@@ -293,6 +346,7 @@
         const MARKETPLACE_PERCENTAGE = {{ $percentage ?? 80 }} / 100; // Walmart marketplace percentage
         let table = null;
         let allTableData = []; // Full dataset for ParentExpand
+        let selectedSkus = new Set(); // Prc Mode selection (checkbox column)
 
         /** Std Prc vs Amz/channel price: reduce / hold / increase → red / yellow / green. */
         function walmartStdPrcChangeDotMeta(stdPrc, comparePrice) {
@@ -419,6 +473,27 @@
                     }
                 },
                 columns: [{
+                        // Prc Mode selection column: visible only while a Prc Mode is picked (selectedSkus set).
+                        title: "",
+                        field: "_select",
+                        hozAlign: "center",
+                        headerSort: false,
+                        frozen: true,
+                        visible: false,
+                        width: 40,
+                        titleFormatter: function() {
+                            return '<input type="checkbox" id="walmart-select-all-checkbox" style="cursor: pointer;" title="Select all filtered SKUs">';
+                        },
+                        formatter: function(cell) {
+                            const d = cell.getRow().getData();
+                            if (isWalmartParentRow(d)) return '';
+                            const sku = String(d['(Child) sku'] || '').trim();
+                            if (!sku) return '';
+                            const checked = selectedSkus.has(sku) ? ' checked' : '';
+                            return '<input type="checkbox" class="sku-select-checkbox" data-sku="' + sku.replace(/"/g, '&quot;') + '"' + checked + ' style="cursor: pointer;">';
+                        }
+                    },
+                    {
                         title: "Parent",
                         field: "Parent",
                         sorter: "alphanum", sorterParams: { alignEmptyValues: "bottom" },
@@ -1114,6 +1189,276 @@
                 });
             });
 
+            // ==================== Prc Mode (Decrease / Increase / Same / Target SNROI% / Target SGROI%) ====================
+            let decreaseModeActive = false;
+            let increaseModeActive = false;
+            let samePriceModeActive = false;
+            let targetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
+            let targetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
+
+            function walmartAnyPrcModeActive() {
+                return decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive;
+            }
+
+            function walmartRowIsChild(d) {
+                return !!(d && !isWalmartParentRow(d) && String(d['(Child) sku'] || '').trim());
+            }
+
+            /** Take-home margin: the row's marketplace percentage (fraction), else the page constant. */
+            function walmartMarginOf(d) {
+                const p = parseFloat(d && d.percentage);
+                return (isFinite(p) && p > 0 && p <= 1) ? p : MARKETPLACE_PERCENTAGE;
+            }
+
+            /**
+             * Exact S PRC (to the cent, no retail rounding) for a target SGROI% / SNROI%, inverting the page's own formulas
+             * (ROI% / SROI use LP_productmaster, Ship_productmaster, the row margin and the row AD%):
+             *   SGROI% = (S × margin − Ship − LP) / LP × 100            => S = (LP × (1 + T/100) + Ship) / margin
+             *   SNROI% = (S × (margin − AD%/100) − Ship − LP) / LP × 100 => S = (LP × (1 + T/100) + Ship) / (margin − AD%/100)
+             */
+            function walmartPriceForTargetRoi(d, targetPct, kind) {
+                const t = parseFloat(targetPct);
+                const lp = parseFloat(d && d.LP_productmaster) || 0;
+                if (!isFinite(t) || !(lp > 0)) return 0;
+                const ship = parseFloat(d && d.Ship_productmaster) || 0;
+                const adFrac = (kind === 'snroi') ? ((parseFloat(d && d['AD%']) || 0) / 100) : 0;
+                const denom = walmartMarginOf(d) - adFrac;
+                if (!(denom > 0)) return 0;
+                const price = (lp * (1 + t / 100) + ship) / denom;
+                return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
+            }
+
+            /** Retail rounding for Decrease / Increase: < 20.99 as is; else ceil − 0.01 (ceil − 0.51 when that equals the current price). */
+            function walmartRetailRound(price, currentPrice) {
+                const p = Math.max(0.01, +Number(price).toFixed(2));
+                if (p < 20.99) return p;
+                let r = +(Math.ceil(p) - 0.01).toFixed(2);
+                if (Math.abs(r - (parseFloat(currentPrice) || 0)) < 0.005) r = +(Math.ceil(p) - 0.51).toFixed(2);
+                return Math.max(0.01, r);
+            }
+
+            function walmartUpdatePrcSelectedCount() {
+                const n = selectedSkus.size;
+                $('#walmart-prc-selected-count').text('(' + n + ' SKU' + (n === 1 ? '' : 's') + ' selected)');
+            }
+
+            function walmartUpdateSelectAllCheckbox() {
+                if (!table) return;
+                const skus = (table.getData('active') || []).filter(walmartRowIsChild).map(function(d) { return String(d['(Child) sku']).trim(); });
+                $('#walmart-select-all-checkbox').prop('checked', skus.length > 0 && skus.every(function(s) { return selectedSkus.has(s); }));
+            }
+
+            function walmartSyncPrcBar() {
+                const $inp = $('#walmart-prc-input');
+                const type = $('#walmart-prc-type-select').val();
+                if (samePriceModeActive) {
+                    $('#walmart-prc-type-block').hide();
+                    $('#walmart-prc-input-label').text('Price ($):');
+                    $inp.attr('placeholder', 'Enter SPRICE for all selected').attr('min', '0').removeAttr('max');
+                } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                    $('#walmart-prc-type-block').hide();
+                    $('#walmart-prc-input-label').text('Target ' + (targetSnroiModeActive ? 'SNROI' : 'SGROI') + ' (%):');
+                    $inp.attr('placeholder', 'e.g. 25 (can be negative)').removeAttr('min').removeAttr('max');
+                } else {
+                    $('#walmart-prc-type-block').show();
+                    $('#walmart-prc-input-label').text('Value:');
+                    $inp.attr('min', '0').attr('placeholder', type === 'percentage' ? 'Enter percentage' : 'Enter value');
+                    if (type === 'percentage') $inp.attr('max', '100'); else $inp.removeAttr('max');
+                }
+            }
+
+            // Prc Mode button look (same as /amazon-tabulator-view)
+            function walmartPrcModeBtnUi($btn) {
+                $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info btn-outline-primary btn-outline-secondary btn-outline-danger');
+                if (decreaseModeActive) {
+                    $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+                } else if (increaseModeActive) {
+                    $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+                } else if (samePriceModeActive) {
+                    $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+                } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                    $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
+                } else {
+                    $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+                }
+            }
+
+            function walmartSyncPriceModeUi() {
+                walmartPrcModeBtnUi($('#walmart-price-mode-btn'));
+                walmartSyncPrcBar();
+                const selectColumn = table.getColumn('_select');
+                if (walmartAnyPrcModeActive()) {
+                    if (selectColumn) selectColumn.show();
+                    $('#walmart-prc-bar').show();
+                    walmartUpdatePrcSelectedCount();
+                    walmartUpdateSelectAllCheckbox();
+                    return;
+                }
+                if (selectColumn) selectColumn.hide();
+                selectedSkus.clear();
+                $('.sku-select-checkbox').prop('checked', false);
+                $('#walmart-select-all-checkbox').prop('checked', false);
+                $('#walmart-prc-bar').hide();
+                walmartUpdatePrcSelectedCount();
+            }
+
+            $(document).on('click', '#walmart-price-pct-dropdown a[data-mode]', function(e) {
+                e.preventDefault();
+                const mode = $(this).data('mode');
+                decreaseModeActive = (mode === 'decrease');
+                increaseModeActive = (mode === 'increase');
+                samePriceModeActive = (mode === 'same');
+                targetSnroiModeActive = (mode === 'target_snroi');
+                targetSgroiModeActive = (mode === 'target_sgroi');
+                $('#walmart-prc-input').val('');
+                walmartSyncPriceModeUi();
+            });
+
+            // Type (Percent / Value) change: no effect in Same Price / Target modes (their type selector is hidden)
+            $('#walmart-prc-type-select').on('change', function() {
+                if (samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) return;
+                walmartSyncPrcBar();
+            });
+
+            // Row checkboxes
+            $(document).on('change', '.sku-select-checkbox', function() {
+                const sku = $(this).data('sku');
+                if ($(this).prop('checked')) selectedSkus.add(sku); else selectedSkus.delete(sku);
+                walmartUpdatePrcSelectedCount();
+                walmartUpdateSelectAllCheckbox();
+            });
+            // Select all (filtered, child rows only)
+            $(document).on('change', '#walmart-select-all-checkbox', function() {
+                const isChecked = $(this).prop('checked');
+                (table.getData('active') || []).filter(walmartRowIsChild).forEach(function(d) {
+                    const sku = String(d['(Child) sku']).trim();
+                    if (isChecked) selectedSkus.add(sku); else selectedSkus.delete(sku);
+                });
+                $('.sku-select-checkbox').each(function() {
+                    $(this).prop('checked', selectedSkus.has($(this).data('sku')));
+                });
+                walmartUpdatePrcSelectedCount();
+            });
+            // Keep the header checkbox right after a filter / page change re-renders the header
+            table.on('renderComplete', function() {
+                if (walmartAnyPrcModeActive()) walmartUpdateSelectAllCheckbox();
+            });
+
+            /**
+             * Save one S PRC through /save-walmart-sprice and repaint the row (SPRICE + SROI / S GPFT / S PFT columns).
+             * Walmart's S PRC cell shows the saved SPRICE (no rule price on top), so no manual flag is needed.
+             */
+            function walmartSaveHandSprice(row, sku, price, targetKind) {
+                return $.ajax({
+                    url: '/save-walmart-sprice',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: { sku: sku, sprice: price }
+                }).done(function(response) {
+                    const d = row.getData();
+                    const margin = walmartMarginOf(d);
+                    const lp = parseFloat(d.LP_productmaster) || 0;
+                    const ship = parseFloat(d.Ship_productmaster) || 0;
+                    const ad = parseFloat(d['AD%']) || 0;
+                    const sgpft = +(((price * margin - ship - lp) / price) * 100).toFixed(2);
+                    const patch = {
+                        SPRICE: price,
+                        sprice: price,
+                        has_custom_sprice: true,
+                        SGPFT: sgpft
+                    };
+                    if (targetKind) {
+                        // Repaint so the displayed S ROI equals the typed target (SNROI% uses the row AD%, SGROI% does not)
+                        const adFrac = targetKind === 'snroi' ? (ad / 100) : 0;
+                        patch.SROI = lp > 0 ? +((((price * (margin - adFrac)) - ship - lp) / lp) * 100).toFixed(2) : 0;
+                        patch['Spft%'] = +(sgpft - (ad === 100 ? 0 : ad)).toFixed(2);
+                    } else {
+                        // Same values the S PRC cell edit shows after a save
+                        if (response && response.sroi_percent !== undefined) patch.SROI = response.sroi_percent;
+                        if (response && response.spft_percent !== undefined) patch['Spft%'] = response.spft_percent;
+                    }
+                    row.update(patch);
+                    try { row.reformat(); } catch (e) { /* ignore */ }
+                });
+            }
+
+            $('#walmart-prc-apply-btn').on('click', function() {
+                const $applyBtn = $(this);
+                if (!walmartAnyPrcModeActive()) {
+                    showToast('error', 'Pick a Prc Mode (Decrease, Increase, Same Price, Target SNROI% or Target SGROI%)');
+                    return;
+                }
+                if (selectedSkus.size === 0) {
+                    showToast('error', 'Please select at least one SKU');
+                    return;
+                }
+                const isTargetMode = targetSnroiModeActive || targetSgroiModeActive;
+                const targetKind = targetSnroiModeActive ? 'snroi' : 'sgroi';
+                const inputValue = parseFloat($('#walmart-prc-input').val());
+                if (!isFinite(inputValue)) {
+                    showToast('error', isTargetMode ? 'Please enter the target %' : (samePriceModeActive ? 'Please enter a valid price' : 'Please enter a valid number'));
+                    return;
+                }
+                if (!isTargetMode && inputValue < 0) {
+                    showToast('error', 'Please enter a valid positive number');
+                    return;
+                }
+                const discountType = $('#walmart-prc-type-select').val();
+                const mode = isTargetMode ? targetKind : (samePriceModeActive ? 'same' : (increaseModeActive ? 'increase' : 'decrease'));
+
+                // Child rows of the selected SKUs (parent / summary rows are skipped)
+                const rowByKey = {};
+                (table.getRows() || []).forEach(function(r) {
+                    const d = r.getData() || {};
+                    if (walmartRowIsChild(d)) rowByKey[String(d['(Child) sku']).trim().toUpperCase()] = r;
+                });
+                const skus = Array.from(selectedSkus);
+                let idx = 0, ok = 0, failed = 0, skipped = 0;
+                $applyBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Applying...');
+
+                function finish() {
+                    $applyBtn.prop('disabled', false).html('<i class="fas fa-check"></i> Apply');
+                    const parts = [];
+                    if (ok > 0) {
+                        if (isTargetMode) parts.push('Target ' + (targetKind === 'snroi' ? 'SNROI' : 'SGROI') + ' ' + inputValue + '% applied to ' + ok + ' SKU(s)');
+                        else if (mode === 'same') parts.push('Same price $' + inputValue.toFixed(2) + ' applied to ' + ok + ' SKU(s)');
+                        else parts.push('SPRICE ' + (mode === 'decrease' ? 'decreased' : 'increased') + ' for ' + ok + ' SKU(s)');
+                    }
+                    if (skipped > 0) parts.push(skipped + ' skipped (LP / price missing or no valid price)');
+                    if (failed > 0) parts.push(failed + ' failed');
+                    showToast(ok > 0 && failed === 0 ? 'success' : 'error', parts.length ? parts.join('. ') : 'Nothing was applied');
+                    if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e) { /* ignore */ } }
+                }
+
+                function next() {
+                    if (idx >= skus.length) { finish(); return; }
+                    const sku = skus[idx++];
+                    const row = rowByKey[String(sku).trim().toUpperCase()];
+                    if (!row) { skipped++; setTimeout(next, 0); return; }
+                    const d = row.getData();
+                    let newPrice = 0;
+                    if (isTargetMode) {
+                        newPrice = walmartPriceForTargetRoi(d, inputValue, targetKind);
+                    } else if (mode === 'same') {
+                        newPrice = +inputValue.toFixed(2);
+                    } else {
+                        const cur = parseFloat(d.price) || 0;
+                        if (!(cur > 0)) { skipped++; setTimeout(next, 0); return; }
+                        const delta = discountType === 'percentage' ? cur * (inputValue / 100) : inputValue;
+                        newPrice = walmartRetailRound(mode === 'decrease' ? cur - delta : cur + delta, cur);
+                    }
+                    if (!(newPrice > 0)) { skipped++; setTimeout(next, 0); return; }
+                    walmartSaveHandSprice(row, String(d['(Child) sku']).trim(), newPrice, isTargetMode ? targetKind : null)
+                        .done(function() { ok++; })
+                        .fail(function(xhr) { console.error('Prc Mode save error:', sku, xhr && xhr.responseText); failed++; })
+                        .always(function() { setTimeout(next, 60); });
+                }
+                next();
+            });
+            $('#walmart-prc-input').on('keypress', function(e) {
+                if (e.which === 13) $('#walmart-prc-apply-btn').click();
+            });
+
             // SKU Search functionality
             $('#sku-search, #parent-search').on('keyup', function() {
                 table.setFilter([
@@ -1346,6 +1691,34 @@
                     });
                 }
 
+                // NROI% / NPFT% band filters (same values as the ROI% / PFT % columns)
+                const nroiBand = $('#nroi-filter').val();
+                if (nroiBand && nroiBand !== 'all') {
+                    table.addFilter(function(data) {
+                        if (data.is_parent_summary) return true;
+                        const n = parseFloat(data['ROI_percentage']) || 0;
+                        if (nroiBand === 'lt-40') return n < 40;
+                        if (nroiBand === '40-70') return n >= 40 && n < 70;
+                        if (nroiBand === '70-125') return n >= 70 && n < 125;
+                        if (nroiBand === 'gte-125') return n >= 125;
+                        return true;
+                    });
+                }
+                const npftBand = $('#npft-filter').val();
+                if (npftBand && npftBand !== 'all') {
+                    table.addFilter(function(data) {
+                        if (data.is_parent_summary) return true;
+                        const gpft = parseFloat(data['GPFT%']) || 0;
+                        const ad = parseFloat(data['AD%']) || 0;
+                        const n = (ad === 100) ? gpft : (gpft - ad);
+                        if (npftBand === 'lte-10') return n <= 10;
+                        if (npftBand === '10-20') return n > 10 && n < 20;
+                        if (npftBand === '20-33') return n >= 20 && n < 33;
+                        if (npftBand === 'gte-33') return n >= 33;
+                        return true;
+                    });
+                }
+
                 // AD% filter
                 const adsFilter = $('#ads-filter').val();
                 if (adsFilter !== 'all') {
@@ -1394,7 +1767,7 @@
                 applyFilters();
             });
 
-            $('#inventory-filter, #nrl-filter, #cvr-filter, #gpft-filter, #ads-filter, #parent-filter, #status-filter').on('change', function() {
+            $('#inventory-filter, #nrl-filter, #cvr-filter, #gpft-filter, #nroi-filter, #npft-filter, #ads-filter, #parent-filter, #status-filter').on('change', function() {
                 applyFilters();
             });
 
@@ -1591,7 +1964,7 @@
                 const visibility = {};
                 table.getColumns().forEach(col => {
                     const field = col.getField();
-                    if (field) {
+                    if (field && field !== '_select') {
                         visibility[field] = col.isVisible();
                     }
                 });
@@ -1620,6 +1993,7 @@
                         if (data.visibility) {
                             const visibility = JSON.parse(data.visibility);
                             Object.keys(visibility).forEach(field => {
+                                if (field === '_select') return; // shown only while a Prc Mode is active
                                 const column = table.getColumn(field);
                                 if (column) {
                                     if (visibility[field]) {
@@ -1675,6 +2049,7 @@
             // Show All Columns button
             document.getElementById("show-all-columns-btn").addEventListener("click", function() {
                 table.getColumns().forEach(col => {
+                    if (col.getField() === '_select' && !walmartAnyPrcModeActive()) return;
                     col.show();
                 });
                 buildColumnDropdown();

@@ -216,6 +216,24 @@
                         <option value="gt125">125%+</option>
                     </select>
 
+                    <select id="nroi-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;" title="Filter by NROI% band">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+
+                    <select id="npft-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;" title="Filter by NPFT% band">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     <select id="dil-filter" class="form-select form-select-sm"
                         style="width: 90px; display: inline-block;">
                         <option value="all">DIL%</option>
@@ -243,10 +261,18 @@
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'bestbuy'])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'bestbuy'])
 
-                    <button id="mode-toggle-btn" class="btn btn-sm btn-secondary"
-                        title="Click to cycle: Prc Mode → Decrease → Increase">
-                        Prc Mode
-                    </button>
+                    <div class="btn-group">
+                        <button type="button" id="mode-toggle-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="bestbuy-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">
@@ -254,12 +280,15 @@
                 <div id="discount-input-container" class="p-2 bg-light border-bottom" style="display: none;">
                     <div class="d-flex align-items-center gap-2">
                         <span id="selected-skus-count" class="fw-bold"></span>
+                        <span id="discount-input-label" class="text-muted small d-none">Same Price ($):</span>
+                        <span id="discount-type-select-wrap">
                         <select id="discount-type-select" class="form-select form-select-sm" style="width: 120px;">
                             <option value="percentage">Percentage</option>
                             <option value="value">Value ($)</option>
                         </select>
+                        </span>
                         <input type="number" id="discount-percentage-input" class="form-control form-control-sm" 
-                            placeholder="Enter %" step="0.01" style="width: 100px;">
+                            placeholder="Enter %" step="0.01" style="width: 150px;">
                         <button id="apply-discount-btn" class="btn btn-primary btn-sm">Apply</button>
                         <button id="sugg-amz-prc-btn" class="btn btn-sm btn-info">
                             <i class="fas fa-copy"></i> Sugg Amz Prc
@@ -438,6 +467,9 @@
 
     let decreaseModeActive = false;
     let increaseModeActive = false;
+    let samePriceModeActive = false;
+    let targetSnroiModeActive = false;
+    let targetSgroiModeActive = false;
     let selectedSkus = new Set();
     let priceGtLmpFilterActive = false;
     let priceLt80LmpFilterActive = false;
@@ -820,46 +852,77 @@
     }
 
     $(document).ready(function() {
+        function bestbuyAnyPriceModeActive() {
+            return decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive;
+        }
+        function bestbuyTargetModeActive() {
+            return targetSnroiModeActive || targetSgroiModeActive;
+        }
+
+        // Prc Mode button look (Amazon style)
+        function bestbuyPrcModeBtnUi() {
+            const $b = $('#mode-toggle-btn');
+            $b.removeClass('btn-primary btn-warning btn-success btn-info btn-secondary btn-danger btn-outline-primary btn-outline-secondary btn-outline-danger');
+            if (decreaseModeActive) {
+                $b.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
+            } else if (increaseModeActive) {
+                $b.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+            } else if (samePriceModeActive) {
+                $b.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+            } else if (targetSnroiModeActive) {
+                $b.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target SNROI%');
+            } else if (targetSgroiModeActive) {
+                $b.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target SGROI%');
+            } else {
+                $b.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+            }
+        }
+
+        // Swap the discount-input panel between %/$, Same Price and Target modes.
+        function syncDiscountInputUi() {
+            const $input = $('#discount-percentage-input');
+            if (bestbuyTargetModeActive()) {
+                $('#discount-type-select-wrap').hide();
+                $('#discount-input-label').removeClass('d-none').text(targetSnroiModeActive ? 'Target SNROI (%):' : 'Target SGROI (%):');
+                $input.attr('placeholder', 'e.g. 25 (can be negative)').attr('step', '0.01').removeAttr('min').removeAttr('max');
+            } else if (samePriceModeActive) {
+                $('#discount-type-select-wrap').hide();
+                $('#discount-input-label').removeClass('d-none').text('Same Price ($):');
+                $input.attr('placeholder', 'Enter price (e.g. 19.99)').attr('step', '0.01');
+            } else {
+                $('#discount-type-select-wrap').show();
+                $('#discount-input-label').addClass('d-none');
+                $input.attr('placeholder', $('#discount-type-select').val() === 'percentage' ? 'Enter %' : 'Enter $');
+            }
+        }
+
         // Discount type dropdown change handler
         $('#discount-type-select').on('change', function() {
-            const discountType = $(this).val();
-            const $input = $('#discount-percentage-input');
-            
-            if (discountType === 'percentage') {
-                $input.attr('placeholder', 'Enter %');
-            } else {
-                $input.attr('placeholder', 'Enter $');
-            }
+            if (samePriceModeActive || bestbuyTargetModeActive()) return;
+            syncDiscountInputUi();
         });
 
-        // Single toggle that cycles: Off → Decrease → Increase → Off
-        $('#mode-toggle-btn').on('click', function() {
+        // Prc Mode dropdown: Decrease / Increase / Same Price / Target SNROI% / Target SGROI% / Cancel
+        $(document).on('click', '#bestbuy-price-pct-dropdown a[data-mode]', function(e) {
+            e.preventDefault();
+            const mode = $(this).data('mode');
             const selectColumn = table.getColumn('_select');
+            decreaseModeActive = (mode === 'decrease');
+            increaseModeActive = (mode === 'increase');
+            samePriceModeActive = (mode === 'same');
+            targetSnroiModeActive = (mode === 'target_snroi');
+            targetSgroiModeActive = (mode === 'target_sgroi');
+            $('#discount-percentage-input').val('');
 
-            if (!decreaseModeActive && !increaseModeActive) {
-                // Prc Mode → Decrease
-                decreaseModeActive = true;
-                increaseModeActive = false;
-                $(this).removeClass('btn-secondary btn-success').addClass('btn-danger')
-                    .text('Decrease ON');
-                selectColumn.show();
-            } else if (decreaseModeActive) {
-                // Decrease → Increase
-                decreaseModeActive = false;
-                increaseModeActive = true;
-                $(this).removeClass('btn-secondary btn-danger').addClass('btn-success')
-                    .text('Increase ON');
+            if (bestbuyAnyPriceModeActive()) {
                 selectColumn.show();
             } else {
-                // Increase → Prc Mode
-                decreaseModeActive = false;
-                increaseModeActive = false;
-                $(this).removeClass('btn-danger btn-success').addClass('btn-secondary')
-                    .text('Prc Mode');
                 selectColumn.hide();
                 selectedSkus.clear();
                 updateSelectedCount();
             }
+            bestbuyPrcModeBtnUi();
+            syncDiscountInputUi();
         });
 
         // Select all checkbox handler
@@ -998,13 +1061,68 @@
             return roundedDollar - 0.01;
         }
 
+        // Target SNROI% / SGROI%: exact S PRC (2 decimals, no .99 rounding).
+        // This page's SNROI% has no Ads% (CH_PROMO_ADS_FN = 0), so SNROI = SGROI = (S*takehome - Ship BB - LP) / LP * 100
+        //   => S = (LP*(1+T/100) + Ship) / takehome   (same helpers as bestbuySgroiAtPrice)
+        function applyTargetPrice(target, kind) {
+            let updatedCount = 0;
+            let skippedCount = 0;
+            const updates = [];
+
+            selectedSkus.forEach(sku => {
+                const rows = table.searchRows("(Child) sku", "=", sku);
+                if (!rows.length) { skippedCount++; return; }
+                const row = rows[0];
+                const rowData = row.getData();
+                const lp = (typeof ebayDgLp === 'function') ? ebayDgLp(rowData) : (parseFloat(rowData.LP_productmaster) || 0);
+                const ship = (typeof ebayDgShip === 'function') ? ebayDgShip(rowData) : (parseFloat(rowData.Ship_productmaster) || 0);
+                const margin = (typeof ebayDilTakehomeMargin === 'function') ? ebayDilTakehomeMargin(rowData) : 0.80;
+                if (!(lp > 0) || !(margin > 0)) { skippedCount++; return; }
+                const newSprice = parseFloat(((lp * (1 + target / 100) + ship) / margin).toFixed(2));
+                if (!isFinite(newSprice) || newSprice <= 0) { skippedCount++; return; }
+
+                const gross = (newSprice * margin) - ship - lp;
+                const sgpft = (gross / newSprice) * 100;
+                row.update({
+                    SPRICE: newSprice,
+                    SGPFT: sgpft,
+                    SPFT: sgpft,
+                    SROI: (gross / lp) * 100,
+                    has_custom_sprice: true
+                });
+                updates.push({ sku: sku, sprice: newSprice });
+                updatedCount++;
+            });
+
+            if (updates.length > 0) {
+                saveSpriceUpdates(updates);
+            }
+            let msg = `Target ${kind === 'snroi' ? 'SNROI%' : 'SGROI%'} applied to ${updatedCount} SKU(s)`;
+            if (skippedCount > 0) msg += `, ${skippedCount} skipped (LP <= 0 / invalid)`;
+            showToast(msg, updatedCount > 0 ? 'success' : 'warning');
+            $('#discount-percentage-input').val('');
+        }
+
         // Apply discount to selected SKUs (based on BB Price)
         function applyDiscount() {
             const discountType = $('#discount-type-select').val();
             const discountValue = parseFloat($('#discount-percentage-input').val());
+
+            if (bestbuyTargetModeActive()) {
+                if (!isFinite(discountValue)) {
+                    showToast('Please enter a valid target % (can be negative)', 'error');
+                    return;
+                }
+                if (selectedSkus.size === 0) {
+                    showToast('Please select at least one SKU', 'error');
+                    return;
+                }
+                applyTargetPrice(discountValue, targetSnroiModeActive ? 'snroi' : 'sgroi');
+                return;
+            }
             
             if (isNaN(discountValue) || discountValue === 0) {
-                showToast('Please enter a valid discount value', 'error');
+                showToast(samePriceModeActive ? 'Please enter a price (e.g. 19.99)' : 'Please enter a valid discount value', 'error');
                 return;
             }
 
@@ -1025,10 +1143,13 @@
                     const rowData = row.getData();
                     const currentPrice = parseFloat(rowData['BB Price']) || 0;
                     
-                    if (currentPrice > 0) {
+                    if (samePriceModeActive || currentPrice > 0) {
                         let newSprice;
                         
-                        if (discountType === 'percentage') {
+                        if (samePriceModeActive) {
+                            // The ONE price the user typed, applied to every selected SKU.
+                            newSprice = Math.max(0.99, discountValue);
+                        } else if (discountType === 'percentage') {
                             if (increaseModeActive) {
                                 newSprice = currentPrice * (1 + discountValue / 100);
                             } else {
@@ -1043,7 +1164,7 @@
                         }
                         
                         // Apply retail price rounding (round to .99 endings)
-                        newSprice = roundToRetailPrice(newSprice);
+                        if (!samePriceModeActive) newSprice = roundToRetailPrice(newSprice);
                         
                         // Ensure minimum price
                         newSprice = Math.max(0.99, newSprice);
@@ -1069,7 +1190,9 @@
                 saveSpriceUpdates(updates);
             }
             
-            showToast(`${increaseModeActive ? 'Increase' : 'Discount'} applied to ${updatedCount} SKU(s) based on BB Price`, 'success');
+            showToast(samePriceModeActive
+                ? `Same Price applied to ${updatedCount} SKU(s)`
+                : `${increaseModeActive ? 'Increase' : 'Discount'} applied to ${updatedCount} SKU(s) based on BB Price`, 'success');
             $('#discount-percentage-input').val('');
         }
 
@@ -2586,6 +2709,8 @@
             const gpftFilter = $('#gpft-filter').val();
             const cvrFilter = $('#cvr-filter').val();
             const roiFilter = $('#roi-filter').val();
+            const nroiFilter = $('#nroi-filter').val();
+            const npftFilter = $('#npft-filter').val();
             const dilFilter = $('#dil-filter').val();
 
             // Clear all filters first
@@ -2640,6 +2765,30 @@
                     if (roiFilter === '40-75') return roiVal >= 40 && roiVal < 75;
                     if (roiFilter === '75-125') return roiVal >= 75 && roiVal < 125;
                     if (roiFilter === 'gt125') return roiVal >= 125;
+                    return true;
+                });
+            }
+
+            // NROI% filter — this page has no Ads%, so NROI = GROI% (ROI% column)
+            if (nroiFilter !== 'all') {
+                table.addFilter(function(data) {
+                    const nroi = parseFloat(data['ROI%']) || 0;
+                    if (nroiFilter === 'lt-40') return nroi < 40;
+                    if (nroiFilter === '40-70') return nroi >= 40 && nroi < 70;
+                    if (nroiFilter === '70-125') return nroi >= 70 && nroi < 125;
+                    if (nroiFilter === 'gte-125') return nroi >= 125;
+                    return true;
+                });
+            }
+
+            // NPFT% filter — value of the NPFT% column ("PFT %")
+            if (npftFilter !== 'all') {
+                table.addFilter(function(data) {
+                    const npft = parseFloat(data['PFT %']) || 0;
+                    if (npftFilter === 'lte-10') return npft <= 10;
+                    if (npftFilter === '10-20') return npft > 10 && npft < 20;
+                    if (npftFilter === '20-33') return npft >= 20 && npft < 33;
+                    if (npftFilter === 'gte-33') return npft >= 33;
                     return true;
                 });
             }
@@ -2777,7 +2926,7 @@
             });
         }
 
-        $('#inventory-filter, #nrl-filter, #gpft-filter, #cvr-filter, #roi-filter, #dil-filter, #sold-filter').on('change', function() {
+        $('#inventory-filter, #nrl-filter, #gpft-filter, #cvr-filter, #roi-filter, #nroi-filter, #npft-filter, #dil-filter, #sold-filter').on('change', function() {
             applyFilters();
         });
 
