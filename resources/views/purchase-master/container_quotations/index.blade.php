@@ -233,6 +233,10 @@
                                 title="Edit the predefined email text sent to forwarders">
                                 <i class="fas fa-pen-to-square"></i> Text
                             </button>
+                            <button type="button" id="qc-drafts-btn" class="btn btn-outline-secondary btn-sm" style="border-radius: 6px;"
+                                title="Saved email drafts — tick the one to send">
+                                <i class="fas fa-envelope-open-text"></i> Draft emails
+                            </button>
                             <button type="button" id="qc-add-container-btn" class="btn btn-primary btn-sm" style="border-radius: 6px;">
                                 <i class="fas fa-plus"></i> Add Container
                             </button>
@@ -628,6 +632,47 @@
                     <span class="badge bg-light text-dark me-auto" id="fwSelectedCount">0 selected</span>
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
                     <button type="button" class="btn btn-primary" id="fwSave"><i class="fas fa-save me-1"></i> Save selection</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {{-- Draft emails: saved subject + message pairs; the ticked one is used when sending --}}
+    <div class="modal fade" id="draftsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-envelope-open-text me-2"></i>Draft emails</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-danger py-2 d-none" id="dmError"></div>
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="small text-muted">Tick the draft to use — it is the email sent to forwarders from now on.</span>
+                        <button type="button" class="btn btn-primary btn-sm ms-auto" id="dmAddToggle"><i class="fas fa-plus"></i> Add</button>
+                    </div>
+                    <div class="border rounded p-2 bg-light mb-2 d-none" id="dmForm">
+                        <input type="hidden" id="dmId">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-0">Subject name *</label>
+                            <input type="text" id="dmSubject" class="form-control form-control-sm" maxlength="255" placeholder="Email subject">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-0">Email *</label>
+                            <textarea id="dmBody" class="form-control form-control-sm" rows="10" maxlength="10000" placeholder="Email message"></textarea>
+                        </div>
+                        <div class="small text-muted mb-2">
+                            Placeholders replaced for each email: <span id="dmPlaceholders"></span>.
+                            Keep <code>{link}</code> — it is the forwarder's personal form link.
+                        </div>
+                        <div class="d-flex gap-1">
+                            <button type="button" class="btn btn-sm btn-success" id="dmSave">Save</button>
+                            <button type="button" class="btn btn-sm btn-light" id="dmCancel">Cancel</button>
+                        </div>
+                    </div>
+                    <div id="dmList" class="list-group"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>
@@ -1412,6 +1457,10 @@
                 forwarders: @json(route('container.quotations.forwarders')),
                 forwarderUpdate: @json(route('container.quotations.forwarders.update')),
                 quoteUpdate: @json(route('container.quotations.quotes.update')),
+                drafts: @json(route('container.quotations.drafts')),
+                draftSave: @json(route('container.quotations.drafts.save')),
+                draftDelete: @json(route('container.quotations.drafts.delete')),
+                draftSelect: @json(route('container.quotations.drafts.select')),
                 forwarderSelection: @json(route('container.quotations.forwarders.selection')),
                 forwarderSelected: @json(route('container.quotations.forwarders.selected')),
                 text: @json(route('container.quotations.text')),
@@ -2276,6 +2325,78 @@
                 if (!confirm('Replace the text with the default message?')) return;
                 showMsg(textErr, '');
                 try { fillText(await api(urls.text, 'POST', { reset: true })); } catch (err) { showMsg(textErr, err.message); }
+            });
+            // Draft emails (saved subject + message pairs; the ticked one is sent)
+            const dmModalEl = document.getElementById('draftsModal');
+            const dmErr = document.getElementById('dmError');
+            const dmList = document.getElementById('dmList');
+            const dmForm = document.getElementById('dmForm');
+            let dmRows = [];
+            function dmRender() {
+                dmList.innerHTML = dmRows.map(function (d) {
+                    return '<div class="list-group-item' + (d.active ? ' border-success' : '') + '" data-id="' + d.id + '">' +
+                        '<div class="d-flex align-items-start gap-2">' +
+                        '<input class="form-check-input dm-cb mt-1" type="checkbox" data-id="' + d.id + '"' + (d.active ? ' checked' : '') + ' title="Use this draft for sending">' +
+                        '<div class="flex-grow-1" style="min-width:0">' +
+                            '<div class="fw-semibold">' + esc(d.subject) + (d.builtin ? ' <span class="badge bg-secondary">Default</span>' : '') + (d.active ? ' <span class="badge bg-success">In use</span>' : '') + '</div>' +
+                            '<div class="small text-muted" style="white-space:pre-wrap;max-height:4.5em;overflow:hidden;">' + esc(d.body) + '</div>' +
+                        '</div>' +
+                        (d.builtin
+                            ? '<span class="small text-muted text-nowrap" title="Edit the default wording with the Text button">via Text button</span>'
+                            : '<button type="button" class="btn btn-sm btn-link p-0 dm-edit" data-id="' + d.id + '" title="Edit"><i class="fas fa-pen"></i></button>' +
+                              '<button type="button" class="btn btn-sm btn-link text-danger p-0 dm-del" data-id="' + d.id + '" title="Delete"><i class="fas fa-trash-alt"></i></button>') +
+                        '</div></div>';
+                }).join('');
+            }
+            function dmApply(j) {
+                dmRows = j.drafts || [];
+                if (j.placeholders) document.getElementById('dmPlaceholders').innerHTML = j.placeholders.map(p => '<code>{' + p + '}</code>').join(' ');
+                dmRender();
+            }
+            function dmOpenForm(d) {
+                document.getElementById('dmId').value = d ? d.id : '';
+                document.getElementById('dmSubject').value = d ? d.subject : '';
+                document.getElementById('dmBody').value = d ? d.body : '';
+                dmForm.classList.remove('d-none');
+                document.getElementById('dmSubject').focus();
+            }
+            document.getElementById('qc-drafts-btn')?.addEventListener('click', async function () {
+                showMsg(dmErr, '');
+                dmForm.classList.add('d-none');
+                dmList.innerHTML = '<div class="list-group-item text-muted">Loading…</div>';
+                bootstrap.Modal.getOrCreateInstance(dmModalEl).show();
+                try { dmApply(await api(urls.drafts)); } catch (err) { showMsg(dmErr, err.message); dmList.innerHTML = ''; }
+            });
+            document.getElementById('dmAddToggle').addEventListener('click', function () { dmOpenForm(null); });
+            document.getElementById('dmCancel').addEventListener('click', function () { dmForm.classList.add('d-none'); });
+            document.getElementById('dmSave').addEventListener('click', async function () {
+                showMsg(dmErr, '');
+                const subject = document.getElementById('dmSubject').value.trim();
+                const body = document.getElementById('dmBody').value;
+                if (!subject || !body.trim()) { showMsg(dmErr, 'Enter the subject name and the email.'); return; }
+                try {
+                    dmApply(await api(urls.draftSave, 'POST', { id: document.getElementById('dmId').value || null, subject: subject, body: body }));
+                    dmForm.classList.add('d-none');
+                } catch (err) { showMsg(dmErr, err.message); }
+            });
+            dmList.addEventListener('change', async function (e) {
+                const cb = e.target.closest('.dm-cb');
+                if (!cb) return;
+                showMsg(dmErr, '');
+                // one draft is in use at a time; un-ticking it goes back to the default text
+                const id = cb.checked ? Number(cb.dataset.id) : 0;
+                try { dmApply(await api(urls.draftSelect, 'POST', { id: id })); }
+                catch (err) { showMsg(dmErr, err.message); dmRender(); }
+            });
+            dmList.addEventListener('click', async function (e) {
+                const ed = e.target.closest('.dm-edit');
+                if (ed) { dmOpenForm(dmRows.find(d => d.id === Number(ed.dataset.id))); return; }
+                const del = e.target.closest('.dm-del');
+                if (!del) return;
+                if (!confirm('Delete this draft email?')) return;
+                showMsg(dmErr, '');
+                try { dmApply(await api(urls.draftDelete, 'POST', { id: Number(del.dataset.id) })); }
+                catch (err) { showMsg(dmErr, err.message); }
             });
             // ── Modal ─────────────────────────────────────────────────────
             const modalEl = document.getElementById('qcModal');

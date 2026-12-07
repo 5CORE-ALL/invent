@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -224,9 +225,160 @@ class ContainerQuoteRequestController extends Controller
             return $deny;
         }
 
-        return response()->json(['success' => true] + $this->mailText() + [
+        return response()->json(['success' => true] + $this->defaultMailText() + [
             'placeholders' => self::PLACEHOLDERS,
         ]);
+    }
+
+    // ── Draft emails (several saved subject + message pairs; the ticked one is used for sending) ──
+
+    /** @return array<string, mixed> */
+    private function draftsPayload(): array
+    {
+        $activeId = $this->activeDraftId();
+        $default = $this->defaultMailText();
+        $list = [[
+            'id' => 0,
+            'name' => 'Default',
+            'subject' => $default['subject'],
+            'body' => $default['body'],
+            'active' => $activeId === 0,
+            'builtin' => true,
+        ]];
+        if (Schema::hasTable('container_quote_drafts')) {
+            foreach (DB::table('container_quote_drafts')->orderBy('id')->get() as $d) {
+                $list[] = [
+                    'id' => (int) $d->id,
+                    'name' => $d->subject,
+                    'subject' => $d->subject,
+                    'body' => $d->body,
+                    'active' => $activeId === (int) $d->id,
+                    'builtin' => false,
+                ];
+            }
+        }
+
+        return ['success' => true, 'drafts' => $list, 'placeholders' => self::PLACEHOLDERS];
+    }
+
+    public function drafts(): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+
+        return response()->json($this->draftsPayload());
+    }
+
+    private function draftsMissing(): ?JsonResponse
+    {
+        if (Schema::hasTable('container_quote_drafts')) {
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Draft emails are not set up on the server yet — run: php artisan migrate',
+        ], 500);
+    }
+
+    /** "+" — add a draft, or edit an existing one when an id is sent. */
+    public function saveDraft(Request $request): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+        if ($missing = $this->draftsMissing()) {
+            return $missing;
+        }
+
+        $data = $request->validate([
+            'id' => 'nullable|integer',
+            'subject' => 'required|string|max:255',
+            'body' => 'required|string|max:10000',
+        ]);
+
+        if (! str_contains($data['body'], '{link}')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Keep {link} in the email — it is the forwarder\'s personal form link.',
+            ], 422);
+        }
+
+        if (! empty($data['id'])) {
+            $found = DB::table('container_quote_drafts')->where('id', (int) $data['id'])->exists();
+            if (! $found) {
+                return response()->json(['success' => false, 'message' => 'Draft not found.'], 404);
+            }
+            DB::table('container_quote_drafts')->where('id', (int) $data['id'])->update([
+                'subject' => trim($data['subject']),
+                'body' => $data['body'],
+                'updated_at' => now(),
+            ]);
+        } else {
+            DB::table('container_quote_drafts')->insert([
+                'subject' => trim($data['subject']),
+                'body' => $data['body'],
+                'created_by' => trim((string) (Auth::user()->name ?? '')) ?: 'System',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        return response()->json($this->draftsPayload());
+    }
+
+    public function deleteDraft(Request $request): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+        if ($missing = $this->draftsMissing()) {
+            return $missing;
+        }
+
+        $data = $request->validate(['id' => 'required|integer|min:1']);
+        DB::table('container_quote_drafts')->where('id', (int) $data['id'])->delete();
+
+        return response()->json($this->draftsPayload());
+    }
+
+    /** Tick a draft: it is the one used for the emails sent from now on (0 = the default text). */
+    public function selectDraft(Request $request): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+
+        $data = $request->validate(['id' => 'required|integer|min:0']);
+        $id = (int) $data['id'];
+        if ($id > 0) {
+            if ($missing = $this->draftsMissing()) {
+                return $missing;
+            }
+            if (! DB::table('container_quote_drafts')->where('id', $id)->exists()) {
+                return response()->json(['success' => false, 'message' => 'Draft not found.'], 404);
+            }
+        }
+
+        DB::table('container_quote_settings')->updateOrInsert(
+            ['key' => 'active_draft_id'],
+            ['value' => (string) $id, 'updated_at' => now(), 'created_at' => now()]
+        );
+
+        return response()->json($this->draftsPayload());
+    }
+
+    /** Id of the draft used for sending; 0 = the default text (also when the chosen draft was deleted). */
+    private function activeDraftId(): int
+    {
+        $id = (int) DB::table('container_quote_settings')->where('key', 'active_draft_id')->value('value');
+        if ($id > 0 && Schema::hasTable('container_quote_drafts')
+            && DB::table('container_quote_drafts')->where('id', $id)->exists()) {
+            return $id;
+        }
+
+        return 0;
     }
 
     public function saveText(Request $request): JsonResponse
@@ -238,7 +390,7 @@ class ContainerQuoteRequestController extends Controller
         if ($request->boolean('reset')) {
             DB::table('container_quote_settings')->whereIn('key', ['mail_subject', 'mail_body'])->delete();
 
-            return response()->json(['success' => true] + $this->mailText());
+            return response()->json(['success' => true] + $this->defaultMailText());
         }
 
         $data = $request->validate([
@@ -253,7 +405,7 @@ class ContainerQuoteRequestController extends Controller
             );
         }
 
-        return response()->json(['success' => true] + $this->mailText());
+        return response()->json(['success' => true] + $this->defaultMailText());
     }
 
     /**
@@ -674,8 +826,22 @@ class ContainerQuoteRequestController extends Controller
 
         return array_values(array_unique($out));
     }
-    /** @return array{subject: string, body: string} */
+    /** The text actually sent: the ticked draft, or the default text when none is ticked. @return array{subject: string, body: string} */
     private function mailText(): array
+    {
+        $id = $this->activeDraftId();
+        if ($id > 0) {
+            $d = DB::table('container_quote_drafts')->where('id', $id)->first();
+            if ($d) {
+                return ['subject' => (string) $d->subject, 'body' => (string) $d->body];
+            }
+        }
+
+        return $this->defaultMailText();
+    }
+
+    /** @return array{subject: string, body: string} */
+    private function defaultMailText(): array
     {
         $rows = DB::table('container_quote_settings')
             ->whereIn('key', ['mail_subject', 'mail_body'])->pluck('value', 'key');
