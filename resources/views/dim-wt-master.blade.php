@@ -1165,6 +1165,23 @@
                         </div>
                     </div>
 
+                    <div id="dimWtPager" class="d-flex align-items-center flex-wrap gap-2 mb-2 small">
+                        <label for="dimWtPageSize" class="mb-0 fw-bold">Rows per page</label>
+                        <select id="dimWtPageSize" class="form-select form-select-sm" style="width: auto;">
+                            <option value="100">100</option>
+                            <option value="200">200</option>
+                            <option value="500">500</option>
+                            <option value="all">ALL</option>
+                        </select>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Pages">
+                            <button type="button" class="btn btn-outline-secondary" id="dimWtPageFirst" title="First page"><i class="fas fa-angle-double-left"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" id="dimWtPagePrev" title="Previous page"><i class="fas fa-angle-left"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" id="dimWtPageNext" title="Next page"><i class="fas fa-angle-right"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" id="dimWtPageLast" title="Last page"><i class="fas fa-angle-double-right"></i></button>
+                        </div>
+                        <span id="dimWtPageInfo" class="text-muted"></span>
+                    </div>
+
                     <div class="table-responsive" id="dimWtTableWrap">
                         <table id="dim-wt-master-datatable" class="table dt-responsive nowrap w-100">
                             <thead>
@@ -2305,8 +2322,62 @@
                 });
             }
 
+            // ---- Pagination: 100 / 200 / 500 / ALL rows per page (the choice is remembered in this browser) ----
+            const DIM_WT_PAGE_SIZE_KEY = 'dimWtMasterPageSize';
+            const DIM_WT_PAGE_SIZES = ['100', '200', '500', 'all'];
+            let dimWtPageSize = (function () {
+                try {
+                    const saved = localStorage.getItem(DIM_WT_PAGE_SIZE_KEY);
+                    if (DIM_WT_PAGE_SIZES.indexOf(saved) !== -1) return saved;
+                } catch (e) { /* storage blocked */ }
+                return '100';
+            })();
+            let dimWtPage = 1;
+            let dimWtLastTotal = -1;
+            let dimWtLastData = [];
+
+            function dimWtPagerUpdate(total, pages, from, to) {
+                const info = document.getElementById('dimWtPageInfo');
+                const sel = document.getElementById('dimWtPageSize');
+                if (sel && sel.value !== dimWtPageSize) sel.value = dimWtPageSize;
+                if (info) {
+                    info.textContent = total === 0
+                        ? 'No rows'
+                        : 'Showing ' + from + '–' + to + ' of ' + total + (pages > 1 ? ' · Page ' + dimWtPage + ' / ' + pages : '');
+                }
+                const atStart = dimWtPage <= 1;
+                const atEnd = dimWtPage >= pages;
+                [['dimWtPageFirst', atStart], ['dimWtPagePrev', atStart], ['dimWtPageNext', atEnd], ['dimWtPageLast', atEnd]].forEach(function (b) {
+                    const el = document.getElementById(b[0]);
+                    if (el) el.disabled = b[1];
+                });
+            }
+
+            function dimWtGoToPage(page) {
+                dimWtPage = page;
+                renderTable(dimWtLastData, true);
+                const wrap = document.getElementById('dimWtTableWrap');
+                if (wrap) wrap.scrollTop = 0;
+            }
+
+            // Shows one page of $data. A new filter (different number of rows) starts again at page 1.
+            function renderTable(data, keepPage) {
+                dimWtLastData = data;
+                const total = data.length;
+                if (keepPage !== true && total !== dimWtLastTotal) dimWtPage = 1;
+                dimWtLastTotal = total;
+                const size = dimWtPageSize === 'all' ? Math.max(total, 1) : parseInt(dimWtPageSize, 10);
+                const pages = Math.max(1, Math.ceil(total / size));
+                if (dimWtPage > pages) dimWtPage = pages;
+                if (dimWtPage < 1) dimWtPage = 1;
+                const start = (dimWtPage - 1) * size;
+                const slice = dimWtPageSize === 'all' ? data : data.slice(start, start + size);
+                dimWtPagerUpdate(total, pages, total === 0 ? 0 : start + 1, Math.min(total, start + size));
+                renderTableRows(slice);
+            }
+
             // Render table
-            function renderTable(data) {
+            function renderTableRows(data) {
                 const tbody = document.getElementById('table-body');
                 tbody.innerHTML = '';
 
@@ -5113,6 +5184,34 @@
                     hInchInput.value = val ? val.toFixed(2) : '';
                 });
             }
+
+            // Pagination controls
+            (function () {
+                const sel = document.getElementById('dimWtPageSize');
+                if (sel) {
+                    sel.value = dimWtPageSize;
+                    sel.addEventListener('change', function () {
+                        dimWtPageSize = DIM_WT_PAGE_SIZES.indexOf(this.value) !== -1 ? this.value : '100';
+                        try { localStorage.setItem(DIM_WT_PAGE_SIZE_KEY, dimWtPageSize); } catch (e) { /* storage blocked */ }
+                        dimWtPage = 1;
+                        renderTable(dimWtLastData, true);
+                        const wrap = document.getElementById('dimWtTableWrap');
+                        if (wrap) wrap.scrollTop = 0;
+                    });
+                }
+                const pageCount = function () {
+                    if (dimWtPageSize === 'all') return 1;
+                    return Math.max(1, Math.ceil(dimWtLastData.length / parseInt(dimWtPageSize, 10)));
+                };
+                const bind = function (id, fn) {
+                    const el = document.getElementById(id);
+                    if (el) el.addEventListener('click', fn);
+                };
+                bind('dimWtPageFirst', function () { dimWtGoToPage(1); });
+                bind('dimWtPagePrev', function () { dimWtGoToPage(Math.max(1, dimWtPage - 1)); });
+                bind('dimWtPageNext', function () { dimWtGoToPage(Math.min(pageCount(), dimWtPage + 1)); });
+                bind('dimWtPageLast', function () { dimWtGoToPage(pageCount()); });
+            })();
 
         });
     </script>
