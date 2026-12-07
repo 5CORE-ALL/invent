@@ -462,6 +462,26 @@
                         <option value="gt125">125%+</option>
                     </select>
 
+                    <select id="nroi-filter" class="form-select form-select-sm pricing-filter-item"
+                        style="width: auto; display: inline-block;"
+                        title="Filter by NROI% band (same bands as the NROI% colours)">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+
+                    <select id="npft-filter" class="form-select form-select-sm pricing-filter-item"
+                        style="width: auto; display: inline-block;"
+                        title="Filter by NPFT% band (same bands as the NPFT% colours)">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     <select id="cvr-trend-filter" class="form-select form-select-sm pricing-filter-item"
                         style="width: auto; display: inline-block;">
                         <option value="all">CVR trend</option>
@@ -522,10 +542,21 @@
                         </ul>
                     </div>
 
-                    <button id="inc-dec-btn" class="btn btn-sm btn-secondary pricing-filter-item"
-                        title="Cycle: Off → Decrease → Increase → Same Price → Off">
-                        <i class="fas fa-exchange-alt"></i> Price %
-                    </button>
+                    {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view) --}}
+                    <div class="btn-group pricing-filter-item">
+                        <button type="button" id="inc-dec-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                            <i class="fas fa-percent"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="temu-price-pct-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'temu3'])
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'temu3'])
 
@@ -1483,7 +1514,29 @@
     let decreaseModeActive = false;
     let increaseModeActive = false;
     let samePriceModeActive = false;
+    let targetSnroiModeActive = false; // S PRC solved so SNROI% = the entered %
+    let targetSgroiModeActive = false; // S PRC solved so SGROI% = the entered %
     let selectedSkus = new Set();
+
+    /**
+     * S PRC that makes SNROI% or SGROI% equal `targetPct` (inverse of the SGROI% / SNROI% columns):
+     *   SGROI% = (S PRC × 0.88 × margin − Ship − LP) ÷ LP,  SNROI% = SGROI% − Ads% × S PRC ÷ LP
+     *   SGROI: S PRC = (LP × (1 + T/100) + Ship) / (0.88 × margin)
+     *   SNROI: S PRC = (LP × (1 + T/100) + Ship) / (0.88 × margin − Ads%/100)
+     * Returns 0 when LP is missing or it can't be solved.
+     */
+    function temuPriceForTargetRoi(rowData, targetPct, kind) {
+        const t = parseFloat(targetPct);
+        const lp = parseFloat(rowData && rowData.lp) || 0;
+        if (!isFinite(t) || !(lp > 0)) return 0;
+        const ship = parseFloat(rowData.temu_ship) || 0;
+        const margin = temuSpriceMargin(rowData);
+        const adsFrac = (kind === 'snroi') ? ((parseFloat(temuAdsPercentForNet()) || 0) / 100) : 0;
+        const denom = (0.88 * margin) - adsFrac;
+        if (!(denom > 0)) return 0;
+        const price = (lp * (1 + t / 100) + ship) / denom;
+        return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
+    }
     let soldSpriceBlankFilterActive = false;
     let latestAvgViews = 0;
     let adsReqFilter = 'all';
@@ -2742,6 +2795,16 @@
         // Swap the discount-input panel between %/$ and Same Price modes.
         function syncDiscountInputUi() {
             const $input = $('#discount-percentage-input');
+            if (targetSnroiModeActive || targetSgroiModeActive) {
+                const lbl = targetSnroiModeActive ? 'SNROI' : 'SGROI';
+                $('#discount-type-select-wrap').hide();
+                $('#discount-input-label').removeClass('d-none').text('Target ' + lbl + ' (%):');
+                $input.attr('placeholder', 'e.g. 25 (can be negative)').attr('step', '0.01').removeAttr('min');
+                $('#apply-discount-btn').html('<i class="fas fa-check"></i> Apply Target ' + lbl + '%');
+                return;
+            }
+            $input.attr('min', '0');
+            $('#discount-input-label').text('Same Price ($):');
             if (samePriceModeActive) {
                 $('#discount-type-select-wrap').hide();
                 $('#discount-input-label').removeClass('d-none');
@@ -2759,47 +2822,43 @@
         // Discount type dropdown change handler
         $('#discount-type-select').on('change', function() { syncDiscountInputUi(); });
 
-        // INC / DEC: one button, cycle Off → DEC → INC → SAME → Off
-        $('#inc-dec-btn').on('click', function() {
-            const selectColumn = table.getColumn('_select');
-            const $btn = $(this);
-
-            if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
-                // Off → DEC
-                decreaseModeActive = true;
-                increaseModeActive = false;
-                samePriceModeActive = false;
-                selectColumn.show();
-                $btn.removeClass('btn-secondary btn-success btn-info').addClass('btn-danger')
-                    .html('<i class="fas fa-arrow-down"></i> DEC <i class="fas fa-times ms-1" title="Click again for INC"></i>');
-            } else if (decreaseModeActive) {
-                // DEC → INC
-                decreaseModeActive = false;
-                increaseModeActive = true;
-                samePriceModeActive = false;
-                $btn.removeClass('btn-danger btn-info btn-secondary').addClass('btn-success')
-                    .html('<i class="fas fa-arrow-up"></i> INC <i class="fas fa-times ms-1" title="Click again for SAME"></i>');
+        // Prc Mode dropdown (same as /amazon-tabulator-view): Decrease / Increase / Same Price / Target SNROI% / Target SGROI% / Cancel
+        function temuPrcModeBtnUi() {
+            const $btn = $('#inc-dec-btn');
+            $btn.removeClass('btn-primary btn-secondary btn-danger btn-warning btn-success btn-info');
+            if (decreaseModeActive) {
+                $btn.addClass('btn-warning').html('<i class="fas fa-minus-circle"></i> Decrease');
             } else if (increaseModeActive) {
-                // INC → SAME PRICE
-                decreaseModeActive = false;
-                increaseModeActive = false;
-                samePriceModeActive = true;
-                $btn.removeClass('btn-danger btn-success btn-secondary').addClass('btn-info')
-                    .html('<i class="fas fa-equals"></i> SAME <i class="fas fa-times ms-1" title="Click again to reset"></i>');
+                $btn.addClass('btn-success').html('<i class="fas fa-plus-circle"></i> Increase');
+            } else if (samePriceModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+            } else if (targetSnroiModeActive || targetSgroiModeActive) {
+                $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%'));
             } else {
-                // SAME → Off
-                decreaseModeActive = false;
-                increaseModeActive = false;
-                samePriceModeActive = false;
+                $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+            }
+        }
+        $(document).on('click', '#temu-price-pct-dropdown a[data-mode]', function(e) {
+            e.preventDefault();
+            const mode = $(this).data('mode');
+            const selectColumn = table.getColumn('_select');
+            decreaseModeActive = (mode === 'decrease');
+            increaseModeActive = (mode === 'increase');
+            samePriceModeActive = (mode === 'same');
+            targetSnroiModeActive = (mode === 'target_snroi');
+            targetSgroiModeActive = (mode === 'target_sgroi');
+            $('#discount-percentage-input').val('');
+            if (mode === 'cancel') {
                 selectColumn.hide();
                 selectedSkus.clear();
                 soldSpriceBlankFilterActive = false;
                 updateSelectedCount();
                 updateSelectAllCheckbox();
                 applyFilters();
-                $btn.removeClass('btn-danger btn-success btn-info').addClass('btn-secondary')
-                    .html('INC / DEC');
+            } else {
+                selectColumn.show();
             }
+            temuPrcModeBtnUi();
             syncDiscountInputUi();
         });
 
@@ -3274,15 +3333,23 @@
             const discountValue = parseFloat(String(rawInput).replace(',', '.')) || 0;
             const discountType = $('#discount-type-select').val();
 
-            if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
-                showToast('Turn on Decrease, Increase, or Same Price mode first', 'error');
+            const targetModeOn = targetSnroiModeActive || targetSgroiModeActive;
+            const targetKind = targetSnroiModeActive ? 'snroi' : 'sgroi';
+            if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive && !targetModeOn) {
+                showToast('Turn on Decrease, Increase, Same Price, Target SNROI% or Target SGROI% mode first', 'error');
                 return;
             }
-            if (isNaN(discountValue) || discountValue <= 0) {
+            if (targetModeOn) {
+                // Target % may be 0 or negative; only a missing / non-numeric value is rejected.
+                if (String(rawInput).trim() === '' || !isFinite(parseFloat(String(rawInput).replace(',', '.')))) {
+                    showToast('Please enter the target %', 'error');
+                    return;
+                }
+            } else if (isNaN(discountValue) || discountValue <= 0) {
                 showToast(samePriceModeActive ? 'Please enter a price (e.g. 19.99)' : 'Please enter a valid discount value', 'error');
                 return;
             }
-            if (!samePriceModeActive && discountType === 'percentage' && discountValue > 100 && !increaseModeActive) {
+            if (!samePriceModeActive && !targetModeOn && discountType === 'percentage' && discountValue > 100 && !increaseModeActive) {
                 showToast('Discount percentage cannot exceed 100%', 'error');
                 return;
             }
@@ -3303,10 +3370,21 @@
                     const currentPrice = parseFloat(row['base_price']) || 0;
                     // Same Price applies even when base_price is empty;
                     // Decrease / Increase modes still need a positive base price to compute.
-                    if (samePriceModeActive || currentPrice > 0) {
+                    if (samePriceModeActive || targetModeOn || currentPrice > 0) {
                         let newSPrice;
 
-                        if (samePriceModeActive) {
+                        if (targetModeOn) {
+                            // Solve S PRC so SNROI% / SGROI% hits the target (exact cents, no .99 rounding).
+                            newSPrice = temuPriceForTargetRoi(row, parseFloat(String(rawInput).replace(',', '.')), targetKind);
+                            if (!(newSPrice > 0)) {
+                                errorCount++;
+                                if (updatedCount + errorCount === totalSkus) {
+                                    temuRedrawPricingNow();
+                                    showToast(`Target ${targetSnroiModeActive ? 'SNROI%' : 'SGROI%'} applied to ${updatedCount} SKU(s), ${errorCount} failed (missing LP or not solvable)`, 'error');
+                                }
+                                return;
+                            }
+                        } else if (samePriceModeActive) {
                             // The ONE price the user typed, applied verbatim to every selected SKU.
                             newSPrice = Math.max(0.01, discountValue);
                         } else if (discountType === 'percentage') {
@@ -3325,11 +3403,13 @@
 
                         newSPrice = Math.max(0.01, newSPrice);
                         const originalPrice = currentPrice;
-                        newSPrice = roundToRetailPrice(newSPrice);
-                        // Only auto-bump to .49 when Decrease/Increase would produce an
-                        // unchanged price. Same Price honors the typed value exactly.
-                        if (!samePriceModeActive && newSPrice.toFixed(2) === originalPrice.toFixed(2)) {
-                            newSPrice = roundToRetailPrice49(newSPrice);
+                        if (!targetModeOn) {
+                            newSPrice = roundToRetailPrice(newSPrice);
+                            // Only auto-bump to .49 when Decrease/Increase would produce an
+                            // unchanged price. Same Price honors the typed value exactly.
+                            if (!samePriceModeActive && newSPrice.toFixed(2) === originalPrice.toFixed(2)) {
+                                newSPrice = roundToRetailPrice49(newSPrice);
+                            }
                         }
                         const newPriceNum = parseFloat(newSPrice.toFixed(2));
                         
@@ -3350,7 +3430,8 @@
                         ruled = parseFloat(Number(ruled).toFixed(2));
                         temuSyncSpriceUi(sku, ruled, tableRow, { sprice_status: 'processing' });
                         
-                        const actionLabel = samePriceModeActive ? 'Same Price' : (increaseModeActive ? 'Increase' : 'Discount');
+                        const actionLabel = targetModeOn ? ('Target ' + (targetSnroiModeActive ? 'SNROI%' : 'SGROI%'))
+                            : (samePriceModeActive ? 'Same Price' : (increaseModeActive ? 'Increase' : 'Discount'));
                         temuPersistClearThenSave(sku, ruled, tableRow)
                             .then((response) => {
                                 updatedCount++;
@@ -3518,7 +3599,7 @@
                 
                 if (!decreaseModeActive && !increaseModeActive && !samePriceModeActive) {
                     decreaseModeActive = true;
-                    $('#inc-dec-btn').removeClass('btn-secondary btn-info btn-success').addClass('btn-danger').html('<i class="fas fa-arrow-down"></i> DEC <i class="fas fa-times ms-1" title="Click again for INC"></i>');
+                    temuPrcModeBtnUi();
                 }
                 
                 if (newlySelectedCount > 0) {
@@ -4728,6 +4809,8 @@
             const growthSignFilter = $('#growth-sign-filter').val();
             const gpftFilter = $('#gpft-filter').val();
             const groiFilter = $('#roi-filter').val();
+            const nroiFilter = $('#nroi-filter').val() || 'all';
+            const npftFilter = $('#npft-filter').val() || 'all';
             const cvrFilter = $('#cvr-filter').val();
             const cvrTrendFilter = $('#cvr-trend-filter').val();
             const spriceFilter = $('#sprice-filter').val();
@@ -4827,6 +4910,32 @@
                     if (groiFilter === '40-75') return groi >= 40 && groi < 75;
                     if (groiFilter === '75-125') return groi >= 75 && groi < 125;
                     if (groiFilter === 'gt125') return groi >= 125;
+                    return true;
+                });
+            }
+
+            if (nroiFilter !== 'all') {
+                table.addFilter(function(data) {
+                    if (isTemu3ParentRow(data) && parentRowsBypassDataFilters) return true;
+                    const live = temu2NroiPercent(data); // same value the NROI% column shows
+                    const v = live == null ? 0 : live;
+                    if (nroiFilter === 'lt-40') return v < 40;
+                    if (nroiFilter === '40-70') return v >= 40 && v < 70;
+                    if (nroiFilter === '70-125') return v >= 70 && v < 125;
+                    if (nroiFilter === 'gte-125') return v >= 125;
+                    return true;
+                });
+            }
+
+            if (npftFilter !== 'all') {
+                table.addFilter(function(data) {
+                    if (isTemu3ParentRow(data) && parentRowsBypassDataFilters) return true;
+                    const live = temu2NpftPercent(data); // same value the NPFT% column shows
+                    const v = live == null ? 0 : live;
+                    if (npftFilter === 'lte-10') return v <= 10;
+                    if (npftFilter === '10-20') return v > 10 && v < 20;
+                    if (npftFilter === '20-33') return v >= 20 && v < 33;
+                    if (npftFilter === 'gte-33') return v >= 33;
                     return true;
                 });
             }
@@ -4976,6 +5085,8 @@
             $('#growth-sign-filter').val('all');
             if ($('#gpft-filter').length) $('#gpft-filter').val('all');
             if ($('#roi-filter').length) $('#roi-filter').val('all');
+            if ($('#nroi-filter').length) $('#nroi-filter').val('all');
+            if ($('#npft-filter').length) $('#npft-filter').val('all');
             if ($('#cvr-filter').length) $('#cvr-filter').val('all');
             $('#sku-search').val('');
             $('#parent-search').val('');
@@ -5310,7 +5421,7 @@
             $('#lmpNewLink').val('');
         });
 
-        $('#parent-filter, #inventory-filter, #tl30-filter, #growth-sign-filter, #gpft-filter, #roi-filter, #cvr-filter, #cvr-trend-filter, #sprice-filter, #sprice-lmp-filter, #prc-lmp-filter, #lmp-filter, #dil-filter').on('change', function() {
+        $('#parent-filter, #inventory-filter, #tl30-filter, #growth-sign-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #cvr-filter, #cvr-trend-filter, #sprice-filter, #sprice-lmp-filter, #prc-lmp-filter, #lmp-filter, #dil-filter').on('change', function() {
             applyFilters();
         });
 

@@ -566,6 +566,24 @@
                         <option value="75-125">75–125%</option>
                         <option value="gt125">125%+</option>
                     </select>
+                    <select id="nroi-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;"
+                        title="Filter by NROI% = NPFT$ ÷ LP (same bands as the NROI% colours).">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+                    <select id="npft-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;"
+                        title="Filter by NPFT% = NPFT$ ÷ Price (same bands as the NPFT% colours).">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
                     <select id="cvr-trend-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;"
                         title="Compare CVR 30 (Temu L30 / Views) with CVR 60. ±0.1pp is treated as equal.">
@@ -574,6 +592,33 @@
                         <option value="l30_gt_l60">CVR30 &gt; CVR60</option>
                         <option value="equal">CVR60 = CVR30</option>
                     </select>
+                    {{-- Prc Mode dropdown (same UI as /amazon-tabulator-view). Works on the rows ticked in the left checkbox column. --}}
+                    <div class="btn-group">
+                        <button type="button" id="nto-prc-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode">
+                            <i class="fas fa-percent"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="nto-prc-dropdown">
+                            <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                        </ul>
+                    </div>
+                    <span id="nto-prc-bar" class="d-none align-items-center gap-1">
+                        <span id="nto-prc-label" class="small fw-bold text-muted">By how much:</span>
+                        <span id="nto-prc-type-wrap">
+                            <select id="nto-prc-type" class="form-select form-select-sm" style="width: 110px;">
+                                <option value="percentage">Percent (%)</option>
+                                <option value="value">Value ($)</option>
+                            </select>
+                        </span>
+                        <input type="number" id="nto-prc-input" class="form-control form-control-sm" step="0.01" style="width: 120px;" placeholder="e.g. 10 or 2.50">
+                        <button type="button" id="nto-prc-apply" class="btn btn-sm btn-primary"><i class="fas fa-check"></i> Apply</button>
+                        <span id="nto-prc-count" class="small text-muted"></span>
+                    </span>
                     @include('partials.channel-std-prc-vs-dil', ['channelStdPrcPart' => 'buttons', 'channelPromoChannel' => 'newtemutwo'])
                     @include('partials.ebay-sprc-dil', [
                         'ebaySprcDilPart' => 'buttons',
@@ -3354,6 +3399,8 @@
         const cvrFilter = $('#cvr-filter').val();
         const gpftFilter = $('#gpft-filter').val();
         const groiFilter = $('#groi-filter').val();
+        const nroiFilter = $('#nroi-filter').val();
+        const npftFilter = $('#npft-filter').val();
         const cvrTrendFilter = $('#cvr-trend-filter').val();
         const skuSearch = $('#sku-search').val() || '';
         const parentSearch = $('#parent-search').val() || '';
@@ -3431,6 +3478,30 @@
                 if (groiFilter === '40-75') return n >= 40 && n < 75;
                 if (groiFilter === '75-125') return n >= 75 && n < 125;
                 if (groiFilter === 'gt125') return n >= 125;
+                return true;
+            });
+        }
+
+        if (nroiFilter && nroiFilter !== 'all') {
+            table.addFilter(function(data) {
+                const nroi = (typeof temuNroiPercent === 'function') ? temuNroiPercent(data) : null; // same value the NROI% column shows
+                const n = (nroi == null || !isFinite(nroi)) ? 0 : nroi;
+                if (nroiFilter === 'lt-40') return n < 40;
+                if (nroiFilter === '40-70') return n >= 40 && n < 70;
+                if (nroiFilter === '70-125') return n >= 70 && n < 125;
+                if (nroiFilter === 'gte-125') return n >= 125;
+                return true;
+            });
+        }
+
+        if (npftFilter && npftFilter !== 'all') {
+            table.addFilter(function(data) {
+                const npft = (typeof temuNpftPercent === 'function') ? temuNpftPercent(data) : null; // same value the NPFT% column shows
+                const n = (npft == null || !isFinite(npft)) ? 0 : npft;
+                if (npftFilter === 'lte-10') return n <= 10;
+                if (npftFilter === '10-20') return n > 10 && n < 20;
+                if (npftFilter === '20-33') return n >= 20 && n < 33;
+                if (npftFilter === 'gte-33') return n >= 33;
                 return true;
             });
         }
@@ -4198,6 +4269,154 @@
         }
     }
     $(document).on('click', '#newtemutwo-clear-sprice-btn', function() { ntoClearAllSprice(); });
+
+    // ===================== Prc Mode: Decrease / Increase / Same Price / Target SNROI% / Target SGROI% on the ticked rows =====================
+    // The new S PRC is saved as a hand-set S PRC (like the Price Alerts modal): it stays exactly as set, nothing is pushed to Temu.
+    let ntoPrcMode = null; // 'decrease' | 'increase' | 'same' | 'target_snroi' | 'target_sgroi' | null
+    function ntoPrcSelectedChildRows() {
+        return ((table && typeof table.getSelectedRows === 'function') ? table.getSelectedRows() : []).filter(function(row) {
+            const d = row.getData() || {};
+            const sku = chPromoSku(d);
+            return !d.is_parent_summary && sku && sku.toUpperCase().indexOf('PARENT') === -1;
+        });
+    }
+    function ntoPrcRetailRound(price) {
+        if (price < 20.99) return +price.toFixed(2);
+        return +(Math.ceil(price) - 0.01).toFixed(2);
+    }
+    function ntoPrcRetailRound49(price) {
+        if (price < 20.99) return +price.toFixed(2);
+        return +(Math.ceil(price) - 0.51).toFixed(2);
+    }
+    /**
+     * S PRC that makes SGROI% / SNROI% equal the target (inverse of the S columns):
+     *   SGROI% = (S PRC × 0.88 × margin − Ship − LP) ÷ LP,  SNROI% = SGROI% − Ads% × S PRC ÷ LP
+     */
+    function ntoPrcTargetPrice(d, targetPct, kind) {
+        const t = parseFloat(targetPct);
+        const lp = parseFloat(d && d.lp) || 0;
+        if (!isFinite(t) || !(lp > 0)) return 0;
+        const ship = parseFloat(d.temu_ship) || 0;
+        const adsFrac = (kind === 'snroi') ? ((parseFloat(temuAdsPercentForNet()) || 0) / 100) : 0;
+        const denom = (TEMU_S_RECOVERY_RATE * temuRowMargin(d)) - adsFrac;
+        if (!(denom > 0)) return 0;
+        const price = (lp * (1 + t / 100) + ship) / denom;
+        return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
+    }
+    function ntoPrcModeLabel(mode) {
+        return mode === 'decrease' ? 'Decrease' : mode === 'increase' ? 'Increase' : mode === 'same' ? 'Same Price'
+            : mode === 'target_snroi' ? 'Target SNROI%' : mode === 'target_sgroi' ? 'Target SGROI%' : '';
+    }
+    function ntoPrcCount() {
+        const n = ntoPrcSelectedChildRows().length;
+        $('#nto-prc-count').text(n > 0 ? '(' + n + ' SKU' + (n > 1 ? 's' : '') + ' selected)' : '(tick SKUs in the table)');
+    }
+    function ntoPrcUi() {
+        const $btn = $('#nto-prc-btn');
+        $btn.removeClass('btn-primary btn-warning btn-success btn-info');
+        const $bar = $('#nto-prc-bar');
+        const $in = $('#nto-prc-input');
+        if (!ntoPrcMode) {
+            $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
+            $bar.addClass('d-none').removeClass('d-inline-flex');
+            return;
+        }
+        $bar.removeClass('d-none').addClass('d-inline-flex');
+        $('#nto-prc-apply').html('<i class="fas fa-check"></i> Apply ' + ntoPrcModeLabel(ntoPrcMode));
+        if (ntoPrcMode === 'decrease' || ntoPrcMode === 'increase') {
+            $btn.addClass(ntoPrcMode === 'decrease' ? 'btn-warning' : 'btn-success')
+                .html('<i class="fas fa-' + (ntoPrcMode === 'decrease' ? 'minus' : 'plus') + '-circle"></i> ' + ntoPrcModeLabel(ntoPrcMode));
+            $('#nto-prc-type-wrap').show();
+            $('#nto-prc-label').text('By how much:');
+            $in.attr({ placeholder: 'e.g. 10 or 2.50', min: '0' });
+        } else if (ntoPrcMode === 'same') {
+            $btn.addClass('btn-info').html('<i class="fas fa-equals"></i> Same Price');
+            $('#nto-prc-type-wrap').hide();
+            $('#nto-prc-label').text('Same Price ($):');
+            $in.attr({ placeholder: 'e.g. 19.99', min: '0' });
+        } else {
+            const lbl = ntoPrcMode === 'target_snroi' ? 'SNROI' : 'SGROI';
+            $btn.addClass('btn-info').html('<i class="fas fa-bullseye"></i> Target ' + lbl + '%');
+            $('#nto-prc-type-wrap').hide();
+            $('#nto-prc-label').text('Target ' + lbl + ' (%):');
+            $in.attr('placeholder', 'e.g. 25 (can be negative)').removeAttr('min');
+        }
+        ntoPrcCount();
+    }
+    $(document).on('click', '#nto-prc-dropdown a[data-mode]', function(e) {
+        e.preventDefault();
+        const mode = String($(this).data('mode'));
+        ntoPrcMode = (mode === 'cancel') ? null : mode;
+        $('#nto-prc-input').val('');
+        ntoPrcUi();
+    });
+    $(document).on('change', '.tabulator input[type="checkbox"]', function() {
+        if (ntoPrcMode) setTimeout(ntoPrcCount, 0);
+    });
+    async function ntoPrcApply() {
+        if (!ntoPrcMode) { showToast('Pick a Prc Mode first', 'error'); return; }
+        const raw = String($('#nto-prc-input').val() || '').trim().replace(',', '.');
+        const v = parseFloat(raw);
+        const isTarget = (ntoPrcMode === 'target_snroi' || ntoPrcMode === 'target_sgroi');
+        if (raw === '' || isNaN(v)) { showToast(isTarget ? 'Please enter the target %' : (ntoPrcMode === 'same' ? 'Please enter a price' : 'Please enter a value (% or $)'), 'error'); return; }
+        if (!isTarget && v < 0) { showToast('Please enter a valid positive number', 'error'); return; }
+        if (ntoPrcMode === 'same' && !(v > 0)) { showToast('Please enter a valid positive price', 'error'); return; }
+        const type = $('#nto-prc-type').val();
+        if ((ntoPrcMode === 'decrease' || ntoPrcMode === 'increase') && type === 'percentage' && v > 100) { showToast('Percentage cannot exceed 100', 'error'); return; }
+        const rows = ntoPrcSelectedChildRows();
+        if (!rows.length) { showToast('Please select at least one SKU', 'error'); return; }
+
+        const items = [];
+        let skipped = 0;
+        rows.forEach(function(row) {
+            const d = row.getData() || {};
+            const base = ntoTemuLivePrice(d);
+            let p = 0;
+            if (isTarget) {
+                p = ntoPrcTargetPrice(d, v, ntoPrcMode === 'target_snroi' ? 'snroi' : 'sgroi');
+            } else if (ntoPrcMode === 'same') {
+                p = +Math.max(0.01, v).toFixed(2);
+            } else if (base > 0) {
+                const up = (ntoPrcMode === 'increase');
+                let n = (type === 'percentage')
+                    ? base * (up ? 1 + v / 100 : 1 - v / 100)
+                    : (up ? base + v : Math.max(0.01, base - v));
+                n = ntoPrcRetailRound(Math.max(0.01, n));
+                if (n.toFixed(2) === base.toFixed(2)) n = ntoPrcRetailRound49(n);
+                p = +n.toFixed(2);
+            }
+            if (p > 0) items.push({ row: row, d: d, price: p }); else skipped++;
+        });
+        if (!items.length) { showToast('Nothing to apply: no price could be worked out for the selected SKUs (missing LP / price)', 'error'); return; }
+
+        const $btn = $('#nto-prc-apply');
+        const html = $btn.html();
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Applying…');
+        try {
+            await ntoSaveSpriceChunks(items.map(function(it) {
+                return { sku: chPromoSku(it.d), sprice: it.price, lp: parseFloat(it.d.lp) || 0, ship: parseFloat(it.d.temu_ship) || 0, sprc_dil: 0, manual: true };
+            }));
+            const blocked = table && typeof table.blockRedraw === 'function';
+            if (blocked) table.blockRedraw();
+            try {
+                items.forEach(function(it) {
+                    it.row.update(Object.assign(chPromoSpricePatch(it.price), { nto_manual_sprice: true, sprc_dil: it.price }));
+                });
+            } finally {
+                if (blocked) table.restoreRedraw();
+            }
+            ntoRepaintNow();
+            $('#nto-prc-input').val('');
+            showToast(ntoPrcModeLabel(ntoPrcMode) + (isTarget ? ' ' + v + '%' : '') + ' applied to ' + items.length.toLocaleString() + ' SKU(s)'
+                + (skipped ? ', ' + skipped + ' skipped (missing LP / price)' : ''), skipped ? 'info' : 'success');
+        } catch (err) {
+            showToast('Prc Mode failed: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
+        } finally {
+            $btn.prop('disabled', false).html(html);
+        }
+    }
+    $(document).on('click', '#nto-prc-apply', function() { ntoPrcApply(); });
+    $(document).on('keypress', '#nto-prc-input', function(e) { if (e.which === 13) ntoPrcApply(); });
     $(document).on('click', '#nto-mp-body .nto-mp-apply', function() { ntoMpApply(this.getAttribute('data-field')); });
 
     $(document).on('click', '#nto-pa-match-btn', function() { ntoPaMatchToEbay(); });
@@ -5101,7 +5320,7 @@
         });
 
         $('#sku-search, #parent-search').on('input', applyFiltersDebounced);
-        $('#view-type-filter, #inventory-filter, #dil-filter, #cvr-filter, #gpft-filter, #groi-filter, #cvr-trend-filter').on('change', applyFilters);
+        $('#view-type-filter, #inventory-filter, #dil-filter, #cvr-filter, #gpft-filter, #groi-filter, #nroi-filter, #npft-filter, #cvr-trend-filter').on('change', applyFilters);
 
         temuLoadCvrCpnRules();
 
