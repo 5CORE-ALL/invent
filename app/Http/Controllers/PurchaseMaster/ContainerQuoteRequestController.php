@@ -716,6 +716,7 @@ class ContainerQuoteRequestController extends Controller
                 return [
                     'id' => $r->id,
                     'forwarder' => $r->forwarder_name,
+                    'forwarder_id' => $r->forwarder_id ? (int) $r->forwarder_id : null,
                     'email' => $r->forwarder_email,
                     'sent_at' => $r->sent_at ? $r->sent_at->format('d M Y, H:i') : null,
                     'sent_by' => $r->sent_by,

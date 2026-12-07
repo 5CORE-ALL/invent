@@ -1540,6 +1540,7 @@
                 qBox.innerHTML = '<div class="col-12 text-muted">Loading…</div>';
                 reqBody.innerHTML = '';
                 qfManual = [];
+                qfFwEdit = null;
                 bootstrap.Modal.getOrCreateInstance(qfModalEl).show();
                 try {
                     const j = await api(urls.formData + '?container=' + encodeURIComponent(row.container_number));
@@ -1574,6 +1575,7 @@
             }
             function renderRequestRows(reqs) {
                 const reqBody = document.getElementById('qfRequests');
+                qfLastReqs = reqs || [];
                 reqs = (reqs || []).concat((qfManual || []).map(manualAsRequest));
                 if (!reqs.length) {
                     reqBody.innerHTML = '<tr><td colspan="13" class="text-muted">Nothing sent yet — use the Send button.</td></tr>';
@@ -1617,6 +1619,14 @@
                     const money = f => ['Pickup Charges', 'Document Charges', 'Freight', 'Total'].includes(f);
                     const show = (f, v) => (v === null || v === undefined || v === '') ? '<i>empty</i>'
                         : esc(money(f) ? '$' + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : (f === 'Est Dt Sail' ? fmtDate(v) : v));
+                    const fwEditRow = (qfFwEdit && qfFwEdit.key === String(r.id))
+                        ? '<tr class="qf-fe-row"><td colspan="13" class="qf-fe-box" style="text-align:left !important;background:#f1f5f9;"><div class="row g-2 align-items-center">' +
+                          '<div class="col-md-3"><input type="text" class="form-control qf-fe-name" maxlength="100" placeholder="Name *" value="' + esc(qfFwEdit.party.name) + '"></div>' +
+                          '<div class="col-md-3"><input type="text" class="form-control qf-fe-company" maxlength="100" placeholder="Company" value="' + esc(qfFwEdit.party.company || '') + '"></div>' +
+                          '<div class="col-md-3"><input type="text" class="form-control qf-fe-email" maxlength="255" placeholder="Email" value="' + esc(qfFwEdit.party.email || '') + '"></div>' +
+                          '<div class="col-md-3 d-flex gap-1"><button type="button" class="btn btn-sm btn-success qf-fe-save">Save</button><button type="button" class="btn btn-sm btn-light qf-fe-cancel">Cancel</button></div>' +
+                          '<div class="col-12 small text-danger qf-fe-msg"></div></div></td></tr>'
+                        : '';
                     const alertRow = r.changed
                         ? '<tr class="table-danger"><td colspan="13"><i class="fas fa-triangle-exclamation qc-alert-tri"></i>' +
                           '<b>' + esc(r.forwarder) + ' changed the quote after saving</b> <span class="small text-muted">(' + esc(dayOf(r.changed_at || '')) + ')</span>' +
@@ -1640,14 +1650,64 @@
                     const linkCell = r.manual
                         ? '<td><span class="text-muted">—</span></td>'
                         : '<td><button type="button" class="btn btn-sm btn-outline-secondary qf-copy" data-url="' + esc(r.url || '') + '" title="Copy the forwarder\'s form link"><i class="fas fa-link"></i></button></td>';
-                    return '<tr' + (r.approved_at ? ' class="qf-approved"' : (isL1 ? ' class="table-success"' : (r.changed ? ' class="table-danger"' : ''))) + '><td>' + rank + '</td><td>' + esc(r.forwarder) + '</td><td>' + (String(r.email || '').trim() ? '<span class="qc-addr-dot" title="' + esc(r.email) + '"></span><button type="button" class="qc-copy-btn" data-copy="' + esc(r.email) + '" title="Copy email"><i class="far fa-copy"></i></button>' : '<span class="text-muted">—</span>') + '</td>' +
+                    return '<tr' + (r.approved_at ? ' class="qf-approved"' : (isL1 ? ' class="table-success"' : (r.changed ? ' class="table-danger"' : ''))) + '><td>' + rank + '</td><td class="text-nowrap">' + esc(r.forwarder) +
+                        (canEdit ? ' <button type="button" class="btn btn-sm btn-link p-0 ms-1 qf-fw-edit" data-key="' + esc(String(r.id)) + '" data-fid="' + (r.forwarder_id || '') + '" data-name="' + esc(r.forwarder) + '" title="Edit forwarder name / company / email"><i class="fas fa-pen" style="font-size:.7rem"></i></button>' : '') +
+                        '</td><td>' + (String(r.email || '').trim() ? '<span class="qc-addr-dot" title="' + esc(r.email) + '"></span><button type="button" class="qc-copy-btn" data-copy="' + esc(r.email) + '" title="Copy email"><i class="far fa-copy"></i></button>' : '<span class="text-muted">—</span>') + '</td>' +
                         '<td class="small text-nowrap">' + (r.sent_at ? '<span title="' + esc(r.sent_at) + '">' + esc(dayOf(r.sent_at)) + '</span>' : '—') + '</td><td>' + status + '</td>' +
                         '<td>' + (r.shipping_line ? esc(r.shipping_line) : '—') + '</td>' +
                         '<td class="text-nowrap">' + (r.est_dt_sail ? esc(fmtDate(r.est_dt_sail)) : '—') + '</td>' +
                         amt(r, 'pickup_charges') + amt(r, 'document_charges') + amt(r, 'freight') + amt(r, 'total', 'fw-bold') +
-                        linkCell + apprCell + '</tr>' + alertRow + extraRow;
+                        linkCell + apprCell + '</tr>' + fwEditRow + alertRow + extraRow;
                 }).join('');
             }
+            // Edit a forwarder (name / company / email) right from the QR Form
+            let qfFwEdit = null;      // { key, party }
+            let qfLastReqs = [];
+            function qfRerender() { renderRequestRows(qfLastReqs); }
+            async function qfReloadForm() {
+                const cn = document.getElementById('qfContainer').textContent;
+                const j = await api(urls.formData + '?container=' + encodeURIComponent(cn));
+                qfManual = j.manual_quotes || [];
+                qfLastReqs = j.requests || [];
+                table.setData();
+                qfRerender();
+            }
+            qfModalEl.addEventListener('click', async function (e) {
+                const ed = e.target.closest('.qf-fw-edit');
+                if (ed) {
+                    ed.disabled = true;
+                    try {
+                        const j = await api(urls.forwarders + '?type=Forwarders');
+                        const fid = Number(ed.dataset.fid || 0), nm = String(ed.dataset.name || '').toLowerCase();
+                        const p = (j.forwarders || []).find(f => (fid && f.id === fid) || (!fid && String(f.name).toLowerCase() === nm));
+                        if (!p) { alert('This forwarder was not found in the Forwarders list.'); ed.disabled = false; return; }
+                        qfFwEdit = { key: ed.dataset.key, party: p };
+                        qfRerender();
+                        qfModalEl.querySelector('.qf-fe-name')?.focus();
+                    } catch (err) { alert(err.message); ed.disabled = false; }
+                    return;
+                }
+                if (e.target.closest('.qf-fe-cancel')) { qfFwEdit = null; qfRerender(); return; }
+                const sv = e.target.closest('.qf-fe-save');
+                if (!sv) return;
+                const box = sv.closest('.qf-fe-box');
+                const name = box.querySelector('.qf-fe-name').value.trim();
+                const msg = box.querySelector('.qf-fe-msg');
+                if (!name) { msg.textContent = 'Enter a name.'; return; }
+                sv.disabled = true;
+                msg.textContent = '';
+                try {
+                    const j = await api(urls.forwarderUpdate, 'POST', {
+                        id: qfFwEdit.party.id,
+                        name: name,
+                        company: box.querySelector('.qf-fe-company').value.trim(),
+                        email: box.querySelector('.qf-fe-email').value.trim(),
+                    });
+                    if (j.type === 'Forwarders') FORWARDER_NAMES.splice(0, FORWARDER_NAMES.length, ...(j.forwarders || []).map(f => f.name));
+                    qfFwEdit = null;
+                    await qfReloadForm();
+                } catch (err) { msg.textContent = err.message; sv.disabled = false; }
+            });
             // Open / close toggle for the "Requests sent for this container" list
             // Chevron (v) buttons: hide / show each section of the QR Form
             qfModalEl.addEventListener('click', function (e) {
