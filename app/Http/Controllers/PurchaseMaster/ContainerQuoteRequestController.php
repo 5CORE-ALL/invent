@@ -499,10 +499,6 @@ class ContainerQuoteRequestController extends Controller
             'body' => 'required|string|max:10000',
         ]);
 
-        // The forwarder needs their personal form link: add it at the end when the draft does not have it.
-        if (! str_contains($data['body'], '{link}')) {
-            $data['body'] = rtrim($data['body'])."\n\nPlease fill in your quote using this secure form:\n{link}";
-        }
 
         if (! empty($data['id'])) {
             $found = DB::table('container_quote_drafts')->where('id', (int) $data['id'])->exists();
@@ -783,11 +779,8 @@ class ContainerQuoteRequestController extends Controller
             }
             $url = route('container.quote.form', $req->token);
             $body = (string) $m['body'];
+            // The text is exactly what the user edited; nothing is added or forced back in.
             $answered = ContainerQuoteReceived::where('request_id', $req->id)->whereNotNull('total')->exists();
-            if (! $answered && ! str_contains($body, $url)) {
-                // The forwarder must keep their personal form link, whatever was edited.
-                $body = rtrim($body)."\n\nPlease fill in your quote using this secure form:\n".$url;
-            }
             $emails = $this->requestEmails($req);
             if (! $emails) {
                 $results[] = [
@@ -1385,7 +1378,12 @@ class ContainerQuoteRequestController extends Controller
         }
 
         $subject = $this->fillText($text['subject'], $map, $toName);
-        $body = $this->fillText($text['body'], $map, $toName);
+        $rawBody = $text['body'];
+        if (! str_contains($rawBody, '{link}')) {
+            // A first request must carry the forwarder's personal form link, even if the draft has no {link}.
+            $rawBody = rtrim($rawBody)."\n\nPlease fill in your quote using this secure form:\n{link}";
+        }
+        $body = $this->fillText($rawBody, $map, $toName);
 
         $html = nl2br(e($body));
         $html = str_replace(e($url), '<a href="'.e($url).'">'.e($url).'</a>', $html);
