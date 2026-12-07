@@ -2037,7 +2037,7 @@
                 { key: 'cbm', label: 'CBM (unit)', type: 'text', readonly: true },
                 { key: 'total_cbm', label: 'Total CBM', type: 'text', readonly: true },
                 { key: 'cp', label: 'CP', type: 'text', readonly: true },
-                { key: 'amount', label: 'Amount', type: 'text', readonly: true },
+                { key: 'amount', label: 'Amount', type: 'text', readonly: true, hidden: true },
                 { key: 'packing_list', label: 'Packing', type: 'select', source: 'r2s', column: 'packing_list', options: function () { return YESNO; } },
                 { key: 'packing_list_link', label: 'Packing URL', type: 'url', source: 'r2s', column: 'packing_list_link' },
                 { key: 'pay_term', label: 'Terms', type: 'select', source: 'r2s', column: 'pay_term', options: function () { return PAY_OPTS; } },
