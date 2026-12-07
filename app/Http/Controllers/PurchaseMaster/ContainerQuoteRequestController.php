@@ -510,8 +510,8 @@ class ContainerQuoteRequestController extends Controller
             'forwarder' => $req->forwarder_name,
             'to' => implode(', ', $emails),
             'from' => $from['name'].' <'.$from['email'].'>',
-            'subject' => strtr($text['subject'], $map),
-            'body' => strtr($text['body'], $map),
+            'subject' => $this->fillText($text['subject'], $map, (string) $req->forwarder_name),
+            'body' => $this->draftBody($this->fillText($text['body'], $map, (string) $req->forwarder_name), $url, (string) $req->forwarder_name, $container),
             'has_details' => $d['has_details'],
         ]);
     }
@@ -604,6 +604,31 @@ class ContainerQuoteRequestController extends Controller
             'results' => $results,
             'requests' => $this->requestRows($container, true),
         ]);
+    }
+
+    /**
+     * Fill the {placeholders}; also the typed variants people use in drafts, such as
+     * [Forwarder's Name], [Forwarder Name] or [Forwarder], which become the forwarder's name.
+     *
+     * @param  array<string, string>  $map
+     */
+    private function fillText(string $text, array $map, string $toName): string
+    {
+        $text = strtr($text, $map);
+        $name = trim($toName) === '' ? '-' : trim($toName);
+
+        return (string) preg_replace('/[\[\{]\s*forwarder(?:[\x{2019}\'`]?s)?(?:\s+name)?\s*[\]\}]/iu', addcslashes($name, '\\$'), $text);
+    }
+
+    /** The draft as shown / edited: makes sure it has the forwarder's personal link and names the attached PDF. */
+    private function draftBody(string $body, string $url, string $forwarder, string $container): string
+    {
+        if (! str_contains($body, $url)) {
+            $body = rtrim($body)."\n\nPlease fill in your quote using this secure form:\n".$url;
+        }
+        $file = 'Quotation-Form-'.(preg_replace('/[^A-Za-z0-9_-]+/', '-', $container) ?: 'container').'.pdf';
+
+        return rtrim($body)."\n\nAttached: ".$file.' — the quotation form (PDF) with the container details filled in for '.$forwarder.'.';
     }
 
     /** Where a request's email goes: the forwarder's current saved address(es), else the one the request was created with. @return array<int, string> */
@@ -1095,8 +1120,8 @@ class ContainerQuoteRequestController extends Controller
             $map['{'.$k.'}'] = trim((string) $v) === '' ? '-' : trim((string) $v);
         }
 
-        $subject = strtr($text['subject'], $map);
-        $body = strtr($text['body'], $map);
+        $subject = $this->fillText($text['subject'], $map, $toName);
+        $body = $this->fillText($text['body'], $map, $toName);
 
         $html = nl2br(e($body));
         $html = str_replace(e($url), '<a href="'.e($url).'">'.e($url).'</a>', $html);
@@ -1265,7 +1290,9 @@ class ContainerQuoteRequestController extends Controller
                 'date' => now()->format('d M Y'),
                 'fromEmail' => $sender['email'],
             ])->setPaper('a4')->output();
-            $html .= '<br><br><small>Attached: quotation form (PDF) with the container details filled in.</small>';
+            if ($custom === null) {
+                $html .= '<br><br><small>Attached: quotation form (PDF) with the container details filled in.</small>';
+            }
         } catch (\Throwable $e) {
             Log::warning('Quote form PDF could not be generated: '.$e->getMessage());
             $pdf = null;

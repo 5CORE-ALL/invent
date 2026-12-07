@@ -58,6 +58,31 @@
         #qfModal table th, #qfModal table td { padding: .25rem .4rem; }
         #qfModal .qf-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
         @media (max-width: 991px) { #qfModal .qf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        /* QR Form: full-height drawer docked on the right */
+        #qfModal .modal-dialog.qf-drawer { position: fixed; top: 0; right: 0; bottom: 0; margin: 0; width: min(1320px, 97vw); max-width: none; height: 100vh; }
+        #qfModal.fade .modal-dialog.qf-drawer { transform: translateX(100%); transition: transform .28s ease-out; }
+        #qfModal.show .modal-dialog.qf-drawer { transform: none; }
+        #qfModal .qf-drawer .modal-content { height: 100%; max-height: 100%; border-radius: 18px 0 0 18px !important; overflow: hidden; background: #f8fafc; box-shadow: -18px 0 50px -12px rgba(15, 23, 42, .45) !important; }
+        #qfModal .qf-drawer .modal-header { padding: 14px 24px !important; background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%) !important; }
+        #qfModal .qf-drawer .modal-title { font-size: 1.1rem; letter-spacing: .01em; }
+        #qfModal .qf-drawer .modal-body { padding: 18px 24px 28px; }
+        #qfModal .qf-drawer .modal-body > .d-flex.align-items-center { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px !important; }
+        #qfModal .qf-drawer #qfQuoteBody, #qfModal .qf-drawer #qfQ { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px !important; }
+        #qfModal .qf-drawer #qfQ { margin-left: 0; margin-right: 0; }
+        #qfModal .qf-drawer #qfRequestsWrap { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: visible; box-shadow: 0 6px 18px -10px rgba(15, 23, 42, .25); }
+        #qfModal .qf-drawer #qfRequestsWrap table { font-size: .84rem; margin-bottom: 0; }
+        #qfModal .qf-drawer #qfRequestsWrap table th, #qfModal .qf-drawer #qfRequestsWrap table td { padding: .55rem .5rem; }
+        #qfModal .qf-drawer #qfRequestsWrap thead th { position: sticky; top: -18px; z-index: 3; font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; }
+        #qfModal .qf-drawer #qfRequestsWrap thead th:first-child { border-top-left-radius: 9px; }
+        #qfModal .qf-drawer #qfRequestsWrap thead th:last-child { border-top-right-radius: 9px; }
+        #qfModal .qf-drawer #qfRequests > tr:hover > td { background-color: #eff6ff; }
+        #qfModal .qf-drawer #qfRequests > tr.table-success > td { background-color: #dcfce7 !important; }
+        #qfModal .qf-drawer #qfRequests > tr.qf-approved > td { background-color: #bbf7d0 !important; }
+        #qfModal .qf-drawer .qf-grid { gap: 12px; }
+        #qfModal .qf-drawer .form-control { font-size: .86rem; padding: .3rem .6rem; border-radius: 8px; }
+        #qfModal .qf-drawer .form-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; color: #64748b; margin-bottom: 3px; }
+        #qfModal .qf-drawer .qf-fe-box .form-label { color: #475569; }
+        @media (max-width: 1100px) { #qfModal .qf-drawer #qfRequestsWrap { overflow-x: auto; } #qfModal .qf-drawer #qfRequestsWrap thead th { position: static; } }
         .qz-page .tabulator-row.qc-row-approved, .qz-page .tabulator-row.qc-row-approved .tabulator-cell, .qz-page .tabulator-row.qc-row-approved:hover { background-color: #bbf7d0 !important; }
         #qfModal tr.qf-approved > td { background-color: #bbf7d0 !important; box-shadow: none !important; }
         .qz-page .tabulator-row.qc-row-hidden { opacity: .55; }
@@ -402,7 +427,7 @@
         </div>
     </div>    {{-- Combined QR Form (Q details read-only + forwarder quote section) --}}
     <div class="modal fade" id="qfModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width:98vw;width:98vw;">
+        <div class="modal-dialog modal-dialog-scrollable qf-drawer">
             <div class="modal-content border-0 shadow-lg">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title fw-bold"><i class="fas fa-file-lines me-2"></i>QR Form — <span id="qfContainer"></span><span class="fw-normal ms-3" id="qfSub" style="font-size:.85rem;opacity:.9;"></span></h5>
@@ -454,7 +479,6 @@
                         </table>
                     </div>
                 </div>
-                <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button></div>
             </div>
         </div>
     </div>
@@ -680,7 +704,7 @@
                             <label class="form-label small fw-semibold mb-0">Email</label>
                             <textarea id="sdBody" class="form-control form-control-sm" rows="16" maxlength="20000"></textarea>
                         </div>
-                        <div class="text-muted mt-2"><i class="fas fa-file-pdf text-danger"></i> The quotation form (PDF) is attached. The forwarder's personal link is kept in the email.</div>
+                        <div class="text-muted mt-2"><i class="fas fa-file-pdf text-danger"></i> <span id="sdAttach"></span></div>
                     </div>
                     <div id="sdResults" class="mt-3"></div>
                 </div>
@@ -2434,6 +2458,7 @@
                 document.getElementById('sdTo').innerHTML = it.to ? esc(it.to) : '<span class="text-danger">No email address saved for ' + esc(it.forwarder) + '</span>';
                 document.getElementById('sdSubject').value = it.subject;
                 document.getElementById('sdBody').value = it.body;
+                document.getElementById('sdAttach').textContent = 'Attachment: Quotation-Form-' + (sdContainer.replace(/[^A-Za-z0-9_-]+/g, '-') || 'container') + '.pdf (sent with this email)';
             }
             function sdLabel() {
                 document.getElementById('sdCount').textContent = sdItems.length + ' forwarder' + (sdItems.length === 1 ? '' : 's') + ' selected';
