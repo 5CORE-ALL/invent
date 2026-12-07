@@ -53,7 +53,7 @@ class MarketplaceExportService
         'weight_lb' => 'Package weight (lb)',
         'price' => 'Price',
         'list_price' => 'List price',
-        'msrp' => 'MSRP (list price, else price)',
+        'msrp' => 'MSRP (Std Prc of the pricing page, else list price, else price)',
     ];
 
     /** Sources written to the sheet as numbers; everything else is written as text so codes keep their zeros. */
@@ -275,7 +275,57 @@ class MarketplaceExportService
         $out['list_price'] = $list > 0 ? $this->number($list) : '';
         $out['msrp'] = $out['list_price'] !== '' ? $out['list_price'] : $out['price'];
 
+        // MSRP is the Std Prc of the pricing analytics pages (/macys-pricing, /amazon-tabulator-view ...).
+        $std = $this->standardPrice($sku);
+        if ($std !== null) {
+            $out['msrp'] = $this->number($std);
+        }
+
         return $out;
+    }
+
+    /**
+     * Std Prc of a SKU: amazon_data_view.STANDARD_PRICE, the store every pricing page shares. A SKU without one takes the
+     * Std Prc of a SKU linked to it in Sku Link LMP (as /macys-pricing does).
+     */
+    public function standardPrice(string $sku): ?float
+    {
+        $read = static function (array $skus): array {
+            $found = [];
+            foreach (\App\Models\AmazonDataView::whereIn('sku', $skus)->get(['sku', 'value']) as $row) {
+                $val = is_array($row->value) ? $row->value : (json_decode((string) ($row->value ?? ''), true) ?: []);
+                $std = $val['STANDARD_PRICE'] ?? null;
+                if (is_numeric($std) && (float) $std > 0) {
+                    $found[strtoupper(trim((string) $row->sku))] = round((float) $std, 2);
+                }
+            }
+
+            return $found;
+        };
+        try {
+            $own = $read([$sku]);
+            if (isset($own[strtoupper($sku)])) {
+                return $own[strtoupper($sku)];
+            }
+            $group = app(\App\Services\LmpSkuGroupService::class);
+            $group->prepareForSkus([$sku]);
+            $linked = array_values(array_filter(
+                array_map('trim', $group->groupContaining($sku)),
+                static fn ($s) => $s !== '' && strcasecmp($s, $sku) !== 0
+            ));
+            if ($linked === []) {
+                return null;
+            }
+            $found = $read($linked);
+            foreach ($linked as $s) {
+                if (isset($found[strtoupper($s)])) {
+                    return $found[strtoupper($s)];
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        return null;
     }
 
     // ----------------------------------------------------------------- resolve

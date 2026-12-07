@@ -41,6 +41,7 @@
                             @endforeach
                         </select>
                         <button type="button" class="btn btn-sm btn-outline-primary" id="mxUploadBtn" title="Upload the marketplace's blank template (.xlsx) once. A new upload of the same name replaces the old one and keeps your mapping."><i class="fas fa-file-excel"></i> Upload template</button>
+                        <a href="#" class="btn btn-sm btn-primary d-none" id="mxItemLink" title="The marketplace's Item Data page. Its category and column values are the ones used here."><i class="fas fa-database"></i> <span id="mxItemName"></span></a>
                         <a href="#" class="btn btn-sm btn-success d-none" id="mxSheetLink" title="The full data page of this marketplace: every template column per SKU, editable, same values as Details"><i class="fas fa-table"></i> <span id="mxSheetName"></span></a>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="mxMappingBtn" title="Choose where each template column takes its value from"><i class="fas fa-link"></i> Column mapping</button>
                     </div>
@@ -168,6 +169,8 @@
         sheet: @json(route('marketplace.export.sheet')),
     };
     const SOURCES = @json($sources);
+    // Marketplaces that have an Item Data page (template key = channel key): their category and values are shared with this export.
+    const ITEM_PAGES = @json($itemPages);
     let tpl = '';
     let table = null;
     let rows = [];
@@ -367,7 +370,7 @@
     }
 
     async function load() {
-        if (!tpl) { $('mxWork').hidden = true; $('mxEmpty').hidden = false; $('mxSheetLink').classList.add('d-none'); return; }
+        if (!tpl) { $('mxWork').hidden = true; $('mxEmpty').hidden = false; $('mxSheetLink').classList.add('d-none'); $('mxItemLink').classList.add('d-none'); return; }
         say('Loading…');
         try {
             const json = await api(URLS.data + '?template=' + encodeURIComponent(tpl));
@@ -386,7 +389,11 @@
                 sel.innerHTML = first + categories.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
             });
             $('mxSheetLink').href = URLS.sheet + '?template=' + encodeURIComponent(tpl);
-            $('mxSheetName').textContent = tplName + ' Data';
+            const item = ITEM_PAGES[tpl] || null;
+            $('mxItemLink').classList.toggle('d-none', !item);
+            if (item) { $('mxItemLink').href = item.url; $('mxItemName').textContent = item.label + ' Data'; }
+            // With an Item Data page the blue button is "<name> Data"; this one is the template's own column sheet.
+            $('mxSheetName').textContent = item ? tplName + ' Export Sheet' : tplName + ' Data';
             $('mxSheetLink').classList.remove('d-none');
             $('mxWork').hidden = false; $('mxEmpty').hidden = true;
             build(); applyFilters(); say('');

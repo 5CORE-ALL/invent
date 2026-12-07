@@ -22,10 +22,20 @@ class MarketplaceExportController extends Controller
 
     public function index(Request $request)
     {
+        $templates = $this->service->templateList();
+        $itemPages = [];
+        foreach ($templates as $t) {
+            $channel = \App\Support\Marketplace\ChannelItemData::find((string) $t['key']);
+            if ($channel !== null) {
+                $itemPages[(string) $t['key']] = ['label' => $channel['label'], 'url' => url($channel['base'])];
+            }
+        }
+
         return view('market-places.marketplace_export', [
-            'templates' => $this->service->templateList(),
+            'templates' => $templates,
             'sources' => MarketplaceExportService::SOURCES,
             'selected' => (string) $request->query('template', ''),
+            'itemPages' => (object) $itemPages,
         ]);
     }
 
@@ -47,15 +57,25 @@ class MarketplaceExportController extends Controller
             ];
         }
 
+        // A marketplace with an Item Data page (Macy's) takes the category of every SKU from that page.
+        $page = $this->pageOverlay($tpl, array_column($this->productRows(), 'sku'), false);
+
         $rows = [];
         foreach ($this->productRows() as $p) {
             $s = $saved[$this->key($p['sku'])] ?? null;
+            $category = $s['category'] ?? '';
+            $state = $s['state'] ?? '';
+            $fromPage = (string) ($page[$this->key($p['sku'])]['category'] ?? '');
+            if ($fromPage !== '') {
+                $category = $fromPage;
+                $state = 'confirmed';
+            }
             $rows[] = [
                 'sku' => $p['sku'],
                 'parent' => $p['parent'],
                 'title' => $p['title'],
-                'category' => $s['category'] ?? '',
-                'state' => $s['state'] ?? '',
+                'category' => $category,
+                'state' => $state,
                 'typed' => $s['typed'] ?? 0,
             ];
         }
@@ -200,6 +220,7 @@ class MarketplaceExportController extends Controller
                 'category_state' => $category !== '' ? 'confirmed' : null,
             ]);
         }
+        $this->storeOnItemPage($tpl, $skus, $category);
 
         return response()->json(['success' => true, 'count' => count($skus), 'category' => $category, 'skus' => $skus]);
     }
@@ -226,6 +247,12 @@ class MarketplaceExportController extends Controller
         $assigned = [];
         foreach (DB::table('export_sku_data')->where('template_key', $tpl['key'])->whereNotNull('category_code')->get(['sku', 'category_code']) as $row) {
             $assigned[$this->key((string) $row->sku)] = (string) $row->category_code;
+        }
+        // SKUs that already have a category on the Item Data page are not suggested again.
+        foreach ($this->pageOverlay($tpl, array_column($this->productRows(), 'sku'), false) as $k => $over) {
+            if ($over['category'] !== '') {
+                $assigned[$k] = $over['category'];
+            }
         }
 
         $done = 0;
@@ -266,6 +293,11 @@ class MarketplaceExportController extends Controller
             return response()->json(['success' => false, 'message' => 'Template not found.'], 404);
         }
         $skus = $this->skus($request);
+        // A confirmed suggestion becomes the category of the SKU on the Item Data page too.
+        foreach (DB::table('export_sku_data')->where('template_key', $tpl['key'])->whereIn('sku', $skus)
+            ->where('category_state', 'suggested')->whereNotNull('category_code')->get(['sku', 'category_code']) as $s) {
+            $this->storeOnItemPage($tpl, [(string) $s->sku], (string) $s->category_code);
+        }
         $n = DB::table('export_sku_data')->where('template_key', $tpl['key'])->whereIn('sku', $skus)
             ->where('category_state', 'suggested')->update(['category_state' => 'confirmed', 'updated_at' => now()]);
 
@@ -283,8 +315,11 @@ class MarketplaceExportController extends Controller
         $saved = DB::table('export_sku_data')->where('template_key', $tpl['key'])->where('sku', $sku)->first();
         $category = trim((string) ($saved->category_code ?? ''));
         $over = $this->pageOverlay($tpl, [$sku])[$this->key($sku)] ?? null;
-        if (! in_array($category, $tpl['categories'], true) && $over !== null) {
-            $category = $over['category'];
+        if ($over !== null && $over['category'] !== '') {
+            $category = $over['category']; // the Item Data page decides
+        }
+        if (! in_array($category, $tpl['categories'], true)) {
+            $category = '';
         }
         if ($category === '') {
             return response()->json(['success' => false, 'message' => 'Choose a category for this SKU first.'], 422);
@@ -414,8 +449,10 @@ class MarketplaceExportController extends Controller
                 $category = '';
             }
             $over = $page[$this->key($sku)] ?? null;
-            if ($category === '' && $over !== null) {
-                $category = $over['category'];
+            $state = (string) ($row->category_state ?? '');
+            if ($over !== null && $over['category'] !== '') {
+                $category = $over['category']; // the Item Data page decides
+                $state = 'confirmed';
             }
             $typed = array_merge($over['values'] ?? [], json_decode((string) ($row->values ?? ''), true) ?: []);
             $cacheKey = 'mx_master_'.md5($this->key($sku));
@@ -433,7 +470,7 @@ class MarketplaceExportController extends Controller
                 // s: t typed, m master, f fixed, c category, e empty; flags: r required, i invalid value, n not used by the category
                 $meta[] = ($r['applicable'] ? substr($r['source'], 0, 1) : 'n').($r['required'] ? 'r' : '').($r['invalid'] ? 'i' : '');
             }
-            $out[] = ['sku' => $sku, 'category' => $category, 'state' => (string) ($row->category_state ?? ''), 'v' => $values, 'm' => $meta];
+            $out[] = ['sku' => $sku, 'category' => $category, 'state' => $state, 'v' => $values, 'm' => $meta];
         }
 
         return $out;
@@ -530,8 +567,8 @@ class MarketplaceExportController extends Controller
             $row = $saved[$this->key($sku)] ?? null;
             $over = $page[$this->key($sku)] ?? null;
             $category = trim((string) ($row->category_code ?? ''));
-            if (! in_array($category, $tpl['categories'], true) && $over !== null) {
-                $category = $over['category']; // the category chosen on the Macy's Data page
+            if ($over !== null && $over['category'] !== '') {
+                $category = $over['category']; // the category chosen on the Item Data page
                 $row = null;
             }
             if ($category === '' || ! in_array($category, $tpl['categories'], true)) {
@@ -619,7 +656,7 @@ class MarketplaceExportController extends Controller
      * @param  list<string>  $skus
      * @return array<string, array{category: string, values: array<string, string>}>  by lower case SKU
      */
-    private function pageOverlay(array $tpl, array $skus): array
+    private function pageOverlay(array $tpl, array $skus, bool $withValues = true): array
     {
         if (($tpl['key'] ?? '') !== 'macys' || $skus === [] || ! Schema::hasTable('cid_macys_item_specifics')) {
             return [];
@@ -629,23 +666,68 @@ class MarketplaceExportController extends Controller
         foreach ($tpl['fields'] as $f) {
             $codeByLabel[$aspect((string) $f['label'])] = (string) $f['code'];
         }
-        $out = [];
-        $wanted = array_values(array_unique(array_map(static fn ($s) => strtoupper(trim(str_replace("\u{00a0}", ' ', (string) $s))), $skus)));
+        $macys = app(\App\Services\MarketplaceExport\MacysItemDataService::class);
+        $upper = static fn ($s): string => strtoupper(trim(str_replace("\u{00a0}", ' ', (string) $s)));
+        $original = [];
+        foreach ($skus as $s) {
+            $original[$upper($s)] ??= trim((string) $s);
+        }
+        $wanted = array_keys($original);
+
+        // The category every SKU has on the Item Data page: stored there, Macy's live category, or its parent's.
+        $derived = [];
+        foreach ($macys->categoriesForProducts($this->productRows()) as $k => $path) {
+            $derived[$k] = $this->canonicalCategory($tpl, (string) $path);
+        }
+
+        $stored = [];
         foreach (array_chunk($wanted, 500) as $chunk) {
             foreach (DB::table('cid_macys_item_specifics')->whereIn('sku', $chunk)->get(['sku', 'category_path', 'specifics']) as $row) {
-                $category = $this->canonicalCategory($tpl, trim((string) $row->category_path));
-                $values = [];
-                foreach ((array) json_decode((string) $row->specifics, true) as $name => $value) {
+                $stored[$upper($row->sku)] = $row;
+            }
+        }
+
+        $out = [];
+        foreach ($wanted as $key) {
+            $row = $stored[$key] ?? null;
+            $category = $row ? $this->canonicalCategory($tpl, trim((string) $row->category_path)) : '';
+            if ($category === '') {
+                $category = $derived[$key] ?? '';
+            }
+            if ($row === null && $category === '') {
+                continue;
+            }
+            $values = [];
+            if ($withValues) {
+                $specifics = $row ? (array) json_decode((string) $row->specifics, true) : [];
+                // Same columns as the Item Data page: fixed Brand / MPN / Model / Manufacturer / Country and the values of eBay 1 / Amz Data.
+                $specifics = $macys->enrich($specifics, $key, $original[$key], $category);
+                foreach ($specifics as $name => $value) {
                     $code = $codeByLabel[$aspect((string) $name)] ?? null;
                     if ($code !== null && is_scalar($value) && trim((string) $value) !== '') {
                         $values[$code] = trim((string) $value);
                     }
                 }
-                $out[$this->key((string) $row->sku)] = ['category' => $category, 'values' => $values];
             }
+            $out[$this->key($original[$key])] = ['category' => $category, 'values' => $values];
         }
 
         return $out;
+    }
+
+    /**
+     * Writes the category chosen on the export page to the Item Data page of the marketplace too, so the two pages never
+     * disagree. Only marketplaces that have such a page (Macy's).
+     *
+     * @param  array<string, mixed>  $tpl
+     * @param  list<string>  $skus
+     */
+    private function storeOnItemPage(array $tpl, array $skus, string $category): void
+    {
+        if (($tpl['key'] ?? '') !== 'macys') {
+            return;
+        }
+        app(\App\Services\MarketplaceExport\MacysItemDataService::class)->storeCategory($skus, $category);
     }
 
     /** @param  array<string, mixed>  $tpl */

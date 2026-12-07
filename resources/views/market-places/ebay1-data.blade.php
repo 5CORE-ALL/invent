@@ -390,6 +390,9 @@
                                 <button type="button" class="btn btn-sm btn-outline-primary" id="e1dMacysFill" title="Fill from masters: fills the blank cells of the ticked rows (or of the open tab) with what CP Master, Title / Description / Image masters know. A value already there is kept.">
                                     <i class="fas fa-magic"></i> Fill from masters
                                 </button>
+                                <a href="{{ route('marketplace.export', ['template' => 'macys']) }}" class="btn btn-sm btn-primary" title="Marketplace Export of Macy's: the sheet to upload on Macy's. It uses the category and the values of this page.">
+                                    <i class="fas fa-file-export"></i> Macy's Export
+                                </a>
                             @endif
                             @if ($isAmazon)
                                 <button type="button" class="btn btn-sm btn-outline-dark" id="e1dFetchCats" title="Fetch categories: read the Amazon product type (and the values) of every listed SKU that has no product type yet, straight from Amazon. Categories on this page come from Amazon only.">

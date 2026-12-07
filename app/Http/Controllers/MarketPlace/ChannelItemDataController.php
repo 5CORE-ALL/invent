@@ -508,9 +508,24 @@ class ChannelItemDataController extends Ebay1DataController
         return $this->catalogMemo ??= new ChannelCategoryCatalog;
     }
 
+    private ?MacysItemDataService $macysDataMemo = null;
+
     private function macysData(): MacysItemDataService
     {
-        return new MacysItemDataService($this->catalog(), app(MarketplaceExportService::class));
+        return $this->macysDataMemo ??= new MacysItemDataService($this->catalog(), app(MarketplaceExportService::class));
+    }
+
+    /**
+     * Macy's: Brand / MPN / Model / Manufacturer / Country of Origin carry the same fixed values as eBay 1 Data, and a blank
+     * column takes the value eBay 1 Data or Amz Data holds for the column of the same name.
+     */
+    protected function fillSpecificsFromElsewhere(array $specifics, string $skuKey, string $sku = '', string $category = ''): array
+    {
+        if (! $this->isMacys() || $category === '') {
+            return $specifics;
+        }
+
+        return $this->macysData()->enrich($specifics, $skuKey, $sku, $category);
     }
 
     /** True once Macy's categories were loaded (sheet or API). Until then the page keeps its old categories. */
@@ -522,7 +537,8 @@ class ChannelItemDataController extends Ebay1DataController
     /** Every SKU of a Macy's category shows the columns Macy's requires for it, blank until its value is known. */
     protected function withChannelColumns(array $specifics, string $category, ?array $live): array
     {
-        if ($category === '' || ! $this->isMacys()) {            return $specifics;
+        if ($category === '' || ! $this->isMacys()) {
+            return $specifics;
         }
         if (! isset($this->macysColumnMemo[$category])) {
             $this->macysColumnMemo[$category] = array_values(array_map(

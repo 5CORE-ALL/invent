@@ -538,7 +538,7 @@ class Amz1DataController extends Ebay1DataController
      * A blank Amazon cell takes the value eBay 1 Data has for the column of the same name. Only the columns the SKU
      * already has are filled (never a second column for the same field), and a value Amazon holds is kept.
      */
-    protected function fillSpecificsFromElsewhere(array $specifics, string $skuKey, string $sku = ''): array
+    protected function fillSpecificsFromElsewhere(array $specifics, string $skuKey, string $sku = '', string $category = ''): array
     {
         $specifics = $this->withFixedBrandAndOrigin($specifics);
         $ebay = $this->ebayValuesBySku()[$skuKey] ?? [];

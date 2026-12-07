@@ -162,7 +162,7 @@ trait FillsSpecificsFromOtherChannels
      * @param  array<string, mixed>  $specifics
      * @return array<string, mixed>
      */
-    protected function fillSpecificsFromElsewhere(array $specifics, string $skuKey, string $sku = ''): array
+    protected function fillSpecificsFromElsewhere(array $specifics, string $skuKey, string $sku = '', string $category = ''): array
     {
         $others = $this->otherChannelValuesBySku()[$skuKey] ?? [];
         if ($others === []) {
