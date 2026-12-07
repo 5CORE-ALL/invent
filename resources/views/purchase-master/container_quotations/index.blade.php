@@ -437,7 +437,7 @@
                     <div class="table-responsive" id="qfRequestsWrap">
                         <table class="table table-sm align-middle mb-0">
                             <thead class="table-light"><tr>
-                                <th>Rank</th><th>Forwarder</th><th>Email</th><th>Sent</th><th>Status</th>
+                                <th style="width:34px;"><input type="checkbox" class="form-check-input" id="qfSelAll" title="Select all"></th><th>Rank</th><th>Forwarder</th><th>Email</th><th>Sent</th><th>Status</th>
                                 <th>Shipping<br>Line</th><th>Est Dt<br>Sail</th><th>Pickup<br>Charges ($)</th><th>Document<br>Charges ($)</th><th>Freight<br>($)</th><th>Total<br>($)</th><th>Link</th><th style="min-width:120px;">Approved</th>
                             </tr></thead>
                             <tbody id="qfRequests"></tbody>
@@ -1591,6 +1591,7 @@
                 reqBody.innerHTML = '';
                 qfManual = [];
                 qfFwEdit = null;
+                qfSel.clear();
                 bootstrap.Modal.getOrCreateInstance(qfModalEl).show();
                 try {
                     const j = await api(urls.formData + '?container=' + encodeURIComponent(row.container_number));
@@ -1629,7 +1630,7 @@
                 reqs = (reqs || []).concat((qfManual || []).map(manualAsRequest));
                 qfAllReqs = reqs;
                 if (!reqs.length) {
-                    reqBody.innerHTML = '<tr><td colspan="13" class="text-muted">Nothing sent yet — use the Send button.</td></tr>';
+                    reqBody.innerHTML = '<tr><td colspan="14" class="text-muted">Nothing sent yet — use the Send button.</td></tr>';
                     return;
                 }
                 const hasTotal = r => r.total !== null && r.total !== undefined && r.total !== '';
@@ -1678,7 +1679,7 @@
                             const num2 = v => (v === null || v === undefined) ? '' : v;
                             const fld = (label, cls, html) => '<div class="col-6 col-md-3 col-lg-2"><label class="form-label small fw-semibold mb-0">' + label + '</label>' + html + '</div>';
                             const inp = (cls, type, val, extra) => '<input type="' + type + '" class="form-control ' + cls + '" value="' + esc(String(val ?? '')) + '" ' + (extra || '') + '>';
-                            return '<tr class="qf-fe-row"><td colspan="13" class="qf-fe-box" data-totalmanual="0" style="text-align:left !important;background:#f1f5f9;"><div class="row g-2 align-items-end">' +
+                            return '<tr class="qf-fe-row"><td colspan="14" class="qf-fe-box" data-totalmanual="0" style="text-align:left !important;background:#f1f5f9;"><div class="row g-2 align-items-end">' +
                                 fld('Forwarder *', '', inp('qf-fe-name', 'text', p ? p.name : r.forwarder, 'maxlength="100" placeholder="Name"')) +
                                 (p ? fld('Company', '', inp('qf-fe-company', 'text', p.company || '', 'maxlength="100" placeholder="Company"')) +
                                      fld('Email', '', inp('qf-fe-email', 'text', p.email || '', 'maxlength="255" placeholder="Email"')) : '') +
@@ -1694,7 +1695,7 @@
                         })()
                         : '';
                     const alertRow = r.changed
-                        ? '<tr class="table-danger"><td colspan="13"><i class="fas fa-triangle-exclamation qc-alert-tri"></i>' +
+                        ? '<tr class="table-danger"><td colspan="14"><i class="fas fa-triangle-exclamation qc-alert-tri"></i>' +
                           '<b>' + esc(r.forwarder) + ' changed the quote after saving</b> <span class="small text-muted">(' + esc(dayOf(r.changed_at || '')) + ')</span>' +
                           '<div class="small mt-1">' + (r.changes || []).map(c =>
                               '<span class="me-3">' + esc(c.label) + ': <s>' + show(c.label, c.old) + '</s> → <b>' + show(c.label, c.new) + '</b></span>').join('') + '</div>' +
@@ -1708,7 +1709,7 @@
                             ' title="' + (!r.quote_id ? 'No quote received from this forwarder yet' : (anyApproved ? 'Another quote is already approved' : 'Tick to approve this quote (cannot be undone)')) + '"></td>';
                     // Manual quote: its screenshot and the pasted mail text show right under the row.
                     const extraRow = (r.manual && (r.mail_text || r.screenshot_url))
-                        ? '<tr class="qf-extra-row"><td colspan="13"><div class="d-flex gap-3 align-items-start flex-wrap">' +
+                        ? '<tr class="qf-extra-row"><td colspan="14"><div class="d-flex gap-3 align-items-start flex-wrap">' +
                           (r.screenshot_url ? '<a href="' + esc(r.screenshot_url) + '" target="_blank" rel="noopener" title="Open screenshot full size"><img class="qf-extra-img" src="' + esc(r.screenshot_url) + '" alt="Screenshot"></a>' : '') +
                           (r.mail_text ? '<div class="flex-fill"><div class="small fw-semibold text-muted">Mail text</div><div class="qf-extra-text">' + esc(r.mail_text) + '</div></div>' : '') +
                           '</div></td></tr>'
@@ -1716,7 +1717,7 @@
                     const linkCell = r.manual
                         ? '<td><span class="text-muted">—</span></td>'
                         : '<td><button type="button" class="btn btn-sm btn-outline-secondary qf-copy" data-url="' + esc(r.url || '') + '" title="Copy the forwarder\'s form link"><i class="fas fa-link"></i></button></td>';
-                    return '<tr' + (r.approved_at ? ' class="qf-approved"' : (isL1 ? ' class="table-success"' : (r.changed ? ' class="table-danger"' : ''))) + '><td>' + rank + '</td><td class="text-nowrap">' + esc(r.forwarder) +
+                    return '<tr' + (r.approved_at ? ' class="qf-approved"' : (isL1 ? ' class="table-success"' : (r.changed ? ' class="table-danger"' : ''))) + '><td><input type="checkbox" class="form-check-input qf-sel" data-key="' + esc(String(r.id)) + '"' + (qfSel.has(String(r.id)) ? ' checked' : '') + '></td><td>' + rank + '</td><td class="text-nowrap">' + esc(r.forwarder) +
                         (canEdit ? ' <button type="button" class="btn btn-sm btn-link p-0 ms-1 qf-fw-edit" data-key="' + esc(String(r.id)) + '" data-fid="' + (r.forwarder_id || '') + '" data-name="' + esc(r.forwarder) + '" title="Edit forwarder name / company / email"><i class="fas fa-pen" style="font-size:.7rem"></i></button>' : '') +
                         '</td><td>' + (String(r.email || '').trim() ? '<span class="qc-addr-dot" title="' + esc(r.email) + '"></span><button type="button" class="qc-copy-btn" data-copy="' + esc(r.email) + '" title="Copy email"><i class="far fa-copy"></i></button>' : '<span class="text-muted">—</span>') + '</td>' +
                         '<td class="small text-nowrap">' + (r.sent_at ? '<span title="' + esc(r.sent_at) + '">' + esc(dayOf(r.sent_at)) + '</span>' : '—') + '</td><td>' + status + '</td>' +
@@ -1725,7 +1726,32 @@
                         amt(r, 'pickup_charges') + amt(r, 'document_charges') + amt(r, 'freight') + amt(r, 'total', 'fw-bold') +
                         linkCell + apprCell + '</tr>' + fwEditRow + alertRow + extraRow;
                 }).join('');
+                qfSelSync();
             }
+            // Row selection (checkbox column before Rank)
+            const qfSel = new Set();
+            function qfSelSync() {
+                const all = document.getElementById('qfSelAll');
+                if (!all) return;
+                const boxes = [...qfModalEl.querySelectorAll('#qfRequests .qf-sel')];
+                const n = boxes.filter(b => b.checked).length;
+                all.checked = boxes.length > 0 && n === boxes.length;
+                all.indeterminate = n > 0 && n < boxes.length;
+            }
+            qfModalEl.addEventListener('change', function (e) {
+                if (e.target.id === 'qfSelAll') {
+                    qfModalEl.querySelectorAll('#qfRequests .qf-sel').forEach(function (b) {
+                        b.checked = e.target.checked;
+                        if (b.checked) qfSel.add(b.dataset.key); else qfSel.delete(b.dataset.key);
+                    });
+                    qfSelSync();
+                    return;
+                }
+                const cb = e.target.closest('.qf-sel');
+                if (!cb) return;
+                if (cb.checked) qfSel.add(cb.dataset.key); else qfSel.delete(cb.dataset.key);
+                qfSelSync();
+            });
             // Edit a forwarder (name / company / email) right from the QR Form
             let qfFwEdit = null;      // { key, party|null }
             let qfLastReqs = [];
