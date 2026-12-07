@@ -63,7 +63,7 @@ class SheinAttributeTemplateCommand extends Command
                 $values = $a['attribute_value_info_list'] ?? $a['attributeValueInfoList'] ?? [];
                 $table[] = [
                     $a['attribute_id'] ?? $a['attributeId'] ?? '',
-                    $a['attribute_name_en'] ?? $a['attribute_name'] ?? $a['attributeName'] ?? '(no name key)',
+                    ($a['attribute_name_en'] ?? '') !== '' ? $a['attribute_name_en'] : (($a['attribute_name'] ?? '') !== '' ? $a['attribute_name'] : '(no name)'),
                     $a['attribute_status'] ?? '',
                     $a['attribute_mode'] ?? '',
                     $a['attribute_label'] ?? '',
