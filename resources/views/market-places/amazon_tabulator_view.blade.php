@@ -808,6 +808,26 @@
                         <option value="gte-150">≥ 150%</option>
                     </select>
 
+                    <select id="nroi-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;"
+                        title="Filter by NROI% band (same bands as the NROI% colours)">
+                        <option value="all">NROI%</option>
+                        <option value="lt-40">&lt; 40%</option>
+                        <option value="40-70">40–70%</option>
+                        <option value="70-125">70–125%</option>
+                        <option value="gte-125">≥ 125%</option>
+                    </select>
+
+                    <select id="npft-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;"
+                        title="Filter by NPFT% band (same bands as the NPFT% colours)">
+                        <option value="all">NPFT%</option>
+                        <option value="lte-10">≤ 10%</option>
+                        <option value="10-20">10–20%</option>
+                        <option value="20-33">20–33%</option>
+                        <option value="gte-33">≥ 33%</option>
+                    </select>
+
                     <select id="diff-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;">
                         <option value="all">Diff%</option>
@@ -6642,6 +6662,8 @@
                 const inventoryFilter = $('#inventory-filter').val();
                 const gpftFilter = $('#gpft-filter').val();
                 const roiFilter = $('#roi-filter').val();
+                const nroiFilter = $('#nroi-filter').val();
+                const npftFilter = $('#npft-filter').val();
                 const diffFilter = $('#diff-filter').val();
                 const cvrFilter = $('#cvr-filter').val();
                 const cvrTrendFilter = $('#cvr-trend-filter').val();
@@ -6751,6 +6773,32 @@
                         if (roiFilter === 'gt100') return roiVal >= 150;
                         const [min, max] = roiFilter.split('-').map(Number);
                         return roiVal >= min && roiVal < (max || Infinity);
+                    });
+                }
+
+                if (nroiFilter !== 'all') {
+                    table.addFilter(function(data) {
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
+                        // Same value the NROI% column shows (parents use their child SKUs).
+                        const v = parseFloat(amazonRowNroiPct(data)) || 0;
+                        if (nroiFilter === 'lt-40') return v < 40;
+                        if (nroiFilter === '40-70') return v >= 40 && v < 70;
+                        if (nroiFilter === '70-125') return v >= 70 && v < 125;
+                        if (nroiFilter === 'gte-125') return v >= 125;
+                        return true;
+                    });
+                }
+
+                if (npftFilter !== 'all') {
+                    table.addFilter(function(data) {
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
+                        // Same value the NPFT% column shows (parents use their child SKUs).
+                        const v = parseFloat(amazonRowNpftPct(data)) || 0;
+                        if (npftFilter === 'lte-10') return v <= 10;
+                        if (npftFilter === '10-20') return v > 10 && v < 20;
+                        if (npftFilter === '20-33') return v >= 20 && v < 33;
+                        if (npftFilter === 'gte-33') return v >= 33;
+                        return true;
                     });
                 }
 
@@ -6978,7 +7026,7 @@
                 }, 100);
             }
 
-            $('#inventory-filter, #gpft-filter, #roi-filter, #diff-filter, #cvr-filter, #cvr-trend-filter, #cvr-delta-filter, #dil-filter, #rating-filter, #parent-filter, #status-filter, #sold-filter, #sprice-filter').on('change', function() {
+            $('#inventory-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #diff-filter, #cvr-filter, #cvr-trend-filter, #cvr-delta-filter, #dil-filter, #rating-filter, #parent-filter, #status-filter, #sold-filter, #sprice-filter').on('change', function() {
                 applyFilters();
             });
 
