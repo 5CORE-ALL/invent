@@ -210,6 +210,12 @@ class SheinListingPublishService
         }
 
         $existingSpu = $this->existingSpuName($primarySku);
+        if ($existingSpu !== '') {
+            // The product is already on Shein: this is an edit, so every SKC / SKU must carry its live identifiers
+            // (otherwise Shein sees new rows with the same seller SKU: "Duplicate seller SKU"), and the sale attribute
+            // must be the one the live product has (a launched product cannot get a new default sale attribute).
+            $skcList = $this->alignWithLiveListing($skcList);
+        }
         $payload = [
             'brand_code' => $brandCode,
             'category_id' => (int) $category['id'],
@@ -268,7 +274,8 @@ class SheinListingPublishService
 
         return [
             'success' => true,
-            'message' => $result['message'] ?? ('Published '.$primarySku.' to Shein.'),
+            'message' => ($result['message'] ?? ('Published '.$primarySku.' to Shein.'))
+                .($this->liveWasOffShelf ? ' This product was in the Delisted tab: it was updated and sent back on sale. If it still shows as delisted after Shein\'s review, use Relist in Seller Hub.' : ''),
             'goods_id' => $spu !== '' ? $spu : ($skuCode !== '' ? $skuCode : null),
             'sku_id' => $skuCode !== '' ? $skuCode : null,
             'skus' => $skuRows,
@@ -711,6 +718,75 @@ class SheinListingPublishService
         }
 
         return $out;
+    }
+
+    /**
+     * For a SKU that is already on Shein: put its live skc_name / sku_code on the rows we send and use the live sale
+     * attribute (or none when the live product has none).
+     *
+     * @param  list<array<string, mixed>>  $skcList
+     * @return list<array<string, mixed>>
+     */
+    private function alignWithLiveListing(array $skcList): array
+    {
+        $this->liveWasOffShelf = false;
+        $liveAny = false;
+        $liveSale = false;
+        foreach ($skcList as $i => $skc) {
+            $supplierSku = trim((string) ($skc['sku_list'][0]['supplier_sku'] ?? ''));
+            if ($supplierSku === '') {
+                continue;
+            }
+            try {
+                $skuCode = trim($this->api->resolveSheinSkuCode($supplierSku));
+                if ($skuCode === '' && Schema::hasTable('shein_metrics')) {
+                    $skuCode = trim((string) SheinMetric::query()->whereRaw('LOWER(TRIM(sku)) = ?', [mb_strtolower($supplierSku)])->value('shein_sku_code'));
+                }
+                if ($skuCode === '') {
+                    continue;
+                }
+                $details = $this->api->getProductDetails($skuCode);
+                $raw = is_array($details['raw_data'] ?? null) ? $details['raw_data'] : (is_array($details) ? $details : []);
+            } catch (\Throwable $e) {
+                Log::warning('Shein publish: live listing lookup failed', ['sku' => $supplierSku, 'error' => $e->getMessage()]);
+
+                continue;
+            }
+            if ($raw === []) {
+                continue;
+            }
+            $liveAny = true;
+            $shelves = $raw['shelfDetails'] ?? null;
+            if (is_array($shelves) && $shelves !== []) {
+                $on = false;
+                foreach ($shelves as $shelf) {
+                    if (is_array($shelf) && filter_var($shelf['isOnShelf'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                        $on = true;
+                    }
+                }
+                $this->liveWasOffShelf = $this->liveWasOffShelf || ! $on;
+            }
+            $skcList[$i]['sku_list'][0]['sku_code'] = $skuCode;
+            $skcName = $this->rawString($raw, ['skcName', 'skc_name', 'skc']);
+            if ($skcName !== '') {
+                $skcList[$i]['skc_name'] = $skcName;
+            }
+            $sale = $this->liveSaleAttribute($raw);
+            if ($sale !== null) {
+                $liveSale = true;
+                $skcList[$i]['sale_attribute'] = $sale;
+            } else {
+                unset($skcList[$i]['sale_attribute']);
+            }
+        }
+        if ($liveAny && ! $liveSale) {
+            // The live product has no sale attribute: none may be added on edit, for new SKCs of the group either.
+            foreach ($skcList as $i => $skc) {
+                unset($skcList[$i]['sale_attribute'], $skcList[$i]['sku_list'][0]['sale_attribute_list']);
+            }
+        }
+
+        return array_values($skcList);
     }
 
     /**
@@ -1597,6 +1673,9 @@ class SheinListingPublishService
 
     /** @var array<string, array<string, string>> */
     private array $attributeAnswerCache = [];
+
+    /** True when the live Shein product being edited was in the Delisted (off shelf) tab. */
+    private bool $liveWasOffShelf = false;
 
     /**
      * Lookup keys for an attribute / specification name: letters and digits only, with and without a trailing
