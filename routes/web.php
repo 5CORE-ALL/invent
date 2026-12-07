@@ -6733,6 +6733,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post('/quotations-container/mail-text', 'saveText')->name('container.quotations.text.save');
         Route::get('/quotations-container/form-data', 'formData')->name('container.quotations.form.data');
         Route::get('/quotations-container/mail-preview', 'preview')->name('container.quotations.preview');
+        Route::get('/quotations-container/request-draft', 'requestDraft')->name('container.quotations.request.draft');
+        Route::post('/quotations-container/send-draft', 'sendDraft')->name('container.quotations.send.draft');
         Route::post('/quotations-container/send', 'send')->name('container.quotations.send');
         Route::post('/quotations-container/ack-change', 'acknowledgeChange')->name('container.quotations.ack');
     });

@@ -475,6 +475,172 @@ class ContainerQuoteRequestController extends Controller
         ]);
     }
 
+    /**
+     * "Show draft" in the QR Form: the email as it would go to ONE existing request (forwarder), as plain
+     * text the user can edit for this email only.
+     */
+    public function requestDraft(Request $request): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+
+        $data = $request->validate([
+            'container' => 'required|string|max:255',
+            'request_id' => 'required|integer',
+            'sender' => 'nullable|string|max:40',
+        ]);
+
+        $container = trim($data['container']);
+        $req = ContainerQuoteRequest::where('container_number', $container)->where('id', (int) $data['request_id'])->first();
+        if (! $req) {
+            return response()->json(['success' => false, 'message' => 'Request not found.'], 404);
+        }
+
+        $emails = $this->requestEmails($req);
+        $text = $this->mailText();
+        $url = route('container.quote.form', $req->token);
+        $d = $this->containerDetails($container);
+        $map = $this->placeholderMap($req->forwarder_name, $container, $d, $url);
+        $from = $this->resolveSender($data['sender'] ?? null);
+
+        return response()->json([
+            'success' => true,
+            'request_id' => (int) $req->id,
+            'forwarder' => $req->forwarder_name,
+            'to' => implode(', ', $emails),
+            'from' => $from['name'].' <'.$from['email'].'>',
+            'subject' => strtr($text['subject'], $map),
+            'body' => strtr($text['body'], $map),
+            'has_details' => $d['has_details'],
+        ]);
+    }
+
+    /**
+     * Send ONLY the chosen request(s) their (possibly edited) email. Nothing is saved as a template.
+     */
+    public function sendDraft(Request $request): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+
+        $data = $request->validate([
+            'container_number' => 'required|string|max:255',
+            'sender' => 'nullable|string|max:40',
+            'mails' => 'required|array|min:1|max:50',
+            'mails.*.request_id' => 'required|integer',
+            'mails.*.subject' => 'required|string|max:255',
+            'mails.*.body' => 'required|string|max:20000',
+        ]);
+
+        $container = trim($data['container_number']);
+        if (! in_array($container, app(ContainerQuotationController::class)->readyToShipContainers(), true)) {
+            return response()->json(['success' => false, 'message' => 'Unknown container.'], 422);
+        }
+        if (! ContainerQuotation::where('container_number', $container)->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please fill in the Q details for this container before sending.',
+            ], 422);
+        }
+
+        $sender = $this->resolveSender($data['sender'] ?? null);
+        if (str_starts_with($sender['mailer'], 'quotes') && trim((string) config('mail.mailers.'.$sender['mailer'].'.password')) === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'The '.$sender['email'].' mailbox is not connected yet: its mail password is missing in .env.',
+            ], 422);
+        }
+
+        $details = $this->containerDetails($container);
+        $user = trim((string) (Auth::user()->name ?? '')) ?: 'System';
+        $results = [];
+
+        foreach ($data['mails'] as $m) {
+            $req = ContainerQuoteRequest::where('container_number', $container)->where('id', (int) $m['request_id'])->first();
+            if (! $req) {
+                $results[] = ['forwarder' => '#'.$m['request_id'], 'email' => '', 'ok' => false, 'message' => 'Request not found.'];
+                continue;
+            }
+            $url = route('container.quote.form', $req->token);
+            $body = (string) $m['body'];
+            if (! str_contains($body, $url)) {
+                // The forwarder must keep their personal form link, whatever was edited.
+                $body = rtrim($body)."\n\nPlease fill in your quote using this secure form:\n".$url;
+            }
+            $emails = $this->requestEmails($req);
+            if (! $emails) {
+                $results[] = [
+                    'forwarder' => $req->forwarder_name,
+                    'email' => '',
+                    'ok' => false,
+                    'message' => 'No email address saved for this forwarder.',
+                ];
+                continue;
+            }
+
+            try {
+                $this->sendOne($sender, $emails, $req->forwarder_name, $container, $details, [], $url, [
+                    'subject' => trim((string) $m['subject']),
+                    'body' => $body,
+                ]);
+                $req->update(['sent_at' => now(), 'sent_by' => $user, 'last_error' => null]);
+                $results[] = ['forwarder' => $req->forwarder_name, 'email' => implode(', ', $emails), 'ok' => true];
+            } catch (\Throwable $e) {
+                Log::warning('Quote request mail failed: '.$e->getMessage());
+                $req->update(['last_error' => mb_substr($e->getMessage(), 0, 500)]);
+                $results[] = [
+                    'forwarder' => $req->forwarder_name,
+                    'email' => implode(', ', $emails),
+                    'ok' => false,
+                    'message' => 'Could not send: '.mb_substr($e->getMessage(), 0, 200),
+                ];
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'results' => $results,
+            'requests' => $this->requestRows($container, true),
+        ]);
+    }
+
+    /** Where a request's email goes: the forwarder's current saved address(es), else the one the request was created with. @return array<int, string> */
+    private function requestEmails(ContainerQuoteRequest $req): array
+    {
+        if ($req->forwarder_id) {
+            $sup = Supplier::whereNull('deleted_at')->find($req->forwarder_id);
+            if ($sup && ($e = $this->extractEmails((string) $sup->email))) {
+                return $e;
+            }
+        }
+
+        return $this->extractEmails((string) $req->forwarder_email);
+    }
+
+    /** @return array<string, string> */
+    private function placeholderMap(string $toName, string $container, array $d, string $url): array
+    {
+        $vals = [
+            'forwarder' => $toName,
+            'container' => $container,
+            'container_size' => $d['container_size'],
+            'pickup_address' => $d['pickup_address'],
+            'loading_port' => $d['loading_port'],
+            'via_port' => $d['via_port'],
+            'discharge_port' => $d['discharge_port'],
+            'gross_weight' => $d['gross_weight'],
+            'link' => $url,
+        ];
+        $map = [];
+        foreach ($vals as $k => $v) {
+            $map['{'.$k.'}'] = trim((string) $v) === '' ? '-' : trim((string) $v);
+        }
+
+        return $map;
+    }
+
     public function send(Request $request): JsonResponse
     {
         if ($deny = $this->denyUnlessInternal()) {
@@ -1073,9 +1239,16 @@ class ContainerQuoteRequestController extends Controller
         return $default;
     }
 
-    private function sendOne(array $sender, array $toEmails, string $toName, string $container, array $d, array $text, string $url): void
+    private function sendOne(array $sender, array $toEmails, string $toName, string $container, array $d, array $text, string $url, ?array $custom = null): void
     {
-        ['subject' => $subject, 'html' => $html] = $this->renderMail($toName, $container, $d, $text, $url);
+        if ($custom !== null) {
+            // One-off wording typed by the user for this single email (already filled in, not saved anywhere).
+            $subject = $custom['subject'];
+            $html = nl2br(e($custom['body']));
+            $html = str_replace(e($url), '<a href="'.e($url).'">'.e($url).'</a>', $html);
+        } else {
+            ['subject' => $subject, 'html' => $html] = $this->renderMail($toName, $container, $d, $text, $url);
+        }
 
         // The quotation form (container details filled in from our Quotations page) goes along as a PDF.
         $pdf = null;

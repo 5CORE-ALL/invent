@@ -171,6 +171,7 @@
         .qz-page .modal-footer { background: var(--qz-soft); border-top: 1px solid var(--qz-line); padding: 14px 24px; }
         .qz-page .modal .table thead th { background: var(--qz-soft); color: var(--qz-ink); border-bottom: 1px solid var(--qz-line); font-weight: 700; }
         #draftsModal { z-index: 1090; }
+        #sdModal { z-index: 1080; }
         /* QR Form "Requests sent" table: dark blue header */
         .qz-page #qfModal #qfRequestsWrap table thead th { background: #1e3a8a !important; color: #fff !important; border-bottom: 1px solid #172554; }
         .qz-page .modal .table > :not(caption) > * > * { border-color: #eef3f6; }
@@ -437,6 +438,11 @@
                     <div class="d-flex align-items-center mb-2">
                         <button type="button" class="qf-sec-toggle" data-target="qfRequestsWrap" aria-expanded="true" title="Hide / show"><i class="fas fa-chevron-down"></i></button>
                         <div class="fw-bold text-uppercase small text-muted">Requests sent for this container</div>
+                        @if ($canEdit)
+                            <button type="button" class="btn btn-sm btn-primary ms-auto" id="qfShowDraft" disabled title="Tick forwarders in the table, then show / edit / send the draft only to them">
+                                <i class="fas fa-envelope-open-text me-1"></i> Show draft <span class="badge bg-light text-primary" id="qfSelCount">0</span>
+                            </button>
+                        @endif
                     </div>
                     <div class="table-responsive" id="qfRequestsWrap">
                         <table class="table table-sm align-middle mb-0">
@@ -638,6 +644,50 @@
                     <span class="badge bg-light text-dark me-auto" id="fwSelectedCount">0 selected</span>
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
                     <button type="button" class="btn btn-primary" id="fwSave"><i class="fas fa-save me-1"></i> Save selection</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {{-- Show draft: the email for the ticked forwarder(s) of one container; editable for this mail only, sent only to them --}}
+    <div class="modal fade" id="sdModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl my-2">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold"><i class="fas fa-envelope-open-text me-2"></i>Draft email — <span id="sdContainer"></span></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-danger py-2 d-none" id="sdError"></div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                        <span class="small text-muted">Edit this email if you like — changes apply to this email only and are not saved to the Draft emails list.</span>
+                        <select id="sdWho" class="form-select form-select-sm ms-auto" style="max-width: 300px;"></select>
+                    </div>
+                    <div class="border rounded px-3 py-2 small">
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                            <span class="text-muted">From:</span>
+                            <select id="sdFrom" class="form-select form-select-sm" style="width:auto;max-width:340px;" title="Mailbox this email is sent from">
+                                @foreach ($senderOptions as $opt)
+                                    <option value="{{ $opt['key'] }}" @selected($opt['key'] === $senderKey)>{{ $opt['name'] }} &lt;{{ $opt['email'] }}&gt;</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="mb-2"><span class="text-muted">To:</span> <span id="sdTo"></span></div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-0">Subject</label>
+                            <input type="text" id="sdSubject" class="form-control form-control-sm" maxlength="255">
+                        </div>
+                        <div>
+                            <label class="form-label small fw-semibold mb-0">Email</label>
+                            <textarea id="sdBody" class="form-control form-control-sm" rows="16" maxlength="20000"></textarea>
+                        </div>
+                        <div class="text-muted mt-2"><i class="fas fa-file-pdf text-danger"></i> The quotation form (PDF) is attached. The forwarder's personal link is kept in the email.</div>
+                    </div>
+                    <div id="sdResults" class="mt-3"></div>
+                </div>
+                <div class="modal-footer">
+                    <span class="badge bg-light text-dark me-auto" id="sdCount"></span>
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" id="sdSend"><i class="fas fa-paper-plane me-1"></i> <span id="sdSendLabel">Send</span></button>
                 </div>
             </div>
         </div>
@@ -1464,6 +1514,8 @@
                 forwarders: @json(route('container.quotations.forwarders')),
                 forwarderUpdate: @json(route('container.quotations.forwarders.update')),
                 quoteUpdate: @json(route('container.quotations.quotes.update')),
+                requestDraft: @json(route('container.quotations.request.draft')),
+                sendDraft: @json(route('container.quotations.send.draft')),
                 drafts: @json(route('container.quotations.drafts')),
                 draftSave: @json(route('container.quotations.drafts.save')),
                 draftDelete: @json(route('container.quotations.drafts.delete')),
@@ -1738,16 +1790,19 @@
             // Row selection (checkbox column before Rank)
             const qfSel = new Set();
             function qfSelSync() {
-                const all = document.getElementById('qfSelAll');
-                if (!all) return;
-                const boxes = [...qfModalEl.querySelectorAll('#qfRequests .qf-sel')];
+                const all = document.getElementById('qfSelAll') || {};
+                const boxes = [...qfModalEl.querySelectorAll('#qfRequests .qf-sel:not(:disabled)')];
                 const n = boxes.filter(b => b.checked).length;
+                const cnt = document.getElementById('qfSelCount');
+                if (cnt) cnt.textContent = String(n);
+                const sdb = document.getElementById('qfShowDraft');
+                if (sdb) sdb.disabled = n === 0;
                 all.checked = boxes.length > 0 && n === boxes.length;
                 all.indeterminate = n > 0 && n < boxes.length;
             }
             qfModalEl.addEventListener('change', function (e) {
                 if (e.target.id === 'qfSelAll') {
-                    qfModalEl.querySelectorAll('#qfRequests .qf-sel').forEach(function (b) {
+                    qfModalEl.querySelectorAll('#qfRequests .qf-sel:not(:disabled)').forEach(function (b) {
                         b.checked = e.target.checked;
                         if (b.checked) qfSel.add(b.dataset.key); else qfSel.delete(b.dataset.key);
                     });
@@ -2358,6 +2413,86 @@
                 if (!confirm('Replace the text with the default message?')) return;
                 showMsg(textErr, '');
                 try { fillText(await api(urls.text, 'POST', { reset: true })); } catch (err) { showMsg(textErr, err.message); }
+            });
+            // Show draft: edit the email for the ticked forwarder(s) of this container and send it only to them
+            const sdModalEl = document.getElementById('sdModal');
+            const sdErr = document.getElementById('sdError');
+            const sdWho = document.getElementById('sdWho');
+            let sdItems = [];     // { request_id, forwarder, to, subject, body }
+            let sdCur = 0;
+            let sdContainer = '';
+            function sdSaveCurrent() {
+                const it = sdItems[sdCur];
+                if (!it) return;
+                it.subject = document.getElementById('sdSubject').value;
+                it.body = document.getElementById('sdBody').value;
+            }
+            function sdShow(i) {
+                sdCur = i;
+                const it = sdItems[i];
+                if (!it) return;
+                document.getElementById('sdTo').innerHTML = it.to ? esc(it.to) : '<span class="text-danger">No email address saved for ' + esc(it.forwarder) + '</span>';
+                document.getElementById('sdSubject').value = it.subject;
+                document.getElementById('sdBody').value = it.body;
+            }
+            function sdLabel() {
+                document.getElementById('sdCount').textContent = sdItems.length + ' forwarder' + (sdItems.length === 1 ? '' : 's') + ' selected';
+                document.getElementById('sdSendLabel').textContent = 'Send to ' + (sdItems.length === 1 ? sdItems[0].forwarder : sdItems.length + ' selected');
+                sdWho.classList.toggle('d-none', sdItems.length < 2);
+            }
+            document.getElementById('qfShowDraft')?.addEventListener('click', async function () {
+                const ids = [...qfModalEl.querySelectorAll('#qfRequests .qf-sel:checked:not(:disabled)')].map(b => b.dataset.key);
+                if (!ids.length) return;
+                sdContainer = document.getElementById('qfContainer').textContent;
+                document.getElementById('sdContainer').textContent = sdContainer;
+                document.getElementById('sdResults').innerHTML = '';
+                showMsg(sdErr, '');
+                sdItems = [];
+                sdWho.innerHTML = '';
+                document.getElementById('sdSubject').value = '';
+                document.getElementById('sdBody').value = 'Loading…';
+                bootstrap.Modal.getOrCreateInstance(sdModalEl).show();
+                try {
+                    const from = document.getElementById('sdFrom').value;
+                    for (const id of ids) {
+                        const j = await api(urls.requestDraft + '?container=' + encodeURIComponent(sdContainer) + '&request_id=' + encodeURIComponent(id) + '&sender=' + encodeURIComponent(from));
+                        sdItems.push({ request_id: j.request_id, forwarder: j.forwarder, to: j.to, subject: j.subject, body: j.body });
+                    }
+                    sdWho.innerHTML = sdItems.map((it, i) => '<option value="' + i + '">' + esc(it.forwarder) + '</option>').join('');
+                    sdLabel();
+                    sdShow(0);
+                } catch (err) { showMsg(sdErr, err.message); document.getElementById('sdBody').value = ''; }
+            });
+            sdWho.addEventListener('change', function () { sdSaveCurrent(); sdShow(Number(sdWho.value)); });
+            document.getElementById('sdSend').addEventListener('click', async function () {
+                sdSaveCurrent();
+                showMsg(sdErr, '');
+                if (!sdItems.length) return;
+                const bad = sdItems.find(it => !String(it.subject).trim() || !String(it.body).trim());
+                if (bad) { showMsg(sdErr, 'Subject and email cannot be empty (' + bad.forwarder + ').'); return; }
+                const noMail = sdItems.find(it => !it.to);
+                if (noMail) { showMsg(sdErr, 'No email address saved for ' + noMail.forwarder + '. Add it with the pencil next to the name, then try again.'); return; }
+                const fromSel = document.getElementById('sdFrom');
+                const fromLabel = fromSel.options[fromSel.selectedIndex]?.text || '';
+                if (!confirm('Send this email' + (fromLabel ? ' from ' + fromLabel.trim() : '') + ' to ONLY: ' + sdItems.map(i => i.forwarder).join(', ') + '?')) return;
+                const btn = this;
+                btn.disabled = true;
+                try {
+                    const j = await api(urls.sendDraft, 'POST', {
+                        container_number: sdContainer,
+                        sender: fromSel.value,
+                        mails: sdItems.map(it => ({ request_id: it.request_id, subject: it.subject, body: it.body })),
+                    });
+                    document.getElementById('sdResults').innerHTML = (j.results || []).map(r =>
+                        '<div class="small ' + (r.ok ? 'text-success' : 'text-danger') + '"><i class="fas ' + (r.ok ? 'fa-check' : 'fa-triangle-exclamation') + ' me-1"></i>' +
+                        esc(r.forwarder) + (r.email ? ' (' + esc(r.email) + ')' : '') + (r.ok ? ' — sent' : ' — ' + esc(r.message || 'failed')) + '</div>').join('');
+                    if (j.requests) {
+                        qfLastReqs = j.requests;
+                        table.updateData([{ container_number: sdContainer, requests: j.requests }]);
+                        qfRerender();
+                    }
+                } catch (err) { showMsg(sdErr, err.message); }
+                finally { btn.disabled = false; }
             });
             // Draft emails (saved subject + message pairs; the ticked one is sent)
             const dmModalEl = document.getElementById('draftsModal');
