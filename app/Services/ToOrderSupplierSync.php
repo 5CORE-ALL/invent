@@ -27,15 +27,26 @@ class ToOrderSupplierSync
         $now = now();
 
         // Canonical: to_order_analysis.supplier_name
-        $toUpdated = (int) DB::table('to_order_analysis')
+        // NOTE: decide "row exists" with an explicit exists() check — NOT with the affected-row
+        // count of the UPDATE. MySQL reports 0 affected rows when the values are unchanged
+        // (same supplier and same updated_at second, e.g. right after the To Order page already
+        // wrote this row), which previously made us insert a blank duplicate row. A blank
+        // duplicate mfrg_progress row (newest id, qty NULL) then hid the real MIP qty on
+        // /forecast.analysis and pushed the SKU back to the "Order" stage.
+        $toExists = DB::table('to_order_analysis')
             ->whereNull('deleted_at')
             ->whereRaw('TRIM(UPPER(sku)) = ?', [$skuUpper])
-            ->update([
-                'supplier_name' => $supplierName,
-                'updated_at' => $now,
-            ]);
+            ->exists();
 
-        if ($toUpdated === 0) {
+        if ($toExists) {
+            DB::table('to_order_analysis')
+                ->whereNull('deleted_at')
+                ->whereRaw('TRIM(UPPER(sku)) = ?', [$skuUpper])
+                ->update([
+                    'supplier_name' => $supplierName,
+                    'updated_at' => $now,
+                ]);
+        } else {
             DB::table('to_order_analysis')->insert([
                 'sku' => $sku,
                 'parent' => $parentTrim !== '' ? $parentTrim : null,
@@ -46,15 +57,20 @@ class ToOrderSupplierSync
         }
 
         // MIP
-        $mfrgUpdated = (int) DB::table('mfrg_progress')
+        $mfrgExists = DB::table('mfrg_progress')
             ->whereNull('deleted_at')
             ->whereRaw('TRIM(UPPER(sku)) = ?', [$skuUpper])
-            ->update([
-                'supplier' => $supplierName,
-                'updated_at' => $now,
-            ]);
+            ->exists();
 
-        if ($mfrgUpdated === 0) {
+        if ($mfrgExists) {
+            DB::table('mfrg_progress')
+                ->whereNull('deleted_at')
+                ->whereRaw('TRIM(UPPER(sku)) = ?', [$skuUpper])
+                ->update([
+                    'supplier' => $supplierName,
+                    'updated_at' => $now,
+                ]);
+        } else {
             DB::table('mfrg_progress')->insert([
                 'sku' => $sku,
                 'parent' => $parentTrim !== '' ? $parentTrim : null,

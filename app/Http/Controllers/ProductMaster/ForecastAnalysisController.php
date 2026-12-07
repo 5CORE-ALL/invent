@@ -572,7 +572,18 @@ class ForecastAnalysisController extends Controller
                 'pkg_inst', 'u_manual', 'compliance', 'created_at',
             ])
             ->groupBy(fn ($item) => $normalizeSku($item->sku))
-            ->map(fn ($rows) => $rows->first());
+            ->map(function ($rows) {
+                // A SKU can have several live mfrg_progress rows. Prefer the real MIP row
+                // (ready_to_ship No/empty AND qty > 0) over a newer blank placeholder row
+                // (qty NULL, e.g. created by a supplier sync); otherwise the placeholder
+                // hides the MIP qty and the SKU falls back to the "Order" stage.
+                $activeMip = $rows->first(function ($r) {
+                    $rts = trim((string) ($r->ready_to_ship ?? ''));
+                    return ($rts === '' || $rts === 'No') && (float) ($r->qty ?? 0) > 0;
+                });
+
+                return $activeMip ?? $rows->first();
+            });
 
         // LMP (Lowest Market Price) lookups — same source the /amazon-tabulator-view page
         // uses, so the LMP column on /forecast.analysis stays in lock-step with Amazon

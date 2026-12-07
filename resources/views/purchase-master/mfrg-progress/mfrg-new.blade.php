@@ -2097,7 +2097,9 @@
                 { key: 'pkg_inst', label: 'Pkg Inst', type: 'select', options: function () { return YESNO; } },
                 { key: 'u_manual', label: 'U-Manual', type: 'select', options: function () { return YESNO; } },
                 { key: 'compliance', label: 'Compliance', type: 'select', options: function () { return YESNO; } },
-                { key: 'ready_to_ship', label: 'Ready To Ship', type: 'select', options: function () { return YESNO; } },
+                { key: 'stage', label: 'Stage', type: 'select', options: function () {
+                    return [['', 'Not set']].concat(Object.keys(STAGE_LABELS).filter(function (k) { return k !== ''; }).map(function (k) { return [k, STAGE_LABELS[k]]; }));
+                } },
                 { key: 'barcode_sku', label: 'Barcode SKU', type: 'text' },
                 { key: 'artwork_manual_book', label: 'Artwork Manual Book', type: 'text' },
                 { key: 'o_links', label: 'O Links', type: 'text' },
