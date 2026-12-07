@@ -170,6 +170,8 @@
         .qz-page .modal-body { background: #fff; padding: 22px 24px; }
         .qz-page .modal-footer { background: var(--qz-soft); border-top: 1px solid var(--qz-line); padding: 14px 24px; }
         .qz-page .modal .table thead th { background: var(--qz-soft); color: var(--qz-ink); border-bottom: 1px solid var(--qz-line); font-weight: 700; }
+        /* QR Form "Requests sent" table: dark blue header */
+        .qz-page #qfModal #qfRequestsWrap table thead th { background: #1e3a8a !important; color: #fff !important; border-bottom: 1px solid #172554; }
         .qz-page .modal .table > :not(caption) > * > * { border-color: #eef3f6; }
         .qz-page .alert { border-radius: 14px; border: 0; }
         .qz-page .qc-q-btn, .qz-page .qc-qr-btn, .qz-page .qc-qf-btn, .qz-page .qc-send-btn { transition: all .15s ease; }
