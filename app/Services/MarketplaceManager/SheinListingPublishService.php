@@ -1072,22 +1072,9 @@ class SheinListingPublishService
             if (! is_string($key) || ! is_array($list) || ! preg_match('/name/i', $key) || preg_match('/value/i', $key)) {
                 continue;
             }
-            $first = '';
-            foreach ($list as $row) {
-                if (! is_array($row)) {
-                    continue;
-                }
-                $text = trim((string) ($row['name'] ?? $row['attribute_name'] ?? $row['value'] ?? ''));
-                if ($text === '') {
-                    continue;
-                }
-                if (strtolower(substr((string) ($row['language'] ?? ''), 0, 2)) === 'en') {
-                    return $text;
-                }
-                $first = $first !== '' ? $first : $text;
-            }
-            if ($first !== '') {
-                return $first;
+            $text = $this->multiLanguageText($list);
+            if ($text !== '') {
+                return $text;
             }
         }
         // Any other text field that holds the attribute's name.
@@ -1513,26 +1500,99 @@ class SheinListingPublishService
         if (! is_array($attr)) {
             return [];
         }
-        $list = $attr['attribute_value_info_list'] ?? $attr['attributeValueInfoList'] ?? [];
-        if (! is_array($list)) {
-            return [];
+        $list = $attr['attribute_value_info_list'] ?? $attr['attributeValueInfoList'] ?? null;
+        if (! is_array($list) || $list === []) {
+            // Same list under another name: any list of rows that carry a value id.
+            $list = [];
+            foreach ($attr as $key => $candidate) {
+                if (! is_string($key) || ! is_array($candidate) || $candidate === [] || ! preg_match('/value|option/i', $key)) {
+                    continue;
+                }
+                $firstRow = reset($candidate);
+                if (is_array($firstRow) && $this->valueRowId($firstRow) > 0) {
+                    $list = $candidate;
+                    break;
+                }
+            }
         }
         $out = [];
+        $seen = [];
         foreach ($list as $row) {
             if (! is_array($row)) {
                 continue;
             }
-            $id = (int) ($row['attribute_value_id'] ?? $row['attributeValueId'] ?? 0);
-            if ($id <= 0) {
+            $id = $this->valueRowId($row);
+            if ($id <= 0 || isset($seen[$id])) {
                 continue;
             }
-            $out[] = [
-                'id' => $id,
-                'name' => trim((string) ($row['attribute_value_en'] ?? $row['attribute_value'] ?? $row['attributeValue'] ?? '')),
-            ];
+            $seen[$id] = true;
+            $out[] = ['id' => $id, 'name' => $this->valueRowName($row)];
         }
 
         return $out;
+    }
+
+    /** @param  array<string, mixed>  $row */
+    private function valueRowId(array $row): int
+    {
+        foreach (['attribute_value_id', 'attributeValueId', 'value_id', 'valueId', 'id'] as $key) {
+            if (isset($row[$key]) && is_numeric($row[$key]) && (int) $row[$key] > 0) {
+                return (int) $row[$key];
+            }
+        }
+
+        return 0;
+    }
+
+    /** @param  array<string, mixed>  $row */
+    private function valueRowName(array $row): string
+    {
+        foreach (['attribute_value_en', 'attributeValueEn', 'attribute_value_name_en', 'attribute_value', 'attributeValue', 'attribute_value_name', 'value_name', 'valueName', 'name'] as $key) {
+            if (isset($row[$key]) && is_string($row[$key]) && trim($row[$key]) !== '') {
+                return trim($row[$key]);
+            }
+        }
+        foreach ($row as $key => $list) {
+            if (is_string($key) && is_array($list) && $list !== [] && preg_match('/name|value|multi|language/i', $key)) {
+                $text = $this->multiLanguageText($list);
+                if ($text !== '') {
+                    return $text;
+                }
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Text out of a per-language list such as [{language: "en", name: "Material"}]; English first.
+     *
+     * @param  array<int|string, mixed>  $list
+     */
+    private function multiLanguageText(array $list): string
+    {
+        $first = '';
+        foreach ($list as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $text = '';
+            foreach (['name', 'attribute_name', 'attribute_value', 'value', 'text', 'remark'] as $key) {
+                if (isset($row[$key]) && is_string($row[$key]) && trim($row[$key]) !== '') {
+                    $text = trim($row[$key]);
+                    break;
+                }
+            }
+            if ($text === '') {
+                continue;
+            }
+            if (strtolower(substr((string) ($row['language'] ?? $row['lang'] ?? ''), 0, 2)) === 'en') {
+                return $text;
+            }
+            $first = $first !== '' ? $first : $text;
+        }
+
+        return $first;
     }
 
     /** @var array<string, array<string, string>> */
@@ -1663,8 +1723,14 @@ class SheinListingPublishService
 
         $id = (int) ($attr['attribute_id'] ?? $attr['attributeId'] ?? 0);
         $name = $this->attributeLabel($attr);
+        if ($name === '' || $names === []) {
+            Log::warning('Shein publish: attribute without a '.($name === '' ? 'readable name' : 'dropdown list'), [
+                'attribute_id' => $id,
+                'keys' => array_keys($attr),
+                'sample' => mb_substr((string) json_encode($attr, JSON_UNESCAPED_UNICODE), 0, 1500),
+            ]);
+        }
         if ($name === '') {
-            Log::warning('Shein publish: attribute without a readable name', ['attribute_id' => $id, 'keys' => array_keys($attr)]);
             $name = 'Shein attribute #'.$id;
         }
 
