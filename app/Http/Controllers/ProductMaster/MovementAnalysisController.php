@@ -138,7 +138,10 @@ class MovementAnalysisController extends Controller
             // ignore missing amazon_data_view
         }
 
-        $processedData = $filteredData->map(function ($item) use ($shopifyData, $movementBySku, $amzPriceBySku, $stdPriceBySku) {
+        // MOQ = the same number /forecast.analysis shows (forecast approved qty, else product master).
+        $forecastMoqBySku = \App\Services\ForecastMoqResolver::forSkus($skus);
+
+        $processedData = $filteredData->map(function ($item) use ($shopifyData, $movementBySku, $amzPriceBySku, $stdPriceBySku, $forecastMoqBySku) {
             $childSku = trim((string) ($item->sku ?? ''));
             $parent = trim((string) ($item->parent ?? ''));
             $item->sku = $childSku;
@@ -197,7 +200,8 @@ class MovementAnalysisController extends Controller
                 : (json_decode((string) $rawValues, true) ?: []);
             $item->lp = (isset($valuesJson['lp']) && is_numeric($valuesJson['lp'])) ? (float) $valuesJson['lp'] : 0;
             $item->ship = (isset($valuesJson['ship']) && is_numeric($valuesJson['ship'])) ? (float) $valuesJson['ship'] : 0;
-            $item->moq = (isset($valuesJson['moq']) && is_numeric($valuesJson['moq'])) ? (int) round((float) $valuesJson['moq']) : 0;
+            $item->moq = $forecastMoqBySku[\App\Services\ForecastMoqResolver::normalizeSku($childSku)]
+                ?? ((isset($valuesJson['moq']) && is_numeric($valuesJson['moq'])) ? (int) round((float) $valuesJson['moq']) : 0);
 
             $inv = (float) ($item->INV ?? 0);
             $l30 = (float) ($item->L30 ?? 0);

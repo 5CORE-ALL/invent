@@ -3369,7 +3369,10 @@ class ForecastAnalysisController extends Controller
                 'inv'          => $sh ? (int) ($sh->inv ?? 0) : 0,
                 'cp'           => $values['cp'] ?? '',
                 'cbm'          => $values['cbm'] ?? '',
-                'moq'          => $r->approved_qty,    // mirror what the main view shows for MOQ
+                // mirror what the main view shows for MOQ: approved qty, else product-master MOQ
+                'moq'          => ($r->approved_qty !== null && $r->approved_qty !== '')
+                    ? $r->approved_qty
+                    : (is_numeric($values['moq'] ?? null) ? $values['moq'] : null),
                 'approved_qty' => $r->approved_qty,
                 'nr'           => $r->nr,
                 'req'          => $r->req,
