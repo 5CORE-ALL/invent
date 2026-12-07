@@ -721,7 +721,7 @@ class ChannelItemDataController extends Ebay1DataController
     /** POST {base}/import-template — the Macy's template sheet: its categories and column heads become this page's. */
     public function macysImportTemplate(Request $request)
     {
-        $request->validate(['file' => 'required|file|mimes:xlsx,xlsm|max:20480']);
+        $request->validate(['file' => 'required|file|extensions:xlsx,xlsm|max:20480']);
         if (! $this->catalog()->ready() || ! \Illuminate\Support\Facades\Schema::hasTable('export_templates')) {
             return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (tables of the Macy\'s export are missing).'], 500);
         }

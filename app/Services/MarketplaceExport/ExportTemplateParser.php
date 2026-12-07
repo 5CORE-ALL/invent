@@ -72,12 +72,62 @@ class ExportTemplateParser
             }
         }
 
+        if ($categories === []) {
+            // A flat template (Doba): one set of columns for every product. It becomes a single category; the columns
+            // its instructions sheet marks "Required" are required, the others optional.
+            $categories = [self::SINGLE_CATEGORY];
+            $required = $this->instructionRequired($book);
+            foreach ($fields as $i => $f) {
+                $isRequired = $required[strtolower($f['label'])] ?? $required[strtolower($f['code'])] ?? false;
+                $fields[$i]['req'] = [self::SINGLE_CATEGORY => $isRequired ? 'R' : 'O'];
+            }
+        }
+
         return [
             'data_sheet' => $data->getTitle(),
             'first_row' => $firstRow,
             'fields' => $fields,
             'categories' => array_values($categories),
         ];
+    }
+
+    /** Name of the one category of a template that has no categories. */
+    public const SINGLE_CATEGORY = 'All products';
+
+    /**
+     * Required columns according to an instructions sheet ("Field | Required | ..."), by lower case column name.
+     *
+     * @return array<string, bool>
+     */
+    private function instructionRequired(Spreadsheet $book): array
+    {
+        $out = [];
+        foreach ($book->getAllSheets() as $sheet) {
+            if (stripos($sheet->getTitle(), 'instruction') === false) {
+                continue;
+            }
+            $head = null;
+            $last = min(15, $sheet->getHighestRow());
+            for ($r = 1; $r <= $last; $r++) {
+                if (strcasecmp(trim((string) $sheet->getCell('B'.$r)->getValue()), 'Required') === 0 && trim((string) $sheet->getCell('A'.$r)->getValue()) !== '') {
+                    $head = $r;
+                    break;
+                }
+            }
+            if ($head === null) {
+                continue;
+            }
+            for ($r = $head + 1; $r <= $sheet->getHighestRow(); $r++) {
+                $label = strtolower(trim((string) $sheet->getCell('A'.$r)->getValue()));
+                if ($label !== '') {
+                    $out[$label] = strcasecmp(trim((string) $sheet->getCell('B'.$r)->getValue()), 'Yes') === 0;
+                }
+            }
+
+            return $out;
+        }
+
+        return $out;
     }
 
     private function dataSheet(Spreadsheet $book): Worksheet

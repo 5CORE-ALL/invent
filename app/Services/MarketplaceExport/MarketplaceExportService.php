@@ -131,8 +131,29 @@ class MarketplaceExportService
                 $source = 'category';
             } elseif (preg_match('/^(shop ?sku|seller ?sku|sku|item ?sku)\b/', strtolower((string) $f['label'])) || strtolower($code) === 'shopsku') {
                 $source = 'sku';
-            } elseif (preg_match('/variant group|\bpid\b|group code/', $text)) {
+            } elseif (preg_match('/variant group|\bpid\b|group code|\bspu\b/', $text)) {
                 $source = 'variant_group';
+            } elseif (preg_match('/^package (length|width|height) of package 1$/', strtolower((string) $f['label']), $m)) {
+                $source = 'package_'.$m[1];
+            } elseif (strtolower((string) $f['label']) === 'package weight of package 1') {
+                $source = 'weight_lb';
+            } elseif (preg_match('/^product images? (\d)$/', strtolower((string) $f['label']), $m) && (int) $m[1] >= 1 && (int) $m[1] <= 6) {
+                $source = 'image_'.$m[1];
+            } elseif (strtolower((string) $f['label']) === 'product details') {
+                $source = 'description';
+            } elseif (preg_match('/^highlights (\d)$/', strtolower((string) $f['label']), $m) && (int) $m[1] >= 1 && (int) $m[1] <= 5) {
+                $source = 'bullet_'.$m[1];
+            } elseif (preg_match('/^(ship from country|package size unit|package weight unit|packaging weight unit|number of packages|use default return address|shipping limitations|prohibited marketplace|processing time)/', strtolower((string) $f['label']))) {
+                $source = 'fixed';
+                $fixed = match (true) {
+                    str_starts_with(strtolower((string) $f['label']), 'ship from') => 'US',
+                    str_contains(strtolower((string) $f['label']), 'size unit') => 'inch',
+                    str_contains(strtolower((string) $f['label']), 'weight unit') => 'lbs',
+                    str_starts_with(strtolower((string) $f['label']), 'number of') => '1',
+                    str_starts_with(strtolower((string) $f['label']), 'use default') => 'Yes',
+                    str_starts_with(strtolower((string) $f['label']), 'processing') => '3',
+                    default => 'Unlimited',
+                };
             } elseif (preg_match('/\bupc\b/', $text)) {
                 $source = 'upc';
             } elseif (preg_match('/product ?name|^title|\btitle$/', strtolower((string) $f['label'])) && ! str_contains($text, 'harmonize')) {

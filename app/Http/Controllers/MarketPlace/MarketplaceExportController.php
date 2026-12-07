@@ -65,6 +65,10 @@ class MarketplaceExportController extends Controller
             $s = $saved[$this->key($p['sku'])] ?? null;
             $category = $s['category'] ?? '';
             $state = $s['state'] ?? '';
+            if ($category === '' && ($only = $this->onlyCategory($tpl)) !== '') {
+                $category = $only; // a template with one category: every SKU is in it
+                $state = 'confirmed';
+            }
             $fromPage = (string) ($page[$this->key($p['sku'])]['category'] ?? '');
             if ($fromPage !== '') {
                 $category = $fromPage;
@@ -91,7 +95,9 @@ class MarketplaceExportController extends Controller
     {
         $data = $request->validate([
             'name' => 'required|string|max:150',
-            'file' => 'required|file|mimes:xlsx,xlsm|max:20480',
+            // The extension is checked, not the detected MIME type: the server's MIME database reports some perfectly good
+            // .xlsx files (zipped differently by the tool that made them) as plain zip. The file is opened and read below.
+            'file' => 'required|file|extensions:xlsx,xlsm|max:20480',
         ]);
         $key = Str::slug($data['name']) ?: 'template';
 
@@ -319,7 +325,7 @@ class MarketplaceExportController extends Controller
             $category = $over['category']; // the Item Data page decides
         }
         if (! in_array($category, $tpl['categories'], true)) {
-            $category = '';
+            $category = $this->onlyCategory($tpl);
         }
         if ($category === '') {
             return response()->json(['success' => false, 'message' => 'Choose a category for this SKU first.'], 422);
@@ -446,7 +452,7 @@ class MarketplaceExportController extends Controller
             $row = $saved[$this->key($sku)] ?? null;
             $category = trim((string) ($row->category_code ?? ''));
             if (! in_array($category, $tpl['categories'], true)) {
-                $category = '';
+                $category = $this->onlyCategory($tpl);
             }
             $over = $page[$this->key($sku)] ?? null;
             $state = (string) ($row->category_state ?? '');
@@ -572,6 +578,9 @@ class MarketplaceExportController extends Controller
                 $row = null;
             }
             if ($category === '' || ! in_array($category, $tpl['categories'], true)) {
+                $category = $this->onlyCategory($tpl);
+            }
+            if ($category === '') {
                 $noCategory[] = $sku;
 
                 continue;
@@ -740,6 +749,12 @@ class MarketplaceExportController extends Controller
         }
 
         return '';
+    }
+
+    /** The category of a template that has only one (a flat template such as Doba's), else ''. */
+    private function onlyCategory(array $tpl): string
+    {
+        return count($tpl['categories']) === 1 ? (string) $tpl['categories'][0] : '';
     }
 
     private function key(string $sku): string
