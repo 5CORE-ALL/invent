@@ -2023,7 +2023,7 @@
                     return [['', '— (clear)']].concat(zones.map(function (z) { return [z, z]; }));
                 } },
                 { key: 'supplier', label: 'R2S Supplier', type: 'text', source: 'r2s', column: 'supplier' },
-                { key: 'stage', label: 'Stage', type: 'select', source: 'forecast', column: 'Stage', options: function () { return STAGE_OPTS; } },
+                { key: 'stage', label: 'Stage', type: 'select', source: 'forecast', column: 'Stage', hidden: true, options: function () { return STAGE_OPTS; } },
                 { key: 'nr', label: 'NRP', type: 'select', source: 'forecast', column: 'NR', options: function () { return NR_OPTS; } },
                 { key: 'or_qty', label: 'Or. QTY', type: 'number', source: 'r2s', column: 'qty' },
                 { key: 'rec_qty', label: 'Rec. QTY', type: 'number', source: 'r2s', column: 'rec_qty' },
@@ -2047,6 +2047,7 @@
                 if (!formEl) return;
                 let html = '';
                 R2S_EDIT_FIELDS.forEach(function (f) {
+                    if (f.hidden) return; // not shown (and so never saved) from this modal
                     const id = 'r2s-edit-' + f.key;
                     let val = baseline[f.key] == null ? '' : baseline[f.key];
                     let input = '';
