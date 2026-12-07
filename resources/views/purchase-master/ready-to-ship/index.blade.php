@@ -2051,7 +2051,7 @@
                 { key: 'amount', label: 'Amount', type: 'text', readonly: true, hidden: true },
                 { key: 'packing_list', label: 'Packing', type: 'select', source: 'r2s', column: 'packing_list', options: function () { return YESNO; } },
                 { key: 'packing_list_link', label: 'Packing URL', type: 'url', source: 'r2s', column: 'packing_list_link' },
-                { key: 'pay_term', label: 'Terms', type: 'select', source: 'r2s', column: 'pay_term', options: function () { return PAY_OPTS; } },
+                { key: 'pay_term', label: 'Terms', type: 'select', source: 'r2s', column: 'pay_term', hidden: true, options: function () { return PAY_OPTS; } },
                 { key: 'payment_confirmation', label: 'ADV Confirm', type: 'select', source: 'r2s', column: 'payment_confirmation', hidden: true, options: function () { return YESNO; } },
                 { key: 'photo_mail_send', label: 'New Photo', type: 'select', source: 'r2s', column: 'photo_mail_send', showOnlyIfNoPhoto: true, options: function () { return YESNO; } },
                 // Item dimensions — product master (same data + inch<->cm conversion as /shipping-master).
