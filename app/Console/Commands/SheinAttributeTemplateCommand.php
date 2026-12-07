@@ -24,9 +24,10 @@ class SheinAttributeTemplateCommand extends Command
         $search = trim((string) $this->option('search'));
 
         if ($search !== '') {
-            $hits = $api->searchListingCategories($search, $search);
+            $found = $api->searchListingCategories($search, $search);
+            $hits = array_values((array) ($found['categories'] ?? []));
             if ($hits === []) {
-                $this->error('No category found for "'.$search.'".');
+                $this->error($found['message'] ?? 'No category found for "'.$search.'".');
 
                 return self::FAILURE;
             }
