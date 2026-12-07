@@ -2062,7 +2062,7 @@
                 { key: 'dim_w_cm', label: 'Width (CM)', type: 'number', source: 'dims', column: 'w_cm', pair: 'dim_w', toPair: 1 / 2.54 },
                 { key: 'dim_h_cm', label: 'Height (CM)', type: 'number', source: 'dims', column: 'h_cm', pair: 'dim_h', toPair: 1 / 2.54 },
                 { key: 'model_number', label: 'Model Number', type: 'text', readonly: true, hidden: true },
-                { key: 'followup_delivery', label: 'Followup Delivery', type: 'text', readonly: true },
+                { key: 'followup_delivery', label: 'Followup Delivery', type: 'text', readonly: true, hidden: true },
                 { key: 'container_rfq', label: 'Container RFQ', type: 'text', readonly: true },
                 { key: 'quote_result', label: 'Quote Result', type: 'text', readonly: true },
             ];
