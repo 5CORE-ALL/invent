@@ -2226,7 +2226,14 @@ class ForecastAnalysisController extends Controller
 
             $this->logForecastAnalysisChange($sku, $parent, 'r2s', $oldR2s, $valueNum);
 
-            return response()->json(['success' => true, 'message' => 'R2S updated successfully']);
+            // Goods that move MIP -> R2S leave MIP: take the qty added to R2S out of open MIP.
+            $mipRemaining = $this->consumeMipForR2sMove($sku, $parent, $valueNum - (float) ($oldR2s ?? 0));
+
+            return response()->json([
+                'success' => true,
+                'message' => 'R2S updated successfully',
+                'mip_qty' => $mipRemaining,
+            ]);
         }
 
         // Handle TRANSIT_MOVE: write qty to transit_container_details, clear ready_to_ship, update stage
@@ -2470,7 +2477,15 @@ class ForecastAnalysisController extends Controller
                 }
 
                 if(strtolower($value) === 'r2s'){
-                    $this->upsertReadyToShipQtyForSku($sku, $parent, (float) ($orderQty ?? 0));
+                    $r2sBefore = (float) DB::table('ready_to_ship')
+                        ->whereNull('deleted_at')
+                        ->where('transit_inv_status', 0)
+                        ->whereRaw('TRIM(UPPER(sku)) = ?', [strtoupper(trim($sku))])
+                        ->sum('qty');
+                    $r2sTarget = (float) ($orderQty ?? 0);
+                    $this->upsertReadyToShipQtyForSku($sku, $parent, $r2sTarget);
+                    // MIP -> R2S: the goods leave MIP.
+                    $this->consumeMipForR2sMove($sku, $parent, $r2sTarget - $r2sBefore);
                 }
 
                 // Multi-stage: a SKU can legitimately sit in several stages at once
@@ -2559,7 +2574,15 @@ class ForecastAnalysisController extends Controller
                 }
 
                 if(strtolower($value) === 'r2s'){
-                    $this->upsertReadyToShipQtyForSku($sku, $parent, (float) ($orderQty ?? 0));
+                    $r2sBefore = (float) DB::table('ready_to_ship')
+                        ->whereNull('deleted_at')
+                        ->where('transit_inv_status', 0)
+                        ->whereRaw('TRIM(UPPER(sku)) = ?', [strtoupper(trim($sku))])
+                        ->sum('qty');
+                    $r2sTarget = (float) ($orderQty ?? 0);
+                    $this->upsertReadyToShipQtyForSku($sku, $parent, $r2sTarget);
+                    // MIP -> R2S: the goods leave MIP.
+                    $this->consumeMipForR2sMove($sku, $parent, $r2sTarget - $r2sBefore);
                 }
 
                 // Multi-stage: keep every other pipeline table intact so a SKU can
@@ -2800,6 +2823,65 @@ class ForecastAnalysisController extends Controller
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Goods moved from MIP to Ready To Ship must stop counting as MIP.
+     *
+     * Takes $movedQty out of the SKU's open MIP rows (ready_to_ship No/empty, qty > 0), newest
+     * first. A row that is fully moved is flagged ready_to_ship = 'Yes' (the MIP page's
+     * "moved to R2S" marker, qty kept for history); a partly moved row just has its qty lowered.
+     *
+     * @return float MIP qty still open for the SKU afterwards
+     */
+    private function consumeMipForR2sMove(string $sku, ?string $parent, float $movedQty): float
+    {
+        $skuUpper = strtoupper(trim($sku));
+        if ($skuUpper === '') {
+            return 0.0;
+        }
+
+        $rows = DB::table('mfrg_progress')
+            ->whereNull('deleted_at')
+            ->where(function ($q) {
+                $q->whereNull('ready_to_ship')->orWhere('ready_to_ship', '')->orWhere('ready_to_ship', 'No');
+            })
+            ->where('qty', '>', 0)
+            ->whereRaw('TRIM(UPPER(sku)) = ?', [$skuUpper])
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $oldMip = (float) $rows->sum(fn ($r) => (float) ($r->qty ?? 0));
+        if ($rows->isEmpty() || $movedQty <= 0) {
+            return $oldMip;
+        }
+
+        $remaining = $movedQty;
+        foreach ($rows as $r) {
+            if ($remaining <= 0) {
+                break;
+            }
+            $rowQty = (float) $r->qty;
+            if ($remaining >= $rowQty) {
+                DB::table('mfrg_progress')->where('id', $r->id)->update([
+                    'ready_to_ship' => 'Yes',
+                    'updated_at' => now(),
+                ]);
+                $remaining -= $rowQty;
+            } else {
+                DB::table('mfrg_progress')->where('id', $r->id)->update([
+                    'qty' => $rowQty - $remaining,
+                    'updated_at' => now(),
+                ]);
+                $remaining = 0;
+            }
+        }
+
+        $newMip = max(0.0, $oldMip - $movedQty);
+        $this->logForecastAnalysisChange($sku, $parent, 'mip', $oldMip, $newMip);
+
+        return $newMip;
     }
 
     /**

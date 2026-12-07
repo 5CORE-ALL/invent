@@ -2236,6 +2236,7 @@
                             message: res.message || '',
                             date_apprvl: res.date_apprvl || null,
                             doa_stamped: !!res.doa_stamped,
+                            mip_qty: (res.mip_qty === undefined || res.mip_qty === null) ? null : Number(res.mip_qty),
                         });
                     } else {
                         resolve({ ok: false, payload: payload, message: (res && res.message) || 'Not saved' });
@@ -3279,12 +3280,19 @@
                 } else {
                     next = next.filter(function (s) { return s !== stage; });
                 }
+                // Goods moved MIP -> R2S leave MIP (server already took the qty out of MIP).
+                let mipPatch = null;
+                if (checked && stage === 'r2s' && res.mip_qty !== null && res.mip_qty !== undefined) {
+                    mipPatch = Math.max(0, res.mip_qty);
+                    if (mipPatch <= 0) next = next.filter(function (s) { return s !== 'mip'; });
+                }
                 next = normalizeForecastStages(next);
 
                 const patch = { stages: next, stage: next[0] || '' };
                 if (FORECAST_STAGE_QTY_MAP[stage]) {
                     patch[FORECAST_STAGE_QTY_MAP[stage].field] = checked ? (parseFloat(payload.value) || 0) : 0;
                 }
+                if (mipPatch !== null) patch.order_given = mipPatch;
                 if (stage === 'appr_req') patch.appr_req_qty = checked ? moqNum : 0;
                 // DOA stamps automatically when Order qty goes from <1 → >0.
                 if (res.doa_stamped && res.date_apprvl) {
