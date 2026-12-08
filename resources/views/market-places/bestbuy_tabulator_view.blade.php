@@ -1078,8 +1078,10 @@
                 const ship = (typeof ebayDgShip === 'function') ? ebayDgShip(rowData) : (parseFloat(rowData.Ship_productmaster) || 0);
                 const margin = (typeof ebayDilTakehomeMargin === 'function') ? ebayDilTakehomeMargin(rowData) : 0.80;
                 if (!(lp > 0) || !(margin > 0)) { skippedCount++; return; }
-                const newSprice = parseFloat(((lp * (1 + target / 100) + ship) / margin).toFixed(2));
+                let newSprice = parseFloat(((lp * (1 + target / 100) + ship) / margin).toFixed(2));
                 if (!isFinite(newSprice) || newSprice <= 0) { skippedCount++; return; }
+                // A Price floor: the higher of the target price and A Price.
+                if (!(typeof window.chStdIsClearance === 'function' && window.chStdIsClearance(rowData))) newSprice = bestbuyAmzFloor(rowData, newSprice);
 
                 const gross = (newSprice * margin) - ship - lp;
                 const sgpft = (gross / newSprice) * 100;
@@ -1168,6 +1170,8 @@
                         
                         // Ensure minimum price
                         newSprice = Math.max(0.99, newSprice);
+                        // A Price floor: the higher of the computed price and A Price.
+                        if (!(typeof window.chStdIsClearance === 'function' && window.chStdIsClearance(rowData))) newSprice = bestbuyAmzFloor(rowData, newSprice);
                         
                         // Update SPRICE in table
                         row.update({
