@@ -901,6 +901,15 @@
                             </div>
                         </div>
                     </div>
+                    <div id="lc-amz-extra" class="d-none mt-4">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div class="lc-section-title mb-0">More fields Amazon requires <span class="text-muted fw-normal" id="lc-amz-extra-type"></span></div>
+                            <button type="button" class="btn-lc btn-lc-ghost btn-sm" id="lc-amz-extra-reload"><i class="fas fa-sync-alt me-1"></i>Reload fields</button>
+                        </div>
+                        <p class="lc-help" id="lc-amz-extra-help">Amazon rejects this product type without these. Fill them in before you publish.</p>
+                        <div id="lc-amz-extra-status" class="lc-help"></div>
+                        <div class="row g-3" id="lc-amz-extra-fields"></div>
+                    </div>
                 </div>
 
                 <div class="lc-pane" data-pane="variations">
@@ -2936,6 +2945,131 @@
         return 'Black';
     }
 
+    // ---- Amazon: other fields the product type requires (entered before publish) ----
+    let amzExtraFields = [];
+    let amzExtraLoaded = false;
+    let amzExtraType = '';
+    let amzExtraSeq = 0;
+
+    function amzHasValue(v) {
+        if (Array.isArray(v)) return v.some(x => String(x).trim() !== '');
+        return v !== undefined && v !== null && String(v).trim() !== '';
+    }
+
+    function savedAmzExtras() {
+        const v = currentDraft && currentDraft.listing_details && currentDraft.listing_details.amazon_extra_attributes;
+        return (v && typeof v === 'object' && !Array.isArray(v)) ? Object.assign({}, v) : {};
+    }
+
+    function collectAmzExtras() {
+        if (!amzExtraLoaded) return savedAmzExtras();
+        const out = {};
+        $('#lc-amz-extra-fields [data-amz-key]').each(function () {
+            const key = String($(this).attr('data-amz-key') || '');
+            if (!key) return;
+            let v;
+            if ($(this).is('select[multiple]')) {
+                v = ($(this).val() || []).filter(Boolean);
+            } else if ($(this).is('textarea')) {
+                v = String($(this).val() || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            } else {
+                v = String($(this).val() || '').trim();
+            }
+            if (amzHasValue(v)) out[key] = v;
+        });
+        return out;
+    }
+
+    function amzExtraFieldHtml(f, value) {
+        const key = escapeHtml(f.key);
+        const need = !!(f.required || f.from_error);
+        const arr = Array.isArray(value) ? value.map(String) : (amzHasValue(value) ? [String(value)] : []);
+        const enums = Array.isArray(f.enum) ? f.enum : [];
+        const names = Array.isArray(f.enum_names) ? f.enum_names : [];
+        let input;
+        let col = 'col-md-6';
+        if (f.type === 'boolean') {
+            const cur = (arr[0] || '').toLowerCase();
+            input = `<select class="form-select" data-amz-key="${key}"><option value="">Select…</option>`
+                + `<option value="true"${cur === 'true' ? ' selected' : ''}>Yes</option>`
+                + `<option value="false"${cur === 'false' ? ' selected' : ''}>No</option></select>`;
+        } else if (enums.length) {
+            const opts = enums.map((o, i) => {
+                const sel = arr.includes(String(o)) ? ' selected' : '';
+                return `<option value="${escapeHtml(o)}"${sel}>${escapeHtml(names[i] || o)}</option>`;
+            }).join('');
+            if (f.multi) {
+                input = `<select class="form-select" multiple size="${Math.min(6, Math.max(3, enums.length))}" data-amz-key="${key}">${opts}</select>`
+                    + '<div class="form-text">Hold Ctrl (Cmd) to pick more than one.</div>';
+            } else {
+                input = `<select class="form-select" data-amz-key="${key}"><option value="">Select…</option>${opts}</select>`;
+            }
+        } else if (f.multi) {
+            col = 'col-md-12';
+            input = `<textarea class="form-control" rows="3" data-amz-key="${key}" placeholder="One value per line (up to ${parseInt(f.max_items, 10) || 5})">${escapeHtml(arr.join('\n'))}</textarea>`;
+        } else {
+            const numeric = f.type === 'integer' || f.type === 'number';
+            input = `<input class="form-control" data-amz-key="${key}" type="${numeric ? 'number' : 'text'}"${numeric ? ` step="${f.type === 'integer' ? '1' : 'any'}"` : ''}`
+                + `${f.max_length ? ` maxlength="${parseInt(f.max_length, 10)}"` : ''} value="${escapeHtml(arr[0] || '')}">`;
+        }
+        const hint = f.description && !enums.length ? `<div class="form-text">${escapeHtml(f.description)}</div>` : '';
+        return `<div class="${col}"><label class="form-label">${escapeHtml(f.title)}${need ? ' <span class="lc-req">*</span>' : ''}</label>${input}${hint}</div>`;
+    }
+
+    function loadAmzExtras(force) {
+        const isAmz = !!(currentDraft && currentDraft.editor && currentDraft.editor.amazon);
+        $('#lc-amz-extra').toggleClass('d-none', !isAmz);
+        if (!isAmz || !currentDraft || !currentDraft.id) {
+            amzExtraLoaded = false;
+            amzExtraFields = [];
+            return;
+        }
+        const type = String($('#lc-amazon-product-type').val() || $('#lc-category-id').val() || '').trim().toUpperCase();
+        $('#lc-amz-extra-type').text(type ? '(' + type + ')' : '');
+        if (!/^[A-Z][A-Z0-9_]{1,119}$/.test(type)) {
+            amzExtraLoaded = false;
+            amzExtraFields = [];
+            amzExtraType = '';
+            $('#lc-amz-extra-fields').empty();
+            $('#lc-amz-extra-status').text('Pick an Amazon product type (Product Type tab) to see the fields it requires.');
+            return;
+        }
+        if (!force && amzExtraLoaded && type === amzExtraType) return;
+        const keep = amzExtraLoaded ? collectAmzExtras() : savedAmzExtras();
+        const seq = ++amzExtraSeq;
+        $('#lc-amz-extra-status').text('Loading the fields Amazon requires for ' + type + '…');
+        $.getJSON("{{ url('/listing-manager/drafts') }}/" + currentDraft.id + '/amazon-attributes', { product_type: type })
+            .done(function (res) {
+                if (seq !== amzExtraSeq) return;
+                if (!res || !res.success) {
+                    amzExtraLoaded = false;
+                    amzExtraFields = [];
+                    $('#lc-amz-extra-fields').empty();
+                    $('#lc-amz-extra-status').text((res && res.message) || 'Could not load the fields for this product type.');
+                    refreshEditorUi(currentDraft);
+                    return;
+                }
+                const values = Object.assign({}, res.values || {}, keep);
+                amzExtraFields = res.fields || [];
+                amzExtraType = type;
+                amzExtraLoaded = true;
+                $('#lc-amz-extra-fields').html(amzExtraFields.map(f => amzExtraFieldHtml(f, values[f.key])).join(''));
+                let status = amzExtraFields.length
+                    ? amzExtraFields.length + ' more field' + (amzExtraFields.length === 1 ? '' : 's') + ' required for ' + type + '. Fields marked * must be filled before you publish.'
+                    : 'Amazon asks for no other fields for ' + type + '.';
+                if ((res.unsupported || []).length) {
+                    status += ' Also required but not editable here: ' + res.unsupported.join(', ') + '.';
+                }
+                $('#lc-amz-extra-status').text(status);
+                refreshEditorUi(currentDraft);
+            })
+            .fail(function () {
+                if (seq !== amzExtraSeq) return;
+                amzExtraLoaded = false;
+                $('#lc-amz-extra-status').text('Could not load the fields for this product type.');
+            });
+    }
+
     function collectDetails() {
         if ($('.lc-mp-category-manual').is(':visible')) {
             $('#lc-category-id').val($('#lc-category-id-visible').val() || '');
@@ -3021,6 +3155,7 @@
             color: ($('#lc-amazon-color').val() || '').trim() || colorFromSku(mpn),
             country_of_origin: ($('#lc-amazon-origin').val() || 'CN').trim(),
             dangerous_goods_regulations: ($('#lc-amazon-dgr').val() || 'not_applicable').trim(),
+            amazon_extra_attributes: collectAmzExtras(),
             list_price: $('#lc-list-price').val() || $('#lc-price').val() || '',
             publish_mode: selectedPublishMode(),
             variation_skus: selectedVariationSkus(),
@@ -3338,6 +3473,12 @@
             if (!String(d.color || '').trim()) errors.identifiers.push('Color');
             if (!String(d.country_of_origin || '').trim()) errors.identifiers.push('Country of Origin');
             if (!String(d.dangerous_goods_regulations || '').trim()) errors.identifiers.push('Dangerous Goods');
+            if (amzExtraLoaded) {
+                const extras = d.amazon_extra_attributes || {};
+                amzExtraFields.forEach(function (f) {
+                    if ((f.required || f.from_error) && !amzHasValue(extras[f.key])) errors.identifiers.push(f.title);
+                });
+            }
             if (!(parseFloat(d.list_price) > 0) && !(price > 0)) errors.pricing.push('List Price');
         }
         if (isNewegg) {
@@ -4062,6 +4203,12 @@
         if (openingFamily !== 'ebay' && d.category_uuid && !$('#lc-category-id').val()) {
             $('#lc-category-id').val(d.category_uuid);
         }
+        amzExtraLoaded = false;
+        amzExtraFields = [];
+        amzExtraType = '';
+        $('#lc-amz-extra-fields').empty();
+        $('#lc-amz-extra-status').text('');
+        loadAmzExtras(true);
         $('#lc-reverb-make').val(defaultBrand);
         $('#lc-reverb-model').val(sku);
         $('#lc-reverb-finish').val(d.finish || '');
@@ -6271,6 +6418,8 @@
             dirty = true;
             refreshEditorUi(currentDraft);
         });
+        $('#lc-amazon-product-type').on('change', function () { loadAmzExtras(false); });
+        $('#lc-amz-extra-reload').on('click', function () { loadAmzExtras(true); });
         $('#lc-category-search, #lc-amazon-product-type, #lc-wayfair-class-search').on('input', function () {
             const q = String($(this).val() || '').trim();
             if (this.id === 'lc-wayfair-class-search') {
@@ -6321,6 +6470,7 @@
             $('#lc-category-path-visible').val(path);
             if (currentDraft && currentDraft.editor && currentDraft.editor.amazon) {
                 $('#lc-amazon-product-type').val(id);
+                loadAmzExtras(false);
             }
             dirty = true;
             refreshEditorUi(currentDraft);

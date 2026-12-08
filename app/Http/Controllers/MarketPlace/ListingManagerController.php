@@ -2919,6 +2919,32 @@ class ListingManagerController extends Controller
     }
 
     /**
+     * Fields Amazon requires for the draft's product type that the editor does not already ask for, with the values
+     * entered so far. Shown on the Product Identifiers tab so they are filled in before Publish.
+     */
+    public function amazonRequiredAttributes(Request $request, int $id)
+    {
+        $draft = ListingManagerChannelDraft::query()->findOrFail($id);
+        $details = is_array($draft->listing_details) ? $draft->listing_details : [];
+        $type = strtoupper(trim((string) $request->query('product_type', '')));
+        if ($type === '') {
+            $type = strtoupper(trim((string) ($details['product_type'] ?? $details['category'] ?? $details['primary_category_id'] ?? '')));
+        }
+        $service = app(\App\Services\MarketplaceManager\AmazonRequiredAttributes::class);
+        $definition = $service->definition($type);
+        $lastError = (string) (self::lastPublishError($draft->notes) ?? '');
+
+        return response()->json([
+            'success' => (bool) ($definition['ok'] ?? false),
+            'message' => (string) ($definition['message'] ?? ''),
+            'product_type' => $type,
+            'fields' => \App\Services\MarketplaceManager\AmazonRequiredAttributes::fieldsToAsk($definition, $lastError),
+            'unsupported' => $definition['unsupported'] ?? [],
+            'values' => (object) (is_array($details['amazon_extra_attributes'] ?? null) ? $details['amazon_extra_attributes'] : []),
+        ]);
+    }
+
+    /**
      * Save & Publish draft to the selected marketplace.
      */
     public function publishDraft(Request $request, int $id)

@@ -4726,6 +4726,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/listing-manager/drafts', [\App\Http\Controllers\MarketPlace\ListingManagerController::class, 'drafts'])->name('listing.manager.drafts');
     Route::get('/listing-manager/drafts/{id}', [\App\Http\Controllers\MarketPlace\ListingManagerController::class, 'showDraft'])->name('listing.manager.drafts.show');
     Route::put('/listing-manager/drafts/{id}', [\App\Http\Controllers\MarketPlace\ListingManagerController::class, 'updateDraft'])->name('listing.manager.drafts.update');
+    Route::get('/listing-manager/drafts/{id}/amazon-attributes', [\App\Http\Controllers\MarketPlace\ListingManagerController::class, 'amazonRequiredAttributes'])->name('listing.manager.drafts.amazon-attributes')->whereNumber('id');
     Route::post('/listing-manager/drafts/{id}/publish', [\App\Http\Controllers\MarketPlace\ListingManagerController::class, 'publishDraft'])->name('listing.manager.drafts.publish');
     Route::post('/listing-manager/drafts/{id}/copy-siblings', [\App\Http\Controllers\MarketPlace\ListingManagerController::class, 'copyToSiblings'])->name('listing.manager.drafts.copy-siblings');
     Route::post('/listing-manager/drafts/{id}/reload-store', [\App\Http\Controllers\MarketPlace\ListingManagerController::class, 'reloadDraftFromStore'])->name('listing.manager.drafts.reload');

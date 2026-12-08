@@ -7664,6 +7664,62 @@ class AmazonSpApiService
     }
 
     /**
+     * The field list (JSON schema) Amazon defines for a product type, for a LISTING. Read only.
+     *
+     * @return array{success: bool, message: string, schema?: array<string, mixed>}
+     */
+    public function productTypeSchema(string $productType): array
+    {
+        $type = strtoupper(trim($productType));
+        if (preg_match('/^[A-Z][A-Z0-9_]{1,119}$/', $type) !== 1) {
+            return ['success' => false, 'message' => '"'.$productType.'" is not an Amazon product type.'];
+        }
+        if (! $this->isConfigured()) {
+            return ['success' => false, 'message' => 'Amazon SP-API is not connected.'];
+        }
+        $token = $this->getAccessToken();
+        if (! $token) {
+            return ['success' => false, 'message' => 'Could not obtain Amazon access token.'];
+        }
+        $marketplaceId = (string) ($this->marketplaceId ?: 'ATVPDKIKX0DER');
+
+        try {
+            $response = Http::withoutVerifying()->timeout(40)->withHeaders([
+                'x-amz-access-token' => $token,
+                'Accept' => 'application/json',
+            ])->get($this->endpoint.'/definitions/2020-09-01/productTypes/'.rawurlencode($type), [
+                'marketplaceIds' => $marketplaceId,
+                'requirements' => 'LISTING',
+                'requirementsEnforced' => 'ENFORCED',
+                'locale' => 'en_US',
+            ]);
+            $json = $response->json();
+            $json = is_array($json) ? $json : [];
+            if (! $response->successful()) {
+                $msg = trim((string) ($json['errors'][0]['message'] ?? ''));
+
+                return ['success' => false, 'message' => $msg !== '' ? $msg : 'Amazon refused the product type definition (HTTP '.$response->status().').'];
+            }
+            $link = trim((string) ($json['schema']['link']['resource'] ?? ''));
+            if ($link === '') {
+                return ['success' => false, 'message' => 'Amazon returned no field list for '.$type.'.'];
+            }
+            // The schema is a pre-signed file: it is read without the access token.
+            $schemaResponse = Http::withoutVerifying()->timeout(60)->acceptJson()->get($link);
+            $schema = $schemaResponse->successful() ? $schemaResponse->json() : null;
+            if (! is_array($schema)) {
+                return ['success' => false, 'message' => 'The field list of '.$type.' could not be read (HTTP '.$schemaResponse->status().').'];
+            }
+
+            return ['success' => true, 'message' => '', 'schema' => $schema];
+        } catch (\Throwable $e) {
+            Log::warning('AmazonSpApiService: productTypeSchema failed', ['type' => $type, 'error' => $e->getMessage()]);
+
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
      * Every product type Amazon defines for the marketplace (name + display name), kept for a day.
      * Amazon returns the whole list when no keyword is sent.
      *

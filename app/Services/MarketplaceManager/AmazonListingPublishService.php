@@ -614,7 +614,8 @@ class AmazonListingPublishService
             $attributes['supplier_declared_has_product_identifier_exemption'] = $attr(true);
         }
 
-        return $attributes;
+        // Fields Amazon requires for this product type that the user filled in on the Product Identifiers tab.
+        return AmazonRequiredAttributes::merge($attributes, $details, $mp);
     }
 
     /**
