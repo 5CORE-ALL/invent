@@ -148,6 +148,8 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    <button type="button" id="sugg-amz-prc-btn" class="btn btn-sm btn-info" title="Sugg Amz Prc: set S PRC to the Amazon price for the ticked SKUs (use the left checkbox column)" aria-label="Sugg Amz Prc"><i class="fas fa-copy"></i> Sugg Amz Prc</button>
+                    <button type="button" id="pp-clear-sprice-top-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'purchasing_power'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'purchasing_power'])
                     <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Search Parent..." title="Search Parent">
@@ -371,7 +373,55 @@
             updateSelectedCount(); updateSelectAllCheckbox();
         });
 
-        $('#clear-sprice-btn').on('click', function() { clearSpriceForSelected(); });
+        $('#clear-sprice-btn, #pp-clear-sprice-top-btn').on('click', function() { clearSpriceForSelected(); });
+
+        // Sugg Amz Prc: S PRC = Amazon price for the ticked rows (same as /bestbuy-tabulator-view)
+        $('#sugg-amz-prc-btn').on('click', function() {
+            const $btn = $(this);
+            if ($btn.prop('disabled')) return;
+            if (selectedSkus.size === 0) { showToast('Tick the SKUs in the left checkbox column first, then click Sugg Amz Prc', 'error'); return; }
+            const planned = [];
+            let noAmz = 0;
+            Array.from(selectedSkus).forEach(function(sku) {
+                const found = table.searchRows('(Child) sku', '=', sku);
+                const row = found && found.length ? found[0] : null;
+                const d = row ? row.getData() : null;
+                if (!d || ppIsParentRow(d)) { noAmz++; return; }
+                const amz = parseFloat(d['A Price']) || 0;
+                if (amz > 0) planned.push({ sku: sku, row: row, price: +amz.toFixed(2) }); else noAmz++;
+            });
+            if (!planned.length) { showToast('No Amz price found for the selected SKU(s)', 'warning'); return; }
+            const origHtml = $btn.html();
+            $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+            $.ajax({
+                url: '/pp-save-sprice-batch',
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                data: { updates: planned.map(function(p) { return { sku: p.sku, sprice: p.price }; }) }
+            }).done(function(resp) {
+                if (!resp || resp.success === false) {
+                    showToast((resp && (resp.message || resp.error)) || 'Error saving S PRC', 'error');
+                    return;
+                }
+                planned.forEach(function(p) {
+                    const m = ppSpriceMetrics(p.row.getData(), p.price);
+                    const patch = (typeof chPromoSpricePatch === 'function')
+                        ? chPromoSpricePatch(p.price)
+                        : { SPRICE: p.price, sprice: p.price, has_custom_sprice: true };
+                    p.row.update(Object.assign(patch, {
+                        SGPFT: m.sgpft, SPFT: m.sgpft, SROI: m.sroi, SNROI: m.sroi, SGROI: m.sroi,
+                        sprice_manual: true, SPRICE_STATUS: 'applied'
+                    }));
+                    try { p.row.reformat(); } catch (e) { /* ignore */ }
+                });
+                showToast('Amz price applied to ' + planned.length + ' SKU(s)' + (noAmz ? ' (' + noAmz + ' had no Amz price or not found)' : ''), 'success');
+                if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e2) { /* ignore */ } }
+            }).fail(function(xhr) {
+                showToast('Error saving S PRC: ' + ((xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.error)) || 'Unknown'), 'error');
+            }).always(function() {
+                $btn.prop('disabled', false).html(origHtml);
+            });
+        });
 
         let soldFilter = 'all';
         let lessAmzFilterActive = false, moreAmzFilterActive = false;

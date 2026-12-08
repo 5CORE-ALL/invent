@@ -242,6 +242,7 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    <button id="sugg-amz-prc-btn" class="btn btn-sm btn-info" title="Sugg Amz Prc: set S PRC to the Amazon price for the ticked SKUs (use the left checkbox column)" aria-label="Sugg Amz Prc"><i class="fas fa-copy"></i> Sugg Amz Prc</button>
                     <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'macys'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'macys'])
@@ -1407,6 +1408,70 @@
                 });
             }
             runNextBatch();
+        });
+
+        // ========== Sugg Amz Prc: S PRC = Amazon price for the ticked rows (same as /bestbuy-tabulator-view) ==========
+        $('#sugg-amz-prc-btn').on('click', function() {
+            const $btn = $(this);
+            if ($btn.prop('disabled')) return;
+            if (selectedSkus.size === 0) {
+                const selCol = table ? table.getColumn('_select') : null;
+                if (selCol) { try { selCol.show(); } catch (e) { /* ignore */ } }
+                showToast('Tick the SKUs in the left checkbox column first, then click Sugg Amz Prc', 'error');
+                return;
+            }
+            const updates = [];
+            let noAmz = 0;
+            Array.from(selectedSkus).forEach(function(sku) {
+                const row = macysFindRowBySku(sku);
+                const d = row ? (row.getData() || {}) : null;
+                if (!d || isMacysParentRow(d)) { noAmz++; return; }
+                const amz = Number(macysAmazonPriceForRow(d)) || 0;
+                if (amz > 0) updates.push({ sku: sku, sprice: +amz.toFixed(2) }); else noAmz++;
+            });
+            if (!updates.length) {
+                showToast('No Amz price found for the selected SKU(s)', 'warning');
+                return;
+            }
+            const origHtml = $btn.html();
+            $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+            updates.forEach(function(u) {
+                const row = macysFindRowBySku(u.sku);
+                if (row) { try { row.update({ SPRICE_STATUS: 'applying' }); } catch (e) { /* ignore */ } }
+            });
+            // Exact save (clearFirst:false skips the rule caps). skip_push: saved only, the Push column pushes it to Macy.
+            saveSpriceUpdates(updates, {
+                clearFirst: false,
+                skip_push: true,
+                done: function(response) {
+                    const errs = (response && Array.isArray(response.errors)) ? response.errors.map(String) : [];
+                    let ok = 0;
+                    updates.forEach(function(u) {
+                        const failed = errs.some(function(msg) { return msg.toUpperCase().indexOf(String(u.sku).toUpperCase()) !== -1; });
+                        const row = macysFindRowBySku(u.sku);
+                        if (failed) {
+                            if (row) { try { row.update({ SPRICE_STATUS: 'error' }); } catch (e) { /* ignore */ } }
+                            return;
+                        }
+                        ok++;
+                        macysPaintSavedSprice(u.sku, u.sprice);
+                        if (row) {
+                            try { row.update({ sprice_manual: true, SPRICE: u.sprice, sprice: u.sprice }); } catch (e) { /* ignore */ }
+                            try { row.reformat(); } catch (e) { /* ignore */ }
+                        }
+                    });
+                    $btn.prop('disabled', false).html(origHtml);
+                    if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e) { /* ignore */ } }
+                    showToast('Amz price applied to ' + ok + ' SKU(s)' + (noAmz ? ' (' + noAmz + ' had no Amz price or not found)' : ''), ok > 0 ? 'success' : 'warning');
+                },
+                fail: function() {
+                    $btn.prop('disabled', false).html(origHtml);
+                    updates.forEach(function(u) {
+                        const row = macysFindRowBySku(u.sku);
+                        if (row) { try { row.update({ SPRICE_STATUS: 'error' }); } catch (e) { /* ignore */ } }
+                    });
+                }
+            });
         });
 
         // ========== Clear SPRICE for the ticked rows (same as /amazon-tabulator-view) ==========
