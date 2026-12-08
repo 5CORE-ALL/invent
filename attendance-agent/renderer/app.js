@@ -104,6 +104,75 @@ function renderDailyDom() {
     if ($('dailyBreak')) $('dailyBreak').textContent = formatHms(state.daily.break);
 }
 
+
+// ---- Employee camera (opt-in, manual only) ----
+let cameraController = null;
+
+async function captureCameraJpeg(stream) {
+    const video = captureCameraJpeg.video || (captureCameraJpeg.video = document.createElement('video'));
+    const canvas = captureCameraJpeg.canvas || (captureCameraJpeg.canvas = document.createElement('canvas'));
+    if (video.srcObject !== stream) {
+        video.muted = true;
+        video.playsInline = true;
+        video.srcObject = stream;
+        await video.play().catch(() => {});
+    }
+    if (!video.videoWidth || !video.videoHeight) return null;
+    canvas.width = 320;
+    canvas.height = Math.round(320 * video.videoHeight / video.videoWidth);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.6));
+    return blob ? blob.arrayBuffer() : null;
+}
+
+function renderCamera(cam) {
+    const card = $('cameraCard');
+    if (!card) return;
+    const onDuty = state.session?.status === 'active';
+    // Only offered while attendance is running (not on break, not clocked out).
+    card.style.display = onDuty ? 'block' : 'none';
+    const active = !!cam?.active;
+    const busy = !!cam?.busy;
+    $('cameraStatus').classList.toggle('camera-on', active);
+    $('cameraStatus').classList.toggle('camera-off', !active);
+    $('cameraStatusText').textContent = active ? 'Camera ON' : (busy ? 'Starting camera…' : 'Camera OFF');
+    $('btnCameraOn').style.display = active ? 'none' : 'inline-flex';
+    $('btnCameraOn').disabled = busy;
+    $('btnCameraOff').style.display = active ? 'inline-flex' : 'none';
+    showError($('cameraError'), cam?.error || '');
+}
+
+function ensureCameraController() {
+    if (cameraController || !window.CameraController) return cameraController;
+    cameraController = window.CameraController.createCameraController({
+        agent: window.agent,
+        mediaDevices: navigator.mediaDevices,
+        captureJpeg: captureCameraJpeg,
+        onChange: renderCamera,
+    });
+    return cameraController;
+}
+
+async function paintCameraHint() {
+    // Remembered preference is shown as text only. It never starts the camera.
+    try {
+        const s = await window.agent.cameraGetState();
+        if ($('cameraHint')) {
+            $('cameraHint').textContent = s?.lastPreference === 'on'
+                ? 'You had your camera on last time. It stays OFF until you click Enable Camera. Only your President can see it. Nothing is recorded.'
+                : 'Optional. Only your President can see it, only while it is ON. Nothing is recorded.';
+        }
+    } catch (_) { /* hint only */ }
+}
+
+function syncCameraWithSession() {
+    // Attendance is not running (clocked out, on break, signed out): the camera must be off.
+    if (state.session?.status !== 'active' && cameraController?.isActive()) {
+        cameraController.forceStop();
+    }
+    renderCamera(cameraController?.getState());
+}
+
 let lastSystemIdleSeconds = 0;
 let idleThresholdSeconds = 30;
 
@@ -198,6 +267,7 @@ function applyUi(live) {
     $('btnClockOut').style.display = clockedIn ? 'inline-flex' : 'none';
     $('btnPause').style.display = state.session?.status === 'active' ? 'inline-flex' : 'none';
     $('btnResume').style.display = state.session?.status === 'paused' ? 'inline-flex' : 'none';
+    syncCameraWithSession();
 }
 
 function syncFromServer({ session, today, live }) {
@@ -485,6 +555,25 @@ async function init() {
         await window.agent.resume();
         await refresh();
     };
+
+    ensureCameraController();
+    if (typeof window.agent.onCameraStop === 'function') {
+        window.agent.onCameraStop(() => {
+            cameraController?.forceStop();
+            paintCameraHint();
+        });
+    }
+    $('btnCameraOn').onclick = async () => {
+        const c = ensureCameraController();
+        if (!c) return;
+        await c.enable();
+        paintCameraHint();
+    };
+    $('btnCameraOff').onclick = async () => {
+        await cameraController?.disable();
+        paintCameraHint();
+    };
+    paintCameraHint();
 
     $('btnMinimize').onclick = () => window.agent.minimizeToTray();
 

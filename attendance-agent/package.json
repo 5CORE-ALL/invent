@@ -4,6 +4,7 @@
   "description": "5Core employee attendance desktop agent — clock in/out, app tracking, screenshots",
   "main": "main.js",
   "scripts": {
+    "test": "node --test",
     "icons": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-icons.ps1",
     "prestart": "npm run icons",
     "start": "electron .",
@@ -78,6 +79,7 @@
         { "target": "zip", "arch": ["universal"] }
       ],
       "extendInfo": {
+        "NSCameraUsageDescription": "5Core Attendance uses your camera only when you click Enable Camera, so your President can see you while you are clocked in. Nothing is recorded.",
         "NSScreenCaptureUsageDescription": "5Core Attendance captures the screen while you are clocked in so your manager can review work activity.",
         "NSAppleEventsUsageDescription": "5Core Attendance reads the name of the frontmost app while you are clocked in."
       }

@@ -45,6 +45,47 @@
         .lv-foot { padding: .45rem 1rem; font-size: .72rem; color: #64748b; border-top: 1px solid #1f2937; background: #0f172a; }
         @keyframes lvPulse { 50% { opacity: .35; } }
         @keyframes lvSpin { to { transform: rotate(360deg); } }
+        /* Floating employee webcam box (President only). Lives inside the stage, never over the header / footer. */
+        .cam-box {
+            position: absolute; z-index: 5; display: flex; flex-direction: column;
+            background: #0f172a; border: 1px solid #334155; border-radius: 12px; overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, .55); user-select: none; touch-action: none;
+        }
+        .cam-head {
+            display: flex; align-items: center; gap: .4rem; padding: .35rem .5rem;
+            background: #111827; cursor: grab; min-height: 2rem;
+        }
+        .cam-head:active { cursor: grabbing; }
+        .cam-name { flex: 1; min-width: 0; font-size: .75rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .cam-badge {
+            display: inline-flex; align-items: center; gap: .3rem; flex-shrink: 0;
+            font-size: .62rem; font-weight: 700; letter-spacing: .03em; color: #94a3b8;
+        }
+        .cam-badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #64748b; }
+        .cam-box[data-state="on"] .cam-badge { color: #86efac; }
+        .cam-box[data-state="on"] .cam-badge::before { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .25); }
+        .cam-box[data-state="connecting"] .cam-badge { color: #fcd34d; }
+        .cam-box[data-state="connecting"] .cam-badge::before { background: #f59e0b; animation: lvPulse 1.2s infinite; }
+        .cam-btn {
+            flex-shrink: 0; width: 1.35rem; height: 1.35rem; padding: 0; border: 0; border-radius: 6px;
+            background: #1f2937; color: #e2e8f0; font-size: .85rem; line-height: 1; cursor: pointer;
+        }
+        .cam-btn:hover { background: #334155; }
+        .cam-body { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #020617; }
+        .cam-feed { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; background: #000; }
+        .cam-box[data-state="on"] .cam-feed { display: block; }
+        .cam-off {
+            position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+            justify-content: center; gap: .4rem; font-size: .72rem; color: #94a3b8;
+        }
+        .cam-box[data-state="on"] .cam-off { display: none; }
+        .cam-avatar { width: 38%; max-width: 96px; aspect-ratio: 1; border-radius: 50%; object-fit: cover; background: #1f2937; }
+        .cam-resize {
+            position: absolute; left: 0; bottom: 0; width: 18px; height: 18px; cursor: nesw-resize; z-index: 2;
+            background: linear-gradient(45deg, transparent 50%, rgba(148, 163, 184, .8) 50%, rgba(148, 163, 184, .8) 58%, transparent 58%, transparent 72%, rgba(148, 163, 184, .8) 72%, rgba(148, 163, 184, .8) 80%, transparent 80%);
+            transform: scaleX(-1);
+        }
+        .cam-box.is-min .cam-body, .cam-box.is-min .cam-resize { display: none; }
     </style>
 </head>
 <body>
@@ -66,6 +107,23 @@
         </div>
         <video id="liveVideo" autoplay muted playsinline></video>
         <canvas id="liveCanvas"></canvas>
+        @if (! empty($camera))
+        <div class="cam-box" id="camBox" data-state="off" aria-label="Employee camera">
+            <div class="cam-head" id="camHead">
+                <span class="cam-name">{{ $employee->name }}</span>
+                <span class="cam-badge" id="camBadge">Camera OFF</span>
+                <button type="button" class="cam-btn" id="camMin" title="Minimize camera" aria-label="Minimize camera">&minus;</button>
+            </div>
+            <div class="cam-body">
+                <img class="cam-feed" id="camFeed" alt="{{ $employee->name }} camera">
+                <div class="cam-off">
+                    <img class="cam-avatar" id="camAvatar" src="{{ $camera['avatar_url'] }}" alt="{{ $employee->name }}">
+                    <span id="camOffText">Camera OFF</span>
+                </div>
+            </div>
+            <div class="cam-resize" id="camResize" title="Drag to resize"></div>
+        </div>
+        @endif
     </div>
     <div class="lv-foot">Live video and recording run only while this window is open. Close the window to stop.</div>
 
@@ -103,6 +161,127 @@
             const h = { 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' };
             if (json) h.Accept = 'application/json';
             return h;
+        }
+
+        // ---- Employee camera box (President only; separate from the screen video and never recorded) ----
+        const camCfg = @json($camera ?? null);
+        let camStopped = false;
+        let camObjectUrl = null;
+        let camTimer = null;
+        const camBox = document.getElementById('camBox');
+        if (camCfg && camBox) {
+            const stage = camBox.parentElement;
+            const camFeed = document.getElementById('camFeed');
+            const camBadge = document.getElementById('camBadge');
+            const camOffText = document.getElementById('camOffText');
+            const camAvatar = document.getElementById('camAvatar');
+            const camMin = document.getElementById('camMin');
+            const camHead = document.getElementById('camHead');
+            const camResize = document.getElementById('camResize');
+            const LS_KEY = 'attendanceLiveCamBox';
+            const MIN_W = 150;
+            const fallbackAvatar = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#1f2937"/><circle cx="48" cy="36" r="16" fill="#64748b"/><path d="M16 88c2-18 16-28 32-28s30 10 32 28z" fill="#64748b"/></svg>');
+            camAvatar.addEventListener('error', function () { camAvatar.src = fallbackAvatar; });
+
+            let box = { x: null, y: 12, w: Math.min(240, Math.max(MIN_W, Math.round(stage.clientWidth * 0.22))), min: false };
+            try { Object.assign(box, JSON.parse(localStorage.getItem(LS_KEY) || '{}')); } catch (_) {}
+
+            function maxW() { return Math.max(MIN_W, Math.min(480, Math.round(stage.clientWidth * 0.5))); }
+            function applyBox() {
+                box.w = Math.max(MIN_W, Math.min(maxW(), Number(box.w) || 240));
+                camBox.style.width = box.w + 'px';
+                camBox.classList.toggle('is-min', !!box.min);
+                camMin.innerHTML = box.min ? '&#9633;' : '&minus;';
+                camMin.title = box.min ? 'Restore camera' : 'Minimize camera';
+                camMin.setAttribute('aria-label', camMin.title);
+                // Clamp inside the stage so it can never cover the header bar or footer.
+                const bw = camBox.offsetWidth, bh = camBox.offsetHeight;
+                if (box.x === null) box.x = stage.clientWidth - bw - 12;
+                box.x = Math.max(0, Math.min(stage.clientWidth - bw, box.x));
+                box.y = Math.max(0, Math.min(Math.max(0, stage.clientHeight - bh), box.y));
+                camBox.style.left = box.x + 'px';
+                camBox.style.top = box.y + 'px';
+            }
+            function saveBox() { try { localStorage.setItem(LS_KEY, JSON.stringify(box)); } catch (_) {} }
+
+            camMin.addEventListener('click', function () { box.min = !box.min; applyBox(); saveBox(); });
+            window.addEventListener('resize', applyBox);
+
+            let drag = null;
+            camHead.addEventListener('pointerdown', function (e) {
+                if (e.target.closest('button')) return;
+                drag = { dx: e.clientX - box.x, dy: e.clientY - box.y };
+                camHead.setPointerCapture(e.pointerId);
+            });
+            camHead.addEventListener('pointermove', function (e) {
+                if (!drag) return;
+                box.x = e.clientX - drag.dx;
+                box.y = e.clientY - drag.dy;
+                applyBox();
+            });
+            function endDrag() { if (drag) { drag = null; saveBox(); } }
+            camHead.addEventListener('pointerup', endDrag);
+            camHead.addEventListener('pointercancel', endDrag);
+
+            let size = null;
+            camResize.addEventListener('pointerdown', function (e) {
+                size = { right: box.x + camBox.offsetWidth };
+                camResize.setPointerCapture(e.pointerId);
+                e.preventDefault();
+            });
+            camResize.addEventListener('pointermove', function (e) {
+                if (!size) return;
+                const stageLeft = stage.getBoundingClientRect().left;
+                box.w = Math.max(MIN_W, Math.min(maxW(), size.right - (e.clientX - stageLeft)));
+                box.x = size.right - box.w;
+                applyBox();
+            });
+            function endSize() { if (size) { size = null; saveBox(); } }
+            camResize.addEventListener('pointerup', endSize);
+            camResize.addEventListener('pointercancel', endSize);
+
+            function setCamState(next) {
+                if (camBox.dataset.state === next) return;
+                camBox.dataset.state = next;
+                camBadge.textContent = next === 'on' ? 'Camera ON' : (next === 'connecting' ? 'Connecting…' : 'Camera OFF');
+                camOffText.textContent = next === 'connecting' ? 'Waiting for camera…' : 'Camera OFF';
+                if (next !== 'on') {
+                    camFeed.removeAttribute('src');
+                    if (camObjectUrl) { URL.revokeObjectURL(camObjectUrl); camObjectUrl = null; }
+                }
+            }
+
+            async function camPoll() {
+                if (camStopped) return;
+                let delay = 2000;
+                try {
+                    const r = await fetch(camCfg.url, { headers: headers(false), cache: 'no-store', credentials: 'same-origin' });
+                    if (r.status === 403) { camBox.style.display = 'none'; camStopped = true; return; }
+                    const state = (r.headers.get('X-Camera-State') || 'off').toLowerCase();
+                    if (r.status === 200 && state === 'on') {
+                        const blob = await r.blob();
+                        if (blob.size) {
+                            const url = URL.createObjectURL(blob);
+                            camFeed.src = url;
+                            if (camObjectUrl) URL.revokeObjectURL(camObjectUrl);
+                            camObjectUrl = url;
+                            setCamState('on');
+                            delay = 300;
+                        }
+                    } else if (state === 'connecting') {
+                        setCamState('connecting');
+                        delay = 500;
+                    } else {
+                        setCamState('off');
+                    }
+                } catch (_) {
+                    // Network blip on the viewer side: keep what is shown and retry.
+                }
+                camTimer = setTimeout(camPoll, delay);
+            }
+
+            applyBox();
+            camPoll();
         }
 
         function setWait(title, text, show) {
@@ -270,6 +449,9 @@
         async function shutdown() {
             if (shuttingDown) return;
             shuttingDown = true;
+            camStopped = true;
+            if (camTimer) clearTimeout(camTimer);
+            if (camObjectUrl) { URL.revokeObjectURL(camObjectUrl); camObjectUrl = null; }
             if (pollTimer) clearInterval(pollTimer);
             if (pingTimer) clearInterval(pingTimer);
             beaconStop();

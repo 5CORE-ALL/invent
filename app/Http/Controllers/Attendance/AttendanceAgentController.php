@@ -379,6 +379,7 @@ class AttendanceAgentController extends Controller
     public function clockOut(Request $request): JsonResponse
     {
         $session = $this->attendanceService->clockOut($request->user(), $this->reportedTotals($request));
+        $this->liveWatchService->cameraStop($request->user()->id);
 
         return response()->json([
             'ok' => (bool) $session,
@@ -415,6 +416,7 @@ class AttendanceAgentController extends Controller
     public function pause(Request $request): JsonResponse
     {
         $session = $this->attendanceService->pause($request->user(), $this->reportedTotals($request));
+        $this->liveWatchService->cameraStop($request->user()->id);
 
         return response()->json([
             'ok' => (bool) $session,
@@ -554,6 +556,77 @@ class AttendanceAgentController extends Controller
             'accepted' => $accepted,
             'live_watch' => $this->liveWatchService->commandForUser($user, true),
         ]);
+    }
+
+    /**
+     * Employee clicked "Enable Camera" in the desktop app. Independent of screen live-watch and of
+     * any admin setting: it only requires this employee to be on duty on this registered device.
+     */
+    public function cameraStart(Request $request): JsonResponse
+    {
+        [$user, $session] = $this->cameraEmployeeContext($request);
+        if (! $session) {
+            return response()->json([
+                'ok' => false,
+                'camera_on' => false,
+                'message' => 'Start attendance (clock in, not on break) before enabling the camera.',
+            ], 422);
+        }
+
+        $this->liveWatchService->cameraStart($user, $session);
+
+        return response()->json(['ok' => true, 'camera_on' => true]);
+    }
+
+    /**
+     * One webcam frame (JPEG). Kept in cache for a few seconds for the President's page only;
+     * never written to disk. viewer_active lets the agent slow down when nobody is watching.
+     */
+    public function cameraFrame(Request $request): JsonResponse
+    {
+        [$user, $session] = $this->cameraEmployeeContext($request);
+
+        $request->validate([
+            'frame' => 'required|file|mimetypes:image/jpeg|max:'.max(64, (int) config('attendance.camera.frame_max_kb', 512)),
+        ]);
+
+        // Real JPEG only: the browser later renders these bytes, so anything else is refused.
+        if (! AttendanceLiveWatchService::isJpeg($request->file('frame'))) {
+            return response()->json(['ok' => false, 'message' => 'frame must be a JPEG image'], 422);
+        }
+
+        $result = $this->liveWatchService->cameraStoreFrame($user, $request->file('frame'), $session);
+
+        return response()->json([
+            'ok' => true,
+            'accepted' => $result['accepted'],
+            'camera_on' => $result['camera_on'],
+            'viewer_active' => $result['viewer_active'],
+            // Off duty: the agent must shut its camera down.
+            'stop' => $session === null,
+        ]);
+    }
+
+    /** Employee turned the camera off (or the app stopped it): stop the stream immediately. */
+    public function cameraStop(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->tokenCan('attendance:agent'), 403);
+        $this->resolveDevice($request, true);
+        $this->liveWatchService->cameraStop($request->user()->id);
+
+        return response()->json(['ok' => true, 'camera_on' => false]);
+    }
+
+    /**
+     * @return array{0: User, 1: \App\Models\AttendanceSession|null}
+     */
+    private function cameraEmployeeContext(Request $request): array
+    {
+        $user = $request->user();
+        abort_unless($user->tokenCan('attendance:agent'), 403);
+        $device = $this->resolveDevice($request, true);
+
+        return [$user, $this->attendanceService->onDutySession($user, $device)];
     }
 
     public function screenshot(Request $request): JsonResponse

@@ -132,6 +132,21 @@ return [
     'live_recording_max_kb' => (int) env('ATTENDANCE_LIVE_RECORDING_MAX_KB', 204800),
 
     /*
+    | Employee-initiated webcam (President-only live view). Never stored: only the latest JPEG
+    | lives in the cache for a few seconds. There is deliberately NO "camera required" switch.
+    */
+    'camera' => [
+        // Largest single webcam frame the server accepts (KB).
+        'frame_max_kb' => (int) env('ATTENDANCE_CAMERA_FRAME_MAX_KB', 512),
+        // Camera counts as ON this long after the agent's last frame / start call.
+        'state_ttl_seconds' => (int) env('ATTENDANCE_CAMERA_STATE_TTL', 15),
+        // The latest frame is discarded after this long.
+        'frame_ttl_seconds' => (int) env('ATTENDANCE_CAMERA_FRAME_TTL', 8),
+        // Frames are only kept while the President's page polled within this window.
+        'viewer_ttl_seconds' => (int) env('ATTENDANCE_CAMERA_VIEWER_TTL', 12),
+    ],
+
+    /*
     | Fraud checkup: runs every fraud check on recent days and raises a red triangle beside the
     | executive's name while there are open (not yet reviewed / dismissed) alerts.
     */

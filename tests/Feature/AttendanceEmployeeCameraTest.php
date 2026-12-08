@@ -1,0 +1,365 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AttendanceDevice;
+use App\Models\AttendanceSession;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+/**
+ * Employee-initiated webcam: the employee turns it on from the desktop agent, only the exact
+ * president@5core.com account can see it, nothing is stored. In-memory sqlite + array cache only.
+ */
+class AttendanceEmployeeCameraTest extends TestCase
+{
+    private const DESKTOP = '/attendance/desktop-api';
+
+    private string $dbFile = '';
+
+    protected function tearDown(): void
+    {
+        DB::disconnect('sqlite');
+        if ($this->dbFile !== '' && is_file($this->dbFile)) {
+            @unlink($this->dbFile);
+        }
+        parent::tearDown();
+    }
+
+    protected function setUp(): void
+    {
+        if ((int) ini_get('memory_limit') !== -1 && (int) ini_get('memory_limit') < 512) {
+            ini_set('memory_limit', '1G');
+        }
+        parent::setUp();
+
+        // Never touch a real database or cache. A throw-away sqlite FILE is used instead of
+        // :memory: because HTTP requests in this app reconnect the DB, which drops a memory DB.
+        $this->dbFile = tempnam(sys_get_temp_dir(), 'attcam').'.sqlite';
+        touch($this->dbFile);
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => $this->dbFile,
+            'cache.default' => 'array',
+        ]);
+        DB::purge('sqlite');
+        DB::reconnect('sqlite');
+        $this->assertSame($this->dbFile, DB::connection()->getDatabaseName());
+        Cache::flush();
+
+        foreach ([
+            '2014_10_12_000000_create_users_table',
+            '2026_06_30_100000_create_attendance_monitoring_tables',
+            '2026_06_30_200000_add_attendance_agent_tables',
+            '2026_06_30_300000_add_attendance_break_tracking',
+            '2026_06_30_400000_create_attendance_payroll_tables',
+            '2026_10_27_030000_add_attendance_input_simulation_signals',
+            '2026_10_27_040000_add_input_tracked_to_attendance_activity_logs',
+            '2026_10_27_050000_add_timezone_to_attendance_policies',
+            '2026_08_21_100000_create_attendance_live_sessions_table',
+        ] as $m) {
+            Artisan::call('migrate', ['--path' => "database/migrations/{$m}.php", '--force' => true]);
+        }
+        // Columns the production users table has on top of the stock Laravel migration.
+        Schema::table('users', function ($t) {
+            $t->string('role')->nullable();
+            $t->string('avatar')->nullable();
+            $t->softDeletes();
+        });
+        Schema::create('designations', function ($t) {
+            $t->id();
+            $t->string('name')->nullable();
+            $t->timestamps();
+        });
+
+        Storage::fake('attendance');
+    }
+
+    private function user(string $email, string $role = 'member'): User
+    {
+        return User::forceCreate(['name' => 'U '.$email, 'email' => $email, 'password' => 'x', 'role' => $role]);
+    }
+
+    private function device(User $u, string $machine = 'machine-1'): AttendanceDevice
+    {
+        return AttendanceDevice::create([
+            'user_id' => $u->id, 'machine_id' => $machine, 'device_name' => 'PC', 'os_name' => 'Windows',
+            'os_version' => '1', 'agent_version' => '1.4.8', 'last_seen_at' => now(), 'is_active' => true,
+        ]);
+    }
+
+    private function attSession(User $u, ?AttendanceDevice $d, string $status = 'active'): AttendanceSession
+    {
+        return AttendanceSession::create([
+            'user_id' => $u->id, 'attendance_device_id' => $d?->id, 'started_at' => now()->subMinutes(5),
+            'status' => $status, 'clock_source' => 'desktop', 'work_location' => 'wfh',
+        ]);
+    }
+
+    private function agent(User $u, string $machine = 'machine-1'): self
+    {
+        Sanctum::actingAs($u, ['attendance:agent']);
+
+        return $this->withHeader('X-Machine-Id', $machine);
+    }
+
+    private function jpeg(): UploadedFile
+    {
+        // Smallest valid JPEG header + padding; only the signature matters to the server.
+        return UploadedFile::fake()->createWithContent('camera.jpg', "\xFF\xD8\xFF\xE0".str_repeat("\x00", 200)."\xFF\xD9");
+    }
+
+    private function frame(User $u, ?UploadedFile $file = null)
+    {
+        return $this->agent($u)->post(self::DESKTOP.'/camera/frame', ['frame' => $file ?? $this->jpeg()], ['Accept' => 'application/json']);
+    }
+
+    /** @return array{0: User, 1: User, 2: AttendanceSession} employee, president, active session */
+    private function onDuty(): array
+    {
+        $employee = $this->user('emp@5core.com');
+        $president = $this->user('president@5core.com', 'superadmin');
+        $d = $this->device($employee);
+
+        return [$employee, $president, $this->attSession($employee, $d)];
+    }
+
+    public function test_camera_cannot_start_without_an_active_attendance_session(): void
+    {
+        $employee = $this->user('emp@5core.com');
+        $d = $this->device($employee);
+
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertStatus(422)->assertJsonPath('camera_on', false);
+
+        $this->attSession($employee, $d, 'paused'); // on a break is not "active"
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertStatus(422);
+    }
+
+    public function test_camera_requires_a_registered_device_and_the_session_device(): void
+    {
+        [$employee] = $this->onDuty();
+
+        Sanctum::actingAs($employee, ['attendance:agent']);
+        $this->postJson(self::DESKTOP.'/camera/start')->assertStatus(422); // no machine id
+
+        // A registered second machine is not the one the session is bound to.
+        $this->device($employee, 'machine-2');
+        $this->agent($employee, 'machine-2')->postJson(self::DESKTOP.'/camera/start')->assertStatus(422);
+
+        $this->agent($employee, 'machine-1')->postJson(self::DESKTOP.'/camera/start')->assertOk()->assertJsonPath('camera_on', true);
+    }
+
+    public function test_agent_camera_api_needs_authentication_and_the_agent_ability(): void
+    {
+        $this->postJson(self::DESKTOP.'/camera/start')->assertStatus(401);
+        $this->postJson(self::DESKTOP.'/camera/frame')->assertStatus(401);
+        $this->postJson(self::DESKTOP.'/camera/stop')->assertStatus(401);
+    }
+
+    public function test_full_flow_start_view_frame_stop(): void
+    {
+        [$employee, $president] = $this->onDuty();
+        $viewUrl = route('attendance.live.camera', $employee);
+
+        // Camera OFF by default: nothing to see.
+        $this->actingAs($president)->get($viewUrl)->assertNoContent()->assertHeader('X-Camera-State', 'off');
+
+        // Employee turns it on.
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+
+        // Nobody is watching yet: frames are discarded unread.
+        $r = $this->frame($employee)->assertOk();
+        $this->assertFalse($r->json('accepted'));
+        $this->assertTrue($r->json('camera_on'));
+
+        // President opens the page: camera is ON but no frame yet.
+        $this->actingAs($president)->get($viewUrl)->assertNoContent()->assertHeader('X-Camera-State', 'connecting');
+
+        // Next frame is kept for the President and served as JPEG, never cacheable.
+        $r = $this->frame($employee)->assertOk();
+        $this->assertTrue($r->json('accepted'));
+        $this->assertTrue($r->json('viewer_active'));
+
+        $view = $this->actingAs($president)->get($viewUrl);
+        $view->assertOk()->assertHeader('X-Camera-State', 'on');
+        $this->assertSame('image/jpeg', $view->headers->get('Content-Type'));
+        $this->assertStringContainsString('no-store', (string) $view->headers->get('Cache-Control'));
+        $this->assertSame('nosniff', $view->headers->get('X-Content-Type-Options'));
+        $this->assertStringStartsWith("\xFF\xD8\xFF", $view->getContent());
+
+        // Employee turns it off: gone immediately, frame and flag dropped.
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/stop')->assertOk()->assertJsonPath('camera_on', false);
+        $this->actingAs($president)->get($viewUrl)->assertNoContent()->assertHeader('X-Camera-State', 'off');
+        $this->assertFalse($this->frame($employee)->json('accepted'));
+        $this->assertNull(Cache::get('attendance:camera:frame:'.$employee->id));
+    }
+
+    public function test_nothing_is_written_to_disk_or_database(): void
+    {
+        [$employee, $president] = $this->onDuty();
+        $tablesBefore = Schema::getTableListing();
+
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->actingAs($president)->get(route('attendance.live.camera', $employee));
+        $this->frame($employee)->assertOk();
+        $this->actingAs($president)->get(route('attendance.live.camera', $employee))->assertOk();
+
+        $this->assertSame([], Storage::disk('attendance')->allFiles());
+        $this->assertSame(0, DB::table('attendance_screenshots')->count());
+        $this->assertSame($tablesBefore, Schema::getTableListing());
+    }
+
+    public function test_non_jpeg_and_oversized_frames_are_rejected(): void
+    {
+        [$employee, $president] = $this->onDuty();
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->actingAs($president)->get(route('attendance.live.camera', $employee));
+
+        $html = UploadedFile::fake()->createWithContent('camera.jpg', '<html><script>alert(1)</script></html>');
+        $this->frame($employee, $html)->assertStatus(422);
+
+        $big = UploadedFile::fake()->createWithContent('camera.jpg', "\xFF\xD8\xFF\xE0".str_repeat('a', 600 * 1024));
+        $this->frame($employee, $big)->assertStatus(422);
+
+        $this->actingAs($president)->get(route('attendance.live.camera', $employee))->assertHeader('X-Camera-State', 'connecting');
+    }
+
+    public function test_camera_stops_when_attendance_ends_or_pauses(): void
+    {
+        [$employee, $president, $session] = $this->onDuty();
+        $viewUrl = route('attendance.live.camera', $employee);
+
+        // Clock out through the agent API.
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->agent($employee)->postJson(self::DESKTOP.'/clock-out')->assertOk();
+        $this->actingAs($president)->get($viewUrl)->assertHeader('X-Camera-State', 'off');
+
+        // Attendance ended some other way (auto close / admin) without the agent saying anything.
+        $s2 = $this->attSession($employee, AttendanceDevice::where('user_id', $employee->id)->first());
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $s2->update(['status' => 'completed', 'ended_at' => now()]);
+        $this->actingAs($president)->get($viewUrl)->assertHeader('X-Camera-State', 'off');
+        $r = $this->frame($employee)->assertOk();
+        $this->assertTrue($r->json('stop'));
+        $this->assertFalse($r->json('accepted'));
+
+        // Break (pause) turns it off as well; it never comes back on its own.
+        $s3 = $this->attSession($employee, AttendanceDevice::where('user_id', $employee->id)->first());
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->agent($employee)->postJson(self::DESKTOP.'/pause')->assertOk();
+        $this->actingAs($president)->get($viewUrl)->assertHeader('X-Camera-State', 'off');
+        $this->agent($employee)->postJson(self::DESKTOP.'/resume')->assertOk();
+        $this->actingAs($president)->get($viewUrl)->assertHeader('X-Camera-State', 'off');
+    }
+
+    public function test_camera_state_expires_when_the_agent_disappears(): void
+    {
+        [$employee, $president] = $this->onDuty();
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->actingAs($president)->get(route('attendance.live.camera', $employee))->assertHeader('X-Camera-State', 'connecting');
+
+        // App crashed / network gone for longer than the state TTL.
+        Cache::forget('attendance:camera:state:'.$employee->id);
+        $this->actingAs($president)->get(route('attendance.live.camera', $employee))->assertHeader('X-Camera-State', 'off');
+
+        // The agent still has the camera on locally and reconnects: it re-announces itself.
+        $r = $this->frame($employee)->assertOk();
+        $this->assertFalse($r->json('camera_on'));
+        $this->assertFalse($r->json('stop'));
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->actingAs($president)->get(route('attendance.live.camera', $employee))->assertHeader('X-Camera-State', 'connecting');
+    }
+
+    public function test_only_the_exact_president_account_can_view_the_camera(): void
+    {
+        [$employee, $president] = $this->onDuty();
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->actingAs($president)->get(route('attendance.live.camera', $employee));
+        $this->frame($employee)->assertOk();
+        $url = route('attendance.live.camera', $employee);
+
+        $this->actingAs($president)->get($url)->assertOk();
+
+        foreach ([
+            ['admin@5core.com', 'admin'],
+            ['manager@5core.com', 'manager'],
+            ['software@5core.com', 'superadmin'],
+            ['hr@5core.com', 'superadmin'],
+            ['tech-support@5core.com', 'superadmin'],
+            ['software5@5core.com', 'superadmin'],
+            ['president@5core.com.evil.com', 'superadmin'],
+            ['xpresident@5core.com', 'superadmin'],
+            ['president2@5core.com', 'superadmin'],
+        ] as [$email, $role]) {
+            $other = $this->user($email, $role);
+            $this->actingAs($other)->get($url)->assertForbidden();
+        }
+
+        // The employee cannot view their own (or anybody's) camera through the viewer route.
+        $this->actingAs($employee)->get($url)->assertForbidden();
+
+    }
+
+    public function test_live_page_shows_the_camera_box_only_to_the_president(): void
+    {
+        [$employee, $president] = $this->onDuty();
+        $admin = $this->user('software@5core.com', 'superadmin');
+
+        $page = $this->actingAs($president)->get(route('attendance.live.show', $employee))->assertOk();
+        $page->assertSee('id="camBox"', false)->assertSee('Camera OFF')->assertSee('id="camAvatar"', false);
+        $jsonUrl = str_replace('/', '\\/', route('attendance.live.camera', $employee)); // @json escapes slashes
+        $page->assertSee($jsonUrl, false);
+        // The screen video elements are still there and separate from the camera box.
+        $page->assertSee('id="liveVideo"', false)->assertSee('id="liveCanvas"', false);
+
+        $adminPage = $this->actingAs($admin)->get(route('attendance.live.show', $employee))->assertOk();
+        $adminPage->assertDontSee('id="camBox"', false);
+        $adminPage->assertDontSee($jsonUrl, false);
+    }
+
+    public function test_guests_cannot_view_the_camera(): void
+    {
+        [$employee] = $this->onDuty();
+
+        $this->get(route('attendance.live.camera', $employee))->assertRedirect();
+    }
+
+    public function test_employee_only_controls_their_own_camera(): void
+    {
+        [$employee, $president] = $this->onDuty();
+        $other = $this->user('other@5core.com');
+        $otherDevice = $this->device($other);
+        $this->attSession($other, $otherDevice);
+
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->agent($other)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+
+        // Other employee turning theirs off must not affect the first employee.
+        $this->agent($other)->postJson(self::DESKTOP.'/camera/stop')->assertOk();
+        $this->actingAs($president)->get(route('attendance.live.camera', $employee))->assertHeader('X-Camera-State', 'connecting');
+        $this->actingAs($president)->get(route('attendance.live.camera', $other))->assertHeader('X-Camera-State', 'off');
+
+        // No route lets an employee pick another user: the agent API has no user parameter at all.
+        $this->assertStringNotContainsString('{user', route('attendance.desktop-api.camera.frame', [], false));
+    }
+
+    public function test_there_is_no_global_camera_required_switch_and_screen_live_is_independent(): void
+    {
+        $this->assertArrayNotHasKey('camera_required', config('attendance'));
+
+        [$employee] = $this->onDuty();
+        // Camera works without any screen live-watch request being open.
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->assertFalse(app(\App\Services\Attendance\AttendanceLiveWatchService::class)->isWatchRequested($employee->id));
+
+        // ...and the screen live-watch command is unaffected by camera state.
+        $this->agent($employee)->getJson(self::DESKTOP.'/live-command')->assertOk()->assertJsonPath('live_watch.requested', false);
+    }
+}

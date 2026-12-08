@@ -174,7 +174,35 @@ function isAuthFailure(err) {
     return status === 401 || status === 403 || err?.response?.data?.force_logout === true;
 }
 
+// ---------------------------------------------------------------------------
+// Employee camera (opt-in). The camera NEVER starts by itself: only the Enable Camera button
+// (renderer -> cameraPrepare -> getUserMedia -> cameraStarted) turns it on, and every path that
+// ends attendance, signs out or quits turns it off again. Frames are streamed to the server for
+// the President's live page only; nothing is recorded or saved here.
+// ---------------------------------------------------------------------------
+const CAMERA_PREF_KEY = 'cameraLastPreference'; // display only, never used to auto-start
+let cameraArmed = false;  // user clicked Enable Camera and the permission flow is in progress
+let cameraActive = false; // camera is live and streaming
+let cameraUploadBusy = false;
+
+function stopCamera(reason, { remote = true, userChoice = false } = {}) {
+    const was = cameraActive || cameraArmed;
+    cameraActive = false;
+    cameraArmed = false;
+    if (userChoice) store.set(CAMERA_PREF_KEY, 'off');
+    if (!was) return;
+    if (remote && store.get('token')) {
+        // Fire and forget: the server also drops the camera when frames stop arriving.
+        jsonApi(5000).post('/camera/stop', {}).catch(() => {});
+    }
+    if (win && !win.isDestroyed()) {
+        try { win.webContents.setBackgroundThrottling?.(true); } catch (_) { /* older electron */ }
+        win.webContents.send('camera-stop', { reason: reason || 'stopped' });
+    }
+}
+
 function forceRemoteSignOut(message) {
+    stopCamera('signed_out');
     const hadSession = !!(store.get('token') || lastSessionMeta);
     store.delete('token');
     store.delete('user');
@@ -831,6 +859,7 @@ function handleAutoClockOut(data) {
     }
     autoLogoutWarned = false;
     autoLogoutRequested = false;
+    stopCamera('auto_clock_out');
     stopTracking();
     updateTray();
     updateTrayTooltip('Clocked out (inactive)');
@@ -1521,10 +1550,24 @@ function createWindow() {
             nodeIntegration: false,
         },
     });
+    // Camera access is granted only while the employee's Enable Camera flow is running
+    // (video only, never audio). Other permissions keep Electron's previous default (allowed).
+    win.webContents.session.setPermissionRequestHandler((_wc, permission, callback, details) => {
+        if (permission === 'media') {
+            const types = Array.isArray(details?.mediaTypes) ? details.mediaTypes : [];
+            const videoOnly = types.length > 0 && types.every((t) => t === 'video');
+            callback(cameraArmed && videoOnly);
+            return;
+        }
+        callback(true);
+    });
     win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
     win.webContents.on('did-finish-load', () => {
+        // A (re)loaded page has no camera stream, so a stale "on" flag must not survive it.
+        stopCamera('window_reloaded');
         applyLoginStatusVisuals();
     });
+    win.webContents.on('render-process-gone', () => stopCamera('renderer_gone'));
     let lastCloseAttempt = 0;
     win.on('close', (e) => {
         if (app.isQuitting) {
@@ -1727,6 +1770,7 @@ ipcMain.handle('googleLogin', async () => {
 });
 
 ipcMain.handle('signOut', async () => {
+    stopCamera('signed_out');
     store.delete('token');
     store.delete('user');
     lastSessionMeta = null;
@@ -1763,6 +1807,7 @@ ipcMain.handle('clockIn', async (_e, { work_location } = {}) => {
 ipcMain.handle('clockOut', async () => {
     try {
         const { data } = await controlApi(() => jsonApi(20000).post('/clock-out', sessionTotals()));
+        stopCamera('clock_out');
         lastSessionMeta = null;
         localStats = { active: 0, idle: 0, break: 0 };
         store.delete(SAVED_TOTALS_KEY);
@@ -1788,6 +1833,7 @@ ipcMain.handle('clockOut', async () => {
 ipcMain.handle('pause', async () => {
     try {
         await controlApi(() => jsonApi(15000).post('/pause', sessionTotals()));
+        stopCamera('break');
         activityState = 'break';
         if (lastSessionMeta) {
             lastSessionMeta = { ...lastSessionMeta, status: 'paused', activity_state: 'break' };
@@ -1819,6 +1865,112 @@ ipcMain.handle('resume', async () => {
     } catch (err) {
         return { ok: false, message: err.message };
     }
+});
+
+// --- Employee camera IPC ---
+
+ipcMain.handle('cameraGetState', () => ({
+    ok: true,
+    active: cameraActive,
+    onDuty: isOnDuty(),
+    // Display only ("last time you had it on"); never used to start the camera.
+    lastPreference: store.get(CAMERA_PREF_KEY) === 'on' ? 'on' : 'off',
+}));
+
+// Step 1: the employee clicked Enable Camera. Check duty status and ask the OS for access.
+ipcMain.handle('cameraPrepare', async () => {
+    if (!store.get('token')) return { ok: false, message: 'Sign in first.' };
+    if (!isOnDuty()) {
+        return { ok: false, message: 'Start attendance (clock in, not on break) before enabling the camera.' };
+    }
+    if (process.platform === 'darwin' && systemPreferences?.getMediaAccessStatus) {
+        const status = systemPreferences.getMediaAccessStatus('camera');
+        if (status === 'denied' || status === 'restricted') {
+            return {
+                ok: false,
+                denied: true,
+                message: 'Camera access is blocked. Open System Settings > Privacy & Security > Camera, allow 5Core Attendance, then try again.',
+            };
+        }
+        if (status !== 'granted') {
+            let granted = false;
+            try { granted = await systemPreferences.askForMediaAccess('camera'); } catch (_) { granted = false; }
+            if (!granted) {
+                return {
+                    ok: false,
+                    denied: true,
+                    message: 'Camera permission was not allowed. Allow 5Core Attendance in System Settings > Privacy & Security > Camera, then try again.',
+                };
+            }
+        }
+    }
+    cameraArmed = true;
+    return { ok: true };
+});
+
+// Step 2: the renderer got a webcam stream. Tell the server the camera is ON.
+ipcMain.handle('cameraStarted', async () => {
+    if (!cameraArmed) return { ok: false, message: 'Camera request expired. Click Enable Camera again.' };
+    try {
+        await jsonApi(10000).post('/camera/start', {});
+    } catch (err) {
+        cameraArmed = false;
+        if (isAuthFailure(err) && err.response?.data?.force_logout) {
+            forceRemoteSignOut(err.response?.data?.message);
+        }
+        return { ok: false, message: err.response?.data?.message || 'Could not reach the server to start the camera.' };
+    }
+    cameraActive = true;
+    store.set(CAMERA_PREF_KEY, 'on');
+    try { win?.webContents.setBackgroundThrottling?.(false); } catch (_) { /* older electron */ }
+    return { ok: true };
+});
+
+// Step 1/2 failed in the renderer (permission denied, no webcam...).
+ipcMain.handle('cameraAbort', () => {
+    cameraArmed = false;
+    return { ok: true };
+});
+
+// One JPEG frame from the renderer. Network trouble is tolerated: the renderer simply keeps going
+// and the server re-creates the camera state when the connection returns.
+ipcMain.handle('cameraFrame', async (_e, bytes) => {
+    if (!cameraActive) return { ok: true, stop: true };
+    if (cameraUploadBusy) return { ok: true, skipped: true, delayMs: 250 };
+    cameraUploadBusy = true;
+    try {
+        const form = new FormData();
+        form.append('frame', Buffer.from(bytes), { filename: 'camera.jpg', contentType: 'image/jpeg' });
+        const { data } = await uploadApi(10000).post('/camera/frame', form, { headers: form.getHeaders() });
+        if (data?.stop) {
+            stopCamera('off_duty', { remote: false });
+            return { ok: true, stop: true };
+        }
+        if (data?.camera_on === false) {
+            // The server forgot the camera (long network gap). The employee still has it on locally,
+            // so re-announce it; stop() above is the only thing that can end it.
+            await jsonApi(8000).post('/camera/start', {});
+        }
+        return { ok: true, delayMs: data?.viewer_active ? 350 : 1500 };
+    } catch (err) {
+        const status = err?.response?.status;
+        if (status === 401 || err?.response?.data?.force_logout) {
+            forceRemoteSignOut(err.response?.data?.message);
+            return { ok: true, stop: true };
+        }
+        if (status === 403) {
+            stopCamera('not_allowed', { remote: false });
+            return { ok: true, stop: true };
+        }
+        return { ok: false, retry: true, delayMs: 2000 };
+    } finally {
+        cameraUploadBusy = false;
+    }
+});
+
+ipcMain.handle('cameraStop', () => {
+    stopCamera('user', { userChoice: true });
+    return { ok: true };
 });
 
 ipcMain.handle('minimizeToTray', () => {
@@ -1936,7 +2088,7 @@ app.whenReady().then(async () => {
     }
 });
 
-app.on('before-quit', () => { app.isQuitting = true; stopLiveWatchPoll(); stopTracking(); });
+app.on('before-quit', () => { app.isQuitting = true; stopCamera('app_quit'); stopLiveWatchPoll(); stopTracking(); });
 app.on('session-end', () => { app.isQuitting = true; });
 app.on('window-all-closed', (e) => {
     if (!app.isQuitting) {

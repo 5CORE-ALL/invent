@@ -457,3 +457,14 @@ h2 { font-size: 1.25rem; margin-bottom: 4px; }
     color: var(--muted);
     line-height: 1.4;
 }
+
+/* Employee camera (opt-in) */
+.camera-card { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); }
+.camera-row { display: flex; align-items: center; gap: 8px; }
+.camera-status { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 700; flex: 1; min-width: 0; color: var(--muted); }
+.camera-dot { width: 9px; height: 9px; border-radius: 50%; background: #64748b; flex-shrink: 0; }
+.camera-status.camera-on { color: #4ade80; }
+.camera-status.camera-on .camera-dot { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,0.3); animation: pulse 2s infinite; }
+.camera-btn { flex: 0 0 auto; padding: 6px 12px; font-size: 0.78rem; }
+.camera-hint { margin-top: 4px; font-size: 0.66rem; color: var(--muted); }
+.camera-card .alert { margin: 6px 0 0; }

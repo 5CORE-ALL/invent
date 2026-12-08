@@ -296,6 +296,141 @@ class AttendanceLiveWatchService
         ]);
     }
 
+    // ------------------------------------------------------------------
+    // Employee webcam (opt-in by the employee, President-only viewing).
+    // Nothing here touches a disk or database: the camera ON flag and the single latest JPEG
+    // live in the cache for a few seconds only, so nothing is recorded or snapshotted.
+    // ------------------------------------------------------------------
+
+    /** The employee clicked "Enable Camera" in the desktop app (on duty, checked by the caller). */
+    public function cameraStart(User $employee, AttendanceSession $session): void
+    {
+        $this->cameraTouchState($employee->id, $session->id);
+        Cache::forget($this->cameraFrameKey($employee->id));
+    }
+
+    /** Camera turned off / attendance ended: drop the flag and the last frame immediately. */
+    public function cameraStop(int $userId): void
+    {
+        Cache::forget($this->cameraStateKey($userId));
+        Cache::forget($this->cameraFrameKey($userId));
+        Cache::forget($this->cameraWatchKey($userId));
+    }
+
+    /**
+     * Camera is ON only while the employee's agent keeps reporting it AND the attendance session
+     * the camera was started in is still the active (on duty) one. Anything else turns it OFF.
+     */
+    public function cameraIsOn(int $userId, ?AttendanceSession $active): bool
+    {
+        $state = Cache::get($this->cameraStateKey($userId));
+        if (! is_array($state)) {
+            return false;
+        }
+
+        if (! $active || $active->status !== 'active' || (int) $active->id !== (int) ($state['session_id'] ?? 0)) {
+            $this->cameraStop($userId);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    public static function isJpeg(UploadedFile $file): bool
+    {
+        $handle = @fopen($file->getRealPath(), 'rb');
+        if (! $handle) {
+            return false;
+        }
+        $head = fread($handle, 3);
+        fclose($handle);
+
+        return $head === "\xFF\xD8\xFF";
+    }
+
+    /**
+     * Keep the latest webcam frame for the President's page. Frames are discarded unread when the
+     * camera is not ON or when nobody is watching, so nothing accumulates anywhere.
+     *
+     * @return array{accepted: bool, camera_on: bool, viewer_active: bool}
+     */
+    public function cameraStoreFrame(User $employee, UploadedFile $file, ?AttendanceSession $active): array
+    {
+        $on = $this->cameraIsOn($employee->id, $active);
+        if (! $on) {
+            return ['accepted' => false, 'camera_on' => false, 'viewer_active' => false];
+        }
+
+        $this->cameraTouchState($employee->id, (int) $active->id);
+        $viewer = (bool) Cache::get($this->cameraWatchKey($employee->id));
+        if (! $viewer) {
+            return ['accepted' => false, 'camera_on' => true, 'viewer_active' => false];
+        }
+
+        $bytes = file_get_contents($file->getRealPath());
+        // Real JPEG only (FF D8 FF): anything else is rejected, never served back to a browser.
+        if (! is_string($bytes) || strlen($bytes) < 4 || substr($bytes, 0, 3) !== "\xFF\xD8\xFF") {
+            return ['accepted' => false, 'camera_on' => true, 'viewer_active' => true];
+        }
+
+        Cache::put(
+            $this->cameraFrameKey($employee->id),
+            $bytes,
+            max(2, (int) config('attendance.camera.frame_ttl_seconds', 8))
+        );
+
+        return ['accepted' => true, 'camera_on' => true, 'viewer_active' => true];
+    }
+
+    /**
+     * What the President's page sees. Calling this marks a viewer as present.
+     *
+     * @return array{state: 'off'|'connecting'|'on', bytes: string|null}
+     */
+    public function cameraViewerSnapshot(User $employee, ?AttendanceSession $active): array
+    {
+        if (! $this->cameraIsOn($employee->id, $active)) {
+            return ['state' => 'off', 'bytes' => null];
+        }
+
+        Cache::put(
+            $this->cameraWatchKey($employee->id),
+            1,
+            max(4, (int) config('attendance.camera.viewer_ttl_seconds', 12))
+        );
+
+        $bytes = Cache::get($this->cameraFrameKey($employee->id));
+        if (! is_string($bytes) || $bytes === '') {
+            return ['state' => 'connecting', 'bytes' => null];
+        }
+
+        return ['state' => 'on', 'bytes' => $bytes];
+    }
+
+    private function cameraTouchState(int $userId, int $sessionId): void
+    {
+        Cache::put($this->cameraStateKey($userId), [
+            'session_id' => $sessionId,
+            'at' => now()->toIso8601String(),
+        ], max(10, (int) config('attendance.camera.state_ttl_seconds', 30)));
+    }
+
+    private function cameraStateKey(int $userId): string
+    {
+        return 'attendance:camera:state:'.$userId;
+    }
+
+    private function cameraFrameKey(int $userId): string
+    {
+        return 'attendance:camera:frame:'.$userId;
+    }
+
+    private function cameraWatchKey(int $userId): string
+    {
+        return 'attendance:camera:watch:'.$userId;
+    }
+
     public function isWatchRequested(int $userId): bool
     {
         if (! (bool) config('attendance.live_watch_enabled', true)) {

@@ -16,6 +16,15 @@ contextBridge.exposeInMainWorld('agent', {
     openUpdateDownload: () => ipcRenderer.invoke('openUpdateDownload'),
     snoozeUpdate: () => ipcRenderer.invoke('snoozeUpdate'),
     getAgentVersion: () => ipcRenderer.invoke('getAgentVersion'),
+    cameraGetState: () => ipcRenderer.invoke('cameraGetState'),
+    cameraPrepare: () => ipcRenderer.invoke('cameraPrepare'),
+    cameraStarted: () => ipcRenderer.invoke('cameraStarted'),
+    cameraAbort: () => ipcRenderer.invoke('cameraAbort'),
+    cameraFrame: (bytes) => ipcRenderer.invoke('cameraFrame', bytes),
+    cameraStop: () => ipcRenderer.invoke('cameraStop'),
+    onCameraStop: (cb) => {
+        ipcRenderer.on('camera-stop', (_e, data) => cb(data));
+    },
     onStats: (cb) => {
         ipcRenderer.on('stats-update', (_e, data) => cb(data));
     },

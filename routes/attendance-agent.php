@@ -45,5 +45,9 @@ Route::prefix('attendance/desktop-api')->name('attendance.desktop-api.')->group(
         Route::post('/resume', [AttendanceAgentController::class, 'resume'])->name('resume');
         Route::post('/screenshot', [AttendanceAgentController::class, 'screenshot'])->name('screenshot');
         Route::post('/live-frame', [AttendanceAgentController::class, 'liveFrame'])->name('live-frame');
+        // Employee-initiated webcam (President-only viewing, nothing stored).
+        Route::post('/camera/start', [AttendanceAgentController::class, 'cameraStart'])->name('camera.start');
+        Route::post('/camera/frame', [AttendanceAgentController::class, 'cameraFrame'])->middleware('throttle:300,1')->name('camera.frame');
+        Route::post('/camera/stop', [AttendanceAgentController::class, 'cameraStop'])->name('camera.stop');
     });
 });

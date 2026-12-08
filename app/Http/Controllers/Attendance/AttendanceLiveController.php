@@ -85,6 +85,13 @@ class AttendanceLiveController extends Controller
             'installed_agent_version' => $agent['installed_version'],
             'wait_title' => $agent['wait_title'],
             'wait_text' => $agent['wait_text'],
+            // The employee webcam box exists only for the President (exact account).
+            'camera' => AttendanceAccess::isPresident() ? [
+                'url' => route('attendance.live.camera', $user),
+                'avatar_url' => ! empty($user->avatar)
+                    ? asset('storage/'.$user->avatar)
+                    : asset('images/users/avatar-2.jpg'),
+            ] : null,
         ]);
     }
 
@@ -117,6 +124,34 @@ class AttendanceLiveController extends Controller
         $this->liveWatchService->seedStillFrame($user, true);
 
         return response()->json($this->sessionPayload($session, $user));
+    }
+
+    /**
+     * Latest employee webcam frame for the President's live page. Camera streams are never
+     * served to anyone else: not admins, managers or other superadmins (exact account check).
+     * 204 + X-Camera-State: off|connecting when there is nothing to show.
+     */
+    public function cameraFrame(User $user): Response
+    {
+        abort_unless(
+            AttendanceAccess::isPresident() && AttendanceAccess::canMonitor() && AttendanceAccess::canViewUser($user->id),
+            403
+        );
+
+        $snapshot = $this->liveWatchService->cameraViewerSnapshot($user, $this->attendanceService->activeSession($user));
+
+        $headers = [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, private',
+            'Pragma' => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Camera-State' => $snapshot['state'],
+        ];
+
+        if ($snapshot['state'] !== 'on') {
+            return response('', 204, $headers);
+        }
+
+        return response($snapshot['bytes'], 200, $headers + ['Content-Type' => 'image/jpeg']);
     }
 
     public function frame(AttendanceLiveSession $liveSession): Response

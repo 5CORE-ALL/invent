@@ -119,6 +119,19 @@
                 </div>
             </div>
 
+            <div class="camera-card no-drag" id="cameraCard" style="display:none">
+                <div class="camera-row">
+                    <div class="camera-status camera-off" id="cameraStatus" role="status">
+                        <span class="camera-dot"></span>
+                        <span id="cameraStatusText">Camera OFF</span>
+                    </div>
+                    <button type="button" class="btn btn-primary-outline camera-btn" id="btnCameraOn">Enable Camera</button>
+                    <button type="button" class="btn btn-ghost camera-btn" id="btnCameraOff" style="display:none">Turn Camera OFF</button>
+                </div>
+                <div class="camera-hint" id="cameraHint">Optional. Only your President can see it, only while it is ON. Nothing is recorded.</div>
+                <div class="alert alert-error" id="cameraError"></div>
+            </div>
+
             <div class="actions-zone no-drag" id="actionsZone">
                 <div class="clock-in-center" id="clockInWrap">
                     <button class="btn btn-clock-in" id="btnClockIn">Clock In</button>
@@ -164,6 +177,7 @@
     </div>
 </div>
 
+<script src="camera.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
