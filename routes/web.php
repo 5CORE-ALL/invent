@@ -4638,6 +4638,22 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/vinted/main-images/download-zip', [\App\Http\Controllers\MarketPlace\VintedMainImageController::class, 'downloadZip'])->name('vinted.main.images.zip');
     Route::get('/vinted/main-images/download/{id}', [\App\Http\Controllers\MarketPlace\VintedMainImageController::class, 'download'])->whereNumber('id')->name('vinted.main.images.download');
 
+    // Marketplace Export: fill a marketplace's own upload template (no API / API not working) from our masters.
+    Route::get('/marketplace-export', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'index'])->name('marketplace.export');
+    Route::get('/marketplace-export/data', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'data'])->name('marketplace.export.data');
+    Route::post('/marketplace-export/template', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'uploadTemplate'])->name('marketplace.export.template');
+    Route::get('/marketplace-export/mapping', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'mapping'])->name('marketplace.export.mapping');
+    Route::post('/marketplace-export/mapping', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'saveMapping'])->name('marketplace.export.mapping.save');
+    Route::post('/marketplace-export/category', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'setCategory'])->name('marketplace.export.category');
+    Route::post('/marketplace-export/suggest', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'suggest'])->name('marketplace.export.suggest');
+    Route::post('/marketplace-export/confirm', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'confirm'])->name('marketplace.export.confirm');
+    Route::get('/marketplace-export/sku', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'skuDetail'])->name('marketplace.export.sku');
+    Route::post('/marketplace-export/values', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'saveValues'])->name('marketplace.export.values');
+    Route::post('/marketplace-export/check', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'check'])->name('marketplace.export.check');
+    Route::post('/marketplace-export/download', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'download'])->name('marketplace.export.download');
+    Route::get('/marketplace-export/sheet', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'sheet'])->name('marketplace.export.sheet');
+    Route::post('/marketplace-export/rows', [\App\Http\Controllers\MarketPlace\MarketplaceExportController::class, 'rows'])->name('marketplace.export.rows');
+
     // Instagram Shop Analytics — Depop-style Tabulator + CSV template (parent, sku, price, l30)
     Route::get('/instagram/analytics', [\App\Http\Controllers\MarketPlace\InstagramAnalyticsController::class, 'pricingView'])->name('instagram.analytics');
     Route::get('/instagram/analytics/data', [\App\Http\Controllers\MarketPlace\InstagramAnalyticsController::class, 'getPricingData'])->name('instagram.analytics.data');
@@ -5385,6 +5401,13 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
             '/column-groups' => 'saveColumnGroups', '/delete-specific' => 'deleteSpecific', '/import-csv' => 'importCsv',
         ] as $cidPath => $cidMethod) {
             Route::post($cid['base'].$cidPath, [$cidCtl, $cidMethod])->defaults('channel', $cidKey)->name($cid['route'].'.post'.str_replace('/', '.', $cidPath));
+        }
+        // Macy's Data: categories and columns from Macy's (API or the template sheet), values filled from the masters.
+        if ($cidKey === 'macys') {
+            Route::get($cid['base'].'/category-field-targets', [$cidCtl, 'macysFieldTargets'])->defaults('channel', $cidKey)->name($cid['route'].'.category.field.targets');
+            Route::post($cid['base'].'/load-attributes', [$cidCtl, 'macysLoadFields'])->defaults('channel', $cidKey)->name($cid['route'].'.post.load.attributes');
+            Route::post($cid['base'].'/import-template', [$cidCtl, 'macysImportTemplate'])->defaults('channel', $cidKey)->name($cid['route'].'.post.import.template');
+            Route::post($cid['base'].'/fill-masters', [$cidCtl, 'macysFillMasters'])->defaults('channel', $cidKey)->name($cid['route'].'.post.fill.masters');
         }
     }
     Route::get('/description-for-html', [DescriptionForHtmlController::class, 'index'])->name('description.for.html');

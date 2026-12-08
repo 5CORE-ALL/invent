@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\MarketPlace;
 
+use App\Services\MarketplaceExport\ChannelCategoryCatalog;
+use App\Services\MarketplaceExport\MacysItemDataService;
+use App\Services\MarketplaceExport\MarketplaceExportService;
 use App\Support\Marketplace\ChannelItemData;
 use App\Support\Marketplace\ChannelListingRegistry;
 use Illuminate\Http\Request;
@@ -283,6 +286,9 @@ class ChannelItemDataController extends Ebay1DataController
     public function ebayCategories(Request $request)
     {
         $this->ensureTables();
+        if ($this->isMacys()) {
+            return $this->macysCategoryList($request);
+        }
         $query = trim((string) $request->query('q', ''));
         $found = [];
         $add = function (string $path) use (&$found): void {
@@ -347,6 +353,12 @@ class ChannelItemDataController extends Ebay1DataController
     public function changeCategory(Request $request)
     {
         $this->ensureTables();
+        if ($this->isMacys()) {
+            $blocked = $this->macysPrepareCategoryChange($request);
+            if ($blocked !== null) {
+                return $blocked;
+            }
+        }
         $data = $request->validate([
             'skus' => 'required|array|min:1|max:5000',
             'skus.*' => 'required|string|max:191',
@@ -477,5 +489,339 @@ class ChannelItemDataController extends Ebay1DataController
     public function syncFromMain()
     {
         return response()->json(['success' => false, 'message' => 'This page has no main page to follow.'], 422);
+    }
+
+    // ---- Macy's: the categories and columns are Macy's own (API or the template sheet), chosen parent wise ----
+
+    private ?ChannelCategoryCatalog $catalogMemo = null;
+
+    /** @var array<string, list<string>> */
+    private array $macysColumnMemo = [];
+
+    private function isMacys(): bool
+    {
+        return $this->cfg()['key'] === 'macys';
+    }
+
+    private function catalog(): ChannelCategoryCatalog
+    {
+        return $this->catalogMemo ??= new ChannelCategoryCatalog;
+    }
+
+    private ?MacysItemDataService $macysDataMemo = null;
+
+    private function macysData(): MacysItemDataService
+    {
+        return $this->macysDataMemo ??= new MacysItemDataService($this->catalog(), app(MarketplaceExportService::class));
+    }
+
+    /**
+     * Macy's: Brand / MPN / Model / Manufacturer / Country of Origin carry the same fixed values as eBay 1 Data, and a blank
+     * column takes the value eBay 1 Data or Amz Data holds for the column of the same name.
+     */
+    protected function fillSpecificsFromElsewhere(array $specifics, string $skuKey, string $sku = '', string $category = ''): array
+    {
+        if (! $this->isMacys() || $category === '') {
+            return $specifics;
+        }
+
+        return $this->macysData()->enrich($specifics, $skuKey, $sku, $category);
+    }
+
+    /** True once Macy's categories were loaded (sheet or API). Until then the page keeps its old categories. */
+    private function macysCatalogReady(): bool
+    {
+        return $this->isMacys() && $this->catalog()->all('macys') !== [];
+    }
+
+    /** Every SKU of a Macy's category shows the columns Macy's requires for it, blank until its value is known. */
+    protected function withChannelColumns(array $specifics, string $category, ?array $live): array
+    {
+        if ($category === '' || ! $this->isMacys()) {
+            return $specifics;
+        }
+        if (! isset($this->macysColumnMemo[$category])) {
+            $this->macysColumnMemo[$category] = array_values(array_map(
+                static fn ($f) => $f['name'],
+                array_filter($this->catalog()->fields('macys', $category), static fn ($f) => $f['req'] === 'R')
+            ));
+        }
+        if ($this->macysColumnMemo[$category] === []) {
+            return $specifics;
+        }
+        $have = [];
+        foreach (array_keys($specifics) as $name) {
+            $have[$this->aspectKey((string) $name)] = true;
+        }
+        foreach ($this->macysColumnMemo[$category] as $name) {
+            if (! isset($have[$this->aspectKey($name)])) {
+                $specifics[$name] = '';
+            }
+        }
+
+        return $specifics;
+    }
+
+    /** Macy's category of each SKU: stored here, else Macy's live category, else the category of its parent's SKUs. */
+    protected function categoriesBySku(iterable $listing): array
+    {
+        if ($this->macysCatalogReady()) {
+            return $this->macysData()->categoriesBySku($listing);
+        }
+
+        return parent::categoriesBySku($listing);
+    }
+
+    /** A stored category that Macy's does not have (old CAT-5C names) is not shown as a tab; the SKU needs a real one. */
+    protected function pulledSpecificsBySku(): array
+    {
+        $out = parent::pulledSpecificsBySku();
+        if (! $this->macysCatalogReady()) {
+            return $out;
+        }
+        foreach ($out as $key => $row) {
+            $path = (string) ($row['category_path'] ?? '');
+            if ($path !== '') {
+                $hit = $this->catalog()->find('macys', $path);
+                $out[$key]['category_path'] = $hit['path'] ?? '';
+            }
+        }
+
+        return $out;
+    }
+
+    /** The column picker also offers every column Macy's defines (the optional ones too). */
+    public function columnOptions()
+    {
+        $response = parent::columnOptions();
+        if (! $this->isMacys() || ! $this->catalog()->ready()) {
+            return $response;
+        }
+        $payload = $response->getData(true);
+        $names = (array) ($payload['columns'] ?? []);
+        $seen = [];
+        foreach ($names as $name) {
+            $seen[$this->aspectKey((string) $name)] = true;
+        }
+        foreach (DB::table('channel_item_categories')->where('channel', 'macys')->whereNotNull('fields')->pluck('fields') as $json) {
+            foreach ((array) json_decode((string) $json, true) as $f) {
+                $name = trim((string) ($f['name'] ?? ''));
+                $key = $this->aspectKey($name);
+                if ($name !== '' && $key !== '' && ! isset($seen[$key])) {
+                    $seen[$key] = true;
+                    $names[] = $name;
+                }
+            }
+        }
+        usort($names, static fn ($a, $b) => strcasecmp((string) $a, (string) $b));
+
+        return response()->json(['success' => true, 'columns' => array_values($names)]);
+    }
+
+    private function macysCategoryList(Request $request)
+    {
+        $query = mb_strtolower(trim((string) $request->query('q', '')));
+        $tokens = array_values(array_filter(preg_split('/\s+/', $query) ?: []));
+        $rows = $this->catalog()->all('macys');
+        $results = [];
+        foreach ($rows as $row) {
+            $hay = mb_strtolower($row['path']);
+            $ok = true;
+            foreach ($tokens as $token) {
+                if (! str_contains($hay, $token)) {
+                    $ok = false;
+                    break;
+                }
+            }
+            if ($ok) {
+                $results[] = ['id' => $row['code'] !== '' ? $row['code'] : (string) $row['id'], 'path' => $row['path']];
+            }
+        }
+        $total = count($results);
+
+        return response()->json([
+            'success' => true,
+            'results' => array_slice($results, 0, 300),
+            'total' => $total,
+            'fetched_at' => '',
+            'note' => $rows === []
+                ? "No Macy's categories yet. Use \"Macy's sheet\" to upload the template, or \"All fields\" to read them from the Macy's API."
+                : "Only Macy's own categories can be chosen. The category applies to every SKU under the same parent.",
+        ]);
+    }
+
+    /**
+     * Change Category on this page: only a category Macy's has, and always for the whole parent (every SKU that shares
+     * the parent of a chosen SKU). Returns an error response, or null after rewriting the request.
+     */
+    private function macysPrepareCategoryChange(Request $request)
+    {
+        $catalog = $this->catalog();
+        if ($catalog->all('macys') === []) {
+            return response()->json(['success' => false, 'message' => "Macy's categories are not loaded yet. Use \"Macy's sheet\" to upload the template, or \"All fields\" to read them from the Macy's API."], 422);
+        }
+        $hit = $catalog->find('macys', (string) $request->input('category_path', ''))
+            ?? $catalog->findLoose('macys', (string) $request->input('category_id', ''));
+        if ($hit === null) {
+            return response()->json(['success' => false, 'message' => "Pick a category from the Macy's list. A typed name Macy's does not have is not accepted."], 422);
+        }
+        if (! $hit['has_fields']) {
+            try {
+                $catalog->fetchFields('macys', $hit['id']);
+            } catch (\Throwable) {
+                // The columns can still be loaded later with "All fields".
+            }
+        }
+        $request->merge([
+            'category_path' => $hit['path'],
+            'category_id' => $hit['code'] !== '' ? $hit['code'] : (string) $hit['id'],
+            'skus' => $this->macysWithSiblings((array) $request->input('skus', [])),
+        ]);
+
+        return null;
+    }
+
+    /**
+     * The SKUs plus every other SKU that has the same parent.
+     *
+     * @param  array<int, mixed>  $skus
+     * @return list<string>
+     */
+    private function macysWithSiblings(array $skus): array
+    {
+        $parentOf = [];
+        $kids = [];
+        foreach ($this->listingRows() as $item) {
+            $sku = trim((string) ($item->sku ?? ''));
+            if ($sku === '' || stripos($sku, 'PARENT') !== false) {
+                continue;
+            }
+            $parent = $this->skuKey((string) ($item->parent ?? ''));
+            $parentOf[$this->skuKey($sku)] = $parent;
+            if ($parent !== '') {
+                $kids[$parent][] = $sku;
+            }
+        }
+        $out = [];
+        foreach ($skus as $sku) {
+            $sku = trim((string) $sku);
+            if ($sku === '') {
+                continue;
+            }
+            $out[$sku] = true;
+            $parent = $parentOf[$this->skuKey($sku)] ?? '';
+            foreach ($kids[$parent] ?? [] as $child) {
+                $out[$child] = true;
+            }
+        }
+
+        return array_slice(array_map('strval', array_keys($out)), 0, 5000);
+    }
+
+    /** POST {base}/import-template — the Macy's template sheet: its categories and column heads become this page's. */
+    public function macysImportTemplate(Request $request)
+    {
+        $request->validate(['file' => 'required|file|extensions:xlsx,xlsm|max:20480']);
+        if (! $this->catalog()->ready() || ! \Illuminate\Support\Facades\Schema::hasTable('export_templates')) {
+            return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (tables of the Macy\'s export are missing).'], 500);
+        }
+        $request->merge(['name' => "Macy's"]);
+        $response = app(MarketplaceExportController::class)->uploadTemplate($request);
+        if ($response->getStatusCode() >= 400) {
+            return $response;
+        }
+        $tpl = app(MarketplaceExportService::class)->template('macys');
+        if ($tpl === null) {
+            return response()->json(['success' => false, 'message' => 'The template was saved but could not be read back.'], 500);
+        }
+        $result = $this->catalog()->importSheet('macys', $tpl);
+
+        return response()->json([
+            'success' => true,
+            'categories' => $result['categories'],
+            'columns' => $result['columns'],
+            'message' => 'Macy\'s sheet read: '.$result['categories'].' categories, '.count($tpl['fields']).' column heads.',
+        ]);
+    }
+
+    /**
+     * GET {base}/category-field-targets — "All fields": reads Macy's category tree from the API (when it answers), then
+     * lists the categories in use (and the sheet categories) so each one's columns can be loaded.
+     */
+    public function macysFieldTargets()
+    {
+        $this->ensureTables();
+        $catalog = $this->catalog();
+        if (! $catalog->ready()) {
+            return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (table channel_item_categories is missing).'], 500);
+        }
+        @set_time_limit(300);
+        $tree = $catalog->fetchTree('macys');
+        if ($catalog->all('macys') === []) {
+            return response()->json(['success' => false, 'message' => ($tree['error'] !== '' ? $tree['error'] : "No Macy's categories yet.")." Upload the Macy's sheet instead."], 422);
+        }
+
+        $inUse = [];
+        foreach ($this->macysData()->categoriesBySku($this->listingRows()) as $path) {
+            $inUse[mb_strtolower($path)] = true;
+        }
+        $categories = [];
+        foreach ($catalog->all('macys') as $row) {
+            if ($row['source'] === 'sheet' || isset($inUse[mb_strtolower($row['path'])])) {
+                $categories[] = ['id' => $row['id'], 'path' => $row['path']];
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'categories' => $categories,
+            'tree_count' => $tree['count'],
+            'tree_error' => $tree['error'],
+        ]);
+    }
+
+    /** POST {base}/load-attributes { category_ids: [..] } — loads the columns of up to 3 Macy's categories. */
+    public function macysLoadFields(Request $request)
+    {
+        $data = $request->validate([
+            'category_ids' => 'required|array|min:1|max:3',
+            'category_ids.*' => 'required|integer|min:1',
+        ]);
+        @set_time_limit(300);
+        $results = [];
+        foreach ($data['category_ids'] as $id) {
+            $r = $this->catalog()->fetchFields('macys', (int) $id);
+            $results[] = ['id' => (int) $id, 'ok' => $r['ok'], 'columns' => $r['columns'], 'message' => $r['message']];
+        }
+
+        return response()->json(['success' => true, 'results' => $results]);
+    }
+
+    /**
+     * POST {base}/fill-masters { items: [{sku, category}] } — fills the blank Macy's cells of up to 10 SKUs from the
+     * masters (title, UPC, brand, description, bullets, images, dimensions ...). Values already there are kept.
+     */
+    public function macysFillMasters(Request $request)
+    {
+        $this->ensureTables();
+        $data = $request->validate([
+            'items' => 'required|array|min:1|max:10',
+            'items.*.sku' => 'required|string|max:191',
+            'items.*.category' => 'nullable|string|max:500',
+        ]);
+        @set_time_limit(300);
+        $skus = [];
+        $categories = [];
+        foreach ($data['items'] as $item) {
+            $hit = $this->catalog()->find('macys', (string) ($item['category'] ?? ''));
+            $sku = trim((string) $item['sku']);
+            $skus[] = $sku;
+            if ($hit !== null) {
+                $categories[$this->skuKey($sku)] = $hit['path'];
+            }
+        }
+        $result = $this->macysData()->fill($skus, $categories);
+
+        return response()->json(['success' => true] + $result);
     }
 }

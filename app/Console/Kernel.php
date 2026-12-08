@@ -392,6 +392,13 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->name('lqs-sync-macy')
             ->appendOutputTo($log);
+        // Macy's Data page: a new active CP Master SKU gets its parent's Macy's category and the values the masters know.
+        $schedule->command('macys:item-data-sync --limit=100')
+            ->hourly()
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->name('macys-item-data-sync')
+            ->appendOutputTo($log);
         // Doba LQS from the live goods/detail catalog (100 products per call).
         $schedule->command('lqs:sync-doba')
             ->dailyAt('05:05')

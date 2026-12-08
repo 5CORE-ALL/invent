@@ -397,6 +397,13 @@
             </li>
 
             <li class="side-nav-item">
+                <a href="{{ route('marketplace.export') }}" class="side-nav-link {{ request()->routeIs('marketplace.export') ? 'active' : '' }}">
+                    <i class="ri-file-excel-2-line"></i>
+                    <span>Marketplace Export</span>
+                </a>
+            </li>
+
+            <li class="side-nav-item">
                 <a href="{{ route('missing.listing.c2c') }}" class="side-nav-link {{ request()->routeIs('missing.listing.c2c') ? 'active' : '' }}">
                     <i class="ri-group-line"></i>
                     <span>Missing Listing C2C</span>
@@ -999,17 +1006,17 @@
                 </a>
                 <div class="collapse" id="sidebarChannelItemData">
                     <ul class="side-nav-second-level">
-                        <li><a href="{{ route('amz.item.data') }}">Amazon</a></li>
-                        <li><a href="{{ route('ebay1.data') }}">eBay 1</a></li>
-                        <li><a href="{{ route('ebay2.item.data') }}">eBay 2</a></li>
-                        <li><a href="{{ route('ebay3.item.data') }}">eBay 3</a></li>
-                        <li><a href="{{ route('temu1.item.data') }}">Temu 1</a></li>
-                        <li><a href="{{ route('temu2.item.data') }}">Temu 2</a></li>
-                        <li><a href="{{ route('temu3.item.data') }}">Temu 3</a></li>
-                        <li><a href="{{ route('tiktok1.item.data') }}">TikTok 1</a></li>
-                        <li><a href="{{ route('tiktok2.item.data') }}">TikTok 2</a></li>
+                        <li><a href="{{ route('amz.item.data') }}">Amz Data</a></li>
+                        <li><a href="{{ route('ebay1.data') }}">Ebay1 Data</a></li>
+                        <li><a href="{{ route('ebay2.item.data') }}">Ebay2 Data</a></li>
+                        <li><a href="{{ route('ebay3.item.data') }}">Ebay3 Data</a></li>
+                        <li><a href="{{ route('temu1.item.data') }}">Temu 1 Data</a></li>
+                        <li><a href="{{ route('temu2.item.data') }}">Temu 2 Data</a></li>
+                        <li><a href="{{ route('temu3.item.data') }}">Temu 3 Data</a></li>
+                        <li><a href="{{ route('tiktok1.item.data') }}">TikTok 1 Data</a></li>
+                        <li><a href="{{ route('tiktok2.item.data') }}">TikTok 2 Data</a></li>
                         @foreach (\App\Support\Marketplace\ChannelItemData::all() as $channelItemData)
-                            <li><a href="{{ route($channelItemData['route']) }}">{{ $channelItemData['label'] }}</a></li>
+                            <li><a href="{{ route($channelItemData['route']) }}">{{ $channelItemData['label'] }} Data</a></li>
                         @endforeach
                     </ul>
                 </div>
@@ -1900,6 +1907,7 @@
                             </a>
                             <div class="collapse" id="sidebarshopifyb2c">
                                 <ul class="side-nav-third-level">
+                                    <li><a href="{{ route('shopifyb2c.item.data') }}">Shopify Main Data</a></li>
 
                                     <li>
                                         <a href="{{ route('listing.shopifyb2c') }}">Listing Shopify B2C</a>
@@ -1931,6 +1939,7 @@
                             </a>
                             <div class="collapse" id="sidebarshopifyb2b">
                                 <ul class="side-nav-third-level">
+                                    <li><a href="{{ route('shopifywholesale.item.data') }}">Shopify B2B Data</a></li>
                                     <li>
                                         <a href="{{ url('/shopify-b2b-pricing') }}">
                                             Business Analytics</a>
@@ -1950,6 +1959,7 @@
                             </a>
                             <div class="collapse" id="sidebarmacy">
                                 <ul class="side-nav-third-level">
+                                    <li><a href="{{ route('macys.item.data') }}">Macy's Data</a></li>
 
                                     <li>
                                         <a href="{{ route('listing.macys') }}">Listing Macy's</a>
@@ -1958,7 +1968,6 @@
                                     <li>
                                         <a href="{{ route('macys.listing.variation.verify') }}">Macys Listing Variation Verify</a>
                                     </li>
-
                                     <li>
                                         <a href="{{ url('/macys-pricing') }}">Macys - Analytics</a>
                                     </li>
@@ -1976,6 +1985,7 @@
                             </a>
                             <div class="collapse" id="sidebarDepop">
                                 <ul class="side-nav-third-level">
+                                    <li><a href="{{ route('depop.item.data') }}">Depop Data</a></li>
                                     <li>
                                         <a href="{{ route('depop.pricing') }}">Depop - Analytics</a>
                                     </li>
@@ -1995,6 +2005,7 @@
                             </a>
                             <div class="collapse" id="sidebarVinted">
                                 <ul class="side-nav-third-level">
+                                    <li><a href="{{ route('vinted.item.data') }}">Vinted Data</a></li>
                                     <li>
                                         <a href="{{ route('vinted.analytics') }}">Vinted - Analytics</a>
                                     </li>
@@ -2017,6 +2028,7 @@
                             </a>
                             <div class="collapse" id="sidebarPurchasingPower">
                                 <ul class="side-nav-third-level">
+                                    <li><a href="{{ route('purchasingpower.item.data') }}">Purchasing Power Data</a></li>
                                     <li>
                                         <a href="{{ url('/purchasing-power-pricing') }}">Purchasing Power - Analytics</a>
                                     </li>
@@ -2041,6 +2053,7 @@
                             </a>
                             <div class="collapse" id="sidebarwayfair">
                                 <ul class="side-nav-third-level">
+                                    <li><a href="{{ route('wayfair.item.data') }}">Wayfair Data</a></li>
                                    
                                     <li>
                                         <a href="{{ route('wayfair.pricing.view') }}">Wayfair - Analytics</a>
@@ -2066,6 +2079,7 @@
                             </a>
                             <div class="collapse" id="sidebarReverb">
                                 <ul class="side-nav-third-level">
+                                    <li><a href="{{ route('reverb.item.data') }}">Reverb Data</a></li>
                                     <li>
                                         <a href="{{ url('reverb-pricing') }}">Reverb - Analytics</a>
                                     </li>
@@ -2093,6 +2107,7 @@
                             </a>
                             <div class="collapse" id="sidebarTopDawg">
                                 <ul class="side-nav-third-level">
+                                    <li><a href="{{ route('topdawg.item.data') }}">TopDawg Data</a></li>
                                     <li>
                                         <a href="{{ route('topdawg.pricing') }}">TopDawg - Analytics</a>
                                     </li>
@@ -2218,6 +2233,7 @@
                             </a>
                             <div class="collapse" id="sidebarThirdLevel1">
                                 <ul class="side-nav-third-level">
+                                    <li><a href="{{ route('doba.item.data') }}">Doba Data</a></li>
 
                                     <li>
                                         <a href="{{ url('doba-tabulator') }}">Doba Analytics Paid</a>
@@ -2384,6 +2400,7 @@
                             </a>
                             <div class="collapse" id="sidebarWalmart">
                                 <ul class="side-nav-third-level">
+                                    <li><a href="{{ route('walmart.item.data') }}">Walmart Data</a></li>
                                     <li>
                                         <a href="{{ route('walmart.sheet.upload') }}">Walmart - Analytics</a>
                                     </li>
@@ -2501,6 +2518,7 @@
                 </a>
                 <div class="collapse" id="sidebarAliexpress">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('aliexpress.item.data') }}">AliExpress Data</a></li>
                         <!-- <li><a href="#">Aliexpress Analytics</a></li> -->
 
                         <li><a href="{{ route('listing.aliexpress') }}">Listing Aliexpress</a>
@@ -2524,6 +2542,7 @@
                 </a>
                 <div class="collapse" id="sidebarAlibaba">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('alibaba.item.data') }}">Alibaba Data</a></li>
                         <li><a href="{{ route('listing.alibaba') }}">Listing Alibaba</a></li>
                         <li><a href="{{ route('alibaba.analytics') }}">Alibaba Analytics</a></li>
 <li><a href="{{ route('channel.ads.missing', ['channel' => 'alibaba']) }}">Missing Ads</a></li>
@@ -2540,6 +2559,7 @@
                 </a>
                 <div class="collapse" id="sidebarFaire">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('faire.item.data') }}">Faire Data</a></li>
                         <li><a href="{{ route('faire.pricing.view') }}">Faire - Analytics</a></li>
                         <li><a href="{{ route('faire.listing.variation.verify') }}">Faire Listing Variation Verify</a></li>
 <li><a href="{{ route('channel.ads.missing', ['channel' => 'faire']) }}">Missing Ads</a></li>
@@ -2627,6 +2647,7 @@
                 </a>
                 <div class="collapse" id="sidebarMercariWShip">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('mercariwship.item.data') }}">Mercari w Ship Data</a></li>
                         <li><a href="{{ route('mercari.wship.tabulator.view') }}">Mercari w Ship - Analytics</a></li>
 <li><a href="{{ route('channel.ads.missing', ['channel' => 'mercariwship']) }}">Missing Ads</a></li>
                     </ul>
@@ -2641,6 +2662,7 @@
                 </a>
                 <div class="collapse" id="sidebarFBMarketplace">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('fbmarketplace.item.data') }}">FB Marketplace Data</a></li>
                         <li><a href="{{ route('fb.marketplace.tabulator.view') }}">Fb Marketplace - Analytics</a>
                         </li>
 
@@ -2659,6 +2681,7 @@
                 </a>
                 <div class="collapse" id="sidebarPLS">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('pls.item.data') }}">Shopify PLS Data</a></li>
                         <li><a href="{{ route('pls.pricing') }}">PLS - Analytics</a></li>
 
                         <li><a href="{{ route('pls.sales') }}">PLS Sales (30 Days)</a></li>
@@ -2680,6 +2703,7 @@
                 </a>
                 <div class="collapse" id="sidebarMercariWoShip">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('mercariwoship.item.data') }}">Mercari w/o Ship Data</a></li>
                         <li><a href="{{ route('mercari.woship.tabulator.view') }}">Mercari w/o Ship - Analytics</a></li>
 
                         <li><a href="{{ route('listing.mercariwoship') }}">Listing Mercari w/o
@@ -2699,6 +2723,7 @@
                 </a>
                 <div class="collapse" id="sidebarShein">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('shein.item.data') }}">Shein Data</a></li>
                         <li><a href="{{ url('shein-tabulator') }}">Shein Daily Data</a></li>
                         <li><a href="{{ route('listing.shein') }}">Listing Shein</a></li>
                         <li><a href="{{ route('shein.pricing.view') }}">Shein Pricing</a></li>
@@ -2718,6 +2743,7 @@
                 </a>
                 <div class="collapse" id="sidebarFBShop">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('fbshop.item.data') }}">FB Shop Data</a></li>
                         <li>
                             <a href="{{ route('zero.fbshop') }}">FB Shop 0 view</a>
                         </li>
@@ -2736,6 +2762,7 @@
                 </a>
                 <div class="collapse" id="sidebarInstagramShop">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('instagramshop.item.data') }}">Instagram Shop Data</a></li>
                         <li>
                             <a href="{{ route('instagram.analytics') }}">Instagram Shop - Analytics</a>
                         </li>
@@ -2763,6 +2790,7 @@
                 </a>
                 <div class="collapse" id="sidebarOfferUp">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('offerup.item.data') }}">OfferUp Data</a></li>
                         <li><a href="{{ route('offerup.analytics') }}">Offer Up Analytics</a></li>
                     </ul>
                 </div>
@@ -2777,6 +2805,7 @@
                 </a>
                 <div class="collapse" id="sidebarDhGate">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('dhgate.item.data') }}">DHgate Data</a></li>
                         <li><a href="{{ route('dhgate.analytics') }}">DH Gate Analytics</a></li>
                     </ul>
                 </div>
@@ -2791,6 +2820,7 @@
                 </a>
                 <div class="collapse" id="sidebarCjDropshipping">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('cjdropshipping.item.data') }}">CJ Dropshipping Data</a></li>
                         <li><a href="{{ route('cjdropshipping.analytics') }}">CJ Dropshipping Analytics</a></li>
                     </ul>
                 </div>
@@ -2805,6 +2835,7 @@
                 </a>
                 <div class="collapse" id="sidebarBestbuyUSA">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('bestbuyusa.item.data') }}">Best Buy USA Data</a></li>
                         <li><a href="{{ route('bestbuy.pricing') }}">Best Buy Pricing</a></li>
 <li><a href="{{ route('channel.ads.missing', ['channel' => 'bestbuy']) }}">Missing Ads</a></li>
                         <li><a href="{{ route('bestbuy.listing.variation.verify') }}">Bestbuy Listing Variation Verify</a></li>
@@ -2827,6 +2858,8 @@
                 </a>
                 <div class="collapse" id="sidebarNewegg">
                     <ul class="side-nav-third-level">
+                        <li><a href="{{ route('neweggb2c.item.data') }}">Newegg B2C Data</a></li>
+                        <li><a href="{{ route('neweggb2b.item.data') }}">Newegg B2B Data</a></li>
                         <li><a href="{{ route('newegg.pricing.view') }}">Newegg Pricing</a></li>
                         <li><a href="{{ route('newegg.b2b.pricing') }}">Newegg B2B</a></li>
                         <li><a href="{{ route('newegg.listing.variation.verify') }}">Newegg Listing Variation Verify</a></li>

@@ -1050,6 +1050,19 @@
                 font-size: 10px;
             }
         }
+
+        /* Fit to screen: the table area takes the height left below the filters (set by the script at the end of the
+           page, so it follows the window size) and the table is scaled down until every column fits the width. */
+        #dimWtTableWrap {
+            max-height: var(--dimwt-avail, 600px);
+            min-height: 260px;
+        }
+        #dim-wt-master-datatable { transform-origin: top left; }
+        #dim-wt-master-datatable td.dimwt-missing-cell { color: #dc2626 !important; font-weight: 700; }
+        @media (max-width: 1400px) {
+            #dimWtTableWrap thead th { padding: 6px 3px; min-width: 0; }
+            #dimWtTableWrap tbody td { padding: 4px 4px; }
+        }
     </style>
 @endsection
 
@@ -1153,7 +1166,24 @@
                         </div>
                     </div>
 
-                    <div class="table-responsive">
+                    <div id="dimWtPager" class="d-flex align-items-center flex-wrap gap-2 mb-2 small">
+                        <label for="dimWtPageSize" class="mb-0 fw-bold">Rows per page</label>
+                        <select id="dimWtPageSize" class="form-select form-select-sm" style="width: auto;">
+                            <option value="100">100</option>
+                            <option value="200">200</option>
+                            <option value="500">500</option>
+                            <option value="all">ALL</option>
+                        </select>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Pages">
+                            <button type="button" class="btn btn-outline-secondary" id="dimWtPageFirst" title="First page"><i class="fas fa-angle-double-left"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" id="dimWtPagePrev" title="Previous page"><i class="fas fa-angle-left"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" id="dimWtPageNext" title="Next page"><i class="fas fa-angle-right"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" id="dimWtPageLast" title="Last page"><i class="fas fa-angle-double-right"></i></button>
+                        </div>
+                        <span id="dimWtPageInfo" class="text-muted"></span>
+                    </div>
+
+                    <div class="table-responsive" id="dimWtTableWrap">
                         <table id="dim-wt-master-datatable" class="table dt-responsive nowrap w-100">
                             <thead>
                                 <tr>
@@ -2293,8 +2323,62 @@
                 });
             }
 
+            // ---- Pagination: 100 / 200 / 500 / ALL rows per page (the choice is remembered in this browser) ----
+            const DIM_WT_PAGE_SIZE_KEY = 'dimWtMasterPageSize';
+            const DIM_WT_PAGE_SIZES = ['100', '200', '500', 'all'];
+            let dimWtPageSize = (function () {
+                try {
+                    const saved = localStorage.getItem(DIM_WT_PAGE_SIZE_KEY);
+                    if (DIM_WT_PAGE_SIZES.indexOf(saved) !== -1) return saved;
+                } catch (e) { /* storage blocked */ }
+                return '100';
+            })();
+            let dimWtPage = 1;
+            let dimWtLastTotal = -1;
+            let dimWtLastData = [];
+
+            function dimWtPagerUpdate(total, pages, from, to) {
+                const info = document.getElementById('dimWtPageInfo');
+                const sel = document.getElementById('dimWtPageSize');
+                if (sel && sel.value !== dimWtPageSize) sel.value = dimWtPageSize;
+                if (info) {
+                    info.textContent = total === 0
+                        ? 'No rows'
+                        : 'Showing ' + from + '–' + to + ' of ' + total + (pages > 1 ? ' · Page ' + dimWtPage + ' / ' + pages : '');
+                }
+                const atStart = dimWtPage <= 1;
+                const atEnd = dimWtPage >= pages;
+                [['dimWtPageFirst', atStart], ['dimWtPagePrev', atStart], ['dimWtPageNext', atEnd], ['dimWtPageLast', atEnd]].forEach(function (b) {
+                    const el = document.getElementById(b[0]);
+                    if (el) el.disabled = b[1];
+                });
+            }
+
+            function dimWtGoToPage(page) {
+                dimWtPage = page;
+                renderTable(dimWtLastData, true);
+                const wrap = document.getElementById('dimWtTableWrap');
+                if (wrap) wrap.scrollTop = 0;
+            }
+
+            // Shows one page of $data. A new filter (different number of rows) starts again at page 1.
+            function renderTable(data, keepPage) {
+                dimWtLastData = data;
+                const total = data.length;
+                if (keepPage !== true && total !== dimWtLastTotal) dimWtPage = 1;
+                dimWtLastTotal = total;
+                const size = dimWtPageSize === 'all' ? Math.max(total, 1) : parseInt(dimWtPageSize, 10);
+                const pages = Math.max(1, Math.ceil(total / size));
+                if (dimWtPage > pages) dimWtPage = pages;
+                if (dimWtPage < 1) dimWtPage = 1;
+                const start = (dimWtPage - 1) * size;
+                const slice = dimWtPageSize === 'all' ? data : data.slice(start, start + size);
+                dimWtPagerUpdate(total, pages, total === 0 ? 0 : start + 1, Math.min(total, start + size));
+                renderTableRows(slice);
+            }
+
             // Render table
-            function renderTable(data) {
+            function renderTableRows(data) {
                 const tbody = document.getElementById('table-body');
                 tbody.innerHTML = '';
 
@@ -2314,8 +2398,10 @@
                     if (pkg.isExtraPackage) row.classList.add('dim-wt-package-extra');
                     row.setAttribute('data-package-index', String(pkg.packageIndex));
                     row.setAttribute('data-package-count', String(pkg.packageCount));
-                    const cellVal = (val, decimals) => isParentRow ? '--' : formatNumber(val || 0, decimals);
-                    const cellDim = (val) => isParentRow ? '--' : formatDimNumber(val || 0);
+                    // A SKU row with no data in a cell shows "M" (missing) instead of 0; parent rows show "--".
+                    const noData = (val) => isMissing(val) || (typeof val === 'number' && !Number.isFinite(val));
+                    const cellVal = (val, decimals) => isParentRow ? '--' : (noData(val) ? 'M' : formatNumber(val || 0, decimals));
+                    const cellDim = (val) => isParentRow ? '--' : (noData(val) ? 'M' : formatDimNumber(val || 0));
 
                     // Checkbox column (not shown for parent / extra package rows)
                     const checkboxCell = document.createElement('td');
@@ -2443,10 +2529,6 @@
                     wtActCell.className = 'text-center';
                     wtActCell.textContent = cellVal(item.wt_act, 1);
                     const wtGw = parseFloat(String(item.wt_act ?? '').replace(/,/g, ''));
-                    if (!isParentRow && Number.isFinite(wtGw) && wtGw > 20) {
-                        wtActCell.classList.add('item-wt-gw-over-20');
-                        wtActCell.title = 'Itm wt GW — over 20';
-                    }
                     row.appendChild(wtActCell);
 
                     // Item L/W/H (inch) — reorganized: highest=L, 2nd=W, 3rd=H
@@ -2455,10 +2537,6 @@
                     lCell.className = 'text-center';
                     lCell.title = 'Length (highest of L/W/H)';
                     lCell.textContent = cellDim(orgDims.length);
-                    if (!isParentRow && orgDims.length != null && Number(orgDims.length) > 38) {
-                        lCell.classList.add('item-l-over-38');
-                        lCell.title = 'Length (highest of L/W/H) — over 38 in';
-                    }
                     row.appendChild(lCell);
 
                     const wCell = document.createElement('td');
@@ -2480,10 +2558,6 @@
                     const wtDeclShown = isParentRow ? null : itemDeclValue(item, 'wt_decl', 'wt_act');
                     wtDeclCell.textContent = isParentRow ? '--' : cellVal(wtDeclShown, 1);
                     const wtDeclNum = parseFloat(String(wtDeclShown ?? '').replace(/,/g, ''));
-                    if (!isParentRow && Number.isFinite(wtDeclNum) && wtDeclNum > 20) {
-                        wtDeclCell.classList.add('item-wt-gw-over-20');
-                        wtDeclCell.title = 'Itm wt GW Decl — over 20';
-                    }
                     row.appendChild(wtDeclCell);
 
                     const lDeclCell = document.createElement('td');
@@ -2525,7 +2599,7 @@
                     const itmCbmCell = document.createElement('td');
                     itmCbmCell.className = 'text-center';
                     itmCbmCell.title = 'Item CBM';
-                    itmCbmCell.textContent = isParentRow ? '--' : formatNumber(getItemCbm(item), 4);
+                    itmCbmCell.textContent = isParentRow ? '--' : (noData(getItemCbm(item)) ? 'M' : formatNumber(getItemCbm(item), 4));
                     row.appendChild(itmCbmCell);
 
                     // Length (CM) column (use stored value or convert from inch) - hidden
@@ -2718,6 +2792,15 @@
                             const sku = this.getAttribute('data-sku');
                             openDimWtHistoryModal(id, sku);
                         });
+                    }
+
+                    // "M" cells: red and bold so missing data stands out
+                    for (let ci = 0; ci < row.cells.length; ci++) {
+                        const mc = row.cells[ci];
+                        if (mc.textContent === 'M') {
+                            mc.classList.add('dimwt-missing-cell');
+                            if (!mc.title) mc.title = 'Missing';
+                        }
                     }
 
                     tbody.appendChild(row);
@@ -5102,7 +5185,81 @@
                 });
             }
 
+            // Pagination controls
+            (function () {
+                const sel = document.getElementById('dimWtPageSize');
+                if (sel) {
+                    sel.value = dimWtPageSize;
+                    sel.addEventListener('change', function () {
+                        dimWtPageSize = DIM_WT_PAGE_SIZES.indexOf(this.value) !== -1 ? this.value : '100';
+                        try { localStorage.setItem(DIM_WT_PAGE_SIZE_KEY, dimWtPageSize); } catch (e) { /* storage blocked */ }
+                        dimWtPage = 1;
+                        renderTable(dimWtLastData, true);
+                        const wrap = document.getElementById('dimWtTableWrap');
+                        if (wrap) wrap.scrollTop = 0;
+                    });
+                }
+                const pageCount = function () {
+                    if (dimWtPageSize === 'all') return 1;
+                    return Math.max(1, Math.ceil(dimWtLastData.length / parseInt(dimWtPageSize, 10)));
+                };
+                const bind = function (id, fn) {
+                    const el = document.getElementById(id);
+                    if (el) el.addEventListener('click', fn);
+                };
+                bind('dimWtPageFirst', function () { dimWtGoToPage(1); });
+                bind('dimWtPagePrev', function () { dimWtGoToPage(Math.max(1, dimWtPage - 1)); });
+                bind('dimWtPageNext', function () { dimWtGoToPage(Math.min(pageCount(), dimWtPage + 1)); });
+                bind('dimWtPageLast', function () { dimWtGoToPage(pageCount()); });
+            })();
+
         });
+    </script>
+    <script>
+        // Fit to screen (any window size): height = what is left of the window below the table's top edge, width = the table is
+        // scaled down (CSS zoom) just enough that all visible columns fit without a sideways scrollbar.
+        (function () {
+            const wrap = document.getElementById('dimWtTableWrap');
+            const table = document.getElementById('dim-wt-master-datatable');
+            if (!wrap || !table) return;
+            const MIN_ZOOM = 0.5;
+            let timer = null;
+
+            function fit() {
+                if (wrap.clientWidth === 0) return;
+                // Height
+                const top = wrap.getBoundingClientRect().top + (window.pageYOffset || 0);
+                const avail = Math.max(260, Math.floor(window.innerHeight - top - 16)) + 'px';
+                if (wrap.style.getPropertyValue('--dimwt-avail') !== avail) wrap.style.setProperty('--dimwt-avail', avail);
+
+                // Width: measure at normal size, then scale down only when the columns are wider than the area.
+                if (table.style.zoom) table.style.zoom = '';
+                const area = wrap.clientWidth;
+                const natural = Math.max(table.scrollWidth, table.offsetWidth);
+                let zoom = '';
+                if (natural > area + 1) {
+                    zoom = String(Math.max(MIN_ZOOM, (area / natural) * 0.995).toFixed(3));
+                }
+                if (zoom) table.style.zoom = zoom;
+            }
+
+            function schedule() {
+                clearTimeout(timer);
+                timer = setTimeout(fit, 200);
+            }
+
+            window.addEventListener('resize', schedule);
+            window.addEventListener('load', schedule);
+            if (window.ResizeObserver) new ResizeObserver(schedule).observe(wrap);
+            if (window.MutationObserver) {
+                const head = table.querySelector('thead');
+                const body = document.getElementById('table-body');
+                const mo = new MutationObserver(schedule);
+                if (head) mo.observe(head, { attributes: true, attributeFilter: ['class', 'style'], subtree: true });
+                if (body) mo.observe(body, { childList: true });
+            }
+            schedule();
+        })();
     </script>
 @endsection
 

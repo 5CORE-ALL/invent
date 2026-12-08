@@ -7,6 +7,8 @@
     $isTikTok = ($ebayCfg['channel'] ?? 'ebay') === 'tiktok';
     // generic = every other marketplace (Walmart, Shein, Mercari ...): data entered with Import CSV and taken out with Export CSV.
     $isGeneric = ($ebayCfg['channel'] ?? 'ebay') === 'generic';
+    // Macy's: categories and columns come from Macy's (its API, or the template sheet), parent wise.
+    $isMacys = $isGeneric && ($ebayCfg['key'] ?? '') === 'macys';
     $isTemu = $isAmazon || $isTikTok || $isGeneric || ($ebayCfg['channel'] ?? 'ebay') === 'temu';
     // A generic page has no live push / pull until its marketplace's attribute API is wired (cfg 'live').
     $noLive = $isGeneric && ! ($ebayCfg['live'] ?? false);
@@ -377,9 +379,21 @@
                             <button type="button" class="btn btn-sm btn-outline-dark{{ $isGeneric ? ' d-none' : '' }}" id="e1dPull" title="Pull from {{ $siteName }}: read the {{ $isAmazon ? 'product type' : 'category' }} and the item specifics of the ticked rows (or of the open tab) from the live {{ $isAmazon ? 'Amazon listings' : $ebayCfg['label'].' products' }}, exactly as {{ $siteName }} holds them">
                                 <i class="fas fa-cloud-download-alt"></i> Pull
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-dark{{ $isGeneric ? ' d-none' : '' }}" id="e1dAllFields" title="One time: fetch the fields {{ $siteName }} defines for every {{ $isAmazon ? 'product type' : 'category' }} the SKUs are in, and save the columns in the app">
-                                <i class="fas fa-columns"></i> All fields
+                            <button type="button" class="btn btn-sm btn-outline-dark{{ ($isGeneric && ! $isMacys) ? ' d-none' : '' }}" id="e1dAllFields" title="{{ $isMacys ? 'Read the category tree and the columns of each category from the Macy\'s API (a category from the sheet keeps its sheet columns). Nothing is changed on Macy\'s.' : 'One time: fetch the fields '.$siteName.' defines for every '.($isAmazon ? 'product type' : 'category').' the SKUs are in, and save the columns in the app' }}">
+                                <i class="fas fa-columns"></i> {{ $isMacys ? 'Categories from API' : 'All fields' }}
                             </button>
+                            @if ($isMacys)
+                                <button type="button" class="btn btn-sm btn-outline-success" id="e1dMacysSheet" title="Macy's sheet: upload the Macy's template (.xlsx). Its categories and column heads become the categories and columns of this page, and the Macy's export uses the same sheet.">
+                                    <i class="fas fa-file-excel"></i> Macy's sheet
+                                </button>
+                                <input type="file" id="e1dMacysFile" accept=".xlsx,.xlsm" hidden>
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="e1dMacysFill" title="Fill from masters: fills the blank cells of the ticked rows (or of the open tab) with what CP Master, Title / Description / Image masters know. A value already there is kept.">
+                                    <i class="fas fa-magic"></i> Fill from masters
+                                </button>
+                                <a href="{{ route('marketplace.export', ['template' => 'macys']) }}" class="btn btn-sm btn-primary" title="Marketplace Export of Macy's: the sheet to upload on Macy's. It uses the category and the values of this page.">
+                                    <i class="fas fa-file-export"></i> Macy's Export
+                                </a>
+                            @endif
                             @if ($isAmazon)
                                 <button type="button" class="btn btn-sm btn-outline-dark" id="e1dFetchCats" title="Fetch categories: read the Amazon product type (and the values) of every listed SKU that has no product type yet, straight from Amazon. Categories on this page come from Amazon only.">
                                     <i class="fas fa-sitemap"></i> Fetch categories
@@ -4913,6 +4927,76 @@
                         importBtn.disabled = false;
                     }
                 });
+                // Macy's: upload the template sheet, and fill blank cells from the masters.
+                const macysSheetBtn = document.getElementById('e1dMacysSheet');
+                const macysSheetFile = document.getElementById('e1dMacysFile');
+                if (macysSheetBtn && macysSheetFile) {
+                    macysSheetBtn.addEventListener('click', function () { macysSheetFile.value = ''; macysSheetFile.click(); });
+                    macysSheetFile.addEventListener('change', async function () {
+                        const file = macysSheetFile.files && macysSheetFile.files[0];
+                        if (!file) return;
+                        if (!window.confirm('Read "' + file.name + '" as the Macy\'s template?\n\nIts categories and column heads become the categories and columns of this page. Nothing is sent to Macy\'s.')) return;
+                        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                        const form = new FormData();
+                        form.append('file', file);
+                        macysSheetBtn.disabled = true;
+                        jobShow('Reading ' + file.name + '…', 1, 0, 0, true, []);
+                        try {
+                            const res = await fetch(E1_BASE + '/import-template', { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf }, body: form });
+                            const json = await res.json().catch(function () { return {}; });
+                            if (!res.ok || json.success === false) {
+                                const first = json.errors ? Object.values(json.errors).flat()[0] : '';
+                                throw new Error(json.message || first || 'The sheet could not be read');
+                            }
+                            jobShow(json.message || 'Macy\'s sheet read', 1, 1, 0, false, []);
+                            await loadData();
+                        } catch (e) {
+                            jobShow('Macy\'s sheet failed', 1, 0, 1, false, [e.message || 'The sheet could not be read']);
+                        } finally {
+                            macysSheetBtn.disabled = false;
+                        }
+                    });
+                }
+                const macysFillBtn = document.getElementById('e1dMacysFill');
+                if (macysFillBtn) {
+                    macysFillBtn.addEventListener('click', async function () {
+                        const scope = catScope();
+                        const targets = scope.rows.filter(function (r) { return r.category && !isParentRow(r); });
+                        if (!targets.length) {
+                            rowToast('Tick the rows to fill, or open a category tab first. A SKU needs a Macy\'s category.', false);
+                            return;
+                        }
+                        if (!window.confirm('Fill the blank Macy\'s cells of ' + targets.length + ' SKU' + (targets.length === 1 ? '' : 's') + ' from the masters?\n\nA value that is already there is kept. Nothing is sent to Macy\'s.')) return;
+                        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                        macysFillBtn.disabled = true;
+                        const problems = [];
+                        let done = 0, bad = 0, cells = 0;
+                        try {
+                            for (let i = 0; i < targets.length; i += 8) {
+                                const part = targets.slice(i, i + 8);
+                                jobShow('Filling from masters…', targets.length, done, bad, true, problems);
+                                try {
+                                    const res = await fetch(E1_BASE + '/fill-masters', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                                        body: JSON.stringify({ items: part.map(function (r) { return { sku: String(r.sku), category: String(r.category || '') }; }) }),
+                                    });
+                                    const json = await res.json().catch(function () { return {}; });
+                                    if (!res.ok || json.success === false) throw new Error(json.message || ('HTTP ' + res.status));
+                                    done += part.length;
+                                    cells += json.filled || 0;
+                                } catch (e) {
+                                    bad += part.length;
+                                    problems.push(part.map(function (r) { return r.sku; }).slice(0, 3).join(', ') + ': ' + (e.message || 'failed'));
+                                }
+                            }
+                            jobShow('Filled ' + cells + ' cell' + (cells === 1 ? '' : 's') + ' on ' + done + ' SKU' + (done === 1 ? '' : 's'), targets.length, done, bad, false, problems);
+                            await loadData();
+                        } finally {
+                            macysFillBtn.disabled = false;
+                        }
+                    });
+                }
                 loadData();
             });
         })();
