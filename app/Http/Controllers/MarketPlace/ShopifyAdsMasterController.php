@@ -274,13 +274,31 @@ class ShopifyAdsMasterController extends Controller
         }
     }
 
+    /**
+     * Hook for {@see ShopifyAdsMasterDuplicateController}: Google channels
+     * (Google Shopping, Google SERP, Youtube ads) are left out when false.
+     */
+    protected function includeGoogleAds(): bool
+    {
+        return true;
+    }
+
+    /** Blade view rendered by index(). Overridden by the duplicate page. */
+    protected function viewName(): string
+    {
+        return 'market-places.shopify_ads_master';
+    }
+
+    /** @var array<int, string> */
+    private const GOOGLE_CHANNELS = ['Google Shopping', 'Google SERP', 'Youtube ads'];
+
     public function index(Request $request)
     {
         $mode = $request->query('mode');
         $demo = $request->query('demo');
         $latestCampaign = ShopifyMetaCampaign::latest('updated_at')->first();
 
-        return view('market-places.shopify_ads_master', [
+        return view($this->viewName(), [
             'mode' => $mode,
             'demo' => $demo,
             'latestUpdatedAt' => $latestCampaign?->updated_at
@@ -759,6 +777,7 @@ class ShopifyAdsMasterController extends Controller
 
         $rows = DB::table('shopify_ads_master_metric_snapshots')
             ->where('snapshot_date', '>=', $from)
+            ->when(! $this->includeGoogleAds(), fn ($q) => $q->whereNotIn('channel', self::GOOGLE_CHANNELS))
             ->orderBy('snapshot_date')
             ->get(['snapshot_date', 'channel', 'spend', 'clicks', 'sold', 'sales', 'active']);
 
@@ -964,10 +983,12 @@ class ShopifyAdsMasterController extends Controller
             return;
         }
 
-        try {
-            $this->fillGoogleHistory($labels, $byChannel, $refreshedSold);
-        } catch (\Throwable $e) {
-            \Log::warning('ShopifyAdsMaster history Google backfill failed: ' . $e->getMessage());
+        if ($this->includeGoogleAds()) {
+            try {
+                $this->fillGoogleHistory($labels, $byChannel, $refreshedSold);
+            } catch (\Throwable $e) {
+                \Log::warning('ShopifyAdsMaster history Google backfill failed: ' . $e->getMessage());
+            }
         }
 
         try {
@@ -1226,14 +1247,19 @@ class ShopifyAdsMasterController extends Controller
             $instagram['_children'][] = $this->metaChannelMetrics('Instagram'.$sep.$suffix, 'Insta', $adTypes, true);
         }
 
-        return [
-            $this->googleShoppingMetrics(),
-            $this->googleSerpMetrics(),
-            $this->googleYoutubeAdsMetrics(),
+        $google = $this->includeGoogleAds()
+            ? [
+                $this->googleShoppingMetrics(),
+                $this->googleSerpMetrics(),
+                $this->googleYoutubeAdsMetrics(),
+            ]
+            : [];
+
+        return array_merge($google, [
             $this->tiktokVideoAdsMetrics(),
             $facebook,
             $instagram,
-        ];
+        ]);
     }
 
     /**
