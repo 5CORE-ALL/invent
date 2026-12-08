@@ -1763,11 +1763,22 @@ class CategoryController extends Controller
             ->keyBy('product_master_id');
 
         // Product IDs that have at least one change-history record (for the History dot).
-        $productIdsWithHistory = ShippingMasterHistory::query()
-            ->whereIn('product_id', $products->pluck('id'))
-            ->distinct()
-            ->pluck('product_id')
-            ->flip();
+        // Also the latest change per product (field, old → new, who, when) for the History column.
+        $latestHistoryByProductId = collect();
+        try {
+            $latestHistoryIds = ShippingMasterHistory::query()
+                ->whereIn('product_id', $products->pluck('id'))
+                ->selectRaw('MAX(id) as id')
+                ->groupBy('product_id')
+                ->pluck('id');
+            $latestHistoryByProductId = ShippingMasterHistory::query()
+                ->whereIn('id', $latestHistoryIds)
+                ->get()
+                ->keyBy('product_id');
+        } catch (\Throwable $e) {
+            Log::warning('Dim Wt history summary failed: '.$e->getMessage());
+        }
+        $historyFieldLabels = self::shippingHistoryFieldLabels();
 
         // Supplier per SKU — same source as Forecast Analysis (mfrg_progress.supplier → mfrg_supplier column)
         $normalizeDimWtSku = static function (?string $sku): string {
@@ -1885,7 +1896,18 @@ class CategoryController extends Controller
                 $row['image_path'] = null;
             }
 
-            $row['has_history'] = $productIdsWithHistory->has($product->id);
+            $lastHistory = $latestHistoryByProductId->get($product->id);
+            $row['has_history'] = $lastHistory !== null;
+            $row['history_last'] = $lastHistory ? [
+                'field' => $historyFieldLabels[$lastHistory->field] ?? $lastHistory->field,
+                'old' => $lastHistory->old_value,
+                'new' => $lastHistory->new_value,
+                'by' => $lastHistory->updated_by ?: 'N/A',
+                'at' => $lastHistory->updated_at
+                    ? Carbon::parse($lastHistory->updated_at)->timezone('EST')->format('j M Y H:i T')
+                    : null,
+                'ts' => $lastHistory->updated_at ? Carbon::parse($lastHistory->updated_at)->timestamp : 0,
+            ] : null;
 
             $pkg = $instructionsPkgByProductId->get($product->id);
             $row['instructions_item_pkg'] = $pkg && $pkg->instructions !== null ? (string) $pkg->instructions : '';
@@ -2493,6 +2515,7 @@ class CategoryController extends Controller
             'o_size_charge' => 'O-Size Charge',
             'pr_charge' => 'PR Charge',
             'ship_base' => 'Ship Base',
+            'verified_data' => 'Verified',
         ];
     }
 

@@ -1212,12 +1212,16 @@ class ProductMasterController extends Controller
                 $values = [];
             }
 
+            $oldVerified = $this->verifiedFlagFromValues($values);
+
             // Update verified_data in Values array
             $values['verified_data'] = $validated['verified_data'];
 
             // Save updated Values. Verified is per SKU — LS 100 must not turn LS 100-6 green.
             $product->Values = $values;
             $product->save();
+
+            $this->logVerifiedChange([[$product, $oldVerified]], (int) $validated['verified_data']);
 
             \App\Http\Controllers\PurchaseMaster\CategoryController::forgetNotVerifiedSidebarCountCache();
             app(\App\Services\DimWtVerifiedHistoryService::class)->record();
@@ -1244,6 +1248,54 @@ class ProductMasterController extends Controller
         }
     }
 
+    /** 1 when Values.verified_data marks the SKU as verified, otherwise 0. */
+    private function verifiedFlagFromValues(array $values): int
+    {
+        $v = $values['verified_data'] ?? 0;
+
+        return ($v === true || $v === 1 || $v === '1') ? 1 : 0;
+    }
+
+    /**
+     * Record "Verified" flips in the Dim & Wt Master change history (who + when).
+     *
+     * @param  array<int, array{0: ProductMaster, 1: int}>  $entries  [product, previous flag]
+     */
+    private function logVerifiedChange(array $entries, int $newValue): void
+    {
+        $rows = [];
+        $user = Auth::user()?->name ?? 'N/A';
+        $now = now();
+        $label = static fn (int $v): string => $v === 1 ? 'Verified' : 'Not verified';
+
+        foreach ($entries as [$product, $old]) {
+            if ((int) $old === $newValue) {
+                continue;
+            }
+            $rows[] = [
+                'product_id' => $product->id,
+                'sku' => $product->sku,
+                'field' => 'verified_data',
+                'old_value' => $label((int) $old),
+                'new_value' => $label($newValue),
+                'updated_by' => $user,
+                'updated_at' => $now,
+            ];
+        }
+
+        if (! $rows) {
+            return;
+        }
+
+        try {
+            foreach (array_chunk($rows, 500) as $chunk) {
+                \App\Models\ShippingMasterHistory::insert($chunk);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Failed to record verified history: '.$e->getMessage());
+        }
+    }
+
     /**
      * Update verified data status for multiple products at once (bulk).
      */
@@ -1262,6 +1314,7 @@ class ProductMasterController extends Controller
 
         $updated = 0;
         $notFound = [];
+        $historyEntries = [];
 
         try {
             foreach ($skus as $sku) {
@@ -1278,11 +1331,15 @@ class ProductMasterController extends Controller
                     $values = [];
                 }
 
+                $historyEntries[] = [$product, $this->verifiedFlagFromValues($values)];
+
                 $values['verified_data'] = $verifiedValue;
                 $product->Values = $values;
                 $product->save();
                 $updated++;
             }
+
+            $this->logVerifiedChange($historyEntries, $verifiedValue);
 
             $message = "Verified status updated for {$updated} SKU(s).";
             if (! empty($notFound)) {

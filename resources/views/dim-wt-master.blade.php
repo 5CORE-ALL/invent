@@ -88,6 +88,18 @@
             transition: transform .15s;
         }
         .table-responsive thead th .vh-dot:hover { transform: scale(1.3); }
+        /* History column (after Action): latest change + user */
+        #dim-wt-master-datatable th.col-dwh,
+        #dim-wt-master-datatable td.col-dwh { min-width: 190px; max-width: 230px; text-align: left; vertical-align: middle; }
+        #dim-wt-master-datatable td.col-dwh.dwh-empty { text-align: center; }
+        #dim-wt-master-datatable td.col-dwh .dwh-line { font-size: 11px; line-height: 1.25; white-space: normal; word-break: break-word; }
+        #dim-wt-master-datatable td.col-dwh .dwh-field { font-weight: 700; color: #1f2937; }
+        #dim-wt-master-datatable td.col-dwh .dwh-old { color: #b91c1c; text-decoration: line-through; }
+        #dim-wt-master-datatable td.col-dwh .dwh-new { color: #15803d; font-weight: 700; }
+        #dim-wt-master-datatable td.col-dwh .dwh-meta { font-size: 10px; color: #6b7280; line-height: 1.2; margin-top: 1px; }
+        #dim-wt-master-datatable td.col-dwh .dwh-meta b { color: #374151; }
+        #dim-wt-master-datatable td.col-dwh:hover { background: #eef2ff; }
+
         /* History dot placed after the N Verify / Verified badges */
         .vh-badge-dot {
             flex: 0 0 auto;
@@ -1312,6 +1324,7 @@
                                         <span class="th-missing is-zero" data-missing="item_pkg_cover" title="Missing count">0</span></th>
                                     <th data-col-key="verified" data-col-label="Verified" class="text-center"><span class="th-vertical-label">Verified</span><button type="button" class="vh-dot" id="verifiedHistoryDot" title="Verified history — graph of how many SKUs are verified" aria-label="Verified history"></button></th>
                                     <th data-col-key="action" data-col-label="Action" class="col-action"><span class="th-vertical-label">Action</span></th>
+                                    <th data-col-key="history" data-col-label="History" class="col-dwh"><span class="th-vertical-label" title="Latest change on this SKU, with the user who made it (click a row's history to see all changes)">History</span></th>
                                     <th data-col-key="dim_wt_link" data-col-label="Link SKU" class="text-center col-dim-wt-link"><span class="th-vertical-label" title="Sibling SKUs linked by matching dim/wt">Link SKU</span></th>
                                 </tr>
                             </thead>
@@ -1854,6 +1867,60 @@
                 $__canViewDimWtHistory = in_array(strtolower(trim((string) (auth()->user()->email ?? ''))), $__dimWtHistoryEmails, true);
             @endphp
             const canViewDimWtHistory = @json($__canViewDimWtHistory);
+            const dimWtCurrentUserName = @json(auth()->user()->name ?? 'N/A');
+
+            /** Shows a just-made change in the History column without reloading (the server logs it too). */
+            function dimWtNoteHistory(item, field, oldVal, newVal) {
+                if (!item) return;
+                const d = new Date();
+                const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                const pad = (n) => String(n).padStart(2, '0');
+                item.has_history = true;
+                item.history_last = {
+                    field: field, old: oldVal, new: newVal, by: dimWtCurrentUserName,
+                    at: d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()),
+                    ts: Math.floor(d.getTime() / 1000)
+                };
+            }
+            /** Fills one History cell: latest change (field, old → new) with the user and time. */
+            function dimWtFillHistoryCell(cell, item, noHistoryRow) {
+                cell.classList.remove('dwh-empty');
+                cell.style.cursor = '';
+                cell.title = '';
+                cell.onclick = null;
+                if (!canViewDimWtHistory) {
+                    cell.innerHTML = '';
+                } else if (noHistoryRow) {
+                    cell.innerHTML = '<span class="text-muted">--</span>';
+                } else if (!item.history_last) {
+                    cell.innerHTML = '<span class="text-muted">—</span>';
+                    cell.title = 'No changes recorded yet';
+                    cell.classList.add('dwh-empty');
+                } else {
+                    const h = item.history_last;
+                    const hv = (v) => (v === null || v === undefined || v === '') ? '<i>empty</i>' : escapeHtml(String(v));
+                    cell.innerHTML =
+                        '<div class="dwh-line"><span class="dwh-field">' + escapeHtml(h.field || '') + '</span>: <span class="dwh-old">' + hv(h.old) +
+                        '</span> → <span class="dwh-new">' + hv(h.new) + '</span></div>' +
+                        '<div class="dwh-meta"><b>' + escapeHtml(h.by || 'N/A') + '</b> · ' + escapeHtml(h.at || '') + '</div>';
+                    cell.title = (h.field || '') + ': ' + (h.old ?? 'empty') + ' → ' + (h.new ?? 'empty') + '\nBy ' + (h.by || 'N/A') + ' · ' + (h.at || '') + '\nClick to see all changes';
+                    cell.style.cursor = 'pointer';
+                    cell.onclick = function () { openDimWtHistoryModal(item.id, item.SKU); };
+                }
+            }
+
+            /** Re-draws the History cell of the on-screen row(s) for this SKU after a change. */
+            function dimWtRefreshHistoryCell(item) {
+                if (!item) return;
+                document.querySelectorAll('#table-body .row-checkbox').forEach(function (cb) {
+                    if (cb.getAttribute('data-sku') !== String(item.SKU)) return;
+                    const cell = cb.closest('tr') && cb.closest('tr').querySelector('td.col-dwh');
+                    if (cell) dimWtFillHistoryCell(cell, item, false);
+                });
+            }
+            const dimWtVerifiedText = (v) => (v === 1 || v === true || v === '1') ? 'Verified' : 'Not verified';
+            const dimWtIsVerifiedItem = (item) => !!item && (item.verified_data === 1 || item.verified_data === true ||
+                (item.Values && (item.Values.verified_data === 1 || item.Values.verified_data === true)));
 
             // Show loader immediately
             document.getElementById('rainbow-loader').style.display = 'block';
@@ -2423,7 +2490,7 @@
                 tbody.innerHTML = '';
 
                 if (data.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="34" class="text-center">No data found</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="35" class="text-center">No data found</td></tr>';
                     return;
                 }
 
@@ -2786,6 +2853,13 @@
                     `;
                     row.appendChild(actionCell);
 
+                    // History column – latest change + who made it; click for the full log
+                    const historyCell = document.createElement('td');
+                    historyCell.className = 'col-dwh';
+                    historyCell.setAttribute('data-col-key', 'history');
+                    dimWtFillHistoryCell(historyCell, item, isParentRow || pkg.isExtraPackage);
+                    row.appendChild(historyCell);
+
                     // Link SKU column – siblings linked by matching dim/wt (saved links, else live match)
                     const linkedSkus = resolveLinkedSkus(item);
                     const linkCell = document.createElement('td');
@@ -2870,7 +2944,7 @@
                 ctn_h: false,
             };
             const DIM_WT_COL_CATEGORIES = {
-                basic: ['select', 'image', 'parent', 'sku', 'status', 'inv', 'label_qty', 'label_type', 'verified', 'action', 'dim_wt_link'],
+                basic: ['select', 'image', 'parent', 'sku', 'status', 'inv', 'label_qty', 'label_type', 'verified', 'action', 'history', 'dim_wt_link'],
                 item: ['wt_act_kg', 'wt_act', 'l', 'w', 'h', 'wt_decl', 'l_decl', 'w_decl', 'h_decl', 'cbm', 'l_cm', 'w_cm', 'h_cm', 'instructions_item_pkg', 'item_pkg_cover'],
                 girth: ['girth', 'girth_plus_l'],
                 others: ['ctn_l', 'ctn_w', 'ctn_h', 'ctn_cbm', 'ctn_qty', 'ctn_cbm_each'],
@@ -2887,6 +2961,7 @@
             function isDimWtColumnUserVisible(key) {
                 if (!key) return true;
                 if (DIM_WT_COL_LOCKED[key]) return true;
+                if (key === 'history' && !canViewDimWtHistory) return false; // change log is limited to approved users
                 if (Object.prototype.hasOwnProperty.call(dimWtColVisMap, key)) {
                     return dimWtColVisMap[key] !== false;
                 }
@@ -2912,7 +2987,7 @@
                 }
                 if (section === 'carton_data') {
                     const isLeadIdentityCol = index < 4;
-                    const isTailUtilityCol = headerText.includes('verified') || headerText.includes('link sku') || /\baction\b/.test(headerText);
+                    const isTailUtilityCol = headerText.includes('verified') || headerText.includes('link sku') || headerText.includes('history') || /\baction\b/.test(headerText);
                     const isInstructionsPkgCol = headerText.includes('pkg');
                     return isLeadIdentityCol || isTailUtilityCol || isCtnDim || isCartonMetric
                         || headerText.includes('status') || headerText === 'inv' || isInstructionsPkgCol;
@@ -3406,7 +3481,8 @@
                     29: { key: 'instructions_item_pkg', type: 'text' },
                     30: { key: 'item_pkg_cover', type: 'text' },
                     31: { key: 'verified_data', type: 'num' },
-                    33: { key: 'dim_wt_linked_skus', type: 'text' },
+                    33: { key: 'history_ts', type: 'num' },
+                    34: { key: 'dim_wt_linked_skus', type: 'text' },
                 };
 
                 const getVal = (item, key) => {
@@ -3446,6 +3522,9 @@
                     }
                     if (key === 'dim_wt_linked_skus') {
                         return resolveLinkedSkus(item).join(', ');
+                    }
+                    if (key === 'history_ts') {
+                        return item.history_last && item.history_last.ts ? item.history_last.ts : 0;
                     }
                     return item[key];
                 };
@@ -4252,6 +4331,9 @@
                 // Reflect the change in the loaded data and redraw (counts, filters, dots)
                 (tableData || []).forEach(function (item) {
                     if (!doneSet.has(item.SKU)) return;
+                    if (dimWtIsVerifiedItem(item) !== (value === 1)) {
+                        dimWtNoteHistory(item, 'Verified', dimWtVerifiedText(value === 1 ? 0 : 1), dimWtVerifiedText(value));
+                    }
                     item.verified_data = value;
                     if (!item.Values) item.Values = {};
                     item.Values.verified_data = value;
@@ -5125,6 +5207,10 @@
                             if (data.success) {
                                 const product = tableData.find(d => d.SKU === sku);
                                 if (product) {
+                                    if (dimWtIsVerifiedItem(product) !== (verifiedValue === 1)) {
+                                        dimWtNoteHistory(product, 'Verified', dimWtVerifiedText(verifiedValue === 1 ? 0 : 1), dimWtVerifiedText(verifiedValue));
+                                        dimWtRefreshHistoryCell(product);
+                                    }
                                     product.verified_data = verifiedValue;
                                     if (product.Values) product.Values.verified_data = verifiedValue;
                                     else if (!product.Values) product.Values = { verified_data: verifiedValue };
