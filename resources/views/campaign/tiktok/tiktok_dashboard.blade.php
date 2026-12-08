@@ -259,7 +259,9 @@
                 const cost = sum('cost'), rev = sum('gross_revenue');
                 $('#tt-camp-badges').html(
                     '<span class="badge bg-primary">CREATIVES: ' + rows.length + '</span>' +
-                    '<span class="badge bg-info">COST: ' + money(cost) + '</span>' +
+                    '<span class="badge bg-success" title="Campaign total from the campaigns table">CAMPAIGN COST: ' + money(camp.cost) + '</span>' +
+                    '<span class="badge bg-info" title="Sum of the creative rows below">CREATIVES COST: ' + money(cost) + '</span>' +
+                    '<span class="badge bg-light text-dark border" title="Spend TikTok does not attribute to a specific video">NOT ATTRIBUTED: ' + money(Math.max(0, Number(camp.cost || 0) - cost)) + '</span>' +
                     '<span class="badge bg-secondary">SKU ORDERS: ' + sum('sku_orders').toLocaleString('en-US') + '</span>' +
                     '<span class="badge bg-dark">GROSS REVENUE: ' + money(rev) + '</span>' +
                     '<span class="badge bg-danger">ACOS: ' + (rev > 0 ? (cost / rev * 100).toFixed(2) + '%' : '-') + '</span>' +
