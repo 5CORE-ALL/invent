@@ -14,6 +14,25 @@
         .tt-summary-row .btn { flex: 0 0 auto; padding: .2rem .5rem; }
         .tt-summary-row input.form-control { flex: 0 1 170px !important; min-width: 120px; width: auto !important; }
         .tt-summary-row .badge.bg-warning { color: #000; }
+        /* ── Summary cards: Yesterday | L30 Enabled | L30 All | Projected (same look as /facebook-all-ads-sheet) ── */
+        .ttc-cards { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .5rem; align-items: start; }
+        .ttc-card { grid-column: span 3; min-width: 0; border-radius: 12px; padding: .55rem .6rem .65rem;
+            background: #fef9c3; border: 1px solid #facc15; box-shadow: 0 1px 2px rgba(15, 23, 42, .06); }
+        .ttc-card--enabled { background: #dcfce7; border-color: #4ade80; }
+        .ttc-card--enabled .ttc-card-title { color: #166534; }
+        .ttc-card-title { font-size: .68rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+            line-height: 1; margin: 0 0 .35rem; color: #854d0e; }
+        .ttc-tiles { display: grid; gap: .4rem; align-items: stretch; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .ttc-tile { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; text-align: center;
+            column-gap: 4px; width: 100%; min-width: 0; min-height: 36px; box-sizing: border-box; overflow-wrap: anywhere;
+            font-size: clamp(.68rem, .62vw + .28rem, .78rem); font-weight: 700; line-height: 1.25;
+            padding: .3rem .4rem; border-radius: .375rem; background: #fff; color: #111827; border: 1px solid #e5e7eb; }
+        .ttc-tile > .ttc-val { font-size: 1.08em; font-weight: 800; white-space: nowrap; }
+        .ttc-tile--count  { background: #475569; color: #fff; border-color: #334155; }
+        .ttc-tile--active { background: #16a34a; color: #fff; border-color: #15803d; }
+        @media (max-width: 1399.98px) { .ttc-card { grid-column: span 6; } }
+        @media (max-width: 991.98px)  { .ttc-card { grid-column: span 12; } }
+        @media (max-width: 575.98px)  { .ttc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     </style>
 @endsection
 
@@ -51,8 +70,11 @@
                     </button>
                 </div>
             </div>
+            <div class="card-body py-1 border-top">
+                <div class="ttc-cards" id="tt-cards"></div>
+            </div>
             <div class="card-body" style="padding: 0;">
-                <div id="tt-table" style="height: calc(100vh - 240px);"></div>
+                <div id="tt-table" style="height: max(360px, calc(100vh - 470px));"></div>
             </div>
         </div>
     </div>
@@ -308,6 +330,69 @@
                     numCol('Conversion rate', 'conversion_rate', 140, pctCell),
             ];
         }
+
+        // ── Summary cards (Yesterday | L30 Enabled | L30 All | Projected) ──────────────
+        // Always built from the L1 / L7 / L30 campaign data, whatever range button is active.
+        // Impressions / clicks / CTR / CVR are video-level (creatives report) so they are partial vs. campaign totals.
+        (function() {
+            const usd = function(v) { return '$' + Math.round(v).toLocaleString('en-US'); };
+            const int = function(v) { return Math.round(v).toLocaleString('en-US'); };
+            const pct = function(v) { return v == null ? '—' : v.toFixed(1) + '%'; };
+            const fmt = { bgt: usd, spend: usd, sales: usd, cps: function(v) { return v == null ? '—' : '$' + v.toFixed(2); },
+                          impr: int, clicks: int, sold: int, n: int, active: int, cvr: pct, acos: pct, ctr: pct };
+            const tips = {
+                bgt: 'Sum of daily budgets of the enabled campaigns', cvr: 'CVR% = video-attributed orders ÷ video clicks',
+                acos: 'ACOS% = spend ÷ sales', ctr: 'CTR% = video clicks ÷ video impressions', impr: 'Impressions (video level)',
+                clicks: 'Clicks (video level)', sold: 'SKU orders', sales: 'Gross revenue', spend: 'Cost', cps: 'CPS = spend ÷ sold',
+                n: 'Campaigns', active: 'Enabled campaigns'
+            };
+            function agg(rows) {
+                const a = { n: rows.length, active: 0, bgt: 0, spend: 0, sales: 0, sold: 0, impr: 0, clicks: 0, cOrders: 0 };
+                rows.forEach(function(r) {
+                    if (String(r.status || '').toUpperCase() === 'ENABLE') { a.active++; a.bgt += Number(r.budget || 0); }
+                    a.spend += Number(r.cost || 0); a.sales += Number(r.gross_revenue || 0); a.sold += Number(r.sku_orders || 0);
+                    a.impr += Number(r.impressions || 0); a.clicks += Number(r.clicks || 0); a.cOrders += Number(r.creative_orders || 0);
+                });
+                a.acos = a.sales > 0 ? a.spend / a.sales * 100 : null;
+                a.ctr = a.impr > 0 ? a.clicks / a.impr * 100 : null;
+                a.cvr = a.clicks > 0 ? a.cOrders / a.clicks * 100 : null;
+                a.cps = a.sold > 0 ? a.spend / a.sold : null;
+                return a;
+            }
+            function tile(key, label, value, cls, title) {
+                const f = fmt[key] || String;
+                const shown = (value == null || isNaN(value)) ? '—' : f(value);
+                return '<span class="ttc-tile ' + (cls || '') + '" title="' + esc(title || tips[key] || '') + '">' + esc(label) + ':<span class="ttc-val">' + esc(shown) + '</span></span>';
+            }
+            function card(title, tileHtml, cls, tip) {
+                return '<div class="ttc-card ' + (cls || '') + '"><div class="ttc-card-title" title="' + esc(tip || '') + '">' + esc(title) + '</div><div class="ttc-tiles">' + tileHtml + '</div></div>';
+            }
+            const period = [['bgt', 'BGT'], ['cvr', 'CVR%'], ['acos', 'ACOS%'], ['ctr', 'CTR%'], ['impr', 'IMPR'],
+                            ['clicks', 'CLICKS'], ['sold', 'SOLD'], ['sales', 'SALES'], ['spend', 'SPEND'], ['cps', 'CPS']];
+            const l30 = [['impr', 'Impr'], ['clicks', 'Clicks'], ['spend', 'Spend'], ['sales', 'Sales'], ['sold', 'Sold'],
+                         ['acos', 'Acos%'], ['ctr', 'CTR'], ['cvr', 'CVR%'], ['cps', 'CPS']];
+            function render(d) {
+                const y = agg(d.L1 || []), a = agg(d.L30 || []), e = agg((d.L30 || []).filter(function(r) { return String(r.status || '').toUpperCase() === 'ENABLE'; }));
+                const w = agg(d.L7 || []), k = 30 / 7;
+                const p = Object.assign({}, w, { spend: w.spend * k, sales: w.sales * k, sold: w.sold * k, impr: w.impr * k, clicks: w.clicks * k, bgt: w.bgt * 30 });
+                let html = '';
+                html += card('Yesterday (L1)', period.map(function(t) { return tile(t[0], 'Y ' + t[1], y[t[0]]); }).join(''), '', 'Yesterday = the L1 report');
+                html += card('L30 Enabled', tile('active', 'Count', e.n, 'ttc-tile--active', 'Enabled campaigns with spend in the last 30 days')
+                    + tile('bgt', 'BGT', e.bgt) + l30.map(function(t) { return tile(t[0], t[1], e[t[0]]); }).join(''), 'ttc-card--enabled', 'Only the enabled campaigns');
+                html += card('L30 All', tile('n', 'Count', a.n, 'ttc-tile--count') + tile('active', 'Active', a.active, 'ttc-tile--active')
+                    + l30.map(function(t) { return tile(t[0], t[1], a[t[0]]); }).join('') + tile('bgt', 'BGT', a.bgt), '', 'All campaigns with spend in the last 30 days');
+                html += card('Projected · L7 ÷ 7 × 30', period.map(function(t) {
+                    return tile(t[0], t[1], p[t[0]], '', t[0] === 'bgt' ? 'Enabled daily budgets × 30' : (tips[t[0]] + ' · projected = L7 ÷ 7 × 30'));
+                }).join(''), '', 'Projected = last 7 days ÷ 7 × 30');
+                $('#tt-cards').html(html);
+            }
+            const got = {};
+            ['L1', 'L7', 'L30'].forEach(function(rg) {
+                $.getJSON(DATA_URL, { range: rg }).done(function(resp) { got[rg] = (resp && resp.data) || []; })
+                    .fail(function() { got[rg] = []; })
+                    .always(function() { if (got.L1 && got.L7 && got.L30) { render(got); } });
+            });
+        })();
 
         const table = new Tabulator('#tt-table', {
             ajaxURL: DATA_URL,
