@@ -925,7 +925,10 @@ function pushUpdateToUi(payload, { forceShow = false } = {}) {
     });
 }
 
-function applyAgentUpdateInfo(update, { forceShow = false } = {}) {
+let lastUpdateWindowAt = 0;
+const UPDATE_WINDOW_COOLDOWN_MS = 30 * 60 * 1000;
+
+function applyAgentUpdateInfo(update, { forceShow = false, bringToFront = true } = {}) {
     if (!update) {
         pushUpdateToUi(null);
         return null;
@@ -955,7 +958,11 @@ function applyAgentUpdateInfo(update, { forceShow = false } = {}) {
 
     const snoozeUntil = Number(store.get('updateSnoozeUntil') || 0);
     const snoozed = !forceShow && Date.now() < snoozeUntil;
-    if (!snoozed) {
+    // Bring the window forward only for callers that are not themselves part of showing the window
+    // (showWindow -> fetchSessionState -> applyAgentUpdateInfo -> showWindow looped forever), and
+    // at most once per cooldown so a pending update cannot keep stealing focus from other apps.
+    if (!snoozed && bringToFront && Date.now() - lastUpdateWindowAt >= UPDATE_WINDOW_COOLDOWN_MS) {
+        lastUpdateWindowAt = Date.now();
         showWindow();
     }
     pushUpdateToUi(payload, { forceShow: forceShow || !snoozed });
@@ -963,7 +970,7 @@ function applyAgentUpdateInfo(update, { forceShow = false } = {}) {
     return payload;
 }
 
-async function checkForUpdate({ forceShow = false } = {}) {
+async function checkForUpdate({ forceShow = false, bringToFront = true } = {}) {
     try {
         if (store.get('token')) {
             await refreshConfig();
@@ -973,7 +980,7 @@ async function checkForUpdate({ forceShow = false } = {}) {
                 download_page_url: config.download_page_url || '',
                 download_url: config.download_url || '',
                 message: config.update_message || '',
-            }, { forceShow });
+            }, { forceShow, bringToFront });
         }
 
         if (!getApiBase()) return null;
@@ -991,7 +998,7 @@ async function checkForUpdate({ forceShow = false } = {}) {
             download_page_url: data?.download_page_url || '',
             download_url: data?.download_url || '',
             message: data?.update_message || '',
-        }, { forceShow });
+        }, { forceShow, bringToFront });
     } catch (_) {
         return null;
     }
@@ -1236,9 +1243,9 @@ async function fetchSessionState() {
         pushTodayToRenderer();
         pushStatsToUi();
         if (data.agent_update) {
-            applyAgentUpdateInfo(data.agent_update, { forceShow: true });
+            applyAgentUpdateInfo(data.agent_update, { forceShow: true, bringToFront: false });
         } else {
-            checkForUpdate({ forceShow: true }).catch(() => {});
+            checkForUpdate({ forceShow: true, bringToFront: false }).catch(() => {});
         }
         updateTray();
         return {
