@@ -125,6 +125,19 @@ class AttendanceAccess
     }
 
     /**
+     * Employee webcam viewing: only these exact accounts (president@5core.com and Shobha's
+     * software5@5core.com). Role, admin or superadmin status never grants it.
+     */
+    public const CAMERA_VIEWER_EMAILS = ['president@5core.com', 'software5@5core.com'];
+
+    public static function canViewEmployeeCamera(?User $user = null): bool
+    {
+        $user ??= auth()->user();
+
+        return $user && in_array(strtolower(trim((string) $user->email)), self::CAMERA_VIEWER_EMAILS, true);
+    }
+
+    /**
      * Fraud-alert triangle / Alerts status filter: president@5core.com, software@5core.com and software5@5core.com.
      */
     public static function canSeeFraudAlerts(?User $user = null): bool

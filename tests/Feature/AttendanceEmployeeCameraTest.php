@@ -286,6 +286,9 @@ class AttendanceEmployeeCameraTest extends TestCase
         $url = route('attendance.live.camera', $employee);
 
         $this->actingAs($president)->get($url)->assertOk();
+        // Shobha's account is the only other allowed viewer.
+        $shobha = $this->user('software5@5core.com', 'superadmin');
+        $this->actingAs($shobha)->get($url)->assertOk()->assertHeader('X-Camera-State', 'on');
 
         foreach ([
             ['admin@5core.com', 'admin'],
@@ -293,7 +296,6 @@ class AttendanceEmployeeCameraTest extends TestCase
             ['software@5core.com', 'superadmin'],
             ['hr@5core.com', 'superadmin'],
             ['tech-support@5core.com', 'superadmin'],
-            ['software5@5core.com', 'superadmin'],
             ['president@5core.com.evil.com', 'superadmin'],
             ['xpresident@5core.com', 'superadmin'],
             ['president2@5core.com', 'superadmin'],

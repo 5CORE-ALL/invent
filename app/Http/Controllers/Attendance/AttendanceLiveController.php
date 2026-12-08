@@ -85,8 +85,8 @@ class AttendanceLiveController extends Controller
             'installed_agent_version' => $agent['installed_version'],
             'wait_title' => $agent['wait_title'],
             'wait_text' => $agent['wait_text'],
-            // The employee webcam box exists only for the President (exact account).
-            'camera' => AttendanceAccess::isPresident() ? [
+            // The employee webcam box exists only for the allowed camera viewers (exact accounts).
+            'camera' => AttendanceAccess::canViewEmployeeCamera() ? [
                 'url' => route('attendance.live.camera', $user),
                 'avatar_url' => ! empty($user->avatar)
                     ? asset('storage/'.$user->avatar)
@@ -127,14 +127,14 @@ class AttendanceLiveController extends Controller
     }
 
     /**
-     * Latest employee webcam frame for the President's live page. Camera streams are never
-     * served to anyone else: not admins, managers or other superadmins (exact account check).
+     * Latest employee webcam frame for the live page. Camera streams are served only to the exact
+     * accounts in AttendanceAccess::CAMERA_VIEWER_EMAILS: never admins, managers or other superadmins.
      * 204 + X-Camera-State: off|connecting when there is nothing to show.
      */
     public function cameraFrame(User $user): Response
     {
         abort_unless(
-            AttendanceAccess::isPresident() && AttendanceAccess::canMonitor() && AttendanceAccess::canViewUser($user->id),
+            AttendanceAccess::canViewEmployeeCamera() && AttendanceAccess::canMonitor() && AttendanceAccess::canViewUser($user->id),
             403
         );
 
