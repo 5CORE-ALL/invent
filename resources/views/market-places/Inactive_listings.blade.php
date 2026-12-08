@@ -488,8 +488,8 @@
             const count = Number(r.cp_inactive_child || 0) + Number(r.cp_inactive_parent || 0);
             totalSkus += Number(r.cp_inactive_child || 0);
             ilSkuChannels[id] = { slug: slug, name: String(r.channel || slug), url: String(r.cp_detail_url || r.detail_url || '') };
-            tabs.push(`<li class="nav-item" role="presentation"><button type="button" class="nav-link py-1 px-2${tabs.length === 0 ? ' active' : ''}" data-bs-toggle="pill" data-bs-target="#il-pane-${id}" data-il-id="${id}" role="tab">${escapeHtml(r.channel || slug)} <span class="badge bg-danger ms-1">${count.toLocaleString('en-US')}</span></button></li>`);
-            panes.push(`<div class="tab-pane fade${panes.length === 0 ? ' show active' : ''}" id="il-pane-${id}" role="tabpanel"><div id="il-tbl-${id}"></div></div>`);
+            tabs.push(`<li class="nav-item"><button type="button" class="nav-link il-sku-tab-btn py-1 px-2${tabs.length === 0 ? ' active' : ''}" data-il-id="${id}">${escapeHtml(r.channel || slug)} <span class="badge bg-danger ms-1">${count.toLocaleString('en-US')}</span></button></li>`);
+            panes.push(`<div class="il-sku-pane" id="il-pane-${id}" style="${panes.length === 0 ? '' : 'display:none;'}"><div id="il-tbl-${id}"></div></div>`);
         });
         $('#il-sku-tabs').html(tabs.join(''));
         $('#il-sku-panes').html(panes.join(''));
@@ -505,8 +505,14 @@
         }
     }
 
-    $(document).on('shown.bs.tab', '#il-sku-tabs button[data-il-id]', function () {
-        ilSelectSkuTab($(this).attr('data-il-id'));
+    // Own tab switching (no dependence on the theme's Bootstrap tab styles): show this marketplace's pane, hide the rest.
+    $(document).on('click', '.il-sku-tab-btn', function () {
+        const id = $(this).attr('data-il-id');
+        $('.il-sku-tab-btn').removeClass('active');
+        $(this).addClass('active');
+        $('.il-sku-pane').hide();
+        $('#il-pane-' + id).show();
+        ilSelectSkuTab(id);
     });
     $(document).on('input', '#il-sku-search', function () {
         const t = ilSkuTables[ilActiveSkuTab];
