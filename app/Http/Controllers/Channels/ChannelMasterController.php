@@ -9136,7 +9136,7 @@ class ChannelMasterController extends Controller
                         ? round((float) $channel->y_pft, 2)
                         : $this->yProfitDollars($channel->yesterday_sales, $channel->gprofit_pct),
                     'Y NPFT' => $channel->y_pft !== null
-                        ? round((float) $channel->y_pft - $this->yesterdayAdSpend($channel->y_day_sales, $channel->ads_percentage), 2)
+                        ? round((float) $channel->y_pft - $this->yesterdayNetAdSpend($channel->channel, $channel->y_ad_spend, $channel->y_day_sales, $channel->ads_percentage), 2)
                         : $this->yProfitDollars($channel->yesterday_sales, $channel->n_pft),
                     // Measured one-day figures: Y GROI% / YNPFT% / YNROI% come from these,
                     // not from rescaling the L30 percentages. Y Day Sales is the YNPFT%
@@ -9145,7 +9145,7 @@ class ChannelMasterController extends Controller
                     'Y GPFT $' => $channel->y_pft !== null ? (float) $channel->y_pft : null,
                     'Y COGS' => $channel->y_cogs !== null ? (float) $channel->y_cogs : null,
                     'Y Spend' => $channel->y_pft !== null
-                        ? $this->yesterdayAdSpend($channel->y_day_sales, $channel->ads_percentage)
+                        ? $this->yesterdayNetAdSpend($channel->channel, $channel->y_ad_spend, $channel->y_day_sales, $channel->ads_percentage)
                         : null,
                     // Real one-day ad spend (campaign reports) for the Y Ads% / T Ads% columns. Only
                     // flagged measured for channels that have a daily ad source and where the
@@ -21263,13 +21263,13 @@ class ChannelMasterController extends Controller
             $ySales = 0.0;
             $yPft = 0.0;
             $yCogs = 0.0;
-            $columns = ['yesterday_sales', 'gprofit_pct', 'n_pft', 'l30_sales', 'cogs', 'ads_percentage', 'y_day_sales', 'y_pft', 'y_cogs'];
+            $columns = ['yesterday_sales', 'gprofit_pct', 'n_pft', 'l30_sales', 'cogs', 'ads_percentage', 'y_day_sales', 'y_pft', 'y_cogs', 'channel', 'y_ad_spend'];
             foreach (\App\Models\ChannelMasterCalculatedData::query()->get($columns) as $row) {
                 $ys = (float) ($row->yesterday_sales ?? 0);
                 $gp = (float) ($row->gprofit_pct ?? 0);
                 // Measured one-day dollars when channel:calculate-data stored them.
                 $measured = $row->y_pft !== null && $row->y_cogs !== null;
-                $ySpend = $this->yesterdayAdSpend($row->y_day_sales, $row->ads_percentage);
+                $ySpend = $this->yesterdayNetAdSpend($row->channel, $row->y_ad_spend, $row->y_day_sales, $row->ads_percentage);
                 if ($metric === 'y_groi_pct' || $metric === 'y_nroi_pct') {
                     if ($measured) {
                         $spend = $metric === 'y_nroi_pct' ? $ySpend : 0.0;
@@ -22104,6 +22104,24 @@ class ChannelMasterController extends Controller
     private function yesterdayAdSpend(mixed $yDaySales, mixed $adsPercent): float
     {
         return round(((float) $yDaySales * (float) $adsPercent) / 100, 2);
+    }
+
+    /**
+     * Ad spend charged against yesterday's net profit (Y NPFT / Y NROI).
+     *
+     * Same spend the Y Ads% column uses: the real one-day campaign spend when the channel has a
+     * daily ad report and that spend is plausible (not larger than the day's sales, see
+     * AmmColumnHistory::yesterdayAdsMeasured), so Y NPFT% = Y GPFT% - Y Ads% on both. Otherwise the
+     * channel's L30 Ads% applied to yesterday's sales, as before (this is what keeps eBay 3's
+     * mismatched campaign tables from producing a -130% YNPFT%).
+     */
+    private function yesterdayNetAdSpend(mixed $channel, mixed $yAdSpend, mixed $yDaySales, mixed $adsPercent): float
+    {
+        if (\App\Support\Marketplace\AmmColumnHistory::yesterdayAdsMeasured((string) $channel, $yAdSpend, $yDaySales)) {
+            return round((float) $yAdSpend, 2);
+        }
+
+        return $this->yesterdayAdSpend($yDaySales, $adsPercent);
     }
 
     /**
@@ -23717,7 +23735,7 @@ class ChannelMasterController extends Controller
             $units = $qty > 0 ? $qty : (float) ($row->l30_orders ?? 0);
             $cvr = $views > 0 ? round(($units / $views) * 100, 2) : null;
         }
-        $yPct = $this->yesterdayProfitPercents($row->y_pft, $row->y_cogs, $this->yesterdayAdSpend($row->y_day_sales, $row->ads_percentage), $row->y_day_sales);
+        $yPct = $this->yesterdayProfitPercents($row->y_pft, $row->y_cogs, $this->yesterdayNetAdSpend($row->channel, $row->y_ad_spend, $row->y_day_sales, $row->ads_percentage), $row->y_day_sales);
 
         return match ($metric) {
             'y_sales' => $row->yesterday_sales !== null ? (float) $row->yesterday_sales : null,
@@ -23782,7 +23800,7 @@ class ChannelMasterController extends Controller
                 $units = $qty > 0 ? $qty : (float) ($row->l30_orders ?? 0);
                 $cvr = $views > 0 ? round(($units / $views) * 100, 2) : null;
             }
-            $yPct = $this->yesterdayProfitPercents($row->y_pft, $row->y_cogs, $this->yesterdayAdSpend($row->y_day_sales, $row->ads_percentage), $row->y_day_sales);
+            $yPct = $this->yesterdayProfitPercents($row->y_pft, $row->y_cogs, $this->yesterdayNetAdSpend($row->channel, $row->y_ad_spend, $row->y_day_sales, $row->ads_percentage), $row->y_day_sales);
             $live = [
                 'y_sales' => $row->yesterday_sales !== null ? (float) $row->yesterday_sales : null,
                 'l7_sales' => $row->l7_sales !== null ? (float) $row->l7_sales : null,
