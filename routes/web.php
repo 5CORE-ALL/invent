@@ -8987,6 +8987,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post('/live/session/{liveSession}/stop', [AttendanceLiveController::class, 'stop'])->name('live.stop');
         Route::post('/live/session/{liveSession}/recording', [AttendanceLiveController::class, 'storeRecording'])->name('live.recording');
         Route::get('/live/session/{liveSession}/recording', [AttendanceLiveController::class, 'showRecording'])->name('live.recording.show');
+        Route::get('/camera-access', [\App\Http\Controllers\Attendance\AttendanceCameraAccessController::class, 'index'])->name('camera-access');
+        Route::post('/camera-access/{user}', [\App\Http\Controllers\Attendance\AttendanceCameraAccessController::class, 'update'])->whereNumber('user')->name('camera-access.update');
         Route::get('/live/{user}/camera', [AttendanceLiveController::class, 'cameraFrame'])->name('live.camera');
         Route::get('/live/{user}', [AttendanceLiveController::class, 'show'])->name('live.show');
         Route::post('/live/{user}/start', [AttendanceLiveController::class, 'start'])->name('live.start');

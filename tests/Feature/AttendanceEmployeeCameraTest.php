@@ -24,11 +24,16 @@ class AttendanceEmployeeCameraTest extends TestCase
 
     private string $dbFile = '';
 
+    private string $accessFile = '';
+
     protected function tearDown(): void
     {
         DB::disconnect('sqlite');
         if ($this->dbFile !== '' && is_file($this->dbFile)) {
             @unlink($this->dbFile);
+        }
+        if ($this->accessFile !== '' && is_file($this->accessFile)) {
+            @unlink($this->accessFile);
         }
         parent::tearDown();
     }
@@ -48,6 +53,8 @@ class AttendanceEmployeeCameraTest extends TestCase
             'database.default' => 'sqlite',
             'database.connections.sqlite.database' => $this->dbFile,
             'cache.default' => 'array',
+            // Never touch the real storage/app file.
+            'attendance.camera.access_file' => ($this->accessFile = sys_get_temp_dir().'/attcam-access-'.uniqid().'.json'),
         ]);
         DB::purge('sqlite');
         DB::reconnect('sqlite');
@@ -71,6 +78,10 @@ class AttendanceEmployeeCameraTest extends TestCase
         Schema::table('users', function ($t) {
             $t->string('role')->nullable();
             $t->string('avatar')->nullable();
+            $t->string('org_level')->nullable();
+            $t->string('designation')->nullable();
+            $t->boolean('is_active')->default(true);
+            $t->boolean('show_in_salary')->default(false);
             $t->softDeletes();
         });
         Schema::create('designations', function ($t) {
@@ -363,5 +374,109 @@ class AttendanceEmployeeCameraTest extends TestCase
 
         // ...and the screen live-watch command is unaffected by camera state.
         $this->agent($employee)->getJson(self::DESKTOP.'/live-command')->assertOk()->assertJsonPath('live_watch.requested', false);
+    }
+
+    // ---- Camera Access page (President / Shobha switch employees off) ----
+
+    public function test_everyone_is_allowed_by_default_and_agent_is_told_so(): void
+    {
+        [$employee] = $this->onDuty();
+
+        $this->agent($employee)->getJson(self::DESKTOP.'/live-command')->assertOk()->assertJsonPath('camera_allowed', true);
+        $this->agent($employee)->getJson(self::DESKTOP.'/status')->assertOk()->assertJsonPath('camera_allowed', true);
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+    }
+
+    public function test_switching_an_employee_off_disables_their_camera_everywhere(): void
+    {
+        [$employee, $president] = $this->onDuty();
+        $other = $this->user('other@5core.com');
+        $this->attSession($other, $this->device($other, 'machine-9'));
+
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->frame($employee)->assertOk();
+
+        $this->actingAs($president)->postJson(route('attendance.camera-access.update', $employee), ['allowed' => false])
+            ->assertOk()->assertJsonPath('allowed', false);
+
+        // The agent learns about it on every poll...
+        $this->agent($employee)->getJson(self::DESKTOP.'/live-command')->assertOk()->assertJsonPath('camera_allowed', false);
+        $this->agent($employee)->getJson(self::DESKTOP.'/status')->assertOk()->assertJsonPath('camera_allowed', false);
+
+        // ...cannot start the camera, frames are refused and the camera drops...
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')
+            ->assertStatus(403)->assertJsonPath('code', 'camera_disabled')->assertJsonPath('camera_allowed', false);
+        $this->frame($employee)->assertStatus(403)->assertJsonPath('code', 'camera_disabled');
+
+        // ...and the President's box shows OFF (no frame leaks out).
+        $this->actingAs($president)->get(route('attendance.live.camera', $employee))->assertNoContent()->assertHeader('X-Camera-State', 'off');
+
+        // Other employees are untouched, and the employee can still stop their own camera.
+        $this->agent($other, 'machine-9')->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/stop')->assertOk();
+
+        // Switching back on restores the button; the camera still only starts when they click it.
+        $this->actingAs($president)->postJson(route('attendance.camera-access.update', $employee), ['allowed' => true])->assertOk();
+        $this->agent($employee)->getJson(self::DESKTOP.'/live-command')->assertJsonPath('camera_allowed', true);
+        $this->actingAs($president)->get(route('attendance.live.camera', $employee))->assertNoContent()->assertHeader('X-Camera-State', 'off');
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+    }
+
+    public function test_only_president_and_shobha_can_open_or_change_camera_access(): void
+    {
+        // The real team query uses MySQL REGEXP (not in SQLite); the list itself is not what is tested here.
+        $this->partialMock(\App\Services\Attendance\AttendanceService::class, function ($m) {
+            $m->shouldReceive('monitorableEmployees')->andReturnUsing(fn () => User::query()->orderBy('name')->get());
+        });
+        $employee = $this->user('emp@5core.com');
+        $president = $this->user('president@5core.com', 'superadmin');
+        $shobha = $this->user('software5@5core.com', 'member');
+
+        // The real app layout needs dozens of tables (menus, permissions...); render the page in a bare layout.
+        $stub = sys_get_temp_dir().'/attcam-views-'.uniqid();
+        mkdir($stub.'/layouts', 0777, true);
+        file_put_contents($stub.'/layouts/vertical.blade.php', '@yield("content")');
+        \Illuminate\Support\Facades\View::getFinder()->prependLocation($stub);
+        \Illuminate\Support\Facades\View::flushFinderCache();
+
+        $url = route('attendance.camera-access');
+        $post = route('attendance.camera-access.update', $employee);
+
+        $this->get($url)->assertRedirect(); // guests
+        foreach ([
+            $this->user('software@5core.com', 'superadmin'),
+            $this->user('hr@5core.com', 'admin'),
+            $this->user('tech-support@5core.com', 'admin'),
+            $employee,
+        ] as $nope) {
+            $this->actingAs($nope)->get($url)->assertForbidden();
+            $this->actingAs($nope)->postJson($post, ['allowed' => false])->assertForbidden();
+        }
+        $this->assertTrue(app(\App\Services\Attendance\AttendanceCameraAccess::class)->isAllowed($employee->id));
+
+        $this->actingAs($president)->get($url)->assertOk()->assertSee('Camera Access')->assertSee('emp@5core.com');
+        $this->actingAs($shobha)->postJson($post, ['allowed' => false])->assertOk();
+        $this->assertFalse(app(\App\Services\Attendance\AttendanceCameraAccess::class)->isAllowed($employee->id));
+
+        // The page shows the saved state, and bad input is rejected.
+        $this->actingAs($president)->get($url)->assertOk()->assertSee('Disabled');
+        $this->actingAs($president)->postJson($post, [])->assertStatus(422);
+    }
+
+    public function test_camera_access_is_saved_per_employee_without_the_database(): void
+    {
+        $a = $this->user('a@5core.com');
+        $b = $this->user('b@5core.com');
+        $access = app(\App\Services\Attendance\AttendanceCameraAccess::class);
+
+        $access->setAllowed($a->id, false, 1);
+        $access->setAllowed($b->id, false, 1);
+        $access->setAllowed($b->id, true, 1);
+
+        $this->assertFalse($access->isAllowed($a->id));
+        $this->assertTrue($access->isAllowed($b->id));
+        $this->assertSame([$a->id], array_keys($access->blocked()));
+        $this->assertFileExists($this->accessFile);
+        $this->assertSame([], Storage::disk('attendance')->allFiles());
     }
 }

@@ -22,6 +22,9 @@ contextBridge.exposeInMainWorld('agent', {
     cameraAbort: () => ipcRenderer.invoke('cameraAbort'),
     cameraFrame: (bytes) => ipcRenderer.invoke('cameraFrame', bytes),
     cameraStop: () => ipcRenderer.invoke('cameraStop'),
+    onCameraAccess: (cb) => {
+        ipcRenderer.on('camera-access', (_e, data) => cb(data));
+    },
     onCameraStop: (cb) => {
         ipcRenderer.on('camera-stop', (_e, data) => cb(data));
     },

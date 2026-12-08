@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceDevice;
 use App\Models\AttendanceScreenshot;
 use App\Models\User;
+use App\Services\Attendance\AttendanceCameraAccess;
 use App\Services\Attendance\AttendanceDeviceService;
 use App\Services\Attendance\AttendanceLiveWatchService;
 use App\Services\Attendance\AttendanceScreenshotService;
@@ -565,6 +566,9 @@ class AttendanceAgentController extends Controller
     public function cameraStart(Request $request): JsonResponse
     {
         [$user, $session] = $this->cameraEmployeeContext($request);
+        if (! app(AttendanceCameraAccess::class)->isAllowed((int) $user->id)) {
+            return $this->cameraDisabledResponse();
+        }
         if (! $session) {
             return response()->json([
                 'ok' => false,
@@ -586,6 +590,12 @@ class AttendanceAgentController extends Controller
     {
         [$user, $session] = $this->cameraEmployeeContext($request);
 
+        if (! app(AttendanceCameraAccess::class)->isAllowed((int) $user->id)) {
+            $this->liveWatchService->cameraStop((int) $user->id);
+
+            return $this->cameraDisabledResponse();
+        }
+
         $request->validate([
             'frame' => 'required|file|mimetypes:image/jpeg|max:'.max(64, (int) config('attendance.camera.frame_max_kb', 512)),
         ]);
@@ -605,6 +615,18 @@ class AttendanceAgentController extends Controller
             // Off duty: the agent must shut its camera down.
             'stop' => $session === null,
         ]);
+    }
+
+    private function cameraDisabledResponse(): JsonResponse
+    {
+        return response()->json([
+            'ok' => false,
+            'camera_on' => false,
+            'camera_allowed' => false,
+            'stop' => true,
+            'code' => 'camera_disabled',
+            'message' => AttendanceCameraAccess::MESSAGE,
+        ], 403);
     }
 
     /** Employee turned the camera off (or the app stopped it): stop the stream immediately. */
@@ -799,6 +821,8 @@ class AttendanceAgentController extends Controller
     {
         $onDuty = $this->attendanceService->onDutySession($user, $device) !== null;
         $payload['live_watch'] = $this->liveWatchService->commandForUser($user, $onDuty);
+        // The desktop agent greys out its Enable Camera button when this is false.
+        $payload['camera_allowed'] = app(AttendanceCameraAccess::class)->isAllowed((int) $user->id);
         $payload['force_logout'] = AttendanceForceLogout::isFlagged($user)
             || UserAccountStatus::for($user) === UserAccountStatus::INACTIVE;
         if ($payload['force_logout']) {

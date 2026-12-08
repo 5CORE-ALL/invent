@@ -328,6 +328,12 @@ class AttendanceLiveWatchService
             return false;
         }
 
+        if (! app(AttendanceCameraAccess::class)->isAllowed($userId)) {
+            $this->cameraStop($userId);
+
+            return false;
+        }
+
         if (! $active || $active->status !== 'active' || (int) $active->id !== (int) ($state['session_id'] ?? 0)) {
             $this->cameraStop($userId);
 

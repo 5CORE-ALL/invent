@@ -201,6 +201,25 @@ function stopCamera(reason, { remote = true, userChoice = false } = {}) {
     }
 }
 
+// The President can switch an employee's camera off (Camera Access page). Servers send
+// camera_allowed on status/heartbeat/live-command; false disables the Enable Camera button.
+const CAMERA_DISABLED_MESSAGE = 'Your camera has been turned off by your President. Contact them if you need it.';
+let cameraAllowed = true;
+
+function setCameraAllowed(allowed) {
+    const next = allowed !== false;
+    if (next === cameraAllowed) return;
+    cameraAllowed = next;
+    if (!cameraAllowed) stopCamera('access_removed', { remote: false });
+    if (win && !win.isDestroyed()) {
+        win.webContents.send('camera-access', { allowed: cameraAllowed, message: cameraAllowed ? '' : CAMERA_DISABLED_MESSAGE });
+    }
+}
+
+function applyCameraAccess(data) {
+    if (data && typeof data.camera_allowed === 'boolean') setCameraAllowed(data.camera_allowed);
+}
+
 function forceRemoteSignOut(message) {
     stopCamera('signed_out');
     const hadSession = !!(store.get('token') || lastSessionMeta);
@@ -580,6 +599,7 @@ async function pollLiveCommand() {
         }
         if (data?.config) config = { ...config, ...data.config };
         applyLiveWatch(data?.live_watch);
+        applyCameraAccess(data);
     } catch (err) {
         if (isAuthFailure(err)) {
             forceRemoteSignOut(err.response?.data?.message);
@@ -1075,6 +1095,7 @@ async function sendHeartbeat(force = false) {
             mergeServerStats(data);
             if (data.config) config = { ...config, ...data.config };
             applyLiveWatch(data.live_watch);
+            applyCameraAccess(data);
             if (data.agent_update) {
                 applyAgentUpdateInfo(data.agent_update);
             }
@@ -1233,6 +1254,7 @@ async function fetchSessionState() {
         }
         if (data.config) config = { ...config, ...data.config };
         applyLiveWatch(data.live_watch);
+        applyCameraAccess(data);
         startLiveWatchPoll();
         if (session?.status === 'active') {
             startTracking();
@@ -1879,6 +1901,8 @@ ipcMain.handle('resume', async () => {
 ipcMain.handle('cameraGetState', () => ({
     ok: true,
     active: cameraActive,
+    allowed: cameraAllowed,
+    message: cameraAllowed ? '' : CAMERA_DISABLED_MESSAGE,
     onDuty: isOnDuty(),
     // Display only ("last time you had it on"); never used to start the camera.
     lastPreference: store.get(CAMERA_PREF_KEY) === 'on' ? 'on' : 'off',
@@ -1887,6 +1911,7 @@ ipcMain.handle('cameraGetState', () => ({
 // Step 1: the employee clicked Enable Camera. Check duty status and ask the OS for access.
 ipcMain.handle('cameraPrepare', async () => {
     if (!store.get('token')) return { ok: false, message: 'Sign in first.' };
+    if (!cameraAllowed) return { ok: false, disabled: true, message: CAMERA_DISABLED_MESSAGE };
     if (!isOnDuty()) {
         return { ok: false, message: 'Start attendance (clock in, not on break) before enabling the camera.' };
     }
@@ -1922,6 +1947,7 @@ ipcMain.handle('cameraStarted', async () => {
         await jsonApi(10000).post('/camera/start', {});
     } catch (err) {
         cameraArmed = false;
+        if (err.response?.data?.code === 'camera_disabled') setCameraAllowed(false);
         if (isAuthFailure(err) && err.response?.data?.force_logout) {
             forceRemoteSignOut(err.response?.data?.message);
         }
@@ -1966,6 +1992,7 @@ ipcMain.handle('cameraFrame', async (_e, bytes) => {
             return { ok: true, stop: true };
         }
         if (status === 403) {
+            if (err.response?.data?.code === 'camera_disabled') setCameraAllowed(false);
             stopCamera('not_allowed', { remote: false });
             return { ok: true, stop: true };
         }

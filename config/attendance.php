@@ -144,6 +144,8 @@ return [
         'frame_ttl_seconds' => (int) env('ATTENDANCE_CAMERA_FRAME_TTL', 8),
         // Frames are only kept while the President's page polled within this window.
         'viewer_ttl_seconds' => (int) env('ATTENDANCE_CAMERA_VIEWER_TTL', 12),
+        // Employees the President switched off on the Camera Access page (JSON file, no DB table).
+        'access_file' => env('ATTENDANCE_CAMERA_ACCESS_FILE'),
     ],
 
     /*

@@ -107,6 +107,8 @@ function renderDailyDom() {
 
 // ---- Employee camera (opt-in, manual only) ----
 let cameraController = null;
+// false when the President switched this employee's camera off (Camera Access page).
+let cameraAccess = { allowed: true, message: '' };
 
 async function captureCameraJpeg(stream) {
     const video = captureCameraJpeg.video || (captureCameraJpeg.video = document.createElement('video'));
@@ -137,7 +139,10 @@ function renderCamera(cam) {
     $('cameraStatus').classList.toggle('camera-off', !active);
     $('cameraStatusText').textContent = active ? 'Camera ON' : (busy ? 'Starting camera…' : 'Camera OFF');
     $('btnCameraOn').style.display = active ? 'none' : 'inline-flex';
-    $('btnCameraOn').disabled = busy;
+    const blocked = !cameraAccess.allowed && !active;
+    $('cameraStatusText').textContent = blocked ? 'Camera disabled' : $('cameraStatusText').textContent;
+    $('btnCameraOn').disabled = busy || blocked;
+    $('btnCameraOn').title = blocked ? cameraAccess.message : '';
     $('btnCameraOff').style.display = active ? 'inline-flex' : 'none';
     showError($('cameraError'), cam?.error || '');
 }
@@ -157,7 +162,13 @@ async function paintCameraHint() {
     // Remembered preference is shown as text only. It never starts the camera.
     try {
         const s = await window.agent.cameraGetState();
-        if ($('cameraHint')) {
+        if (s && typeof s.allowed === 'boolean') {
+            cameraAccess = { allowed: s.allowed, message: s.message || '' };
+            renderCamera(cameraController?.getState());
+        }
+        if ($('cameraHint') && !cameraAccess.allowed) {
+            $('cameraHint').textContent = cameraAccess.message || 'Your camera has been turned off by your President.';
+        } else if ($('cameraHint')) {
             $('cameraHint').textContent = s?.lastPreference === 'on'
                 ? 'You had your camera on last time. It stays OFF until you click Enable Camera. Only your President can see it. Nothing is recorded.'
                 : 'Optional. Only your President can see it, only while it is ON. Nothing is recorded.';
@@ -557,6 +568,14 @@ async function init() {
     };
 
     ensureCameraController();
+    if (typeof window.agent.onCameraAccess === 'function') {
+        window.agent.onCameraAccess((data) => {
+            cameraAccess = { allowed: data?.allowed !== false, message: data?.message || '' };
+            if (!cameraAccess.allowed) cameraController?.forceStop();
+            renderCamera(cameraController?.getState());
+            paintCameraHint();
+        });
+    }
     if (typeof window.agent.onCameraStop === 'function') {
         window.agent.onCameraStop(() => {
             cameraController?.forceStop();

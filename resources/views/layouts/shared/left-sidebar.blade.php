@@ -3656,6 +3656,13 @@
                             </a>
                         </li>
                         @endif
+                        @if(\App\Support\AttendanceAccess::canViewEmployeeCamera())
+                        <li>
+                            <a href="{{ route('attendance.camera-access') }}" class="{{ request()->routeIs('attendance.camera-access*') ? 'active' : '' }}">
+                                <i class="ri-camera-line me-2"></i>Camera Access
+                            </a>
+                        </li>
+                        @endif
                         <li>
                             <a href="{{ route('attendance.payroll.index') }}" class="{{ request()->routeIs('attendance.payroll*') ? 'active' : '' }}">
                                 <i class="ri-wallet-3-line me-2"></i>Payroll
