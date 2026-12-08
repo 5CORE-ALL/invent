@@ -374,6 +374,7 @@ class ShopifyAdsMasterController extends Controller
     {
         $toFloat = static fn ($v): float => (float) preg_replace('/[^0-9.-]/', '', (string) $v);
 
+        $adsPct = 0.0;
         if ($row !== null) {
             try {
                 $rollup = $this->getRolledUpSpend();
@@ -400,10 +401,13 @@ class ShopifyAdsMasterController extends Controller
                 \Log::warning('ShopifyAdsMaster duplicate summary rollup failed: ' . $e->getMessage());
             }
 
-            // Yesterday's ad spend on this row is Google's. Drop it so the
-            // panel falls back to the non-Google Ads% above.
-            $row['Y Ad Spend'] = 0;
-            $row['Y Spend'] = 0;
+            // Yesterday's ad spend on this row is Google's. Replace it with
+            // the non-Google Ads% above applied to yesterday's sales, so the
+            // Ads%, Nprft% and NROI in the panel all agree.
+            $yDaySales = $toFloat($row['Y Day Sales'] ?? 0);
+            $yAdSpend = round($yDaySales * $adsPct / 100, 2);
+            $row['Y Ad Spend'] = $yAdSpend;
+            $row['Y Spend'] = $yAdSpend;
             $row['Y Ads Measured'] = false;
         }
 
