@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\MarketPlace;
 
 /**
- * "Shopify Ads Master Duplicate" — same page as /shopify-ads-master without
+ * "Sales Ads Master" — same page as /shopify-ads-master without
  * the Google Shopping and Google SERP channels (Youtube ads is kept).
  * Everything else (data, history, trends, badges) is inherited, so the
  * duplicate stays in sync with the original.
