@@ -188,7 +188,7 @@ class TikTokGmvMaxCreativeStore
     /**
      * Impressions / clicks summed over a campaign's creatives, keyed by campaign_id.
      *
-     * @return array<string, array{impressions: int, clicks: int}>
+     * @return array<string, array{impressions: int, clicks: int, orders: int}>
      */
     public static function totalsByCampaign(string $range): array
     {
@@ -200,10 +200,14 @@ class TikTokGmvMaxCreativeStore
         $rows = DB::table(static::TABLE)
             ->where('report_range', $range)
             ->groupBy('campaign_id')
-            ->selectRaw('campaign_id, COALESCE(SUM(impressions), 0) AS impressions, COALESCE(SUM(clicks), 0) AS clicks')
+            ->selectRaw('campaign_id, COALESCE(SUM(impressions), 0) AS impressions, COALESCE(SUM(clicks), 0) AS clicks, COALESCE(SUM(sku_orders), 0) AS orders')
             ->get();
         foreach ($rows as $r) {
-            $out[(string) $r->campaign_id] = ['impressions' => (int) $r->impressions, 'clicks' => (int) $r->clicks];
+            $out[(string) $r->campaign_id] = [
+                'impressions' => (int) $r->impressions,
+                'clicks' => (int) $r->clicks,
+                'orders' => (int) $r->orders,
+            ];
         }
 
         return $out;

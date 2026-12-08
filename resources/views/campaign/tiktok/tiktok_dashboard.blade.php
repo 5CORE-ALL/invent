@@ -382,6 +382,8 @@
                 numCol('ACOS', 'acos', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Math.round(Number(v)) + '%'; }),
                 numCol('Impressions', 'impressions', 120, intCell),
                 numCol('Clicks', 'clicks', 100, intCell),
+                Object.assign(numCol('CVR %', 'cvr', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2) + '%'; }),
+                    { headerTooltip: 'Creative orders ÷ creative clicks (video-level data)' }),
                 { title: 'Status', field: 'status', width: 80, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
                   formatter: function(c) {
                       const v = c.getValue();

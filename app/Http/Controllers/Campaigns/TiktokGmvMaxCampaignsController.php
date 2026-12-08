@@ -39,6 +39,9 @@ class TiktokGmvMaxCampaignsController extends Controller
             $t = $creativeTotals[(string) ($row['campaign_id'] ?? '')] ?? null;
             $row['impressions'] = $t['impressions'] ?? null;
             $row['clicks'] = $t['clicks'] ?? null;
+            // CVR % = creative orders / creative clicks (same video-level basis, so it never mixes
+            // the campaign-wide order count with the partial click count)
+            $row['cvr'] = ($t && $t['clicks'] > 0) ? round($t['orders'] / $t['clicks'] * 100, 2) : null;
             $ids = json_decode((string) ($row['item_group_ids'] ?? ''), true);
             $skus = [];
             foreach (is_array($ids) ? $ids : [] as $id) {
