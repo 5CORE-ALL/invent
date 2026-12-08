@@ -1144,6 +1144,15 @@
                                             Verified <span id="verifiedCount" class="ms-2 fw-bold">0</span>
                                         </span>
                                         <button type="button" class="vh-badge-dot vh-green" id="verifiedBadgeHistoryDot" data-vh-mode="verified" title="Verified history — graph of how many SKUs are verified" aria-label="Verified history"></button>
+                                        <div class="d-flex align-items-center gap-1 ms-1 pe-2 ps-2 border-start" id="bulkVerifyBar">
+                                            <span id="bulkVerifyCount" class="small text-muted text-nowrap" title="Tick the checkboxes in the table (or Select All) first">0 selected</span>
+                                            <button type="button" id="bulkMarkVerifiedBtn" class="btn btn-sm btn-success py-0 px-2 text-nowrap" disabled title="Mark all ticked SKUs as Verified">
+                                                <i class="bi bi-check-circle me-1"></i>Mark Verified
+                                            </button>
+                                            <button type="button" id="bulkMarkUnverifiedBtn" class="btn btn-sm btn-danger py-0 px-2 text-nowrap" disabled title="Mark all ticked SKUs as Not Verified">
+                                                <i class="bi bi-x-circle me-1"></i>Mark Unverified
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="d-flex align-items-center gap-2">
@@ -2405,6 +2414,7 @@
                 const slice = dimWtPageSize === 'all' ? data : data.slice(start, start + size);
                 dimWtPagerUpdate(total, pages, total === 0 ? 0 : start + 1, Math.min(total, start + size));
                 renderTableRows(slice);
+                updateBulkVerifyBar();
             }
 
             // Render table
@@ -4185,7 +4195,75 @@
             }
 
             // Selection helper retained for row checkboxes (bulk via Action column Edit)
-            function updatePushButtonState() {}
+            function updatePushButtonState() { updateBulkVerifyBar(); }
+
+            // ---- Bulk Mark Verified / Mark Unverified for the ticked SKUs ----
+            /** Ticked child SKUs (all pages of the current filter, not just the visible page). */
+            function getBulkVerifySkus() {
+                const seen = new Set();
+                const out = [];
+                (dimWtLastData || []).forEach(function (item) {
+                    if (!item || !item.SKU || isParentSkuString(item.SKU)) return;
+                    const key = dimWtRowKey(item);
+                    if (!dimWtCheckedRowKeys.has(key) || dimWtUserUncheckedKeys.has(key)) return;
+                    if (seen.has(item.SKU)) return;
+                    seen.add(item.SKU);
+                    out.push(item.SKU);
+                });
+                return out;
+            }
+
+            function updateBulkVerifyBar() {
+                const n = getBulkVerifySkus().length;
+                const c = document.getElementById('bulkVerifyCount');
+                if (c) c.textContent = n + ' selected';
+                ['bulkMarkVerifiedBtn', 'bulkMarkUnverifiedBtn'].forEach(function (id) {
+                    const b = document.getElementById(id);
+                    if (b) b.disabled = n === 0;
+                });
+            }
+
+            async function bulkMarkVerified(value) {
+                const skus = getBulkVerifySkus();
+                if (!skus.length) { showToast('warning', 'Tick at least one SKU first.'); return; }
+                const label = value === 1 ? 'Verified' : 'Not Verified';
+                if (!window.confirm('Mark ' + skus.length + ' SKU(s) as ' + label + '?')) return;
+
+                const btns = ['bulkMarkVerifiedBtn', 'bulkMarkUnverifiedBtn'].map(function (id) { return document.getElementById(id); });
+                btns.forEach(function (b) { if (b) b.disabled = true; });
+                const cnt = document.getElementById('bulkVerifyCount');
+                const CHUNK = 200;
+                let done = 0, failed = 0;
+                const doneSet = new Set();
+                for (let i = 0; i < skus.length; i += CHUNK) {
+                    const part = skus.slice(i, i + CHUNK);
+                    if (cnt) cnt.textContent = 'Saving ' + Math.min(i + CHUNK, skus.length) + ' / ' + skus.length + '…';
+                    try {
+                        const res = await makeRequest('/product_master/update-verified-bulk', 'POST', { skus: part, verified_data: value });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) throw new Error((data && data.message) || 'Request failed');
+                        const missing = new Set((data.data && data.data.not_found) || []);
+                        part.forEach(function (s) { if (missing.has(s)) failed++; else { done++; doneSet.add(s); } });
+                    } catch (err) {
+                        failed += part.length;
+                        console.error('Bulk verified error:', err);
+                    }
+                }
+                // Reflect the change in the loaded data and redraw (counts, filters, dots)
+                (tableData || []).forEach(function (item) {
+                    if (!doneSet.has(item.SKU)) return;
+                    item.verified_data = value;
+                    if (!item.Values) item.Values = {};
+                    item.Values.verified_data = value;
+                });
+                applyFilters();
+                updateBulkVerifyBar();
+                showToast(failed ? 'warning' : 'success',
+                    done + ' SKU(s) marked ' + label + (failed ? ' · ' + failed + ' failed' : '') + '.');
+            }
+
+            document.getElementById('bulkMarkVerifiedBtn')?.addEventListener('click', function () { bulkMarkVerified(1); });
+            document.getElementById('bulkMarkUnverifiedBtn')?.addEventListener('click', function () { bulkMarkVerified(0); });
 
             /** Checked non-parent products (for bulk edit via Action column pencil). */
             function getSelectedNonParentProducts() {
