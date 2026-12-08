@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Campaigns;
 
 use App\Http\Controllers\Controller;
 use App\Services\TikTokGmvMaxCampaignStore;
+use App\Services\TikTokGmvMaxCreativeStore;
 use App\Services\TikTokGmvMaxPushService;
 use App\Support\TikTokAdsSkuResolver;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +29,16 @@ class TiktokGmvMaxCampaignsController extends Controller
 
         $rows = TikTokGmvMaxCampaignStore::rows($range);
         $skuMap = TikTokAdsSkuResolver::productIdToSkuMap();
+        // impressions / clicks only exist per video: sum them up to the campaign
+        try {
+            $creativeTotals = TikTokGmvMaxCreativeStore::totalsByCampaign($range);
+        } catch (\Throwable) {
+            $creativeTotals = [];
+        }
         foreach ($rows as &$row) {
+            $t = $creativeTotals[(string) ($row['campaign_id'] ?? '')] ?? null;
+            $row['impressions'] = $t['impressions'] ?? null;
+            $row['clicks'] = $t['clicks'] ?? null;
             $ids = json_decode((string) ($row['item_group_ids'] ?? ''), true);
             $skus = [];
             foreach (is_array($ids) ? $ids : [] as $id) {

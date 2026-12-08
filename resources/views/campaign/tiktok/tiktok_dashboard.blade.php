@@ -380,6 +380,8 @@
                 numCol('Gross revenue', 'gross_revenue', 130, wholeMoneyCell),
                 numCol('ROI', 'roi', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(1); }),
                 numCol('ACOS', 'acos', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Math.round(Number(v)) + '%'; }),
+                numCol('Impressions', 'impressions', 120, intCell),
+                numCol('Clicks', 'clicks', 100, intCell),
                 { title: 'Status', field: 'status', width: 80, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
                   formatter: function(c) {
                       const v = c.getValue();

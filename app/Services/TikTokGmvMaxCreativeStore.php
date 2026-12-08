@@ -186,6 +186,30 @@ class TikTokGmvMaxCreativeStore
     }
 
     /**
+     * Impressions / clicks summed over a campaign's creatives, keyed by campaign_id.
+     *
+     * @return array<string, array{impressions: int, clicks: int}>
+     */
+    public static function totalsByCampaign(string $range): array
+    {
+        if (! Schema::hasTable(static::TABLE)) {
+            return [];
+        }
+
+        $out = [];
+        $rows = DB::table(static::TABLE)
+            ->where('report_range', $range)
+            ->groupBy('campaign_id')
+            ->selectRaw('campaign_id, COALESCE(SUM(impressions), 0) AS impressions, COALESCE(SUM(clicks), 0) AS clicks')
+            ->get();
+        foreach ($rows as $r) {
+            $out[(string) $r->campaign_id] = ['impressions' => (int) $r->impressions, 'clicks' => (int) $r->clicks];
+        }
+
+        return $out;
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     public static function rows(string $range): array
