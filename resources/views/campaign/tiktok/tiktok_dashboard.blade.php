@@ -5,14 +5,15 @@
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
     <style>
-        .tt-summary-row { flex-wrap: wrap; white-space: nowrap; gap: .4rem !important; }
+        /* one compact row (scrolls sideways on very narrow screens instead of wrapping to a 2nd row) */
+        .tt-summary-row { flex-wrap: nowrap; white-space: nowrap; gap: .3rem !important; overflow-x: auto; }
         .tt-summary-row .badge {
             flex: 0 0 auto; font-weight: bold; color: #fff;
-            font-size: .8rem !important;
-            padding: .45rem .6rem !important;
+            font-size: .68rem !important;
+            padding: .35rem .45rem !important;
         }
-        .tt-summary-row .btn { flex: 0 0 auto; padding: .2rem .5rem; }
-        .tt-summary-row input.form-control { flex: 0 1 170px !important; min-width: 120px; width: auto !important; }
+        .tt-summary-row .btn { flex: 0 0 auto; padding: .15rem .4rem; }
+        .tt-summary-row input.form-control { flex: 0 1 140px !important; min-width: 90px; width: auto !important; }
         .tt-summary-row .badge.bg-warning { color: #000; }
         /* ── Summary cards: Yesterday | L30 Enabled | L30 All | Projected (same look as /facebook-all-ads-sheet) ── */
         .ttc-cards { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .5rem; align-items: start; }
@@ -44,7 +45,7 @@
 
     <div class="row">
         <div class="card shadow-sm">
-            <div class="card-body py-3">
+            <div class="card-body py-2">
                 <div class="d-flex align-items-center gap-2 tt-summary-row">
                     <div class="btn-group" role="group" id="tt-range" style="flex:0 0 auto;">
                         <button type="button" class="btn btn-sm btn-primary" data-range="L30">L30</button>
@@ -157,7 +158,7 @@
             const creatives = view === 'creatives';
             $('#tt-b-campaigns').text((creatives ? 'CREATIVES: ' : 'CAMPAIGNS: ') + Number(creatives ? s.creatives : s.campaigns || 0).toLocaleString('en-US'));
             $('#tt-b-cost').text('COST: ' + money(s.cost));
-            $('#tt-b-growth').text('GROWTH INVESTMENT: ' + money(s.growth_investment)).toggle(!creatives);
+            $('#tt-b-growth').text('GROWTH INVESTMENT: ' + money(s.growth_investment)).toggle(!creatives && Number(s.growth_investment || 0) > 0);
             $('#tt-b-orders').text('SKU ORDERS: ' + Number(s.sku_orders || 0).toLocaleString('en-US'));
             $('#tt-b-rev').text('GROSS REVENUE: ' + money(s.gross_revenue));
             $('#tt-b-acos').text('ACOS: ' + (Number(s.gross_revenue) > 0 ? (Number(s.cost) / Number(s.gross_revenue) * 100).toFixed(2) + '%' : '-'));
