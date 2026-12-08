@@ -543,7 +543,7 @@
                         <div class="of-sec">
                             <div class="of-sec-title">
                                 <h6><i class="fas fa-receipt" aria-hidden="true"></i>Order details</h6>
-                                <span class="of-sec-sub">Times are {{ $ofTimezone ?? 'America/Los_Angeles' }}</span>
+                                <span class="of-sec-sub">Times are {{ $ofTimezone ?? 'America/New_York' }}</span>
                             </div>
                             <div class="row g-2">
                                 <div class="col-md-3">
@@ -1119,7 +1119,7 @@
                 headerHozAlign: 'center',
                 formatter: function (cell) {
                     const row = cell.getRow().getData();
-                    if (row.manual && Array.isArray(row.lines) && row.lines.length) {
+                    if (Array.isArray(row.lines) && row.lines.length) {
                         return '<span class="of-sku-list">' + row.lines.map(function (line) {
                             const qty = Number(line.qty || 1);
                             return '<span class="of-sku-line"><code class="of-sku">' + escapeHtml(line.sku || '') + '</code>'
@@ -1261,7 +1261,7 @@
                 sorter: 'number',
                 formatter: function (cell) {
                     const row = cell.getRow().getData();
-                    if (row.manual && Array.isArray(row.lines) && row.lines.length > 1) {
+                    if (Array.isArray(row.lines) && row.lines.length > 1) {
                         return '<span class="of-sku-list">' + row.lines.map(function (line) {
                             const inv = line.inv;
                             return '<span class="of-sku-line">' + ((inv === null || inv === undefined || inv === '') ? '—' : Number(inv).toLocaleString()) + '</span>';
@@ -1765,7 +1765,9 @@
         document.getElementById('of-track-slug').value = row.mm_slug || '';
         document.getElementById('of-track-channel').textContent = row.channel || '—';
         document.getElementById('of-track-order').textContent = row.order_id || '—';
-        document.getElementById('of-track-sku').textContent = row.sku || '—';
+        document.getElementById('of-track-sku').textContent = (Array.isArray(row.lines) && row.lines.length)
+            ? row.lines.map(function (l) { return l.sku; }).filter(Boolean).join(', ')
+            : (row.sku || '—');
         document.getElementById('of-track-number').value = row.tracking || '';
         const pdfWrap = document.getElementById('of-track-pdf-wrap');
         const pdfInput = document.getElementById('of-track-pdf');
@@ -2156,7 +2158,7 @@
 
     function pad2(n) { return String(n).padStart(2, '0'); }
 
-    const orderTimezone = @json($ofTimezone ?? 'America/Los_Angeles');
+    const orderTimezone = @json($ofTimezone ?? 'America/New_York');
 
     // Current wall-clock time in the grid's timezone (Pacific), not the browser's.
     function nowLocalValue() {

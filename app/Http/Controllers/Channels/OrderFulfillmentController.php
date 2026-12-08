@@ -231,6 +231,9 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
             $rows = $this->attachSavedTracking($rows);
             $rows = $this->attachCarrierAndTrackingStatus($rows);
             $rows = $this->attachMarketplaceStatuses($rows);
+            if (! $manualOnly) {
+                $rows = $this->groupOrderLines($rows); // one row per order, every SKU of the order in it
+            }
             [$navCounts, $navStatusCounts] = $manualOnly
                 ? [$this->emptyFulfillmentNavCounts(), []]
                 : $this->fulfillmentNavCounts($rows);
@@ -1407,8 +1410,48 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
     {
         $this->selectLightOrderColumns($query, $slug);
 
-        return $query->get();
+        if (! isset(self::RAW_ORDER_DATE[$slug])) {
+            return $query->get();
+        }
+
+        try {
+            return $query->get();
+        } catch (\Throwable $e) {
+            // A row whose JSON cannot be read must not drop the channel: load it again without the raw order time.
+            report($e);
+            $retry = $this->allOrdersQuery($slug);
+            if ($retry === null) {
+                throw $e;
+            }
+            $this->skipRawOrderDates = true;
+            try {
+                $retry = $this->applyFastOrderDateFilter($retry, $slug);
+                $this->selectLightOrderColumns($retry, $slug);
+
+                return $retry->get();
+            } finally {
+                $this->skipRawOrderDates = false;
+            }
+        }
     }
+
+    /** Set while a channel is reloaded without reading the raw order time from its JSON. */
+    private bool $skipRawOrderDates = false;
+
+    /**
+     * Where each marketplace keeps the order time exactly as its API sent it (JSON column + paths, first hit wins).
+     * An offset or Z in that string gives the exact moment; `naive_tz` is the zone of a string without an offset.
+     * Channels not listed keep their stored time, which is read in the zone their sync writes it (see rowsFromMarketplaceOrder).
+     */
+    private const RAW_ORDER_DATE = [
+        'doba' => ['column' => 'order_json', 'paths' => ['$.ordTime', '$.orderTime'], 'naive_tz' => 'Asia/Shanghai'],
+        'faire' => ['column' => 'raw_payload', 'paths' => ['$.created_at', '$.updated_at']],
+        'reverb' => ['column' => 'raw_payload', 'paths' => ['$.order.created_at', '$.created_at', '$.order.paid_at', '$.paid_at']],
+        'aliexpress' => ['column' => 'raw_payload', 'paths' => ['$.order.gmt_create', '$.gmt_create', '$.order.create_time', '$.create_time']],
+        'alibaba' => ['column' => 'raw_payload', 'paths' => ['$.order.create_date.date_str', '$.create_date.date_str', '$.order.gmt_create', '$.gmt_create', '$.order.create_time', '$.create_time']],
+        'newegg' => ['column' => 'raw_payload', 'paths' => ['$.order.OrderDate']],
+        'topdawg' => ['column' => 'raw_payload', 'paths' => ['$.created_at', '$.order_date', '$.date_created', '$.placed_at', '$.purchased_at']],
+    ];
 
     /**
      * Range on the channel date column only. Avoids whereDate() and JSON payloads.
@@ -1424,7 +1467,7 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
         }
 
         // TikTok order times are stored as UTC wall-clock too (tiktok:fetch-orders and the sync services).
-        if (in_array($slug, ['amazon', 'ebay1', 'ebay2', 'ebay3', 'tiktok', 'tiktok2'], true)) {
+        if (in_array($slug, ['amazon', 'ebay1', 'ebay2', 'ebay3', 'tiktok', 'tiktok2', 'purchasingpower', 'faire'], true)) {
             return $query->whereBetween($table.'.'.$column, [
                 $from->copy()->utc()->format('Y-m-d H:i:s'),
                 $to->copy()->utc()->format('Y-m-d H:i:s'),
@@ -1450,7 +1493,7 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
             'purchasingpower' => ['id', 'status', 'date_created', 'offer_sku', 'product_sku', 'order_id', 'order_number', 'amount', 'unit_price', 'quantity'],
             'wayfair' => ['id', 'status', 'po_date', 'sku', 'po_number', 'total_price', 'unit_price', 'quantity'],
             'doba' => ['id', 'order_status', 'order_time', 'sku', 'order_no', 'platform_order_no', 'total_price', 'item_price', 'quantity'],
-            default => ['id', 'status', 'order_date', 'sku', 'order_id', 'order_number', 'amount'],
+            default => ['id', 'status', 'order_date', 'sku', 'order_id', 'order_number', 'amount', 'quantity'],
         };
 
         try {
@@ -1471,6 +1514,16 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
         if (in_array($slug, ['ebay1', 'ebay2', 'ebay3'], true) && isset($have['raw_payload'])) {
             $query->selectRaw("JSON_UNQUOTE(JSON_EXTRACT({$table}.raw_payload, '$.cancelStatus.cancelState')) as ebay_cancel_state")
                 ->selectRaw("COALESCE(JSON_UNQUOTE(JSON_EXTRACT({$table}.raw_payload, '$.orderPaymentStatus')), JSON_UNQUOTE(JSON_EXTRACT({$table}.raw_payload, '$.paymentSummary.paymentStatus'))) as ebay_payment_status");
+        }
+
+        // The order time as the API sent it (with its own offset), read from the stored order JSON.
+        $rawDate = self::RAW_ORDER_DATE[$slug] ?? null;
+        if ($rawDate !== null && ! $this->skipRawOrderDates && isset($have[$rawDate['column']])) {
+            $parts = array_map(
+                static fn (string $path) => "JSON_UNQUOTE(JSON_EXTRACT({$table}.{$rawDate['column']}, '{$path}'))",
+                $rawDate['paths']
+            );
+            $query->selectRaw('COALESCE('.implode(', ', $parts).') as raw_order_date');
         }
 
         if ($slug === 'amazon') {
@@ -1524,6 +1577,28 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
         } elseif (in_array($slug, ['bestbuy', 'macy', 'tiktok', 'tiktok2'], true)) {
             $dateSource = $this->utcWallClockDisplayedDate($order, 'order_created_at', null, []);
             $dateTz = null;
+        } elseif (in_array($slug, ['purchasingpower', 'faire'], true)) {
+            // purchasing_power_sales.date_created and faire order_date are saved as UTC wall clocks (Carbon ->utc() / ISO "Z").
+            // Reading those digits as Pacific shows the order 3 hours late in Ohio time.
+            $dateSource = $this->utcWallClockDisplayedDate($order, $slug === 'faire' ? 'order_date' : 'date_created', null, []);
+            $dateTz = null;
+        }
+
+        // Every marketplace: when the API time string itself (stored in the order JSON) says which zone it is in, that
+        // wins over the stored digits, which lost the offset. The page then shows Ohio time for any source zone.
+        $raw = trim((string) ($order->raw_order_date ?? ''));
+        if ($raw !== '' && isset(self::RAW_ORDER_DATE[$slug])) {
+            if (is_numeric($raw)) {
+                $ts = (float) $raw;
+                $dateSource = \Carbon\Carbon::createFromTimestamp((int) ($ts > 99999999999 ? $ts / 1000 : $ts), 'UTC');
+                $dateTz = null;
+            } elseif (preg_match('/(?:[zZ]|[+-]\d{2}:?\d{2})$/', $raw) === 1) {
+                $dateSource = $raw;
+                $dateTz = null;
+            } elseif ((self::RAW_ORDER_DATE[$slug]['naive_tz'] ?? null) !== null) {
+                $dateSource = $raw;
+                $dateTz = self::RAW_ORDER_DATE[$slug]['naive_tz'];
+            }
         }
 
         $base = [
@@ -1535,6 +1610,7 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
             'paid_label' => $paid ? 'Paid' : 'Unpaid',
             'status' => $status !== '' ? $status : '—',
             'sku' => '',
+            'qty' => max(1, (int) ($order->quantity ?? 1)),
             'inv' => null,
             'source_id' => (int) ($order->id ?? 0),
         ];
@@ -1646,6 +1722,64 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
         unset($row);
 
         return $rows;
+    }
+
+    /**
+     * Marketplaces send one row per SKU line. The grid shows one row per order: the lines of the same marketplace + order id
+     * are merged and every SKU goes into `lines` (shown one under the other, with its own Inv.). The row keeps the tracking
+     * of the first line that has one. Manual orders are grouped already.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    protected function groupOrderLines(array $rows): array
+    {
+        $groups = [];
+        $order = [];
+        foreach ($rows as $i => $row) {
+            $key = empty($row['manual']) ? $this->orderAmtKey($row) : '';
+            $key = $key !== '' ? $key : '#'.$i;
+            if (! isset($groups[$key])) {
+                $order[] = $key;
+            }
+            $groups[$key][] = $row;
+        }
+
+        $out = [];
+        foreach ($order as $key) {
+            $members = $groups[$key];
+            if (count($members) === 1) {
+                $out[] = $members[0];
+
+                continue;
+            }
+            $base = $members[0];
+            foreach ($members as $member) {
+                if (trim((string) ($member['tracking'] ?? '')) !== '') {
+                    $base = $member;
+                    break;
+                }
+            }
+            $lines = [];
+            foreach ($members as $member) {
+                $lines[] = [
+                    'id' => $member['id'] ?? null,
+                    'sku' => (string) ($member['sku'] ?? ''),
+                    'qty' => max(1, (int) ($member['qty'] ?? 1)),
+                    'unit_price' => null,
+                    'line_total' => null,
+                    'inv' => $member['inv'] ?? null,
+                ];
+            }
+            $base['lines'] = $lines;
+            $base['sku_count'] = count($lines);
+            $base['qty'] = array_sum(array_column($lines, 'qty'));
+            $base['sku'] = (string) ($lines[0]['sku'] ?? '');
+            $base['inv'] = $lines[0]['inv'] ?? null;
+            $out[] = $base;
+        }
+
+        return $out;
     }
 
     /** Same marketplace + order id = one order (one Order Amt). */

@@ -2294,6 +2294,10 @@ class SalesOrderFulfillmentController extends Controller
                     $dateSource = $this->utcWallClockDisplayedDate($order, 'order_created_at', null, []);
                     $updatedSource = $this->utcWallClockDisplayedDate($order, 'order_updated_at', null, []);
                     $dateTz = null;
+                } elseif (in_array($slug, ['purchasingpower', 'faire'], true)) {
+                    // date_created (Purchasing Power) and order_date (Faire) are UTC wall clocks too.
+                    $dateSource = $this->utcWallClockDisplayedDate($order, $slug === 'faire' ? 'order_date' : 'date_created', null, []);
+                    $dateTz = null;
                 }
 
                 $rows[] = [
@@ -7198,7 +7202,7 @@ class SalesOrderFulfillmentController extends Controller
         $toDt = $b['to_dt'];
 
         return match ($slug) {
-            'amazon', 'ebay1', 'ebay2', 'ebay3' => $query
+            'amazon', 'ebay1', 'ebay2', 'ebay3', 'faire' => $query
                 ->where('order_date', '>=', $from->copy()->utc()->format('Y-m-d H:i:s'))
                 ->where('order_date', '<=', $to->copy()->utc()->format('Y-m-d H:i:s')),
             'temu', 'temu2' => $query->where(function (Builder $q) use ($fromDt, $toDt) {
@@ -7221,7 +7225,10 @@ class SalesOrderFulfillmentController extends Controller
                         ->where('order_updated_at', '<=', $toDt);
                 });
             }),
-            'purchasingpower' => $query->where('date_created', '>=', $fromDt)->where('date_created', '<=', $toDt),
+            // date_created is a UTC wall clock, so the Eastern day bounds are compared in UTC.
+            'purchasingpower' => $query
+                ->where('date_created', '>=', $from->copy()->utc()->format('Y-m-d H:i:s'))
+                ->where('date_created', '<=', $to->copy()->utc()->format('Y-m-d H:i:s')),
             'wayfair' => $query->whereDate('po_date', '>=', $fromDate)->whereDate('po_date', '<=', $toDate),
             'shein' => (function () use ($query, $from, $to) {
                 $shein = $this->californiaSqlBounds($from, $to, SheinApiService::API_TIMEZONE);
