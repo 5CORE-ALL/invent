@@ -88,7 +88,6 @@ use App\Http\Controllers\Channels\HealthController;
 use App\Http\Controllers\Channels\OpportunityController;
 use App\Http\Controllers\Channels\ReturnController;
 use App\Http\Controllers\Channels\SetupAccountChannelController;
-use App\Http\Controllers\Channels\ShippingMasterController;
 use App\Http\Controllers\Channels\TrafficMasterController;
 use App\Http\Controllers\ChannelTabulatorColumnController;
 use App\Http\Controllers\AuditMasterController;
@@ -1208,13 +1207,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/channerl-master-active/setup-account-and-shop', 'index')->name('setup.account.index');
         Route::get('/setup-account/fetch-data', 'fetchSetupAccountData');
         Route::post('/setup-account-channel-master/save', 'saveSetupAccountData');
-    });
-
-    // Shipping Master
-    Route::controller(ShippingMasterController::class)->group(function () {
-        Route::get('/shipping-master/list', 'index')->name('shipping.master.list');
-        Route::get('/fetch-shipping-rate/data', 'fetchShippingRate');
-        Route::post('/update-shipping-rate', 'storeOrUpdateShippingRate');
     });
 
     Route::controller(TrafficMasterController::class)->group(function () {

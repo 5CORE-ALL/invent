@@ -327,9 +327,6 @@
                                 <a href="{{ route('return.master') }}">Return Analysis</a>
                             </li>
                             <li>
-                                <a href="{{ route('shipping.master.list') }}">Shipping Master</a>
-                            </li>
-                            <li>
                                 <a href="{{ route('traffic.master.list') }}">Traffic Master</a>
                             </li>
                             <li>
