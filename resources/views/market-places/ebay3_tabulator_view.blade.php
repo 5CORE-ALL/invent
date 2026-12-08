@@ -1025,9 +1025,16 @@
             if (!rowData || !window.amzSpriceClearedSkus || window.amzSpriceClearedSkus.size === 0) return false;
             return window.amzSpriceClearedSkus.has(String(rowData['(Child) sku'] || '').trim().toUpperCase());
         }
+        /** S PRC set by hand on this page (Prc Mode / Target SNROI% / SGROI%), or a hand-saved price the server has not pushed yet: shown exactly as saved, the rule price does not repaint over it. */
+        function ebay3SpriceIsManual(rowData) {
+            if (!rowData) return false;
+            if (!(Number(rowData.SPRICE_SERVER !== undefined ? rowData.SPRICE_SERVER : rowData.SPRICE) > 0)) return false;
+            return rowData.sprice_manual === true || rowData.SPRICE_MANUAL_PENDING === true;
+        }
         function ebay3LiveRuleSprice(rowData) {
             if (!rowData || rowData.is_parent_summary || rowData.is_parent_row || rowData.is_parent) return 0;
             if (ebay3SpriceIsCleared(rowData)) return 0;
+            if (ebay3SpriceIsManual(rowData)) return 0;
             // Sprc Dil and Std prc vs dil both switched OFF: no rule price, the saved S PRC stays as it is.
             if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none') return 0;
             try {
@@ -1058,6 +1065,7 @@
             const base = ebay3DisplayedSpriceBase(rowData);
             if (!rowData || rowData.is_parent_summary || rowData.is_parent_row || rowData.is_parent) return base;
             if (ebay3SpriceIsCleared(rowData)) return 0;
+            if (ebay3SpriceIsManual(rowData) && base > 0) return base;
             // Both S PRC switches OFF: only the CVR Price Rule prices (off Std Prc). Other SKUs keep their saved S PRC.
             if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none') {
                 const onlyP = (typeof window.ebayCvrOnlyPrice === 'function') ? window.ebayCvrOnlyPrice(rowData, ebay3CapSpriceToLmp) : 0;
@@ -1960,9 +1968,28 @@
     let variationGreenSkus = loadVariationGreenSkus();
     
 
+        /** Table row for a child SKU, walking the dataTree (table.getRows() alone only returns the PARENT rows). */
+        function ebay3FindRowBySku(sku) {
+            const want = String(sku || '').trim().toUpperCase();
+            if (!want || typeof table === 'undefined' || !table) return null;
+            let found = null;
+            function walk(r) {
+                if (found || !r || typeof r.getData !== 'function') return;
+                const d = r.getData() || {};
+                if (String(d['(Child) sku'] || '').trim().toUpperCase() === want) { found = r; return; }
+                if (typeof r.getTreeChildren === 'function') (r.getTreeChildren() || []).forEach(walk);
+            }
+            try { (table.getRows() || []).forEach(walk); } catch (e) { /* table not ready */ }
+            if (!found) {
+                try { (table.getRows('all') || []).forEach(walk); } catch (e) { /* ignore */ }
+            }
+            return found;
+        }
+
         // Retry function for saving SPRICE
-        function saveSpriceWithRetry(sku, sprice, row, retryCount = 0, skipClear) {
-            if (row && Number(sprice) > 0) {
+        // exact = true (Target SNROI% / SGROI%): save the typed-target price to the cent, no LMP / Std cap.
+        function saveSpriceWithRetry(sku, sprice, row, retryCount = 0, skipClear, exact) {
+            if (row && Number(sprice) > 0 && !exact) {
                 sprice = (typeof chPromoFinalSpriceToSave === 'function')
                     ? chPromoFinalSpriceToSave(row.getData(), sprice)
                     : (typeof ebay3CapSpriceToLmp === 'function'
@@ -1978,7 +2005,7 @@
                         method: 'POST',
                         data: { sku: sku, sprice: 0, skip_push: 1, _token: '{{ csrf_token() }}' }
                     }).always(function() {
-                        saveSpriceWithRetry(sku, sprice, row, 0, true).then(resolve).catch(reject);
+                        saveSpriceWithRetry(sku, sprice, row, 0, true, exact).then(resolve).catch(reject);
                     });
                 });
             }
@@ -2001,15 +2028,13 @@
                     success: function(response) {
                         let targetRow = row;
                         if (table && table.getRows) {
-                            table.getRows().forEach(function(r) {
-                                const d = r.getData();
-                                if (d['(Child) sku'] === sku) targetRow = r;
-                            });
+                            targetRow = ebay3FindRowBySku(sku) || row;
                         }
                         const numSprice = (typeof sprice === 'number' && !isNaN(sprice)) ? sprice : parseFloat(sprice);
                         if (targetRow) {
                             if (numSprice === 0) {
                                 targetRow.update({
+                                    sprice_manual: false,
                                     SPRICE: null,
                                     SPRICE_SERVER: 0,
                                     SPFT: null,
@@ -2020,7 +2045,13 @@
                                     has_custom_sprice: false
                                 });
                             } else {
+                                // The SKU has a price again: drop it from the "cleared" set (that set blanks the S PRC cell),
+                                // and pin the hand-saved price so the rule price does not repaint over it.
+                                try {
+                                    if (window.amzSpriceClearedSkus) window.amzSpriceClearedSkus.delete(String(sku || '').trim().toUpperCase());
+                                } catch (e) { /* ignore */ }
                                 targetRow.update({
+                                    sprice_manual: true,
                                     SPRICE: numSprice,
                                     SPRICE_SERVER: numSprice,
                                     SPFT: response.data?.spft || response.spft_percent,
@@ -2045,7 +2076,7 @@
                         if (retryCount < 1) {
                             console.log(`Retrying SKU ${sku} in 2 seconds...`);
                             setTimeout(() => {
-                                saveSpriceWithRetry(sku, sprice, row, retryCount + 1, true)
+                                saveSpriceWithRetry(sku, sprice, row, retryCount + 1, true, exact)
                                     .then(resolve)
                                     .catch(reject);
                             }, 2000);
@@ -2236,6 +2267,17 @@
                 $btn.addClass('btn-primary').html('<i class="fas fa-percent"></i>');
             }
         }
+        // Apply button / Enter key in the Prc Mode bar (Decrease, Increase, Same Price, Target SNROI%, Target SGROI%)
+        $(document).on('click', '#apply-discount-btn', function(e) {
+            e.preventDefault();
+            applyDiscount();
+        });
+        $(document).on('keypress', '#discount-percentage-input', function(e) {
+            if (e.which === 13) {
+                e.preventDefault();
+                applyDiscount();
+            }
+        });
         $(document).on('click', '#ebay3-price-pct-dropdown a[data-mode]', function(e) {
             e.preventDefault();
             const mode = $(this).data('mode');
@@ -2431,16 +2473,13 @@
                 }
 
                 const originalSPrice = parseFloat(row['SPRICE']) || 0;
-                const tableRow = table.getRows().find(r => {
-                    const rowData = r.getData();
-                    return rowData['(Child) sku'] === sku;
-                });
+                const tableRow = ebay3FindRowBySku(sku);
 
                 if (tableRow) {
                     tableRow.update({ SPRICE: newPriceNum, SPRICE_STATUS: 'processing' });
                 }
 
-                saveSpriceWithRetry(sku, newPriceNum, tableRow)
+                saveSpriceWithRetry(sku, newPriceNum, tableRow, 0, false, appliedAsTarget)
                     .then(() => {
                         updatedCount++;
                         if (updatedCount + errorCount === totalSkus) {
@@ -3196,7 +3235,17 @@
                     title: "Dil",
                     field: "E Dil%",
                     hozAlign: "center",
-                    sorter: "number",
+                    // Sort by the Dil the cell shows (OV L30 ÷ INV × 100), not the raw server "E Dil%" field (different scale / source).
+                    sorter: function(a, b, aRow, bRow) {
+                        const dilOf = function(r) {
+                            const d = (r && typeof r.getData === 'function') ? (r.getData() || {}) : {};
+                            const v = (typeof chPromoDil === 'function')
+                                ? Number(chPromoDil(d))
+                                : ((parseFloat(d.INV) || 0) > 0 ? ((parseFloat(d['L30']) || 0) / (parseFloat(d.INV) || 0)) * 100 : 0);
+                            return isFinite(v) ? v : 0;
+                        };
+                        return dilOf(aRow) - dilOf(bRow);
+                    },
                     headerTooltip: "Dil = OV L30 ÷ Shopify INV, per SKU. Red <25% · Green 25–50% · Pink 50%+. Same Dil the 0–0 count uses.",
                     formatter: function(cell) {
                         const rowData = cell.getRow().getData();

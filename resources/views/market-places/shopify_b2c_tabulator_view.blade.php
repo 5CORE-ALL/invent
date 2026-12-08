@@ -783,6 +783,7 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    <button type="button" id="sugg-amz-prc-btn" class="btn btn-sm btn-info" title="Sugg Amz Prc: set S PRC to the Amazon price for the ticked SKUs (use the left checkbox column)" aria-label="Sugg Amz Prc"><i class="fas fa-copy"></i> Sugg Amz Prc</button>
                     <button type="button" id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                     {{-- Push SPRICE to Shopify B2C for selected rows (same API as /amazon-tabulator-view) --}}
                     <button type="button" id="push-shopify-prices-btn" class="btn btn-sm btn-success"
@@ -2190,6 +2191,48 @@
             if (e.which === 13) {
                 applyDiscount();
             }
+        });
+
+        // Sugg Amz Prc: S PRC = A Price for the ticked rows (same as /bestbuy-tabulator-view), saved with amz_sugg = 1.
+        $('#sugg-amz-prc-btn').on('click', function() {
+            if (!table) return;
+            if (selectedSkus.size === 0) {
+                showToast('Tick the SKUs in the left checkbox column first, then click Sugg Amz Prc', 'error');
+                return;
+            }
+            const updates = [];
+            let noAmz = 0;
+            Array.from(selectedSkus).forEach(function(sku) {
+                const row = shopifyB2cFindRowBySku(sku);
+                const d = row ? (row.getData() || {}) : null;
+                if (!d || isShopifyB2cParentRow(d)) { noAmz++; return; }
+                const amz = Math.round((parseFloat(d['A Price']) || 0) * 100) / 100;
+                if (!(amz > 0)) { noAmz++; return; }
+                const lp = parseFloat(d['LP_productmaster']) || 0;
+                const ship = parseFloat(d['Ship_productmaster']) || 0;
+                const ads = shopifyChannelAdsPct();
+                const gross = (amz * 0.95) - lp - ship;
+                const sgpft = (gross / amz) * 100;
+                row.update({
+                    SPRICE: amz,
+                    SGPFT: sgpft,
+                    SNPFT: sgpft - ads,
+                    SROI: lp > 0 ? (gross / lp) * 100 : 0,
+                    SNROI: shopifyComputeSnroi(amz, lp, ship, ads),
+                    has_custom_sprice: true,
+                    AMZ_SUGG_APPLIED: true
+                });
+                try { row.reformat(); } catch (e) { /* ignore */ }
+                updates.push({ sku: sku, sprice: amz, amz_sugg: 1 });
+            });
+            if (!updates.length) {
+                showToast('No Amz price found for the selected SKU(s)', 'warning');
+                return;
+            }
+            // Exact save (clearFirst:false skips the rule caps)
+            saveSpriceUpdates(updates, { clearFirst: false });
+            showToast('Amz price applied to ' + updates.length + ' SKU(s)' + (noAmz ? ' (' + noAmz + ' had no Amz price or not found)' : ''), 'success');
+            if (typeof window.updateShopifyB2cSummary === 'function') window.updateShopifyB2cSummary();
         });
 
         // Clear SPRICE button

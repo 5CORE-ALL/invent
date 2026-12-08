@@ -3566,7 +3566,17 @@
                         title: "Dil",
                         field: "E Dil%",
                         hozAlign: "center",
-                        sorter: "number",
+                        // Sort by the Dil the cell shows (OV L30 ÷ INV × 100), not the raw server "E Dil%" field (eBay L30 ÷ views).
+                        sorter: function(a, b, aRow, bRow) {
+                            const dilOf = function(r) {
+                                const d = (r && typeof r.getData === 'function') ? (r.getData() || {}) : {};
+                                const v = (typeof chPromoSkuDil === 'function')
+                                    ? Number(chPromoSkuDil(d))
+                                    : ((parseFloat(d.INV) || 0) > 0 ? ((parseFloat(d['L30']) || 0) / (parseFloat(d.INV) || 0)) * 100 : 0);
+                                return isFinite(v) ? v : 0;
+                            };
+                            return dilOf(aRow) - dilOf(bRow);
+                        },
                         headerTooltip: "OV L30 ÷ INV. Same Dil as Amazon. Red <25% · Green 25–50% · Pink 50%+.",
                         formatter: function(cell) {
                             const rowData = cell.getRow().getData();

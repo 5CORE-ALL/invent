@@ -2334,7 +2334,15 @@
                         title: "Dil",
                         field: "E Dil%",
                         hozAlign: "center",
-                        sorter: "number",
+                        // Sort by the Dil the cell shows (eBay L30 ÷ views × 100).
+                        sorter: function(a, b, aRow, bRow) {
+                            const dilOf = function(r) {
+                                const d = (r && typeof r.getData === 'function') ? (r.getData() || {}) : {};
+                                const views = parseFloat(d.views || 0);
+                                return views > 0 ? ((parseFloat(d['eBay L30']) || 0) / views) * 100 : 0;
+                            };
+                            return dilOf(aRow) - dilOf(bRow);
+                        },
                         formatter: function(cell) {
                             const rowData = cell.getRow().getData();
                             const el30 = parseFloat(rowData['eBay L30']) || 0;
