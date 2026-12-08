@@ -776,8 +776,8 @@
                         style="width: auto; display: inline-block;"
                         title="Filter by A L30 sold quantity">
                         <option value="all">Sold</option>
-                        <option value="zero">=0</option>
-                        <option value="sold">&gt;0</option>
+                        <option value="sold">Sold &gt; 0</option>
+                        <option value="zero">0 Sold</option>
                     </select>
 
                     <select id="gpft-filter" class="form-select form-select-sm"

@@ -113,9 +113,9 @@
                         </select>
                         <select id="dp-sold-filter" class="form-select form-select-sm" style="width:120px;"
                             title="Filter by Instagram sheet I L30. 0 / &gt; 0 require INV &gt; 0.">
-                            <option value="all">All</option>
-                            <option value="zero">0 sold</option>
-                            <option value="more">&gt; 0 sold</option>
+                            <option value="all">Sold</option>
+                            <option value="more">Sold &gt; 0</option>
+                            <option value="zero">0 Sold</option>
                         </select>
                         <select id="dp-gpft-filter" class="form-select form-select-sm" style="width:130px;">
                             <option value="all">GPFT%</option>

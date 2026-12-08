@@ -190,6 +190,12 @@
                             <option value="more" selected>INV &gt; 0</option>
                         </select>
 
+                        <select id="sold-filter" class="form-select form-select-sm pricing-filter-item" title="Filter by sold (L30) quantity">
+                            <option value="all">Sold</option>
+                            <option value="sold">Sold &gt; 0</option>
+                            <option value="zero">0 Sold</option>
+                        </select>
+
                         <select id="ae-stock-filter" class="form-select form-select-sm pricing-filter-item">
                             <option value="all">Sh Stock</option>
                             <option value="zero">0 Sh Stock</option>
@@ -3046,6 +3052,22 @@
                     window.chStdLoadClearance().always(sheinRepaintClearance);
                 })(0);
             });
+
+            // Sold dropdown (Sold / Sold > 0 / 0 Sold): drives the same filter as the 0 Sold / > 0 Sold badges
+            (function() {
+                function soldDdSync() { $('#sold-filter').val((aeZeroSoldActive ? 'zero' : (aeMoreSoldActive ? 'sold' : 'all'))); }
+                $('#sold-filter').on('change', function() {
+                    const v = $(this).val();
+                    aeZeroSoldActive = (v === 'zero'); aeMoreSoldActive = (v === 'sold');
+                    applyFilters();
+                    soldDdSync();
+                });
+                // Badge clicks (and other badges that reset the sold flags) re-sync the dropdown
+                document.addEventListener('click', function(ev) {
+                    if (ev.target && ev.target.closest && ev.target.closest('.badge')) setTimeout(soldDdSync, 0);
+                }, true);
+                soldDdSync();
+            })();
 
             // Badge click → table filter only (same as /ebay2-tabulator-view — no hover/click chart)
             $('#ae-zero-sold-badge').on('click', function(e) {

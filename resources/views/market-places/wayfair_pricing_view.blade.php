@@ -146,6 +146,12 @@
                             <option value="zero">Zero</option>
                             <option value="more" selected>More</option>
                         </select>
+
+                        <select id="sold-filter" class="form-select form-select-sm" style="width:auto; display:inline-block;" title="Filter by sold (L30) quantity">
+                            <option value="all">Sold</option>
+                            <option value="sold">Sold &gt; 0</option>
+                            <option value="zero">0 Sold</option>
+                        </select>
                         <select id="wf-gpft-filter" class="form-select form-select-sm" style="width:auto; display:inline-block;">
                             <option value="all">GPFT%</option>
                             <option value="negative">Negative</option>
@@ -2594,6 +2600,22 @@
                     document.body.removeChild(ta);
                 }
             });
+
+            // Sold dropdown (Sold / Sold > 0 / 0 Sold): drives the same filter as the 0 Sold / > 0 Sold badges
+            (function() {
+                function soldDdSync() { $('#sold-filter').val((wfSoldFilter === '0' ? 'zero' : (wfSoldFilter === 'more' ? 'sold' : 'all'))); }
+                $('#sold-filter').on('change', function() {
+                    const v = $(this).val();
+                    wfSoldFilter = (v === 'zero') ? '0' : ((v === 'sold') ? 'more' : 'all'); if (v !== 'all') wfMissingActive = false;
+                    applyFilters();
+                    soldDdSync();
+                });
+                // Badge clicks (and other badges that reset the sold flags) re-sync the dropdown
+                document.addEventListener('click', function(ev) {
+                    if (ev.target && ev.target.closest && ev.target.closest('.badge')) setTimeout(soldDdSync, 0);
+                }, true);
+                soldDdSync();
+            })();
 
             $('#wf-missing-badge').on('click', function() {
                 wfMissingActive = !wfMissingActive;

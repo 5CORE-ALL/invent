@@ -529,6 +529,12 @@
                         <option value="more" selected>INV &gt; 0</option>
                     </select>
 
+                    <select id="sold-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;" title="Filter by sold (L30) quantity">
+                        <option value="all">Sold</option>
+                        <option value="sold">Sold &gt; 0</option>
+                        <option value="zero">0 Sold</option>
+                    </select>
+
                     <select id="dil-filter" class="form-select form-select-sm"
                         style="width: 90px; display: inline-block;">
                         <option value="all">DIL%</option>
@@ -5481,6 +5487,23 @@
         $(document).on('input change', '#newtemutwo-cvr-cpn-tbody .newtemutwo-cvr-cpn-input', function() {
             temuCascadeCvrCpnFromInput(this);
         });
+
+        // Sold dropdown (Sold / Sold > 0 / 0 Sold): drives the same filter as the 0 Sold / > 0 Sold badges
+        (function() {
+            function soldDdSync() { $('#sold-filter').val((zeroSoldFilterActive ? 'zero' : (moreSoldFilterActive ? 'sold' : 'all'))); }
+            $('#sold-filter').on('change', function() {
+                const v = $(this).val();
+                zeroSoldFilterActive = (v === 'zero'); moreSoldFilterActive = (v === 'sold');
+        if (v !== 'all') { blueTriangleFilterActive = priceLt80LmpFilterActive = missingLmpFilterActive = lmpAlertFilterActive = priceAlertFilterActive = false; }
+                applyFilters();
+                soldDdSync();
+            });
+            // Badge clicks (and other badges that reset the sold flags) re-sync the dropdown
+            document.addEventListener('click', function(ev) {
+                if (ev.target && ev.target.closest && ev.target.closest('.badge')) setTimeout(soldDdSync, 0);
+            }, true);
+            soldDdSync();
+        })();
 
         // Badge filters — one at a time, click again to clear (same as /temu2-decrease).
         const badgeFilters = [

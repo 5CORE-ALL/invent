@@ -236,9 +236,9 @@
 
                         <select id="ae-sold-filter" class="form-select form-select-sm" style="width:120px;"
                             title="Filter by AliExpress sold (AL30). 0 sold / &gt; 0 sold require INV &gt; 0.">
-                            <option value="all">All</option>
-                            <option value="zero">0 sold</option>
-                            <option value="more">&gt; 0 sold</option>
+                            <option value="all">Sold</option>
+                            <option value="more">Sold &gt; 0</option>
+                            <option value="zero">0 Sold</option>
                         </select>
 
                         {{-- GPFT% + CVR% (AliExpress API: outputOrder ÷ viewedCount) --}}

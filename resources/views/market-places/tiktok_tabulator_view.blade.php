@@ -377,6 +377,12 @@
                         <option value="more">More than 0</option>
                     </select>
 
+                    <select id="sold-filter" class="form-select form-select-sm flex-shrink-0" style="width: 110px;" title="Filter by sold (L30) quantity">
+                        <option value="all">Sold</option>
+                        <option value="sold">Sold &gt; 0</option>
+                        <option value="zero">0 Sold</option>
+                    </select>
+
                     <select id="tiktok-stock-filter" class="form-select form-select-sm flex-shrink-0" style="width: 110px;">
                         <option value="all">TT Stock</option>
                         <option value="zero">0 TT Stock</option>
@@ -2582,6 +2588,22 @@
                 applyFilters();
                 updateTtSummaryBadgeStyles();
             }
+
+            // Sold dropdown (Sold / Sold > 0 / 0 Sold): drives the same filter as the 0 Sold / > 0 Sold badges
+            (function() {
+                function soldDdSync() { $('#sold-filter').val((zeroSoldFilterActive ? 'zero' : (moreSoldFilterActive ? 'sold' : 'all'))); }
+                $('#sold-filter').on('change', function() {
+                    const v = $(this).val();
+                    zeroSoldFilterActive = (v === 'zero'); moreSoldFilterActive = (v === 'sold'); adsBadgeFilter = null;
+                    applyFilters(); updateTtSummaryBadgeStyles();
+                    soldDdSync();
+                });
+                // Badge clicks (and other badges that reset the sold flags) re-sync the dropdown
+                document.addEventListener('click', function(ev) {
+                    if (ev.target && ev.target.closest && ev.target.closest('.badge')) setTimeout(soldDdSync, 0);
+                }, true);
+                soldDdSync();
+            })();
 
             $('#zero-sold-count-badge').on('click', function(e) {
                 e.stopPropagation();

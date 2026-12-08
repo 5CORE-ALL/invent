@@ -179,6 +179,12 @@
                         <option value="more">More than 0</option>
                     </select>
 
+                    <select id="sold-filter" class="form-select form-select-sm flex-shrink-0" style="width: 110px;" title="Filter by sold (L30) quantity">
+                        <option value="all">Sold</option>
+                        <option value="sold">Sold &gt; 0</option>
+                        <option value="zero">0 Sold</option>
+                    </select>
+
                     <select id="n-stock-filter" class="form-select form-select-sm flex-shrink-0" style="width: 110px;"
                         title="Newegg listing stock (N INV)">
                         <option value="all">N Stock</option>
@@ -2421,6 +2427,22 @@
             }
 
             $('#sku-search').on('keyup', applyNeFilters);
+
+            // Sold dropdown (Sold / Sold > 0 / 0 Sold): drives the same filter as the 0 Sold / > 0 Sold badges
+            (function() {
+                function soldDdSync() { $('#sold-filter').val((neZeroSoldActive ? 'zero' : (neMoreSoldActive ? 'sold' : 'all'))); }
+                $('#sold-filter').on('change', function() {
+                    const v = $(this).val();
+                    neZeroSoldActive = (v === 'zero'); neMoreSoldActive = (v === 'sold');
+                    applyNeFilters();
+                    soldDdSync();
+                });
+                // Badge clicks (and other badges that reset the sold flags) re-sync the dropdown
+                document.addEventListener('click', function(ev) {
+                    if (ev.target && ev.target.closest && ev.target.closest('.badge')) setTimeout(soldDdSync, 0);
+                }, true);
+                soldDdSync();
+            })();
 
             $('#zero-sold-count-badge').on('click', function() { neOnSummaryFilterBadgeClick('zero-sold'); });
             $('#more-sold-count-badge').on('click', function() { neOnSummaryFilterBadgeClick('more-sold'); });

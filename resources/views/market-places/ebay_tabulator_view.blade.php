@@ -641,6 +641,12 @@
                         <option value="more" selected>INV &gt; 0</option>
                     </select>
 
+                    <select id="sold-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;" title="Filter by sold (L30) quantity">
+                        <option value="all">Sold</option>
+                        <option value="sold">Sold &gt; 0</option>
+                        <option value="zero">0 Sold</option>
+                    </select>
+
                     <select id="el30-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;">
                         <option value="all" selected>E L30</option>
                         <option value="zero">0 E L30</option>
@@ -4074,6 +4080,22 @@
                     }
                 });
             }
+
+            // Sold dropdown (Sold / Sold > 0 / 0 Sold): drives the same filter as the 0 Sold / > 0 Sold badges
+            (function() {
+                function soldDdSync() { $('#sold-filter').val((zeroSoldFilterActive ? 'zero' : (moreSoldFilterActive ? 'sold' : 'all'))); }
+                $('#sold-filter').on('change', function() {
+                    const v = $(this).val();
+                    zeroSoldFilterActive = (v === 'zero'); moreSoldFilterActive = (v === 'sold');
+                    applyFilters();
+                    soldDdSync();
+                });
+                // Badge clicks (and other badges that reset the sold flags) re-sync the dropdown
+                document.addEventListener('click', function(ev) {
+                    if (ev.target && ev.target.closest && ev.target.closest('.badge')) setTimeout(soldDdSync, 0);
+                }, true);
+                soldDdSync();
+            })();
 
             // Badge click handlers for filtering
             $('#zero-sold-count-badge').on('click', function(e) {

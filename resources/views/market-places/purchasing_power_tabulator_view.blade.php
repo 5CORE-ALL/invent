@@ -69,6 +69,12 @@
                         <option value="more" selected>&gt; 0</option>
                     </select>
 
+                    <select id="sold-filter" class="form-select form-select-sm" title="Filter by sold (L30) quantity">
+                        <option value="all">Sold</option>
+                        <option value="sold">Sold &gt; 0</option>
+                        <option value="zero">0 Sold</option>
+                    </select>
+
                     <select id="gpft-filter" class="form-select form-select-sm" title="GPFT%">
                         <option value="all">GPFT%</option>
                         <option value="negative">Negative</option>
@@ -659,6 +665,22 @@
                 outlineOffset: clearanceFilterActive ? '2px' : ''
             });
         }
+
+        // Sold dropdown (Sold / Sold > 0 / 0 Sold): drives the same filter as the 0 Sold / > 0 Sold badges
+        (function() {
+            function soldDdSync() { $('#sold-filter').val(soldFilter); }
+            $('#sold-filter').on('change', function() {
+                const v = $(this).val();
+                soldFilter = v;
+                applyFilters();
+                soldDdSync();
+            });
+            // Badge clicks (and other badges that reset the sold flags) re-sync the dropdown
+            document.addEventListener('click', function(ev) {
+                if (ev.target && ev.target.closest && ev.target.closest('.badge')) setTimeout(soldDdSync, 0);
+            }, true);
+            soldDdSync();
+        })();
 
         $('#zero-sold-count-badge').on('click', function() {
             soldFilter = soldFilter === 'zero' ? 'all' : 'zero';

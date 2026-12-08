@@ -218,7 +218,8 @@
                         </select>
                         <select id="fr-fqty-filter" class="form-select form-select-sm pricing-filter-item" title="Units sold (Faire daily data)">
                             <option value="all">Sold</option>
-                            <option value="0">0</option>
+                            <option value="more">Sold &gt; 0</option>
+                            <option value="0">0 Sold</option>
                             <option value="0-10">1–10</option>
                             <option value="10plus">10+</option>
                         </select>
@@ -1882,6 +1883,7 @@
                 table.addFilter(function(d) {
                     if (frRowInv(d) <= 0) return false;
                     const fqty = parseFloat(d.al30) || 0;
+                    if (fqtyFilter === 'more') return fqty > 0;
                     if (fqtyFilter === '0') return fqty === 0;
                     if (fqtyFilter === '0-10') return fqty > 0 && fqty <= 10;
                     if (fqtyFilter === '10plus') return fqty > 10;
