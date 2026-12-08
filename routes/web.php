@@ -86,7 +86,6 @@ use App\Http\Controllers\Channels\ChannelwiseController;
 use App\Http\Controllers\Channels\ExpensesController;
 use App\Http\Controllers\Channels\HealthController;
 use App\Http\Controllers\Channels\OpportunityController;
-use App\Http\Controllers\Channels\ReturnController;
 use App\Http\Controllers\Channels\SetupAccountChannelController;
 use App\Http\Controllers\Channels\TrafficMasterController;
 use App\Http\Controllers\ChannelTabulatorColumnController;
@@ -144,11 +143,9 @@ use App\Http\Controllers\MarketPlace\EbayTwoController;
 use App\Http\Controllers\MarketPlace\EbayViewsController;
 use App\Http\Controllers\MarketPlace\EbayZeroController;
 use App\Http\Controllers\MarketPlace\FaireController;
-use App\Http\Controllers\MarketPlace\FbmarketplaceController;
 use App\Http\Controllers\MarketPlace\FbshopController;
 use App\Http\Controllers\MarketPlace\InstagramController;
 use App\Http\Controllers\MarketPlace\ListingAuditNeweggb2cController;
-use App\Http\Controllers\MarketPlace\ListingAuditReverbController;
 use App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingAliexpressController;
 use App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingAmazonController;
 use App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingAppscenicController;
@@ -230,8 +227,6 @@ use App\Http\Controllers\MarketPlace\OverallAmazonController;
 use App\Http\Controllers\MarketPlace\OverallAmazonFbaController;
 use App\Http\Controllers\MarketPlace\PlsController;
 use App\Http\Controllers\MarketPlace\ReverbController;
-use App\Http\Controllers\MarketPlace\ReverbLowVisibilityController;
-use App\Http\Controllers\MarketPlace\ReverbZeroController;
 use App\Http\Controllers\MarketPlace\SheinController;
 use App\Http\Controllers\MarketPlace\ShopifyAdsMasterController;
 use App\Http\Controllers\MarketPlace\Shopifyb2cController;
@@ -4189,12 +4184,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/Neweggb2c/view-data', [Neweggb2cZeroController::class, 'getViewNeweggB2CZeroData']);
     Route::get('/Neweggb2c/low-visiblity/view-data', [Neweggb2cLowVisibilityController::class, 'getViewNeweggB2CLowVisibilityData']);
     Route::get('/Temu/view-data', [TemuZeroController::class, 'getViewTemuZeroData']);
-    Route::get('/reverb/zero/view', [ReverbZeroController::class, 'index'])->name('reverb.zero.view');
-    Route::get('/reverb/low-visibility/view', [ReverbLowVisibilityController::class, 'reverbLowVisibilityview'])->name('reverb.low.visibility.view');
     Route::get('/Temu/low-visibility/view-data', [TemuLowVisibilityController::class, 'getViewTemuLowVisibilityData']);
-    Route::get('/reverb/zero/view-data', [ReverbZeroController::class, 'getZeroViewData']);
-    Route::get('/zero-reverb/view-data', [ReverbZeroController::class, 'getViewReverbZeroData']);
-    Route::get('/reverb/zero-low-visibility/view-data', [ReverbLowVisibilityController::class, 'getViewReverbLowVisibilityData']);
     Route::get('/temu/view-data', [TemuController::class, 'getViewTemuData']);
     Route::get('/temu/download-daily-data-sample', [TemuController::class, 'downloadDailyDataSample'])->name('temu.daily.sample');
     Route::get('/temu/daily-data', [TemuController::class, 'getDailyData'])->name('temu.daily.data');
@@ -5926,7 +5916,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/listing_reverb/export', [ListingReverbController::class, 'export'])->name('listing_reverb.export');
     Route::get('/listing_reverb/sample', [ListingReverbController::class, 'downloadSample'])->name('listing_reverb.sample');
     Route::post('/reverb/saveLowProfit', [ReverbController::class, 'saveLowProfit']);
-    Route::get('/reverb/zero/view', [ReverbZeroController::class, 'index'])->name('reverb.zero.view');
 
     // listing temu
     Route::get('/listing-temu', [ListingTemuController::class, 'listingTemu'])->name('listing.temu');
@@ -6226,7 +6215,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/variations-ads/history', [VariationsAdsController::class, 'history'])->name('advertisement.variations.ads.history');
 
     // channel master index view routes
-    Route::get('/return-analysis', [ReturnController::class, 'return_master_index'])->name('return.master');
     Route::get('/expenses-analysis', [ExpensesController::class, 'expenses_master_index'])->name('expenses.master');
     Route::get('/health-analysis', [HealthController::class, 'health_master_index'])->name('health.master');
 
@@ -6920,13 +6908,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/wayfair/save-nr', [WayfairController::class, 'saveNrToDatabase'])->name('wayfair.save.nr');
     Route::post('/wayfair/update-listed-live', [WayfairController::class, 'updateListedLive']);
     // Reverb route
-    Route::get('/listing-audit-reverb', [ListingAuditReverbController::class, 'listingAuditReverb'])->name('listing.audit.reverb');
-    Route::get('/listing_audit_reverb/view-data', [ListingAuditReverbController::class, 'getViewListingAuditReverbData']);
     Route::post('/reverb/save-nr', [ReverbController::class, 'saveNrToDatabase']);
     Route::post('/reverb/update-listed-live', [ReverbController::class, 'updateListedLive']);
-    Route::post('/listing_audit_reverb/save-na', [ListingAuditReverbController::class, 'saveAuditToDatabase']);
-    Route::post('/reverb-zero/reason-action/update', [ReverbZeroController::class, 'updateReasonAction']);
-    Route::post('/reverb-low-visibility/reason-action/update', [ReverbLowVisibilityController::class, 'updateReasonAction']);
     Route::post('/reverb-data/import', [ReverbController::class, 'importReverbAnalytics'])->name('reverb.analytics.import');
     Route::get('/reverb-data/export', [ReverbController::class, 'exportReverbAnalytics'])->name('reverb.analytics.export');
     Route::get('/reverb-data/sample', [ReverbController::class, 'downloadSample'])->name('reverb.analytics.sample');
@@ -7288,10 +7271,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/fbshop/save-nr', [FbshopController::class, 'saveNrToDatabase']);
 
     // fb marketplace
-    Route::get('fbmarketplacePricingCVR', [FbmarketplaceController::class, 'fbmarketplacePricingCVR'])->name('fbmarketplace.pricing.cvr');
-    Route::post('/update-all-fbmarketplace-skus', [FbmarketplaceController::class, 'updateAllFbmarketplaceSkus']);
-    Route::post('/fbmarketplace/save-nr', [FbmarketplaceController::class, 'saveNrToDatabase']);
-    Route::post('/fbmarketplace/update-listed-live', [FbmarketplaceController::class, 'updateListedLive']);
 
     // mercari w ship
     Route::get('mercariAnalysis', action: [MercariWShipController::class, 'overallMercariWship']);
