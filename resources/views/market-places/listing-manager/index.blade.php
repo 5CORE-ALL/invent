@@ -1905,6 +1905,30 @@
         </div>
     </div>
 </div>
+{{-- Amazon: fields the product type requires that are still blank (Amz Data had no value for them) --}}
+<div class="modal fade" id="lcAmzExtraModal" tabindex="-1" aria-hidden="true" style="z-index: 1090;" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Amazon needs these fields before it can publish</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3 text-muted" style="font-size: 13px;">
+                    The Amz Data page has no value for: <strong id="lc-amz-modal-list"></strong>.
+                    Enter them here; they are saved with this draft and on the Amz Data page.
+                </p>
+                <div class="row g-3" id="lc-amz-modal-fields"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-lc btn-lc-ghost" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn-lc btn-lc-primary" id="lc-amz-modal-save">
+                    <i class="fas fa-cloud-upload-alt me-1"></i>Save &amp; Publish
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 @include('partials.tabulator-column-box-auto')
 @endsection
 
@@ -3016,13 +3040,23 @@
         return `<div class="${col}"><label class="form-label">${escapeHtml(f.title)}${need ? ' <span class="lc-req">*</span>' : ''}</label>${input}${hint}</div>`;
     }
 
+    // Fields marked required (or named by the last failed publish) that have no value yet.
+    function amzMissingExtras() {
+        if (!amzExtraLoaded) return [];
+        const extras = collectAmzExtras();
+        return amzExtraFields.filter(f => (f.required || f.from_error) && !amzHasValue(extras[f.key]));
+    }
+
+    // Loads the fields Amazon requires for the product type. Values come from the draft, then from the Amz Data page.
+    // Returns a promise that resolves when the section is drawn.
     function loadAmzExtras(force) {
+        const done = $.Deferred();
         const isAmz = !!(currentDraft && currentDraft.editor && currentDraft.editor.amazon);
         $('#lc-amz-extra').toggleClass('d-none', !isAmz);
         if (!isAmz || !currentDraft || !currentDraft.id) {
             amzExtraLoaded = false;
             amzExtraFields = [];
-            return;
+            return done.resolve().promise();
         }
         const type = String($('#lc-amazon-product-type').val() || $('#lc-category-id').val() || '').trim().toUpperCase();
         $('#lc-amz-extra-type').text(type ? '(' + type + ')' : '');
@@ -3032,42 +3066,105 @@
             amzExtraType = '';
             $('#lc-amz-extra-fields').empty();
             $('#lc-amz-extra-status').text('Pick an Amazon product type (Product Type tab) to see the fields it requires.');
-            return;
+            return done.resolve().promise();
         }
-        if (!force && amzExtraLoaded && type === amzExtraType) return;
+        if (!force && amzExtraLoaded && type === amzExtraType) return done.resolve().promise();
         const keep = amzExtraLoaded ? collectAmzExtras() : savedAmzExtras();
         const seq = ++amzExtraSeq;
         $('#lc-amz-extra-status').text('Loading the fields Amazon requires for ' + type + '…');
         $.getJSON("{{ url('/listing-manager/drafts') }}/" + currentDraft.id + '/amazon-attributes', { product_type: type })
             .done(function (res) {
-                if (seq !== amzExtraSeq) return;
+                if (seq !== amzExtraSeq) return done.resolve();
                 if (!res || !res.success) {
                     amzExtraLoaded = false;
                     amzExtraFields = [];
                     $('#lc-amz-extra-fields').empty();
                     $('#lc-amz-extra-status').text((res && res.message) || 'Could not load the fields for this product type.');
                     refreshEditorUi(currentDraft);
-                    return;
+                    return done.resolve();
                 }
                 const values = Object.assign({}, res.values || {}, keep);
                 amzExtraFields = res.fields || [];
                 amzExtraType = type;
                 amzExtraLoaded = true;
                 $('#lc-amz-extra-fields').html(amzExtraFields.map(f => amzExtraFieldHtml(f, values[f.key])).join(''));
+                const fromAmz = (res.from_amz_data || []).filter(k => amzHasValue(values[k]) && !amzHasValue(keep[k])).length;
                 let status = amzExtraFields.length
                     ? amzExtraFields.length + ' more field' + (amzExtraFields.length === 1 ? '' : 's') + ' required for ' + type + '. Fields marked * must be filled before you publish.'
                     : 'Amazon asks for no other fields for ' + type + '.';
+                if (fromAmz) status += ' ' + fromAmz + ' filled from the Amz Data page.';
                 if ((res.unsupported || []).length) {
                     status += ' Also required but not editable here: ' + res.unsupported.join(', ') + '.';
                 }
                 $('#lc-amz-extra-status').text(status);
                 refreshEditorUi(currentDraft);
+                done.resolve();
             })
             .fail(function () {
-                if (seq !== amzExtraSeq) return;
-                amzExtraLoaded = false;
-                $('#lc-amz-extra-status').text('Could not load the fields for this product type.');
+                if (seq === amzExtraSeq) {
+                    amzExtraLoaded = false;
+                    $('#lc-amz-extra-status').text('Could not load the fields for this product type.');
+                }
+                done.resolve();
             });
+        return done.promise();
+    }
+
+    // Before publishing: read the fields again (Amz Data fills what it has). When something Amazon needs is still
+    // blank, a pop-up asks for exactly those fields. Resolves true to carry on publishing, false to stop.
+    function ensureAmzExtras() {
+        const result = $.Deferred();
+        if (!(currentDraft && currentDraft.editor && currentDraft.editor.amazon)) return result.resolve(true).promise();
+        loadAmzExtras(true).always(function () {
+            const missing = amzMissingExtras();
+            if (!missing.length) {
+                result.resolve(true);
+                return;
+            }
+            const current = collectAmzExtras();
+            $('#lc-amz-modal-fields').html(missing.map(f => amzExtraFieldHtml(f, current[f.key])).join(''));
+            $('#lc-amz-modal-list').text(missing.map(f => f.title).join(', '));
+            const $modal = $('#lcAmzExtraModal');
+            // Inside the editor modal, so its focus trap lets the inputs be typed into.
+            if (!$modal.parent().is('#lmListingEditorModal')) $modal.appendTo('#lmListingEditorModal');
+            let confirmed = false;
+            $modal.off('.amzx');
+            $modal.on('click.amzx', '#lc-amz-modal-save', function () {
+                let ok = true;
+                $('#lc-amz-modal-fields [data-amz-key]').each(function () {
+                    const key = String($(this).attr('data-amz-key'));
+                    const field = missing.find(f => f.key === key);
+                    let v;
+                    if ($(this).is('select[multiple]')) v = ($(this).val() || []);
+                    else v = String($(this).val() || '').trim();
+                    if (field && !amzHasValue(v)) ok = false;
+                    $(this).toggleClass('is-invalid', field && !amzHasValue(v));
+                });
+                if (!ok) {
+                    toast('Fill every field marked * to publish.', 'error');
+                    return;
+                }
+                $('#lc-amz-modal-fields [data-amz-key]').each(function () {
+                    const key = String($(this).attr('data-amz-key'));
+                    const $target = $('#lc-amz-extra-fields [data-amz-key="' + key.replace(/"/g, '\\"') + '"]');
+                    const raw = $(this).is('select[multiple]') ? ($(this).val() || []) : String($(this).val() || '');
+                    if ($target.is('textarea')) $target.val(Array.isArray(raw) ? raw.join('\n') : raw);
+                    else $target.val(raw);
+                });
+                confirmed = true;
+                dirty = true;
+                bootstrap.Modal.getOrCreateInstance($modal[0]).hide();
+            });
+            $modal.on('hidden.bs.modal.amzx', function () {
+                $modal.off('.amzx');
+                result.resolve(confirmed);
+            });
+            $modal.on('shown.bs.modal.amzx', function () {
+                $('.modal-backdrop').last().css('z-index', 1085);
+            });
+            bootstrap.Modal.getOrCreateInstance($modal[0]).show();
+        });
+        return result.promise();
     }
 
     function collectDetails() {
@@ -3473,12 +3570,6 @@
             if (!String(d.color || '').trim()) errors.identifiers.push('Color');
             if (!String(d.country_of_origin || '').trim()) errors.identifiers.push('Country of Origin');
             if (!String(d.dangerous_goods_regulations || '').trim()) errors.identifiers.push('Dangerous Goods');
-            if (amzExtraLoaded) {
-                const extras = d.amazon_extra_attributes || {};
-                amzExtraFields.forEach(function (f) {
-                    if ((f.required || f.from_error) && !amzHasValue(extras[f.key])) errors.identifiers.push(f.title);
-                });
-            }
             if (!(parseFloat(d.list_price) > 0) && !(price > 0)) errors.pricing.push('List Price');
         }
         if (isNewegg) {
@@ -3591,6 +3682,12 @@
         if (err.title.length) banners.push(['danger', 'Title & Description tab is missing required information. Please fill in those required fields.']);
         if (err.images.length) banners.push(['danger', 'Images tab is missing required information. Please fill in those required fields.']);
         if (err.pricing.length) banners.push(['danger', 'Price & Stock tab is missing required information. Please fill in those required fields.']);
+        if (family === 'amazon') {
+            const amzBlank = amzMissingExtras();
+            if (amzBlank.length) {
+                banners.push(['warn', `Amazon also needs: ${amzBlank.map(f => f.title).join(', ')}. Fill them on the Product Identifiers tab, or a pop-up will ask when you publish.`]);
+            }
+        }
         if (serverDraft && serverDraft.status === 'queued') {
             banners.push(['warn', `Publishing to ${(serverDraft.channel || 'the marketplace')} in the background. This row updates automatically when the marketplace import finishes.`]);
         } else if (serverDraft && serverDraft.status === 'failed' && serverDraft.last_error) {
@@ -4538,7 +4635,13 @@
         if (!id) return;
         const $btn = $('#lc-publish-btn');
         $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>Publishing…');
-        saveDraft({ silent: true }).then(function () {
+        // Amazon: fetch the required fields (Amz Data fills what it holds), ask for what is still blank, then save.
+        ensureAmzExtras().then(function (go) {
+            if (!go) {
+                return $.Deferred().reject({ responseJSON: { message: 'Publish cancelled. Amazon still needs the fields shown.' } }).promise();
+            }
+            return saveDraft({ silent: true });
+        }).then(function () {
             return $.ajax({
                 url: "{{ url('/listing-manager/drafts') }}/" + id + '/publish',
                 method: 'POST',

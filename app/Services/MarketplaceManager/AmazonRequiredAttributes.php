@@ -4,12 +4,17 @@ namespace App\Services\MarketplaceManager;
 
 use App\Services\AmazonSpApiService;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Fields Amazon requires for a product type, beyond the ones the publisher already sends.
  *
- * The Listing Manager shows them on the Product Identifiers tab so they are filled in before Publish, and the values
- * (kept in listing_details.amazon_extra_attributes) are sent along with the listing.
+ * The Listing Manager asks for them before Publish (Product Identifiers tab, and a pop-up when something is still
+ * blank). The values are kept in listing_details.amazon_extra_attributes, are read from / written to the Amz Data page
+ * (amz1_item_specifics: the values held per SKU, columns named like the product type's fields), and are sent with the
+ * listing.
  *
  * Only plain fields are handled here: a single value (text, number, yes/no, or a choice), optionally a list of them.
  * Fields with a nested value (dimensions, weight with a unit, offers, images) are reported as "unsupported".
@@ -31,6 +36,10 @@ class AmazonRequiredAttributes
 
     private const CACHE_HOURS = 12;
 
+    private const CACHE_PREFIX = 'lm:amz-required-attrs:v2:';
+
+    public const AMZ_TABLE = 'amz1_item_specifics';
+
     public function __construct(private AmazonSpApiService $api)
     {
     }
@@ -42,7 +51,7 @@ class AmazonRequiredAttributes
 
     /**
      * The plain fields of a product type (all of them, the required ones flagged) and the required ones that cannot
-     * be entered here.
+     * be entered here. The fields Amz Data holds for the type fill in what Amazon's field list did not give.
      *
      * @return array{ok: bool, message: string, fields: list<array<string, mixed>>, unsupported: list<string>}
      */
@@ -52,22 +61,70 @@ class AmazonRequiredAttributes
         if (preg_match('/^[A-Z][A-Z0-9_]{1,119}$/', $type) !== 1) {
             return ['ok' => false, 'message' => 'Pick an Amazon product type first.', 'fields' => [], 'unsupported' => []];
         }
-        $cacheKey = 'lm:amz-required-attrs:v1:'.$type;
+        $cacheKey = self::CACHE_PREFIX.$type;
         $cached = Cache::get($cacheKey);
         if (is_array($cached) && isset($cached['fields'])) {
             return $cached;
         }
 
+        $fields = [];
+        $unsupported = [];
+        $message = '';
+        $ok = false;
         $result = $this->api->productTypeSchema($type);
-        if (! ($result['success'] ?? false)) {
-            return ['ok' => false, 'message' => (string) ($result['message'] ?? 'Could not load the fields.'), 'fields' => [], 'unsupported' => []];
+        if ($result['success'] ?? false) {
+            $parsed = self::parseSchema((array) ($result['schema'] ?? []));
+            $fields = $parsed['fields'];
+            $unsupported = $parsed['unsupported'];
+            $ok = true;
+        } else {
+            $message = (string) ($result['message'] ?? 'Could not load the fields.');
         }
-        $parsed = self::parseSchema((array) ($result['schema'] ?? []));
-        $parsed['ok'] = true;
-        $parsed['message'] = '';
-        Cache::put($cacheKey, $parsed, now()->addHours(self::CACHE_HOURS));
 
-        return $parsed;
+        // Amz Data: the fields it holds for this product type (stored when its tab was opened).
+        try {
+            $have = array_flip(array_map(static fn ($f) => (string) $f['key'], $fields));
+            foreach (Amz1DataService::cachedColumns($type)['columns'] as $column) {
+                $key = (string) ($column['key'] ?? '');
+                if ($key === '' || isset($have[$key]) || self::isHandled($key)) {
+                    continue;
+                }
+                $fields[] = [
+                    'key' => $key,
+                    'title' => (string) ($column['title'] ?? ucwords(str_replace('_', ' ', $key))),
+                    'description' => '',
+                    'type' => (string) ($column['type'] ?? 'string'),
+                    'enum' => array_values(array_map('strval', (array) ($column['enum'] ?? []))),
+                    'enum_names' => [],
+                    'multi' => (bool) ($column['multi'] ?? false),
+                    'max_items' => ! empty($column['multi']) ? 5 : 1,
+                    'lang' => (bool) ($column['lang'] ?? false),
+                    'max_length' => 0,
+                    'required' => (bool) ($column['required'] ?? false),
+                ];
+            }
+        } catch (\Throwable $e) {
+            // Amz Data not available: the Amazon list alone is used.
+        }
+
+        if (! $ok && $fields !== []) {
+            $ok = true;
+            $message = '';
+        }
+        $out = ['ok' => $ok, 'message' => $message, 'fields' => $fields, 'unsupported' => $unsupported];
+        if ($ok) {
+            Cache::put($cacheKey, $out, now()->addHours(self::CACHE_HOURS));
+        }
+
+        return $out;
+    }
+
+    /** The stored field list of a type, without asking Amazon. */
+    public static function cachedDefinition(string $productType): ?array
+    {
+        $cached = Cache::get(self::CACHE_PREFIX.strtoupper(trim($productType)));
+
+        return is_array($cached) && isset($cached['fields']) ? $cached : null;
     }
 
     /**
@@ -139,6 +196,33 @@ class AmazonRequiredAttributes
     }
 
     /**
+     * A field Amazon named in an error but whose definition could not be read: a best guess from its name.
+     *
+     * @return array<string, mixed>
+     */
+    public static function guessField(string $key, string $title = ''): array
+    {
+        $title = $title !== '' ? $title : ucwords(str_replace('_', ' ', $key));
+        $count = preg_match('/number of|count|quantity/i', $title) === 1;
+        $choice = preg_match('/\b(type|technology|size|unit|shape|style|finish|material)\b/i', $title) === 1;
+
+        return [
+            'key' => $key,
+            'title' => $title,
+            'description' => 'Amazon named this field in the last publish error.',
+            'type' => $count ? 'integer' : 'string',
+            'enum' => [],
+            'enum_names' => [],
+            'multi' => false,
+            'max_items' => 1,
+            'lang' => ! $count && ! $choice,
+            'max_length' => 0,
+            'required' => true,
+            'guessed' => true,
+        ];
+    }
+
+    /**
      * The titles Amazon listed as missing in a publish error: 'Model Number' is required but missing.
      *
      * @return list<string>
@@ -157,45 +241,213 @@ class AmazonRequiredAttributes
         return strtolower(preg_replace('/[^a-z0-9]+/i', '', $title) ?? '');
     }
 
+    private static function snake(string $title): string
+    {
+        return trim(strtolower(preg_replace('/[^a-z0-9]+/i', '_', $title) ?? ''), '_');
+    }
+
     /**
-     * The fields to ask for: required ones plus the ones a failed publish named.
+     * The fields to ask for: required ones plus the ones a failed publish named (a named field the definition does not
+     * hold is added as a guess, so it can still be filled in).
      *
      * @param  array<string, mixed>  $definition
      * @return list<array<string, mixed>>
      */
     public static function fieldsToAsk(array $definition, string $lastError = ''): array
     {
-        $named = array_flip(array_map([self::class, 'normalizeTitle'], self::missingTitlesFromError($lastError)));
+        $titles = self::missingTitlesFromError($lastError);
+        $named = [];
+        foreach ($titles as $title) {
+            $named[self::normalizeTitle($title)] = $title;
+        }
+        $matched = [];
         $out = [];
         foreach ((array) ($definition['fields'] ?? []) as $field) {
             if (! is_array($field)) {
                 continue;
             }
-            $byError = isset($named[self::normalizeTitle((string) ($field['title'] ?? ''))]);
+            $titleKey = self::normalizeTitle((string) ($field['title'] ?? ''));
+            $keyKey = self::normalizeTitle((string) ($field['key'] ?? ''));
+            $byError = isset($named[$titleKey]) || isset($named[$keyKey]);
+            if ($byError) {
+                $matched[isset($named[$titleKey]) ? $titleKey : $keyKey] = true;
+            }
             if (! ($field['required'] ?? false) && ! $byError) {
                 continue;
             }
             $field['from_error'] = $byError;
             $out[] = $field;
         }
-        usort($out, static fn ($a, $b) => ((int) ($b['required'] || $b['from_error'])) <=> ((int) ($a['required'] || $a['from_error'])));
+        foreach ($named as $normalized => $title) {
+            $key = self::snake($title);
+            if (isset($matched[$normalized]) || $key === '' || self::isHandled($key)) {
+                continue;
+            }
+            $guess = self::guessField($key, $title);
+            $guess['from_error'] = true;
+            $out[] = $guess;
+        }
+        usort($out, static fn ($a, $b) => ((int) (($b['required'] ?? false) || ($b['from_error'] ?? false))) <=> ((int) (($a['required'] ?? false) || ($a['from_error'] ?? false))));
+
+        return $out;
+    }
+
+    // ---- Amz Data (amz1_item_specifics) ----
+
+    private static function amzSkuKey(string $sku): string
+    {
+        return strtoupper(trim(str_replace("\u{00a0}", ' ', $sku)));
+    }
+
+    private static function isBlankValue(string $value): bool
+    {
+        return in_array(strtolower(trim($value)), ['', 'does not apply', 'not applicable', '—', '-'], true);
+    }
+
+    /**
+     * What Amz Data holds for a SKU: column name (normalized) => value.
+     *
+     * @return array<string, string>
+     */
+    public static function amzDataValues(string $sku): array
+    {
+        $sku = trim($sku);
+        if ($sku === '') {
+            return [];
+        }
+        try {
+            if (! Schema::hasTable(self::AMZ_TABLE)) {
+                return [];
+            }
+            $row = DB::table(self::AMZ_TABLE)->where('sku', self::amzSkuKey($sku))->first();
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $decoded = $row ? json_decode((string) $row->specifics, true) : [];
+        $out = [];
+        foreach (is_array($decoded) ? $decoded : [] as $name => $value) {
+            $name = (string) $name;
+            $value = is_scalar($value) ? trim((string) $value) : '';
+            if ($name === '' || str_starts_with($name, '__') || self::isBlankValue($value)) {
+                continue;
+            }
+            $out[self::normalizeTitle($name)] = $value;
+        }
 
         return $out;
     }
 
     /**
-     * Add the values the user entered to the listing attributes. Fields the publisher already set are left alone.
+     * @param  array<string, string>  $amz
+     * @param  array<string, mixed>  $field
+     */
+    public static function amzValueFor(array $amz, array $field): string
+    {
+        foreach ([(string) ($field['title'] ?? ''), (string) ($field['key'] ?? '')] as $name) {
+            $k = self::normalizeTitle($name);
+            if ($k !== '' && isset($amz[$k])) {
+                return $amz[$k];
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Amz Data values for the fields to ask for, as the editor holds them (a list for multi-value fields).
+     *
+     * @param  list<array<string, mixed>>  $fields
+     * @return array<string, string|list<string>>
+     */
+    public static function amzValuesForFields(string $sku, array $fields): array
+    {
+        $amz = self::amzDataValues($sku);
+        $out = [];
+        foreach ($fields as $field) {
+            $text = self::amzValueFor($amz, $field);
+            if ($text === '') {
+                continue;
+            }
+            $out[(string) $field['key']] = ! empty($field['multi'])
+                ? array_values(array_filter(array_map('trim', explode(';', $text)), static fn ($v) => $v !== ''))
+                : $text;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Keep the values entered in the Listing Manager on the Amz Data page too (never blanks a value).
+     *
+     * @param  array<string, mixed>  $extras
+     */
+    public static function rememberInAmzData(string $sku, string $productType, array $extras): void
+    {
+        $sku = trim($sku);
+        $type = strtoupper(trim($productType));
+        if ($sku === '' || $extras === [] || preg_match('/^[A-Z][A-Z0-9_]{1,119}$/', $type) !== 1) {
+            return;
+        }
+        try {
+            if (! Schema::hasTable(self::AMZ_TABLE)) {
+                return;
+            }
+            $titles = [];
+            foreach ((array) (self::cachedDefinition($type)['fields'] ?? []) as $field) {
+                $titles[(string) ($field['key'] ?? '')] = (string) ($field['title'] ?? '');
+            }
+            $key = self::amzSkuKey($sku);
+            $row = DB::table(self::AMZ_TABLE)->where('sku', $key)->first();
+            $stored = $row ? json_decode((string) $row->specifics, true) : [];
+            $stored = is_array($stored) ? $stored : [];
+            $changed = false;
+            foreach ($extras as $attr => $raw) {
+                $attr = (string) $attr;
+                $values = self::cleanValues($raw);
+                if ($values === [] || preg_match('/^[a-z][a-z0-9_]*$/', $attr) !== 1 || self::isHandled($attr)) {
+                    continue;
+                }
+                $title = ($titles[$attr] ?? '') !== '' ? $titles[$attr] : ucwords(str_replace('_', ' ', $attr));
+                $target = $title;
+                foreach (array_keys($stored) as $existing) {
+                    if (self::normalizeTitle((string) $existing) === self::normalizeTitle($title)) {
+                        $target = (string) $existing;
+                        break;
+                    }
+                }
+                $text = implode('; ', $values);
+                if (($stored[$target] ?? null) !== $text) {
+                    $stored[$target] = $text;
+                    $changed = true;
+                }
+            }
+            if (! $changed) {
+                return;
+            }
+            $payload = ['specifics' => json_encode($stored, JSON_UNESCAPED_UNICODE), 'updated_at' => now()];
+            if ($row) {
+                DB::table(self::AMZ_TABLE)->where('sku', $key)->update($payload);
+            } else {
+                DB::table(self::AMZ_TABLE)->insert($payload + ['sku' => $key, 'category_path' => $type, 'created_at' => now()]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('AmazonRequiredAttributes: could not store the values in Amz Data', ['sku' => $sku, 'error' => $e->getMessage()]);
+        }
+    }
+
+    // ---- Publish ----
+
+    /**
+     * Add the values the user entered to the listing attributes. A required field left blank takes the value Amz Data
+     * holds for the SKU. Fields the publisher already set are left alone.
      *
      * @param  array<string, mixed>  $attributes
      * @param  array<string, mixed>  $details
      * @return array<string, mixed>
      */
-    public static function merge(array $attributes, array $details, string $marketplaceId): array
+    public static function merge(array $attributes, array $details, string $marketplaceId, string $sku = ''): array
     {
-        $extras = $details['amazon_extra_attributes'] ?? null;
-        if (! is_array($extras) || $extras === []) {
-            return $attributes;
-        }
+        $extras = is_array($details['amazon_extra_attributes'] ?? null) ? $details['amazon_extra_attributes'] : [];
         $productType = trim((string) ($details['product_type'] ?? $details['category'] ?? $details['primary_category_id'] ?? ''));
         $meta = [];
         try {
@@ -208,12 +460,29 @@ class AmazonRequiredAttributes
             $meta = [];
         }
 
+        // Required fields still blank: Amz Data may hold them.
+        if ($sku !== '' && $meta !== []) {
+            $amz = self::amzDataValues($sku);
+            foreach ($meta as $key => $field) {
+                if (! ($field['required'] ?? false) || self::isHandled($key) || isset($attributes[$key]) || self::cleanValues($extras[$key] ?? null) !== []) {
+                    continue;
+                }
+                $text = self::amzValueFor($amz, $field);
+                if ($text !== '') {
+                    $extras[$key] = ! empty($field['multi']) ? array_map('trim', explode(';', $text)) : $text;
+                }
+            }
+        }
+        if ($extras === []) {
+            return $attributes;
+        }
+
         foreach ($extras as $key => $raw) {
             $key = (string) $key;
             if (preg_match('/^[a-z][a-z0-9_]*$/', $key) !== 1 || self::isHandled($key) || isset($attributes[$key])) {
                 continue;
             }
-            $field = $meta[$key] ?? null;
+            $field = $meta[$key] ?? self::guessField($key);
             $values = self::cleanValues($raw);
             if ($values === []) {
                 continue;
@@ -228,7 +497,7 @@ class AmazonRequiredAttributes
                     continue;
                 }
                 $entry = ['value' => $cast, 'marketplace_id' => $marketplaceId];
-                if ($field !== null && ($field['lang'] ?? false)) {
+                if ($field['lang'] ?? false) {
                     $entry['language_tag'] = 'en_US';
                 }
                 $entries[] = $entry;

@@ -615,7 +615,7 @@ class AmazonListingPublishService
         }
 
         // Fields Amazon requires for this product type that the user filled in on the Product Identifiers tab.
-        return AmazonRequiredAttributes::merge($attributes, $details, $mp);
+        return AmazonRequiredAttributes::merge($attributes, $details, $mp, $sku);
     }
 
     /**

@@ -2909,6 +2909,15 @@ class ListingManagerController extends Controller
         }
 
         $draft->save();
+        // Amazon: the extra required fields entered here are kept on the Amz Data page too.
+        if (ListingManagerEditorProfile::family(ListingChannelCounts::normalize($channelName)) === 'amazon'
+            && is_array($details['amazon_extra_attributes'] ?? null) && $details['amazon_extra_attributes'] !== []) {
+            \App\Services\MarketplaceManager\AmazonRequiredAttributes::rememberInAmzData(
+                (string) $draft->seller_sku,
+                (string) ($details['product_type'] ?? $details['category'] ?? $details['primary_category_id'] ?? ''),
+                $details['amazon_extra_attributes']
+            );
+        }
         $draft->load('channel:id,channel,logo');
 
         return response()->json([
@@ -2933,14 +2942,28 @@ class ListingManagerController extends Controller
         $service = app(\App\Services\MarketplaceManager\AmazonRequiredAttributes::class);
         $definition = $service->definition($type);
         $lastError = (string) (self::lastPublishError($draft->notes) ?? '');
+        $fields = \App\Services\MarketplaceManager\AmazonRequiredAttributes::fieldsToAsk($definition, $lastError);
+        $saved = is_array($details['amazon_extra_attributes'] ?? null) ? $details['amazon_extra_attributes'] : [];
+        // Amz Data holds the values per SKU: they fill what was not entered here.
+        $fromAmz = \App\Services\MarketplaceManager\AmazonRequiredAttributes::amzValuesForFields((string) $draft->seller_sku, $fields);
+        $values = $saved;
+        $amzKeys = [];
+        foreach ($fromAmz as $key => $value) {
+            $has = isset($saved[$key]) && (is_array($saved[$key]) ? $saved[$key] !== [] : trim((string) $saved[$key]) !== '');
+            if (! $has) {
+                $values[$key] = $value;
+                $amzKeys[] = $key;
+            }
+        }
 
         return response()->json([
-            'success' => (bool) ($definition['ok'] ?? false),
+            'success' => (bool) ($definition['ok'] ?? false) || $fields !== [],
             'message' => (string) ($definition['message'] ?? ''),
             'product_type' => $type,
-            'fields' => \App\Services\MarketplaceManager\AmazonRequiredAttributes::fieldsToAsk($definition, $lastError),
+            'fields' => $fields,
             'unsupported' => $definition['unsupported'] ?? [],
-            'values' => (object) (is_array($details['amazon_extra_attributes'] ?? null) ? $details['amazon_extra_attributes'] : []),
+            'values' => (object) $values,
+            'from_amz_data' => $amzKeys,
         ]);
     }
 
