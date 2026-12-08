@@ -281,7 +281,6 @@
                     numCol('50% view rate', 'view_rate_50', 130, pctCell),
                     numCol('75% view rate', 'view_rate_75', 130, pctCell),
                     numCol('100% view rate', 'view_rate_100', 130, pctCell),
-                    { title: 'Currency', field: 'currency', width: 100, hozAlign: 'center', headerHozAlign: 'center' },
             ];
         }
 
@@ -329,7 +328,6 @@
                       }
                       return '<span title="' + String(v).replace(/[<>"&]/g, '') + '" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + color + ';"></span>';
                   } },
-                { title: 'Currency', field: 'currency', width: 100, hozAlign: 'center', headerHozAlign: 'center' },
             ],
         });
 
