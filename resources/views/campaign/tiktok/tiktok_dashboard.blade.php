@@ -420,7 +420,7 @@
                 rows.sort(function(a, b) { return Number(b.cost || 0) - Number(a.cost || 0); });
                 return rows;
             },
-            layout: 'fitDataStretch',
+            layout: 'fitData',   // columns hug their content (no stretching of the spare screen width between them)
             pagination: true,
             paginationSize: 50,
             paginationSizeSelector: [25, 50, 100, 250],
@@ -436,18 +436,18 @@
                       const id = String(c.getValue() || '').replace(/[^0-9A-Za-z_-]/g, '');
                       return id ? '<button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none border-0 shadow-none tt-copy" data-copy="' + id + '" title="Copy campaign ID ' + id + '"><i class="far fa-copy"></i></button>' : '';
                   } },
-                { title: 'Campaign name', field: 'campaign_name', minWidth: 240, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
-                numCol('Current budget', 'budget', 140, wholeMoneyCell),
-                numCol('SKU orders', 'sku_orders', 110, intCell),
-                numCol('Cost per order', 'cost_per_order', 130, wholeMoneyCell),
-                numCol('Gross revenue', 'gross_revenue', 130, wholeMoneyCell),
-                numCol('ROI', 'roi', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(1); }),
-                numCol('ACOS', 'acos', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Math.round(Number(v)) + '%'; }),
-                numCol('Impressions', 'impressions', 120, intCell),
-                numCol('Clicks', 'clicks', 100, intCell),
-                Object.assign(numCol('CVR %', 'cvr', 90, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2) + '%'; }),
+                { title: 'Campaign name', field: 'campaign_name', width: 270, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
+                numCol('Current budget', 'budget', 125, wholeMoneyCell),
+                numCol('SKU orders', 'sku_orders', 100, intCell),
+                numCol('Cost per order', 'cost_per_order', 120, wholeMoneyCell),
+                numCol('Gross revenue', 'gross_revenue', 120, wholeMoneyCell),
+                numCol('ROI', 'roi', 65, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(1); }),
+                numCol('ACOS', 'acos', 75, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Math.round(Number(v)) + '%'; }),
+                numCol('Impressions', 'impressions', 110, intCell),
+                numCol('Clicks', 'clicks', 75, intCell),
+                Object.assign(numCol('CVR %', 'cvr', 85, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2) + '%'; }),
                     { headerTooltip: 'Creative orders ÷ creative clicks (video-level data)' }),
-                { title: 'Status', field: 'status', width: 80, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
+                { title: 'Status', field: 'status', width: 65, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
                   formatter: function(c) {
                       const v = c.getValue();
                       if (v == null || v === '') { return ''; }
