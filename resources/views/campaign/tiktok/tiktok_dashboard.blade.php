@@ -31,6 +31,8 @@
         .ttc-tile > .ttc-val { font-size: 1.08em; font-weight: 800; white-space: nowrap; }
         .ttc-tile--count  { background: #475569; color: #fff; border-color: #334155; }
         .ttc-tile--active { background: #16a34a; color: #fff; border-color: #15803d; }
+        .ttc-tile.ttc-cmp-better { background: #22c55e; color: #052e16; border-color: #16a34a; }
+        .ttc-tile.ttc-cmp-worse  { background: #ef4444; color: #fff; border-color: #dc2626; }
         @media (max-width: 1399.98px) { .ttc-card { grid-column: span 6; } }
         @media (max-width: 991.98px)  { .ttc-card { grid-column: span 12; } }
         @media (max-width: 575.98px)  { .ttc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -360,10 +362,17 @@
                 a.cps = a.sold > 0 ? a.spend / a.sold : null;
                 return a;
             }
-            function tile(key, label, value, cls, title) {
+            // Higher is better for everything except ACOS and CPS (same rule as the Meta page).
+            const higherBetter = { bgt: true, cvr: true, acos: false, ctr: true, impr: true, clicks: true, sold: true, sales: true, spend: true, cps: false };
+            function tile(key, label, value, cls, title, base) {
                 const f = fmt[key] || String;
                 const shown = (value == null || isNaN(value)) ? '—' : f(value);
-                return '<span class="ttc-tile ' + (cls || '') + '" title="' + esc(title || tips[key] || '') + '">' + esc(label) + ':<span class="ttc-val">' + esc(shown) + '</span></span>';
+                // green = better than the L30 reference, red = worse (Yesterday vs L30 per-day pace, Projected vs L30)
+                let cmp = '';
+                if (base != null && value != null && isFinite(base) && isFinite(value) && Math.abs(value - base) > 1e-9 && key in higherBetter) {
+                    cmp = (higherBetter[key] ? value > base : value < base) ? ' ttc-cmp-better' : ' ttc-cmp-worse';
+                }
+                return '<span class="ttc-tile ' + (cls || '') + cmp + '" title="' + esc((title || tips[key] || '') + (cmp ? (cmp.indexOf('better') > -1 ? ' · better than L30' : ' · worse than L30') : '')) + '">' + esc(label) + ':<span class="ttc-val">' + esc(shown) + '</span></span>';
             }
             function card(title, tileHtml, cls, tip) {
                 return '<div class="ttc-card ' + (cls || '') + '"><div class="ttc-card-title" title="' + esc(tip || '') + '">' + esc(title) + '</div><div class="ttc-tiles">' + tileHtml + '</div></div>';
@@ -376,15 +385,18 @@
                 const y = agg(d.L1 || []), a = agg(d.L30 || []), e = agg((d.L30 || []).filter(function(r) { return String(r.status || '').toUpperCase() === 'ENABLE'; }));
                 const w = agg(d.L7 || []), k = 30 / 7;
                 const p = Object.assign({}, w, { spend: w.spend * k, sales: w.sales * k, sold: w.sold * k, impr: w.impr * k, clicks: w.clicks * k, bgt: w.bgt * 30 });
+                // references: L30 per-day pace for Yesterday, L30 totals for Projected
+                const perDay = Object.assign({}, a, { spend: a.spend / 30, sales: a.sales / 30, sold: a.sold / 30, impr: a.impr / 30, clicks: a.clicks / 30 });
+                const month = Object.assign({}, a, { bgt: a.bgt * 30 });
                 let html = '';
-                html += card('Yesterday (L1)', period.map(function(t) { return tile(t[0], 'Y ' + t[1], y[t[0]]); }).join(''), '', 'Yesterday = the L1 report');
+                html += card('Yesterday (L1)', period.map(function(t) { return tile(t[0], 'Y ' + t[1], y[t[0]], '', 'Yesterday · ' + tips[t[0]], perDay[t[0]]); }).join(''), '', 'Yesterday = the L1 report · colours compare with the L30 per-day pace');
                 html += card('L30 Enabled', tile('active', 'Count', e.n, 'ttc-tile--active', 'Enabled campaigns with spend in the last 30 days')
                     + tile('bgt', 'BGT', e.bgt) + l30.map(function(t) { return tile(t[0], t[1], e[t[0]]); }).join(''), 'ttc-card--enabled', 'Only the enabled campaigns');
                 html += card('L30 All', tile('n', 'Count', a.n, 'ttc-tile--count') + tile('active', 'Active', a.active, 'ttc-tile--active')
                     + l30.map(function(t) { return tile(t[0], t[1], a[t[0]]); }).join('') + tile('bgt', 'BGT', a.bgt), '', 'All campaigns with spend in the last 30 days');
                 html += card('Projected · L7 ÷ 7 × 30', period.map(function(t) {
-                    return tile(t[0], t[1], p[t[0]], '', t[0] === 'bgt' ? 'Enabled daily budgets × 30' : (tips[t[0]] + ' · projected = L7 ÷ 7 × 30'));
-                }).join(''), '', 'Projected = last 7 days ÷ 7 × 30');
+                    return tile(t[0], t[1], p[t[0]], '', t[0] === 'bgt' ? 'Enabled daily budgets × 30' : (tips[t[0]] + ' · projected = L7 ÷ 7 × 30'), month[t[0]]);
+                }).join(''), '', 'Projected = last 7 days ÷ 7 × 30 · colours compare with L30');
                 $('#tt-cards').html(html);
             }
             const got = {};
