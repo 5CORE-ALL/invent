@@ -12,8 +12,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Camera Access page: the President (and software5@5core.com) decide who may use the employee camera.
- * Everyone is allowed unless switched off here; a switched-off employee sees a disabled Enable Camera button.
+ * Camera Access page: the President (and software5@5core.com) decide who may work with the camera OFF.
+ * When the camera requirement is enabled everyone must keep the camera ON to run the timer, except the
+ * employees approved here.
  */
 class AttendanceCameraAccessController extends Controller
 {
@@ -27,7 +28,7 @@ class AttendanceCameraAccessController extends Controller
     {
         abort_unless(AttendanceAccess::canViewEmployeeCamera(), 403);
 
-        $blocked = $this->access->blocked();
+        $approved = $this->access->approvedOff();
         $employees = $this->attendanceService
             ->monitorableEmployees(AttendanceAccess::viewableUserIds())
             ->map(fn (User $u) => [
@@ -36,7 +37,7 @@ class AttendanceCameraAccessController extends Controller
                 'email' => $u->email,
                 'designation' => $u->designation,
                 'avatar_url' => $u->avatar ?: asset('images/users/avatar-2.jpg'),
-                'allowed' => ! array_key_exists((int) $u->id, $blocked),
+                'off_approved' => array_key_exists((int) $u->id, $approved),
                 'camera_on' => $this->liveWatchService->cameraFlagged((int) $u->id),
             ])
             ->values();
@@ -44,6 +45,7 @@ class AttendanceCameraAccessController extends Controller
         return view('attendance.camera-access', [
             'title' => 'Camera Access',
             'employees' => $employees,
+            'requirement_enabled' => AttendanceCameraAccess::requirementEnabled(),
         ]);
     }
 
@@ -66,11 +68,11 @@ class AttendanceCameraAccessController extends Controller
         abort_unless(AttendanceAccess::canViewEmployeeCamera(), 403);
         abort_unless(AttendanceAccess::canViewUser((int) $user->id), 403);
 
-        $data = $request->validate(['allowed' => 'required|boolean']);
-        $allowed = (bool) $data['allowed'];
+        $data = $request->validate(['approved' => 'required|boolean']);
+        $approved = (bool) $data['approved'];
 
-        $this->access->setAllowed((int) $user->id, $allowed, (int) $request->user()->id);
+        $this->access->setOffApproved((int) $user->id, $approved, (int) $request->user()->id);
 
-        return response()->json(['ok' => true, 'user_id' => $user->id, 'allowed' => $allowed]);
+        return response()->json(['ok' => true, 'user_id' => $user->id, 'approved' => $approved]);
     }
 }

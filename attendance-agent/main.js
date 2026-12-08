@@ -201,23 +201,29 @@ function stopCamera(reason, { remote = true, userChoice = false } = {}) {
     }
 }
 
-// The President can switch an employee's camera off (Camera Access page). Servers send
-// camera_allowed on status/heartbeat/live-command; false disables the Enable Camera button.
-const CAMERA_DISABLED_MESSAGE = 'Your camera has been turned off by your President. Contact them if you need it.';
-let cameraAllowed = true;
+// Camera policy. When the server says camera_required, the camera must be ON to start the timer
+// (clock in / resume) and to keep it running. Only an employee approved by the President / Shobha
+// to work with the camera OFF is exempt (the server then sends camera_required: false).
+const CAMERA_REQUIRED_MESSAGE = 'Turn on your camera to start the timer. Only your President can approve working with the camera off.';
+const CAMERA_GRACE_MS = 60 * 1000; // camera dropped while the timer runs: pause the timer after this
+let cameraRequired = false;
+let cameraMissingSince = 0;
 
-function setCameraAllowed(allowed) {
-    const next = allowed !== false;
-    if (next === cameraAllowed) return;
-    cameraAllowed = next;
-    if (!cameraAllowed) stopCamera('access_removed', { remote: false });
+function setCameraRequired(required) {
+    const next = required === true;
+    if (next === cameraRequired) return;
+    cameraRequired = next;
+    if (!cameraRequired) cameraMissingSince = 0;
     if (win && !win.isDestroyed()) {
-        win.webContents.send('camera-access', { allowed: cameraAllowed, message: cameraAllowed ? '' : CAMERA_DISABLED_MESSAGE });
+        win.webContents.send('camera-policy', { required: cameraRequired, message: cameraRequired ? CAMERA_REQUIRED_MESSAGE : '' });
     }
 }
 
 function applyCameraAccess(data) {
-    if (data && typeof data.camera_allowed === 'boolean') setCameraAllowed(data.camera_allowed);
+    if (!data) return;
+    if (typeof data.camera_required === 'boolean') setCameraRequired(data.camera_required);
+    // The server paused the timer because the camera stayed off (backstop for the local check below).
+    if (data.camera_paused === true) applyLocalPause('camera_off');
 }
 
 function forceRemoteSignOut(message) {
@@ -1813,6 +1819,10 @@ ipcMain.handle('signOut', async () => {
 ipcMain.handle('getState', async () => fetchSessionState());
 
 ipcMain.handle('clockIn', async (_e, { work_location } = {}) => {
+    // The timer does not start unless the camera is ON (unless the President approved working without it).
+    if (cameraRequired && !cameraActive) {
+        return { ok: false, camera_required: true, message: CAMERA_REQUIRED_MESSAGE };
+    }
     try {
         const { data } = await controlApi(() =>
             jsonApi(20000).post('/clock-in', { work_location: work_location || 'wfh' })
@@ -1859,25 +1869,37 @@ ipcMain.handle('clockOut', async () => {
     }
 });
 
+// Local side of a pause (the server already paused the session, or this app just did).
+function applyLocalPause(reason) {
+    stopCamera(reason === 'camera_off' ? 'camera_off' : 'break');
+    cameraMissingSince = 0;
+    activityState = 'break';
+    if (lastSessionMeta) {
+        lastSessionMeta = { ...lastSessionMeta, status: 'paused', activity_state: 'break' };
+    }
+    stopMonitoring();
+    if (!uiTickTimer) uiTickTimer = setInterval(tickLocalStats, 1000);
+    updateTray();
+    pushStatsToUi();
+    if (reason === 'camera_off' && win && !win.isDestroyed()) {
+        win.webContents.send('camera-required-paused', { message: 'Your timer was paused because your camera was off. Turn the camera on, then press Resume.' });
+        showWindow();
+    }
+}
+
 ipcMain.handle('pause', async () => {
     try {
         await controlApi(() => jsonApi(15000).post('/pause', sessionTotals()));
-        stopCamera('break');
-        activityState = 'break';
-        if (lastSessionMeta) {
-            lastSessionMeta = { ...lastSessionMeta, status: 'paused', activity_state: 'break' };
-        }
-        stopMonitoring();
-        if (!uiTickTimer) uiTickTimer = setInterval(tickLocalStats, 1000);
-        updateTray();
-        pushStatsToUi();
+        applyLocalPause('break');
         return { ok: true, session: lastSessionMeta };
     } catch (err) {
         return { ok: false, message: err.message };
     }
 });
-
 ipcMain.handle('resume', async () => {
+    if (cameraRequired && !cameraActive) {
+        return { ok: false, camera_required: true, message: CAMERA_REQUIRED_MESSAGE };
+    }
     try {
         const { data } = await controlApi(() => jsonApi(15000).post('/resume'));
         activityState = 'working';
@@ -1901,8 +1923,8 @@ ipcMain.handle('resume', async () => {
 ipcMain.handle('cameraGetState', () => ({
     ok: true,
     active: cameraActive,
-    allowed: cameraAllowed,
-    message: cameraAllowed ? '' : CAMERA_DISABLED_MESSAGE,
+    required: cameraRequired,
+    message: cameraRequired ? CAMERA_REQUIRED_MESSAGE : '',
     onDuty: isOnDuty(),
     // Display only ("last time you had it on"); never used to start the camera.
     lastPreference: store.get(CAMERA_PREF_KEY) === 'on' ? 'on' : 'off',
@@ -1911,8 +1933,8 @@ ipcMain.handle('cameraGetState', () => ({
 // Step 1: the employee clicked Enable Camera. Check duty status and ask the OS for access.
 ipcMain.handle('cameraPrepare', async () => {
     if (!store.get('token')) return { ok: false, message: 'Sign in first.' };
-    if (!cameraAllowed) return { ok: false, disabled: true, message: CAMERA_DISABLED_MESSAGE };
-    if (!isOnDuty()) {
+    // Camera-required employees switch the camera on BEFORE clocking in; everyone else only while on the clock.
+    if (!isOnDuty() && !cameraRequired) {
         return { ok: false, message: 'Start attendance (clock in, not on break) before enabling the camera.' };
     }
     if (process.platform === 'darwin' && systemPreferences?.getMediaAccessStatus) {
@@ -1947,7 +1969,6 @@ ipcMain.handle('cameraStarted', async () => {
         await jsonApi(10000).post('/camera/start', {});
     } catch (err) {
         cameraArmed = false;
-        if (err.response?.data?.code === 'camera_disabled') setCameraAllowed(false);
         if (isAuthFailure(err) && err.response?.data?.force_logout) {
             forceRemoteSignOut(err.response?.data?.message);
         }
@@ -1993,7 +2014,6 @@ ipcMain.handle('cameraFrame', async (_e, bytes) => {
             return { ok: true, stop: true };
         }
         if (status === 403) {
-            if (err.response?.data?.code === 'camera_disabled') setCameraAllowed(false);
             stopCamera('not_allowed', { remote: false });
             return { ok: true, stop: true };
         }
@@ -2122,6 +2142,35 @@ app.whenReady().then(async () => {
         win.hide();
     }
 });
+
+// While the timer runs a camera-required employee must keep the camera ON: warn once, then pause the
+// timer if it is still off after the grace period. (The server enforces the same rule as a backstop.)
+async function enforceCameraRequirement() {
+    if (!cameraRequired || !isOnDuty() || cameraActive) {
+        cameraMissingSince = 0;
+        return;
+    }
+    if (cameraArmed) return; // the employee is in the middle of switching it on
+    const now = Date.now();
+    if (!cameraMissingSince) {
+        cameraMissingSince = now;
+        if (win && !win.isDestroyed()) {
+            win.webContents.send('camera-required-warning', {
+                seconds: Math.round(CAMERA_GRACE_MS / 1000),
+                message: `Your camera is OFF. Turn it on within ${Math.round(CAMERA_GRACE_MS / 1000)} seconds or your timer will pause.`,
+            });
+        }
+        showWindow();
+        return;
+    }
+    if (now - cameraMissingSince < CAMERA_GRACE_MS) return;
+    cameraMissingSince = 0;
+    try {
+        await controlApi(() => jsonApi(15000).post('/pause', sessionTotals()));
+        applyLocalPause('camera_off');
+    } catch (_) { /* try again at the next warning */ }
+}
+setInterval(() => { enforceCameraRequirement().catch(() => {}); }, 5000);
 
 app.on('before-quit', () => { app.isQuitting = true; stopCamera('app_quit'); stopLiveWatchPoll(); stopTracking(); });
 app.on('session-end', () => { app.isQuitting = true; });

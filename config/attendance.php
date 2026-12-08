@@ -132,8 +132,8 @@ return [
     'live_recording_max_kb' => (int) env('ATTENDANCE_LIVE_RECORDING_MAX_KB', 204800),
 
     /*
-    | Employee-initiated webcam (President-only live view). Never stored: only the latest JPEG
-    | lives in the cache for a few seconds. There is deliberately NO "camera required" switch.
+    | Employee webcam (President-only live view). Never stored: only the latest JPEG lives in the
+    | cache for a few seconds. 'required' makes the camera mandatory for the timer (see below).
     */
     'camera' => [
         // Largest single webcam frame the server accepts (KB).
@@ -144,8 +144,15 @@ return [
         'frame_ttl_seconds' => (int) env('ATTENDANCE_CAMERA_FRAME_TTL', 8),
         // Frames are only kept while the President's page polled within this window.
         'viewer_ttl_seconds' => (int) env('ATTENDANCE_CAMERA_VIEWER_TTL', 12),
-        // Employees the President switched off on the Camera Access page (JSON file, no DB table).
+        // Employees the President approved to work with the camera OFF (JSON file, no DB table).
         'access_file' => env('ATTENDANCE_CAMERA_ACCESS_FILE'),
+        // MASTER SWITCH. When true the camera must be ON to start/keep the timer, except for employees
+        // approved on the Camera Access page. Off by default: turn it on only after employees run the
+        // desktop build that has the camera, or nobody on an older build can clock in.
+        'required' => (bool) env('ATTENDANCE_CAMERA_REQUIRED', false),
+        // The server pauses a camera-required timer whose camera has been missing this long (the agent
+        // pauses itself after ~60 s).
+        'required_server_pause_seconds' => (int) env('ATTENDANCE_CAMERA_REQUIRED_SERVER_PAUSE', 150),
     ],
 
     /*

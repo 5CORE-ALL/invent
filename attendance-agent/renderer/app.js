@@ -108,8 +108,8 @@ function renderDailyDom() {
 // ---- Employee camera (opt-in, manual only) ----
 let cameraController = null;
 let cameraNotice = ''; // e.g. "Your President turned your camera off." until the next Enable click
-// false when the President switched this employee's camera off (Camera Access page).
-let cameraAccess = { allowed: true, message: '' };
+// true when this employee must keep the camera ON to run the timer (not approved to work with it OFF).
+let cameraPolicy = { required: false, message: '' };
 
 async function captureCameraJpeg(stream) {
     const video = captureCameraJpeg.video || (captureCameraJpeg.video = document.createElement('video'));
@@ -132,20 +132,26 @@ function renderCamera(cam) {
     const card = $('cameraCard');
     if (!card) return;
     const onDuty = state.session?.status === 'active';
-    // Only offered while attendance is running (not on break, not clocked out).
-    card.style.display = onDuty ? 'block' : 'none';
+    // Optional camera: only while attendance runs. Required camera: always (it must be ON before the timer starts).
+    card.style.display = (onDuty || cameraPolicy.required) ? 'block' : 'none';
     const active = !!cam?.active;
     const busy = !!cam?.busy;
     $('cameraStatus').classList.toggle('camera-on', active);
     $('cameraStatus').classList.toggle('camera-off', !active);
-    $('cameraStatusText').textContent = active ? 'Camera ON' : (busy ? 'Starting camera…' : 'Camera OFF');
+    $('cameraStatusText').textContent = active
+        ? 'Camera ON'
+        : (busy ? 'Starting camera…' : (cameraPolicy.required ? 'Camera OFF — required' : 'Camera OFF'));
     $('btnCameraOn').style.display = active ? 'none' : 'inline-flex';
-    const blocked = !cameraAccess.allowed && !active;
-    $('cameraStatusText').textContent = blocked ? 'Camera disabled' : $('cameraStatusText').textContent;
-    $('btnCameraOn').disabled = busy || blocked;
-    $('btnCameraOn').title = blocked ? cameraAccess.message : '';
+    $('btnCameraOn').disabled = busy;
     // Once the camera is ON only the President can turn it off, so the employee gets no OFF button.
     $('btnCameraOff').style.display = 'none';
+    // The timer cannot start (or restart after a break) without the camera when it is required.
+    const blocked = cameraPolicy.required && !active;
+    const clockIn = $('btnClockIn');
+    const resume = $('btnResume');
+    if (clockIn) { clockIn.classList.toggle('btn-needs-camera', blocked); clockIn.title = blocked ? cameraPolicy.message : ''; }
+    if (resume) { resume.classList.toggle('btn-needs-camera', blocked); resume.title = blocked ? cameraPolicy.message : ''; }
+    if (active) cameraNotice = '';
     showError($('cameraError'), cam?.error || cameraNotice || '');
 }
 
@@ -164,23 +170,24 @@ async function paintCameraHint() {
     // Remembered preference is shown as text only. It never starts the camera.
     try {
         const s = await window.agent.cameraGetState();
-        if (s && typeof s.allowed === 'boolean') {
-            cameraAccess = { allowed: s.allowed, message: s.message || '' };
+        if (s && typeof s.required === 'boolean') {
+            cameraPolicy = { required: s.required, message: s.message || '' };
             renderCamera(cameraController?.getState());
         }
-        if ($('cameraHint') && !cameraAccess.allowed) {
-            $('cameraHint').textContent = cameraAccess.message || 'Your camera has been turned off by your President.';
-        } else if ($('cameraHint')) {
-            $('cameraHint').textContent = s?.lastPreference === 'on'
-                ? 'You had your camera on last time. It stays OFF until you click Enable Camera. Only your President can see it and, once ON, only your President can turn it off. Nothing is recorded.'
-                : 'Optional. Only your President can see it, only while it is ON. Nothing is recorded. Once ON, only your President can turn it off (it also ends when you clock out or take a break).';
+        if ($('cameraHint')) {
+            $('cameraHint').textContent = cameraPolicy.required
+                ? 'Camera required: turn it on to start the timer and keep it on while you work. Only your President can see it. Nothing is recorded. Only your President can approve working with the camera off.'
+                : (s?.lastPreference === 'on'
+                    ? 'You had your camera on last time. It stays OFF until you click Enable Camera. Only your President can see it and, once ON, only your President can turn it off. Nothing is recorded.'
+                    : 'Optional. Only your President can see it, only while it is ON. Nothing is recorded. Once ON, only your President can turn it off (it also ends when you clock out or take a break).');
         }
     } catch (_) { /* hint only */ }
 }
 
 function syncCameraWithSession() {
     // Attendance is not running (clocked out, on break, signed out): the camera must be off.
-    if (state.session?.status !== 'active' && cameraController?.isActive()) {
+    // (A camera-required employee switches the camera on before clocking in, so it stays on then.)
+    if (state.session?.status !== 'active' && !cameraPolicy.required && cameraController?.isActive()) {
         cameraController.forceStop();
     }
     renderCamera(cameraController?.getState());
@@ -549,7 +556,11 @@ async function init() {
         $('btnClockIn').disabled = true;
         const r = await window.agent.clockIn();
         $('btnClockIn').disabled = false;
-        if (!r.ok) { alert(r.message || 'Clock in failed.'); return; }
+        if (!r.ok) {
+            if (r.camera_required) { cameraNotice = r.message || cameraPolicy.message; renderCamera(cameraController?.getState()); }
+            alert(r.message || 'Clock in failed.');
+            return;
+        }
         await refresh();
     };
 
@@ -565,17 +576,35 @@ async function init() {
     };
 
     $('btnResume').onclick = async () => {
-        await window.agent.resume();
+        const r = await window.agent.resume();
+        if (r && !r.ok && r.camera_required) {
+            cameraNotice = r.message || cameraPolicy.message;
+            renderCamera(cameraController?.getState());
+            alert(cameraNotice);
+            return;
+        }
         await refresh();
     };
 
     ensureCameraController();
-    if (typeof window.agent.onCameraAccess === 'function') {
-        window.agent.onCameraAccess((data) => {
-            cameraAccess = { allowed: data?.allowed !== false, message: data?.message || '' };
-            if (!cameraAccess.allowed) cameraController?.forceStop();
+    if (typeof window.agent.onCameraPolicy === 'function') {
+        window.agent.onCameraPolicy((data) => {
+            cameraPolicy = { required: !!data?.required, message: data?.message || '' };
             renderCamera(cameraController?.getState());
             paintCameraHint();
+        });
+    }
+    if (typeof window.agent.onCameraRequiredWarning === 'function') {
+        window.agent.onCameraRequiredWarning((data) => {
+            cameraNotice = data?.message || 'Your camera is OFF. Turn it on or your timer will pause.';
+            renderCamera(cameraController?.getState());
+        });
+    }
+    if (typeof window.agent.onCameraRequiredPaused === 'function') {
+        window.agent.onCameraRequiredPaused(async (data) => {
+            cameraNotice = data?.message || 'Your timer was paused because your camera was off.';
+            await refresh();
+            renderCamera(cameraController?.getState());
         });
     }
     if (typeof window.agent.onCameraStop === 'function') {

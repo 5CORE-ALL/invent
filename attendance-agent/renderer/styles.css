@@ -314,6 +314,8 @@ h2 { font-size: 1.25rem; margin-bottom: 4px; }
     box-shadow: 0 4px 14px rgba(34, 197, 94, 0.25);
 }
 .btn-clock-in:hover { filter: brightness(1.06); }
+/* Camera required but still OFF: the button stays clickable so it can explain why the timer cannot start. */
+.btn-needs-camera { opacity: .45; cursor: not-allowed; filter: grayscale(.6); }
 
 .actions-bar { display: flex; gap: 8px; padding: 4px 0; width: 100%; }
 .actions-bar .btn { min-width: 0; }
