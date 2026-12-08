@@ -112,6 +112,7 @@
             <div class="cam-head" id="camHead">
                 <span class="cam-name">{{ $employee->name }}</span>
                 <span class="cam-badge" id="camBadge">Camera OFF</span>
+                <button type="button" class="cam-btn cam-off-btn" id="camTurnOff" title="Turn the employee's camera off" style="display:none;width:auto;padding:0 8px">Turn OFF</button>
                 <button type="button" class="cam-btn" id="camMin" title="Minimize camera" aria-label="Minimize camera">&minus;</button>
             </div>
             <div class="cam-body">
@@ -176,6 +177,7 @@
             const camOffText = document.getElementById('camOffText');
             const camAvatar = document.getElementById('camAvatar');
             const camMin = document.getElementById('camMin');
+            const camTurnOff = document.getElementById('camTurnOff');
             const camHead = document.getElementById('camHead');
             const camResize = document.getElementById('camResize');
             const LS_KEY = 'attendanceLiveCamBox';
@@ -240,7 +242,20 @@
             camResize.addEventListener('pointerup', endSize);
             camResize.addEventListener('pointercancel', endSize);
 
+            // Once the employee switched it ON, only the President can turn it off (here).
+            camTurnOff.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+            camTurnOff.addEventListener('click', async function () {
+                if (!confirm('Turn off ' + @json($employee->name) + "'s camera?")) return;
+                camTurnOff.disabled = true;
+                try {
+                    await fetch(camCfg.off_url, { method: 'POST', headers: headers(true), credentials: 'same-origin' });
+                    setCamState('off');
+                } catch (_) { /* the next poll shows the real state */ }
+                camTurnOff.disabled = false;
+            });
+
             function setCamState(next) {
+                camTurnOff.style.display = next === 'off' ? 'none' : '';
                 if (camBox.dataset.state === next) return;
                 camBox.dataset.state = next;
                 camBadge.textContent = next === 'on' ? 'Camera ON' : (next === 'connecting' ? 'Connecting…' : 'Camera OFF');

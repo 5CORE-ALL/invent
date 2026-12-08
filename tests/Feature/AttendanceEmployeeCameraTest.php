@@ -479,4 +479,61 @@ class AttendanceEmployeeCameraTest extends TestCase
         $this->assertFileExists($this->accessFile);
         $this->assertSame([], Storage::disk('attendance')->allFiles());
     }
+
+    // ---- Once the employee turned the camera ON, only the President can turn it off ----
+
+    public function test_president_can_turn_an_active_camera_off_and_the_agent_is_told_to_stop(): void
+    {
+        [$employee, $president] = $this->onDuty();
+        $offUrl = route('attendance.live.camera.off', $employee);
+        $viewUrl = route('attendance.live.camera', $employee);
+
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->actingAs($president)->get($viewUrl)->assertHeader('X-Camera-State', 'connecting');
+        $this->assertTrue($this->frame($employee)->json('accepted'));
+
+        $this->actingAs($president)->postJson($offUrl)->assertOk()->assertJsonPath('camera_on', false);
+
+        // Gone for the viewer straight away.
+        $this->actingAs($president)->get($viewUrl)->assertNoContent()->assertHeader('X-Camera-State', 'off');
+
+        // The employee's agent is told to stop on its next frame, which is not stored.
+        $r = $this->frame($employee)->assertOk();
+        $this->assertTrue($r->json('stop'));
+        $this->assertSame('president', $r->json('reason'));
+        $this->assertFalse($r->json('accepted'));
+        $this->actingAs($president)->get($viewUrl)->assertNoContent()->assertHeader('X-Camera-State', 'off');
+
+        // The signal is one-shot, and the employee may switch the camera on again later (not a block).
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->assertFalse((bool) $this->frame($employee)->json('stop'));
+        $this->assertTrue(app(\App\Services\Attendance\AttendanceCameraAccess::class)->isAllowed($employee->id));
+    }
+
+    public function test_only_the_president_accounts_can_turn_a_camera_off_and_see_who_is_on(): void
+    {
+        // The real team query uses MySQL REGEXP (not in SQLite).
+        $this->partialMock(\App\Services\Attendance\AttendanceService::class, function ($m) {
+            $m->shouldReceive('monitorableEmployees')->andReturnUsing(fn () => User::query()->orderBy('name')->get());
+        });
+        [$employee] = $this->onDuty();
+        $offUrl = route('attendance.live.camera.off', $employee);
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+
+        foreach ([
+            $employee,
+            $this->user('software@5core.com', 'superadmin'),
+            $this->user('hr@5core.com', 'admin'),
+        ] as $nope) {
+            $this->actingAs($nope)->postJson($offUrl)->assertForbidden();
+            $this->actingAs($nope)->getJson(route('attendance.camera-access.status'))->assertForbidden();
+        }
+        // Still running: nobody unauthorised could stop it, and the employee has no stop-by-others path.
+        $this->assertTrue($this->frame($employee)->json('camera_on'));
+
+        $shobha = $this->user('software5@5core.com');
+        $this->actingAs($shobha)->getJson(route('attendance.camera-access.status'))->assertOk()->assertJsonPath('on.0', $employee->id);
+        $this->actingAs($shobha)->postJson($offUrl)->assertOk();
+        $this->actingAs($shobha)->getJson(route('attendance.camera-access.status'))->assertOk()->assertJsonPath('on', []);
+    }
 }

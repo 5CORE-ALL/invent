@@ -88,6 +88,7 @@ class AttendanceLiveController extends Controller
             // The employee webcam box exists only for the allowed camera viewers (exact accounts).
             'camera' => AttendanceAccess::canViewEmployeeCamera() ? [
                 'url' => route('attendance.live.camera', $user),
+                'off_url' => route('attendance.live.camera.off', $user),
                 'avatar_url' => ! empty($user->avatar)
                     ? asset('storage/'.$user->avatar)
                     : asset('images/users/avatar-2.jpg'),
@@ -152,6 +153,19 @@ class AttendanceLiveController extends Controller
         }
 
         return response($snapshot['bytes'], 200, $headers + ['Content-Type' => 'image/jpeg']);
+    }
+
+    /** President (and software5@5core.com) turn an employee's camera off after the employee switched it ON. */
+    public function cameraTurnOff(User $user): JsonResponse
+    {
+        abort_unless(
+            AttendanceAccess::canViewEmployeeCamera() && AttendanceAccess::canMonitor() && AttendanceAccess::canViewUser($user->id),
+            403
+        );
+
+        $this->liveWatchService->cameraTurnOff((int) $user->id);
+
+        return response()->json(['ok' => true, 'camera_on' => false]);
     }
 
     public function frame(AttendanceLiveSession $liveSession): Response

@@ -8,7 +8,8 @@
             <h4 class="mb-0">Camera Access</h4>
             <div class="small text-muted">
                 Everyone can use the camera by default. Switch someone off and the <strong>Enable Camera</strong> button
-                in their desktop app is disabled (and their camera stops at once). They can still turn their own camera off.
+                in their desktop app is disabled (and their camera stops at once). Once an employee turns their camera ON,
+                only you can turn it off (<strong>Turn OFF</strong> below, or on their live page); it also ends when they clock out or take a break.
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -33,7 +34,10 @@
                             <div class="d-flex align-items-center gap-2">
                                 <img src="{{ $e['avatar_url'] }}" alt="" width="32" height="32" class="rounded-circle" style="object-fit:cover">
                                 <div>
-                                    <div class="fw-semibold">{{ $e['name'] }}</div>
+                                    <div class="fw-semibold">{{ $e['name'] }}
+                                        <span class="badge bg-success cam-on-badge ms-1" style="{{ $e['camera_on'] ? '' : 'display:none' }}">Camera ON</span>
+                                        <button type="button" class="btn btn-sm btn-outline-danger py-0 ms-1 cam-off-now" style="{{ $e['camera_on'] ? '' : 'display:none' }}">Turn OFF</button>
+                                    </div>
                                     <div class="small text-muted">{{ $e['email'] }}</div>
                                 </div>
                             </div>
@@ -103,6 +107,44 @@
             tr.style.display = !q || tr.dataset.search.includes(q) ? '' : 'none';
         });
     });
+
+    const offBase = @json(url('/attendance/live'));
+    const rowOf = (id) => document.querySelector('#camRows tr[data-id="' + id + '"]');
+    function paintOn(ids) {
+        const on = new Set(ids.map(Number));
+        document.querySelectorAll('#camRows tr').forEach((tr) => {
+            const isOn = on.has(Number(tr.dataset.id));
+            tr.querySelector('.cam-on-badge').style.display = isOn ? '' : 'none';
+            tr.querySelector('.cam-off-now').style.display = isOn ? '' : 'none';
+        });
+    }
+    document.querySelectorAll('.cam-off-now').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const tr = btn.closest('tr');
+            if (!confirm('Turn off ' + tr.querySelector('.fw-semibold').firstChild.textContent.trim() + "'s camera?")) return;
+            btn.disabled = true;
+            try {
+                const res = await fetch(offBase + '/' + tr.dataset.id + '/camera/off', {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                });
+                if (!res.ok) throw new Error('Could not turn it off (' + res.status + ')');
+                tr.querySelector('.cam-on-badge').style.display = 'none';
+                btn.style.display = 'none';
+            } catch (err) {
+                alertBox.textContent = err.message;
+                alertBox.classList.remove('d-none');
+            } finally { btn.disabled = false; }
+        });
+    });
+    async function pollOn() {
+        try {
+            const res = await fetch(@json(route('attendance.camera-access.status')), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
+            if (res.ok) paintOn((await res.json()).on || []);
+        } catch (_) { /* try again next tick */ }
+    }
+    setInterval(() => { if (!document.hidden) pollOn(); }, 5000);
 
     refreshCounts();
 })();

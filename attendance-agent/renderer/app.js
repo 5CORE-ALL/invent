@@ -107,6 +107,7 @@ function renderDailyDom() {
 
 // ---- Employee camera (opt-in, manual only) ----
 let cameraController = null;
+let cameraNotice = ''; // e.g. "Your President turned your camera off." until the next Enable click
 // false when the President switched this employee's camera off (Camera Access page).
 let cameraAccess = { allowed: true, message: '' };
 
@@ -143,8 +144,9 @@ function renderCamera(cam) {
     $('cameraStatusText').textContent = blocked ? 'Camera disabled' : $('cameraStatusText').textContent;
     $('btnCameraOn').disabled = busy || blocked;
     $('btnCameraOn').title = blocked ? cameraAccess.message : '';
-    $('btnCameraOff').style.display = active ? 'inline-flex' : 'none';
-    showError($('cameraError'), cam?.error || '');
+    // Once the camera is ON only the President can turn it off, so the employee gets no OFF button.
+    $('btnCameraOff').style.display = 'none';
+    showError($('cameraError'), cam?.error || cameraNotice || '');
 }
 
 function ensureCameraController() {
@@ -170,8 +172,8 @@ async function paintCameraHint() {
             $('cameraHint').textContent = cameraAccess.message || 'Your camera has been turned off by your President.';
         } else if ($('cameraHint')) {
             $('cameraHint').textContent = s?.lastPreference === 'on'
-                ? 'You had your camera on last time. It stays OFF until you click Enable Camera. Only your President can see it. Nothing is recorded.'
-                : 'Optional. Only your President can see it, only while it is ON. Nothing is recorded.';
+                ? 'You had your camera on last time. It stays OFF until you click Enable Camera. Only your President can see it and, once ON, only your President can turn it off. Nothing is recorded.'
+                : 'Optional. Only your President can see it, only while it is ON. Nothing is recorded. Once ON, only your President can turn it off (it also ends when you clock out or take a break).';
         }
     } catch (_) { /* hint only */ }
 }
@@ -577,12 +579,15 @@ async function init() {
         });
     }
     if (typeof window.agent.onCameraStop === 'function') {
-        window.agent.onCameraStop(() => {
+        window.agent.onCameraStop((data) => {
             cameraController?.forceStop();
             paintCameraHint();
+            cameraNotice = data?.reason === 'president' ? 'Your President turned your camera off.' : '';
+            renderCamera(cameraController?.getState());
         });
     }
     $('btnCameraOn').onclick = async () => {
+        cameraNotice = '';
         const c = ensureCameraController();
         if (!c) return;
         await c.enable();
