@@ -367,7 +367,7 @@
                 { title: 'Campaign ID', field: 'campaign_id', width: 100, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
                   formatter: function(c) {
                       const id = String(c.getValue() || '').replace(/[^0-9A-Za-z_-]/g, '');
-                      return id ? '<button type="button" class="btn btn-sm btn-outline-secondary tt-copy" data-copy="' + id + '" title="Copy campaign ID ' + id + '"><i class="far fa-copy"></i></button>' : '';
+                      return id ? '<button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none border-0 shadow-none tt-copy" data-copy="' + id + '" title="Copy campaign ID ' + id + '"><i class="far fa-copy"></i></button>' : '';
                   } },
                 { title: 'Campaign name', field: 'campaign_name', minWidth: 240, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
                 numCol('Current budget', 'budget', 140, wholeMoneyCell),
