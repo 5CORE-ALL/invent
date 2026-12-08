@@ -246,6 +246,56 @@ class AmazonRequiredAttributes
         return trim(strtolower(preg_replace('/[^a-z0-9]+/i', '_', $title) ?? ''), '_');
     }
 
+    /** Same as normalizeTitle, without a plural "s": "Special Features" and special_feature are the same field. */
+    public static function looseKey(string $name): string
+    {
+        $key = self::normalizeTitle($name);
+
+        return strlen($key) > 4 ? rtrim($key, 's') : $key;
+    }
+
+    // ---- Attribute names Amazon gave in its own error messages ----
+
+    private static function issueKeysCache(string $productType): string
+    {
+        return 'lm:amz-issue-keys:v1:'.strtoupper(trim($productType));
+    }
+
+    /** The title inside "'Special Features' is required but missing". */
+    public static function titleFromMessage(string $message): string
+    {
+        return preg_match("/['\"]([^'\"]{2,120})['\"]\\s+is required/i", $message, $m) === 1 ? trim($m[1]) : '';
+    }
+
+    /**
+     * Remember which attribute Amazon meant by a title in an error (issues carry attributeNames).
+     *
+     * @param  list<array{message: string, attributes: list<string>}>  $issues
+     */
+    public static function rememberIssueKeys(string $productType, array $issues): void
+    {
+        if (trim($productType) === '') {
+            return;
+        }
+        $known = self::issueKeys($productType);
+        foreach ($issues as $issue) {
+            $title = self::titleFromMessage((string) ($issue['message'] ?? ''));
+            $attribute = (string) (($issue['attributes'] ?? [])[0] ?? '');
+            if ($title !== '' && preg_match('/^[a-z][a-z0-9_]*$/', $attribute) === 1) {
+                $known[self::normalizeTitle($title)] = $attribute;
+            }
+        }
+        Cache::forever(self::issueKeysCache($productType), $known);
+    }
+
+    /** @return array<string, string> normalized title => attribute name */
+    public static function issueKeys(string $productType): array
+    {
+        $cached = trim($productType) !== '' ? Cache::get(self::issueKeysCache($productType)) : null;
+
+        return is_array($cached) ? $cached : [];
+    }
+
     /**
      * The fields to ask for: required ones plus the ones a failed publish named (a named field the definition does not
      * hold is added as a guess, so it can still be filled in).
@@ -253,24 +303,35 @@ class AmazonRequiredAttributes
      * @param  array<string, mixed>  $definition
      * @return list<array<string, mixed>>
      */
-    public static function fieldsToAsk(array $definition, string $lastError = ''): array
+    public static function fieldsToAsk(array $definition, string $lastError = '', string $productType = ''): array
     {
         $titles = self::missingTitlesFromError($lastError);
         $named = [];
         foreach ($titles as $title) {
             $named[self::normalizeTitle($title)] = $title;
         }
+        $issueKeys = self::issueKeys($productType);
         $matched = [];
         $out = [];
         foreach ((array) ($definition['fields'] ?? []) as $field) {
             if (! is_array($field)) {
                 continue;
             }
-            $titleKey = self::normalizeTitle((string) ($field['title'] ?? ''));
-            $keyKey = self::normalizeTitle((string) ($field['key'] ?? ''));
-            $byError = isset($named[$titleKey]) || isset($named[$keyKey]);
+            // Which named title is this field? Same title or key, the same without a plural, or the attribute Amazon named.
+            $hit = null;
+            foreach ($named as $normalized => $title) {
+                if (self::normalizeTitle((string) ($field['title'] ?? '')) === $normalized
+                    || self::normalizeTitle((string) ($field['key'] ?? '')) === $normalized
+                    || self::looseKey((string) ($field['title'] ?? '')) === self::looseKey($title)
+                    || self::looseKey((string) ($field['key'] ?? '')) === self::looseKey($title)
+                    || (isset($issueKeys[$normalized]) && $issueKeys[$normalized] === ($field['key'] ?? null))) {
+                    $hit = $normalized;
+                    break;
+                }
+            }
+            $byError = $hit !== null;
             if ($byError) {
-                $matched[isset($named[$titleKey]) ? $titleKey : $keyKey] = true;
+                $matched[$hit] = true;
             }
             if (! ($field['required'] ?? false) && ! $byError) {
                 continue;
@@ -279,7 +340,7 @@ class AmazonRequiredAttributes
             $out[] = $field;
         }
         foreach ($named as $normalized => $title) {
-            $key = self::snake($title);
+            $key = $issueKeys[$normalized] ?? self::snake($title);
             if (isset($matched[$normalized]) || $key === '' || self::isHandled($key)) {
                 continue;
             }
@@ -460,16 +521,53 @@ class AmazonRequiredAttributes
             $meta = [];
         }
 
-        // Required fields still blank: Amz Data may hold them.
+        // An entry made under a guessed name goes to the attribute Amazon really means (same name without a plural,
+        // or the attribute Amazon named in an error).
+        $realKeys = array_values(self::issueKeys($productType));
+        $resolved = [];
+        foreach ($extras as $key => $raw) {
+            $key = (string) $key;
+            if (! isset($meta[$key])) {
+                foreach (array_keys($meta) as $metaKey) {
+                    if (self::looseKey((string) $metaKey) === self::looseKey($key) || self::looseKey((string) ($meta[$metaKey]['title'] ?? '')) === self::looseKey($key)) {
+                        $key = (string) $metaKey;
+                        break;
+                    }
+                }
+                if (! isset($meta[$key])) {
+                    foreach ($realKeys as $realKey) {
+                        if (self::looseKey($realKey) === self::looseKey($key)) {
+                            $key = $realKey;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (! isset($resolved[$key]) || self::cleanValues($resolved[$key]) === []) {
+                $resolved[$key] = $raw;
+            }
+        }
+        $extras = $resolved;
+
+        // Amz Data holds the values of the SKU: every field it has a value for goes with the listing, unless the
+        // draft already set it.
         if ($sku !== '' && $meta !== []) {
             $amz = self::amzDataValues($sku);
             foreach ($meta as $key => $field) {
-                if (! ($field['required'] ?? false) || self::isHandled($key) || isset($attributes[$key]) || self::cleanValues($extras[$key] ?? null) !== []) {
+                if (self::isHandled($key) || isset($attributes[$key]) || self::cleanValues($extras[$key] ?? null) !== []) {
                     continue;
                 }
                 $text = self::amzValueFor($amz, $field);
-                if ($text !== '') {
-                    $extras[$key] = ! empty($field['multi']) ? array_map('trim', explode(';', $text)) : $text;
+                if ($text === '') {
+                    continue;
+                }
+                $enum = array_map('strtolower', array_map('strval', (array) ($field['enum'] ?? [])));
+                $parts = ! empty($field['multi']) ? array_map('trim', explode(';', $text)) : [$text];
+                if ($enum !== []) {
+                    $parts = array_values(array_filter($parts, static fn ($p) => in_array(strtolower($p), $enum, true)));
+                }
+                if ($parts !== []) {
+                    $extras[$key] = $parts;
                 }
             }
         }

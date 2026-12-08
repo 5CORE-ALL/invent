@@ -7942,6 +7942,7 @@ class AmazonSpApiService
             $json = $response->json();
             $json = is_array($json) ? $json : [];
             $issues = [];
+            $issueAttributes = [];
             foreach ($json['issues'] ?? [] as $issue) {
                 if (! is_array($issue)) {
                     continue;
@@ -7953,6 +7954,18 @@ class AmazonSpApiService
                 }
                 if ($sev === 'ERROR' || $sev === '') {
                     $issues[] = $msg;
+                    // Amazon names the attribute behind the message ("'Special Features' is required" => special_feature).
+                    $names = array_values(array_filter(array_map('strval', (array) ($issue['attributeNames'] ?? []))));
+                    if ($names !== []) {
+                        $issueAttributes[] = ['message' => $msg, 'attributes' => $names];
+                    }
+                }
+            }
+            if ($issueAttributes !== []) {
+                try {
+                    \App\Services\MarketplaceManager\AmazonRequiredAttributes::rememberIssueKeys($productType, $issueAttributes);
+                } catch (\Throwable $e) {
+                    // the hint is optional
                 }
             }
 

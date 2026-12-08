@@ -2942,8 +2942,22 @@ class ListingManagerController extends Controller
         $service = app(\App\Services\MarketplaceManager\AmazonRequiredAttributes::class);
         $definition = $service->definition($type);
         $lastError = (string) (self::lastPublishError($draft->notes) ?? '');
-        $fields = \App\Services\MarketplaceManager\AmazonRequiredAttributes::fieldsToAsk($definition, $lastError);
+        $fields = \App\Services\MarketplaceManager\AmazonRequiredAttributes::fieldsToAsk($definition, $lastError, $type);
         $saved = is_array($details['amazon_extra_attributes'] ?? null) ? $details['amazon_extra_attributes'] : [];
+        // A value entered under a guessed name (special_features) belongs to the real attribute (special_feature).
+        foreach ($fields as $field) {
+            $fieldKey = (string) $field['key'];
+            if (isset($saved[$fieldKey])) {
+                continue;
+            }
+            foreach ($saved as $savedKey => $savedValue) {
+                if (\App\Services\MarketplaceManager\AmazonRequiredAttributes::looseKey((string) $savedKey)
+                    === \App\Services\MarketplaceManager\AmazonRequiredAttributes::looseKey($fieldKey)) {
+                    $saved[$fieldKey] = $savedValue;
+                    break;
+                }
+            }
+        }
         // Amz Data holds the values per SKU: they fill what was not entered here.
         $fromAmz = \App\Services\MarketplaceManager\AmazonRequiredAttributes::amzValuesForFields((string) $draft->seller_sku, $fields);
         $values = $saved;

@@ -60,11 +60,112 @@ class ListingManagerImageStore
                 $out[] = $local;
             }
         }
+        // The same photo reached by two links (a CDN link with and without ?v=…, a resized copy) is one photo.
+        $out = self::dedupeByContent($out);
         if ($sku && $out !== []) {
             self::rememberSku($sku, $out, $sources);
         }
 
         return $out;
+    }
+
+    /**
+     * Drops stored photos that are the same picture as an earlier one: identical files, or the same picture saved at
+     * another size / compression (compared by a 64-bit difference hash). The first one keeps its place.
+     * Links that are not stored here are kept as they are.
+     *
+     * @param  list<string>  $urls
+     * @return list<string>
+     */
+    public static function dedupeByContent(array $urls): array
+    {
+        $out = [];
+        $md5 = [];
+        $hashes = [];
+        foreach ($urls as $url) {
+            $bytes = self::storedBytes((string) $url);
+            if ($bytes === null) {
+                $out[] = $url;
+
+                continue;
+            }
+            $sum = md5($bytes);
+            if (isset($md5[$sum])) {
+                continue;
+            }
+            $hash = self::differenceHash($bytes);
+            if ($hash !== null) {
+                foreach ($hashes as $seen) {
+                    if (self::hammingDistance($hash, $seen) <= 2) {
+                        continue 2;
+                    }
+                }
+                $hashes[] = $hash;
+            }
+            $md5[$sum] = true;
+            $out[] = $url;
+        }
+
+        return $out;
+    }
+
+    private static function storedBytes(string $url): ?string
+    {
+        if (preg_match('~/listing-manager/media/([^/?#]+)~', $url, $m) !== 1
+            && preg_match('~/storage/listing-manager/images/([^/?#]+)~', $url, $m) !== 1) {
+            return null;
+        }
+        $path = self::DIR.'/'.basename(rawurldecode($m[1]));
+        try {
+            return Storage::disk(self::DISK)->exists($path) ? (string) Storage::disk(self::DISK)->get($path) : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** 64-bit difference hash of a picture as a string of 0/1, or null when it cannot be read. */
+    private static function differenceHash(string $bytes): ?string
+    {
+        if (! function_exists('imagecreatefromstring') || strlen($bytes) > 12 * 1024 * 1024) {
+            return null;
+        }
+        try {
+            $src = @imagecreatefromstring($bytes);
+            if ($src === false) {
+                return null;
+            }
+            $small = imagecreatetruecolor(9, 8);
+            imagecopyresampled($small, $src, 0, 0, 0, 0, 9, 8, imagesx($src), imagesy($src));
+            $bits = '';
+            for ($y = 0; $y < 8; $y++) {
+                for ($x = 0; $x < 8; $x++) {
+                    $a = imagecolorat($small, $x, $y);
+                    $b = imagecolorat($small, $x + 1, $y);
+                    $grayA = (($a >> 16) & 255) * 0.299 + (($a >> 8) & 255) * 0.587 + ($a & 255) * 0.114;
+                    $grayB = (($b >> 16) & 255) * 0.299 + (($b >> 8) & 255) * 0.587 + ($b & 255) * 0.114;
+                    $bits .= $grayA > $grayB ? '1' : '0';
+                }
+            }
+            imagedestroy($src);
+            imagedestroy($small);
+
+            return $bits;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private static function hammingDistance(string $a, string $b): int
+    {
+        $distance = 0;
+        $length = min(strlen($a), strlen($b));
+        for ($i = 0; $i < $length; $i++) {
+            if ($a[$i] !== $b[$i]) {
+                $distance++;
+            }
+        }
+
+        return $distance;
     }
 
     public static function localize(string $url, ?float $deadline = null): string

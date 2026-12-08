@@ -2916,7 +2916,9 @@
                 list = text.split(/\r?\n/);
             }
         }
-        return (list || []).map(u => String(u || '').trim()).filter(u => u && !isPlaceholderAmazonUrl(u));
+        return (list || []).map(u => String(u || '').trim())
+            .filter(u => u && !isPlaceholderAmazonUrl(u))
+            .filter((u, i, all) => all.indexOf(u) === i);
     }
 
     function renderImages() {
