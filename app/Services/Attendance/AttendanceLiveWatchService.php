@@ -302,48 +302,13 @@ class AttendanceLiveWatchService
     // live in the cache for a few seconds only, so nothing is recorded or snapshotted.
     // ------------------------------------------------------------------
 
-    /**
-     * The employee clicked "Enable Camera" in the desktop app. $session is null when the camera is
-     * switched on before clocking in (required-camera employees must do that); the flag is bound to the
-     * session by cameraBindSession() once the timer starts.
-     */
-    public function cameraStart(User $employee, ?AttendanceSession $session): void
+    /** The employee clicked "Enable Camera" in the desktop app (on duty, checked by the caller). */
+    public function cameraStart(User $employee, AttendanceSession $session): void
     {
         // A fresh Enable Camera click supersedes an earlier "President turned it off".
         Cache::forget($this->cameraRemoteOffKey($employee->id));
-        $this->cameraTouchState($employee->id, (int) ($session?->id ?? 0));
+        $this->cameraTouchState($employee->id, $session->id);
         Cache::forget($this->cameraFrameKey($employee->id));
-    }
-
-    /** The timer started (clock in / resume) with the camera already ON: attach the flag to that session. */
-    public function cameraBindSession(int $userId, int $sessionId): void
-    {
-        if (Cache::has($this->cameraStateKey($userId))) {
-            $this->cameraTouchState($userId, $sessionId);
-        }
-    }
-
-    /**
-     * Seconds the camera has been missing while a camera-required employee's timer runs (0 when fine).
-     * Used as a server-side backstop: the agent pauses itself after a short grace, the server after a longer one.
-     */
-    public function cameraMissingSeconds(int $userId, bool $required, bool $onDuty): int
-    {
-        $key = 'attendance:camera:missing_since:'.$userId;
-        if (! $required || ! $onDuty || $this->cameraFlagged($userId)) {
-            Cache::forget($key);
-
-            return 0;
-        }
-
-        Cache::add($key, now()->timestamp, 3600);
-
-        return max(0, now()->timestamp - (int) Cache::get($key, now()->timestamp));
-    }
-
-    public function cameraClearMissing(int $userId): void
-    {
-        Cache::forget('attendance:camera:missing_since:'.$userId);
     }
 
     /**
@@ -392,15 +357,13 @@ class AttendanceLiveWatchService
             return false;
         }
 
-        $sid = (int) ($state['session_id'] ?? 0);
-        // Switched on before clocking in: the timer is running now, so the camera belongs to it.
-        if ($sid === 0 && $active && $active->status === 'active') {
-            $this->cameraTouchState($userId, (int) $active->id);
+        if (! app(AttendanceCameraAccess::class)->isAllowed($userId)) {
+            $this->cameraStop($userId);
 
-            return true;
+            return false;
         }
 
-        if (! $active || $active->status !== 'active' || (int) $active->id !== $sid) {
+        if (! $active || $active->status !== 'active' || (int) $active->id !== (int) ($state['session_id'] ?? 0)) {
             $this->cameraStop($userId);
 
             return false;
@@ -429,14 +392,6 @@ class AttendanceLiveWatchService
      */
     public function cameraStoreFrame(User $employee, UploadedFile $file, ?AttendanceSession $active): array
     {
-        // Camera switched on before the timer started: keep the flag alive; nothing is stored or shown yet.
-        $pre = Cache::get($this->cameraStateKey($employee->id));
-        if (! $active && is_array($pre) && (int) ($pre['session_id'] ?? 0) === 0) {
-            $this->cameraTouchState($employee->id, 0);
-
-            return ['accepted' => false, 'camera_on' => true, 'viewer_active' => false];
-        }
-
         $on = $this->cameraIsOn($employee->id, $active);
         if (! $on) {
             return ['accepted' => false, 'camera_on' => false, 'viewer_active' => false];

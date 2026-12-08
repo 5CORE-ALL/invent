@@ -7,32 +7,25 @@
             <a href="{{ route('attendance.monitor') }}" class="small text-muted">← Monitor</a>
             <h4 class="mb-0">Camera Access</h4>
             <div class="small text-muted">
-                The camera must stay <strong>ON</strong> while the timer runs, and the timer will not start unless it is ON.
-                Switch someone to <strong>Approved</strong> only if they may work with the camera <strong>OFF</strong>.
-                Only you (President / Shobha) can approve that. Once an employee turns their camera on, only you can turn it off
-                (<strong>Turn OFF</strong> below, or on their live page).
+                Everyone can use the camera by default. Switch someone off and the <strong>Enable Camera</strong> button
+                in their desktop app is disabled (and their camera stops at once). Once an employee turns their camera ON,
+                only you can turn it off (<strong>Turn OFF</strong> below, or on their live page); it also ends when they clock out or take a break.
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="badge bg-success-subtle text-success" id="camAllowedCount"></span>
-            <span class="badge bg-warning-subtle text-warning" id="camBlockedCount"></span>
+            <span class="badge bg-danger-subtle text-danger" id="camBlockedCount"></span>
             <input type="search" id="camSearch" class="form-control form-control-sm" style="width:220px" placeholder="Search name or email">
         </div>
     </div>
 
-    @if(! $requirement_enabled)
-    <div class="alert alert-warning py-2">
-        The camera requirement is <strong>not switched on yet</strong> on the server (<code>ATTENDANCE_CAMERA_REQUIRED</code>), so nobody is
-        forced to use the camera right now. Approvals saved here take effect once it is switched on.
-    </div>
-    @endif
     <div id="camAlert" class="alert alert-danger py-2 d-none"></div>
 
     <div class="card">
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0">
                 <thead>
-                    <tr><th>Employee</th><th>Designation</th><th class="text-center" style="width:300px">Work with camera OFF</th></tr>
+                    <tr><th>Employee</th><th>Designation</th><th class="text-center" style="width:260px">Camera access</th></tr>
                 </thead>
                 <tbody id="camRows">
                 @foreach($employees as $e)
@@ -52,8 +45,8 @@
                         <td class="small">{{ $e['designation'] ?: '—' }}</td>
                         <td class="text-center">
                             <div class="form-check form-switch d-inline-flex align-items-center gap-2 mb-0">
-                                <input class="form-check-input cam-toggle" type="checkbox" role="switch" id="cam{{ $e['id'] }}" data-id="{{ $e['id'] }}" @checked($e['off_approved'])>
-                                <label class="form-check-label small cam-label" for="cam{{ $e['id'] }}">{{ $e['off_approved'] ? 'Approved (camera may be OFF)' : 'Camera required' }}</label>
+                                <input class="form-check-input cam-toggle" type="checkbox" role="switch" id="cam{{ $e['id'] }}" data-id="{{ $e['id'] }}" @checked($e['allowed'])>
+                                <label class="form-check-label small cam-label" for="cam{{ $e['id'] }}">{{ $e['allowed'] ? 'Allowed' : 'Disabled' }}</label>
                             </div>
                         </td>
                     </tr>
@@ -73,8 +66,8 @@
     function refreshCounts() {
         const boxes = document.querySelectorAll('.cam-toggle');
         const on = [...boxes].filter(b => b.checked).length;
-        document.getElementById('camAllowedCount').textContent = (boxes.length - on) + ' camera required';
-        document.getElementById('camBlockedCount').textContent = on + ' approved OFF';
+        document.getElementById('camAllowedCount').textContent = on + ' allowed';
+        document.getElementById('camBlockedCount').textContent = (boxes.length - on) + ' disabled';
     }
 
     document.querySelectorAll('.cam-toggle').forEach((box) => {
@@ -93,10 +86,10 @@
                         'X-Requested-With': 'XMLHttpRequest',
                     },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ approved: wanted }),
+                    body: JSON.stringify({ allowed: wanted }),
                 });
                 if (!res.ok) throw new Error('Could not save (' + res.status + ')');
-                label.textContent = wanted ? 'Approved (camera may be OFF)' : 'Camera required';
+                label.textContent = wanted ? 'Allowed' : 'Disabled';
             } catch (err) {
                 box.checked = !wanted;
                 alertBox.textContent = err.message || 'Could not save.';

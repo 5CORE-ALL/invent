@@ -2,34 +2,27 @@
 
 namespace App\Services\Attendance;
 
+use Illuminate\Support\Facades\Cache;
+
 /**
- * Camera policy for the attendance timer.
+ * Who may use the employee camera. Everyone is allowed by default; the President (and
+ * software5@5core.com) can switch individual employees off from the Camera Access page.
+ * A blocked employee gets a disabled "Enable Camera" button in the desktop agent.
  *
- * When the camera requirement is enabled (config attendance.camera.required), an employee's camera must
- * be ON for the timer to start (clock in / resume) and to keep running. The only exception is an
- * employee the President or software5@5core.com explicitly approved to work with the camera OFF on the
- * Camera Access page. Being allowed to use the camera never exempts anybody: only that approval does.
- *
- * Approvals are kept in a small JSON file (no database table, nothing to migrate):
- *   {"approved_off": {"20": {"at": "2026-12-08T07:30:00+05:30", "by": 12}}}
+ * Only the blocked ids are stored, in a small JSON file (no database table, so nothing to migrate):
+ *   {"blocked": {"20": {"at": "2026-12-08T07:30:00+05:30", "by": 12}}}
  */
 class AttendanceCameraAccess
 {
-    public const REQUIRED_MESSAGE = 'Turn on your camera to start the timer. Only your President can approve working with the camera off.';
+    public const MESSAGE = 'Your camera has been turned off by your President. Contact them if you need it.';
 
     public static function path(): string
     {
         return (string) (config('attendance.camera.access_file') ?: storage_path('app/attendance-camera-access.json'));
     }
 
-    /** Master switch: is the camera requirement enforced at all right now? */
-    public static function requirementEnabled(): bool
-    {
-        return (bool) config('attendance.camera.required', false);
-    }
-
     /** @return array<int, array{at: string|null, by: int|null}> keyed by user id */
-    public function approvedOff(): array
+    public function blocked(): array
     {
         $path = self::path();
         if (! is_file($path)) {
@@ -37,7 +30,7 @@ class AttendanceCameraAccess
         }
 
         $data = json_decode((string) @file_get_contents($path), true);
-        $rows = is_array($data) ? ($data['approved_off'] ?? []) : [];
+        $rows = is_array($data) ? ($data['blocked'] ?? []) : [];
         $out = [];
         foreach (is_array($rows) ? $rows : [] as $id => $meta) {
             if ((int) $id > 0) {
@@ -51,18 +44,12 @@ class AttendanceCameraAccess
         return $out;
     }
 
-    public function isOffApproved(int $userId): bool
+    public function isAllowed(int $userId): bool
     {
-        return array_key_exists($userId, $this->approvedOff());
+        return ! array_key_exists($userId, $this->blocked());
     }
 
-    /** Must this employee keep the camera ON to run the timer? */
-    public function isRequiredFor(int $userId): bool
-    {
-        return self::requirementEnabled() && ! $this->isOffApproved($userId);
-    }
-
-    public function setOffApproved(int $userId, bool $approved, ?int $byUserId = null): void
+    public function setAllowed(int $userId, bool $allowed, ?int $byUserId = null): void
     {
         $path = self::path();
         if (! is_dir(dirname($path))) {
@@ -77,21 +64,28 @@ class AttendanceCameraAccess
         try {
             flock($handle, LOCK_EX);
             $current = json_decode((string) stream_get_contents($handle), true);
-            $rows = is_array($current) && is_array($current['approved_off'] ?? null) ? $current['approved_off'] : [];
+            $blocked = is_array($current) && is_array($current['blocked'] ?? null) ? $current['blocked'] : [];
 
-            if ($approved) {
-                $rows[(string) $userId] = ['at' => now()->toIso8601String(), 'by' => $byUserId];
+            if ($allowed) {
+                unset($blocked[(string) $userId]);
             } else {
-                unset($rows[(string) $userId]);
+                $blocked[(string) $userId] = ['at' => now()->toIso8601String(), 'by' => $byUserId];
             }
 
             ftruncate($handle, 0);
             rewind($handle);
-            fwrite($handle, json_encode(['approved_off' => (object) $rows], JSON_PRETTY_PRINT));
+            fwrite($handle, json_encode(['blocked' => (object) $blocked], JSON_PRETTY_PRINT));
             fflush($handle);
             flock($handle, LOCK_UN);
         } finally {
             fclose($handle);
+        }
+
+        if (! $allowed) {
+            // Switch the camera off right away so the President's box shows OFF.
+            Cache::forget('attendance:camera:state:'.$userId);
+            Cache::forget('attendance:camera:frame:'.$userId);
+            Cache::forget('attendance:camera:watch:'.$userId);
         }
     }
 }

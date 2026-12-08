@@ -349,11 +349,6 @@ class AttendanceAgentController extends Controller
             'work_location' => 'nullable|in:wfh,office,hybrid',
         ]);
 
-        // The timer does not start unless the camera is ON (for employees without a camera-off approval).
-        if ($this->cameraAccess()->isRequiredFor((int) $user->id) && ! $this->liveWatchService->cameraFlagged((int) $user->id)) {
-            return $this->cameraRequiredResponse();
-        }
-
         try {
             $session = $this->attendanceService->clockIn(
                 $user,
@@ -366,9 +361,6 @@ class AttendanceAgentController extends Controller
         } catch (\RuntimeException $e) {
             return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
         }
-
-        $this->liveWatchService->cameraBindSession((int) $user->id, (int) $session->id);
-        $this->liveWatchService->cameraClearMissing((int) $user->id);
 
         return response()->json([
             'ok' => true,
@@ -445,16 +437,7 @@ class AttendanceAgentController extends Controller
 
     public function resume(Request $request): JsonResponse
     {
-        $userId = (int) $request->user()->id;
-        if ($this->cameraAccess()->isRequiredFor($userId) && ! $this->liveWatchService->cameraFlagged($userId)) {
-            return $this->cameraRequiredResponse();
-        }
-
         $session = $this->attendanceService->resume($request->user());
-        if ($session) {
-            $this->liveWatchService->cameraBindSession($userId, (int) $session->id);
-            $this->liveWatchService->cameraClearMissing($userId);
-        }
 
         return response()->json([
             'ok' => (bool) $session,
@@ -503,21 +486,6 @@ class AttendanceAgentController extends Controller
         ]));
 
         $result['config'] = $this->agentConfig($request->user());
-
-        // Backstop for the agent's own check: a camera-required employee whose camera has been missing
-        // while the timer runs gets paused by the server too (the agent normally pauses itself sooner).
-        if (($result['ok'] ?? false) && $this->cameraAccess()->isRequiredFor((int) $request->user()->id)) {
-            $onDuty = $this->attendanceService->onDutySession($request->user(), $device) !== null;
-            $missing = $this->liveWatchService->cameraMissingSeconds((int) $request->user()->id, true, $onDuty);
-            if ($onDuty && $missing >= max(30, (int) config('attendance.camera.required_server_pause_seconds', 150))) {
-                $this->attendanceService->pause($request->user(), []);
-                $this->liveWatchService->cameraStop((int) $request->user()->id);
-                $this->liveWatchService->cameraClearMissing((int) $request->user()->id);
-                $result['camera_paused'] = true;
-                $result['message'] = AttendanceCameraAccess::REQUIRED_MESSAGE;
-            }
-        }
-
         $payload = $this->withLiveWatch($result, $request->user(), $device);
         $forcedOut = ! empty($payload['force_logout']);
         $this->forgetAgentTokensAfterForceLogout($request->user(), $payload);
@@ -598,9 +566,10 @@ class AttendanceAgentController extends Controller
     public function cameraStart(Request $request): JsonResponse
     {
         [$user, $session] = $this->cameraEmployeeContext($request);
-        // Camera-required employees must switch the camera on BEFORE the timer can start, so for them
-        // it is allowed off duty. Everyone else can only use the optional camera while on the clock.
-        if (! $session && ! $this->cameraAccess()->isRequiredFor((int) $user->id)) {
+        if (! app(AttendanceCameraAccess::class)->isAllowed((int) $user->id)) {
+            return $this->cameraDisabledResponse();
+        }
+        if (! $session) {
             return response()->json([
                 'ok' => false,
                 'camera_on' => false,
@@ -620,6 +589,12 @@ class AttendanceAgentController extends Controller
     public function cameraFrame(Request $request): JsonResponse
     {
         [$user, $session] = $this->cameraEmployeeContext($request);
+
+        if (! app(AttendanceCameraAccess::class)->isAllowed((int) $user->id)) {
+            $this->liveWatchService->cameraStop((int) $user->id);
+
+            return $this->cameraDisabledResponse();
+        }
 
         // The President turned this camera off: the employee cannot keep it running.
         if ($this->liveWatchService->cameraConsumeRemoteOff((int) $user->id)) {
@@ -649,25 +624,21 @@ class AttendanceAgentController extends Controller
             'accepted' => $result['accepted'],
             'camera_on' => $result['camera_on'],
             'viewer_active' => $result['viewer_active'],
-            // Off duty: the agent must shut its camera down (camera-required employees keep it on to start the timer).
-            'stop' => $session === null && ! $this->cameraAccess()->isRequiredFor((int) $user->id),
+            // Off duty: the agent must shut its camera down.
+            'stop' => $session === null,
         ]);
     }
 
-    private function cameraAccess(): AttendanceCameraAccess
-    {
-        return app(AttendanceCameraAccess::class);
-    }
-
-    /** Camera-required employees cannot start (or restart) the timer unless their camera is ON. */
-    private function cameraRequiredResponse(): JsonResponse
+    private function cameraDisabledResponse(): JsonResponse
     {
         return response()->json([
             'ok' => false,
-            'code' => 'camera_required',
-            'camera_required' => true,
-            'message' => AttendanceCameraAccess::REQUIRED_MESSAGE,
-        ], 422);
+            'camera_on' => false,
+            'camera_allowed' => false,
+            'stop' => true,
+            'code' => 'camera_disabled',
+            'message' => AttendanceCameraAccess::MESSAGE,
+        ], 403);
     }
 
     /** Employee turned the camera off (or the app stopped it): stop the stream immediately. */
@@ -862,8 +833,8 @@ class AttendanceAgentController extends Controller
     {
         $onDuty = $this->attendanceService->onDutySession($user, $device) !== null;
         $payload['live_watch'] = $this->liveWatchService->commandForUser($user, $onDuty);
-        // true: this employee must keep the camera ON to run the timer (unless approved to work with it OFF).
-        $payload['camera_required'] = $this->cameraAccess()->isRequiredFor((int) $user->id);
+        // The desktop agent greys out its Enable Camera button when this is false.
+        $payload['camera_allowed'] = app(AttendanceCameraAccess::class)->isAllowed((int) $user->id);
         $payload['force_logout'] = AttendanceForceLogout::isFlagged($user)
             || UserAccountStatus::for($user) === UserAccountStatus::INACTIVE;
         if ($payload['force_logout']) {

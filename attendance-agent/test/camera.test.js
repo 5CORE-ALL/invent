@@ -163,12 +163,9 @@ test('main process never starts the camera by itself', () => {
 
 test('every attendance-ending path stops the camera', () => {
     const main = read('main.js');
-    for (const reason of ['signed_out', 'clock_out', 'auto_clock_out', 'app_quit', 'window_reloaded']) {
+    for (const reason of ['signed_out', 'clock_out', 'break', 'auto_clock_out', 'app_quit', 'window_reloaded']) {
         assert.ok(main.includes(`stopCamera('${reason}'`), `missing stopCamera('${reason}')`);
     }
-    // Pausing (manual break, or the camera-required auto pause) goes through applyLocalPause.
-    assert.ok(/function applyLocalPause\(reason\) \{\s*stopCamera\(reason === 'camera_off' \? 'camera_off' : 'break'\)/.test(main), 'pause stops the camera');
-    assert.ok(/ipcMain\.handle\('pause'[\s\S]{0,300}applyLocalPause\('break'\)/.test(main));
 });
 
 test('renderer only offers the camera while attendance is active and never auto-enables', () => {
@@ -177,18 +174,4 @@ test('renderer only offers the camera while attendance is active and never auto-
     const enableCalls = app.match(/\.enable\(\)/g) || [];
     assert.equal(enableCalls.length, 1, 'enable() is only called from the button handler');
     assert.ok(/btnCameraOn'\)\.onclick[\s\S]{0,200}enable\(\)/.test(app));
-});
-
-test('camera-required policy: timer cannot start/resume without the camera and pauses if it drops', () => {
-    const main = read('main.js');
-    // Clock in / resume are refused locally (and by the server) while the camera is required but OFF.
-    assert.ok(/ipcMain\.handle\('clockIn'[\s\S]{0,260}cameraRequired && !cameraActive/.test(main));
-    assert.ok(/ipcMain\.handle\('resume'[\s\S]{0,160}cameraRequired && !cameraActive/.test(main));
-    // The camera may be enabled before clocking in only when it is required.
-    assert.ok(/!isOnDuty\(\) && !cameraRequired/.test(main));
-    // Missing camera while the timer runs: warn, then pause after the grace period.
-    assert.ok(/CAMERA_GRACE_MS/.test(main) && /enforceCameraRequirement/.test(main) && /applyLocalPause\('camera_off'\)/.test(main));
-    // The employee has no way to turn the camera off themselves.
-    const app = read('renderer/app.js');
-    assert.ok(/\$\('btnCameraOff'\)\.style\.display = 'none'/.test(app));
 });
