@@ -792,19 +792,7 @@
             padding: 4px 10px;
             border-radius: 4px;
             border: 1px solid #dc3545;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .missing-data-indicator:hover {
-            background-color: #dc3545;
-            color: white;
-            transform: scale(1.1);
-            box-shadow: 0 2px 8px rgba(220, 53, 69, 0.3);
-        }
-
-        .missing-data-indicator:active {
-            transform: scale(0.95);
+            cursor: default; /* display-only marker; editing is done with the pen / edit icon */
         }
 
         .missing-data-cell {
@@ -2882,8 +2870,7 @@
                 updateSelectionCount();
                 // restoreSelectAllState();
                 
-                // Convert all missing data indicators to clickable buttons
-                convertMissingIndicatorsToButtons();
+                // "M" is display-only now (edit via the pen icon), so no conversion to clickable buttons.
             }
 
             // Convert missing data indicators to buttons with proper data attributes
@@ -3940,7 +3927,7 @@
                 setupBatchProcessing();
                 setupBulkActionsModal();
                 setupDuplicateProductModal();
-                setupMissingDataButtons();
+                // setupMissingDataButtons(); // disabled: "M" no longer opens the edit modal; use the pen icon
                 setupCpManager();
             }
 
@@ -7932,13 +7919,7 @@
 
             // Helper function to create missing data button
             function createMissingDataButton(sku, field, fieldLabel) {
-                return `<button type="button" class="missing-data-indicator" 
-                    title="Click to enter missing data" 
-                    data-sku="${escapeHtml(sku)}" 
-                    data-field="${escapeHtml(field)}" 
-                    data-field-label="${escapeHtml(fieldLabel)}">
-                    M
-                </button>`;
+                return `<span class="missing-data-indicator" title="Missing Data">M</span>`;
             }
 
             function getStatusDot(status) {
