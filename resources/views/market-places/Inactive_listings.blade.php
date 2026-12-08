@@ -178,7 +178,7 @@
                     <span class="badge text-white badge-il-stat il-filter-badge flex-shrink-0 bg-success" id="il-badge-eq0" role="button" tabindex="0" data-mode="eq0" title="Channels with 0 inactive child SKUs. Click to show only these; click again to show all.">
                         Inactive = 0: <span id="total-il-eq0">—</span>
                     </span>
-                    <span class="badge text-white badge-il-stat il-filter-badge flex-shrink-0 bg-danger" id="il-badge-gt0" role="button" tabindex="0" data-mode="gt0" title="Channels with more than 0 inactive child SKUs. Click to show only these; click again to show all.">
+                    <span class="badge text-white badge-il-stat il-filter-badge flex-shrink-0 bg-danger" id="il-badge-gt0" role="button" tabindex="0" data-mode="gt0" title="Inactive child SKUs. Click to open all of them, one tab per marketplace.">
                         Inactive &gt; 0: <span id="total-il-gt0">—</span>
                     </span>
                     <span class="text-muted small text-nowrap flex-shrink-0" id="il-sync-meta" title="Marketplace listing statuses are synced automatically once a day (10:20 AM IST) and the counts are stored."></span>
@@ -242,6 +242,26 @@
                         <i class="fas fa-exclamation-circle text-warning fa-2x mb-2"></i>
                         <p class="text-muted small mb-0">No history yet. A point is saved each day the page is refreshed, so the chart fills in from today.</p>
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Inactive SKUs of every marketplace, one tab per marketplace -->
+    <div class="modal fade" id="ilSkuModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title mb-0"><i class="fas fa-list me-1"></i>Inactive SKUs by marketplace <span class="text-muted fw-normal" id="il-sku-modal-total"></span></h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body pt-2">
+                    <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+                        <input type="text" id="il-sku-search" class="form-control form-control-sm" style="max-width: 280px;" placeholder="Search SKU / parent in this tab…">
+                        <a href="#" id="il-sku-open-page" class="btn btn-sm btn-outline-primary" target="_self"><i class="fas fa-arrow-up-right-from-square me-1"></i>Open full page</a>
+                        <button type="button" id="il-sku-export" class="btn btn-sm btn-outline-secondary"><i class="fas fa-file-csv me-1"></i>Export CSV</button>
+                    </div>
+                    <ul class="nav nav-pills flex-wrap gap-1 mb-2" id="il-sku-tabs" role="tablist"></ul>
+                    <div class="tab-content" id="il-sku-panes"></div>
                 </div>
             </div>
         </div>
@@ -349,9 +369,160 @@
         $('#total-il-gt0').text(gt0Skus.toLocaleString('en-US'));
         $('#total-il-eq0').text(eq0Channels.toLocaleString('en-US'));
         $('#il-badge-gt0').attr('title', gt0Skus.toLocaleString('en-US') + ' inactive child SKUs across ' + gt0Rows.length
-            + ' channel(s). Click to show only these channels; click again to show all.');
+            + ' channel(s). Click to open all of them, one tab per marketplace.');
         $('#il-badge-eq0').attr('title', eq0Channels.toLocaleString('en-US') + ' channel(s) with 0 inactive child SKUs. Click to show only these channels; click again to show all.');
     }
+
+    // ---- "Inactive > 0" opens every inactive SKU, one tab per marketplace ----
+    const ilChannelBase = @json(url('/inactive-listings/channel'));
+    let ilSkuTables = {};
+    let ilSkuChannels = {};
+    let ilActiveSkuTab = '';
+
+    function ilSafeId(slug) {
+        return String(slug || '').replace(/[^a-zA-Z0-9]+/g, '_');
+    }
+
+    function ilCopySku(btn) {
+        const sku = btn.getAttribute('data-sku') || '';
+        if (!sku || !navigator.clipboard) return;
+        navigator.clipboard.writeText(sku).then(function () {
+            btn.style.color = '#198754';
+            setTimeout(function () { btn.style.color = ''; }, 800);
+        });
+    }
+
+    function ilBuildSkuTable(id) {
+        const ch = ilSkuChannels[id];
+        if (!ch || ilSkuTables[id]) return;
+        ilSkuTables[id] = new Tabulator('#il-tbl-' + id, {
+            ajaxURL: ilChannelBase + '/' + encodeURIComponent(ch.slug) + '/data',
+            ajaxResponse: function (_u, _p, response) {
+                return (response && response.data) ? response.data : [];
+            },
+            ajaxError: function () {
+                const holder = document.querySelector('#il-tbl-' + id + ' .tabulator-placeholder-contents');
+                if (holder) holder.textContent = 'Could not load the SKUs. Close and try again.';
+            },
+            height: Math.max(320, Math.round(window.innerHeight * 0.55)),
+            layout: 'fitDataStretch',
+            pagination: true,
+            paginationSize: 100,
+            paginationSizeSelector: [50, 100, 200, 500],
+            initialSort: [{ column: 'parent', dir: 'asc' }, { column: 'sku', dir: 'asc' }],
+            placeholder: 'Loading SKUs…',
+            columns: [
+                { title: 'Parent', field: 'parent', minWidth: 160 },
+                {
+                    title: 'SKU', field: 'sku', minWidth: 200,
+                    formatter: function (cell) {
+                        const sku = String(cell.getValue() || '').trim();
+                        if (!sku) return '';
+                        const safe = escapeHtml(sku);
+                        return `<span>${safe}</span> <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-sku="${safe}" title="Copy SKU" onclick="ilCopySku(this)"><i class="fas fa-copy"></i></button>`;
+                    },
+                },
+                {
+                    title: 'INV', field: 'inv', width: 100, hozAlign: 'center', sorter: 'number',
+                    formatter: function (cell) { return Number(cell.getValue() || 0).toLocaleString('en-US'); },
+                },
+                {
+                    title: 'Status', field: 'status', width: 140, hozAlign: 'center',
+                    formatter: function (cell) {
+                        const row = cell.getRow().getData() || {};
+                        const v = String(cell.getValue() || row.state || 'Inactive');
+                        const lower = v.toLowerCase();
+                        const cls = lower === 'pending' ? 'bg-warning text-dark' : (lower.indexOf('mismatch') !== -1 ? 'bg-danger' : 'bg-dark');
+                        return `<span class="badge ${cls}">${escapeHtml(v)}</span>`;
+                    },
+                },
+                {
+                    title: 'Channel inv', field: 'channel_inv', width: 120, hozAlign: 'center', sorter: 'number',
+                    formatter: function (cell) { return Number(cell.getValue() || 0).toLocaleString('en-US'); },
+                },
+                {
+                    title: 'Type', field: 'kind', width: 90, hozAlign: 'center',
+                    formatter: function (cell) {
+                        return String(cell.getValue() || 'child') === 'parent'
+                            ? '<span class="badge bg-dark">Parent</span>'
+                            : '<span class="badge bg-primary">Child</span>';
+                    },
+                },
+            ],
+        });
+    }
+
+    function ilSelectSkuTab(id) {
+        ilActiveSkuTab = id;
+        const ch = ilSkuChannels[id];
+        $('#il-sku-open-page').attr('href', ch ? (ch.url || '#') : '#');
+        $('#il-sku-search').val('');
+        // The table is built when its tab is first shown (a hidden table cannot measure itself).
+        setTimeout(function () {
+            ilBuildSkuTable(id);
+            if (ilSkuTables[id]) {
+                ilSkuTables[id].clearFilter(true);
+                ilSkuTables[id].redraw(true);
+            }
+        }, 0);
+    }
+
+    function openIlSkuModal() {
+        const rows = (table ? table.getData() : [])
+            .filter(r => Number(r.cp_inactive_child || 0) > 0 || Number(r.cp_inactive_parent || 0) > 0)
+            .sort((a, b) => Number(b.cp_inactive_child || 0) - Number(a.cp_inactive_child || 0));
+        if (!rows.length) {
+            alert('No inactive SKUs to show yet. The counts may still be loading.');
+            return;
+        }
+        Object.values(ilSkuTables).forEach(function (t) { try { t.destroy(); } catch (e) { /* ignore */ } });
+        ilSkuTables = {};
+        ilSkuChannels = {};
+        let totalSkus = 0;
+        const tabs = [];
+        const panes = [];
+        rows.forEach(function (r, i) {
+            const slug = String(r.channel_slug || '').trim();
+            if (!slug) return;
+            const id = ilSafeId(slug);
+            const count = Number(r.cp_inactive_child || 0) + Number(r.cp_inactive_parent || 0);
+            totalSkus += Number(r.cp_inactive_child || 0);
+            ilSkuChannels[id] = { slug: slug, name: String(r.channel || slug), url: String(r.cp_detail_url || r.detail_url || '') };
+            tabs.push(`<li class="nav-item" role="presentation"><button type="button" class="nav-link py-1 px-2${tabs.length === 0 ? ' active' : ''}" data-bs-toggle="pill" data-bs-target="#il-pane-${id}" data-il-id="${id}" role="tab">${escapeHtml(r.channel || slug)} <span class="badge bg-danger ms-1">${count.toLocaleString('en-US')}</span></button></li>`);
+            panes.push(`<div class="tab-pane fade${panes.length === 0 ? ' show active' : ''}" id="il-pane-${id}" role="tabpanel"><div id="il-tbl-${id}"></div></div>`);
+        });
+        $('#il-sku-tabs').html(tabs.join(''));
+        $('#il-sku-panes').html(panes.join(''));
+        $('#il-sku-modal-total').text('— ' + totalSkus.toLocaleString('en-US') + ' child SKUs in ' + tabs.length + ' marketplaces');
+        const modalEl = document.getElementById('ilSkuModal');
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        const first = $('#il-sku-tabs button').first().attr('data-il-id');
+        if (first) {
+            modalEl.addEventListener('shown.bs.modal', function onShown() {
+                modalEl.removeEventListener('shown.bs.modal', onShown);
+                ilSelectSkuTab(first);
+            });
+        }
+    }
+
+    $(document).on('shown.bs.tab', '#il-sku-tabs button[data-il-id]', function () {
+        ilSelectSkuTab($(this).attr('data-il-id'));
+    });
+    $(document).on('input', '#il-sku-search', function () {
+        const t = ilSkuTables[ilActiveSkuTab];
+        if (!t) return;
+        const q = $(this).val().trim().toLowerCase();
+        if (!q) { t.clearFilter(true); return; }
+        t.setFilter(function (d) {
+            return String(d.sku || '').toLowerCase().includes(q) || String(d.parent || '').toLowerCase().includes(q);
+        });
+    });
+    $(document).on('click', '#il-sku-export', function () {
+        const t = ilSkuTables[ilActiveSkuTab];
+        const ch = ilSkuChannels[ilActiveSkuTab];
+        if (!t || !ch) return;
+        t.download('csv', 'inactive_listings_' + ch.slug + '_' + new Date().toISOString().slice(0, 10) + '.csv', { bom: true });
+    });
 
     // Badge filter: 'gt0' (default) = channels with inactive child SKUs, 'eq0' = channels with none, '' = all.
     let ilBadgeFilter = 'gt0';
@@ -375,6 +546,13 @@
     }
 
     function toggleIlBadge(mode) {
+        if (mode === 'gt0') {
+            // "Inactive > 0": show those channels in the table and open every inactive SKU, one tab per marketplace.
+            ilBadgeFilter = 'gt0';
+            applyIlFilters();
+            openIlSkuModal();
+            return;
+        }
         ilBadgeFilter = ilBadgeFilter === mode ? '' : mode;
         applyIlFilters();
     }
