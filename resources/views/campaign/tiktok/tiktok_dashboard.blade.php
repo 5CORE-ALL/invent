@@ -48,7 +48,8 @@
     <div class="row">
         <div class="card shadow-sm">
             <div class="card-body py-2">
-                <div class="d-flex align-items-center gap-2 tt-summary-row">
+                {{-- data-tcb-toolbar: the Columns button joins this row (right after the Sbgt Rule button) --}}
+                <div class="d-flex align-items-center gap-2 tt-summary-row" data-tcb-toolbar>
                     <div class="btn-group" role="group" id="tt-range" style="flex:0 0 auto;">
                         <button type="button" class="btn btn-sm btn-primary" data-range="L30">L30</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" data-range="L7">L7</button>
