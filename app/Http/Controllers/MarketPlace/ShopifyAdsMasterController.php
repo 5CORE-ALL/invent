@@ -2375,7 +2375,7 @@ class ShopifyAdsMasterController extends Controller
      */
     private function tiktokVideoAdsMetrics(): array
     {
-        // Primary source: the /tiktok-dashboard (TT shop GMV) L30 campaign
+        // Primary source: the /tiktok-dashboard (Tiktok shop GMV) L30 campaign
         // table, so this row matches that page. Campaign rows carry cost,
         // orders and gross revenue but no clicks, so Clicks / CVR stay 0.
         try {

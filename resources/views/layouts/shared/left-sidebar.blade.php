@@ -2600,7 +2600,7 @@
                         </li>
                         <li><a href="{{ route('tiktok.gmv.max.campaigns') }}">GMV Max Campaigns</a>
                         </li>
-                        <li><a href="{{ route('tiktok.dashboard') }}">TT shop GMV</a>
+                        <li><a href="{{ route('tiktok.dashboard') }}">Tiktok shop GMV</a>
                         </li>
                         <li><a href="{{ route('tiktok.video.quality') }}">TikTok Video Quality</a>
                         </li>
