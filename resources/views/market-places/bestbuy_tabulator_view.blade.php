@@ -1276,10 +1276,46 @@
             showToast(message, updatedCount > 0 ? 'success' : 'warning');
         }
 
+        // Show the new S PRC (and its SGPFT / SPFT / SROI) in the grid right away.
+        // chPromoBatchClearThenSave wipes each row to 0 first (so the saved value is replaced cleanly) and
+        // nothing wrote the new value back, so S PRC only came back after a refresh. Paint the final value
+        // (same cap / Amz floor as the value that gets saved) as soon as the wipe is done.
+        function bestbuyPaintSpriceRows(updates) {
+            if (!table || !updates) return;
+            updates.forEach(function (u) {
+                let price = parseFloat(u && u.sprice);
+                if (!(price > 0)) return;
+                const rows = table.searchRows('(Child) sku', '=', u.sku);
+                if (!rows.length) return;
+                const row = rows[0];
+                const data = row.getData();
+                if (typeof window.chPromoFinalSpriceToSave === 'function') {
+                    const fin = Number(window.chPromoFinalSpriceToSave(data, price));
+                    if (fin > 0) price = fin;
+                }
+                const lp = (typeof ebayDgLp === 'function') ? ebayDgLp(data) : (parseFloat(data.LP_productmaster) || 0);
+                const ship = (typeof ebayDgShip === 'function') ? ebayDgShip(data) : (parseFloat(data.Ship_productmaster) || 0);
+                const margin = (typeof ebayDilTakehomeMargin === 'function') ? ebayDilTakehomeMargin(data) : 0.80;
+                const gross = (price * margin) - ship - lp;
+                const sgpft = price > 0 ? (gross / price) * 100 : 0;
+                const sroi = lp > 0 ? (gross / lp) * 100 : 0;
+                row.update({
+                    SPRICE: price,
+                    sprice: price,
+                    has_custom_sprice: true,
+                    SGPFT: sgpft,
+                    SPFT: sgpft,
+                    SROI: sroi
+                });
+                try { row.reformat(); } catch (e) { /* ignore */ }
+            });
+        }
+
         // Save SPRICE updates to backend (unified function for all SPRICE updates)
         function saveSpriceUpdates(updates, opts) {
             opts = opts || {};
             if (typeof chPromoBatchClearThenSave === 'function' && opts.clearFirst !== false) {
+                const toPaint = (updates || []).map(function (u) { return { sku: u.sku, sprice: u.sprice }; });
                 chPromoBatchClearThenSave(updates, function(next) {
                     saveSpriceUpdates(next, Object.assign({}, opts, { clearFirst: false }));
                 }, {
@@ -1292,6 +1328,8 @@
                         });
                     }
                 });
+                // The wipe above already cleared the rows in the grid: show the new value now (no refresh needed).
+                bestbuyPaintSpriceRows(toPaint);
                 return;
             }
             $.ajax({
