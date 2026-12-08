@@ -4772,6 +4772,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // Promotions — active channel_master rows (Img + Channels + Status)
     Route::get('/promotions', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'index'])->name('promotions');
     Route::get('/promotions/data', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'data'])->name('promotions.data');
+    Route::post('/promotions/promo-switch', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'savePromoSwitch'])->name('promotions.promo.switch');
     Route::post('/promotions/prmt-apply', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'prmtApply'])->name('promotions.prmt.apply');
     Route::get('/promotions/prmt-dils', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'prmtDils'])->name('promotions.prmt.dils');
     Route::get('/promotions/temu-slab-sheet', [\App\Http\Controllers\MarketPlace\PromotionsController::class, 'temuSlabSheet'])->name('promotions.temu.slab.sheet');

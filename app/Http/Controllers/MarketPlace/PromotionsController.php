@@ -162,6 +162,44 @@ class PromotionsController extends Controller
     }
 
     /**
+     * Promotion ON/OFF switch of a channel (Promotions page "Promo" column). Default ON.
+     * OFF = Save & Apply and the slab promo job do nothing for the channel; PRMT% / promos already live are not touched.
+     * Stored in channel_tabulator_column_settings as "<channel>_promotion_enabled" (Best Buy pricing page uses the same key).
+     */
+    public static function isChannelPromoEnabled(string $channel): bool
+    {
+        $channel = strtolower(trim($channel));
+        try {
+            $row = ChannelTabulatorColumnSetting::query()
+                ->where('channel_name', $channel.'_promotion_enabled')
+                ->first();
+        } catch (\Throwable) {
+            return true;
+        }
+        $vis = is_array($row?->visibility) ? $row->visibility : null;
+        if (! is_array($vis) || ! array_key_exists('enabled', $vis)) {
+            return true;
+        }
+
+        return filter_var($vis['enabled'], FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public function savePromoSwitch(Request $request)
+    {
+        $channel = strtolower(trim((string) $request->input('channel', '')));
+        if (! in_array($channel, array_values(array_unique(self::PRMT_RULE_CHANNEL)), true)) {
+            return response()->json(['success' => false, 'message' => 'Unsupported channel'], 422);
+        }
+        $enabled = filter_var($request->input('enabled'), FILTER_VALIDATE_BOOLEAN);
+        ChannelTabulatorColumnSetting::query()->updateOrCreate(
+            ['channel_name' => $channel.'_promotion_enabled'],
+            ['visibility' => ['enabled' => $enabled], 'column_order' => []]
+        );
+
+        return response()->json(['success' => true, 'channel' => $channel, 'enabled' => $enabled]);
+    }
+
+    /**
      * Channels that can join Temu's promotion activities (TemuPromotionsController).
      * Exact match on the normalized channel name; value = the controller's channel key.
      */
@@ -227,6 +265,13 @@ class PromotionsController extends Controller
         $channel = strtolower(trim((string) $request->input('channel', '')));
         if (! in_array($channel, array_values(array_unique(self::PRMT_RULE_CHANNEL)), true)) {
             return response()->json(['success' => false, 'message' => 'Unsupported channel'], 422);
+        }
+
+        if (! self::isChannelPromoEnabled($channel)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Promotion is switched OFF for '.$channel.'. Turn the Promo switch ON to apply.',
+            ], 409);
         }
 
         // Only probing the job's own lock: the command takes it again when it starts.
@@ -578,6 +623,9 @@ class PromotionsController extends Controller
                     'coupon_allowed' => $this->couponSupport((string) $row->channel),
                     'coupon_rule' => $this->couponRuleModal((string) $row->channel),
                     'prmt_rule' => $this->prmtRuleChannel((string) $row->channel),
+                    'promo_enabled' => ($pk = $this->prmtRuleChannel((string) $row->channel)) !== null
+                        ? self::isChannelPromoEnabled($pk)
+                        : null,
                     'temu_promo' => $this->temuPromoChannel((string) $row->channel),
                     'tiktok_promo' => $this->tiktokPromoChannel((string) $row->channel),
                     'b2b_promo' => $this->b2bPromoChannel((string) $row->channel),

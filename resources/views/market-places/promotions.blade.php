@@ -1286,12 +1286,54 @@
             },
         };
 
+        // "Promo": ON/OFF switch per channel. OFF = Save & Apply and the slab promo job skip this channel.
+        // Nothing already live is changed. Best Buy: same switch as /bestbuy-pricing.
+        const promoSwitchCol = {
+            title: 'Promo',
+            field: 'promo_enabled',
+            width: 90,
+            hozAlign: 'center',
+            headerHozAlign: 'center',
+            headerSort: false,
+            formatter: function (cell) {
+                const d = cell.getRow().getData();
+                if (!d.prmt_rule) {
+                    return '<span class="text-muted" title="No promotion rule for this channel">—</span>';
+                }
+                const on = cell.getValue() !== false;
+                return '<div class="form-check form-switch d-inline-block m-0" title="Promotion ' + (on ? 'ON' : 'OFF') + ' — click to switch">'
+                    + '<input class="form-check-input promo-switch-input" type="checkbox" role="switch"' + (on ? ' checked' : '') + '>'
+                    + '<span class="small ms-1 fw-semibold ' + (on ? 'text-success' : 'text-danger') + '">' + (on ? 'On' : 'Off') + '</span></div>';
+            },
+            cellClick: function (e, cell) {
+                e.stopPropagation();
+                const input = e.target.closest('.promo-switch-input');
+                if (!input) return;
+                const row = cell.getRow();
+                const d = row.getData();
+                if (!d.prmt_rule) return;
+                const enabled = input.checked;
+                input.disabled = true;
+                $.ajax({
+                    url: '{{ route("promotions.promo.switch") }}',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'), 'Accept': 'application/json' },
+                    data: { channel: d.prmt_rule, enabled: enabled ? 1 : 0 },
+                }).done(function (res) {
+                    row.update({ promo_enabled: !!(res && res.enabled) });
+                }).fail(function () {
+                    alert('Could not save the Promo switch. Please try again.');
+                    row.update({ promo_enabled: !enabled });
+                });
+            },
+        };
+
         // Prmt% sits right after Status; Rule sits right after the Coupons column (or after Prmt% if none yet).
         const couponIdx = dynamicColumns.findIndex(isCouponColumn);
         const cols = startColumns.slice();
         // Only the slab column (Prmt%) is shown. The per-channel manual Promo columns (temuPromo, tiktokPromo, b2bPromo,
         // b2cPromo, sheinPromo) are defined above but not added; push them here to bring them back.
-        cols.push(prmt, sheetCol, progressCol);
+        cols.push(prmt, sheetCol, progressCol, promoSwitchCol);
         if (couponIdx === -1) {
             cols.push(rule);
         }

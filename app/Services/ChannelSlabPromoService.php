@@ -113,6 +113,14 @@ class ChannelSlabPromoService
             $log(NeweggPromoGuard::logBlocked('ChannelSlabPromoService::run', ['channel' => $channel, 'limit' => $limit]));
         }
 
+        // Promotions page "Promo" switch: OFF = nothing is saved or pushed for this channel (a dry run still works).
+        if (! $dryRun && ! \App\Http\Controllers\MarketPlace\PromotionsController::isChannelPromoEnabled($channel)) {
+            $log('Promotion is switched OFF for '.$channel.' — skipped.');
+            $stats['errors'][] = 'promotion switched off';
+
+            return $stats;
+        }
+
         $lock = Cache::lock('channel-slab-promo-run-'.$channel, 7200);
         if (! $lock->get()) {
             $log('Slab promo already running for '.$channel.' — skipped.');

@@ -43,19 +43,8 @@ class BestBuyPricingController extends Controller
     /** Promotion ON/OFF for the Best Buy pricing page. Default ON. */
     public static function isPromoEnabled(): bool
     {
-        try {
-            $row = ChannelTabulatorColumnSetting::query()
-                ->where('channel_name', self::PROMO_SETTING_KEY)
-                ->first();
-        } catch (\Throwable) {
-            return true;
-        }
-        $vis = is_array($row?->visibility) ? $row->visibility : null;
-        if (! is_array($vis) || ! array_key_exists('enabled', $vis)) {
-            return true;
-        }
-
-        return filter_var($vis['enabled'], FILTER_VALIDATE_BOOLEAN);
+        // Same switch as the Promotions page (/promotions "Promo" column) — key "bestbuy_promotion_enabled".
+        return PromotionsController::isChannelPromoEnabled('bestbuy');
     }
 
     public function getPromoSetting()
