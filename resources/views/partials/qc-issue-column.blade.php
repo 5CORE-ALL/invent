@@ -55,13 +55,28 @@ window.QcIssueCol = (function () {
             .then(function (r) { return r.json(); })
             .then(function (res) {
                 map = (res && res.success && res.data) ? res.data : {};
-                if (tableRef) tableRef.redraw(true);
+                refreshCells();
             })
             .catch(function (err) {
                 console.warn('QC Issue? data failed to load', err);
                 map = {};
-                if (tableRef) tableRef.redraw(true);
+                refreshCells();
             });
+    }
+
+    // Data arrived after the table was drawn: re-format only this column's on-screen cells.
+    // (A full table.redraw(true) rebuilds every column and row and froze big tables.)
+    function refreshCells() {
+        if (!tableRef) return;
+        try {
+            const col = tableRef.getColumn('qc_issue_what');
+            const fmt = col && col.getDefinition().formatter;
+            if (typeof fmt !== 'function') return;
+            col.getCells().forEach(function (c) {
+                const el = c.getElement();
+                if (el) el.innerHTML = fmt(c);
+            });
+        } catch (e) { /* not rendered yet: the formatter will use the data when it renders */ }
     }
 
     return { column: column, attach: attach };

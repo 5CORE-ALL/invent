@@ -53,6 +53,31 @@ window.DamageImages = (function () {
         return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
+    function cellHtml(d) {
+        if (d.is_parent || d.isParent) return '<span class="text-muted small">—</span>';
+        if (!counts) return '<span class="text-muted small">…</span>';
+        const sku = String(d.SKU || d.sku || '').trim().toUpperCase();
+        const c = counts[sku];
+        if (!c || !c.images) return '<span class="text-muted small">—</span>';
+        return '<button type="button" class="btn btn-sm btn-link p-0 dmg-img-btn" title="' + esc(c.images + ' image(s) from ' + (c.orders || c.issues) + ' order(s) — click to view') + '">'
+            + '<i class="fas fa-camera" style="font-size:16px;color:#dc3545;"></i> '
+            + '<span class="badge bg-danger" style="font-size:10px;">' + c.images + '</span></button>';
+    }
+
+    // Counts arrived after the table was drawn: refresh only this column's on-screen cells.
+    // (A full table.redraw(true) rebuilds every column and row, which froze the page.)
+    function refreshCells() {
+        if (!tableRef) return;
+        try {
+            const col = tableRef.getColumn('dmg_images');
+            if (!col) return;
+            col.getCells().forEach(function (c) {
+                const el = c.getElement();
+                if (el) el.innerHTML = cellHtml(c.getRow().getData() || {});
+            });
+        } catch (e) { /* column hidden or not rendered yet: formatter will use counts when it renders */ }
+    }
+
     function column() {
         return {
             title: 'Dmg Img',
@@ -65,15 +90,7 @@ window.DamageImages = (function () {
             download: false,
             headerTooltip: 'Damage / issue pictures uploaded on All Issues, by SKU (click to view all, or download a PDF)',
             formatter: function (cell) {
-                const d = cell.getRow().getData() || {};
-                if (d.is_parent || d.isParent) return '<span class="text-muted small">—</span>';
-                if (!counts) return '<span class="text-muted small">…</span>';
-                const sku = String(d.SKU || d.sku || '').trim().toUpperCase();
-                const c = counts[sku];
-                if (!c || !c.images) return '<span class="text-muted small">—</span>';
-                return '<button type="button" class="btn btn-sm btn-link p-0 dmg-img-btn" title="' + esc(c.images + ' image(s) from ' + (c.orders || c.issues) + ' order(s) — click to view') + '">'
-                    + '<i class="fas fa-camera" style="font-size:16px;color:#dc3545;"></i> '
-                    + '<span class="badge bg-danger" style="font-size:10px;">' + c.images + '</span></button>';
+                return cellHtml(cell.getRow().getData() || {});
             },
             cellClick: function (e, cell) {
                 if (!e.target.closest('.dmg-img-btn')) return;
@@ -92,11 +109,11 @@ window.DamageImages = (function () {
             .then(function (r) { return r.json(); })
             .then(function (res) {
                 counts = (res && res.success && res.data) ? res.data : {};
-                if (tableRef) tableRef.redraw(true);
+                refreshCells();
             })
             .catch(function () {
                 counts = {};
-                if (tableRef) tableRef.redraw(true);
+                refreshCells();
             });
     }
 

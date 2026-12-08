@@ -432,6 +432,16 @@
             border-radius: 0;
         }
 
+        /* Loading bar (data download + processing). Transform animation runs off the main thread. */
+        .fa-loadbar { padding: 4px 2px 6px; }
+        .fa-loadbar-track { position: relative; height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden; }
+        .fa-loadbar-fill { height: 100%; width: 0; background: #0d6efd; border-radius: 3px; transition: width .25s ease; }
+        .fa-loadbar-fill.fa-load-indeterminate { width: 40%; animation: faLoadSlide 1.1s ease-in-out infinite; transition: none; }
+        .fa-loadbar-text { font-size: 12px; color: #4b5563; margin-top: 3px; }
+        .fa-loadbar.fa-load-error .fa-loadbar-fill { background: #dc3545; }
+        .fa-loadbar.fa-load-error .fa-loadbar-text { color: #b91c1c; font-weight: 600; }
+        @keyframes faLoadSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+
         /* Table fills one screen: height set in JS from viewport; slightly tighter rows */
         #forecast-table-wrap {
             width: 100%;
@@ -1082,6 +1092,10 @@
                         </div>
                     </div>
 
+                    <div id="faLoadBar" class="fa-loadbar" role="status" aria-live="polite">
+                        <div class="fa-loadbar-track"><div id="faLoadFill" class="fa-loadbar-fill fa-load-indeterminate"></div></div>
+                        <div id="faLoadText" class="fa-loadbar-text">Loading data… the page stays usable, please wait</div>
+                    </div>
                     <div id="forecast-table-wrap" class="flex-grow-1" style="min-height: 0;">
                         <div id="forecast-table"></div>
                     </div>
@@ -2045,13 +2059,30 @@
                     .then(function (res) {
                         if (!res || !res.success) throw new Error((res && res.message) || 'load failed');
                         map = res.data || {};
-                        if (tableRef) tableRef.redraw(true);
+                        refreshCells();
                     })
                     .catch(function (err) {
                         console.warn('PKG/QC data failed to load', err);
                         map = {};
-                        if (tableRef) tableRef.redraw(true);
+                        refreshCells();
                     });
+            }
+
+            // Data arrived after the table was drawn: re-format only the PKG / QC cells that are on screen.
+            // (A full table.redraw(true) rebuilds every column and row and froze the page.)
+            function refreshCells() {
+                if (!tableRef) return;
+                ['pkg_view', 'fix_view'].forEach(function (f) {
+                    try {
+                        const col = tableRef.getColumn(f);
+                        const fmt = col && col.getDefinition().formatter;
+                        if (typeof fmt !== 'function') return;
+                        col.getCells().forEach(function (c) {
+                            const el = c.getElement();
+                            if (el) el.innerHTML = fmt(c);
+                        });
+                    } catch (e) { /* not rendered yet: the formatter will use the data when it renders */ }
+                });
             }
 
             document.addEventListener('DOMContentLoaded', function () {
@@ -3677,6 +3708,55 @@
             });
         }
 
+        // Loading bar: visible from the first paint, updated at every load step, hidden when the table is ready.
+        const faLoad = (function () {
+            const bar = document.getElementById('faLoadBar');
+            const fill = document.getElementById('faLoadFill');
+            const text = document.getElementById('faLoadText');
+            function show(msg, pct) {
+                if (!bar) return;
+                bar.style.display = '';
+                bar.classList.remove('fa-load-error');
+                set(msg, pct);
+            }
+            function set(msg, pct) {
+                if (text && msg) text.textContent = msg;
+                if (fill) {
+                    if (typeof pct === 'number') {
+                        fill.classList.remove('fa-load-indeterminate');
+                        fill.style.width = pct + '%';
+                    } else {
+                        fill.classList.add('fa-load-indeterminate');
+                        fill.style.width = '';
+                    }
+                }
+            }
+            function hide() {
+                if (!bar) return;
+                set('Done', 100);
+                setTimeout(function () {
+                    bar.style.display = 'none';
+                    // The table sits higher now: let the "fill the screen" height logic recompute.
+                    window.dispatchEvent(new Event('resize'));
+                }, 250);
+            }
+            function error(msg) {
+                if (!bar) return;
+                bar.style.display = '';
+                bar.classList.add('fa-load-error');
+                if (fill) { fill.classList.remove('fa-load-indeterminate'); fill.style.width = '100%'; }
+                if (text) text.textContent = msg;
+            }
+            // Update the label, let the browser paint it, then continue in a fresh task.
+            function yieldTo(msg, pct) {
+                set(msg, pct);
+                return new Promise(function (resolve) {
+                    requestAnimationFrame(function () { setTimeout(resolve, 0); });
+                });
+            }
+            return { show: show, set: set, hide: hide, error: error, yieldTo: yieldTo };
+        })();
+
         const table = new Tabulator("#forecast-table", {
             ajaxURL: "/forecast-analysis-data-view",
             ajaxConfig: {
@@ -5160,6 +5240,7 @@
                 },
             ],
             ajaxResponse: function(url, params, response) {
+                faLoad.show('Preparing rows…', 25);
                 groupedSkuData = {}; // clear previous
 
                 // ── Single-pass aggregation ──
@@ -5529,7 +5610,11 @@
                 // first; only after the first frame do we recompute column-header
                 // counts and apply the cross-row filter pass. This is what unblocks
                 // scroll right after the AJAX returns.
-                requestAnimationFrame(() => {
+                // Each step below runs in its own browser task with a paint in between (faLoad.yieldTo), so the page
+                // keeps responding and the loading bar moves instead of the whole tab freezing ("Page Unresponsive").
+                (async () => {
+                  try {
+                    await faLoad.yieldTo('Counting rows…', 40);
                     // Count column-header positives in ONE pass instead of 8 .filter() sweeps.
                     const allData = table.getData();
                     let orderCount = 0, mipCount = 0,
@@ -5544,6 +5629,7 @@
                         if ((parseFloat(row.MOQ)            || 0) > 0 && !isNrp2BdcRow(row)) moqCount++;
                     }
 
+                    await faLoad.yieldTo('Updating column headers…', 55);
                     // Batch the 8 column-definition updates inside blockRedraw so Tabulator
                     // re-lays-out the header exactly ONCE instead of once per call.
                     if (typeof table.blockRedraw === 'function') table.blockRedraw();
@@ -5575,20 +5661,27 @@
                     // setCombinedFilters() runs setFilter() across every row plus a debounced
                     // totals pass; push it to a second rAF so the user can already see/scroll
                     // the rendered table while the cross-row filter pass finishes.
-                    requestAnimationFrame(() => {
-                        setCombinedFilters();
-                        table.setSort([{ column: "days_cover", dir: "asc" }]);
-                        // Re-apply saved column visibility LAST: updateColumnDefinition()
-                        // above rebuilds several core columns and resets their visibility,
-                        // so this must run after those mutations to remain authoritative.
-                        if (typeof restoreColumnVisibilityFromLocalStorage === 'function') restoreColumnVisibilityFromLocalStorage();
-                    });
-                });
+                    await faLoad.yieldTo('Applying filters…', 70);
+                    setCombinedFilters();
+                    await faLoad.yieldTo('Sorting…', 85);
+                    table.setSort([{ column: "days_cover", dir: "asc" }]);
+                    await faLoad.yieldTo('Finishing…', 95);
+                    // Re-apply saved column visibility LAST: updateColumnDefinition()
+                    // above rebuilds several core columns and resets their visibility,
+                    // so this must run after those mutations to remain authoritative.
+                    if (typeof restoreColumnVisibilityFromLocalStorage === 'function') restoreColumnVisibilityFromLocalStorage();
+                  } catch (err) {
+                    console.error('Forecast load steps failed', err);
+                  } finally {
+                    faLoad.hide();
+                  }
+                })();
                 return sorted;
             },
 
             ajaxError: function(xhr, textStatus, errorThrown) {
                 console.error("Error loading data:", textStatus);
+                faLoad.error('Could not load the data (' + (textStatus || 'error') + '). Reload the page to try again.');
             },
         });
 
