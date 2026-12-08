@@ -38,6 +38,42 @@ class BestBuyPricingController extends Controller
         $this->lmpSkuGroupService = $lmpSkuGroupService;
     }
 
+    private const PROMO_SETTING_KEY = 'bestbuy_promotion_enabled';
+
+    /** Promotion ON/OFF for the Best Buy pricing page. Default ON. */
+    public static function isPromoEnabled(): bool
+    {
+        try {
+            $row = ChannelTabulatorColumnSetting::query()
+                ->where('channel_name', self::PROMO_SETTING_KEY)
+                ->first();
+        } catch (\Throwable) {
+            return true;
+        }
+        $vis = is_array($row?->visibility) ? $row->visibility : null;
+        if (! is_array($vis) || ! array_key_exists('enabled', $vis)) {
+            return true;
+        }
+
+        return filter_var($vis['enabled'], FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public function getPromoSetting()
+    {
+        return response()->json(['success' => true, 'enabled' => self::isPromoEnabled()]);
+    }
+
+    public function savePromoSetting(Request $request)
+    {
+        $enabled = filter_var($request->input('enabled'), FILTER_VALIDATE_BOOLEAN);
+        ChannelTabulatorColumnSetting::query()->updateOrCreate(
+            ['channel_name' => self::PROMO_SETTING_KEY],
+            ['visibility' => ['enabled' => $enabled], 'column_order' => []]
+        );
+
+        return response()->json(['success' => true, 'enabled' => $enabled]);
+    }
+
     public function bestbuyPricingView(Request $request)
     {
         $mode = $request->query("mode");
@@ -168,7 +204,10 @@ class BestBuyPricingController extends Controller
             ->values()
             ->all();
 
-        $promoMap = app(ChannelPromoPricingService::class)->mapForSkus('bestbuy', $skus);
+        // Promotion switch (top of /bestbuy-pricing). OFF -> saved PRMT% / CPN% / etc. are not applied to the rows.
+        $promoMap = self::isPromoEnabled()
+            ? app(ChannelPromoPricingService::class)->mapForSkus('bestbuy', $skus)
+            : [];
 
         // Sku Link LMP groups + BestbuySkuCompetitor lookup (same as Reverb / Amazon tabulators)
         try {

@@ -255,6 +255,15 @@
                         </ul>
                     </div>
 
+                    <div class="form-check form-switch d-inline-flex align-items-center gap-1 mb-0 ms-1"
+                        title="Promotion ON/OFF. OFF = PRMT % and other promo values are not applied on this page.">
+                        <input class="form-check-input" type="checkbox" role="switch" id="bestbuy-promo-switch"
+                            {{ \App\Http\Controllers\MarketPlace\BestBuyPricingController::isPromoEnabled() ? 'checked' : '' }}>
+                        <label class="form-check-label small fw-semibold" for="bestbuy-promo-switch">
+                            Promotion <span id="bestbuy-promo-state">{{ \App\Http\Controllers\MarketPlace\BestBuyPricingController::isPromoEnabled() ? 'On' : 'Off' }}</span>
+                        </label>
+                    </div>
+
                     <button id="export-btn" class="btn btn-sm btn-info" title="Export CSV">
                         <i class="fas fa-file-excel"></i>
                     </button>
@@ -1899,6 +1908,34 @@
         });
         document.getElementById('sku-link-lmp-save-btn')?.addEventListener('click', function () {
             saveLinkedSkuFromModal();
+        });
+
+        // Promotion ON/OFF switch (saved on server, table reloads so PRMT % etc. update)
+        document.getElementById('bestbuy-promo-switch')?.addEventListener('change', function () {
+            const sw = this;
+            const enabled = sw.checked;
+            sw.disabled = true;
+            fetch('/bestbuy-promotion-setting', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+                },
+                body: JSON.stringify({ enabled: enabled })
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (res) {
+                    if (!res || !res.success) throw new Error('save failed');
+                    const label = document.getElementById('bestbuy-promo-state');
+                    if (label) label.textContent = res.enabled ? 'On' : 'Off';
+                    if (table) table.replaceData();
+                })
+                .catch(function () {
+                    sw.checked = !enabled;
+                    alert('Could not save the Promotion setting. Please try again.');
+                })
+                .finally(function () { sw.disabled = false; });
         });
 
         // Initialize Tabulator

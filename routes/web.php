@@ -4312,6 +4312,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
 
     Route::get('/bestbuy-pricing', [\App\Http\Controllers\MarketPlace\BestBuyPricingController::class, 'bestbuyPricingView'])->name('bestbuy.pricing');
     Route::get('/bestbuy-data-json', [\App\Http\Controllers\MarketPlace\BestBuyPricingController::class, 'bestbuyDataJson'])->name('bestbuy.data.json');
+    Route::get('/bestbuy-promotion-setting', [\App\Http\Controllers\MarketPlace\BestBuyPricingController::class, 'getPromoSetting'])->name('bestbuy.promotion.setting.get');
+    Route::post('/bestbuy-promotion-setting', [\App\Http\Controllers\MarketPlace\BestBuyPricingController::class, 'savePromoSetting'])->name('bestbuy.promotion.setting.save');
     Route::post('/bestbuy-save-nr', [\App\Http\Controllers\MarketPlace\BestBuyPricingController::class, 'saveNrToDatabase'])->name('bestbuy.save.nr');
     Route::post('/bestbuy-save-links', [\App\Http\Controllers\MarketPlace\BestBuyPricingController::class, 'saveLinks'])->name('bestbuy.save.links');
     // Single route handles both batch {updates:[...]} and single {sku,sprice} payloads
