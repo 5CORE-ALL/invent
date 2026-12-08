@@ -88,6 +88,17 @@
             transition: transform .15s;
         }
         .table-responsive thead th .vh-dot:hover { transform: scale(1.3); }
+        /* History dot placed after the N Verify / Verified badges */
+        .vh-badge-dot {
+            flex: 0 0 auto;
+            width: 14px; height: 14px; margin: 0 6px 0 -2px; padding: 0;
+            border: 2px solid #fff; border-radius: 50%; cursor: pointer;
+            transition: transform .15s;
+        }
+        .vh-badge-dot.vh-green { background: #22c55e; animation: vh-pulse 1.9s infinite; box-shadow: 0 0 0 0 rgba(34, 197, 94, .8); }
+        .vh-badge-dot.vh-red { background: #ef4444; animation: vh-pulse-red 1.9s infinite; box-shadow: 0 0 0 0 rgba(239, 68, 68, .8); }
+        .vh-badge-dot:hover { transform: scale(1.3); }
+        @keyframes vh-pulse-red { 70% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
         @keyframes vh-pulse { 70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
 
         #verifiedHistoryModal .modal-dialog { max-width: 860px; }
@@ -110,6 +121,10 @@
         #verifiedHistoryModal .vh-hint { font-size: .72rem; color: rgba(230,236,255,.55); margin-top: 10px; }
         #verifiedHistoryModal .vh-empty { text-align: center; padding: 60px 10px; color: rgba(230,236,255,.7); }
         .vh-delta-up { color: #a7f3d0; } .vh-delta-down { color: #fecaca; }
+        /* N Verify mode: red header (fewer not-verified SKUs is the good direction) */
+        #verifiedHistoryModal.vh-mode-red .modal-content { background: radial-gradient(900px 420px at 90% -10%, rgba(239, 68, 68, .22), transparent 60%), #0d1224; }
+        #verifiedHistoryModal.vh-mode-red .vh-head { background: linear-gradient(135deg, #dc2626 0%, #f97316 55%, #a855f7 100%); }
+        #verifiedHistoryModal.vh-mode-red .vh-btn.is-on { background: linear-gradient(135deg, #dc2626, #f97316); }
         /* Horizontal header label - no rotation (Parent, SKU) */
         .table-responsive thead th .th-horizontal-label {
             display: block;
@@ -1124,9 +1139,11 @@
                                         <span class="badge bg-danger rounded-1 d-inline-flex align-items-center badge-filter" id="notVerifiedBadge" title="Click to show only Not-Verified SKUs" style="font-size: 0.95rem; padding: 0.5rem 0.9rem; font-weight: 500; cursor: pointer;">
                                             N Verify <span id="notVerifiedCount" class="ms-2 fw-bold">0</span>
                                         </span>
+                                        <button type="button" class="vh-badge-dot vh-red" id="notVerifiedHistoryDot" data-vh-mode="not_verified" title="N Verify history — graph of how many SKUs are not verified" aria-label="N Verify history"></button>
                                         <span class="badge bg-success rounded-1 d-inline-flex align-items-center badge-filter" id="verifiedBadge" title="Click to show only Verified SKUs" style="font-size: 0.95rem; padding: 0.5rem 0.9rem; font-weight: 500; cursor: pointer;">
                                             Verified <span id="verifiedCount" class="ms-2 fw-bold">0</span>
                                         </span>
+                                        <button type="button" class="vh-badge-dot vh-green" id="verifiedBadgeHistoryDot" data-vh-mode="verified" title="Verified history — graph of how many SKUs are verified" aria-label="Verified history"></button>
                                     </div>
                                 </div>
                                 <div class="d-flex align-items-center gap-2">
@@ -1681,21 +1698,31 @@
         let days = 30;
         let chart = null;
         let last = null;
+        let mode = 'verified'; // 'verified' (green dot after Verified) or 'not_verified' (red dot after N Verify)
         const el = function (id) { return document.getElementById(id); };
         const fmt = function (n) { return Number(n).toLocaleString(); };
+        // For N Verify a drop is the good direction, so the colours are flipped.
         const signed = function (n) {
-            if (n === null || n === undefined) return '—';
-            return n === 0 ? '0' : '<span class="' + (n > 0 ? 'vh-delta-up' : 'vh-delta-down') + '">' + (n > 0 ? '▲ +' : '▼ −') + fmt(Math.abs(n)) + '</span>';
+            if (n === null || n === undefined || isNaN(n)) return '—';
+            const good = mode === 'not_verified' ? n < 0 : n > 0;
+            return n === 0 ? '0' : '<span class="' + (good ? 'vh-delta-up' : 'vh-delta-down') + '">' + (n > 0 ? '▲ +' : '▼ −') + fmt(Math.abs(n)) + '</span>';
+        };
+        const valOf = function (p) {
+            if (!p) return null;
+            return mode === 'not_verified' ? (p.not_verified == null ? null : Number(p.not_verified)) : Number(p.verified);
         };
 
         function paint(d) {
             const s = d.series || [];
+            const isN = mode === 'not_verified';
+            el('verifiedHistoryModal').classList.toggle('vh-mode-red', isN);
+            el('verifiedHistoryTitle').textContent = isN ? 'N Verify history' : 'Verified history';
             el('vhVerified').textContent = fmt(d.current.verified);
             el('vhNotVerified').textContent = fmt(d.current.not_verified);
-            el('vhSub').textContent = 'Child SKUs verified on Dim & Wt Master · ' + fmt(d.current.total) + ' SKUs in total · one point per day (California)';
+            el('vhSub').textContent = (isN ? 'Child SKUs not yet verified on Dim & Wt Master' : 'Child SKUs verified on Dim & Wt Master') + ' · ' + fmt(d.current.total) + ' SKUs in total · one point per day (California)';
             const n = s.length;
-            el('vhDayDelta').innerHTML = n >= 2 ? signed(s[n - 1].verified - s[n - 2].verified) : '—';
-            el('vhRangeDelta').innerHTML = n >= 2 ? signed(s[n - 1].verified - s[0].verified) : '—';
+            el('vhDayDelta').innerHTML = n >= 2 ? signed(valOf(s[n - 1]) - valOf(s[n - 2])) : '—';
+            el('vhRangeDelta').innerHTML = n >= 2 ? signed(valOf(s[n - 1]) - valOf(s[0])) : '—';
             el('vhRangeLabel').textContent = 'last ' + (days === 365 ? '1 year' : days + ' days');
             el('vhHint').textContent = d.first_date
                 ? 'History started ' + d.first_date + '. The latest point updates every time a Verified flag changes, and is saved at the end of each day.'
@@ -1716,18 +1743,19 @@
             if (!window.Chart) { return; }
             const ctx = el('vhCanvas').getContext('2d');
             const grad = ctx.createLinearGradient(0, 0, 0, 320);
-            grad.addColorStop(0, 'rgba(34,197,94,.45)');
-            grad.addColorStop(1, 'rgba(34,197,94,0)');
+            const line = isN ? '#f87171' : '#4ade80';
+            grad.addColorStop(0, isN ? 'rgba(239,68,68,.45)' : 'rgba(34,197,94,.45)');
+            grad.addColorStop(1, isN ? 'rgba(239,68,68,0)' : 'rgba(34,197,94,0)');
             chart = new Chart(ctx, {
                 type: 'line',
                 data: {
                     labels: s.map(function (p) { return p.date; }),
                     datasets: [{
-                        label: 'Verified SKUs',
-                        data: s.map(function (p) { return p.verified; }),
-                        borderColor: '#4ade80', backgroundColor: grad, fill: true, tension: 0.3,
+                        label: isN ? 'N Verify SKUs' : 'Verified SKUs',
+                        data: s.map(valOf),
+                        borderColor: line, backgroundColor: grad, fill: true, tension: 0.3,
                         borderWidth: 4, pointRadius: n > 45 ? 2 : 5, pointHoverRadius: 8,
-                        pointBackgroundColor: '#0d1224', pointBorderColor: '#4ade80', pointBorderWidth: 3
+                        pointBackgroundColor: '#0d1224', pointBorderColor: line, pointBorderWidth: 3
                     }]
                 },
                 options: {
@@ -1746,7 +1774,7 @@
                     },
                     scales: {
                         x: { ticks: { color: '#aab4e8', maxRotation: 0, autoSkip: true, maxTicksLimit: 10 }, grid: { color: 'rgba(255,255,255,.05)' } },
-                        y: { ticks: { color: '#aab4e8', precision: 0 }, grid: { color: 'rgba(255,255,255,.07)' }, title: { display: true, text: 'Verified SKUs', color: '#aab4e8' } }
+                        y: { ticks: { color: '#aab4e8', precision: 0 }, grid: { color: 'rgba(255,255,255,.07)' }, title: { display: true, text: isN ? 'N Verify SKUs' : 'Verified SKUs', color: '#aab4e8' } }
                     }
                 }
             });
@@ -1772,10 +1800,12 @@
         }
 
         document.addEventListener('click', function (e) {
-            const dot = e.target.closest('#verifiedHistoryDot');
+            const dot = e.target.closest('#verifiedHistoryDot, .vh-badge-dot');
             if (dot) {
                 e.preventDefault();
-                e.stopPropagation(); // do not sort the column
+                e.stopPropagation(); // do not sort the column / filter by the badge
+                mode = dot.getAttribute('data-vh-mode') === 'not_verified' ? 'not_verified' : 'verified';
+                last = null;
                 const m = el('verifiedHistoryModal');
                 if (window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(m).show();
                 load();
