@@ -526,8 +526,8 @@
          * the same price right after. Falls back to the saved S PRC (with the A Price floor) while the rules load.
          */
         function ppDisplayedSprice(data) {
-            // Set by hand with Prc Mode: the page shows the saved price exactly, not the rule price (no A Price floor either).
-            if (data && !ppIsParentRow(data) && data.sprice_manual && (parseFloat(data.SPRICE) || 0) > 0) return parseFloat(data.SPRICE);
+            // Set by hand with Prc Mode: the page shows the saved price, not the rule price, but never below A Price (the higher of the two).
+            if (data && !ppIsParentRow(data) && data.sprice_manual && (parseFloat(data.SPRICE) || 0) > 0) return ppAmzFloor(data, parseFloat(data.SPRICE));
             const live = ppLiveRuleSprice(data);
             if (live > 0) return live;
             const saved = ppSavedSprice(data);
@@ -535,6 +535,14 @@
             if (typeof window.chStdIsClearance === 'function' && window.chStdIsClearance(data)) return saved;
             const amz = ppAmazonPrice(data);
             return (amz > 0 && saved < amz - 0.015) ? amz : saved;
+        }
+        /** S PRC = the higher of the price and A Price (A Price when the price is lower). Clearance SKUs keep their own price. */
+        function ppAmzFloor(data, price) {
+            const p = Math.round((parseFloat(price) || 0) * 100) / 100;
+            if (!(p > 0)) return p;
+            if (data && typeof window.chStdIsClearance === 'function' && window.chStdIsClearance(data)) return p;
+            const amz = ppAmazonPrice(data);
+            return (amz > 0 && p + 0.0001 < amz) ? amz : p;
         }
         // Names the shared rule hover card uses (partials/temu-rule-hover, kind 'purchasing_power').
         function ppShownSprice(data) { return ppDisplayedSprice(data); }
@@ -777,6 +785,8 @@
                     newPrice = ppRetailRound(raw, current);
                 }
                 if (!(newPrice > 0)) { skipped++; return; }
+                // A Price floor: the higher of the computed price and A Price.
+                newPrice = ppAmzFloor(d, newPrice);
                 planned.push({ sku: sku, row: row, price: newPrice });
             });
 

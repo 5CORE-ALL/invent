@@ -503,9 +503,10 @@
     function macysDisplayedSprice(data) {
         if (!data || isMacysParentRow(data)) return 0;
         // Prc Mode Apply (Decrease / Increase / Same Price / Target %): the hand-saved S PRC is shown exactly, the rule price does not hide it.
+        // A Price floor: S PRC is the higher of the set price and A Price (never below Amazon).
         if (data.sprice_manual) {
             const manual = parseFloat(data.SPRICE != null && data.SPRICE !== '' ? data.SPRICE : data.sprice) || 0;
-            if (manual > 0) return Math.round(manual * 100) / 100;
+            if (manual > 0) return macysAmzFloor(data, Math.round(manual * 100) / 100);
         }
         // Cleared with the Clear SPRICE button: stays blank (no rule repaint) until reload or a rule switch.
         if (window.macysSpriceClearedSkus && window.macysSpriceClearedSkus.size > 0
@@ -514,13 +515,22 @@
         if (live > 0) return live;
         if (typeof chPromoTableSprice === 'function') {
             const saved = Number(chPromoTableSprice(data)) || 0;
-            if (saved > 0) return saved;
+            if (saved > 0) return macysAmzFloor(data, saved);
         }
         const value = parseFloat(data.SPRICE) || 0;
         if (!(value > 0)) return 0;
-        return Math.round(value * 100) / 100;
+        return macysAmzFloor(data, Math.round(value * 100) / 100);
     }
     window.macysDisplayedSprice = macysDisplayedSprice;
+    /** S PRC = the higher of the price and A Price (A Price when the price is lower). Clearance SKUs keep their own price. */
+    function macysAmzFloor(data, price) {
+        const p = Math.round((parseFloat(price) || 0) * 100) / 100;
+        if (!(p > 0)) return p;
+        if (data && typeof window.chStdIsClearance === 'function' && window.chStdIsClearance(data)) return p;
+        const amz = macysAmazonPriceForRow(data);
+        return (amz > 0 && p + 0.0001 < amz) ? amz : p;
+    }
+    window.macysAmzFloor = macysAmzFloor;
     function macysAmazonPriceForRow(data) {
         return Math.round((Number(data && (data['A Price'] != null ? data['A Price'] : (data.a_price || data.amazon_price))) || 0) * 100) / 100;
     }
@@ -1336,6 +1346,8 @@
                     newPrice = Math.max(0.01, +newPrice.toFixed(2));
                 }
                 if (!(newPrice > 0)) { skipped++; return; }
+                // A Price floor: the higher of the computed price and A Price.
+                newPrice = macysAmzFloor(rowData, newPrice);
                 updates.push({ sku: sku, sprice: newPrice });
             });
 
