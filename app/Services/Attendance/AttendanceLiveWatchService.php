@@ -305,8 +305,37 @@ class AttendanceLiveWatchService
     /** The employee clicked "Enable Camera" in the desktop app (on duty, checked by the caller). */
     public function cameraStart(User $employee, AttendanceSession $session): void
     {
+        // A fresh Enable Camera click supersedes an earlier "President turned it off".
+        Cache::forget($this->cameraRemoteOffKey($employee->id));
         $this->cameraTouchState($employee->id, $session->id);
         Cache::forget($this->cameraFrameKey($employee->id));
+    }
+
+    /**
+     * The President turned the employee's camera off. Once the employee has switched it ON, only the
+     * President can end it. The agent finds out on its next frame upload (see cameraConsumeRemoteOff).
+     */
+    public function cameraTurnOff(int $userId): void
+    {
+        $this->cameraStop($userId);
+        Cache::put($this->cameraRemoteOffKey($userId), true, 120);
+    }
+
+    /** True once after cameraTurnOff(): tells the employee's agent to shut its webcam down. */
+    public function cameraConsumeRemoteOff(int $userId): bool
+    {
+        return (bool) Cache::pull($this->cameraRemoteOffKey($userId));
+    }
+
+    /** Is a camera flag currently set (the agent reported it ON recently)? Used by the Camera Access page. */
+    public function cameraFlagged(int $userId): bool
+    {
+        return Cache::has($this->cameraStateKey($userId));
+    }
+
+    private function cameraRemoteOffKey(int $userId): string
+    {
+        return 'attendance:camera:remote_off:'.$userId;
     }
 
     /** Camera turned off / attendance ended: drop the flag and the last frame immediately. */

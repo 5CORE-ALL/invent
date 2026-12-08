@@ -596,6 +596,18 @@ class AttendanceAgentController extends Controller
             return $this->cameraDisabledResponse();
         }
 
+        // The President turned this camera off: the employee cannot keep it running.
+        if ($this->liveWatchService->cameraConsumeRemoteOff((int) $user->id)) {
+            return response()->json([
+                'ok' => true,
+                'accepted' => false,
+                'camera_on' => false,
+                'viewer_active' => false,
+                'stop' => true,
+                'reason' => 'president',
+            ]);
+        }
+
         $request->validate([
             'frame' => 'required|file|mimetypes:image/jpeg|max:'.max(64, (int) config('attendance.camera.frame_max_kb', 512)),
         ]);

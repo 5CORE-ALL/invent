@@ -1976,7 +1976,8 @@ ipcMain.handle('cameraFrame', async (_e, bytes) => {
         form.append('frame', Buffer.from(bytes), { filename: 'camera.jpg', contentType: 'image/jpeg' });
         const { data } = await uploadApi(10000).post('/camera/frame', form, { headers: form.getHeaders() });
         if (data?.stop) {
-            stopCamera('off_duty', { remote: false });
+            // reason 'president': the President turned the camera off (employees cannot end it themselves).
+            stopCamera(data.reason === 'president' ? 'president' : 'off_duty', { remote: false });
             return { ok: true, stop: true };
         }
         if (data?.camera_on === false) {
