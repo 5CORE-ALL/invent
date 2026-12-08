@@ -124,6 +124,19 @@ class LinkedItemDataService
             }
         }
 
+        // A category chosen or suggested on Marketplace Export for this template counts too.
+        if (Schema::hasTable('export_sku_data')) {
+            $rows = DB::table('export_sku_data')->where('template_key', $this->templateKey())
+                ->whereNotNull('category_code')->where('category_code', '!=', '')->get(['sku', 'category_code']);
+            foreach ($rows as $row) {
+                $key = $this->skuKey((string) $row->sku);
+                $hit = $this->catalog->find($this->channel, (string) $row->category_code);
+                if ($hit !== null && ! isset($byKey[$key])) {
+                    $byKey[$key] = $hit['path'];
+                }
+            }
+        }
+
         // A marketplace with a single category (a flat template): every SKU is in it.
         $all = $this->catalog->all($this->channel);
         if (count($all) === 1) {
@@ -174,6 +187,66 @@ class LinkedItemDataService
         }
 
         return $out;
+    }
+
+    /**
+     * A SKU without a category gets the one that fits its title best (one per parent, every child shares it), stored on
+     * the page. Only for a marketplace with several categories and no source of its own for them (Purchasing Power ...).
+     * A category that is already there is never changed.
+     *
+     * @param  iterable<int, object>  $listing
+     * @return int  groups (parents) that got a category
+     */
+    public function suggestMissing(iterable $listing): int
+    {
+        $all = $this->catalog->all($this->channel);
+        if (! $this->ready() || count($all) < 2) {
+            return 0;
+        }
+        $paths = array_values(array_map(static fn ($c) => (string) $c['path'], $all));
+        $have = $this->categoriesBySku($listing);
+
+        $titles = [];
+        $cols = array_values(array_filter(['title150', 'title100', 'title80', 'title60'], static fn ($c) => Schema::hasColumn('product_master', $c)));
+        foreach (DB::table('product_master')->whereNotNull('sku')->get(array_merge(['sku'], $cols)) as $row) {
+            foreach ($cols as $c) {
+                if (trim((string) ($row->$c ?? '')) !== '') {
+                    $titles[$this->skuKey((string) $row->sku)] = trim((string) $row->$c);
+                    break;
+                }
+            }
+        }
+
+        $groups = [];
+        foreach ($listing as $item) {
+            $sku = trim((string) ($item->sku ?? ''));
+            if ($sku === '' || stripos($sku, 'PARENT') !== false) {
+                continue;
+            }
+            $key = $this->skuKey($sku);
+            $parent = trim((string) ($item->parent ?? ''));
+            $group = ($parent !== '' && stripos($parent, 'PARENT') !== 0) ? 'p:'.$this->skuKey($parent) : 's:'.$key;
+            $groups[$group]['skus'][] = $sku;
+            $groups[$group]['has'] = ($groups[$group]['has'] ?? false) || (($have[$key] ?? '') !== '');
+            if (isset($titles[$key]) && count($groups[$group]['titles'] ?? []) < 3) {
+                $groups[$group]['titles'][] = $titles[$key];
+            }
+        }
+
+        $done = 0;
+        foreach ($groups as $g) {
+            if ($g['has'] || empty($g['titles'])) {
+                continue;
+            }
+            $cat = $this->export->suggestCategory(implode(' ', $g['titles']), $paths);
+            if ($cat === null) {
+                continue;
+            }
+            $this->storeCategory($g['skus'], $cat);
+            $done++;
+        }
+
+        return $done;
     }
 
     /**
@@ -310,8 +383,13 @@ class LinkedItemDataService
             return ['new' => 0, 'filled' => 0, 'skus' => 0, 'no_category' => 0];
         }
         $listing = AutomatedListingPage::rows($this->channel, false, false);
+        $this->suggestMissing($listing);
         $categories = $this->categoriesBySku($listing);
-        $known = array_flip(array_map(fn ($s) => $this->skuKey((string) $s), DB::table($this->table())->pluck('sku')->all()));
+        // A row that only holds a category (no values yet) is still new: its cells get filled.
+        $known = array_flip(array_map(
+            fn ($s) => $this->skuKey((string) $s),
+            DB::table($this->table())->whereNotNull('specifics')->whereNotIn('specifics', ['', '{}', '[]'])->pluck('sku')->all()
+        ));
 
         $new = [];
         foreach ($listing as $item) {
