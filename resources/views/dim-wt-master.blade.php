@@ -5324,6 +5324,34 @@
                 const bulkHint = document.getElementById('bulkEditOnlyChangedHint');
                 if (bulkHint) bulkHint.style.display = 'none';
             });
+
+            // Pagination controls (must live in this same scope: they use renderTable / dimWtPageSize / dimWtPage)
+            (function () {
+                const sel = document.getElementById('dimWtPageSize');
+                if (sel) {
+                    sel.value = dimWtPageSize;
+                    sel.addEventListener('change', function () {
+                        dimWtPageSize = DIM_WT_PAGE_SIZES.indexOf(this.value) !== -1 ? this.value : '100';
+                        try { localStorage.setItem(DIM_WT_PAGE_SIZE_KEY, dimWtPageSize); } catch (e) { /* storage blocked */ }
+                        dimWtPage = 1;
+                        renderTable(dimWtLastData, true);
+                        const wrap = document.getElementById('dimWtTableWrap');
+                        if (wrap) wrap.scrollTop = 0;
+                    });
+                }
+                const pageCount = function () {
+                    if (dimWtPageSize === 'all') return 1;
+                    return Math.max(1, Math.ceil(dimWtLastData.length / parseInt(dimWtPageSize, 10)));
+                };
+                const bind = function (id, fn) {
+                    const el = document.getElementById(id);
+                    if (el) el.addEventListener('click', fn);
+                };
+                bind('dimWtPageFirst', function () { dimWtGoToPage(1); });
+                bind('dimWtPagePrev', function () { dimWtGoToPage(Math.max(1, dimWtPage - 1)); });
+                bind('dimWtPageNext', function () { dimWtGoToPage(Math.min(pageCount(), dimWtPage + 1)); });
+                bind('dimWtPageLast', function () { dimWtGoToPage(pageCount()); });
+            })();
         });
     </script>
     <script>
@@ -5378,34 +5406,6 @@
                     hInchInput.value = val ? val.toFixed(2) : '';
                 });
             }
-
-            // Pagination controls
-            (function () {
-                const sel = document.getElementById('dimWtPageSize');
-                if (sel) {
-                    sel.value = dimWtPageSize;
-                    sel.addEventListener('change', function () {
-                        dimWtPageSize = DIM_WT_PAGE_SIZES.indexOf(this.value) !== -1 ? this.value : '100';
-                        try { localStorage.setItem(DIM_WT_PAGE_SIZE_KEY, dimWtPageSize); } catch (e) { /* storage blocked */ }
-                        dimWtPage = 1;
-                        renderTable(dimWtLastData, true);
-                        const wrap = document.getElementById('dimWtTableWrap');
-                        if (wrap) wrap.scrollTop = 0;
-                    });
-                }
-                const pageCount = function () {
-                    if (dimWtPageSize === 'all') return 1;
-                    return Math.max(1, Math.ceil(dimWtLastData.length / parseInt(dimWtPageSize, 10)));
-                };
-                const bind = function (id, fn) {
-                    const el = document.getElementById(id);
-                    if (el) el.addEventListener('click', fn);
-                };
-                bind('dimWtPageFirst', function () { dimWtGoToPage(1); });
-                bind('dimWtPagePrev', function () { dimWtGoToPage(Math.max(1, dimWtPage - 1)); });
-                bind('dimWtPageNext', function () { dimWtGoToPage(Math.min(pageCount(), dimWtPage + 1)); });
-                bind('dimWtPageLast', function () { dimWtGoToPage(pageCount()); });
-            })();
 
         });
     </script>
