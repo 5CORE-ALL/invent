@@ -352,13 +352,15 @@
                 s.growth_investment = ((resp && resp.data) || []).reduce(function(a, r) { return a + Number(r.growth_investment || 0); }, 0);
                 summaries.campaigns = { s: s, resp: resp };
                 if (view === 'campaigns') { renderBadges(); }
-                return (resp && resp.data) ? resp.data : [];
+                // the Cost column is gone, so keep the highest-spend-first order by sorting the data itself
+                const rows = (resp && resp.data) ? resp.data.slice() : [];
+                rows.sort(function(a, b) { return Number(b.cost || 0) - Number(a.cost || 0); });
+                return rows;
             },
             layout: 'fitDataStretch',
             pagination: true,
             paginationSize: 50,
             paginationSizeSelector: [25, 50, 100, 250],
-            initialSort: [{ column: 'cost', dir: 'desc' }],
             placeholder: 'No TikTok campaign data yet.',
             columns: [
                 { title: '', field: 'campaign_id', width: 56, headerSort: false, hozAlign: 'center', headerHozAlign: 'center', frozen: true,
@@ -373,7 +375,6 @@
                   } },
                 { title: 'Campaign name', field: 'campaign_name', minWidth: 240, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
                 numCol('Current budget', 'budget', 140, wholeMoneyCell),
-                numCol('Cost', 'cost', 110, wholeMoneyCell),
                 numCol('SKU orders', 'sku_orders', 110, intCell),
                 numCol('Cost per order', 'cost_per_order', 130, wholeMoneyCell),
                 numCol('Gross revenue', 'gross_revenue', 130, wholeMoneyCell),
