@@ -499,7 +499,8 @@ class WalmartControllerMarket extends Controller
         $sku = strtoupper($request->input('sku'));
         $sprice = $request->input('sprice');
 
-        if (!$sku || !$sprice) {
+        // sprice = 0 is allowed: it means "Clear SPRICE" (Prc Mode / Clear SPRICE button).
+        if (!$sku || $sprice === null || $sprice === '' || !is_numeric($sprice) || floatval($sprice) < 0) {
             return response()->json(['error' => 'SKU and sprice are required.'], 400);
         }
 
@@ -527,12 +528,12 @@ class WalmartControllerMarket extends Controller
 
         // Calculate SPFT% and SROI% (using 0.80 for Walmart like Amazon)
         $spriceFloat = floatval($sprice);
-        
+
         // SPFT% = ((SPRICE * 0.80 - LP - Ship) / SPRICE) * 100
         $spft = $spriceFloat > 0 ? round((($spriceFloat * 0.80 - $ship - $lp) / $spriceFloat) * 100, 2) : 0;
-        
+
         // SROI% = ((SPRICE * 0.80 - LP - Ship) / LP) * 100
-        $sroi = $lp > 0 ? round((($spriceFloat * 0.80 - $ship - $lp) / $lp) * 100, 2) : 0;
+        $sroi = ($lp > 0 && $spriceFloat > 0) ? round((($spriceFloat * 0.80 - $ship - $lp) / $lp) * 100, 2) : 0;
         
         Log::info('Calculated values', ['sprice' => $spriceFloat, 'spft' => $spft, 'sroi' => $sroi]);
 

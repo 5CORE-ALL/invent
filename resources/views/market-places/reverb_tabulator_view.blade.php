@@ -731,6 +731,7 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    <button id="clear-sprice-btn" class="btn btn-sm btn-danger flex-shrink-0" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
 
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'reverb'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'reverb'])
@@ -1262,6 +1263,9 @@
         if (!data || isReverbParentRow(data)) return 0;
         // Hand-set S PRC (Price Increase modal): no rule price on top — the page shows the saved price
         if (data.sprice_manual && reverbSavedSprice(data) > 0) return 0;
+        // Cleared with the Clear SPRICE button: stays blank (no rule repaint) until reload or a rule switch.
+        if (window.reverbSpriceClearedSkus && window.reverbSpriceClearedSkus.size > 0
+            && window.reverbSpriceClearedSkus.has(String((data['(Child) sku'] || data.sku || '')).trim().toUpperCase())) return 0;
         try {
             // Both switches OFF: no rule prices anything, the saved S PRC stays as it is.
             if (reverbSpriceRule() === 'none') return 0;
@@ -1345,6 +1349,8 @@
     window.reverbRefreshSpriceCells = reverbRefreshSpriceCells;
     // Switch Sprc Dil <-> Std prc vs dil: repaint at once from the ON rule. The server saves the same S PRC right after the response.
     window.spriceOnRuleSwitched = function() {
+        // A rule switch refills S PRC: SKUs cleared with the Clear SPRICE button are included again.
+        if (window.reverbSpriceClearedSkus) window.reverbSpriceClearedSkus.clear();
         reverbRefreshSpriceCells();
         if (typeof showToast === 'function') showToast((reverbSpriceRule() === 'none' ? 'S PRC rules are OFF, S PRC is left as it is' : 'S PRC now follows ' + (reverbSpriceRule() === 'dil' ? 'Sprc Dil' : 'Std prc vs dil')), 'info');
     };
@@ -3908,6 +3914,64 @@
         });
         $('#reverb-prc-input').on('keypress', function(e) {
             if (e.which === 13) $('#reverb-prc-apply-btn').click();
+        });
+
+        // ========== Clear SPRICE for the ticked rows (same as /amazon-tabulator-view) ==========
+        $('#clear-sprice-btn').on('click', function() {
+            const rowByKey = {};
+            (table.getRows('all') || []).forEach(function(r) {
+                const d = r.getData() || {};
+                if (reverbRowIsChild(d)) rowByKey[reverbRowSkuKey(reverbRowSku(d))] = r;
+            });
+            const skus = Array.from(selectedSkus).filter(function(s) { return !!rowByKey[reverbRowSkuKey(s)]; });
+            if (skus.length === 0) {
+                showToast('Please select SKUs first (pick a Prc Mode to show the checkboxes)', 'error');
+                return;
+            }
+            if (!confirm('Are you sure you want to clear SPRICE for ' + skus.length + ' selected SKU(s)?')) return;
+
+            // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs:
+            // they stay blank until the page reloads or the ON rule is switched.
+            const clearedSet = window.reverbSpriceClearedSkus || (window.reverbSpriceClearedSkus = new Set());
+            const $btn = $(this);
+            $btn.prop('disabled', true);
+            let idx = 0, ok = 0, failed = 0;
+
+            function finish() {
+                $btn.prop('disabled', false);
+                if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e) { /* ignore */ } }
+                if (ok > 0) showToast('SPRICE cleared for ' + ok + ' SKU(s)', 'success');
+                if (failed > 0) showToast('Failed to clear SPRICE for ' + failed + ' SKU(s)', 'error');
+            }
+
+            function next() {
+                if (idx >= skus.length) { finish(); return; }
+                const sku = skus[idx++];
+                const row = rowByKey[reverbRowSkuKey(sku)];
+                clearedSet.add(reverbRowSkuKey(sku));
+                // Wipe locally (SPRICE + SGPFT / SPFT / SROI / SNROI columns, manual flag), then persist sprice 0.
+                if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
+                try {
+                    row.update({
+                        SPRICE: 0, sprice: 0, has_custom_sprice: false, sprice_manual: false,
+                        SGPFT: 0, SPFT: 0, SROI: 0, SGROI: 0, SNROI: 0, SNPFT: 0,
+                        SPRICE_STATUS: null
+                    });
+                } catch (e) { /* ignore */ }
+                try { row.reformat(); } catch (e) { /* ignore */ }
+                if (typeof reverbSyncRowInDataset === 'function') {
+                    reverbSyncRowInDataset(sku, { SPRICE: 0, sprice: 0, has_custom_sprice: false, sprice_manual: false });
+                }
+                $.ajax({
+                    url: '/reverb-save-sprice',
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    data: { sku: sku, sprice: 0, _token: '{{ csrf_token() }}' }
+                }).done(function() { ok++; })
+                  .fail(function(xhr) { console.error('Clear SPRICE error:', sku, xhr && xhr.responseText); failed++; })
+                  .always(function() { setTimeout(next, 60); });
+            }
+            next();
         });
 
         // SKU Search functionality

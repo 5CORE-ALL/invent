@@ -5296,7 +5296,11 @@
                     const effectiveR2s = r2s;
                     const effectiveTransit = transit;
 
-                    const toOrder = Math.round(effectiveMslForToOrder - inv - effectiveTransit - effectiveOrderGiven - effectiveR2s);
+                    // Rule: NRP = 2BDC (stored as NR) products never need ordering -> 2 Ord = 0.
+                    const isNrpItem = String(item.nr ?? item.NR ?? '').trim().toUpperCase() === 'NR';
+                    const toOrder = isNrpItem
+                        ? 0
+                        : Math.round(effectiveMslForToOrder - inv - effectiveTransit - effectiveOrderGiven - effectiveR2s);
 
                     const stageNorm = String(itemStage || '').trim().toLowerCase();
                     const rawTwoOrder = parseFloat(item.two_order_qty ?? item['two_order_qty'] ?? 0) || 0;
@@ -7448,7 +7452,37 @@
                                 if (!row) return;
                                 
                                 if (field === 'NR') {
-                                    row.update({ nr: newValue }, true);
+                                    // Rule: NRP = 2BDC (NR) -> 2 Ord = 0; otherwise recompute from MSL/INV/pipeline.
+                                    const nrRowData = row.getData();
+                                    let nrToOrder = 0;
+                                    if (String(newValue || '').trim().toUpperCase() !== 'NR') {
+                                        const rawNr = nrRowData.raw_data || {};
+                                        const nMsl = parseFloat(nrRowData.msl) || 0;
+                                        const nInv = parseFloat(nrRowData.INV ?? rawNr.INV) || 0;
+                                        const nTransit = parseFloat(nrRowData.transit) || 0;
+                                        const nMip = parseFloat(nrRowData.order_given) || 0;
+                                        const nR2s = parseFloat(nrRowData.readyToShipQty) || 0;
+                                        nrToOrder = Math.round(nMsl - nInv - nTransit - nMip - nR2s);
+                                    }
+                                    row.update({ nr: newValue, to_order: nrToOrder }, true);
+                                    (function() {
+                                        const pKey = nrRowData.Parent || nrRowData.parentKey;
+                                        if (!pKey) return;
+                                        let sumTo = 0, pRow = null;
+                                        table.getRows().forEach(function(r) {
+                                            const d = r.getData();
+                                            if ((d.Parent || d.parentKey || '') !== pKey) return;
+                                            const isP = d.is_parent === true || String(d.SKU || '').toLowerCase().includes('parent');
+                                            if (isP) pRow = r; else sumTo += parseFloat(d.to_order) || 0;
+                                        });
+                                        if (pRow) {
+                                            pRow.update({ to_order: sumTo }, true);
+                                            const pc = pRow.getCells().find(function(x) { return x.getField() === 'to_order'; });
+                                            if (pc) pc.reformat();
+                                        }
+                                    })();
+                                    const toOrdCell = row.getCells().find(function(c) { return c.getField() === 'to_order'; });
+                                    if (toOrdCell) toOrdCell.reformat();
                                     const nrCell = row.getCells().find(function(c) { return c.getField() === 'nr'; });
                                     if (nrCell) nrCell.reformat();
                                     setCombinedFilters();

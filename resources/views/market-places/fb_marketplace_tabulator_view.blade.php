@@ -147,6 +147,7 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    <button id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                     <div id="discount-input-container" class="align-items-center gap-2" style="display: none;">
                         <span id="adjust-input-label" class="text-muted small d-none">Same Price ($):</span>
                         <span id="adjust-type-select-wrap">
@@ -1217,6 +1218,51 @@
                         });
                         saveMercariStatus(d.sku, { sprice: newPrice });
                     });
+                });
+            }
+
+            // Clear SPRICE for the rows ticked in the left checkbox column (same as /amazon-tabulator-view)
+            const clearSpriceBtn = document.getElementById('clear-sprice-btn');
+            if (clearSpriceBtn) {
+                clearSpriceBtn.addEventListener('click', function() {
+                    const notify = function(type, msg) {
+                        if (window.toastr && typeof toastr[type] === 'function') toastr[type](msg);
+                        else alert(msg);
+                    };
+                    const selectedRows = (typeof table !== 'undefined' && table && table.getSelectedRows)
+                        ? table.getSelectedRows().filter(function(row) {
+                            const d = row.getData() || {};
+                            return d.sku && !d.is_parent_summary && !(d.Parent && String(d.Parent).startsWith('PARENT'));
+                        })
+                        : [];
+                    if (selectedRows.length === 0) {
+                        notify('error', 'Please select SKUs first (use the left checkbox column)');
+                        return;
+                    }
+                    if (!confirm('Are you sure you want to clear SPRICE for ' + selectedRows.length + ' selected SKU(s)?')) return;
+
+                    selectedRows.forEach(function(row) {
+                        const d = row.getData() || {};
+                        const key = String(d.sku).trim().toUpperCase();
+                        // Full-data copy the page re-reads when it redraws.
+                        (allTableData || []).some(function(r) {
+                            if (String((r && r.sku) || '').trim().toUpperCase() !== key) return false;
+                            r.SPRICE = 0; r.sprice = 0; r.sprice_manual = false; r.has_custom_sprice = false;
+                            r.SPFT = 0; r.SROI = 0;
+                            return true;
+                        });
+                        if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
+                        try {
+                            row.update({
+                                SPRICE: 0, sprice: 0, sprice_manual: false, has_custom_sprice: false,
+                                SPFT: 0, SROI: 0, SGPFT: 0, SGROI: 0, SNROI: 0, SNPFT: 0
+                            });
+                        } catch (e) { /* ignore */ }
+                        try { row.reformat(); } catch (e) { /* ignore */ }
+                        saveMercariStatus(d.sku, { sprice: 0 });
+                    });
+                    if (typeof updateSummary === 'function') { try { updateSummary(); } catch (e) { /* ignore */ } }
+                    notify('success', 'SPRICE cleared for ' + selectedRows.length + ' SKU(s)');
                 });
             }
 

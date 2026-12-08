@@ -1281,7 +1281,7 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->runInBackground()
             ->appendOutputTo($log));
-
+   
         $ist($schedule->command('app:fetch-doba-metrics')
             ->dailyAt('14:55')
             ->timezone('Asia/Kolkata')
@@ -1289,7 +1289,7 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->runInBackground()
             ->appendOutputTo($log));
-
+ 
         // Shein sales → shein_daily_data / shein_daily_data_l60.
         // Do not wrap in $ist(). between(09:00, 20:00) is checked against the
         // clock when schedule:run starts, so cron:run-missed at 20:15 never
