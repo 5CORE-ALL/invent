@@ -287,7 +287,7 @@ class AllMarketplaceMasterBadgeAggregator
      * channels/all-marketplace-master.blade.php.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{today_sales: float, t_orders: int, t_npft_pct: float, t_groi_pct: float, t_nroi_pct: float, t_ads_pct: float, t_views: int}
+     * @return array{today_sales: float, t_orders: int, t_npft_pct: float|null, t_groi_pct: float|null, t_nroi_pct: float|null, t_ads_pct: float, t_views: int}
      */
     public static function todayMetrics(array $rows): array
     {
@@ -326,7 +326,10 @@ class AllMarketplaceMasterBadgeAggregator
             // (T GP % / T COGS % from channel:refresh-today-profit). The rest have no Today profit
             // source; they are left out of both the numerator and the denominator instead of
             // repeating the channel's L30 percentages.
-            if (! empty($row['T Profit Measured'])) {
+            // A margin borrowed from the previous day ('T Profit Basis' = yesterday: no order yet in
+            // the current Pacific day, or the Today cache was just rolled over) is shown on the grid
+            // with an asterisk but is not Today's own measurement, so it must not be saved as Today.
+            if (! empty($row['T Profit Measured']) && ($row['T Profit Basis'] ?? 'today') !== 'yesterday') {
                 $gross = $sales * self::rowNumber($row, 'T GP %') / 100;
                 $totalProfitSales += $sales;
                 $totalGross += $gross;
@@ -340,9 +343,12 @@ class AllMarketplaceMasterBadgeAggregator
         return [
             'today_sales' => round($totalSales, 2),
             't_orders' => (int) round($totalOrders),
-            't_npft_pct' => $totalProfitSales > 0 ? round(($totalNet / $totalProfitSales) * 100, 2) : 0.0,
-            't_groi_pct' => $totalCogs > 0 ? round(($totalGross / $totalCogs) * 100, 2) : 0.0,
-            't_nroi_pct' => $totalCogs > 0 ? round(($totalNet / $totalCogs) * 100, 2) : 0.0,
+            // null = no channel has a measured Today margin yet (cache empty / nothing sold). It is
+            // NOT a 0% margin: null is skipped by BadgeDataHistory::recordPage(), a 0.0 was saved as a
+            // real point and later read back as "yesterday's Nprft% = 0.0%".
+            't_npft_pct' => $totalProfitSales > 0 ? round(($totalNet / $totalProfitSales) * 100, 2) : null,
+            't_groi_pct' => $totalCogs > 0 ? round(($totalGross / $totalCogs) * 100, 2) : null,
+            't_nroi_pct' => $totalCogs > 0 ? round(($totalNet / $totalCogs) * 100, 2) : null,
             't_ads_pct' => $totalSales > 0 ? round(($totalSpend / $totalSales) * 100, 2) : 0.0,
             't_views' => (int) round($totalViews),
         ];

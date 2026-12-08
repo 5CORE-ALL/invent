@@ -59,6 +59,13 @@ class RefreshChannelTodaySales extends Command
 
             $today = AllMarketplaceMasterBadgeAggregator::todayMetrics($payload['data'] ?? []);
             unset($today['today_sales']);
+            // Unmeasured Today margins come back as null. Drop them (and any stale 0 an older run
+            // saved) instead of storing 0.0 as if the margin were measured.
+            foreach ($today as $field => $value) {
+                if ($value === null) {
+                    unset($existing[$field], $today[$field]);
+                }
+            }
             $existing = array_merge($existing, $today);
 
             // Projected block Orders / Ads% / Views (no other job recorded these).
@@ -80,9 +87,9 @@ class RefreshChannelTodaySales extends Command
             $this->info(sprintf(
                 'Today badges: orders=%d, nprft=%s%%, groi=%s%%, nroi=%s%%, ads=%s%%, views=%d',
                 $today['t_orders'],
-                $today['t_npft_pct'],
-                $today['t_groi_pct'],
-                $today['t_nroi_pct'],
+                $today['t_npft_pct'] ?? 'n/a',
+                $today['t_groi_pct'] ?? 'n/a',
+                $today['t_nroi_pct'] ?? 'n/a',
                 $today['t_ads_pct'],
                 $today['t_views'],
             ));

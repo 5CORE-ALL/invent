@@ -103,19 +103,62 @@ class AllMarketplaceMasterTodayBadgesTest extends TestCase
         ]);
 
         $this->assertSame(500.0, $out['today_sales']);
-        $this->assertSame(0.0, $out['t_npft_pct']);
-        $this->assertSame(0.0, $out['t_groi_pct']);
-        $this->assertSame(0.0, $out['t_nroi_pct']);
+        // Not measured is null (skipped by the history writer), never a 0.0 "margin".
+        $this->assertNull($out['t_npft_pct']);
+        $this->assertNull($out['t_groi_pct']);
+        $this->assertNull($out['t_nroi_pct']);
     }
 
-    public function test_today_block_metrics_are_zero_without_sales(): void
+    public function test_today_block_metrics_are_null_without_sales(): void
     {
         $out = AllMarketplaceMasterBadgeAggregator::todayMetrics([
             ['Today Sales' => 0, 'L30 Sales' => 100, 'cogs' => 50],
         ]);
 
         $this->assertSame(0, $out['t_orders']);
+        $this->assertNull($out['t_npft_pct']);
+        $this->assertNull($out['t_groi_pct']);
+    }
+
+    public function test_a_measured_zero_margin_stays_zero(): void
+    {
+        $out = AllMarketplaceMasterBadgeAggregator::todayMetrics([
+            [
+                'Channel ' => 'Amazon',
+                'Today Sales' => 1000,
+                'L30 Sales' => 10000,
+                'Ads%' => '0%',
+                'T Profit Measured' => true,
+                'T GP %' => 0.0,
+                'T COGS %' => 40.0,
+            ],
+        ]);
+
         $this->assertSame(0.0, $out['t_npft_pct']);
         $this->assertSame(0.0, $out['t_groi_pct']);
+        $this->assertSame(0.0, $out['t_nroi_pct']);
+    }
+
+    public function test_margin_borrowed_from_previous_day_is_not_treated_as_today(): void
+    {
+        $out = AllMarketplaceMasterBadgeAggregator::todayMetrics([
+            [
+                'Channel ' => 'Amazon',
+                'Today Sales' => 1000,
+                'L30 Sales' => 10000,
+                'Ads%' => '10%',
+                'T Profit Measured' => true,
+                'T Profit Basis' => 'yesterday',
+                'T GP %' => 25.0,
+                'T COGS %' => 40.0,
+            ],
+        ]);
+
+        $this->assertNull($out['t_npft_pct']);
+        $this->assertNull($out['t_groi_pct']);
+        $this->assertNull($out['t_nroi_pct']);
+        // Sales and Ads% are still Today's own figures.
+        $this->assertSame(1000.0, $out['today_sales']);
+        $this->assertSame(10.0, $out['t_ads_pct']);
     }
 }

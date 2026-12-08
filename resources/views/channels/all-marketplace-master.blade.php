@@ -3016,8 +3016,13 @@
                 }).done(function(response) {
                     var rows = response && response.success && Array.isArray(response.data) ? response.data : [];
                     if (!rows.length) return;
-                    var v = Number(rows[rows.length - 1].value);
-                    if (!isFinite(v)) return;
+                    var lastVal = rows[rows.length - 1].value;
+                    var v = Number(lastVal);
+                    if (lastVal === null || lastVal === '' || !isFinite(v)) return;
+                    // A saved 0 is how an unmeasured day used to be stored. Keep the live measured
+                    // value on the badge (it is 0 as well when 0 is the real figure) instead of
+                    // overwriting it with a stale 0.0%.
+                    if (v === 0 && metric !== 'y_ads_pct') return;
                     if (metric === 'y_npft_pct') yNpftSavedVal = v;
                     else if (metric === 'y_groi_pct') yGroiSavedVal = v;
                     else if (metric === 'y_nroi_pct') yNroiSavedVal = v;
@@ -7449,15 +7454,19 @@
                     todayDotVals.t_ads = ads;
                     todayDotVals.t_views = totalTodayViews;
                     todayDotVals.t_orders = totalTodayOrders;
-                    setBadgeExact($('#avg-t-npft'), pct1(npft));
-                    setBadgeExact($('#avg-t-groi'), pct1(groi));
-                    setBadgeExact($('#avg-t-nroi'), pct1(nroi));
+                    // No channel has a measured Today margin yet (profit cache empty / nothing sold):
+                    // show "—", never a 0.0% that looks like a real margin.
+                    const tNpftOk = totalTodayProfitSales > 0;
+                    const tCogsOk = totalTodayCogs > 0;
+                    setBadgeExact($('#avg-t-npft'), tNpftOk ? pct1(npft) : null);
+                    setBadgeExact($('#avg-t-groi'), tCogsOk ? pct1(groi) : null);
+                    setBadgeExact($('#avg-t-nroi'), tCogsOk ? pct1(nroi) : null);
                     setBadgeExact($('#avg-t-ads'), pct1(ads));
                     setBadgeExact($('#total-t-views'), views);
                     setBadgeExact($('#total-t-orders'), Math.round(totalTodayOrders));
-                    $('#avg-t-npft').text(pct1(npft).toFixed(1) + '%');
-                    $('#avg-t-groi').text(pct1(groi).toFixed(1) + '%');
-                    $('#avg-t-nroi').text(pct1(nroi).toFixed(1) + '%');
+                    $('#avg-t-npft').text(tNpftOk ? pct1(npft).toFixed(1) + '%' : '—');
+                    $('#avg-t-groi').text(tCogsOk ? pct1(groi).toFixed(1) + '%' : '—');
+                    $('#avg-t-nroi').text(tCogsOk ? pct1(nroi).toFixed(1) + '%' : '—');
                     $('#avg-t-ads').text(pct1(ads).toFixed(1) + '%');
                     let viewsText = String(views);
                     if (Math.abs(views) >= 1000000) viewsText = (views / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
@@ -7763,10 +7772,17 @@
                         setBadgeExact($el, saved);
                     } else {
                         const val = pct1(avgYNpft);
-                        $el.text(val.toFixed(1) + '%');
-                        $el.closest('.badge').attr('title',
-                            'yNprft% = (Σ yesterday net PFT $) ÷ (Σ yesterday sales), both measured for yesterday alone. ' + val.toFixed(1) + '%');
-                        setBadgeExact($el, val);
+                        if (totalYPctSales > 0) {
+                            $el.text(val.toFixed(1) + '%');
+                            $el.closest('.badge').attr('title',
+                                'yNprft% = (Σ yesterday net PFT $) ÷ (Σ yesterday sales), both measured for yesterday alone. ' + val.toFixed(1) + '%');
+                            setBadgeExact($el, val);
+                        } else {
+                            // No yesterday sales basis: not a 0.0% margin.
+                            $el.text('—');
+                            $el.closest('.badge').attr('title', 'yNprft%: no yesterday sales to measure yet.');
+                            setBadgeExact($el, null);
+                        }
                         loadYNpftSaved();
                     }
                 })();
@@ -7780,10 +7796,16 @@
                         setBadgeExact($el, saved);
                     } else {
                         const val = pct1(avgYGroi);
-                        $el.text(val.toFixed(1) + '%');
-                        $el.closest('.badge').attr('title',
-                            'YGroi% = (Σ yesterday gross PFT $) ÷ (Σ yesterday COGS), both measured for yesterday alone. ' + val.toFixed(1) + '%');
-                        setBadgeExact($el, val);
+                        if (totalYCogs > 0) {
+                            $el.text(val.toFixed(1) + '%');
+                            $el.closest('.badge').attr('title',
+                                'YGroi% = (Σ yesterday gross PFT $) ÷ (Σ yesterday COGS), both measured for yesterday alone. ' + val.toFixed(1) + '%');
+                            setBadgeExact($el, val);
+                        } else {
+                            $el.text('—');
+                            $el.closest('.badge').attr('title', 'YGroi%: no yesterday COGS to measure yet.');
+                            setBadgeExact($el, null);
+                        }
                         loadYSavedPct('y_groi_pct');
                     }
                 })();
@@ -7797,10 +7819,16 @@
                         setBadgeExact($el, saved);
                     } else {
                         const val = pct1(avgYNroi);
-                        $el.text(val.toFixed(1) + '%');
-                        $el.closest('.badge').attr('title',
-                            'YNROI% = (Σ yesterday net PFT $) ÷ (Σ yesterday COGS), both measured for yesterday alone. ' + val.toFixed(1) + '%');
-                        setBadgeExact($el, val);
+                        if (totalYCogs > 0) {
+                            $el.text(val.toFixed(1) + '%');
+                            $el.closest('.badge').attr('title',
+                                'YNROI% = (Σ yesterday net PFT $) ÷ (Σ yesterday COGS), both measured for yesterday alone. ' + val.toFixed(1) + '%');
+                            setBadgeExact($el, val);
+                        } else {
+                            $el.text('—');
+                            $el.closest('.badge').attr('title', 'YNROI%: no yesterday COGS to measure yet.');
+                            setBadgeExact($el, null);
+                        }
                         loadYSavedPct('y_nroi_pct');
                     }
                 })();

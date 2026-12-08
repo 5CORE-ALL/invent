@@ -18844,6 +18844,78 @@ class ChannelMasterController extends Controller
     }
 
     /**
+     * Daily yesterday-margin points (YNPFT% / YGroi% / YNROI%) for the all-channels graph and badge.
+     *
+     * Day D's value is the saved Today margin of D (t_*). When that day has no usable Today margin
+     * (the Today-profit cache was empty, so an older run saved 0.0 for "not measured"), the value
+     * measured for D by the Y columns is used instead: the saved y_* point of the following
+     * Pacific day D+1 (a y_* point dated D+1 describes day D). A zero with no Y value to fall back
+     * on is kept as is, so a real 0% is never replaced by a guess. No stored row is modified.
+     * Today's own (still running) Pacific day is never a point.
+     *
+     * @return list<array{date: string, value: float}>
+     */
+    private function yesterdayMarginPointsFromTodayHistory(string $page, string $todayField, string $yesterdayField, int $days): array
+    {
+        $days = max(1, min(365, $days));
+        $tz = \App\Models\BadgeDataHistory::TZ;
+        $todayYmd = now($tz)->toDateString();
+        $start = now($tz)->subDays($days)->startOfDay()->toDateString();
+
+        $load = static function (string $field) use ($page, $start): array {
+            $map = [];
+            $rows = \App\Models\BadgeDataHistory::query()
+                ->where('page_name', $page)
+                ->where('field', $field)
+                ->whereDate('snapshot_date', '>=', $start)
+                ->get(['snapshot_date', 'value']);
+            foreach ($rows as $row) {
+                $ymd = $row->snapshot_date instanceof \DateTimeInterface
+                    ? $row->snapshot_date->format('Y-m-d')
+                    : (string) $row->snapshot_date;
+                $map[$ymd] = (float) $row->value;
+            }
+
+            return $map;
+        };
+
+        $todayMap = $load($todayField);
+        $yMap = $load($yesterdayField);
+
+        $out = [];
+        $dates = array_keys($todayMap);
+        foreach (array_keys($yMap) as $yYmd) {
+            $dates[] = \Carbon\Carbon::parse($yYmd, $tz)->subDay()->toDateString();
+        }
+        $dates = array_values(array_unique($dates));
+        sort($dates);
+
+        foreach ($dates as $ymd) {
+            if ($ymd >= $todayYmd || $ymd < $start) {
+                continue;
+            }
+            $nextYmd = \Carbon\Carbon::parse($ymd, $tz)->addDay()->toDateString();
+            $t = $todayMap[$ymd] ?? null;
+            $y = $yMap[$nextYmd] ?? null;
+            if ($t !== null && abs($t) > 0.00001) {
+                $value = $t;
+            } elseif ($y !== null) {
+                $value = $y;
+            } elseif ($t !== null) {
+                $value = $t;
+            } else {
+                continue;
+            }
+            $out[] = [
+                'date' => \Carbon\Carbon::parse($ymd, $tz)->format('M j'),
+                'value' => round($value, 2),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * Get channel metric chart data from ChannelMasterSummary snapshots
      */
     public function getChannelMetricChartData(Request $request)
@@ -18878,7 +18950,18 @@ class ChannelMasterController extends Controller
                 'y_nroi_pct' => 't_nroi_pct',
                 'y_ads_pct' => 't_ads_pct',
             ];
-            if ($isAll && isset($yFromTodayMap[$metric])) {
+            if ($isAll && in_array($metric, ['y_npft_pct', 'y_groi_pct', 'y_nroi_pct'], true)) {
+                $marginPoints = $this->yesterdayMarginPointsFromTodayHistory(
+                    \App\Support\Marketplace\AmmColumnHistory::pageFor($channel),
+                    $yFromTodayMap[$metric],
+                    $metric,
+                    $days > 0 ? $days : 30
+                );
+                if ($marginPoints !== []) {
+                    return response()->json(['success' => true, 'data' => $marginPoints]);
+                }
+                // Nothing saved at all: fall through to the snapshot-based chart below.
+            } elseif ($isAll && isset($yFromTodayMap[$metric])) {
                 $points = \App\Models\BadgeDataHistory::series(
                     \App\Support\Marketplace\AmmColumnHistory::pageFor($channel),
                     $yFromTodayMap[$metric],
