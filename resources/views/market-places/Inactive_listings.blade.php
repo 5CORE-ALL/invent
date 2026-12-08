@@ -52,6 +52,25 @@
         .il-listings-arrow-on { color: #0d6efd; }
         .il-listings-arrow-on:hover { color: #0a58ca; }
         .il-listings-arrow-off { color: #dc3545; cursor: default; }
+        .il-filter-badge {
+            cursor: pointer;
+            user-select: none;
+            opacity: 0.7;
+            transition: opacity 0.15s ease, box-shadow 0.15s ease;
+        }
+        .il-filter-badge:hover { opacity: 0.9; }
+        .il-filter-badge.is-active { opacity: 1; box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.35); }
+        .il-filter-dot {
+            display: inline-block;
+            width: 9px;
+            height: 9px;
+            margin-left: 6px;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            vertical-align: middle;
+            box-sizing: border-box;
+        }
+        .il-filter-badge.is-active .il-filter-dot { background: #fff; }
         .il-api-dot {
             display: inline-block;
             width: 14px;
@@ -165,13 +184,13 @@
                         Inactive Child SKUs: <span id="total-cp-inactive-listings">{{ number_format($ilInitialTotal) }}</span>
                         <button type="button" class="il-hist-dot" data-channel="all" data-name="All Channels" title="Inactive Child SKUs history" aria-label="Inactive Child SKUs history"></button>
                     </span>
-                    <span class="badge text-white badge-il-stat flex-shrink-0 bg-secondary" id="stat-il-items-gt0" title="Channels with more than 0 inactive child SKUs">
-                        Items &gt; 0: <span id="total-il-items-gt0">—</span>
+                    <span class="badge text-white badge-il-stat il-filter-badge flex-shrink-0 bg-success" id="il-badge-eq0" role="button" tabindex="0" data-mode="eq0" title="Channels with 0 inactive child SKUs. Click to show only these; click again to show all.">
+                        Inactive = 0 <span id="total-il-eq0">—</span><span class="il-filter-dot"></span>
                     </span>
-                    <button type="button" id="il-sync-btn" class="btn btn-sm btn-primary flex-shrink-0" title="Pull current marketplace listing statuses and rebuild this page">
-                        <i class="fas fa-sync-alt me-1"></i> Sync
-                    </button>
-                    <span class="text-muted small text-nowrap flex-shrink-0" id="il-sync-meta"></span>
+                    <span class="badge text-white badge-il-stat il-filter-badge flex-shrink-0 bg-danger" id="il-badge-gt0" role="button" tabindex="0" data-mode="gt0" title="Channels with more than 0 inactive child SKUs. Click to show only these; click again to show all.">
+                        Inactive &gt; 0 <span id="total-il-gt0">—</span><span class="il-filter-dot"></span>
+                    </span>
+                    <span class="text-muted small text-nowrap flex-shrink-0" id="il-sync-meta" title="Marketplace listing statuses are synced automatically once a day (10:20 AM IST) and the counts are stored."></span>
                     <span class="flex-shrink-0">@include('partials.page-doc-links', ['pageKey' => 'inactive-listings'])</span>
                     <i class="fas fa-circle-info text-muted flex-shrink-0" style="cursor: help;" title="Inactive Listing = in-stock CP Master SKUs that are present on the marketplace with inactive status. Missing / never-listed SKUs stay on Missing Listing. Zero-inventory SKUs are excluded."></i>
                     <input type="text" id="inactive-listings-search" class="form-control form-control-sm" style="flex:1 1 160px;min-width:140px;" placeholder="Search by Channel...">
@@ -262,11 +281,11 @@
         if (!el || !status) return;
         const state = String(status.status || 'idle');
         if (state === 'running') {
-            el.textContent = 'Syncing listing statuses…';
+            el.textContent = 'Daily sync running…';
             return;
         }
         const when = formatIlSyncTime(status.finished_at || status.started_at);
-        el.textContent = when ? ('Last sync: ' + when) : '';
+        el.textContent = when ? ('Auto-synced daily · Last sync: ' + when) : 'Auto-synced daily';
     }
 
     function setIlSyncBusy(busy, label) {
@@ -308,23 +327,6 @@
         }, 3000);
     }
 
-    function startIlSync() {
-        setIlSyncBusy(true, 'Starting…');
-        $.ajax({
-            url: ilSyncUrl,
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': ilCsrf },
-            dataType: 'json'
-        }).done(function(res) {
-            const status = (res && res.status) ? res.status : {};
-            setIlSyncMeta(status);
-            pollIlSync();
-        }).fail(function(xhr) {
-            setIlSyncBusy(false);
-            alert((xhr.responseJSON && xhr.responseJSON.message) || 'Could not start sync.');
-        });
-    }
-
     function updateSidebarInactiveCount(n) {
         const $b = $('.inactive-listings-badge');
         if (!$b.length) return;
@@ -348,13 +350,36 @@
             .toggleClass('bg-danger', cpTotal > 0)
             .toggleClass('bg-success', cpTotal <= 0);
         updateSidebarInactiveCount(cpTotal);
-        // Items > 0: channels that still have at least one inactive child SKU.
+        // Channels with no inactive child SKU / with at least one (the two filter badges).
         const itemsGt0 = data.filter(r => Number(r.cp_inactive_child || 0) > 0).length;
-        $('#total-il-items-gt0').text(itemsGt0.toLocaleString('en-US'));
-        $('#stat-il-items-gt0')
-            .toggleClass('bg-danger', itemsGt0 > 0)
-            .toggleClass('bg-success', itemsGt0 <= 0)
-            .removeClass('bg-secondary');
+        $('#total-il-gt0').text(itemsGt0.toLocaleString('en-US'));
+        $('#total-il-eq0').text((data.length - itemsGt0).toLocaleString('en-US'));
+    }
+
+    // Badge filter: 'gt0' (default) = channels with inactive child SKUs, 'eq0' = channels with none, '' = all.
+    let ilBadgeFilter = 'gt0';
+
+    function applyIlFilters() {
+        if (!table) return;
+        $('.il-filter-badge').each(function() {
+            $(this).toggleClass('is-active', ilBadgeFilter !== '' && $(this).attr('data-mode') === ilBadgeFilter);
+        });
+        const q = String($('#inactive-listings-search').val() || '').trim().toLowerCase();
+        // While the channel counts are still being built the rows have no real numbers: do not hide them.
+        const ignoreBadge = !!window.__ilPartial;
+        table.setFilter(function(data) {
+            if (!ignoreBadge && ilBadgeFilter !== '') {
+                const n = Number(data.cp_inactive_child || 0);
+                if (ilBadgeFilter === 'gt0' && !(n > 0)) return false;
+                if (ilBadgeFilter === 'eq0' && n !== 0) return false;
+            }
+            return !q || String(data.channel || '').toLowerCase().includes(q);
+        });
+    }
+
+    function toggleIlBadge(mode) {
+        ilBadgeFilter = ilBadgeFilter === mode ? '' : mode;
+        applyIlFilters();
     }
 
     function escapeHtml(s) {
@@ -634,6 +659,11 @@
                 if (! (response && response.partial && !childTotal)) {
                     updateStats(data, { cp: childTotal });
                 }
+                const wasPartial = !!window.__ilPartial;
+                window.__ilPartial = !!(response && response.partial);
+                if (wasPartial !== window.__ilPartial && table) {
+                    setTimeout(applyIlFilters, 0);
+                }
                 if (response && (response.last_sync || response.sync_status)) {
                     setIlSyncMeta({
                         status: response.sync_status || 'idle',
@@ -794,18 +824,17 @@
             ],
         });
 
-        $('#il-sync-btn').on('click', startIlSync);
-
-        $('#inactive-listings-search').on('input', function() {
-            const q = $(this).val().trim().toLowerCase();
-            if (!q) {
-                table.clearFilter(true);
-                return;
+        // Default view: only channels with inactive child SKUs ("Inactive > 0").
+        table.on('tableBuilt', applyIlFilters);
+        $('.il-filter-badge').on('click', function() { toggleIlBadge($(this).attr('data-mode')); });
+        $('.il-filter-badge').on('keydown', function(e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleIlBadge($(this).attr('data-mode'));
             }
-            table.setFilter(function(row) {
-                return String(row.channel || '').toLowerCase().includes(q);
-            });
         });
+
+        $('#inactive-listings-search').on('input', applyIlFilters);
     });
 </script>
 @endsection
