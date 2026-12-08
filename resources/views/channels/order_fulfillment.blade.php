@@ -767,7 +767,19 @@
     const pendingOnly = @json((bool) ($ofPendingOnly ?? false));
     const createOrdersPage = @json((bool) ($ofCreateOrders ?? false));
     // Pending and Scan Pending: the Edit column (tracking, fulfill, edit, delete) is for managers only.
-    const canEditRows = @json(! (! empty($ofPendingOnly) || ! empty($ofScanPendingOnly)) || \App\Support\SuperAdminAccess::isRoleAdmin(auth()->user()));
+    // Scan Pending: only Hritiksha, Ritu, Amarjit and Titas D. Pending: managers. The other pages: everyone.
+    @php
+        $ofScanEditors = [
+            'mgr-operations@5core.com', // Hritiksha
+            'inventory@5core.com',      // Ritu
+            'president@5core.com',      // Amarjit
+            'tech-support@5core.com',   // Titas D
+        ];
+        $ofCanEditRows = ! empty($ofScanPendingOnly)
+            ? in_array(strtolower(trim((string) (auth()->user()->email ?? ''))), $ofScanEditors, true)
+            : (empty($ofPendingOnly) || \App\Support\SuperAdminAccess::isRoleAdmin(auth()->user()));
+    @endphp
+    const canEditRows = @json($ofCanEditRows);
     const isManager = @json(\App\Support\SuperAdminAccess::isRoleAdmin(auth()->user()));
     const wayfairStatusUrl = @json(route('order.fulfillment.wayfair.status'));
     const pageKey = createOrdersPage ? 'create_orders'
