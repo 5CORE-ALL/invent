@@ -201,6 +201,27 @@
             bootstrap.Modal.getOrCreateInstance(document.getElementById('tt-video-modal')).show();
         });
 
+        $(document).on('click', '.tt-copy', function() {
+            const btn = this, text = String($(btn).data('copy'));
+            const done = function() {
+                const $i = $(btn).find('i');
+                $i.attr('class', 'fas fa-check text-success');
+                setTimeout(function() { $i.attr('class', 'far fa-copy'); }, 1200);
+            };
+            const legacy = function() {
+                const ta = document.createElement('textarea');
+                ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                document.body.appendChild(ta); ta.select();
+                try { document.execCommand('copy'); } catch (e) {}
+                document.body.removeChild(ta); done();
+            };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(done, legacy);
+            } else {
+                legacy();
+            }
+        });
+
         $(document).on('click', '.tt-rates', function() {
             const id = String($(this).data('id')), cid = String($(this).data('cid'));
             const rows = (crCache[range] || crRows || []);
@@ -343,7 +364,11 @@
                       const id = String(c.getValue() || '').replace(/[^0-9]/g, '');
                       return id ? '<button type="button" class="btn btn-sm btn-outline-primary tt-camp-open" data-id="' + id + '" title="Show this campaign\'s creatives"><i class="fas fa-plus"></i></button>' : '';
                   } },
-                { title: 'Campaign ID', field: 'campaign_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
+                { title: 'Campaign ID', field: 'campaign_id', width: 100, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
+                  formatter: function(c) {
+                      const id = String(c.getValue() || '').replace(/[^0-9A-Za-z_-]/g, '');
+                      return id ? '<button type="button" class="btn btn-sm btn-outline-secondary tt-copy" data-copy="' + id + '" title="Copy campaign ID ' + id + '"><i class="far fa-copy"></i></button>' : '';
+                  } },
                 { title: 'Campaign name', field: 'campaign_name', minWidth: 240, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
                 numCol('Current budget', 'budget', 140, wholeMoneyCell),
                 numCol('Cost', 'cost', 110, wholeMoneyCell),
