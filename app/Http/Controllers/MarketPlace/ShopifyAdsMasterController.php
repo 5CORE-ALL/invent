@@ -2399,13 +2399,23 @@ class ShopifyAdsMasterController extends Controller
     {
         // Primary source: the /tiktok-dashboard (Tiktok shop GMV) L30 campaign
         // table, so this row matches that page. Campaign rows carry cost,
-        // orders and gross revenue but no clicks, so Clicks / CVR stay 0.
+        // orders and gross revenue but no clicks, so Clicks is the sum of the
+        // per-video (creative) clicks the dashboard syncs. That covers only
+        // part of the spend, so Clicks is understated and CVR reads high.
         try {
             $campaigns = \App\Services\TikTokGmvMaxCampaignStore::rows('L30');
             if ($campaigns !== []) {
+                $clicks = 0;
+                try {
+                    foreach (\App\Services\TikTokGmvMaxCreativeStore::rows('L30') as $creative) {
+                        $clicks += (int) ($creative['clicks'] ?? 0);
+                    }
+                } catch (\Throwable) {
+                    $clicks = 0;
+                }
                 $row = (object) [
                     'spend'  => array_sum(array_map(fn ($c) => (float) ($c['cost'] ?? 0), $campaigns)),
-                    'clicks' => 0,
+                    'clicks' => $clicks,
                     'sold'   => array_sum(array_map(fn ($c) => (int) ($c['sku_orders'] ?? 0), $campaigns)),
                     'sales'  => array_sum(array_map(fn ($c) => (float) ($c['gross_revenue'] ?? 0), $campaigns)),
                     'active' => count(array_filter(
