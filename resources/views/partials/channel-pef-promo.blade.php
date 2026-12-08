@@ -3774,6 +3774,67 @@
         window.chPromoEnqueueSpriceSave = chPromoEnqueueSpriceSave;
         window.chPromoSkipPersistSpriceZero = chPromoSkipPersistSpriceZero;
         /**
+         * Write the final S PRC (and the S GPFT / S ROI it gives) back into the grid rows.
+         * updates: [{ sku, sprice }] where sprice is already the final value that gets saved.
+         */
+        function chPromoPaintSpriceRows(updates, findRowFn, styles) {
+            if (!updates || !updates.length) return;
+            const find = typeof findRowFn === 'function' ? findRowFn : function(sku) {
+                if (typeof table === 'undefined' || !table || typeof table.searchRows !== 'function') return null;
+                const rows = table.searchRows('(Child) sku', '=', sku);
+                return rows && rows.length ? rows[0] : null;
+            };
+            updates.forEach(function(u) {
+                const price = Number(u && u.sprice);
+                if (!(price > 0)) return;
+                const row = find(u.sku);
+                if (!row || typeof row.update !== 'function') return;
+                const data = row.getData() || {};
+                const lp = (typeof ebayDgLp === 'function') ? ebayDgLp(data) : (parseFloat(data.LP_productmaster) || 0);
+                const ship = (typeof ebayDgShip === 'function') ? ebayDgShip(data) : (parseFloat(data.Ship_productmaster) || 0);
+                const margin = (typeof ebayDilTakehomeMargin === 'function') ? ebayDilTakehomeMargin(data) : 0.80;
+                const ads = (typeof ebayDilAdsPct === 'function') ? (Number(ebayDilAdsPct()) || 0) : 0;
+                const gross = (price * margin) - ship - lp;
+                const sgpft = (gross / price) * 100;
+                const sgroi = lp > 0 ? (gross / lp) * 100 : 0;
+                const snroi = lp > 0 ? ((gross - (price * ads / 100)) / lp) * 100 : 0;
+                const patch = Object.assign(chPromoSpricePatch(price), {
+                    SGPFT: sgpft,
+                    sgpft: sgpft,
+                    SPFT: sgpft,
+                    spft: sgpft,
+                    SGROI: sgroi,
+                    sgroi: sgroi,
+                    SROI: sgroi,
+                    sroi: sgroi,
+                    SNROI: snroi,
+                    snroi: snroi,
+                });
+                // A row that only uses one style (e.g. lower-case sprice / sgpft) gets only that style back.
+                let style = styles && styles[u.sku];
+                // The grid's own S PRC column decides when the row carries both styles.
+                if (typeof table !== 'undefined' && table && typeof table.getColumn === 'function') {
+                    try {
+                        const colUpper = !!table.getColumn('SPRICE');
+                        const colLower = !!table.getColumn('sprice');
+                        if (colUpper && !colLower) style = 'upper';
+                        else if (colLower && !colUpper) style = 'lower';
+                    } catch (e) { /* keep the row's own style */ }
+                }
+                if (style === 'upper' || style === 'lower') {
+                    Object.keys(patch).forEach(function(k) {
+                        if (k.indexOf('_') !== -1) return; // has_custom_sprice, calc_price, AMZ_SUGG_APPLIED: keep
+                        const isUpper = (k === k.toUpperCase());
+                        if (style === 'upper' && !isUpper) delete patch[k];
+                        if (style === 'lower' && isUpper) delete patch[k];
+                    });
+                }
+                row.update(patch);
+                try { row.reformat(); } catch (e) { /* ignore */ }
+            });
+        }
+        window.chPromoPaintSpriceRows = chPromoPaintSpriceRows;
+        /**
          * Page-level batch saves: wipe SPRICE=0, then POST the discounted / LMP-capped fills.
          * continueFn(cappedUpdates) runs the existing save body.
          */
@@ -3810,10 +3871,23 @@
                 continueFn(capped);
                 return;
             }
+            // Remember which field style each row uses (SPRICE… or sprice…) so the repaint writes only that one.
+            const spriceStyles = {};
+            fills.forEach(function(u) {
+                const row = findRow(u.sku);
+                if (!row) return;
+                const d = row.getData() || {};
+                const hasUpper = d.SPRICE !== undefined;
+                const hasLower = d.sprice !== undefined;
+                spriceStyles[u.sku] = (hasUpper && !hasLower) ? 'upper' : ((hasLower && !hasUpper) ? 'lower' : 'both');
+            });
             fills.forEach(function(u) {
                 const row = findRow(u.sku);
                 if (row) chPromoWipeSpriceRow(row);
             });
+            // The wipe above blanked each row in the grid. Paint the final (already capped) value right back so
+            // S PRC and its SGPFT / SROI show at once, without waiting for a refresh. A page opts in with { paint: true }.
+            if (opts.paint === true) chPromoPaintSpriceRows(fills, findRow, spriceStyles);
             const zeros = fills.map(function(u) { return { sku: u.sku, sprice: 0 }; });
             const wipe = typeof opts.wipeFn === 'function'
                 ? opts.wipeFn(zeros)

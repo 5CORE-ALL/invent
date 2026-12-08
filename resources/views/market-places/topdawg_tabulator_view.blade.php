@@ -210,6 +210,7 @@
                                 <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
                                 <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
                                 <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                                <li><a class="dropdown-item" href="#" id="menu-clear-sprice-btn" title="Clear S PRC of the selected SKUs"><i class="fas fa-eraser text-danger"></i> Clear SPRICE</a></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                             </ul>
@@ -677,6 +678,7 @@
             chPromoBatchClearThenSave(updates, function(next) {
                 tdSaveSpriceUpdates(next, Object.assign({}, opts, { clearFirst: false }));
             }, {
+                paint: true,
                 wipeFn: function(zeros) {
                     return $.ajax({
                         url: "{{ route('topdawg.save.sprice') }}",
@@ -1773,6 +1775,18 @@
         $('#discount-percentage-input').on('keypress', function(e) {
             if (e.which === 13) tdApplyDiscount();
         });
+        // Prc Mode menu: Clear SPRICE. With SKUs ticked it clears them (same as the Clear SPRICE button); otherwise it shows the checkbox column so SKUs can be ticked.
+        $(document).on('click', '#menu-clear-sprice-btn', function(e) {
+            e.preventDefault();
+            if (tdSelectedSkus.size > 0) {
+                $('#clear-sprice-btn').first().trigger('click');
+                return;
+            }
+            try { const selCol = table.getColumn('_select'); if (selCol) selCol.show(); } catch (err) { /* column always visible */ }
+            const clrMsg = 'Select SKUs, then click Clear SPRICE';
+            if (typeof tdShowToast === 'function') tdShowToast(clrMsg, 'info'); else if (window.toastr) toastr.info(clrMsg); else alert(clrMsg);
+        });
+
         $('#clear-sprice-btn, #clear-sprice-selected-btn').on('click', tdClearSpriceForSelected);
 
         table.on('renderComplete', tdUpdateSelectAllHeaderCheckbox);

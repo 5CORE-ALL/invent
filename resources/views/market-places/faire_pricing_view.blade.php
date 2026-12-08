@@ -257,6 +257,7 @@
                                 <li><a class="dropdown-item" href="#" data-mode="same" title="One SPRICE for every SKU row"><i class="fas fa-equals text-info"></i> Same Price</a></li>
                                 <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter (ticked SKUs)"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
                                 <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter (ticked SKUs)"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                                <li><a class="dropdown-item" href="#" id="menu-clear-sprice-btn" title="Clear S PRC of the selected SKUs"><i class="fas fa-eraser text-danger"></i> Clear SPRICE</a></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                             </ul>
@@ -1075,6 +1076,7 @@
                 chPromoBatchClearThenSave(updates, function(next) {
                     saveFaireSpriceUpdates(next, Object.assign({}, opts, { clearFirst: false }));
                 }, {
+                    paint: true,
                     wipeFn: function(zeros) {
                         return $.ajax({
                             url: '{{ route("faire.pricing.save.sprice") }}',
@@ -2688,6 +2690,18 @@
             }
             $('#fr-apply-discount-btn').on('click', function() { frApplyPrcMode(); });
             $('#fr-discount-input').on('keypress', function(e) { if (e.which === 13) frApplyPrcMode(); });
+            // Prc Mode menu: Clear SPRICE. With SKUs ticked it clears them (same as the Clear SPRICE button); otherwise it shows the checkbox column so SKUs can be ticked.
+            $(document).on('click', '#menu-clear-sprice-btn', function(e) {
+                e.preventDefault();
+                if (frSelectedSkus.size > 0) {
+                    $('#fr-clear-sprice-btn').first().trigger('click');
+                    return;
+                }
+                try { const selCol = table.getColumn('_select'); if (selCol) selCol.show(); } catch (err) { /* column always visible */ }
+                const clrMsg = 'Select SKUs, then click Clear SPRICE';
+                if (typeof showToast === 'function') showToast(clrMsg, 'info'); else if (window.toastr) toastr.info(clrMsg); else alert(clrMsg);
+            });
+
             $('#fr-clear-sprice-btn').on('click', function() { frClearSpriceForSelected(); });
 
             /*
