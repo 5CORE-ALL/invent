@@ -60,17 +60,8 @@
         }
         .il-filter-badge:hover { opacity: 0.9; }
         .il-filter-badge.is-active { opacity: 1; box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.35); }
-        .il-filter-dot {
-            display: inline-block;
-            width: 9px;
-            height: 9px;
-            margin-left: 6px;
-            border-radius: 50%;
-            border: 2px solid #fff;
-            vertical-align: middle;
-            box-sizing: border-box;
-        }
-        .il-filter-badge.is-active .il-filter-dot { background: #fff; }
+        #il-badge-eq0 { background-color: #198754 !important; }
+        #il-badge-gt0 { background-color: #dc3545 !important; }
         .il-api-dot {
             display: inline-block;
             width: 14px;
@@ -185,10 +176,10 @@
                         <button type="button" class="il-hist-dot" data-channel="all" data-name="All Channels" title="Inactive Child SKUs history" aria-label="Inactive Child SKUs history"></button>
                     </span>
                     <span class="badge text-white badge-il-stat il-filter-badge flex-shrink-0 bg-success" id="il-badge-eq0" role="button" tabindex="0" data-mode="eq0" title="Channels with 0 inactive child SKUs. Click to show only these; click again to show all.">
-                        Inactive = 0 <span id="total-il-eq0">—</span><span class="il-filter-dot"></span>
+                        Inactive = 0: <span id="total-il-eq0">—</span>
                     </span>
                     <span class="badge text-white badge-il-stat il-filter-badge flex-shrink-0 bg-danger" id="il-badge-gt0" role="button" tabindex="0" data-mode="gt0" title="Channels with more than 0 inactive child SKUs. Click to show only these; click again to show all.">
-                        Inactive &gt; 0 <span id="total-il-gt0">—</span><span class="il-filter-dot"></span>
+                        Inactive &gt; 0: <span id="total-il-gt0">—</span>
                     </span>
                     <span class="text-muted small text-nowrap flex-shrink-0" id="il-sync-meta" title="Marketplace listing statuses are synced automatically once a day (10:20 AM IST) and the counts are stored."></span>
                     <span class="flex-shrink-0">@include('partials.page-doc-links', ['pageKey' => 'inactive-listings'])</span>
@@ -351,9 +342,15 @@
             .toggleClass('bg-success', cpTotal <= 0);
         updateSidebarInactiveCount(cpTotal);
         // Channels with no inactive child SKU / with at least one (the two filter badges).
-        const itemsGt0 = data.filter(r => Number(r.cp_inactive_child || 0) > 0).length;
-        $('#total-il-gt0').text(itemsGt0.toLocaleString('en-US'));
-        $('#total-il-eq0').text((data.length - itemsGt0).toLocaleString('en-US'));
+        // "> 0" shows the inactive SKUs of those channels; "= 0" has no SKUs, so it shows how many channels are clean.
+        const gt0Rows = data.filter(r => Number(r.cp_inactive_child || 0) > 0);
+        const gt0Skus = gt0Rows.reduce((sum, r) => sum + Number(r.cp_inactive_child || 0), 0);
+        const eq0Channels = data.length - gt0Rows.length;
+        $('#total-il-gt0').text(gt0Skus.toLocaleString('en-US'));
+        $('#total-il-eq0').text(eq0Channels.toLocaleString('en-US'));
+        $('#il-badge-gt0').attr('title', gt0Skus.toLocaleString('en-US') + ' inactive child SKUs across ' + gt0Rows.length
+            + ' channel(s). Click to show only these channels; click again to show all.');
+        $('#il-badge-eq0').attr('title', eq0Channels.toLocaleString('en-US') + ' channel(s) with 0 inactive child SKUs. Click to show only these channels; click again to show all.');
     }
 
     // Badge filter: 'gt0' (default) = channels with inactive child SKUs, 'eq0' = channels with none, '' = all.
