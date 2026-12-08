@@ -249,14 +249,21 @@
                     if (campTable) { campTable.destroy(); campTable = null; }
                     campTable = new Tabulator('#tt-camp-creatives', {
                         data: rows,
-                        layout: 'fitDataStretch',
+                        layout: 'fitColumns',
                         height: 'calc(92vh - 120px)',
                         pagination: true,
                         paginationSize: 50,
                         paginationSizeSelector: [25, 50, 100, 250],
                         initialSort: [{ column: 'cost', dir: 'desc' }],
                         placeholder: 'No creatives for this campaign in ' + range + '.',
-                        columns: creativeColumns().filter(function(c) { return c.field !== 'campaign_id' && c.field !== 'campaign_name'; }),
+                        // fit every column inside the modal (no horizontal scroll): drop fixed widths, let them share the space
+                        columns: creativeColumns().filter(function(c) { return c.field !== 'campaign_id' && c.field !== 'campaign_name'; }).map(function(c) {
+                            if (c.title === 'Details') { return Object.assign({}, c, { width: 100 }); }
+                            const w = c.width || 100;
+                            const o = Object.assign({}, c, { minWidth: 60, widthGrow: w / 100 });
+                            delete o.width;
+                            return o;
+                        }),
                     });
                 };
                 if (el.classList.contains('show')) { build(); }
