@@ -82,6 +82,33 @@ final class ChannelItemData
         return isset(self::CHANNELS[$key]) ? self::build($key, self::CHANNELS[$key]) : null;
     }
 
+    /**
+     * Marketplaces whose Item Data page and Marketplace Export share one data set: the categories and columns come from
+     * the marketplace's own template sheet (or API), and the category and values of a SKU are the same on both pages.
+     */
+    public const EXPORT_LINKED = ['macys', 'bestbuyusa', 'doba', 'topdawg', 'purchasingpower'];
+
+    /** Export template key (name without punctuation) => channel key, where the two differ. */
+    private const TEMPLATE_ALIASES = ['bestbuy' => 'bestbuyusa'];
+
+    public static function isExportLinked(string $key): bool
+    {
+        return in_array($key, self::EXPORT_LINKED, true);
+    }
+
+    /**
+     * The marketplace an export template belongs to ("macys", "purchasing-power", "bestbuy" ...), or null.
+     *
+     * @return array{key: string, label: string, site: string, api: bool, live: bool, base: string, route: string}|null
+     */
+    public static function forTemplate(string $templateKey): ?array
+    {
+        $norm = preg_replace('/[^a-z0-9]/', '', strtolower($templateKey)) ?? '';
+        $norm = self::TEMPLATE_ALIASES[$norm] ?? $norm;
+
+        return $norm !== '' ? self::find($norm) : null;
+    }
+
     /** @param  array{label: string, site: string, api: bool, live?: bool}  $meta */
     private static function build(string $key, array $meta): array
     {

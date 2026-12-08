@@ -3,32 +3,102 @@
 namespace App\Services\MarketplaceExport;
 
 use App\Support\Marketplace\AutomatedListingPage;
+use App\Support\Marketplace\ChannelItemData;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Macy's Data page (/macys-item-data): which Macy's category a SKU is in, the columns that category needs, and the
- * values our masters can already give for them.
+ * The Item Data page of a marketplace that shares its data with Marketplace Export (Macy's, Best Buy, Doba, TopDawg,
+ * Purchasing Power): which category a SKU is in, the columns that category needs, and the values our masters can
+ * already give for them.
  *
- *  - The category of a SKU: the one stored on the page, else the category Macy's holds for the live offer
- *    (macys_price_data), else the category of a SKU under the same parent. Always a category of the catalog.
- *  - A new active CP Master SKU is a row of the page by itself (the rows are the CP Master listing rows). sync() also gives
- *    it a stored row, its parent's category and every value the masters know, so only the missing fields stay red.
+ *  - The category of a SKU: the one stored on the page, else (Macy's) the category the marketplace holds for the live
+ *    offer, else the category of a SKU under the same parent. A marketplace with a single category (a flat template such
+ *    as Doba's) puts every SKU in it. Always a category of the catalog.
+ *  - A new active CP Master SKU is a row of the page by itself (the rows are the CP Master listing rows). syncNew() also
+ *    gives it a stored row, its parent's category and every value the masters know, so only the missing fields stay red.
+ *
+ * One instance serves one marketplace; forChannel() gives the instance of another.
  */
-class MacysItemDataService
+class LinkedItemDataService
 {
-    public const CHANNEL = 'macys';
-
-    public const TABLE = 'cid_macys_item_specifics';
+    private string $channel;
 
     public function __construct(
         private readonly ChannelCategoryCatalog $catalog,
         private readonly MarketplaceExportService $export,
-    ) {}
+        string $channel = 'macys',
+    ) {
+        $this->channel = $channel;
+    }
+
+    /** The service of another marketplace (its own table, catalog rows and export template). */
+    public function forChannel(string $channel): static
+    {
+        if ($channel === $this->channel) {
+            return $this;
+        }
+        $other = new static($this->catalog, $this->export, $channel);
+        $other->sourceMemo = $this->sourceMemo;
+
+        return $other;
+    }
+
+    public function channel(): string
+    {
+        return $this->channel;
+    }
+
+    public function table(): string
+    {
+        return 'cid_'.$this->channel.'_item_specifics';
+    }
 
     public function ready(): bool
     {
-        return Schema::hasTable(self::TABLE);
+        return Schema::hasTable($this->table());
+    }
+
+    /** The export template of this marketplace (uploaded on Marketplace Export), or null. */
+    public function template(): ?array
+    {
+        return $this->export->template($this->templateKey());
+    }
+
+    /** Key of the uploaded export template that belongs to this marketplace (falls back to the channel key). */
+    public function templateKey(): string
+    {
+        if ($this->templateKeyMemo === null) {
+            $this->templateKeyMemo = $this->channel;
+            foreach ($this->export->templateList() as $t) {
+                if ((ChannelItemData::forTemplate((string) $t['key'])['key'] ?? '') === $this->channel) {
+                    $this->templateKeyMemo = (string) $t['key'];
+                    break;
+                }
+            }
+        }
+
+        return $this->templateKeyMemo;
+    }
+
+    private ?string $templateKeyMemo = null;
+
+    /**
+     * A page that has no categories yet takes them from the export template already uploaded on Marketplace Export.
+     * Returns true when categories were loaded.
+     */
+    public function importExistingTemplate(): bool
+    {
+        if (! $this->catalog->ready() || $this->catalog->all($this->channel) !== []) {
+            return false;
+        }
+        $tpl = $this->template();
+        if ($tpl === null) {
+            return false;
+        }
+        $this->catalog->importSheet($this->channel, $tpl);
+
+        return $this->catalog->all($this->channel) !== [];
     }
 
     public function skuKey(string $sku): string
@@ -46,19 +116,34 @@ class MacysItemDataService
     {
         $byKey = [];
         if ($this->ready()) {
-            foreach (DB::table(self::TABLE)->whereNotNull('category_path')->where('category_path', '!=', '')->get(['sku', 'category_path']) as $row) {
-                $hit = $this->catalog->find(self::CHANNEL, (string) $row->category_path);
+            foreach (DB::table($this->table())->whereNotNull('category_path')->where('category_path', '!=', '')->get(['sku', 'category_path']) as $row) {
+                $hit = $this->catalog->find($this->channel, (string) $row->category_path);
                 if ($hit !== null) {
                     $byKey[$this->skuKey((string) $row->sku)] = $hit['path'];
                 }
             }
         }
 
-        if (Schema::hasTable('macys_price_data') && Schema::hasColumn('macys_price_data', 'category_code')) {
+        // A marketplace with a single category (a flat template): every SKU is in it.
+        $all = $this->catalog->all($this->channel);
+        if (count($all) === 1) {
+            $only = (string) $all[0]['path'];
+            $out = [];
+            foreach ($listing as $item) {
+                $key = $this->skuKey((string) ($item->sku ?? ''));
+                if ($key !== '') {
+                    $out[$key] = $only;
+                }
+            }
+
+            return $out;
+        }
+
+        if ($this->channel === 'macys' && Schema::hasTable('macys_price_data') && Schema::hasColumn('macys_price_data', 'category_code')) {
             $cols = array_values(array_filter(['sku', 'product_sku', 'category_code', 'category_label'], static fn ($c) => Schema::hasColumn('macys_price_data', $c)));
             $rows = DB::table('macys_price_data')->whereNotNull('category_code')->where('category_code', '!=', '')->orderBy('id')->get($cols);
             foreach ($rows as $row) {
-                $hit = $this->catalog->findLoose(self::CHANNEL, (string) $row->category_code, (string) ($row->category_label ?? ''));
+                $hit = $this->catalog->findLoose($this->channel, (string) $row->category_code, (string) ($row->category_label ?? ''));
                 if ($hit === null) {
                     continue;
                 }
@@ -117,10 +202,10 @@ class MacysItemDataService
             if ($key === '') {
                 continue;
             }
-            if (DB::table(self::TABLE)->where('sku', $key)->exists()) {
-                DB::table(self::TABLE)->where('sku', $key)->update(['category_path' => $category !== '' ? $category : null, 'updated_at' => $now]);
+            if (DB::table($this->table())->where('sku', $key)->exists()) {
+                DB::table($this->table())->where('sku', $key)->update(['category_path' => $category !== '' ? $category : null, 'updated_at' => $now]);
             } elseif ($category !== '') {
-                DB::table(self::TABLE)->insert(['sku' => $key, 'category_path' => $category, 'specifics' => '{}', 'created_at' => $now, 'updated_at' => $now]);
+                DB::table($this->table())->insert(['sku' => $key, 'category_path' => $category, 'specifics' => '{}', 'created_at' => $now, 'updated_at' => $now]);
             }
         }
     }
@@ -135,11 +220,11 @@ class MacysItemDataService
      */
     public function fill(array $skus, array $categories): array
     {
-        $tpl = $this->export->template(self::CHANNEL);
+        $tpl = $this->template();
         if ($tpl === null || ! $this->ready()) {
             return ['filled' => 0, 'skus' => 0, 'skipped' => count($skus)];
         }
-        $mapping = $this->export->mapping(self::CHANNEL);
+        $mapping = $this->export->mapping($this->templateKey());
         $inTemplate = array_flip(array_map('strval', $tpl['categories']));
         $filled = 0;
         $touched = 0;
@@ -154,7 +239,7 @@ class MacysItemDataService
 
                 continue;
             }
-            $fieldsMemo[$category] ??= $this->catalog->fields(self::CHANNEL, $category);
+            $fieldsMemo[$category] ??= $this->catalog->fields($this->channel, $category);
             $columns = $fieldsMemo[$category];
             if ($columns === []) {
                 $skipped++;
@@ -162,7 +247,7 @@ class MacysItemDataService
                 continue;
             }
 
-            $stored = DB::table(self::TABLE)->where('sku', $key)->first();
+            $stored = DB::table($this->table())->where('sku', $key)->first();
             $specifics = $stored ? (json_decode((string) $stored->specifics, true) ?: []) : [];
             $specifics = is_array($specifics) ? $specifics : [];
 
@@ -200,10 +285,10 @@ class MacysItemDataService
             $payload = ['specifics' => json_encode($specifics, JSON_UNESCAPED_UNICODE), 'updated_at' => now()];
             if ($stored) {
                 if ($changed > 0) {
-                    DB::table(self::TABLE)->where('sku', $key)->update($payload);
+                    DB::table($this->table())->where('sku', $key)->update($payload);
                 }
             } else {
-                DB::table(self::TABLE)->insert($payload + ['sku' => $key, 'category_path' => $category, 'created_at' => now()]);
+                DB::table($this->table())->insert($payload + ['sku' => $key, 'category_path' => $category, 'created_at' => now()]);
             }
             if ($changed > 0) {
                 $filled += $changed;
@@ -224,9 +309,9 @@ class MacysItemDataService
         if (! $this->ready()) {
             return ['new' => 0, 'filled' => 0, 'skus' => 0, 'no_category' => 0];
         }
-        $listing = AutomatedListingPage::rows(self::CHANNEL, false, false);
+        $listing = AutomatedListingPage::rows($this->channel, false, false);
         $categories = $this->categoriesBySku($listing);
-        $known = array_flip(array_map(fn ($s) => $this->skuKey((string) $s), DB::table(self::TABLE)->pluck('sku')->all()));
+        $known = array_flip(array_map(fn ($s) => $this->skuKey((string) $s), DB::table($this->table())->pluck('sku')->all()));
 
         $new = [];
         foreach ($listing as $item) {
@@ -315,7 +400,7 @@ class MacysItemDataService
         if ($category === '') {
             return $specifics;
         }
-        $this->fieldsMemo[$category] ??= $this->catalog->fields(self::CHANNEL, $category);
+        $this->fieldsMemo[$category] ??= $this->catalog->fields($this->channel, $category);
         $fields = $this->fieldsMemo[$category];
         if ($fields === []) {
             return $specifics;
@@ -424,7 +509,7 @@ class MacysItemDataService
             return $this->optionMemo;
         }
         $this->optionMemo = [];
-        $tpl = $this->export->template(self::CHANNEL);
+        $tpl = $this->template();
         foreach ($tpl['fields'] ?? [] as $f) {
             if (! empty($f['options'])) {
                 $this->optionMemo[$this->aspectKey((string) $f['label'])] = array_values(array_map('strval', $f['options']));

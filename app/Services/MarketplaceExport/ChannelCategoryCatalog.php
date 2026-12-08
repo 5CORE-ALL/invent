@@ -2,7 +2,9 @@
 
 namespace App\Services\MarketplaceExport;
 
+use App\Services\BestBuyApiService;
 use App\Services\MacysApiService;
+use App\Support\Marketplace\ChannelItemData;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -204,22 +206,23 @@ class ChannelCategoryCatalog
      */
     public function fetchTree(string $channel): array
     {
-        if ($channel !== 'macys') {
-            return ['count' => 0, 'error' => 'This marketplace has no category API in the app. Upload its template sheet instead.'];
+        $api = $this->api($channel);
+        $label = $this->label($channel);
+        if ($api === null) {
+            return ['count' => 0, 'error' => $label.' has no category API in the app. Upload its template sheet instead.'];
         }
-        $api = new MacysApiService;
         if (! $api->isConfigured()) {
-            return ['count' => 0, 'error' => "Macy's API key is not set on this server."];
+            return ['count' => 0, 'error' => $label.' API key is not set on this server.'];
         }
         try {
             $tree = $api->refreshMiraklMcmHierarchies();
         } catch (\Throwable $e) {
-            Log::warning('Macys category tree failed', ['error' => $e->getMessage()]);
+            Log::warning($label.' category tree failed', ['error' => $e->getMessage()]);
 
             return ['count' => 0, 'error' => $e->getMessage()];
         }
         if ($tree === []) {
-            return ['count' => 0, 'error' => "Macy's returned no categories (H11). Check the MCM API key, or upload the template sheet."];
+            return ['count' => 0, 'error' => $label.' returned no categories (H11). Check the MCM API key, or upload the template sheet.'];
         }
 
         $byCode = [];
@@ -278,12 +281,12 @@ class ChannelCategoryCatalog
         if (! $force && is_array($have) && $have !== []) {
             return ['ok' => true, 'columns' => count($have), 'message' => ''];
         }
-        if ($channel !== 'macys' || trim((string) ($row->code ?? '')) === '') {
+        $api = $this->api($channel);
+        if ($api === null || trim((string) ($row->code ?? '')) === '') {
             return ['ok' => false, 'columns' => 0, 'message' => 'No columns known for this category. Upload the template sheet that has it.'];
         }
-        $api = new MacysApiService;
         if (! $api->isConfigured()) {
-            return ['ok' => false, 'columns' => 0, 'message' => "Macy's API key is not set on this server."];
+            return ['ok' => false, 'columns' => 0, 'message' => $this->label($channel).' API key is not set on this server.'];
         }
         try {
             $attributes = $api->miraklMcmCategoryAttributes((string) $row->code);
@@ -304,7 +307,7 @@ class ChannelCategoryCatalog
             $fields[] = ['name' => $label, 'code' => $code, 'req' => $required ? 'R' : 'O'];
         }
         if ($fields === []) {
-            return ['ok' => false, 'columns' => 0, 'message' => "Macy's returned no attributes for this category."];
+            return ['ok' => false, 'columns' => 0, 'message' => $this->label($channel).' returned no attributes for this category.'];
         }
         DB::table('channel_item_categories')->where('id', $row->id)->update([
             'fields' => json_encode($fields, JSON_UNESCAPED_UNICODE), 'fields_at' => now(), 'updated_at' => now(),
@@ -312,6 +315,28 @@ class ChannelCategoryCatalog
         $this->forget();
 
         return ['ok' => true, 'columns' => count($fields), 'message' => ''];
+    }
+
+    /** True when the app can read this marketplace's category tree from its API (Mirakl MCM: Macy's, Best Buy). */
+    public function hasApi(string $channel): bool
+    {
+        return in_array($channel, self::API_CHANNELS, true);
+    }
+
+    private const API_CHANNELS = ['macys', 'bestbuyusa'];
+
+    private function api(string $channel): MacysApiService|BestBuyApiService|null
+    {
+        return match ($channel) {
+            'macys' => new MacysApiService,
+            'bestbuyusa' => new BestBuyApiService,
+            default => null,
+        };
+    }
+
+    private function label(string $channel): string
+    {
+        return ChannelItemData::find($channel)['label'] ?? $channel;
     }
 
     public function norm(string $path): string

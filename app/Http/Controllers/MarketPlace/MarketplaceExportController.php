@@ -25,7 +25,7 @@ class MarketplaceExportController extends Controller
         $templates = $this->service->templateList();
         $itemPages = [];
         foreach ($templates as $t) {
-            $channel = \App\Support\Marketplace\ChannelItemData::find((string) $t['key']);
+            $channel = \App\Support\Marketplace\ChannelItemData::forTemplate((string) $t['key']);
             if ($channel !== null) {
                 $itemPages[(string) $t['key']] = ['label' => $channel['label'], 'url' => url($channel['base'])];
             }
@@ -143,6 +143,20 @@ class MarketplaceExportController extends Controller
                 'fixed_value' => $m['fixed'] !== '' ? $m['fixed'] : null, 'created_at' => $now, 'updated_at' => $now,
             ]);
             $seeded++;
+        }
+
+        // A marketplace with an Item Data page: the categories and columns of the sheet become the ones of that page too.
+        $channel = $this->linkedChannel(['key' => $key]);
+        if ($channel !== null) {
+            try {
+                $catalog = new \App\Services\MarketplaceExport\ChannelCategoryCatalog;
+                $fresh = $this->service->template($key);
+                if ($catalog->ready() && $fresh !== null) {
+                    $catalog->importSheet($channel, $fresh);
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Item Data categories from the uploaded template failed', ['channel' => $channel, 'error' => $e->getMessage()]);
+            }
         }
 
         return response()->json([
@@ -667,7 +681,12 @@ class MarketplaceExportController extends Controller
      */
     private function pageOverlay(array $tpl, array $skus, bool $withValues = true): array
     {
-        if (($tpl['key'] ?? '') !== 'macys' || $skus === [] || ! Schema::hasTable('cid_macys_item_specifics')) {
+        $channel = $this->linkedChannel($tpl);
+        if ($channel === null || $skus === []) {
+            return [];
+        }
+        $macys = app(\App\Services\MarketplaceExport\LinkedItemDataService::class)->forChannel($channel);
+        if (! $macys->ready()) {
             return [];
         }
         $aspect = static fn (string $n): string => strtolower(preg_replace('/[^a-z0-9]+/i', '', $n) ?? $n);
@@ -675,7 +694,6 @@ class MarketplaceExportController extends Controller
         foreach ($tpl['fields'] as $f) {
             $codeByLabel[$aspect((string) $f['label'])] = (string) $f['code'];
         }
-        $macys = app(\App\Services\MarketplaceExport\MacysItemDataService::class);
         $upper = static fn ($s): string => strtoupper(trim(str_replace("\u{00a0}", ' ', (string) $s)));
         $original = [];
         foreach ($skus as $s) {
@@ -691,7 +709,7 @@ class MarketplaceExportController extends Controller
 
         $stored = [];
         foreach (array_chunk($wanted, 500) as $chunk) {
-            foreach (DB::table('cid_macys_item_specifics')->whereIn('sku', $chunk)->get(['sku', 'category_path', 'specifics']) as $row) {
+            foreach (DB::table($macys->table())->whereIn('sku', $chunk)->get(['sku', 'category_path', 'specifics']) as $row) {
                 $stored[$upper($row->sku)] = $row;
             }
         }
@@ -733,10 +751,24 @@ class MarketplaceExportController extends Controller
      */
     private function storeOnItemPage(array $tpl, array $skus, string $category): void
     {
-        if (($tpl['key'] ?? '') !== 'macys') {
+        $channel = $this->linkedChannel($tpl);
+        if ($channel === null) {
             return;
         }
-        app(\App\Services\MarketplaceExport\MacysItemDataService::class)->storeCategory($skus, $category);
+        app(\App\Services\MarketplaceExport\LinkedItemDataService::class)->forChannel($channel)->storeCategory($skus, $category);
+    }
+
+    /**
+     * Channel key of the marketplace whose Item Data page shares its data with this template (macys, bestbuyusa, doba,
+     * topdawg, purchasingpower), or null.
+     *
+     * @param  array<string, mixed>  $tpl
+     */
+    private function linkedChannel(array $tpl): ?string
+    {
+        $channel = \App\Support\Marketplace\ChannelItemData::forTemplate((string) ($tpl['key'] ?? ''));
+
+        return $channel !== null && \App\Support\Marketplace\ChannelItemData::isExportLinked($channel['key']) ? $channel['key'] : null;
     }
 
     /** @param  array<string, mixed>  $tpl */

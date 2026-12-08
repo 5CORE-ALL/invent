@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\MarketPlace;
 
 use App\Services\MarketplaceExport\ChannelCategoryCatalog;
-use App\Services\MarketplaceExport\MacysItemDataService;
+use App\Services\MarketplaceExport\LinkedItemDataService;
 use App\Services\MarketplaceExport\MarketplaceExportService;
 use App\Support\Marketplace\ChannelItemData;
 use App\Support\Marketplace\ChannelListingRegistry;
@@ -286,8 +286,8 @@ class ChannelItemDataController extends Ebay1DataController
     public function ebayCategories(Request $request)
     {
         $this->ensureTables();
-        if ($this->isMacys()) {
-            return $this->macysCategoryList($request);
+        if ($this->isLinked()) {
+            return $this->linkedCategoryList($request);
         }
         $query = trim((string) $request->query('q', ''));
         $found = [];
@@ -353,8 +353,8 @@ class ChannelItemDataController extends Ebay1DataController
     public function changeCategory(Request $request)
     {
         $this->ensureTables();
-        if ($this->isMacys()) {
-            $blocked = $this->macysPrepareCategoryChange($request);
+        if ($this->isLinked()) {
+            $blocked = $this->linkedPrepareCategoryChange($request);
             if ($blocked !== null) {
                 return $blocked;
             }
@@ -496,11 +496,22 @@ class ChannelItemDataController extends Ebay1DataController
     private ?ChannelCategoryCatalog $catalogMemo = null;
 
     /** @var array<string, list<string>> */
-    private array $macysColumnMemo = [];
+    private array $linkedColumnMemo = [];
 
-    private function isMacys(): bool
+    /** True for a marketplace whose Item Data page shares its data with Marketplace Export (Macy's, Best Buy, Doba ...). */
+    private function isLinked(): bool
     {
-        return $this->cfg()['key'] === 'macys';
+        return ChannelItemData::isExportLinked($this->cfg()['key']);
+    }
+
+    private function channelKey(): string
+    {
+        return $this->cfg()['key'];
+    }
+
+    private function channelLabel(): string
+    {
+        return $this->cfg()['label'];
     }
 
     private function catalog(): ChannelCategoryCatalog
@@ -508,11 +519,11 @@ class ChannelItemDataController extends Ebay1DataController
         return $this->catalogMemo ??= new ChannelCategoryCatalog;
     }
 
-    private ?MacysItemDataService $macysDataMemo = null;
+    private ?LinkedItemDataService $linkedDataMemo = null;
 
-    private function macysData(): MacysItemDataService
+    private function linkedData(): LinkedItemDataService
     {
-        return $this->macysDataMemo ??= new MacysItemDataService($this->catalog(), app(MarketplaceExportService::class));
+        return $this->linkedDataMemo ??= new LinkedItemDataService($this->catalog(), app(MarketplaceExportService::class), $this->channelKey());
     }
 
     /**
@@ -521,39 +532,50 @@ class ChannelItemDataController extends Ebay1DataController
      */
     protected function fillSpecificsFromElsewhere(array $specifics, string $skuKey, string $sku = '', string $category = ''): array
     {
-        if (! $this->isMacys() || $category === '') {
+        if (! $this->isLinked() || $category === '') {
             return $specifics;
         }
 
-        return $this->macysData()->enrich($specifics, $skuKey, $sku, $category);
+        return $this->linkedData()->enrich($specifics, $skuKey, $sku, $category);
     }
 
     /** True once Macy's categories were loaded (sheet or API). Until then the page keeps its old categories. */
-    private function macysCatalogReady(): bool
+    private function linkedCatalogReady(): bool
     {
-        return $this->isMacys() && $this->catalog()->all('macys') !== [];
+        if (! $this->isLinked()) {
+            return false;
+        }
+        if ($this->catalog()->all($this->channelKey()) === []) {
+            try {
+                $this->linkedData()->importExistingTemplate(); // the template already uploaded on Marketplace Export
+            } catch (\Throwable) {
+                // The page keeps its own categories until a sheet is uploaded here.
+            }
+        }
+
+        return $this->catalog()->all($this->channelKey()) !== [];
     }
 
     /** Every SKU of a Macy's category shows the columns Macy's requires for it, blank until its value is known. */
     protected function withChannelColumns(array $specifics, string $category, ?array $live): array
     {
-        if ($category === '' || ! $this->isMacys()) {
+        if ($category === '' || ! $this->isLinked()) {
             return $specifics;
         }
-        if (! isset($this->macysColumnMemo[$category])) {
-            $this->macysColumnMemo[$category] = array_values(array_map(
+        if (! isset($this->linkedColumnMemo[$category])) {
+            $this->linkedColumnMemo[$category] = array_values(array_map(
                 static fn ($f) => $f['name'],
-                array_filter($this->catalog()->fields('macys', $category), static fn ($f) => $f['req'] === 'R')
+                array_filter($this->catalog()->fields($this->channelKey(), $category), static fn ($f) => $f['req'] === 'R')
             ));
         }
-        if ($this->macysColumnMemo[$category] === []) {
+        if ($this->linkedColumnMemo[$category] === []) {
             return $specifics;
         }
         $have = [];
         foreach (array_keys($specifics) as $name) {
             $have[$this->aspectKey((string) $name)] = true;
         }
-        foreach ($this->macysColumnMemo[$category] as $name) {
+        foreach ($this->linkedColumnMemo[$category] as $name) {
             if (! isset($have[$this->aspectKey($name)])) {
                 $specifics[$name] = '';
             }
@@ -565,8 +587,8 @@ class ChannelItemDataController extends Ebay1DataController
     /** Macy's category of each SKU: stored here, else Macy's live category, else the category of its parent's SKUs. */
     protected function categoriesBySku(iterable $listing): array
     {
-        if ($this->macysCatalogReady()) {
-            return $this->macysData()->categoriesBySku($listing);
+        if ($this->linkedCatalogReady()) {
+            return $this->linkedData()->categoriesBySku($listing);
         }
 
         return parent::categoriesBySku($listing);
@@ -576,13 +598,13 @@ class ChannelItemDataController extends Ebay1DataController
     protected function pulledSpecificsBySku(): array
     {
         $out = parent::pulledSpecificsBySku();
-        if (! $this->macysCatalogReady()) {
+        if (! $this->linkedCatalogReady()) {
             return $out;
         }
         foreach ($out as $key => $row) {
             $path = (string) ($row['category_path'] ?? '');
             if ($path !== '') {
-                $hit = $this->catalog()->find('macys', $path);
+                $hit = $this->catalog()->find($this->channelKey(), $path);
                 $out[$key]['category_path'] = $hit['path'] ?? '';
             }
         }
@@ -594,7 +616,7 @@ class ChannelItemDataController extends Ebay1DataController
     public function columnOptions()
     {
         $response = parent::columnOptions();
-        if (! $this->isMacys() || ! $this->catalog()->ready()) {
+        if (! $this->isLinked() || ! $this->catalog()->ready()) {
             return $response;
         }
         $payload = $response->getData(true);
@@ -603,7 +625,7 @@ class ChannelItemDataController extends Ebay1DataController
         foreach ($names as $name) {
             $seen[$this->aspectKey((string) $name)] = true;
         }
-        foreach (DB::table('channel_item_categories')->where('channel', 'macys')->whereNotNull('fields')->pluck('fields') as $json) {
+        foreach (DB::table('channel_item_categories')->where('channel', $this->channelKey())->whereNotNull('fields')->pluck('fields') as $json) {
             foreach ((array) json_decode((string) $json, true) as $f) {
                 $name = trim((string) ($f['name'] ?? ''));
                 $key = $this->aspectKey($name);
@@ -618,11 +640,11 @@ class ChannelItemDataController extends Ebay1DataController
         return response()->json(['success' => true, 'columns' => array_values($names)]);
     }
 
-    private function macysCategoryList(Request $request)
+    private function linkedCategoryList(Request $request)
     {
         $query = mb_strtolower(trim((string) $request->query('q', '')));
         $tokens = array_values(array_filter(preg_split('/\s+/', $query) ?: []));
-        $rows = $this->catalog()->all('macys');
+        $rows = $this->catalog()->all($this->channelKey());
         $results = [];
         foreach ($rows as $row) {
             $hay = mb_strtolower($row['path']);
@@ -645,8 +667,8 @@ class ChannelItemDataController extends Ebay1DataController
             'total' => $total,
             'fetched_at' => '',
             'note' => $rows === []
-                ? "No Macy's categories yet. Use \"Macy's sheet\" to upload the template, or \"All fields\" to read them from the Macy's API."
-                : "Only Macy's own categories can be chosen. The category applies to every SKU under the same parent.",
+                ? 'No '.$this->channelLabel().' categories yet. Use "'.$this->channelLabel().' sheet" to upload the template'.($this->catalog()->hasApi($this->channelKey()) ? ', or "Categories from API" to read them from the API' : '').'.'
+                : 'Only '.$this->channelLabel()."'s own categories can be chosen. The category applies to every SKU under the same parent.",
         ]);
     }
 
@@ -654,20 +676,20 @@ class ChannelItemDataController extends Ebay1DataController
      * Change Category on this page: only a category Macy's has, and always for the whole parent (every SKU that shares
      * the parent of a chosen SKU). Returns an error response, or null after rewriting the request.
      */
-    private function macysPrepareCategoryChange(Request $request)
+    private function linkedPrepareCategoryChange(Request $request)
     {
         $catalog = $this->catalog();
-        if ($catalog->all('macys') === []) {
-            return response()->json(['success' => false, 'message' => "Macy's categories are not loaded yet. Use \"Macy's sheet\" to upload the template, or \"All fields\" to read them from the Macy's API."], 422);
+        if ($catalog->all($this->channelKey()) === []) {
+            return response()->json(['success' => false, 'message' => $this->channelLabel().' categories are not loaded yet. Use "'.$this->channelLabel().' sheet" to upload the template'.($catalog->hasApi($this->channelKey()) ? ', or "Categories from API" to read them from the API' : '').'.'], 422);
         }
-        $hit = $catalog->find('macys', (string) $request->input('category_path', ''))
-            ?? $catalog->findLoose('macys', (string) $request->input('category_id', ''));
+        $hit = $catalog->find($this->channelKey(), (string) $request->input('category_path', ''))
+            ?? $catalog->findLoose($this->channelKey(), (string) $request->input('category_id', ''));
         if ($hit === null) {
-            return response()->json(['success' => false, 'message' => "Pick a category from the Macy's list. A typed name Macy's does not have is not accepted."], 422);
+            return response()->json(['success' => false, 'message' => 'Pick a category from the '.$this->channelLabel()." list. A typed name that is not in it is not accepted."], 422);
         }
         if (! $hit['has_fields']) {
             try {
-                $catalog->fetchFields('macys', $hit['id']);
+                $catalog->fetchFields($this->channelKey(), $hit['id']);
             } catch (\Throwable) {
                 // The columns can still be loaded later with "All fields".
             }
@@ -675,7 +697,7 @@ class ChannelItemDataController extends Ebay1DataController
         $request->merge([
             'category_path' => $hit['path'],
             'category_id' => $hit['code'] !== '' ? $hit['code'] : (string) $hit['id'],
-            'skus' => $this->macysWithSiblings((array) $request->input('skus', [])),
+            'skus' => $this->linkedWithSiblings((array) $request->input('skus', [])),
         ]);
 
         return null;
@@ -687,7 +709,7 @@ class ChannelItemDataController extends Ebay1DataController
      * @param  array<int, mixed>  $skus
      * @return list<string>
      */
-    private function macysWithSiblings(array $skus): array
+    private function linkedWithSiblings(array $skus): array
     {
         $parentOf = [];
         $kids = [];
@@ -718,37 +740,46 @@ class ChannelItemDataController extends Ebay1DataController
         return array_slice(array_map('strval', array_keys($out)), 0, 5000);
     }
 
-    /** POST {base}/import-template — the Macy's template sheet: its categories and column heads become this page's. */
-    public function macysImportTemplate(Request $request)
+    /** POST {base}/import-template — the marketplace's template sheet: its categories and column heads become this page's. */
+    public function linkedImportTemplate(Request $request)
     {
         $request->validate(['file' => 'required|file|extensions:xlsx,xlsm|max:20480']);
         if (! $this->catalog()->ready() || ! \Illuminate\Support\Facades\Schema::hasTable('export_templates')) {
-            return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (tables of the Macy\'s export are missing).'], 500);
+            return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (tables of the marketplace export are missing).'], 500);
         }
-        $request->merge(['name' => "Macy's"]);
+        // The same template as on Marketplace Export: an already uploaded one of this marketplace is replaced under its own name.
+        $export = app(MarketplaceExportService::class);
+        $name = $this->channelLabel();
+        foreach ($export->templateList() as $t) {
+            if ((ChannelItemData::forTemplate((string) $t['key'])['key'] ?? '') === $this->channelKey()) {
+                $name = (string) $t['name'];
+                break;
+            }
+        }
+        $request->merge(['name' => $name]);
         $response = app(MarketplaceExportController::class)->uploadTemplate($request);
         if ($response->getStatusCode() >= 400) {
             return $response;
         }
-        $tpl = app(MarketplaceExportService::class)->template('macys');
+        $tpl = $export->template((string) ($response->getData(true)['key'] ?? ''));
         if ($tpl === null) {
             return response()->json(['success' => false, 'message' => 'The template was saved but could not be read back.'], 500);
         }
-        $result = $this->catalog()->importSheet('macys', $tpl);
+        $result = $this->catalog()->importSheet($this->channelKey(), $tpl);
 
         return response()->json([
             'success' => true,
             'categories' => $result['categories'],
             'columns' => $result['columns'],
-            'message' => 'Macy\'s sheet read: '.$result['categories'].' categories, '.count($tpl['fields']).' column heads.',
+            'message' => $this->channelLabel().' sheet read: '.$result['categories'].' categories, '.count($tpl['fields']).' column heads.',
         ]);
     }
 
     /**
-     * GET {base}/category-field-targets — "All fields": reads Macy's category tree from the API (when it answers), then
-     * lists the categories in use (and the sheet categories) so each one's columns can be loaded.
+     * GET {base}/category-field-targets — "Categories from API": reads the category tree from the marketplace API (when it
+     * answers), then lists the categories in use (and the sheet categories) so each one's columns can be loaded.
      */
-    public function macysFieldTargets()
+    public function linkedFieldTargets()
     {
         $this->ensureTables();
         $catalog = $this->catalog();
@@ -756,17 +787,17 @@ class ChannelItemDataController extends Ebay1DataController
             return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (table channel_item_categories is missing).'], 500);
         }
         @set_time_limit(300);
-        $tree = $catalog->fetchTree('macys');
-        if ($catalog->all('macys') === []) {
-            return response()->json(['success' => false, 'message' => ($tree['error'] !== '' ? $tree['error'] : "No Macy's categories yet.")." Upload the Macy's sheet instead."], 422);
+        $tree = $catalog->fetchTree($this->channelKey());
+        if ($catalog->all($this->channelKey()) === []) {
+            return response()->json(['success' => false, 'message' => ($tree['error'] !== '' ? $tree['error'] : 'No '.$this->channelLabel().' categories yet.').' Upload the '.$this->channelLabel().' sheet instead.'], 422);
         }
 
         $inUse = [];
-        foreach ($this->macysData()->categoriesBySku($this->listingRows()) as $path) {
+        foreach ($this->linkedData()->categoriesBySku($this->listingRows()) as $path) {
             $inUse[mb_strtolower($path)] = true;
         }
         $categories = [];
-        foreach ($catalog->all('macys') as $row) {
+        foreach ($catalog->all($this->channelKey()) as $row) {
             if ($row['source'] === 'sheet' || isset($inUse[mb_strtolower($row['path'])])) {
                 $categories[] = ['id' => $row['id'], 'path' => $row['path']];
             }
@@ -781,7 +812,7 @@ class ChannelItemDataController extends Ebay1DataController
     }
 
     /** POST {base}/load-attributes { category_ids: [..] } — loads the columns of up to 3 Macy's categories. */
-    public function macysLoadFields(Request $request)
+    public function linkedLoadFields(Request $request)
     {
         $data = $request->validate([
             'category_ids' => 'required|array|min:1|max:3',
@@ -790,7 +821,7 @@ class ChannelItemDataController extends Ebay1DataController
         @set_time_limit(300);
         $results = [];
         foreach ($data['category_ids'] as $id) {
-            $r = $this->catalog()->fetchFields('macys', (int) $id);
+            $r = $this->catalog()->fetchFields($this->channelKey(), (int) $id);
             $results[] = ['id' => (int) $id, 'ok' => $r['ok'], 'columns' => $r['columns'], 'message' => $r['message']];
         }
 
@@ -801,7 +832,7 @@ class ChannelItemDataController extends Ebay1DataController
      * POST {base}/fill-masters { items: [{sku, category}] } — fills the blank Macy's cells of up to 10 SKUs from the
      * masters (title, UPC, brand, description, bullets, images, dimensions ...). Values already there are kept.
      */
-    public function macysFillMasters(Request $request)
+    public function linkedFillMasters(Request $request)
     {
         $this->ensureTables();
         $data = $request->validate([
@@ -813,14 +844,14 @@ class ChannelItemDataController extends Ebay1DataController
         $skus = [];
         $categories = [];
         foreach ($data['items'] as $item) {
-            $hit = $this->catalog()->find('macys', (string) ($item['category'] ?? ''));
+            $hit = $this->catalog()->find($this->channelKey(), (string) ($item['category'] ?? ''));
             $sku = trim((string) $item['sku']);
             $skus[] = $sku;
             if ($hit !== null) {
                 $categories[$this->skuKey($sku)] = $hit['path'];
             }
         }
-        $result = $this->macysData()->fill($skus, $categories);
+        $result = $this->linkedData()->fill($skus, $categories);
 
         return response()->json(['success' => true] + $result);
     }

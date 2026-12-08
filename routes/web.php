@@ -5402,12 +5402,13 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         ] as $cidPath => $cidMethod) {
             Route::post($cid['base'].$cidPath, [$cidCtl, $cidMethod])->defaults('channel', $cidKey)->name($cid['route'].'.post'.str_replace('/', '.', $cidPath));
         }
-        // Macy's Data: categories and columns from Macy's (API or the template sheet), values filled from the masters.
-        if ($cidKey === 'macys') {
-            Route::get($cid['base'].'/category-field-targets', [$cidCtl, 'macysFieldTargets'])->defaults('channel', $cidKey)->name($cid['route'].'.category.field.targets');
-            Route::post($cid['base'].'/load-attributes', [$cidCtl, 'macysLoadFields'])->defaults('channel', $cidKey)->name($cid['route'].'.post.load.attributes');
-            Route::post($cid['base'].'/import-template', [$cidCtl, 'macysImportTemplate'])->defaults('channel', $cidKey)->name($cid['route'].'.post.import.template');
-            Route::post($cid['base'].'/fill-masters', [$cidCtl, 'macysFillMasters'])->defaults('channel', $cidKey)->name($cid['route'].'.post.fill.masters');
+        // Item Data pages linked to Marketplace Export (Macy's, Best Buy, Doba, TopDawg, Purchasing Power): categories and
+        // columns from the marketplace's template sheet (or API), values filled from the masters.
+        if (\App\Support\Marketplace\ChannelItemData::isExportLinked($cidKey)) {
+            Route::get($cid['base'].'/category-field-targets', [$cidCtl, 'linkedFieldTargets'])->defaults('channel', $cidKey)->name($cid['route'].'.category.field.targets');
+            Route::post($cid['base'].'/load-attributes', [$cidCtl, 'linkedLoadFields'])->defaults('channel', $cidKey)->name($cid['route'].'.post.load.attributes');
+            Route::post($cid['base'].'/import-template', [$cidCtl, 'linkedImportTemplate'])->defaults('channel', $cidKey)->name($cid['route'].'.post.import.template');
+            Route::post($cid['base'].'/fill-masters', [$cidCtl, 'linkedFillMasters'])->defaults('channel', $cidKey)->name($cid['route'].'.post.fill.masters');
         }
     }
     Route::get('/description-for-html', [DescriptionForHtmlController::class, 'index'])->name('description.for.html');

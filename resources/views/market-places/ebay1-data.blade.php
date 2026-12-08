@@ -7,8 +7,19 @@
     $isTikTok = ($ebayCfg['channel'] ?? 'ebay') === 'tiktok';
     // generic = every other marketplace (Walmart, Shein, Mercari ...): data entered with Import CSV and taken out with Export CSV.
     $isGeneric = ($ebayCfg['channel'] ?? 'ebay') === 'generic';
-    // Macy's: categories and columns come from Macy's (its API, or the template sheet), parent wise.
-    $isMacys = $isGeneric && ($ebayCfg['key'] ?? '') === 'macys';
+    // Macy's, Best Buy, Doba, TopDawg, Purchasing Power: categories and columns come from the marketplace (its API, or the
+    // template sheet), parent wise, and the page shares its data with Marketplace Export.
+    $isMacys = $isGeneric && \App\Support\Marketplace\ChannelItemData::isExportLinked((string) ($ebayCfg['key'] ?? ''));
+    $exportTemplate = 'macys';
+    if ($isMacys) {
+        $exportTemplate = (string) ($ebayCfg['key'] ?? '');
+        foreach (app(\App\Services\MarketplaceExport\MarketplaceExportService::class)->templateList() as $t) {
+            if ((\App\Support\Marketplace\ChannelItemData::forTemplate((string) $t['key'])['key'] ?? '') === ($ebayCfg['key'] ?? '')) {
+                $exportTemplate = (string) $t['key'];
+                break;
+            }
+        }
+    }
     $isTemu = $isAmazon || $isTikTok || $isGeneric || ($ebayCfg['channel'] ?? 'ebay') === 'temu';
     // A generic page has no live push / pull until its marketplace's attribute API is wired (cfg 'live').
     $noLive = $isGeneric && ! ($ebayCfg['live'] ?? false);
@@ -379,19 +390,19 @@
                             <button type="button" class="btn btn-sm btn-outline-dark{{ $isGeneric ? ' d-none' : '' }}" id="e1dPull" title="Pull from {{ $siteName }}: read the {{ $isAmazon ? 'product type' : 'category' }} and the item specifics of the ticked rows (or of the open tab) from the live {{ $isAmazon ? 'Amazon listings' : $ebayCfg['label'].' products' }}, exactly as {{ $siteName }} holds them">
                                 <i class="fas fa-cloud-download-alt"></i> Pull
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-dark{{ ($isGeneric && ! $isMacys) ? ' d-none' : '' }}" id="e1dAllFields" title="{{ $isMacys ? 'Read the category tree and the columns of each category from the Macy\'s API (a category from the sheet keeps its sheet columns). Nothing is changed on Macy\'s.' : 'One time: fetch the fields '.$siteName.' defines for every '.($isAmazon ? 'product type' : 'category').' the SKUs are in, and save the columns in the app' }}">
+                            <button type="button" class="btn btn-sm btn-outline-dark{{ ($isGeneric && ! $isMacys) ? ' d-none' : '' }}" id="e1dAllFields" title="{{ $isMacys ? 'Read the category tree and the columns of each category from the '.$ebayCfg['label'].' API where the app has one (a category from the sheet keeps its sheet columns). Nothing is changed on '.$ebayCfg['label'].'.' : 'One time: fetch the fields '.$siteName.' defines for every '.($isAmazon ? 'product type' : 'category').' the SKUs are in, and save the columns in the app' }}">
                                 <i class="fas fa-columns"></i> {{ $isMacys ? 'Categories from API' : 'All fields' }}
                             </button>
                             @if ($isMacys)
-                                <button type="button" class="btn btn-sm btn-outline-success" id="e1dMacysSheet" title="Macy's sheet: upload the Macy's template (.xlsx). Its categories and column heads become the categories and columns of this page, and the Macy's export uses the same sheet.">
-                                    <i class="fas fa-file-excel"></i> Macy's sheet
+                                <button type="button" class="btn btn-sm btn-outline-success" id="e1dMacysSheet" title="{{ $ebayCfg['label'] }} sheet: upload the {{ $ebayCfg['label'] }} template (.xlsx). Its categories and column heads become the categories and columns of this page, and the {{ $ebayCfg['label'] }} export uses the same sheet.">
+                                    <i class="fas fa-file-excel"></i> {{ $ebayCfg['label'] }} sheet
                                 </button>
                                 <input type="file" id="e1dMacysFile" accept=".xlsx,.xlsm" hidden>
                                 <button type="button" class="btn btn-sm btn-outline-primary" id="e1dMacysFill" title="Fill from masters: fills the blank cells of the ticked rows (or of the open tab) with what CP Master, Title / Description / Image masters know. A value already there is kept.">
                                     <i class="fas fa-magic"></i> Fill from masters
                                 </button>
-                                <a href="{{ route('marketplace.export', ['template' => 'macys']) }}" class="btn btn-sm btn-primary" title="Marketplace Export of Macy's: the sheet to upload on Macy's. It uses the category and the values of this page.">
-                                    <i class="fas fa-file-export"></i> Macy's Export
+                                <a href="{{ route('marketplace.export', ['template' => $exportTemplate]) }}" class="btn btn-sm btn-primary" title="Marketplace Export of {{ $ebayCfg['label'] }}: the sheet to upload on {{ $ebayCfg['label'] }}. It uses the category and the values of this page.">
+                                    <i class="fas fa-file-export"></i> {{ $ebayCfg['label'] }} Export
                                 </a>
                             @endif
                             @if ($isAmazon)
@@ -4935,7 +4946,7 @@
                     macysSheetFile.addEventListener('change', async function () {
                         const file = macysSheetFile.files && macysSheetFile.files[0];
                         if (!file) return;
-                        if (!window.confirm('Read "' + file.name + '" as the Macy\'s template?\n\nIts categories and column heads become the categories and columns of this page. Nothing is sent to Macy\'s.')) return;
+                        if (!window.confirm('Read "' + file.name + '" as the ' + E1_LABEL + ' template?\n\nIts categories and column heads become the categories and columns of this page. Nothing is sent to ' + E1_LABEL + '.')) return;
                         const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                         const form = new FormData();
                         form.append('file', file);
@@ -4948,10 +4959,10 @@
                                 const first = json.errors ? Object.values(json.errors).flat()[0] : '';
                                 throw new Error(json.message || first || 'The sheet could not be read');
                             }
-                            jobShow(json.message || 'Macy\'s sheet read', 1, 1, 0, false, []);
+                            jobShow(json.message || (E1_LABEL + ' sheet read'), 1, 1, 0, false, []);
                             await loadData();
                         } catch (e) {
-                            jobShow('Macy\'s sheet failed', 1, 0, 1, false, [e.message || 'The sheet could not be read']);
+                            jobShow(E1_LABEL + ' sheet failed', 1, 0, 1, false, [e.message || 'The sheet could not be read']);
                         } finally {
                             macysSheetBtn.disabled = false;
                         }
@@ -4963,10 +4974,10 @@
                         const scope = catScope();
                         const targets = scope.rows.filter(function (r) { return r.category && !isParentRow(r); });
                         if (!targets.length) {
-                            rowToast('Tick the rows to fill, or open a category tab first. A SKU needs a Macy\'s category.', false);
+                            rowToast('Tick the rows to fill, or open a category tab first. A SKU needs a ' + E1_LABEL + ' category.', false);
                             return;
                         }
-                        if (!window.confirm('Fill the blank Macy\'s cells of ' + targets.length + ' SKU' + (targets.length === 1 ? '' : 's') + ' from the masters?\n\nA value that is already there is kept. Nothing is sent to Macy\'s.')) return;
+                        if (!window.confirm('Fill the blank ' + E1_LABEL + ' cells of ' + targets.length + ' SKU' + (targets.length === 1 ? '' : 's') + ' from the masters?\n\nA value that is already there is kept. Nothing is sent to ' + E1_LABEL + '.')) return;
                         const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                         macysFillBtn.disabled = true;
                         const problems = [];
