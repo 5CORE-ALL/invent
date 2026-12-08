@@ -363,9 +363,10 @@ class AttendanceEmployeeCameraTest extends TestCase
         $this->assertStringNotContainsString('{user', route('attendance.desktop-api.camera.frame', [], false));
     }
 
-    public function test_there_is_no_global_camera_required_switch_and_screen_live_is_independent(): void
+    public function test_camera_requirement_defaults_off_and_screen_live_is_independent(): void
     {
-        $this->assertArrayNotHasKey('camera_required', config('attendance'));
+        // The requirement is a master switch that defaults to OFF (nothing is forced until it is enabled).
+        $this->assertFalse((bool) config('attendance.camera.required'));
 
         [$employee] = $this->onDuty();
         // Camera works without any screen live-watch request being open.
@@ -376,50 +377,124 @@ class AttendanceEmployeeCameraTest extends TestCase
         $this->agent($employee)->getJson(self::DESKTOP.'/live-command')->assertOk()->assertJsonPath('live_watch.requested', false);
     }
 
-    // ---- Camera Access page (President / Shobha switch employees off) ----
+    // ---- Camera REQUIRED for the timer (President / Shobha approve who may work with it OFF) ----
 
-    public function test_everyone_is_allowed_by_default_and_agent_is_told_so(): void
+    private function requireCamera(bool $on = true): void
     {
-        [$employee] = $this->onDuty();
-
-        $this->agent($employee)->getJson(self::DESKTOP.'/live-command')->assertOk()->assertJsonPath('camera_allowed', true);
-        $this->agent($employee)->getJson(self::DESKTOP.'/status')->assertOk()->assertJsonPath('camera_allowed', true);
-        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        config(['attendance.camera.required' => $on]);
     }
 
-    public function test_switching_an_employee_off_disables_their_camera_everywhere(): void
+    private function access(): \App\Services\Attendance\AttendanceCameraAccess
     {
+        return app(\App\Services\Attendance\AttendanceCameraAccess::class);
+    }
+
+    public function test_camera_is_not_required_until_the_master_switch_is_on(): void
+    {
+        $this->assertFalse((bool) config('attendance.camera.required'));
+        $employee = $this->user('emp@5core.com');
+        $this->device($employee);
+
+        $this->agent($employee)->getJson(self::DESKTOP.'/live-command')->assertOk()->assertJsonPath('camera_required', false);
+        $this->agent($employee)->postJson(self::DESKTOP.'/clock-in')->assertOk(); // nothing changes while it is off
+    }
+
+    public function test_timer_does_not_start_unless_the_camera_is_on(): void
+    {
+        $this->requireCamera();
+        $employee = $this->user('emp@5core.com');
+        $this->device($employee);
+
+        $this->agent($employee)->getJson(self::DESKTOP.'/live-command')->assertOk()->assertJsonPath('camera_required', true);
+
+        // No camera: clock-in is refused and no session is created.
+        $this->agent($employee)->postJson(self::DESKTOP.'/clock-in')
+            ->assertStatus(422)->assertJsonPath('code', 'camera_required')->assertJsonPath('ok', false);
+        $this->assertSame(0, AttendanceSession::query()->where('user_id', $employee->id)->count());
+
+        // Camera can be switched on before the timer (even though nobody is clocked in)...
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk()->assertJsonPath('camera_on', true);
+        $f = $this->frame($employee)->assertOk();
+        $this->assertTrue($f->json('camera_on'));
+        $this->assertFalse((bool) $f->json('stop'));
+
+        // ...and then the timer starts, with the camera attached to the new session.
+        $this->agent($employee)->postJson(self::DESKTOP.'/clock-in')->assertOk()->assertJsonPath('session.status', 'active');
+        $this->assertTrue($this->frame($employee)->json('camera_on'));
+    }
+
+    public function test_resume_from_a_break_needs_the_camera_again(): void
+    {
+        $this->requireCamera();
         [$employee, $president] = $this->onDuty();
-        $other = $this->user('other@5core.com');
-        $this->attSession($other, $this->device($other, 'machine-9'));
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+
+        $this->agent($employee)->postJson(self::DESKTOP.'/pause')->assertOk()->assertJsonPath('status', 'paused');
+        // Pausing switches the camera off, so resuming without turning it back on is refused.
+        $this->agent($employee)->postJson(self::DESKTOP.'/resume')->assertStatus(422)->assertJsonPath('code', 'camera_required');
+        $this->assertSame('paused', AttendanceSession::query()->where('user_id', $employee->id)->first()->status);
 
         $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
-        $this->frame($employee)->assertOk();
+        $this->agent($employee)->postJson(self::DESKTOP.'/resume')->assertOk()->assertJsonPath('status', 'active');
+        $this->assertTrue($this->frame($employee)->json('camera_on'));
+    }
 
-        $this->actingAs($president)->postJson(route('attendance.camera-access.update', $employee), ['allowed' => false])
-            ->assertOk()->assertJsonPath('allowed', false);
+    public function test_an_employee_approved_for_camera_off_can_work_without_it(): void
+    {
+        $this->requireCamera();
+        $approved = $this->user('off@5core.com');
+        $other = $this->user('must@5core.com');
+        $this->device($approved);
+        $this->device($other, 'machine-2');
+        $this->access()->setOffApproved($approved->id, true, 1);
 
-        // The agent learns about it on every poll...
-        $this->agent($employee)->getJson(self::DESKTOP.'/live-command')->assertOk()->assertJsonPath('camera_allowed', false);
-        $this->agent($employee)->getJson(self::DESKTOP.'/status')->assertOk()->assertJsonPath('camera_allowed', false);
+        $this->agent($approved)->getJson(self::DESKTOP.'/live-command')->assertOk()->assertJsonPath('camera_required', false);
+        $this->agent($approved)->postJson(self::DESKTOP.'/clock-in')->assertOk();
 
-        // ...cannot start the camera, frames are refused and the camera drops...
-        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')
-            ->assertStatus(403)->assertJsonPath('code', 'camera_disabled')->assertJsonPath('camera_allowed', false);
-        $this->frame($employee)->assertStatus(403)->assertJsonPath('code', 'camera_disabled');
+        // The approval is per employee: everyone else still needs the camera.
+        $this->agent($other, 'machine-2')->postJson(self::DESKTOP.'/clock-in')->assertStatus(422)->assertJsonPath('code', 'camera_required');
 
-        // ...and the President's box shows OFF (no frame leaks out).
-        $this->actingAs($president)->get(route('attendance.live.camera', $employee))->assertNoContent()->assertHeader('X-Camera-State', 'off');
+        // Taking the approval away brings the requirement back (resume after a break needs the camera).
+        $this->access()->setOffApproved($approved->id, false, 1);
+        $this->agent($approved)->postJson(self::DESKTOP.'/pause')->assertOk();
+        $this->agent($approved)->postJson(self::DESKTOP.'/resume')->assertStatus(422);
+    }
 
-        // Other employees are untouched, and the employee can still stop their own camera.
-        $this->agent($other, 'machine-9')->postJson(self::DESKTOP.'/camera/start')->assertOk();
-        $this->agent($employee)->postJson(self::DESKTOP.'/camera/stop')->assertOk();
-
-        // Switching back on restores the button; the camera still only starts when they click it.
-        $this->actingAs($president)->postJson(route('attendance.camera-access.update', $employee), ['allowed' => true])->assertOk();
-        $this->agent($employee)->getJson(self::DESKTOP.'/live-command')->assertJsonPath('camera_allowed', true);
-        $this->actingAs($president)->get(route('attendance.live.camera', $employee))->assertNoContent()->assertHeader('X-Camera-State', 'off');
+    public function test_allowing_the_camera_does_not_exempt_anyone(): void
+    {
+        // Only an explicit camera-OFF approval exempts; using/enabling the camera never does.
+        $this->requireCamera();
+        $employee = $this->user('emp@5core.com');
+        $this->device($employee);
         $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        Cache::forget('attendance:camera:state:'.$employee->id); // the camera went off again
+        $this->agent($employee)->postJson(self::DESKTOP.'/clock-in')->assertStatus(422)->assertJsonPath('code', 'camera_required');
+    }
+
+    public function test_server_pauses_a_required_timer_whose_camera_stays_off(): void
+    {
+        $this->requireCamera();
+        config(['attendance.camera.required_server_pause_seconds' => 30]);
+        $employee = $this->user('emp@5core.com');
+        $d = $this->device($employee);
+        $this->attSession($employee, $d); // running timer, camera never on (e.g. old app)
+
+        $beat = fn () => $this->agent($employee)->postJson(self::DESKTOP.'/heartbeat', [
+            'is_active' => true, 'activity_state' => 'working', 'elapsed_seconds' => 15, 'idle_seconds' => 0,
+        ]);
+
+        $this->assertNull($beat()->assertOk()->json('camera_paused'));
+        $this->travel(40)->seconds();
+        $r = $beat()->assertOk();
+        $this->assertTrue($r->json('camera_paused'));
+        $this->assertSame('paused', AttendanceSession::query()->where('user_id', $employee->id)->first()->status);
+
+        // With the camera ON the timer is left alone.
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->agent($employee)->postJson(self::DESKTOP.'/resume')->assertOk();
+        $this->travel(60)->seconds();
+        $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
+        $this->assertNull($beat()->assertOk()->json('camera_paused'));
     }
 
     public function test_only_president_and_shobha_can_open_or_change_camera_access(): void
@@ -428,16 +503,16 @@ class AttendanceEmployeeCameraTest extends TestCase
         $this->partialMock(\App\Services\Attendance\AttendanceService::class, function ($m) {
             $m->shouldReceive('monitorableEmployees')->andReturnUsing(fn () => User::query()->orderBy('name')->get());
         });
-        $employee = $this->user('emp@5core.com');
-        $president = $this->user('president@5core.com', 'superadmin');
-        $shobha = $this->user('software5@5core.com', 'member');
-
         // The real app layout needs dozens of tables (menus, permissions...); render the page in a bare layout.
         $stub = sys_get_temp_dir().'/attcam-views-'.uniqid();
         mkdir($stub.'/layouts', 0777, true);
         file_put_contents($stub.'/layouts/vertical.blade.php', '@yield("content")');
         \Illuminate\Support\Facades\View::getFinder()->prependLocation($stub);
         \Illuminate\Support\Facades\View::flushFinderCache();
+
+        $employee = $this->user('emp@5core.com');
+        $president = $this->user('president@5core.com', 'superadmin');
+        $shobha = $this->user('software5@5core.com', 'member');
 
         $url = route('attendance.camera-access');
         $post = route('attendance.camera-access.update', $employee);
@@ -450,32 +525,32 @@ class AttendanceEmployeeCameraTest extends TestCase
             $employee,
         ] as $nope) {
             $this->actingAs($nope)->get($url)->assertForbidden();
-            $this->actingAs($nope)->postJson($post, ['allowed' => false])->assertForbidden();
+            $this->actingAs($nope)->postJson($post, ['approved' => true])->assertForbidden();
         }
-        $this->assertTrue(app(\App\Services\Attendance\AttendanceCameraAccess::class)->isAllowed($employee->id));
+        $this->assertFalse($this->access()->isOffApproved($employee->id));
 
-        $this->actingAs($president)->get($url)->assertOk()->assertSee('Camera Access')->assertSee('emp@5core.com');
-        $this->actingAs($shobha)->postJson($post, ['allowed' => false])->assertOk();
-        $this->assertFalse(app(\App\Services\Attendance\AttendanceCameraAccess::class)->isAllowed($employee->id));
+        $this->actingAs($president)->get($url)->assertOk()->assertSee('Camera Access')->assertSee('emp@5core.com')->assertSee('Camera required');
+        $this->actingAs($shobha)->postJson($post, ['approved' => true])->assertOk()->assertJsonPath('approved', true);
+        $this->assertTrue($this->access()->isOffApproved($employee->id));
 
         // The page shows the saved state, and bad input is rejected.
-        $this->actingAs($president)->get($url)->assertOk()->assertSee('Disabled');
+        $this->actingAs($president)->get($url)->assertOk()->assertSee('Approved (camera may be OFF)');
         $this->actingAs($president)->postJson($post, [])->assertStatus(422);
     }
 
-    public function test_camera_access_is_saved_per_employee_without_the_database(): void
+    public function test_camera_off_approvals_are_saved_per_employee_without_the_database(): void
     {
         $a = $this->user('a@5core.com');
         $b = $this->user('b@5core.com');
-        $access = app(\App\Services\Attendance\AttendanceCameraAccess::class);
+        $access = $this->access();
 
-        $access->setAllowed($a->id, false, 1);
-        $access->setAllowed($b->id, false, 1);
-        $access->setAllowed($b->id, true, 1);
+        $access->setOffApproved($a->id, true, 1);
+        $access->setOffApproved($b->id, true, 1);
+        $access->setOffApproved($b->id, false, 1);
 
-        $this->assertFalse($access->isAllowed($a->id));
-        $this->assertTrue($access->isAllowed($b->id));
-        $this->assertSame([$a->id], array_keys($access->blocked()));
+        $this->assertTrue($access->isOffApproved($a->id));
+        $this->assertFalse($access->isOffApproved($b->id));
+        $this->assertSame([$a->id], array_keys($access->approvedOff()));
         $this->assertFileExists($this->accessFile);
         $this->assertSame([], Storage::disk('attendance')->allFiles());
     }
@@ -507,7 +582,6 @@ class AttendanceEmployeeCameraTest extends TestCase
         // The signal is one-shot, and the employee may switch the camera on again later (not a block).
         $this->agent($employee)->postJson(self::DESKTOP.'/camera/start')->assertOk();
         $this->assertFalse((bool) $this->frame($employee)->json('stop'));
-        $this->assertTrue(app(\App\Services\Attendance\AttendanceCameraAccess::class)->isAllowed($employee->id));
     }
 
     public function test_only_the_president_accounts_can_turn_a_camera_off_and_see_who_is_on(): void
