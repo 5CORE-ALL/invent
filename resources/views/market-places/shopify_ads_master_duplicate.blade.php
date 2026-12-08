@@ -710,9 +710,9 @@
                     const n = Number(v);
                     return Number.isFinite(n) ? n : null;
                 });
-                // Google, Facebook, and Instagram stop on the last completed California day.
+                // Facebook and Instagram stop on the last completed California day.
                 // Other channels keep today so the last point matches the row.
-                const completedDayChannel = channel === 'Google Shopping' || channel === 'Google SERP' || channel === 'Youtube ads' || channel === 'Facebook' || channel === 'Instagram' || channel.indexOf('Facebook · ') === 0 || channel.indexOf('Instagram · ') === 0;
+                const completedDayChannel = channel === 'Facebook' || channel === 'Instagram' || channel.indexOf('Facebook · ') === 0 || channel.indexOf('Instagram · ') === 0;
                 if (completedDayChannel) {
                     let end = values.length;
                     while (end > 0 && values[end - 1] === null) end--;

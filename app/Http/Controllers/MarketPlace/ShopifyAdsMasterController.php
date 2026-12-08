@@ -98,13 +98,15 @@ class ShopifyAdsMasterController extends Controller
         // loadFacebookContext() gracefully returns no-op rows when Meta data is
         // absent, so this works even without an active Meta sheet.
         try {
-            $rows = [
-                $this->googleShoppingMetrics(),
-                $this->googleSerpMetrics(),
-                $this->googleYoutubeAdsMetrics(),
-                $this->tiktokVideoAdsMetrics(),
-                $this->metaAllChannelsMetrics('Facebook'),
-            ];
+            $rows = $this->includeGoogleAds()
+                ? [
+                    $this->googleShoppingMetrics(),
+                    $this->googleSerpMetrics(),
+                    $this->googleYoutubeAdsMetrics(),
+                ]
+                : [];
+            $rows[] = $this->tiktokVideoAdsMetrics();
+            $rows[] = $this->metaAllChannelsMetrics('Facebook');
         } catch (\Throwable $e) {
             \Log::warning('ShopifyAdsMaster::getRolledUpSpend rows failed: ' . $e->getMessage());
             $rows = [];
@@ -348,11 +350,73 @@ class ShopifyAdsMasterController extends Controller
             \Log::warning('ShopifyAdsMaster::channelSummary yesterday failed: ' . $e->getMessage());
         }
 
+        if (! $this->includeGoogleAds()) {
+            [$row, $yesterday] = $this->withoutGoogleAdSpend($row, $yesterday);
+        }
+
         return response()->json([
             'status' => 200,
             'row' => $row,
             'yesterday' => $yesterday,
         ]);
+    }
+
+    /**
+     * The Shopify B2C row on /all-marketplace-master carries Google ad spend
+     * (and yesterday's spend is Google only). Redo every ad-dependent field
+     * from the rollup without Google so the panels carry no Google data.
+     *
+     * @param  array<string, mixed>|null  $row
+     * @param  array<string, mixed>|null  $yesterday
+     * @return array{0: array<string, mixed>|null, 1: array<string, mixed>|null}
+     */
+    private function withoutGoogleAdSpend(?array $row, ?array $yesterday): array
+    {
+        $toFloat = static fn ($v): float => (float) preg_replace('/[^0-9.-]/', '', (string) $v);
+
+        if ($row !== null) {
+            try {
+                $rollup = $this->getRolledUpSpend();
+                $spend = (float) ($rollup['total_spend'] ?? 0);
+                $adsPct = (float) ($rollup['tcos_pct'] ?? 0);
+
+                $l30Sales = $toFloat($row['L30 Sales'] ?? 0);
+                $pft = $toFloat($row['Total PFT'] ?? 0);
+                $cogs = $toFloat($row['cogs'] ?? 0);
+                $gpft = $l30Sales > 0 ? ($pft / $l30Sales) * 100 : 0.0;
+
+                $row['Total Ad Spend'] = round($spend, 2);
+                $row['Ads%'] = round($adsPct, 1).'%';
+                $row['TACOS %'] = round($adsPct, 1).'%';
+                $row['N PFT'] = round($gpft - $adsPct, 1).'%';
+                $row['N ROI'] = $cogs > 0 ? round((($pft - $spend) / $cogs) * 100, 1) : 0.0;
+
+                $row['clicks'] = $row['Clicks'] = (int) ($rollup['clicks'] ?? 0);
+                $row['ad_sold'] = $row['Ad Sold'] = (int) ($rollup['sold'] ?? 0);
+                $row['Ad Sales'] = (float) ($rollup['ad_sales'] ?? 0);
+                $row['Ads CVR'] = (float) ($rollup['cvr_pct'] ?? 0);
+                $row['ACOS'] = (float) ($rollup['acos_pct'] ?? 0);
+            } catch (\Throwable $e) {
+                \Log::warning('ShopifyAdsMaster duplicate summary rollup failed: ' . $e->getMessage());
+            }
+
+            // Yesterday's ad spend on this row is Google's. Drop it so the
+            // panel falls back to the non-Google Ads% above.
+            $row['Y Ad Spend'] = 0;
+            $row['Y Spend'] = 0;
+            $row['Y Ads Measured'] = false;
+        }
+
+        if ($yesterday !== null) {
+            $yesterday['ad_spend'] = 0.0;
+            $yesterday['ads_pct'] = 0.0;
+            $yesterday['attributed_ad_sales'] = 0.0;
+            $yesterday['acos'] = null;
+            $yesterday['npft'] = $yesterday['gpft'] ?? $yesterday['npft'] ?? null;
+            $yesterday['nroi'] = $yesterday['groi'] ?? $yesterday['nroi'] ?? null;
+        }
+
+        return [$row, $yesterday];
     }
 
     public function data()
@@ -1399,7 +1463,9 @@ class ShopifyAdsMasterController extends Controller
 
         $maxDateStr = null;
         try {
-            if (Schema::hasTable('google_ads_campaigns')) {
+            // The duplicate page carries no Google data, so Google's newest
+            // date must not shorten its charts.
+            if ($this->includeGoogleAds() && Schema::hasTable('google_ads_campaigns')) {
                 $maxDateStr = DB::table('google_ads_campaigns')->whereNotNull('date')->max('date');
             }
         } catch (\Throwable) {
