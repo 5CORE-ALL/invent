@@ -783,6 +783,7 @@
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    <button type="button" id="clear-sprice-btn" class="btn btn-sm btn-danger" title="Clear SPRICE for selected SKUs (use the left checkbox column)" aria-label="Clear SPRICE"><i class="fas fa-eraser"></i></button>
                     {{-- Push SPRICE to Shopify B2C for selected rows (same API as /amazon-tabulator-view) --}}
                     <button type="button" id="push-shopify-prices-btn" class="btn btn-sm btn-success"
                         title="Push SPRICE to Shopify for selected SKUs">
@@ -807,11 +808,6 @@
                     <input type="number" id="discount-percentage-input" class="form-control form-control-sm"
                         placeholder="Enter %" step="0.01" style="width: 150px;">
                     <button id="apply-discount-btn" class="btn btn-primary btn-sm">Apply Decrease</button>
-                    </div>
-                    <div class="d-none" aria-hidden="true">
-                    <button id="clear-sprice-btn" class="btn btn-danger btn-sm">
-                        <i class="fas fa-eraser"></i> Clear SPRICE
-                    </button>
                     </div>
                 </div>
             </div>
