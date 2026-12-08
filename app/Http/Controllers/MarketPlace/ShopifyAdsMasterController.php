@@ -2375,6 +2375,29 @@ class ShopifyAdsMasterController extends Controller
      */
     private function tiktokVideoAdsMetrics(): array
     {
+        // Primary source: the /tiktok-dashboard (TT shop GMV) L30 campaign
+        // table, so this row matches that page. Campaign rows carry cost,
+        // orders and gross revenue but no clicks, so Clicks / CVR stay 0.
+        try {
+            $campaigns = \App\Services\TikTokGmvMaxCampaignStore::rows('L30');
+            if ($campaigns !== []) {
+                $row = (object) [
+                    'spend'  => array_sum(array_map(fn ($c) => (float) ($c['cost'] ?? 0), $campaigns)),
+                    'clicks' => 0,
+                    'sold'   => array_sum(array_map(fn ($c) => (int) ($c['sku_orders'] ?? 0), $campaigns)),
+                    'sales'  => array_sum(array_map(fn ($c) => (float) ($c['gross_revenue'] ?? 0), $campaigns)),
+                    'active' => count(array_filter(
+                        $campaigns,
+                        fn ($c) => stripos((string) ($c['status'] ?? ''), 'ENABLE') !== false
+                    )),
+                ];
+
+                return $this->metricRow('TikTok Video Ads', $row);
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('ShopifyAdsMaster TikTok dashboard metrics failed: ' . $e->getMessage());
+        }
+
         try {
             if (! Schema::hasTable('tiktok_campaign_metric_snapshots')) {
                 return $this->metricRow('TikTok Video Ads');
