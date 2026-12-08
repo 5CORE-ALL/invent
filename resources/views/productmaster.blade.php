@@ -1809,7 +1809,9 @@
                 if (lower === 'active') return 'active';
                 if (s.toUpperCase() === 'DC') return 'dc';
                 if (lower === 'upcoming') return 'upcoming';
-                return 'other';
+                // Blank / unknown status: show under Active so the row is never hidden from every tab
+                // (otherwise the SKU exists but cannot be found, yet "SKU already exists" blocks adding it).
+                return 'active';
             }
 
             // Which tab each parent belongs to is decided by its child SKUs.
@@ -5752,7 +5754,7 @@
                     // Only validate if SKU has actual content and isn't a PARENT
                     if (sku && !sku.toUpperCase().includes('PARENT')) {
                         if (!checkSkuAvailability(sku, originalSku)) {
-                            showFieldError(skuField, 'This SKU already exists. Please use a different SKU.');
+                            showFieldError(skuField, 'This SKU already exists' + describeExistingSku(sku) + '. Please use a different SKU.');
                         } else {
                             clearFieldError(skuField);
                         }
@@ -5824,6 +5826,16 @@
             }
             
             // Function to check if SKU already exists in our data
+            // Tells the user which tab / parent the existing SKU lives under, e.g. " (DC tab, parent: X)"
+            function describeExistingSku(sku) {
+                const found = tableData.find(product => product.SKU === sku);
+                if (!found) return '';
+                const tabLabels = { active: 'Active', dc: 'DC', upcoming: 'Coming' };
+                const bits = [tabLabels[pmItemStatusKey(found)] + ' tab'];
+                if (found.Parent) bits.push('parent: ' + found.Parent);
+                return ' (' + bits.join(', ') + ')';
+            }
+
             function checkSkuAvailability(sku, originalSku = null) {
                 // If we're editing and the SKU hasn't changed, it's available
                 if (originalSku && sku === originalSku) {
@@ -5858,7 +5870,7 @@
                 
                 // Check if SKU already exists (front-end validation)
                 if (sku && !checkSkuAvailability(sku, originalSku)) {
-                    showFieldError(skuField, 'This SKU already exists in the database. Please use a different SKU.');
+                    showFieldError(skuField, 'This SKU already exists' + describeExistingSku(sku) + '. Please use a different SKU.');
                     isValid = false;
                     
                     // Show toast with more detailed message
