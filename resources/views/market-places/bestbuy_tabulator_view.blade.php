@@ -278,6 +278,7 @@
                             <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
                             <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
                             <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                            <li><a class="dropdown-item" href="#" id="menu-clear-sprice-btn" title="Clear S PRC of the selected SKUs"><i class="fas fa-eraser text-danger"></i> Clear SPRICE</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
@@ -932,6 +933,18 @@
             }
             bestbuyPrcModeBtnUi();
             syncDiscountInputUi();
+        });
+
+        // Prc Mode menu: Clear SPRICE. With SKUs selected it clears them; otherwise it shows the select column so SKUs can be picked.
+        $(document).on('click', '#menu-clear-sprice-btn', function(e) {
+            e.preventDefault();
+            if (selectedSkus.size > 0) {
+                clearSpriceForSelected();
+                return;
+            }
+            const selectColumn = table.getColumn('_select');
+            if (selectColumn) selectColumn.show();
+            showToast('Select SKUs, then click Clear SPRICE', 'info');
         });
 
         // Select all checkbox handler
