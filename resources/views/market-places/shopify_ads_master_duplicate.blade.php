@@ -293,6 +293,7 @@
                     <div class="ms-auto d-flex align-items-center gap-2">
                         <select id="sam-trend-channel" class="form-select form-select-sm" style="width:auto;">
                             <option value="__total__">All channels</option>
+                            <option value="Youtube ads">Youtube ads</option>
                             <option value="TikTok Video Ads">TikTok Video Ads</option>
                             <option value="Facebook">Facebook</option>
                             <option value="Facebook · G Video">Facebook · G Video</option>
@@ -425,6 +426,7 @@
             }
 
             const channelLinks = {
+                'Youtube ads':     "{{ Route::has('google.youtube.ads.campaigns') ? route('google.youtube.ads.campaigns') : url('/google/shopping/youtube-ads') }}",
                 'TikTok Video Ads': "{{ route('tiktok.dashboard') }}",
                 'Facebook':        "{{ route('facebook.ads.channel') }}",
                 'Facebook · G Video':    "{{ route('facebook.ads.channel.group.video') }}",
@@ -710,9 +712,9 @@
                     const n = Number(v);
                     return Number.isFinite(n) ? n : null;
                 });
-                // Facebook and Instagram stop on the last completed California day.
+                // Youtube ads, Facebook, and Instagram stop on the last completed California day.
                 // Other channels keep today so the last point matches the row.
-                const completedDayChannel = channel === 'Facebook' || channel === 'Instagram' || channel.indexOf('Facebook · ') === 0 || channel.indexOf('Instagram · ') === 0;
+                const completedDayChannel = channel === 'Youtube ads' || channel === 'Facebook' || channel === 'Instagram' || channel.indexOf('Facebook · ') === 0 || channel.indexOf('Instagram · ') === 0;
                 if (completedDayChannel) {
                     let end = values.length;
                     while (end > 0 && values[end - 1] === null) end--;

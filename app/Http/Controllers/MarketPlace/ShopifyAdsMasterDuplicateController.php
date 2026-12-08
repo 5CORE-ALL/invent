@@ -4,15 +4,15 @@ namespace App\Http\Controllers\MarketPlace;
 
 /**
  * "Shopify Ads Master Duplicate" — same page as /shopify-ads-master without
- * the Google ads channels (Google Shopping, Google SERP, Youtube ads).
+ * the Google Shopping and Google SERP channels (Youtube ads is kept).
  * Everything else (data, history, trends, badges) is inherited, so the
  * duplicate stays in sync with the original.
  */
 class ShopifyAdsMasterDuplicateController extends ShopifyAdsMasterController
 {
-    protected function includeGoogleAds(): bool
+    protected function googleChannels(): array
     {
-        return false;
+        return ['Youtube ads'];
     }
 
     protected function viewName(): string

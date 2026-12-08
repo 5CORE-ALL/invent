@@ -98,13 +98,7 @@ class ShopifyAdsMasterController extends Controller
         // loadFacebookContext() gracefully returns no-op rows when Meta data is
         // absent, so this works even without an active Meta sheet.
         try {
-            $rows = $this->includeGoogleAds()
-                ? [
-                    $this->googleShoppingMetrics(),
-                    $this->googleSerpMetrics(),
-                    $this->googleYoutubeAdsMetrics(),
-                ]
-                : [];
+            $rows = $this->googleMetricRows();
             $rows[] = $this->tiktokVideoAdsMetrics();
             $rows[] = $this->metaAllChannelsMetrics('Facebook');
         } catch (\Throwable $e) {
@@ -277,12 +271,19 @@ class ShopifyAdsMasterController extends Controller
     }
 
     /**
-     * Hook for {@see ShopifyAdsMasterDuplicateController}: Google channels
-     * (Google Shopping, Google SERP, Youtube ads) are left out when false.
+     * Hook for {@see ShopifyAdsMasterDuplicateController}: which Google
+     * channels (Google Shopping, Google SERP, Youtube ads) this page shows.
+     *
+     * @return array<int, string>
      */
-    protected function includeGoogleAds(): bool
+    protected function googleChannels(): array
     {
-        return true;
+        return self::GOOGLE_CHANNELS;
+    }
+
+    private function showsGoogle(string $channel): bool
+    {
+        return in_array($channel, $this->googleChannels(), true);
     }
 
     /** Blade view rendered by index(). Overridden by the duplicate page. */
@@ -350,7 +351,7 @@ class ShopifyAdsMasterController extends Controller
             \Log::warning('ShopifyAdsMaster::channelSummary yesterday failed: ' . $e->getMessage());
         }
 
-        if (! $this->includeGoogleAds()) {
+        if ($this->googleChannels() !== self::GOOGLE_CHANNELS) {
             [$row, $yesterday] = $this->withoutGoogleAdSpend($row, $yesterday);
         }
 
@@ -845,7 +846,10 @@ class ShopifyAdsMasterController extends Controller
 
         $rows = DB::table('shopify_ads_master_metric_snapshots')
             ->where('snapshot_date', '>=', $from)
-            ->when(! $this->includeGoogleAds(), fn ($q) => $q->whereNotIn('channel', self::GOOGLE_CHANNELS))
+            ->when(
+                $this->googleChannels() !== self::GOOGLE_CHANNELS,
+                fn ($q) => $q->whereNotIn('channel', array_diff(self::GOOGLE_CHANNELS, $this->googleChannels()))
+            )
             ->orderBy('snapshot_date')
             ->get(['snapshot_date', 'channel', 'spend', 'clicks', 'sold', 'sales', 'active']);
 
@@ -1051,7 +1055,7 @@ class ShopifyAdsMasterController extends Controller
             return;
         }
 
-        if ($this->includeGoogleAds()) {
+        if ($this->googleChannels() !== []) {
             try {
                 $this->fillGoogleHistory($labels, $byChannel, $refreshedSold);
             } catch (\Throwable $e) {
@@ -1315,15 +1319,7 @@ class ShopifyAdsMasterController extends Controller
             $instagram['_children'][] = $this->metaChannelMetrics('Instagram'.$sep.$suffix, 'Insta', $adTypes, true);
         }
 
-        $google = $this->includeGoogleAds()
-            ? [
-                $this->googleShoppingMetrics(),
-                $this->googleSerpMetrics(),
-                $this->googleYoutubeAdsMetrics(),
-            ]
-            : [];
-
-        return array_merge($google, [
+        return array_merge($this->googleMetricRows(), [
             $this->tiktokVideoAdsMetrics(),
             $facebook,
             $instagram,
@@ -1469,7 +1465,7 @@ class ShopifyAdsMasterController extends Controller
         try {
             // The duplicate page carries no Google data, so Google's newest
             // date must not shorten its charts.
-            if ($this->includeGoogleAds() && Schema::hasTable('google_ads_campaigns')) {
+            if ($this->googleChannels() !== [] && Schema::hasTable('google_ads_campaigns')) {
                 $maxDateStr = DB::table('google_ads_campaigns')->whereNotNull('date')->max('date');
             }
         } catch (\Throwable) {
@@ -1504,6 +1500,9 @@ class ShopifyAdsMasterController extends Controller
             'Google Shopping' => 'shopping',
             'Google SERP'     => 'serp',
         ] as $channel => $scope) {
+            if (! $this->showsGoogle($channel)) {
+                continue;
+            }
             $daily = $this->googleScopeDaily($scope, $start, $end);
             $active = $this->googleActiveByDate($scope, $start, $end);
             $pageSold = $this->googlePageSoldByDate($scope, $labels[0], $end);
@@ -1516,14 +1515,16 @@ class ShopifyAdsMasterController extends Controller
             $this->writeRollingGoogleChannel($byChannel, $labels, $channel, $daily, $active, $pageSold, $tableSold, $refreshedSold, $enabledDaily);
         }
 
-        $this->writeRollingYoutubeChannel(
-            $byChannel,
-            $labels,
-            $this->googleYoutubeCampaignDays($start, $end),
-            $this->googleActiveByDate('youtube', $start, $end),
-            $this->googlePageSoldByDate('youtube', $labels[0], $end),
-            $refreshedSold
-        );
+        if ($this->showsGoogle('Youtube ads')) {
+            $this->writeRollingYoutubeChannel(
+                $byChannel,
+                $labels,
+                $this->googleYoutubeCampaignDays($start, $end),
+                $this->googleActiveByDate('youtube', $start, $end),
+                $this->googlePageSoldByDate('youtube', $labels[0], $end),
+                $refreshedSold
+            );
+        }
     }
 
     /**
@@ -2341,6 +2342,27 @@ class ShopifyAdsMasterController extends Controller
             }
         }
         return $out;
+    }
+
+    /**
+     * Metric rows of the Google channels this page shows, in table order.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function googleMetricRows(): array
+    {
+        $rows = [];
+        if ($this->showsGoogle('Google Shopping')) {
+            $rows[] = $this->googleShoppingMetrics();
+        }
+        if ($this->showsGoogle('Google SERP')) {
+            $rows[] = $this->googleSerpMetrics();
+        }
+        if ($this->showsGoogle('Youtube ads')) {
+            $rows[] = $this->googleYoutubeAdsMetrics();
+        }
+
+        return $rows;
     }
 
     private function googleShoppingMetrics(): array
