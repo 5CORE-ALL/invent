@@ -521,6 +521,8 @@ class ChannelItemDataController extends Ebay1DataController
 
     private ?LinkedItemDataService $linkedDataMemo = null;
 
+    private bool $suggestedOnce = false;
+
     private function linkedData(): LinkedItemDataService
     {
         return $this->linkedDataMemo ??= new LinkedItemDataService($this->catalog(), app(MarketplaceExportService::class), $this->channelKey());
@@ -588,6 +590,15 @@ class ChannelItemDataController extends Ebay1DataController
     protected function categoriesBySku(iterable $listing): array
     {
         if ($this->linkedCatalogReady()) {
+            if (! $this->suggestedOnce) {
+                $this->suggestedOnce = true;
+                try {
+                    $this->linkedData()->suggestMissing($listing); // SKUs without a category: the best fit by title
+                } catch (\Throwable) {
+                    // the SKUs just stay without a category
+                }
+            }
+
             return $this->linkedData()->categoriesBySku($listing);
         }
 
