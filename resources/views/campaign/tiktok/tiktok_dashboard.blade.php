@@ -83,17 +83,6 @@
             </div>
         </div>
     </div>
-    <div class="modal fade" id="tt-rates-modal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-sm">
-            <div class="modal-content">
-                <div class="modal-header py-2">
-                    <h6 class="modal-title" id="tt-rates-title">View rates</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body" id="tt-rates-body"></div>
-            </div>
-        </div>
-    </div>
 @include('partials.tabulator-column-box-auto')
 @endsection
 
@@ -133,8 +122,8 @@
 
         // Modals live at <body> level so they stack above the page, and the video-details
         // modal can open on top of the campaign modal.
-        $('#tt-camp-modal, #tt-video-modal, #tt-rates-modal').appendTo('body');
-        $('#tt-video-modal, #tt-rates-modal').on('show.bs.modal', function() {
+        $('#tt-camp-modal, #tt-video-modal').appendTo('body');
+        $('#tt-video-modal').on('show.bs.modal', function() {
             const m = this;
             setTimeout(function() { $(m).css('z-index', 1070); $('.modal-backdrop').last().css('z-index', 1065); }, 0);
         });
@@ -220,23 +209,6 @@
             } else {
                 legacy();
             }
-        });
-
-        $(document).on('click', '.tt-rates', function() {
-            const id = String($(this).data('id')), cid = String($(this).data('cid'));
-            const rows = (crCache[range] || crRows || []);
-            let d = rows.filter(function(r) { return String(r.item_id).replace(/[^0-9]/g, '') === id && String(r.campaign_id) === cid; });
-            if (!d.length) { d = rows.filter(function(r) { return String(r.item_id).replace(/[^0-9]/g, '') === id; }); }
-            if (!d.length) { return; }
-            const p2 = function(v) { return (v == null || v === '') ? null : Number(v).toFixed(2) + '%'; };
-            const x = d[0];
-            $('#tt-rates-title').text('Video ' + id + '  ·  view rates  ·  ' + range);
-            $('#tt-rates-body').html('<table class="table table-sm mb-0"><tbody>' + detailRows([
-                ['2-second view rate', p2(x.view_rate_2s)], ['6-second view rate', p2(x.view_rate_6s)],
-                ['25% view rate', p2(x.view_rate_25)], ['50% view rate', p2(x.view_rate_50)],
-                ['75% view rate', p2(x.view_rate_75)], ['100% view rate', p2(x.view_rate_100)]
-            ]) + '</tbody></table>');
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('tt-rates-modal')).show();
         });
 
         function loadCreatives(cb) {
@@ -334,13 +306,6 @@
                     numCol('Clicks', 'clicks', 100, intCell),
                     numCol('Click rate', 'click_rate', 110, pctCell),
                     numCol('Conversion rate', 'conversion_rate', 140, pctCell),
-                    { title: 'View rates', field: 'view_rate_2s', width: 110, headerSort: false, hozAlign: 'center', headerHozAlign: 'center',
-                      formatter: function(c) {
-                          const d = c.getRow().getData();
-                          const id = String(d.item_id || '').replace(/[^0-9]/g, '');
-                          if (!id) { return ''; }
-                          return '<button type="button" class="btn btn-sm btn-outline-primary tt-rates" data-id="' + id + '" data-cid="' + String(d.campaign_id || '').replace(/[^0-9A-Za-z_-]/g, '') + '" title="Show video view rates"><i class="fas fa-chart-bar"></i></button>';
-                      } },
             ];
         }
 
