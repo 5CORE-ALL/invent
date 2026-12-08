@@ -296,7 +296,7 @@
                             <option value="Google Shopping">Google Shopping</option>
                             <option value="Google SERP">Google SERP</option>
                             <option value="Youtube ads">Youtube ads</option>
-                            <option value="TikTok Video Ads">TikTok Video Ads</option>
+                            <option value="TikTok Video Ads">Tiktok shop GMV</option>
                             <option value="Facebook">Facebook</option>
                             <option value="Facebook · G Video">Facebook · G Video</option>
                             <option value="Facebook · G Carousal">Facebook · G Carousal</option>
@@ -444,8 +444,13 @@
                 'Instagram · P Carousal': "{{ route('instagram.ads.channel.parent.carousal') }}",
             };
 
+            // Display-only names. The stored channel key stays the same so the
+            // saved trend history keeps working.
+            const SAM_DISPLAY_NAMES = { 'TikTok Video Ads': 'Tiktok shop GMV' };
+
             function channelFormatter(cell) {
                 const name = cell.getValue() || '';
+                const label = SAM_DISPLAY_NAMES[name] || name;
                 const url  = channelLinks[name];
                 // Child rows ("Facebook · G Video", etc.) are nested under their parent
                 // via the Tabulator data tree, which supplies the indent. Lighten them
@@ -454,9 +459,9 @@
                 const weight = isChild ? 'font-weight:500;' : 'font-weight:600;';
                 const color = isChild ? 'color:#475569;' : '';
                 if (url) {
-                    return '<a href="' + url + '" target="_blank" style="color:inherit;text-decoration:underline;' + weight + color + '">' + name + '</a>';
+                    return '<a href="' + url + '" target="_blank" style="color:inherit;text-decoration:underline;' + weight + color + '">' + label + '</a>';
                 }
-                return '<span style="' + weight + color + '">' + name + '</span>';
+                return '<span style="' + weight + color + '">' + label + '</span>';
             }
 
             const dataUrl = "{{ route('shopify.ads.master.data') }}";
