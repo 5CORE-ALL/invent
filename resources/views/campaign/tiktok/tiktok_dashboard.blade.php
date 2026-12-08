@@ -71,6 +71,9 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="tt-csv" title="Export CSV">
                         <i class="fas fa-file-export"></i>
                     </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="tt-rule-btn" title="Sbgt rule: L30 ACOS % + spend → suggested budget">
+                        <i class="fas fa-sliders-h me-1"></i>Sbgt Rule
+                    </button>
                 </div>
             </div>
             <div class="card-body py-1 border-top">
@@ -108,6 +111,48 @@
             </div>
         </div>
     </div>
+    {{-- Sbgt rule editor (same layout as /facebook-all-ads-sheet). Stored in the TikTok table `tiktok_sbgt_rules`
+         (key "tiktok_dashboard"); it only computes the suggested budget shown in the Sbgt column - nothing is pushed to TikTok. --}}
+    <div class="modal fade" id="tt-rule-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header" style="background:linear-gradient(135deg,#1877f2,#0d5cb6);color:#fff;">
+                    <h5 class="modal-title"><i class="fas fa-sliders-h me-2"></i>Sbgt Rule — L30 ACOS % + Spend → Suggested Budget</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-3">
+                        Each row is a band. Pick <strong>&gt;</strong>, <strong>&gt;=</strong>, <strong>&lt;</strong>, <strong>&lt;=</strong>, or <strong>=</strong>
+                        on ACOS From, ACOS To, and Spend. Rows are checked <strong>top to bottom</strong>; the first band whose three
+                        comparisons all match the campaign gets its Sbgt. <strong>ACOS</strong> = L30 cost ÷ L30 gross revenue and
+                        <strong>Spend</strong> = L30 cost (TikTok has no lifetime numbers). <strong>Sbgt 0</strong> means "pause".
+                        Use <code>9999</code> with <code>&lt;=</code> on ACOS <em>To</em> for a catch-all.
+                        This rule only <strong>suggests</strong> a budget — nothing is pushed to TikTok.
+                    </p>
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width:40px;">#</th>
+                                <th style="width:110px;">ACOS%</th>
+                                <th style="min-width:180px;">ACOS From (%)</th>
+                                <th style="min-width:180px;">ACOS To (%)</th>
+                                <th style="min-width:170px;" title="L30 spend (cost)">Spend</th>
+                                <th style="width:90px;">Sbgt</th>
+                                <th style="width:120px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="tt-rule-body"></tbody>
+                    </table>
+                    <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="tt-rule-add"><i class="fas fa-plus me-1"></i>Add band</button>
+                    <p class="small text-danger mb-0 mt-2 d-none" id="tt-rule-err"></p>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="tt-rule-save"><i class="fas fa-save me-1"></i>Save Rule</button>
+                </div>
+            </div>
+        </div>
+    </div>
 @include('partials.tabulator-column-box-auto')
 @endsection
 
@@ -117,6 +162,9 @@
     // Campaigns come straight from the /tiktok-gmv-max-campaigns page's data endpoint.
     const DATA_URL = "{{ route('tiktok.gmv.max.campaigns.data') }}";
     const CREATIVES_URL = "{{ route('tiktok.dashboard.creatives') }}";
+    const RULE_URL = "{{ route('tiktok.dashboard.rule.get') }}";
+    const RULE_SAVE_URL = "{{ route('tiktok.dashboard.rule.save') }}";
+    const CSRF = "{{ csrf_token() }}";
 
     function money(n) { return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function moneyCell(cell) {
@@ -407,6 +455,69 @@
             });
         })();
 
+        // ── Sbgt rule editor ───────────────────────────────────────────────────────────
+        (function() {
+            const OPS = ['>', '>=', '<', '<=', '='];
+            const modalEl = document.getElementById('tt-rule-modal');
+            $(modalEl).appendTo('body');
+            // same palette as the Acos column: 0-10 magenta, 10-20 green, 20-30 light blue, 30-40 yellow, >40 red
+            function acosColor(p) { return p <= 10 ? '#ec4899' : p <= 20 ? '#22c55e' : p <= 30 ? '#93c5fd' : p <= 40 ? '#facc15' : '#dc2626'; }
+            function bandColor(from, to) { const hi = to < 9000 ? to : from + 10; return acosColor((from + hi) / 2); }
+            function pillText(c) { return (c === '#facc15' || c === '#93c5fd') ? '#111' : '#fff'; }
+            function opSel(k, val) {
+                return '<select class="form-select form-select-sm" data-k="' + k + '" style="max-width:70px;">' + OPS.map(function(o) {
+                    return '<option value="' + o + '"' + (o === val ? ' selected' : '') + '>' + o.replace('>', '&gt;').replace('<', '&lt;') + '</option>';
+                }).join('') + '</select>';
+            }
+            function rowHtml(b, i, n) {
+                const col = b.color || bandColor(Number(b.acos_from) || 0, Number(b.acos_to) || 9999);
+                const lbl = b.label || (Number(b.sbgt) <= 0 ? 'Pause' : 'Band');
+                return '<tr>' +
+                    '<td class="text-muted small">' + (i + 1) + '</td>' +
+                    '<td><input type="text" class="form-control form-control-sm fw-bold text-center" data-k="label" value="' + esc(lbl) + '" style="background:' + col + ';color:' + pillText(col) + ';border:0;"></td>' +
+                    '<td><div class="d-flex gap-1">' + opSel('acos_from_op', b.acos_from_op) + '<input type="number" step="any" class="form-control form-control-sm" data-k="acos_from" value="' + esc(b.acos_from) + '"></div></td>' +
+                    '<td><div class="d-flex gap-1">' + opSel('acos_to_op', b.acos_to_op) + '<input type="number" step="any" class="form-control form-control-sm" data-k="acos_to" value="' + esc(b.acos_to) + '"></div></td>' +
+                    '<td><div class="d-flex gap-1">' + opSel('spend_op', b.spend_op) + '<input type="number" step="any" class="form-control form-control-sm" data-k="spend_from" value="' + esc(b.spend_from) + '"></div></td>' +
+                    '<td><input type="number" min="0" step="1" class="form-control form-control-sm" data-k="sbgt" value="' + esc(b.sbgt) + '"></td>' +
+                    '<td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-secondary tt-rule-up" ' + (i === 0 ? 'disabled' : '') + '><i class="fas fa-arrow-up"></i></button> ' +
+                    '<button type="button" class="btn btn-sm btn-outline-secondary tt-rule-down" ' + (i === n - 1 ? 'disabled' : '') + '><i class="fas fa-arrow-down"></i></button> ' +
+                    '<button type="button" class="btn btn-sm btn-outline-danger tt-rule-del"><i class="fas fa-trash"></i></button></td></tr>';
+            }
+            function draw(bands) { $('#tt-rule-body').html(bands.map(function(b, i) { return rowHtml(b, i, bands.length); }).join('')); }
+            function readBands() {
+                return $('#tt-rule-body tr').map(function() {
+                    const g = function(k) { return $(this).find('[data-k="' + k + '"]').val(); }.bind(this);
+                    return { label: g('label'), acos_from_op: g('acos_from_op'), acos_from: parseFloat(g('acos_from')) || 0,
+                             acos_to_op: g('acos_to_op'), acos_to: g('acos_to') === '' ? 9999 : parseFloat(g('acos_to')),
+                             spend_op: g('spend_op'), spend_from: parseFloat(g('spend_from')) || 0, sbgt: parseInt(g('sbgt'), 10) || 0 };
+                }).get();
+            }
+            function showErr(msg) { $('#tt-rule-err').text(msg || '').toggleClass('d-none', !msg); }
+            $('#tt-rule-btn').on('click', function() {
+                showErr('');
+                $.getJSON(RULE_URL).done(function(r) { draw((r && r.bands) || []); })
+                    .fail(function() { draw([]); showErr('Could not load the rule.'); });
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            });
+            $('#tt-rule-add').on('click', function() {
+                const b = readBands();
+                b.push({ label: 'Band', acos_from_op: '>=', acos_from: 0, acos_to_op: '<=', acos_to: 9999, spend_op: '>=', spend_from: 0, sbgt: 1 });
+                draw(b);
+            });
+            $('#tt-rule-body').on('click', '.tt-rule-del', function() { const b = readBands(); b.splice($(this).closest('tr').index(), 1); draw(b); })
+                .on('click', '.tt-rule-up', function() { const b = readBands(), i = $(this).closest('tr').index(); if (i > 0) { b.splice(i - 1, 0, b.splice(i, 1)[0]); draw(b); } })
+                .on('click', '.tt-rule-down', function() { const b = readBands(), i = $(this).closest('tr').index(); if (i < b.length - 1) { b.splice(i + 1, 0, b.splice(i, 1)[0]); draw(b); } });
+            $('#tt-rule-save').on('click', function() {
+                const btn = $(this).prop('disabled', true);
+                showErr('');
+                $.ajax({ url: RULE_SAVE_URL, method: 'POST', contentType: 'application/json', headers: { 'X-CSRF-TOKEN': CSRF },
+                         data: JSON.stringify({ bands: readBands() }) })
+                    .done(function(r) { draw((r && r.rule && r.rule.bands) || readBands()); table.setData(); })
+                    .fail(function(x) { showErr((x.responseJSON && (x.responseJSON.error || x.responseJSON.message)) || 'Could not save the rule.'); })
+                    .always(function() { btn.prop('disabled', false); });
+            });
+        })();
+
         const table = new Tabulator('#tt-table', {
             ajaxURL: DATA_URL,
             ajaxParams: function() { return { range: range }; },
@@ -438,6 +549,15 @@
                   } },
                 { title: 'Campaign name', field: 'campaign_name', width: 270, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
                 numCol('Current budget', 'budget', 125, wholeMoneyCell),
+                { title: 'Sbgt', field: 'sbgt', width: 80, sorter: 'number', hozAlign: 'center', headerHozAlign: 'center', headerSortStartingDir: 'desc',
+                  headerTooltip: 'Suggested daily budget from the Sbgt rule (L30 ACOS + spend). Click "Sbgt Rule" to edit it.',
+                  formatter: function(c) {
+                      const v = c.getValue();
+                      if (v == null || v === '') { return ''; }
+                      const col = c.getRow().getData().sbgt_color || '#6c757d';
+                      const dark = (col === '#facc15' || col === '#93c5fd') ? '#111' : '#fff';
+                      return '<span style="display:inline-block;min-width:46px;padding:2px 6px;border-radius:4px;font-weight:700;background:' + col + ';color:' + dark + ';">' + (Number(v) <= 0 ? 'Pause' : '$' + Number(v)) + '</span>';
+                  } },
                 numCol('SKU orders', 'sku_orders', 100, intCell),
                 numCol('Cost per order', 'cost_per_order', 120, wholeMoneyCell),
                 numCol('Gross revenue', 'gross_revenue', 120, wholeMoneyCell),

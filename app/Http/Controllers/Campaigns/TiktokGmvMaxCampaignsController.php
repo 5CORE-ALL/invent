@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Campaigns;
 use App\Http\Controllers\Controller;
 use App\Services\TikTokGmvMaxCampaignStore;
 use App\Services\TikTokGmvMaxCreativeStore;
+use App\Services\TikTokSbgtRule;
 use App\Services\TikTokGmvMaxPushService;
 use App\Support\TikTokAdsSkuResolver;
 use Illuminate\Http\JsonResponse;
@@ -35,7 +36,21 @@ class TiktokGmvMaxCampaignsController extends Controller
         } catch (\Throwable) {
             $creativeTotals = [];
         }
+        // Suggested budget (Sbgt): the rule always runs on the campaign's L30 spend + ACOS, whatever range is shown
+        try {
+            $bands = TikTokSbgtRule::bands();
+            $sbgtByCampaign = [];
+            foreach ($range === 'L30' ? $rows : TikTokGmvMaxCampaignStore::rows('L30') as $c) {
+                $sbgtByCampaign[(string) ($c['campaign_id'] ?? '')] = TikTokSbgtRule::match((float) ($c['cost'] ?? 0), (float) ($c['gross_revenue'] ?? 0), $bands);
+            }
+        } catch (\Throwable) {
+            $sbgtByCampaign = [];
+        }
         foreach ($rows as &$row) {
+            $sb = $sbgtByCampaign[(string) ($row['campaign_id'] ?? '')] ?? null;
+            $row['sbgt'] = $sb['sbgt'] ?? null;
+            $row['sbgt_label'] = $sb['label'] ?? null;
+            $row['sbgt_color'] = $sb['color'] ?? null;
             $t = $creativeTotals[(string) ($row['campaign_id'] ?? '')] ?? null;
             $row['impressions'] = $t['impressions'] ?? null;
             $row['clicks'] = $t['clicks'] ?? null;

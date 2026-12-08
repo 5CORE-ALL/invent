@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Campaigns;
 use App\Http\Controllers\Controller;
 use App\Services\TikTokGmvMaxCampaignStore;
 use App\Services\TikTokGmvMaxCreativeStore;
+use App\Services\TikTokSbgtRule;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,29 @@ class TiktokDashboardController extends Controller
     public function index()
     {
         return view('campaign.tiktok.tiktok_dashboard');
+    }
+
+    /** Current Sbgt rule bands (defaults when nothing is saved yet). */
+    public function getRule(): JsonResponse
+    {
+        return response()->json(['bands' => TikTokSbgtRule::bands()]);
+    }
+
+    /**
+     * Save the Sbgt rule. This only stores the bands - the suggested budgets are shown on the page and are
+     * NOT pushed to TikTok (no job is dispatched, no TikTok API call is made).
+     */
+    public function saveRule(Request $request): JsonResponse
+    {
+        try {
+            $bands = TikTokSbgtRule::save((array) $request->input('bands', []));
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'error' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'error' => 'Could not save the rule: ' . $e->getMessage()], 500);
+        }
+
+        return response()->json(['success' => true, 'rule' => ['bands' => $bands]]);
     }
 
     public function creatives(Request $request): JsonResponse
