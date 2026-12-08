@@ -64,7 +64,7 @@
                     <span class="text-muted ms-1" id="tt-period-icon" data-bs-toggle="tooltip" title="" style="cursor:help;">
                         <i class="fas fa-circle-info"></i>
                     </span>
-                    <input type="text" id="tt-f-name" class="form-control form-control-sm ms-auto"
+                    <input type="text" id="tt-f-name" class="form-control form-control-sm ms-2"
                            placeholder="Campaign name…" autocomplete="off">
                     <input type="text" id="tt-f-id" class="form-control form-control-sm"
                            placeholder="Campaign ID…" autocomplete="off">
