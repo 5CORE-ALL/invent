@@ -3698,7 +3698,34 @@ class ForecastAnalysisController extends Controller
 
     public function potentialSaleLoss(Request $request)
     {
-        return view('purchase-master.potentialSaleLoss');
+        return view('purchase-master.potentialSaleLoss', [
+            'usdInrRate' => $this->usdInrRate(),
+        ]);
+    }
+
+    /**
+     * INR per 1 USD: latest rate stored on payroll months, else fetched live (cached 6h).
+     */
+    private function usdInrRate(): ?float
+    {
+        try {
+            $stored = \App\Models\PayrollMonth::whereNotNull('inr_usd_rate')
+                ->where('inr_usd_rate', '>', 0)
+                ->orderByDesc('period_start')
+                ->orderByDesc('id')
+                ->value('inr_usd_rate');
+            if ($stored) {
+                return (float) $stored;
+            }
+
+            return Cache::remember('psl_usd_inr_rate', 6 * 3600, function () {
+                return app(\App\Services\PayrollFxRateService::class)->fetchInrPerUnit('USD', now());
+            });
+        } catch (\Throwable $e) {
+            Log::warning('Potential sale loss USD→INR rate unavailable', ['error' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     /**

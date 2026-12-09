@@ -20,6 +20,8 @@
         #psl-monthly-badge { background: #b91c1c; color: #fff; }
         #psl-daily-badge { background: #9f1239; color: #fff; }
         #psl-count-badge { background: #111827; color: #fff; }
+        #psl-monthly-inr-badge { background: #b45309; color: #fff; }
+        #psl-daily-inr-badge { background: #92400e; color: #fff; }
         #psl-search {
             min-width: 220px;
             max-width: 320px;
@@ -27,17 +29,17 @@
         #psl-price-note { font-size: 0.78rem; color: #64748b; }
 
         #psl-table.tabulator {
-            border: 1px solid #111827;
+            border: 1px solid #244a7c;
             background: #fff;
             font-size: 13px;
         }
         #psl-table .tabulator-header {
-            background: #1f2937;
-            border-bottom: 1px solid #111827;
-            color: #fff;
+            background-color: #315c95 !important;
+            border-bottom: 1px solid #244a7c;
+            color: #fff !important;
         }
         #psl-table .tabulator-header .tabulator-col {
-            background: #1f2937;
+            background-color: #315c95 !important;
             border-right: 1px solid rgba(255, 255, 255, 0.28);
         }
         #psl-table .tabulator-header .tabulator-col .tabulator-col-content {
@@ -121,9 +123,13 @@
 @endsection
 
 @section('content')
+    @include('layouts.shared.page-title', [
+        'page_title' => 'Potential Sale Loss',
+        'sub_title' => 'Purchase Master',
+    ])
+
     <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-2">
         <div>
-            <h4 class="mb-0">Potential Sale Loss</h4>
             <div id="psl-price-note">Zero inventory only. Monthly sale is MSL ÷ 4 from Forecast Analysis. Avg price is from Price Increase. Monthly loss = avg price × monthly sale.</div>
         </div>
     </div>
@@ -137,6 +143,12 @@
         <button type="button" id="psl-daily-badge" class="btn btn-sm psl-badge" title="Monthly loss ÷ 30">
             Daily loss: <span id="psl-daily-total">$0</span>
         </button>
+        <span id="psl-monthly-inr-badge" class="badge psl-badge" title="Monthly loss in rupees{{ $usdInrRate ? ' (1 USD = ₹'.number_format($usdInrRate, 2).')' : '' }}">
+            Monthly loss (₹): <span id="psl-monthly-inr">₹0</span>
+        </span>
+        <span id="psl-daily-inr-badge" class="badge psl-badge" title="Daily loss in rupees{{ $usdInrRate ? ' (1 USD = ₹'.number_format($usdInrRate, 2).')' : '' }}">
+            Daily loss (₹): <span id="psl-daily-inr">₹0</span>
+        </span>
         <input id="psl-search" type="search" class="form-control form-control-sm ms-auto" placeholder="Search parent or SKU" autocomplete="off">
     </div>
 
@@ -217,6 +229,14 @@
             });
         }
 
+        const USD_INR_RATE = {{ $usdInrRate ? (float) $usdInrRate : 'null' }};
+
+        function rupees(usdValue) {
+            if (!USD_INR_RATE) return '—';
+            const n = (Number(usdValue) || 0) * USD_INR_RATE;
+            return '₹' + Math.round(n).toLocaleString('en-IN');
+        }
+
         function lossDigits(value) {
             return Math.abs(Number(value) || 0) >= 100 ? 0 : 2;
         }
@@ -258,6 +278,8 @@
             document.getElementById('psl-count-badge').textContent = rows.length.toLocaleString('en-US');
             document.getElementById('psl-monthly-total').textContent = money(monthly, lossDigits(monthly));
             document.getElementById('psl-daily-total').textContent = money(daily, 2);
+            document.getElementById('psl-monthly-inr').textContent = rupees(monthly);
+            document.getElementById('psl-daily-inr').textContent = rupees(daily);
         }
 
         function showImagePreview(event, url) {
