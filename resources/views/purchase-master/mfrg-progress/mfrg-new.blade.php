@@ -384,6 +384,16 @@
                             </div>
 
                             <div class="mip-field">
+                                <select id="mip-zone-filter" class="form-select form-select-sm border-primary mip-filter-field" aria-label="Zone" title="Zone">
+                                    <option value="">Zone</option>
+                                    <option value="__blank__">(Blank)</option>
+                                    @foreach (collect($supplierZones ?? [])->filter()->unique()->sort()->values() as $zoneOpt)
+                                        <option value="{{ $zoneOpt }}">{{ $zoneOpt }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div class="mip-field">
                                 <input type="text" id="mip-sku-search" class="form-control form-control-sm border-primary mip-filter-field mip-filter-field--sku" placeholder="SKU" autocomplete="off" aria-label="SKU">
                             </div>
 
@@ -729,6 +739,7 @@
             // Full supplier list from the database (supplier.list — Supplier type), used for the
             // searchable Supplier dropdown so every supplier is selectable, not just ones already in the grid.
             const ALL_SUPPLIERS = @json($allSuppliers ?? []);
+            const MIP_SUPPLIER_ZONES = @json($supplierZones ?? new \stdClass);
 
             // Executive list — dynamic from the users table (server-provided), matching
             // the Forecast Analysis page. Drives the Exec column list editor, the filter
@@ -1266,9 +1277,16 @@
                       cellEdited: function (cell) {
                           const d = cell.getRow().getData();
                           const v = (cell.getValue() || '').trim();
+                          cell.getRow().update({ supplier_zone: (MIP_SUPPLIER_ZONES[v] || '') });
                           postInline(d.sku || '', d.id || 0, 'supplier', v, d.source_table)
                               .then(r => { if (!r || !r.success) alert((r && r.message) || 'Could not save supplier.'); })
                               .catch(err => { alert('Could not save supplier: ' + (err && err.message ? err.message : err)); });
+                      } },
+                    { title: "Zone", field: "supplier_zone", width: 70, minWidth: 54, hozAlign: "center",
+                      headerTooltip: "Supplier zone (from the Suppliers page)",
+                      formatter: function (cell) {
+                          const v = (cell.getValue() || "").toString().trim();
+                          return v ? esc(v) : '<span class="text-muted">—</span>';
                       } },
                     { title: "Category", field: "Category", minWidth: 64, widthGrow: 1, hozAlign: "center",
                       headerTooltip: "Category (per SKU, or from supplier when not set)",
@@ -1497,7 +1515,7 @@
             const MIP_COL_GROUP_KEYS = ['basic', 'grp1', 'grp2', 'others'];
             const MIP_COL_GROUP_LABELS = { basic: 'basic', grp1: 'GRP1', grp2: 'GRP2', others: 'Others' };
             const MIP_COL_GROUPS = {
-                basic: ['product_image', 'supplier', 'Category', 'stage', 'sku', 'exec'],
+                basic: ['product_image', 'supplier', 'supplier_zone', 'Category', 'stage', 'sku', 'exec'],
                 grp1: ['moq', 'qty', 'created_at', 'delivery_date', 'mip_po_number', 'total_cbm', 'CBM', 'row_cp', 'row_amount'],
                 grp2: ['pkg_inst', 'u_manual', 'compliance', 'pre_mip_checklist_status', 'supplier_platform_links'],
                 others: [],
@@ -1669,6 +1687,11 @@
                         keep = false;
                     }
                 }
+                const zoneFilter = (document.getElementById('mip-zone-filter').value || '').trim();
+                if (zoneFilter) {
+                    const rowZone = String(row.supplier_zone || '').trim();
+                    if (zoneFilter === '__blank__' ? rowZone !== '' : rowZone !== zoneFilter) keep = false;
+                }
                 if (search) keep = keep && Object.values(row).some(v => v && v.toString().toLowerCase().includes(search));
                 if (skuSearch) {
                     const rowSku = String(row.sku || '').trim().toLowerCase();
@@ -1735,6 +1758,7 @@
                 updateStats();
             });
             document.getElementById('mip-exec-filter').addEventListener('change', applyToolbarFilters);
+            document.getElementById('mip-zone-filter').addEventListener('change', applyToolbarFilters);
             document.getElementById('search-input').addEventListener('input', function () { clearTimeout(window._mipS); window._mipS = setTimeout(applyToolbarFilters, 300); });
             document.getElementById('mip-sku-search').addEventListener('input', function () { clearTimeout(window._mipSkuS); window._mipSkuS = setTimeout(applyToolbarFilters, 300); });
             document.getElementById('mip-supplier-search').addEventListener('input', function () { clearTimeout(window._mipSupS); window._mipSupS = setTimeout(applyToolbarFilters, 300); });

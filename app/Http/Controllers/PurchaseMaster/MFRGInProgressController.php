@@ -129,8 +129,18 @@ class MFRGInProgressController extends Controller
             ->values()
             ->all();
 
+        // Supplier name => zone (read-only Zone column / filter on the MIP grid).
+        $supplierZones = [];
+        foreach (Supplier::query()->where('type', 'Supplier')->get(['name', 'zone']) as $sz) {
+            $n = trim((string) $sz->name);
+            if ($n !== '' && ! isset($supplierZones[$n])) {
+                $supplierZones[$n] = trim((string) $sz->zone);
+            }
+        }
+
         return view('purchase-master.mfrg-progress.mfrg-new', [
             'allSuppliers' => $allSuppliers,
+            'supplierZones' => $supplierZones,
             'execUsers' => $execUsers,
         ]);
     }
