@@ -39,7 +39,10 @@ class InactiveListingsController extends Controller
             $complete = (bool) ($meta['complete'] ?? false) && $childSum > 0;
             $partial = $cached === [] || ! $complete;
 
-            if ($fresh || $partial || ! MappingChannelCounts::inactiveMasterRowsAreFresh()) {
+            // Rows saved before the 0-inventory count existed: recount every channel once.
+            $missingZero = $cached !== [] && collect($cached)->contains(fn ($row) => ! array_key_exists('cp_inactive_zero', $row));
+
+            if ($fresh || $partial || $missingZero || ! MappingChannelCounts::inactiveMasterRowsAreFresh()) {
                 try {
                     @set_time_limit(25);
                     $cached = MappingChannelCounts::inactiveMasterRows(false, 12, ! $fresh);
@@ -193,12 +196,15 @@ class InactiveListingsController extends Controller
             // Amazon: the master counts are built from the stored listings report only. Asking Seller
             // Central live for every SKU here made the list slow (never finished loading) and drop
             // SKUs, so the list no longer matched the count. Use the same stored data as the count.
+            $zeroInv = $request->query('inv') === 'zero';
             $prevLocalOnly = MarketplacePortalInactiveCount::$localOnly;
-            if ($slug === 'amazon') {
+            if ($slug === 'amazon' || $zeroInv) {
                 MarketplacePortalInactiveCount::$localOnly = true;
             }
             try {
-                $rows = ListingInactiveParentChildCounts::cpMasterListingRowsForChannel($slug);
+                $rows = $zeroInv
+                    ? ListingInactiveParentChildCounts::cpMasterZeroInvRowsForChannel($slug)
+                    : ListingInactiveParentChildCounts::cpMasterListingRowsForChannel($slug);
             } finally {
                 MarketplacePortalInactiveCount::$localOnly = $prevLocalOnly;
             }

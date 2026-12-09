@@ -363,6 +363,47 @@ class ListingInactiveParentChildCounts
     }
 
     /**
+     * Inactive child SKUs of a marketplace that exist in CP Master but have 0 inventory
+     * (the SKUs the "Inactive > 0" list leaves out).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function cpMasterZeroInvRowsForChannel(string $channel): array
+    {
+        $norm = ListingChannelCounts::normalize($channel);
+        $mm = MarketplaceListingQtyMatchService::fromMapIssuesSlug($norm);
+        $activeKeys = $mm !== null ? MarketplacePortalInactiveCount::activeSkuKeys($mm) : [];
+        $cpKeys = self::cpMasterSkuKeys();
+
+        $out = [];
+        foreach (self::rowsForChannel($channel) as $row) {
+            $sku = trim((string) ($row['sku'] ?? ''));
+            if ($sku === '' || MarketplaceLiveInventoryRules::isParentPlaceholderSku($sku)) {
+                continue;
+            }
+            if (! self::skuMatchesCpKeys($sku, $cpKeys)) {
+                continue;
+            }
+            if (MarketplacePortalInactiveCount::skuIsActive($sku, $activeKeys)) {
+                continue;
+            }
+            if (self::skuHasPositiveInv($sku)) {
+                continue;
+            }
+            $row['inv'] = 0;
+            $row['kind'] = 'child';
+            $out[] = $row;
+        }
+
+        return $out;
+    }
+
+    public static function cpMasterZeroInvCountForChannel(string $channel): int
+    {
+        return count(self::cpMasterZeroInvRowsForChannel($channel));
+    }
+
+    /**
      * Keep in-stock CP Master SKUs that exist on the marketplace with inactive status.
      *
      * @param  list<array<string, mixed>>  $rows

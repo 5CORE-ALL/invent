@@ -175,7 +175,7 @@
                         Inactive Child SKUs: <span id="total-cp-inactive-listings">{{ number_format($ilInitialTotal) }}</span>
                         <button type="button" class="il-hist-dot" data-channel="all" data-name="All Channels" title="Inactive Child SKUs history" aria-label="Inactive Child SKUs history"></button>
                     </span>
-                    <span class="badge text-white badge-il-stat il-filter-badge flex-shrink-0 bg-success" id="il-badge-eq0" role="button" tabindex="0" data-mode="eq0" title="Channels with 0 inactive child SKUs. Click to show only these; click again to show all.">
+                    <span class="badge text-white badge-il-stat il-filter-badge flex-shrink-0 bg-success" id="il-badge-eq0" role="button" tabindex="0" data-mode="eq0" title="Inactive child SKUs with 0 inventory. Click to open all of them, one tab per marketplace.">
                         Inactive = 0: <span id="total-il-eq0">—</span>
                     </span>
                     <span class="badge text-white badge-il-stat il-filter-badge flex-shrink-0 bg-danger" id="il-badge-gt0" role="button" tabindex="0" data-mode="gt0" title="Inactive child SKUs. Click to open all of them, one tab per marketplace.">
@@ -251,7 +251,7 @@
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header py-2">
-                    <h6 class="modal-title mb-0"><i class="fas fa-list me-1"></i>Inactive SKUs by marketplace <span class="text-muted fw-normal" id="il-sku-modal-total"></span></h6>
+                    <h6 class="modal-title mb-0"><i class="fas fa-list me-1"></i><span id="il-sku-modal-title">Inactive SKUs by marketplace</span> <span class="text-muted fw-normal" id="il-sku-modal-total"></span></h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body pt-2">
@@ -262,24 +262,6 @@
                     </div>
                     <ul class="nav nav-pills flex-wrap gap-1 mb-2" id="il-sku-tabs" role="tablist"></ul>
                     <div class="tab-content" id="il-sku-panes"></div>
-                </div>
-            </div>
-        </div>
-    </div>
-    <!-- Marketplaces with 0 inactive child SKUs -->
-    <div class="modal fade" id="ilCleanModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header py-2">
-                    <h6 class="modal-title mb-0"><i class="fas fa-circle-check text-success me-1"></i>Marketplaces with Inactive = 0 <span class="text-muted fw-normal" id="il-clean-total"></span></h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body pt-2">
-                    <input type="text" id="il-clean-search" class="form-control form-control-sm mb-2" style="max-width: 280px;" placeholder="Search marketplace…">
-                    <table class="table table-sm table-hover align-middle mb-0">
-                        <thead><tr><th style="width:50px;">#</th><th>Marketplace</th><th class="text-center" style="width:140px;">Inactive SKUs</th><th class="text-end" style="width:140px;"></th></tr></thead>
-                        <tbody id="il-clean-body"></tbody>
-                    </table>
                 </div>
             </div>
         </div>
@@ -383,12 +365,16 @@
         // "> 0" shows the inactive SKUs of those channels; "= 0" has no SKUs, so it shows how many channels are clean.
         const gt0Rows = data.filter(r => Number(r.cp_inactive_child || 0) > 0);
         const gt0Skus = gt0Rows.reduce((sum, r) => sum + Number(r.cp_inactive_child || 0), 0);
-        const eq0Channels = data.length - gt0Rows.length;
+        // "= 0" counts inactive child SKUs that have 0 inventory (left out of the "> 0" count).
+        const hasZeroField = data.some(r => r.cp_inactive_zero !== undefined && r.cp_inactive_zero !== null);
+        const eq0Skus = data.reduce((sum, r) => sum + Number(r.cp_inactive_zero || 0), 0);
+        const eq0Channels = data.filter(r => Number(r.cp_inactive_zero || 0) > 0).length;
         $('#total-il-gt0').text(gt0Skus.toLocaleString('en-US'));
-        $('#total-il-eq0').text(eq0Channels.toLocaleString('en-US'));
-        $('#il-badge-gt0').attr('title', gt0Skus.toLocaleString('en-US') + ' inactive child SKUs across ' + gt0Rows.length
+        $('#total-il-eq0').text(hasZeroField ? eq0Skus.toLocaleString('en-US') : '…');
+        $('#il-badge-gt0').attr('title', gt0Skus.toLocaleString('en-US') + ' inactive child SKUs with inventory across ' + gt0Rows.length
             + ' channel(s). Click to open all of them, one tab per marketplace.');
-        $('#il-badge-eq0').attr('title', eq0Channels.toLocaleString('en-US') + ' channel(s) with 0 inactive child SKUs. Click to show only these channels; click again to show all.');
+        $('#il-badge-eq0').attr('title', eq0Skus.toLocaleString('en-US') + ' inactive child SKUs with 0 inventory across ' + eq0Channels
+            + ' channel(s). Click to open all of them, one tab per marketplace.');
     }
 
     // ---- "Inactive > 0" opens every inactive SKU, one tab per marketplace ----
@@ -396,6 +382,7 @@
     let ilSkuTables = {};
     let ilSkuChannels = {};
     let ilActiveSkuTab = '';
+    let ilSkuMode = 'pos'; // 'pos' = inventory > 0, 'zero' = inventory 0
 
     function ilSafeId(slug) {
         return String(slug || '').replace(/[^a-zA-Z0-9]+/g, '_');
@@ -414,7 +401,7 @@
         const ch = ilSkuChannels[id];
         if (!ch || ilSkuTables[id]) return;
         ilSkuTables[id] = new Tabulator('#il-tbl-' + id, {
-            ajaxURL: ilChannelBase + '/' + encodeURIComponent(ch.slug) + '/data',
+            ajaxURL: ilChannelBase + '/' + encodeURIComponent(ch.slug) + '/data' + (ilSkuMode === 'zero' ? '?inv=zero' : ''),
             ajaxResponse: function (_u, _p, response) {
                 // Child SKUs only: parent placeholders are not listed or counted.
                 const list = ((response && response.data) ? response.data : [])
@@ -479,7 +466,7 @@
     function ilSelectSkuTab(id) {
         ilActiveSkuTab = id;
         const ch = ilSkuChannels[id];
-        $('#il-sku-open-page').attr('href', ch ? (ch.url || '#') : '#');
+        $('#il-sku-open-page').attr('href', ch ? (ch.url || '#') : '#').toggle(ilSkuMode !== 'zero');
         $('#il-sku-search').val('');
         // The table is built when its tab is first shown (a hidden table cannot measure itself).
         setTimeout(function () {
@@ -491,12 +478,17 @@
         }, 0);
     }
 
-    function openIlSkuModal() {
+    function openIlSkuModal(mode) {
+        ilSkuMode = mode === 'zero' ? 'zero' : 'pos';
+        const field = ilSkuMode === 'zero' ? 'cp_inactive_zero' : 'cp_inactive_child';
+        $('#il-sku-modal-title').text(ilSkuMode === 'zero' ? 'Inactive SKUs with 0 inventory by marketplace' : 'Inactive SKUs by marketplace');
         const rows = (table ? table.getData() : [])
-            .filter(r => Number(r.cp_inactive_child || 0) > 0)
-            .sort((a, b) => Number(b.cp_inactive_child || 0) - Number(a.cp_inactive_child || 0));
+            .filter(r => Number(r[field] || 0) > 0)
+            .sort((a, b) => Number(b[field] || 0) - Number(a[field] || 0));
         if (!rows.length) {
-            alert('No inactive SKUs to show yet. The counts may still be loading.');
+            alert(ilSkuMode === 'zero'
+                ? 'No inactive SKUs with 0 inventory to show (the counts may still be loading).'
+                : 'No inactive SKUs to show yet. The counts may still be loading.');
             return;
         }
         Object.values(ilSkuTables).forEach(function (t) { try { t.destroy(); } catch (e) { /* ignore */ } });
@@ -509,10 +501,10 @@
             const slug = String(r.channel_slug || '').trim();
             if (!slug) return;
             const id = ilSafeId(slug);
-            const count = Number(r.cp_inactive_child || 0);
-            totalSkus += Number(r.cp_inactive_child || 0);
+            const count = Number(r[field] || 0);
+            totalSkus += count;
             ilSkuChannels[id] = { slug: slug, name: String(r.channel || slug), url: String(r.cp_detail_url || r.detail_url || '') };
-            tabs.push(`<li class="nav-item"><button type="button" class="nav-link il-sku-tab-btn py-1 px-2${tabs.length === 0 ? ' active' : ''}" data-il-id="${id}">${escapeHtml(r.channel || slug)} <span class="badge bg-danger ms-1">${count.toLocaleString('en-US')}</span></button></li>`);
+            tabs.push(`<li class="nav-item"><button type="button" class="nav-link il-sku-tab-btn py-1 px-2${tabs.length === 0 ? ' active' : ''}" data-il-id="${id}">${escapeHtml(r.channel || slug)} <span class="badge ${ilSkuMode === 'zero' ? 'bg-success' : 'bg-danger'} ms-1">${count.toLocaleString('en-US')}</span></button></li>`);
             panes.push(`<div class="il-sku-pane" id="il-pane-${id}" style="${panes.length === 0 ? '' : 'display:none;'}"><div id="il-tbl-${id}"></div></div>`);
         });
         $('#il-sku-tabs').html(tabs.join(''));
@@ -580,40 +572,12 @@
             // "Inactive > 0": show those channels in the table and open every inactive SKU, one tab per marketplace.
             ilBadgeFilter = 'gt0';
             applyIlFilters();
-            openIlSkuModal();
+            openIlSkuModal('pos');
             return;
         }
-        // "Inactive = 0": show those channels in the table and list them in a pop-up.
-        ilBadgeFilter = 'eq0';
-        applyIlFilters();
-        openIlCleanModal();
+        // "Inactive = 0": inactive SKUs with 0 inventory, one tab per marketplace.
+        openIlSkuModal('zero');
     }
-
-    function openIlCleanModal() {
-        const rows = (table ? table.getData() : [])
-            .filter(r => Number(r.cp_inactive_child || 0) === 0)
-            .sort((a, b) => String(a.channel || '').localeCompare(String(b.channel || '')));
-        if (!rows.length) {
-            alert('Every marketplace currently has inactive SKUs.');
-            return;
-        }
-        $('#il-clean-search').val('');
-        $('#il-clean-body').html(rows.map(function (r, i) {
-            const url = String(r.cp_detail_url || r.detail_url || '');
-            const name = String(r.channel || r.channel_slug || '');
-            return `<tr data-name="${escapeHtml(name.toLowerCase())}"><td>${i + 1}</td><td>${escapeHtml(name)}</td>`
-                + `<td class="text-center"><span class="badge bg-success">0</span></td>`
-                + `<td class="text-end">${url ? `<a class="btn btn-sm btn-outline-primary py-0" href="${escapeHtml(url)}">Open page</a>` : ''}</td></tr>`;
-        }).join(''));
-        $('#il-clean-total').text('— ' + rows.length + ' marketplaces');
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('ilCleanModal')).show();
-    }
-    $(document).on('input', '#il-clean-search', function () {
-        const q = $(this).val().trim().toLowerCase();
-        $('#il-clean-body tr').each(function () {
-            $(this).toggle(!q || String($(this).attr('data-name')).includes(q));
-        });
-    });
 
     function escapeHtml(s) {
         return String(s == null ? '' : s)
