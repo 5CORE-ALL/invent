@@ -3739,75 +3739,18 @@ class ForecastAnalysisController extends Controller
         @set_time_limit(180);
 
         try {
-            $processed = $this->forecastAnalysisRowsForToolbar(false);
-            $priceBook = $this->latestPriceIncreaseAvgBySku();
-            $prices = $priceBook['prices'];
-            $window = $this->forecastTrailingMonthWindow();
-
-            $rows = [];
-            foreach ($processed as $item) {
-                if ($item->is_parent ?? false) {
-                    continue;
-                }
-                $sku = trim((string) ($item->SKU ?? ''));
-                if ($sku === '' || stripos($sku, 'PARENT') !== false) {
-                    continue;
-                }
-
-                $inv = (float) ($item->INV ?? 0);
-                $l30 = (float) ($item->L30 ?? 0);
-                $msl = is_numeric($item->msl ?? null) ? (float) $item->msl : 0.0;
-                $monthlySale = $msl / 4;
-                $transit = (float) ($item->transit ?? 0);
-                $r2s = (float) ($item->readyToShipQty ?? 0);
-                $mip = (float) ($item->order_given ?? 0);
-                $avgPrice = $this->lookupAvgPrice($prices, $sku);
-                $monthlyLoss = round($avgPrice * $monthlySale, 2);
-
-                $months = [];
-                foreach ($window as $slot) {
-                    $name = (string) ($slot['name'] ?? '');
-                    if ($name === '') {
-                        continue;
-                    }
-                    $months[$name] = (int) ($item->{$name} ?? 0);
-                }
-
-                $rows[] = [
-                    'Image' => $item->Image ?? '',
-                    'has_image' => ! empty($item->Image) ? '1' : '0',
-                    'Parent' => (string) ($item->Parent ?? ''),
-                    'SKU' => $sku,
-                    'INV' => $inv,
-                    'L30' => $l30,
-                    'dil' => $inv > 0 ? round($l30 / $inv, 6) : null,
-                    'monthly_sale' => round($monthlySale, 2),
-                    'avg_price' => $avgPrice,
-                    'monthly_loss' => $monthlyLoss,
-                    'daily_loss' => round($monthlyLoss / 30, 2),
-                    'transit' => $transit,
-                    'containerName' => (string) ($item->containerName ?? ''),
-                    'readyToShipQty' => $r2s,
-                    'order_given' => $mip,
-                    'to_order' => (int) round($msl - $inv - $transit - $mip - $r2s),
-                    'months' => $months,
-                ];
-            }
-
-            usort($rows, function (array $a, array $b) {
-                return ($b['monthly_loss'] <=> $a['monthly_loss']) ?: strcmp($a['SKU'], $b['SKU']);
-            });
+            $built = $this->buildPotentialSaleLossRows();
 
             return response()->json([
                 'message' => 'Data fetched successfully',
-                'data' => $rows,
+                'data' => $built['rows'],
                 'month_window' => array_map(static function (array $slot) {
                     return [
                         'name' => $slot['name'] ?? '',
                         'label' => $slot['label'] ?? '',
                     ];
-                }, $window),
-                'price_as_of' => $priceBook['date'],
+                }, $built['window']),
+                'price_as_of' => $built['price_as_of'],
                 'status' => 200,
             ]);
         } catch (\Throwable $e) {
@@ -3818,6 +3761,162 @@ class ForecastAnalysisController extends Controller
                 'error' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Badge totals for the daily snapshot (badges:save-all → badges_data + badges_data_histories).
+     * Same rows as the page's default view: zero-inventory SKUs only.
+     *
+     * @return array<string, float>
+     */
+    public function getPotentialSaleLossBadgeTotals(): array
+    {
+        @ini_set('memory_limit', '1024M');
+        @set_time_limit(180);
+
+        $built = $this->buildPotentialSaleLossRows();
+        $monthly = 0.0;
+        foreach ($built['rows'] as $row) {
+            if ((float) $row['INV'] === 0.0) {
+                $monthly += (float) $row['monthly_loss'];
+            }
+        }
+        $monthly = round($monthly, 2);
+        $daily = round($monthly / 30, 2);
+
+        $totals = [
+            'monthly_loss' => $monthly,
+            'daily_loss' => $daily,
+        ];
+
+        $rate = $this->usdInrRate();
+        if ($rate) {
+            $totals['monthly_loss_inr'] = round($monthly * $rate, 2);
+            $totals['daily_loss_inr'] = round($daily * $rate, 2);
+        }
+
+        return $totals;
+    }
+
+    /**
+     * Daily history of one Potential Sale Loss badge (same shape as the Active-channel metric chart).
+     * Live value for today is pinned last when the page sends it.
+     */
+    public function potentialSaleLossHistory(Request $request)
+    {
+        $field = (string) $request->query('field', 'monthly_loss');
+        if (! in_array($field, ['monthly_loss', 'daily_loss', 'monthly_loss_inr', 'daily_loss_inr'], true)) {
+            return response()->json(['success' => false, 'message' => 'Unknown badge.'], 422);
+        }
+
+        $days = (int) $request->query('days', 30);
+        $live = $request->query('badge_value');
+        $liveValue = ($live !== null && $live !== '' && is_numeric($live)) ? (float) $live : null;
+
+        $points = \App\Models\BadgeDataHistory::series(
+            \App\Support\Badges\PotentialSaleLossBadgeCalculator::PAGE_NAME,
+            $field,
+            $days > 0 ? $days : 365,
+            $liveValue
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => array_map(
+                static fn (array $p) => ['date' => $p['date'], 'value' => $p['value']],
+                $points
+            ),
+        ]);
+    }
+
+    /**
+     * Badge tones (green/red/gray vs the previous saved day) for the trend dots.
+     */
+    public function potentialSaleLossTones(Request $request)
+    {
+        $page = \App\Support\Badges\PotentialSaleLossBadgeCalculator::PAGE_NAME;
+        $tones = [];
+        foreach (['monthly_loss', 'daily_loss', 'monthly_loss_inr', 'daily_loss_inr'] as $field) {
+            $value = $request->query($field);
+            $tones[$field] = \App\Models\BadgeDataHistory::toneFor(
+                $page,
+                $field,
+                is_numeric($value) ? (float) $value : null
+            );
+        }
+
+        return response()->json(['success' => true, 'tones' => $tones]);
+    }
+
+    /**
+     * @return array{rows: list<array<string, mixed>>, window: array<int, array<string, mixed>>, price_as_of: ?string}
+     */
+    private function buildPotentialSaleLossRows(): array
+    {
+        $processed = $this->forecastAnalysisRowsForToolbar(false);
+        $priceBook = $this->latestPriceIncreaseAvgBySku();
+        $prices = $priceBook['prices'];
+        $window = $this->forecastTrailingMonthWindow();
+
+        $rows = [];
+        foreach ($processed as $item) {
+            if ($item->is_parent ?? false) {
+                continue;
+            }
+            $sku = trim((string) ($item->SKU ?? ''));
+            if ($sku === '' || stripos($sku, 'PARENT') !== false) {
+                continue;
+            }
+
+            $inv = (float) ($item->INV ?? 0);
+            $l30 = (float) ($item->L30 ?? 0);
+            $msl = is_numeric($item->msl ?? null) ? (float) $item->msl : 0.0;
+            $monthlySale = $msl / 4;
+            $transit = (float) ($item->transit ?? 0);
+            $r2s = (float) ($item->readyToShipQty ?? 0);
+            $mip = (float) ($item->order_given ?? 0);
+            $avgPrice = $this->lookupAvgPrice($prices, $sku);
+            $monthlyLoss = round($avgPrice * $monthlySale, 2);
+
+            $months = [];
+            foreach ($window as $slot) {
+                $name = (string) ($slot['name'] ?? '');
+                if ($name === '') {
+                    continue;
+                }
+                $months[$name] = (int) ($item->{$name} ?? 0);
+            }
+
+            $rows[] = [
+                'Image' => $item->Image ?? '',
+                'has_image' => ! empty($item->Image) ? '1' : '0',
+                'Parent' => (string) ($item->Parent ?? ''),
+                'SKU' => $sku,
+                'INV' => $inv,
+                'L30' => $l30,
+                'dil' => $inv > 0 ? round($l30 / $inv, 6) : null,
+                'monthly_sale' => round($monthlySale, 2),
+                'avg_price' => $avgPrice,
+                'monthly_loss' => $monthlyLoss,
+                'daily_loss' => round($monthlyLoss / 30, 2),
+                'transit' => $transit,
+                'containerName' => (string) ($item->containerName ?? ''),
+                'readyToShipQty' => $r2s,
+                'order_given' => $mip,
+                'to_order' => (int) round($msl - $inv - $transit - $mip - $r2s),
+                'months' => $months,
+            ];
+        }
+
+        usort($rows, function (array $a, array $b) {
+            return ($b['monthly_loss'] <=> $a['monthly_loss']) ?: strcmp($a['SKU'], $b['SKU']);
+        });
+
+        return [
+            'rows' => $rows,
+            'window' => $window,
+            'price_as_of' => $priceBook['date'],
+        ];
     }
 
     /**

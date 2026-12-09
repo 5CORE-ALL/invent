@@ -6243,6 +6243,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/forecast.analysis', action: [ForecastAnalysisController::class, 'forecastAnalysis'])->name('forecast.analysis');
     Route::get('/potential-sale-loss', [ForecastAnalysisController::class, 'potentialSaleLoss'])->name('potential.sale.loss');
     Route::get('/potential-sale-loss/data', [ForecastAnalysisController::class, 'potentialSaleLossData'])->name('potential.sale.loss.data');
+    Route::get('/potential-sale-loss/history', [ForecastAnalysisController::class, 'potentialSaleLossHistory'])->name('potential.sale.loss.history');
+    Route::get('/potential-sale-loss/tones', [ForecastAnalysisController::class, 'potentialSaleLossTones'])->name('potential.sale.loss.tones');
     Route::get('/forecast.analysis/spare-parts', [SpareController::class, 'purchaseSheet'])->name('forecast.analysis.spare-parts');
     Route::get('/transit', action: [ForecastAnalysisController::class, 'transit'])->name('transit');
     Route::get('/forecast-analysis/get-sku-quantity', action: [ForecastAnalysisController::class, 'getSkuQuantity'])->name('forecast.analysis.get.sku.quantity');

@@ -17,6 +17,7 @@ class BadgeDataCatalog
         return [
             'all-marketplace-master' => 'All Marketplace Master',
             'forecast-analysis' => 'Forecast Analysis',
+            'potential-sale-loss' => 'Potential Sale Loss',
             'on-sea-transit' => 'On Sea Transit',
             'video-master' => 'Video Master',
             'videos-master' => 'Videos',
@@ -109,6 +110,12 @@ class BadgeDataCatalog
                 'total_transit_value' => 'Trn',
                 'total_cbm' => 'CBM',
                 'zero_stock_pct' => 'Zero stock %',
+            ],
+            'potential-sale-loss' => [
+                'monthly_loss' => 'Monthly loss',
+                'daily_loss' => 'Daily loss',
+                'monthly_loss_inr' => 'Monthly loss (₹)',
+                'daily_loss_inr' => 'Daily loss (₹)',
             ],
             'video-master' => [
                 'products' => 'Products',
@@ -408,6 +415,12 @@ class BadgeDataCatalog
 
         if ($page === 'forecast-analysis') {
             return self::formatForecastAnalysis($field, $value);
+        }
+
+        if ($page === 'potential-sale-loss' && is_numeric($value)) {
+            $prefix = str_ends_with($field, '_inr') ? '₹' : '$';
+
+            return $prefix.number_format((float) $value, 0);
         }
 
         if (is_numeric($value)) {

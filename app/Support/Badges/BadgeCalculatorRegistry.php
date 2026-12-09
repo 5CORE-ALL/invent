@@ -17,6 +17,7 @@ class BadgeCalculatorRegistry
         return [
             OnSeaTransitBadgeCalculator::class,
             ForecastAnalysisBadgeCalculator::class,
+            PotentialSaleLossBadgeCalculator::class,
             AllMarketplaceMasterBadgeCalculator::class,
             VideoMasterBadgeCalculator::class,
             VideosMasterBadgeCalculator::class,

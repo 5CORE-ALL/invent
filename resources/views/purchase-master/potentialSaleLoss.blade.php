@@ -17,11 +17,56 @@
             border: 0;
             white-space: nowrap;
         }
-        #psl-monthly-badge { background: #b91c1c; color: #fff; }
-        #psl-daily-badge { background: #9f1239; color: #fff; }
         #psl-count-badge { background: #111827; color: #fff; }
-        #psl-monthly-inr-badge { background: #b45309; color: #fff; }
-        #psl-daily-inr-badge { background: #92400e; color: #fff; }
+        /* Loss badges: all four share one size; colour follows the day-over-day trend dot
+           (same standard as the Active channel / all-marketplace-master badges). */
+        #psl-toolbar .psl-hist-badge {
+            width: 250px;
+            height: 31.5px;
+            padding: 0.1rem 0.4rem;
+            border-radius: 0.375rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            cursor: pointer;
+            background: #d1d5db;
+            color: #111827;
+            box-sizing: border-box;
+        }
+        #psl-toolbar .psl-hist-badge:hover { filter: brightness(0.96); }
+        #psl-toolbar .psl-hist-badge.amm-dot-down { -webkit-text-fill-color: #fff; }
+        .psl-trend-dot {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            margin-right: 0.3rem;
+            flex-shrink: 0;
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+        }
+        .psl-trend-dot.up { background: #22c55e; }
+        .psl-trend-dot.down { background: #ef4444; }
+        .psl-trend-dot.flat { background: #eab308; }
+        .psl-trend-dot.none { background: #9ca3af; }
+
+        /* History graph — same full-width layout as /all-marketplace-master */
+        #pslHistoryModal.modal {
+            --tz-modal-width: 100%;
+            --tz-modal-margin: 0.5rem 0;
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+        }
+        #pslHistoryModal .modal-dialog {
+            width: 100% !important;
+            max-width: none !important;
+            margin: 0.5rem 0 0 0 !important;
+        }
+        #pslHistoryModal .modal-content {
+            border-radius: 0;
+            width: 100%;
+            max-width: 100%;
+        }
         #psl-search {
             min-width: 220px;
             max-width: 320px;
@@ -136,25 +181,82 @@
 
     <div id="psl-toolbar" class="mb-2">
         <span id="psl-count-badge" class="badge psl-badge" title="Visible SKUs">0</span>
-        <button type="button" id="psl-monthly-badge" class="btn btn-sm psl-badge" title="Sum of monthly loss on the rows shown. Click the dot for the rolling graph.">
-            Monthly loss: <span id="psl-monthly-total">$0</span>
-            <i class="fas fa-circle psl-loss-chart" data-scope="total" title="Rolling graph"></i>
+        <button type="button" id="psl-monthly-badge" class="btn btn-sm psl-badge psl-hist-badge" data-field="monthly_loss" title="Sum of monthly loss on the rows shown. Click for daily history.">
+            <span class="psl-trend-dot none" data-field="monthly_loss"></span>Monthly loss: <span id="psl-monthly-total">$0</span>
         </button>
-        <button type="button" id="psl-daily-badge" class="btn btn-sm psl-badge" title="Monthly loss ÷ 30">
-            Daily loss: <span id="psl-daily-total">$0</span>
+        <button type="button" id="psl-daily-badge" class="btn btn-sm psl-badge psl-hist-badge" data-field="daily_loss" title="Monthly loss ÷ 30. Click for daily history.">
+            <span class="psl-trend-dot none" data-field="daily_loss"></span>Daily loss: <span id="psl-daily-total">$0</span>
         </button>
-        <span id="psl-monthly-inr-badge" class="badge psl-badge" title="Monthly loss in rupees{{ $usdInrRate ? ' (1 USD = ₹'.number_format($usdInrRate, 2).')' : '' }}">
-            Monthly loss (₹): <span id="psl-monthly-inr">₹0</span>
-        </span>
-        <span id="psl-daily-inr-badge" class="badge psl-badge" title="Daily loss in rupees{{ $usdInrRate ? ' (1 USD = ₹'.number_format($usdInrRate, 2).')' : '' }}">
-            Daily loss (₹): <span id="psl-daily-inr">₹0</span>
-        </span>
+        <button type="button" id="psl-monthly-inr-badge" class="btn btn-sm psl-badge psl-hist-badge" data-field="monthly_loss_inr" title="Monthly loss in rupees{{ $usdInrRate ? ' (1 USD = ₹'.number_format($usdInrRate, 2).')' : '' }}. Click for daily history.">
+            <span class="psl-trend-dot none" data-field="monthly_loss_inr"></span>Monthly loss (₹): <span id="psl-monthly-inr">₹0</span>
+        </button>
+        <button type="button" id="psl-daily-inr-badge" class="btn btn-sm psl-badge psl-hist-badge" data-field="daily_loss_inr" title="Daily loss in rupees{{ $usdInrRate ? ' (1 USD = ₹'.number_format($usdInrRate, 2).')' : '' }}. Click for daily history.">
+            <span class="psl-trend-dot none" data-field="daily_loss_inr"></span>Daily loss (₹): <span id="psl-daily-inr">₹0</span>
+        </button>
         <input id="psl-search" type="search" class="form-control form-control-sm ms-auto" placeholder="Search parent or SKU" autocomplete="off">
     </div>
 
     <div id="psl-table"></div>
 
     <div id="psl-img-preview"><img alt=""></div>
+
+    {{-- Badge daily history (same format as the Active channel / all-marketplace-master metric chart) --}}
+    <div class="modal fade p-0" id="pslHistoryModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog shadow-none m-0 mx-0">
+            <div class="modal-content" style="overflow: hidden;">
+                <div class="modal-header bg-info text-white py-1 px-3">
+                    <h6 class="modal-title mb-0" style="font-size: 13px;">
+                        <i class="fas fa-chart-area me-1"></i>
+                        <span id="pslHistoryTitle">Potential Sale Loss</span>
+                    </h6>
+                    <div class="d-flex align-items-center gap-2">
+                        <select id="pslHistoryRange" class="form-select form-select-sm bg-white" style="width: 110px; height: 26px; font-size: 11px; padding: 1px 8px;">
+                            <option value="7">7 Days</option>
+                            <option value="30" selected>30 Days</option>
+                            <option value="31">31 Days</option>
+                            <option value="32">32 Days</option>
+                            <option value="35">35 Days</option>
+                            <option value="60">60 Days</option>
+                            <option value="90">90 Days</option>
+                            <option value="0">Lifetime</option>
+                        </select>
+                        <button type="button" class="btn-close btn-close-white" style="font-size: 10px;" data-bs-dismiss="modal"></button>
+                    </div>
+                </div>
+                <div class="modal-body p-2">
+                    <div id="pslHistoryContainer" style="height: 20vh; display: flex; align-items: stretch;">
+                        <div style="flex: 1; min-width: 0; position: relative;">
+                            <canvas id="pslHistoryChart"></canvas>
+                        </div>
+                        <div style="width: 100px; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 6px 8px; border-left: 1px solid #e9ecef; background: #f8f9fa; border-radius: 0 4px 4px 0;">
+                            <div style="text-align: center;">
+                                <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #dc3545; margin-bottom: 1px;">Highest</div>
+                                <div id="pslHistoryHighest" style="font-size: 13px; font-weight: 700; color: #dc3545;">-</div>
+                            </div>
+                            <div style="text-align: center; border-top: 1px dashed #adb5bd; border-bottom: 1px dashed #adb5bd; padding: 4px 0;">
+                                <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #6c757d; margin-bottom: 1px;">Median</div>
+                                <div id="pslHistoryMedian" style="font-size: 13px; font-weight: 700; color: #6c757d;">-</div>
+                            </div>
+                            <div style="text-align: center;">
+                                <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #198754; margin-bottom: 1px;">Lowest</div>
+                                <div id="pslHistoryLowest" style="font-size: 13px; font-weight: 700; color: #198754;">-</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="pslHistoryLoading" class="text-center py-3" style="display: none;">
+                        <div class="spinner-border spinner-border-sm text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-1 text-muted small mb-0">Loading chart data...</p>
+                    </div>
+                    <div id="pslHistoryNoData" class="text-center py-3" style="display: none;">
+                        <i class="fas fa-exclamation-circle text-warning fa-2x mb-2"></i>
+                        <p class="text-muted small mb-0">Daily history is not available yet. It is saved once a day.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <div class="modal fade p-0" id="pslLossChartModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog shadow-none m-0 mx-0">
@@ -714,5 +816,296 @@
                 }
             });
         }
+
+        /* ---------- Badge daily history (Active channel standard) ---------- */
+        const PSL_HISTORY_URL = @json(route('potential.sale.loss.history'));
+        const PSL_TONES_URL = @json(route('potential.sale.loss.tones'));
+        const PSL_HIST_LABELS = {
+            monthly_loss: 'Monthly loss',
+            daily_loss: 'Daily loss',
+            monthly_loss_inr: 'Monthly loss (₹)',
+            daily_loss_inr: 'Daily loss (₹)'
+        };
+        const PSL_TONE_STYLE = {
+            green: { cls: 'up', bg: '#22c55e', fg: '#052e16', down: false },
+            red: { cls: 'down', bg: '#ef4444', fg: '#fff', down: true },
+            gray: { cls: 'none', bg: '#d1d5db', fg: '#111827', down: false }
+        };
+        let pslHistChart = null;
+        let pslHistAbort = null;
+        let pslHistState = { field: 'monthly_loss', days: 30 };
+        let pslTrendTimer = null;
+        let pslTrendSig = '';
+
+        // Zero-inventory totals = what badges:save-all snapshots each day (independent of search / filters).
+        function zeroInvTotals() {
+            let monthly = 0;
+            (table.getData() || []).forEach(function(row) {
+                if ((Number(row.INV) || 0) === 0) monthly += Number(row.monthly_loss) || 0;
+            });
+            monthly = Math.round(monthly * 100) / 100;
+            const daily = Math.round(monthly / 30 * 100) / 100;
+            const totals = { monthly_loss: monthly, daily_loss: daily };
+            if (USD_INR_RATE) {
+                totals.monthly_loss_inr = Math.round(monthly * USD_INR_RATE * 100) / 100;
+                totals.daily_loss_inr = Math.round(daily * USD_INR_RATE * 100) / 100;
+            }
+            return totals;
+        }
+
+        function pslFmt(field, value) {
+            const n = Number(value) || 0;
+            if (/_inr$/.test(field)) return '₹' + Math.round(n).toLocaleString('en-IN');
+            return money(n, 0);
+        }
+
+        function paintTrend(tones) {
+            document.querySelectorAll('#psl-toolbar .psl-hist-badge').forEach(function(badge) {
+                const style = PSL_TONE_STYLE[tones[badge.getAttribute('data-field')]] || PSL_TONE_STYLE.gray;
+                const dot = badge.querySelector('.psl-trend-dot');
+                if (dot) dot.className = 'psl-trend-dot ' + style.cls;
+                badge.style.setProperty('background-color', style.bg, 'important');
+                badge.style.setProperty('color', style.fg, 'important');
+                badge.classList.toggle('amm-dot-down', style.down);
+                if (style.down) {
+                    badge.style.setProperty('-webkit-text-fill-color', '#fff', 'important');
+                } else {
+                    badge.style.removeProperty('-webkit-text-fill-color');
+                }
+            });
+        }
+
+        function scheduleTrendRefresh() {
+            clearTimeout(pslTrendTimer);
+            pslTrendTimer = setTimeout(function() {
+                if (!(table.getData() || []).length) return;
+                const totals = zeroInvTotals();
+                const sig = JSON.stringify(totals);
+                if (sig === pslTrendSig) return;
+                pslTrendSig = sig;
+                const params = new URLSearchParams();
+                Object.keys(totals).forEach(function(key) { params.set(key, String(totals[key])); });
+                fetch(PSL_TONES_URL + '?' + params.toString(), {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                })
+                    .then(function(r) { return r.json(); })
+                    .then(function(res) { if (res && res.success) paintTrend(res.tones || {}); })
+                    .catch(function() {});
+            }, 400);
+        }
+        table.on('dataLoaded', scheduleTrendRefresh);
+        table.on('dataProcessed', scheduleTrendRefresh);
+
+        function pslRangeLabel(days) {
+            return (!days || days <= 0) ? 'Lifetime' : days + ' Days';
+        }
+
+        function pslHistTitle() {
+            return 'Potential Sale Loss — ' + (PSL_HIST_LABELS[pslHistState.field] || '') +
+                ' (Rolling ' + pslRangeLabel(pslHistState.days) + ')';
+        }
+
+        function openHistory(field) {
+            pslHistState = { field: field, days: 30 };
+            document.getElementById('pslHistoryRange').value = '30';
+            document.getElementById('pslHistoryTitle').textContent = pslHistTitle();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('pslHistoryModal')).show();
+            loadHistory();
+        }
+
+        function loadHistory() {
+            const loading = document.getElementById('pslHistoryLoading');
+            const container = document.getElementById('pslHistoryContainer');
+            const noData = document.getElementById('pslHistoryNoData');
+            if (pslHistAbort) { try { pslHistAbort.abort(); } catch (e) {} }
+            loading.style.display = 'block';
+            container.style.display = 'none';
+            noData.style.display = 'none';
+
+            const params = new URLSearchParams();
+            params.set('field', pslHistState.field);
+            params.set('days', String(pslHistState.days));
+            const live = zeroInvTotals()[pslHistState.field];
+            if (Number.isFinite(live) && (table.getData() || []).length) params.set('badge_value', String(live));
+
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            pslHistAbort = controller;
+            fetch(PSL_HISTORY_URL + '?' + params.toString(), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                signal: controller ? controller.signal : undefined
+            })
+                .then(function(r) { return r.json(); })
+                .then(function(res) {
+                    pslHistAbort = null;
+                    loading.style.display = 'none';
+                    if (res && res.success && res.data && res.data.length) {
+                        container.style.display = 'flex';
+                        renderHistory(res.data);
+                    } else {
+                        noData.style.display = 'block';
+                    }
+                })
+                .catch(function(err) {
+                    if (err && err.name === 'AbortError') return;
+                    pslHistAbort = null;
+                    loading.style.display = 'none';
+                    noData.style.display = 'block';
+                });
+        }
+
+        function renderHistory(data) {
+            const field = pslHistState.field;
+            const labels = data.map(function(d) { return d.date; });
+            const values = data.map(function(d) { return Number(d.value) || 0; });
+            const sorted = values.slice().sort(function(a, b) { return a - b; });
+            const mid = Math.floor(sorted.length / 2);
+            const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+            const dataMin = sorted[0];
+            const dataMax = sorted[sorted.length - 1];
+            const range = dataMax - dataMin || 1;
+            const yMin = Math.max(0, dataMin - range * 0.12);
+            const yMax = dataMax + Math.max(range * 0.28, Math.abs(dataMax) * 0.08);
+            const fmt = function(v) { return pslFmt(field, v); };
+
+            // A loss going down is good: green = down vs yesterday, red = up (same as lower-is-better badges).
+            const dotColors = values.map(function(v, i) {
+                if (i === 0) return '#6c757d';
+                return v < values[i - 1] ? '#28a745' : v > values[i - 1] ? '#dc3545' : '#6c757d';
+            });
+            let maxIdx = 0, minIdx = 0;
+            values.forEach(function(v, i) {
+                if (v >= values[maxIdx]) maxIdx = i;
+                if (v <= values[minIdx]) minIdx = i;
+            });
+            const refGray = '#6c757d';
+            const hi = document.getElementById('pslHistoryHighest');
+            const md = document.getElementById('pslHistoryMedian');
+            const lo = document.getElementById('pslHistoryLowest');
+            hi.textContent = fmt(dataMax);
+            hi.style.color = dotColors[maxIdx] || refGray;
+            md.textContent = fmt(median);
+            md.style.color = refGray;
+            lo.textContent = fmt(dataMin);
+            lo.style.color = dotColors[minIdx] || refGray;
+            if (hi.previousElementSibling) hi.previousElementSibling.style.color = hi.style.color;
+            if (lo.previousElementSibling) lo.previousElementSibling.style.color = lo.style.color;
+
+            if (pslHistChart) { pslHistChart.destroy(); pslHistChart = null; }
+            const canvas = document.getElementById('pslHistoryChart');
+
+            const medianLinePlugin = {
+                id: 'pslMedianLine',
+                afterDraw: function(chart) {
+                    const y = chart.scales.y.getPixelForValue(median);
+                    const c = chart.ctx;
+                    c.save();
+                    c.setLineDash([6, 4]);
+                    c.strokeStyle = refGray;
+                    c.lineWidth = 1.2;
+                    c.beginPath();
+                    c.moveTo(chart.scales.x.left, y);
+                    c.lineTo(chart.scales.x.right, y);
+                    c.stroke();
+                    c.restore();
+                }
+            };
+            const valueLabelsPlugin = {
+                id: 'pslValueLabels',
+                afterDatasetsDraw: function(chart) {
+                    const dataset = chart.data.datasets[0];
+                    const meta = chart.getDatasetMeta(0);
+                    const c = chart.ctx;
+                    c.save();
+                    c.font = 'bold 11px Inter, system-ui, sans-serif';
+                    c.textAlign = 'center';
+                    c.textBaseline = 'bottom';
+                    meta.data.forEach(function(point, i) {
+                        c.fillStyle = dotColors[i];
+                        c.fillText(fmt(dataset.data[i]), point.x, point.y + ((i % 2 === 0) ? -10 : -20));
+                    });
+                    c.restore();
+                }
+            };
+
+            pslHistChart = new Chart(canvas.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: PSL_HIST_LABELS[field],
+                        data: values,
+                        backgroundColor: 'rgba(108,117,125,0.08)',
+                        borderColor: '#adb5bd',
+                        borderWidth: 1.5,
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 3,
+                        pointHoverRadius: 5,
+                        pointBackgroundColor: dotColors,
+                        pointBorderColor: dotColors,
+                        pointBorderWidth: 1.5
+                    }]
+                },
+                plugins: [medianLinePlugin, valueLabelsPlugin],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: { padding: { top: 26, left: 2, right: 2, bottom: 2 } },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            titleFont: { size: 10 },
+                            bodyFont: { size: 10 },
+                            padding: 6,
+                            callbacks: {
+                                label: function(context) {
+                                    const idx = context.dataIndex;
+                                    const parts = ['Value: ' + fmt(context.raw)];
+                                    if (idx > 0) {
+                                        const diff = context.raw - values[idx - 1];
+                                        parts.push('vs Yesterday: ' + (diff < 0 ? '▼' : diff > 0 ? '▲' : '▬') + ' ' + fmt(Math.abs(diff)));
+                                    }
+                                    if (idx >= 7) {
+                                        const diff7 = context.raw - values[idx - 7];
+                                        parts.push('vs 7d Ago: ' + (diff7 < 0 ? '▼' : diff7 > 0 ? '▲' : '▬') + ' ' + fmt(Math.abs(diff7)));
+                                    }
+                                    return parts;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            min: yMin,
+                            max: yMax,
+                            ticks: { font: { size: 9 }, callback: function(value) { return fmt(value); } }
+                        },
+                        x: {
+                            ticks: {
+                                maxRotation: 45,
+                                minRotation: 45,
+                                autoSkip: false,
+                                maxTicksLimit: Math.max(labels.length, 31),
+                                font: { size: 8 }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        document.getElementById('psl-toolbar').addEventListener('click', function(event) {
+            const badge = event.target.closest('.psl-hist-badge');
+            if (!badge) return;
+            openHistory(badge.getAttribute('data-field'));
+        });
+
+        document.getElementById('pslHistoryRange').addEventListener('change', function() {
+            const days = parseInt(this.value, 10);
+            if (days === pslHistState.days) return;
+            pslHistState.days = days;
+            document.getElementById('pslHistoryTitle').textContent = pslHistTitle();
+            loadHistory();
+        });
     </script>
 @endsection
