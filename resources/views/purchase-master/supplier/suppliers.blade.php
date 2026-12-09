@@ -4473,9 +4473,20 @@
 
 
     {{-- Form links: copy the link of any supplier form --}}
+    @php
+        $supplierFormLinkList = [];
+        foreach (\App\Support\SupplierForms::all() as $formKey => $formDef) {
+            $supplierFormLinkList[] = [
+                'key' => $formKey,
+                'title' => $formDef['title'],
+                'zh' => $formDef['zh'],
+                'intro' => $formDef['intro'] ?? '',
+            ];
+        }
+    @endphp
     <script>
     (function () {
-        const FORMS = @json(collect(\App\Support\SupplierForms::all())->map(fn ($f, $k) => ['key' => $k, 'title' => $f['title'], 'zh' => $f['zh'], 'intro' => $f['intro'] ?? ''])->values());
+        const FORMS = @json($supplierFormLinkList);
         const urls = { link: @json(route('supplier.forms.link')), suppliers: @json(route('supplier.list.json')) };
         const csrf = @json(csrf_token());
         const modalEl = document.getElementById('supplierFormLinksModal');
