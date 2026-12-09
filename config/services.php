@@ -923,6 +923,8 @@ return [
         'currency' => env('SHEIN_CURRENCY', 'USD'),
         /** Int enum for product/price/save when shopPrice rises (Shein rejects strings). */
         'price_rise_reason' => (int) env('SHEIN_PRICE_RISE_REASON', 1),
+        /** Shein image_type(s) tried, in order, for the mandatory "SKU Image" of Seller Hub (the product's main image repeated). */
+        'sku_image_types' => env('SHEIN_SKU_IMAGE_TYPES', '6,5'),
     ],
 
     /*

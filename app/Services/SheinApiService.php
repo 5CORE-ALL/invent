@@ -4917,6 +4917,103 @@ class SheinApiService
      */
     public function publishOrEditProduct(array $payload): array
     {
+        // Seller Hub → Supply and Sales Information has a mandatory "SKU Image" per SKC: the product's main image. It is
+        // added to every SKC that has none (new listings and every edit, so updating images keeps it too). Shein's image
+        // type for it is tried from SHEIN_SKU_IMAGE_TYPES (the one that worked last time first); an answer that refuses
+        // the image falls back to the next type and finally to the plain payload, so a publish is never worse than before.
+        $types = $this->skuImageTypes();
+        $variants = [];
+        foreach ($types as $type) {
+            $variant = self::withSkuImage($payload, $type);
+            if ($variant !== null) {
+                $variants[$type] = $variant;
+            }
+        }
+        // Nothing to add (the SKC already has its SKU image, or there is no image): send as it is.
+        if ($variants === [] || ! isset($variants[$types[0] ?? 0])) {
+            return $this->sendPublishOrEdit($payload);
+        }
+
+        foreach ($variants as $type => $variant) {
+            $result = $this->sendPublishOrEdit($variant);
+            if (! empty($result['success'])) {
+                Cache::put('shein.sku_image_type', $type, now()->addDays(60));
+                $result['message'] = rtrim((string) ($result['message'] ?? '')).' The main image was also set as the SKU image.';
+
+                return $result;
+            }
+            $text = mb_strtolower(implode(' | ', array_map('strval', (array) ($result['validation'] ?? []))).' '.(string) ($result['message'] ?? ''));
+            Log::warning('Shein publishOrEdit with SKU image type '.$type.' was not accepted', ['message' => mb_substr($text, 0, 600)]);
+            if (! preg_match('/image|picture|photo|\bimg\b/u', $text)) {
+                // Not about the picture: the same answer the plain payload would get.
+                return $result;
+            }
+        }
+
+        return $this->sendPublishOrEdit($payload);
+    }
+
+    /** Shein image types tried for the "SKU Image" (colour-block / swatch image), the last working one first. */
+    private function skuImageTypes(): array
+    {
+        $configured = trim((string) config('services.shein.sku_image_types', '6,5'));
+        $types = array_values(array_unique(array_filter(array_map('intval', preg_split('/[\s,;]+/', $configured) ?: []), static fn ($t) => $t > 0)));
+        $learned = (int) Cache::get('shein.sku_image_type', 0);
+        if ($learned > 0 && in_array($learned, $types, true)) {
+            $types = array_merge([$learned], array_values(array_diff($types, [$learned])));
+        }
+
+        return $types;
+    }
+
+    /**
+     * The payload with the main image of every SKC repeated as its SKU image of this type; null when no SKC needs one.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>|null
+     */
+    private static function withSkuImage(array $payload, int $type): ?array
+    {
+        $changed = false;
+        foreach ((array) ($payload['skc_list'] ?? []) as $i => $skc) {
+            $list = is_array($skc['image_info']['image_info_list'] ?? null) ? $skc['image_info']['image_info_list'] : [];
+            if ($list === []) {
+                continue;
+            }
+            $has = false;
+            $main = '';
+            foreach ($list as $row) {
+                $rowType = (int) ($row['image_type'] ?? 0);
+                if ($rowType === 1 && $main === '') {
+                    $main = trim((string) ($row['image_url'] ?? ''));
+                }
+                if ($rowType === $type) {
+                    $has = true;
+                }
+            }
+            if ($main === '') {
+                $main = trim((string) ($list[0]['image_url'] ?? ''));
+            }
+            if ($has || $main === '') {
+                continue;
+            }
+            $payload['skc_list'][$i]['image_info']['image_info_list'][] = [
+                'image_sort' => 1,
+                'image_type' => (string) $type,
+                'image_url' => $main,
+            ];
+            $changed = true;
+        }
+
+        return $changed ? $payload : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{success: bool, message: string, spu_name?: string, sku_code?: string, info?: array<string, mixed>}
+     */
+    private function sendPublishOrEdit(array $payload): array
+    {
         try {
             $json = $this->sheinApiPost('/open-api/goods/product/publishOrEdit', $payload);
         } catch (\Throwable $e) {

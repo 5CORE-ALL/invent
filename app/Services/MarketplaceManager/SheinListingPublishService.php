@@ -687,8 +687,9 @@ class SheinListingPublishService
         if (! is_array($list)) {
             return [];
         }
-        $main = [];
-        $others = [];
+        // Every image keeps the type Shein has it under (main 1, detail 2, square / colour-block / SKU images ...): an edit
+        // must not turn them into detail images, which would drop the SKU image of the product.
+        $byType = [];
         foreach ($list as $row) {
             if (! is_array($row)) {
                 continue;
@@ -697,21 +698,33 @@ class SheinListingPublishService
             if ($url === '' || ! preg_match('#^https?://#i', $url)) {
                 continue;
             }
-            $type = strtoupper(trim((string) ($row['imageType'] ?? $row['image_type'] ?? '')));
-            if (in_array($type, ['MAIN', '1'], true)) {
-                $main[] = $url;
+            $raw = strtoupper(trim((string) ($row['imageType'] ?? $row['image_type'] ?? '')));
+            if (ctype_digit($raw) && (int) $raw > 0) {
+                $type = (int) $raw;
             } else {
-                $others[] = $url;
+                $type = $raw === 'MAIN' ? 1 : 2;
+            }
+            $byType[$type][$url] = $url;
+        }
+        if ($byType === []) {
+            return [];
+        }
+        // A product always has a main image: when none is marked, the first detail image becomes it.
+        if (! isset($byType[1]) && isset($byType[2])) {
+            $first = array_key_first($byType[2]);
+            $byType[1] = [$first => $first];
+            unset($byType[2][$first]);
+            if ($byType[2] === []) {
+                unset($byType[2]);
             }
         }
-        $urls = array_values(array_unique(array_merge($main, $others)));
+        ksort($byType);
         $out = [];
-        foreach ($urls as $i => $url) {
-            $out[] = [
-                'image_sort' => $i + 1,
-                'image_type' => $i === 0 ? '1' : '2',
-                'image_url' => $url,
-            ];
+        foreach ($byType as $type => $urls) {
+            $sort = 1;
+            foreach ($urls as $url) {
+                $out[] = ['image_sort' => $sort++, 'image_type' => (string) $type, 'image_url' => $url];
+            }
         }
         if (count($out) === 1) {
             $out[] = ['image_sort' => 2, 'image_type' => '2', 'image_url' => $out[0]['image_url']];
