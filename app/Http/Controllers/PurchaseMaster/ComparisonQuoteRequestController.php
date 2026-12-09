@@ -544,6 +544,13 @@ class ComparisonQuoteRequestController extends Controller
         if ($deny = $this->denyUnlessInternal()) {
             return $deny;
         }
+
+        // DISABLED: this used to re-create suppliers that had been deleted from the Supplier page whenever
+        // a comparison sheet still carried their name. Suppliers are now created only on the Supplier page.
+        // The route stays so an already-open (cached) page gets a harmless "nothing created" answer.
+        if (true) {
+            return response()->json(['success' => true, 'created' => [], 'existing' => [], 'disabled' => true]);
+        }
         $data = $request->validate([
             'sku' => ['nullable', 'string', 'max:191'],
             'suppliers' => ['required', 'array', 'max:60'],

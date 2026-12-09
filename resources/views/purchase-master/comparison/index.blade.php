@@ -5900,6 +5900,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // Supplier names on this sheet that the Supplier page does not have yet are created there
     // (company + link taken from the same column). Never duplicates an existing supplier.
     async function syncMissingSuppliers() {
+        // DISABLED: opening a sheet used to re-create suppliers that were deleted from the Supplier page
+        // (their names were still typed on the sheet). Suppliers are now only created on the Supplier page.
+        return;
         if (!comparisonSupplierList || sheetEditorHydrating || !currentCdRow || !(currentSheetCells || []).length) return;
         const cells = currentSheetCells;
         const specCol = detectSpecColumnIndex(cells);
