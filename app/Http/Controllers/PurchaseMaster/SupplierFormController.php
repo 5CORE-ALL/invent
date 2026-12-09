@@ -173,9 +173,85 @@ class SupplierFormController extends Controller
         return view('purchase-master.supplier.public-form', [
             'req' => $req,
             'form' => $form,
+            'prefill' => $req->submitted_at ? [] : $this->prefillFor($req, $form),
             'submitted' => (bool) $req->submitted_at,
             'justSubmitted' => (bool) session('supplier_form_saved'),
         ]);
+    }
+
+    /**
+     * Values we already know about the supplier, keyed by form field name, so the form opens pre-filled
+     * (the supplier can still change anything). Only fields that exist in this form are returned.
+     *
+     * @return array<string, string>
+     */
+    private function prefillFor(SupplierFormRequest $req, array $form): array
+    {
+        $known = [];
+        try {
+            $s = $req->supplier_id ? Supplier::whereNull('deleted_at')->find($req->supplier_id) : null;
+            $firstEmail = function (?string $raw): string {
+                foreach (preg_split('/[;,\s]+/', (string) $raw) ?: [] as $part) {
+                    if (filter_var(trim($part), FILTER_VALIDATE_EMAIL)) {
+                        return trim($part);
+                    }
+                }
+
+                return '';
+            };
+
+            if ($s) {
+                $prefix = trim((string) $s->country_code);
+                $phone = trim((string) $s->phone);
+                $known = [
+                    'company_name' => $s->company ?: $s->name,
+                    'contact_person' => $s->name,
+                    'email' => $firstEmail($s->email),
+                    'phone' => $phone !== '' ? trim(($prefix !== '' && strpos($phone, '+') !== 0 ? $prefix . ' ' : '') . $phone) : '',
+                    'whatsapp' => preg_replace('/\\D/', '', (string) $s->whatsapp) !== '' ? '+' . preg_replace('/\\D/', '', (string) $s->whatsapp) : '',
+                    'wechat' => $s->wechat,
+                    'website' => $s->website ?? '',
+                    'address' => $s->address,
+                    'main_products' => $s->parent,
+                ];
+                $cur = strtoupper(trim((string) $s->currency));
+                $known['currency'] = $cur === 'RMB' ? 'CNY' : $cur;
+
+                if (Schema::hasTable('supplier_bank_accounts')) {
+                    $bank = \App\Models\SupplierBankAccount::where('supplier_id', $s->id)->orderByDesc('id')->first();
+                    if ($bank) {
+                        $known['bank_account_name'] = $bank->company_name;
+                        $known['bank_account_number'] = $bank->account_number;
+                        $known['swift_code'] = $bank->swift;
+                        $known['bank_address'] = implode(', ', array_filter(array_map('trim', [
+                            (string) $bank->address, (string) $bank->address_2, (string) $bank->city, (string) $bank->province, (string) $bank->country,
+                        ])));
+                    }
+                }
+            }
+            if (empty($known['email'])) {
+                $known['email'] = $firstEmail($req->supplier_email);
+            }
+            if (empty($known['contact_person']) && $req->supplier_name) {
+                $known['contact_person'] = $req->supplier_name;
+            }
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($form['fields'] as $f) {
+            $v = trim((string) ($known[$f['name']] ?? ''));
+            if ($v === '') {
+                continue;
+            }
+            if ($f['type'] === 'select' && ! array_key_exists($v, $f['options'] ?? [])) {
+                continue;
+            }
+            $out[$f['name']] = $v;
+        }
+
+        return $out;
     }
 
     public function submit(Request $request, string $token)
