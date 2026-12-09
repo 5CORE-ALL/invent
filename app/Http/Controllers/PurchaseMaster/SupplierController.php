@@ -76,6 +76,17 @@ class SupplierController extends Controller
             array_filter(array_map('trim', explode(',', (string) $request->get('missing', '')))),
             array_merge($missingFields, ['bank'])
         ));
+        // Email dropdown: ?email_filter=blank (no email) | filled (has an email). Applied to every page of the list.
+        $emailFilter = in_array($request->get('email_filter'), ['blank', 'filled'], true) ? $request->get('email_filter') : '';
+        if ($emailFilter === 'blank' && ! in_array('email', $missingActive, true)) {
+            $missingActive[] = 'email';
+        }
+        if ($emailFilter === 'filled') {
+            $missingActive = array_values(array_diff($missingActive, ['email']));
+            $query->whereNotNull('email')->whereRaw("TRIM(email) <> ''");
+        } elseif (in_array('email', $missingActive, true)) {
+            $emailFilter = 'blank';
+        }
         foreach ($missingActive as $field) {
             if ($field === 'bank') {
                 $query->whereDoesntHave('bankAccounts');
@@ -167,6 +178,7 @@ class SupplierController extends Controller
         return view('purchase-master.supplier.suppliers' , compact(
             'missingCounts',
             'missingActive',
+            'emailFilter',
             'suppliers',
             'categories',
             'filteredCount',

@@ -1237,6 +1237,14 @@
                             </select>
                         </div>
 
+                        <div class="flex-shrink-0" style="min-width: 118px;">
+                            <select class="form-select form-select-sm" id="email-filter" name="email_filter" aria-label="Email filter" title="Filter by email (applies to all pages)">
+                                <option value="" {{ ($emailFilter ?? '') === '' ? 'selected' : '' }}>All Emails</option>
+                                <option value="blank" {{ ($emailFilter ?? '') === 'blank' ? 'selected' : '' }}>Blank Email</option>
+                                <option value="filled" {{ ($emailFilter ?? '') === 'filled' ? 'selected' : '' }}>Has Email</option>
+                            </select>
+                        </div>
+
                         <div class="input-group input-group-sm flex-grow-1" style="min-width: 140px; max-width: 260px;">
                             <span class="input-group-text py-0"><i class="mdi mdi-magnify"></i></span>
                             <input type="text" id="search-input" name="search" class="form-control" placeholder="Search…" value="{{ request('search') }}" aria-label="Search suppliers">
@@ -1260,13 +1268,6 @@
                                 data-bs-target="#addSupplierModal">
                                 <i class="mdi mdi-plus me-1"></i>Add
                             </button>
-                            <button type="button" class="btn btn-success btn-sm text-nowrap" data-bs-toggle="modal"
-                                data-bs-target="#bulkImportModal">
-                                <i class="mdi mdi-file-import me-1"></i>Import
-                            </button>
-                            <a href="{{ route('supplier.export') }}" id="export-suppliers-btn" class="btn btn-outline-success btn-sm text-nowrap">
-                                <i class="mdi mdi-file-export me-1"></i>Export
-                            </a>
                         </div>
                     </div>
                 </form>
@@ -2923,8 +2924,18 @@
                 $('.miss-badge').each(function () {
                     $(this).toggleClass('is-active', missingActive.has($(this).attr('data-miss')));
                 });
+                // keep the Email dropdown in step with the Email chip
+                var $ef = $('#email-filter');
+                if (missingActive.has('email')) { $ef.val('blank'); }
+                else if ($ef.val() === 'blank') { $ef.val(''); }
             }
             updateMissingBadges();
+            // Email dropdown: All / Blank / Has email — filters every page of the list
+            $(document).on('change', '#email-filter', function () {
+                if ($(this).val() === 'blank') { missingActive.add('email'); } else { missingActive.delete('email'); }
+                updateMissingBadges();
+                loadSuppliers(1);
+            });
             var currentSort = {
                 key: @json($sortKey ?? ''),
                 direction: @json(($direction ?? 'asc') === 'desc' ? 'desc' : 'asc')
@@ -2991,7 +3002,10 @@
                 if (category) params.set('category', category);
                 if (type) params.set('type', type);
                 if (search) params.set('search', search);
-                if (missingActive.size) params.set('missing', Array.from(missingActive).join(','));
+                var missingOther = Array.from(missingActive).filter(function (k) { return k !== 'email'; });
+                if (missingOther.length) params.set('missing', missingOther.join(','));
+                var emailMode = missingActive.has('email') ? 'blank' : ($('#email-filter').val() === 'filled' ? 'filled' : '');
+                if (emailMode) params.set('email_filter', emailMode);
                 if (currentSort.key) {
                     params.set('sort', currentSort.key);
                     params.set('direction', currentSort.direction);
@@ -3435,19 +3449,6 @@
             
             // Attach handlers initially
             attachFilterHandlers();
-
-            // Keep the Export button in sync with the active filters
-            $('#export-suppliers-btn').on('click', function (e) {
-                const params = new URLSearchParams();
-                const category = $('#category-filter').val() || '';
-                const type = $('#type-filter').val() || '';
-                const search = ($('#search-input').val() || '').trim();
-                if (category) params.set('category', category);
-                if (type) params.set('type', type);
-                if (search) params.set('search', search);
-                const base = '{{ route('supplier.export') }}';
-                $(this).attr('href', base + (params.toString() ? '?' + params.toString() : ''));
-            });
 
             // Apply filters when search input changes (with debounce and Enter key)
             let searchTimer;

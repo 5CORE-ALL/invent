@@ -103,6 +103,8 @@ class SupplierFormApplier
                         @unlink($dir . '/' . $supplier->photo);
                     }
                     $supplier->photo = $name;
+                } else {
+                    Log::warning('Supplier form picture could not be copied to ' . $dir . ' (check the folder owner / write permission): ' . $src);
                 }
             }
         }
