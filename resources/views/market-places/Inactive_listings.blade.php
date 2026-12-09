@@ -266,6 +266,24 @@
             </div>
         </div>
     </div>
+    <!-- Marketplaces with 0 inactive child SKUs -->
+    <div class="modal fade" id="ilCleanModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title mb-0"><i class="fas fa-circle-check text-success me-1"></i>Marketplaces with Inactive = 0 <span class="text-muted fw-normal" id="il-clean-total"></span></h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body pt-2">
+                    <input type="text" id="il-clean-search" class="form-control form-control-sm mb-2" style="max-width: 280px;" placeholder="Search marketplace…">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead><tr><th style="width:50px;">#</th><th>Marketplace</th><th class="text-center" style="width:140px;">Inactive SKUs</th><th class="text-end" style="width:140px;"></th></tr></thead>
+                        <tbody id="il-clean-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
 @include('partials.tabulator-column-box-auto')
 @endsection
 
@@ -398,11 +416,15 @@
         ilSkuTables[id] = new Tabulator('#il-tbl-' + id, {
             ajaxURL: ilChannelBase + '/' + encodeURIComponent(ch.slug) + '/data',
             ajaxResponse: function (_u, _p, response) {
-                return (response && response.data) ? response.data : [];
+                const list = (response && response.data) ? response.data : [];
+                // Make the tab badge match what the table really lists.
+                $('.il-sku-tab-btn[data-il-id="' + id + '"] .badge').text(list.length.toLocaleString('en-US'));
+                return list;
             },
             ajaxError: function () {
                 const holder = document.querySelector('#il-tbl-' + id + ' .tabulator-placeholder-contents');
                 if (holder) holder.textContent = 'Could not load the SKUs. Close and try again.';
+                else $('#il-tbl-' + id + ' .tabulator-placeholder').text('Could not load the SKUs. Close and try again.');
             },
             height: Math.max(320, Math.round(window.innerHeight * 0.55)),
             layout: 'fitDataStretch',
@@ -559,9 +581,37 @@
             openIlSkuModal();
             return;
         }
-        ilBadgeFilter = ilBadgeFilter === mode ? '' : mode;
+        // "Inactive = 0": show those channels in the table and list them in a pop-up.
+        ilBadgeFilter = 'eq0';
         applyIlFilters();
+        openIlCleanModal();
     }
+
+    function openIlCleanModal() {
+        const rows = (table ? table.getData() : [])
+            .filter(r => Number(r.cp_inactive_child || 0) === 0)
+            .sort((a, b) => String(a.channel || '').localeCompare(String(b.channel || '')));
+        if (!rows.length) {
+            alert('Every marketplace currently has inactive SKUs.');
+            return;
+        }
+        $('#il-clean-search').val('');
+        $('#il-clean-body').html(rows.map(function (r, i) {
+            const url = String(r.cp_detail_url || r.detail_url || '');
+            const name = String(r.channel || r.channel_slug || '');
+            return `<tr data-name="${escapeHtml(name.toLowerCase())}"><td>${i + 1}</td><td>${escapeHtml(name)}</td>`
+                + `<td class="text-center"><span class="badge bg-success">0</span></td>`
+                + `<td class="text-end">${url ? `<a class="btn btn-sm btn-outline-primary py-0" href="${escapeHtml(url)}">Open page</a>` : ''}</td></tr>`;
+        }).join(''));
+        $('#il-clean-total').text('— ' + rows.length + ' marketplaces');
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('ilCleanModal')).show();
+    }
+    $(document).on('input', '#il-clean-search', function () {
+        const q = $(this).val().trim().toLowerCase();
+        $('#il-clean-body tr').each(function () {
+            $(this).toggle(!q || String($(this).attr('data-name')).includes(q));
+        });
+    });
 
     function escapeHtml(s) {
         return String(s == null ? '' : s)

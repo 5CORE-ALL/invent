@@ -190,7 +190,18 @@ class InactiveListingsController extends Controller
                 MarketplacePortalInactiveCount::resetMemos();
                 ListingInactiveParentChildCounts::resetMemos();
             }
-            $rows = ListingInactiveParentChildCounts::cpMasterListingRowsForChannel($slug);
+            // Amazon: the master counts are built from the stored listings report only. Asking Seller
+            // Central live for every SKU here made the list slow (never finished loading) and drop
+            // SKUs, so the list no longer matched the count. Use the same stored data as the count.
+            $prevLocalOnly = MarketplacePortalInactiveCount::$localOnly;
+            if ($slug === 'amazon') {
+                MarketplacePortalInactiveCount::$localOnly = true;
+            }
+            try {
+                $rows = ListingInactiveParentChildCounts::cpMasterListingRowsForChannel($slug);
+            } finally {
+                MarketplacePortalInactiveCount::$localOnly = $prevLocalOnly;
+            }
 
             $data = collect($rows)
                 ->map(function (array $row) use ($resolved) {
