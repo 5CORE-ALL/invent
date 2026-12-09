@@ -104,6 +104,12 @@ class InactiveListingsSyncService
         $channels['faire'] = $this->runChannel('Faire', fn () => $this->syncFaire());
         $channels['topdawg'] = $this->runChannel('TopDawg', fn () => $this->syncTopDawg());
         $channels['amazon'] = $this->runChannel('Amazon', fn () => $this->syncAmazonStates());
+        // Read straight from the marketplaces: Temu "Inactive" section and Amazon listings with compliance errors.
+        $snapshot = app(MarketplaceInactiveSnapshot::class);
+        $channels['amazon_compliance'] = $this->runChannel('Amazon compliance', fn () => $snapshot->refreshAmazonCompliance());
+        $channels['temu_inactive'] = $this->runChannel('Temu 1 inactive', fn () => $snapshot->refreshTemu('temu'));
+        $channels['temu2_inactive'] = $this->runChannel('Temu 2 inactive', fn () => $snapshot->refreshTemu('temu2'));
+        $channels['temu3_inactive'] = $this->runChannel('Temu 3 inactive', fn () => $snapshot->refreshTemu('temu3'));
         $channels['reverb'] = $this->runChannel('Reverb', function () {
             Artisan::call('reverb:sync-listing-statuses');
 

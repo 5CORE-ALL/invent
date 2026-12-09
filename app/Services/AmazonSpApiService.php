@@ -7327,6 +7327,89 @@ class AmazonSpApiService
         ];
     }
 
+    /**
+     * Every listing that has an ERROR severity issue (policy / compliance / safety, suppressed...), read from
+     * Listings Items search. These are the listings Seller Central flags in Account Health.
+     *
+     * @return array{ok: bool, items?: array<string, string>, error?: string} items: seller sku => first error text
+     */
+    public function listingsWithErrors(int $maxPages = 400): array
+    {
+        if (! $this->isConfigured()) {
+            return ['ok' => false, 'error' => 'Amazon SP-API is not connected.'];
+        }
+        try {
+            $token = $this->getAccessToken();
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'error' => 'Could not obtain Amazon access token.'];
+        }
+        $sellerId = (string) config('services.amazon_sp.seller_id');
+        if (! $token || $sellerId === '') {
+            return ['ok' => false, 'error' => 'Amazon seller id / access token missing.'];
+        }
+
+        $marketplaceId = (string) ($this->marketplaceId ?: 'ATVPDKIKX0DER');
+        $items = [];
+        $pageToken = null;
+        $pages = 0;
+        $throttled = 0;
+        do {
+            $query = [
+                'marketplaceIds' => $marketplaceId,
+                'includedData' => 'summaries,issues',
+                'withIssueSeverity' => 'ERROR',
+                'pageSize' => 20,
+            ];
+            if ($pageToken) {
+                $query['pageToken'] = $pageToken;
+            }
+            try {
+                $response = Http::withoutVerifying()
+                    ->timeout(40)
+                    ->withHeaders(['x-amz-access-token' => $token, 'Content-Type' => 'application/json'])
+                    ->get($this->endpoint.'/listings/2021-08-01/items/'.rawurlencode($sellerId), $query);
+            } catch (\Throwable $e) {
+                return ['ok' => false, 'error' => 'Amazon listing issues request failed: '.$e->getMessage()];
+            }
+            if ($response->status() === 429 && $throttled < 20) {
+                $throttled++;
+                sleep(2);
+
+                continue;
+            }
+            if (! $response->successful()) {
+                return ['ok' => false, 'error' => 'Amazon listing issues HTTP '.$response->status().': '.substr((string) $response->body(), 0, 200)];
+            }
+            $body = $response->json();
+            foreach ((array) ($body['items'] ?? []) as $item) {
+                $sku = trim((string) ($item['sku'] ?? ''));
+                if ($sku === '') {
+                    continue;
+                }
+                $reason = '';
+                foreach ((array) ($item['issues'] ?? []) as $issue) {
+                    if (strtoupper((string) ($issue['severity'] ?? '')) !== 'ERROR') {
+                        continue;
+                    }
+                    $reason = trim((string) ($issue['message'] ?? $issue['code'] ?? ''));
+                    if ($reason !== '') {
+                        break;
+                    }
+                }
+                $items[$sku] = $reason !== '' ? $reason : 'Listing has an error';
+            }
+            $pageToken = $body['pagination']['nextToken'] ?? null;
+            $pages++;
+            usleep(250000);
+        } while ($pageToken && $pages < $maxPages);
+
+        if ($pageToken) {
+            return ['ok' => false, 'error' => 'Amazon listing issues list was cut off after '.$pages.' pages.'];
+        }
+
+        return ['ok' => true, 'items' => $items];
+    }
+
     protected static function sellerCentralStateCacheKey(string $sku): string
     {
         return 'mm.amazon.sc_listing_state.v1.'.strtoupper($sku);

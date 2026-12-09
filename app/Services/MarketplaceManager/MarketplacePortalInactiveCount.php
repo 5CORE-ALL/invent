@@ -47,6 +47,7 @@ final class MarketplacePortalInactiveCount
         self::$amazonReportMemo = null;
         self::$syncDeadline = null;
         self::$portalSyncIncomplete = false;
+        MarketplaceInactiveSnapshot::forget();
     }
 
     /**
@@ -110,9 +111,38 @@ final class MarketplacePortalInactiveCount
             'aliexpress' => self::aliexpressSkus(),
             default => [],
         };
+        // Read straight from the marketplace (daily snapshot): Temu = its Inactive section, Amazon = listings with
+        // a compliance / policy error on top of the inactive report.
+        if (in_array($mmChannel, ['temu', 'temu2', 'temu3'], true)) {
+            $snap = MarketplaceInactiveSnapshot::skus($mmChannel);
+            if ($snap !== null) {
+                self::$skuMemo[$mmChannel] = $snap;
+            }
+        } elseif ($mmChannel === 'amazon') {
+            $snap = MarketplaceInactiveSnapshot::skus('amazon');
+            if ($snap !== null) {
+                self::$skuMemo[$mmChannel] = self::mergeUnique(self::$skuMemo[$mmChannel], $snap);
+            }
+        }
         self::$skuMemo[$mmChannel] = self::withoutActiveSkus($mmChannel, self::$skuMemo[$mmChannel]);
 
         return self::$skuMemo[$mmChannel];
+    }
+
+    /**
+     * @param  array<string, true>  $keys
+     * @return array<string, true>
+     */
+    protected static function withoutSnapshotKeys(string $mmChannel, array $keys): array
+    {
+        if (! in_array($mmChannel, ['temu', 'temu2', 'temu3', 'amazon'], true)) {
+            return $keys;
+        }
+        foreach (array_keys(MarketplaceInactiveSnapshot::keys($mmChannel)) as $k) {
+            unset($keys[$k]);
+        }
+
+        return $keys;
     }
 
     /**
@@ -129,7 +159,7 @@ final class MarketplacePortalInactiveCount
         }
 
         if ($mmChannel === 'amazon') {
-            self::$activeMemo[$mmChannel] = self::amazonActiveReportSkuKeys();
+            self::$activeMemo[$mmChannel] = self::withoutSnapshotKeys('amazon', self::amazonActiveReportSkuKeys());
 
             return self::$activeMemo[$mmChannel];
         }
@@ -145,6 +175,7 @@ final class MarketplacePortalInactiveCount
             $keys[$key] = true;
         }
 
+        $keys = self::withoutSnapshotKeys($mmChannel, $keys);
         self::$activeMemo[$mmChannel] = $keys;
 
         return $keys;

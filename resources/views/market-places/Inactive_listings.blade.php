@@ -443,8 +443,15 @@
                         const row = cell.getRow().getData() || {};
                         const v = String(cell.getValue() || row.state || 'Inactive');
                         const lower = v.toLowerCase();
-                        const cls = lower === 'pending' ? 'bg-warning text-dark' : (lower.indexOf('mismatch') !== -1 ? 'bg-danger' : 'bg-dark');
+                        const cls = lower === 'pending' ? 'bg-warning text-dark' : ((lower.indexOf('mismatch') !== -1 || lower.indexOf('compliance') !== -1) ? 'bg-danger' : 'bg-dark');
                         return `<span class="badge ${cls}">${escapeHtml(v)}</span>`;
+                    },
+                },
+                {
+                    title: 'Marketplace says', field: 'reason', minWidth: 220,
+                    formatter: function (cell) {
+                        const v = String(cell.getValue() || '');
+                        return v ? `<span title="${escapeHtml(v)}">${escapeHtml(v.length > 90 ? v.slice(0, 90) + '…' : v)}</span>` : '';
                     },
                 },
                 {

@@ -10,6 +10,7 @@ use App\Support\Marketplace\InactiveListingsHistory;
 use App\Support\Marketplace\ListingInactiveParentChildCounts;
 use App\Support\Marketplace\MappingChannelCounts;
 use App\Services\MarketplaceManager\InactiveListingsSyncService;
+use App\Services\MarketplaceManager\MarketplaceInactiveSnapshot;
 use App\Services\MarketplaceManager\MarketplaceListingQtyMatchService;
 use App\Services\MarketplaceManager\MarketplaceLiveInventoryRules;
 use App\Services\MarketplaceManager\MarketplacePortalInactiveCount;
@@ -209,9 +210,19 @@ class InactiveListingsController extends Controller
                 MarketplacePortalInactiveCount::$localOnly = $prevLocalOnly;
             }
 
+            $mmKey = (string) (MarketplaceListingQtyMatchService::fromMapIssuesSlug($slug) ?? '');
+
             $data = collect($rows)
-                ->map(function (array $row) use ($resolved) {
+                ->map(function (array $row) use ($resolved, $mmKey) {
                     $sku = (string) ($row['sku'] ?? '');
+                    // What the marketplace itself reported (Amazon compliance error text, Temu status text).
+                    $reason = $mmKey !== '' ? MarketplaceInactiveSnapshot::reasonFor($mmKey, $sku) : null;
+                    if ($reason !== null && $reason !== '') {
+                        $row['reason'] = $reason;
+                        if ($mmKey === 'amazon') {
+                            $row['status'] = 'Compliance error';
+                        }
+                    }
                     $kind = (string) ($row['kind'] ?? (MarketplaceLiveInventoryRules::isParentPlaceholderSku($sku) ? 'parent' : 'child'));
 
                     return $row + [
