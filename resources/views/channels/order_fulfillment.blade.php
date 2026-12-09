@@ -789,8 +789,9 @@
         : (unpaidOnly ? 'unpaid'
         : (pendingOnly ? 'pending' : 'orders')))));
     const statusStorageKey = 'of-status-filter:' + pageKey;
-    // Scan Pending lists the oldest orders first and can show only the red triangle alerts.
-    const defaultSortDir = scanPendingOnly ? 'asc' : 'desc';
+    // Scan Pending and Pending list the oldest orders first (1:22 PM, then 1:32 PM, then 1:41 PM ...), so the order that
+    // has waited longest is on top. Scan Pending can also show only the red triangle alerts.
+    const defaultSortDir = (scanPendingOnly || pendingOnly) ? 'asc' : 'desc';
     function alertsOnly() {
         return scanPendingOnly && String(document.getElementById('of-alert-filter')?.value || 'alert') === 'alert';
     }
