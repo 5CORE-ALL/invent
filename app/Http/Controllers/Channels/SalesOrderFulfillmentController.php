@@ -9066,7 +9066,10 @@ class SalesOrderFulfillmentController extends Controller
             // Doba: the buyer's order amount already carries the shipping income, and the full product ship is
             // subtracted as cost, so profit must be taken on what was really paid. The listing price (item part
             // only, e.g. $1.98 of a $6.06 order) gave -281% NROI instead of ~96%.
-            $price = in_array($slug, ['doba', 'wayfair'], true)
+            // Purchasing Power: an order's profit is taken on what one unit really sold for. The first
+            // purchasing_power_products row of a SKU can be an old / duplicate offer price (e.g. $49.49 for an order
+            // paid $53.99), which showed 8% GPFT / 20% GROI where the order's own price gives 13% / 35%.
+            $price = in_array($slug, ['doba', 'wayfair', 'purchasingpower'], true)
                 ? ($orderUnit > 0 ? $orderUnit : $listing)
                 : ($listing > 0 ? $listing : $orderUnit);
             // Amazon: the order's profit is taken on what one unit really sold for (ItemPrice, no sales tax), not on the
