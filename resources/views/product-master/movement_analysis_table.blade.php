@@ -35,7 +35,7 @@
         <div class="col-12">
             <div class="card shadow-sm">
                 <div class="card-body">
-                    <div class="mat-toolbar">
+                    <div class="mat-toolbar" data-tcb-toolbar>
                         <h4>Movement Analysis</h4>
                         <input type="search" id="mat-search" class="form-control form-control-sm" placeholder="Search parent / SKU">
                         <select id="mat-inv-filter" class="form-select form-select-sm">
