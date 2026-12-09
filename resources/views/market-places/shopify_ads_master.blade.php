@@ -907,28 +907,22 @@
             const PANELS = [
                 { key: 'today', title: 'Today', badges: [
                     ['sales', 'Sales', '#fd7e14'], ['orders', 'Orders', '#0dcaf0', true],
-                    ['npft', 'Nprft%', '#17a2b8'], ['groi', 'Groi%', '#dc3545'],
-                    ['nroi', 'NROI%', '#0d6efd'], ['ads', 'Ads%', '#d63384'],
+                    ['ads', 'Ads%', '#d63384'],
                     ['views', 'Views', '#0dcaf0', true], ['cvr', 'CVR', '#6f42c1'],
                 ] },
                 { key: 'yest', title: 'Yesterday', badges: [
                     ['sales', 'Sales', '#17a2b8'], ['orders', 'Orders', '#0dcaf0', true],
-                    ['npft', 'Nprft%', '#17a2b8'], ['groi', 'Groi%', '#dc3545'],
-                    ['nroi', 'NROI%', '#0d6efd'], ['ads', 'Ads%', '#d63384'],
+                    ['ads', 'Ads%', '#d63384'],
                     ['views', 'Views', '#0dcaf0', true], ['cvr', 'CVR', '#6f42c1'],
                 ] },
                 { key: 'l30', title: 'L30', badges: [
                     ['sales', 'Sales', '#198754', true], ['orders', 'Orders', '#0dcaf0', true],
-                    ['gpft', 'GPFT', '#ffc107', true], ['groi', 'G ROI', '#dc3545'],
                     ['spend', 'Spend', '#6c757d'], ['ads', 'Ads', '#d63384'],
                     ['views', 'Views', '#0dcaf0', true], ['cvr', 'CVR', '#0d6efd'],
-                    ['npftAmt', 'NPFT', '#ffc107', true], ['npft', 'NPFT', '#ffc107', true],
-                    ['nroi', 'NROI', '#0d6efd'],
                 ] },
                 { key: 'proj', title: 'Projected', badges: [
                     ['sales', 'Sales', '#0d6efd'], ['orders', 'Orders', '#0dcaf0', true],
-                    ['groi', 'GROI%', '#0d6efd'], ['npft', 'Npft%', '#0d6efd'],
-                    ['nroi', 'NROI%', '#0d6efd'], ['ads', 'Ads%', '#d63384'],
+                    ['ads', 'Ads%', '#d63384'],
                     ['views', 'Views', '#0d6efd'], ['cvr', 'CVR', '#6f42c1'],
                 ] },
             ];
