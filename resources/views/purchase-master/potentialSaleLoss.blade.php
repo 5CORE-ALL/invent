@@ -378,8 +378,8 @@
             });
             const daily = monthly / 30;
             document.getElementById('psl-count-badge').textContent = rows.length.toLocaleString('en-US');
-            document.getElementById('psl-monthly-total').textContent = money(monthly, lossDigits(monthly));
-            document.getElementById('psl-daily-total').textContent = money(daily, 2);
+            document.getElementById('psl-monthly-total').textContent = money(monthly, 0);
+            document.getElementById('psl-daily-total').textContent = money(daily, 0);
             document.getElementById('psl-monthly-inr').textContent = rupees(monthly);
             document.getElementById('psl-daily-inr').textContent = rupees(daily);
         }
