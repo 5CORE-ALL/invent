@@ -8692,6 +8692,12 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // Floating "SOP" icon: the SOP / Do's / Don'ts of the current page (5Core users edit)
     Route::get('/page-sop', [\App\Http\Controllers\PageSopController::class, 'show'])->middleware('auth')->name('pageSop.show');
     Route::post('/page-sop', [\App\Http\Controllers\PageSopController::class, 'save'])->middleware('auth')->name('pageSop.save');
+    // Floating "Rule Book" icon: everyone reads; only president@5core.com and software5@5core.com create / edit
+    Route::get('/rule-book', [\App\Http\Controllers\RuleBookController::class, 'index'])->middleware('auth')->name('ruleBook.index');
+    Route::post('/rule-book', [\App\Http\Controllers\RuleBookController::class, 'store'])->middleware('auth')->name('ruleBook.store');
+    Route::put('/rule-book/{id}', [\App\Http\Controllers\RuleBookController::class, 'update'])->whereNumber('id')->middleware('auth')->name('ruleBook.update');
+    Route::delete('/rule-book/{id}', [\App\Http\Controllers\RuleBookController::class, 'destroy'])->whereNumber('id')->middleware('auth')->name('ruleBook.destroy');
+    Route::post('/rule-book/{id}/move', [\App\Http\Controllers\RuleBookController::class, 'move'])->whereNumber('id')->middleware('auth')->name('ruleBook.move');
     // Floating "Penalty" icon: users see their own; only president@5core.com adds points, rules and slabs
     Route::get('/penalty-fab', [\App\Http\Controllers\PenaltyFabController::class, 'show'])->middleware('auth')->name('penaltyFab.show');
     Route::get('/penalty-fab/history', [\App\Http\Controllers\PenaltyFabController::class, 'history'])->middleware('auth')->name('penaltyFab.history');
