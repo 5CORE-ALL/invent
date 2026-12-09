@@ -716,7 +716,8 @@ class TikTok1DataController extends Ebay1DataController
         ]);
         @set_time_limit(300);
 
-        $sendSpecifics = $request->boolean('specifics') && ! $request->boolean('auto');
+        // Same rule as the eBay pages: every filled column of the pushed rows goes out (Auto Push stays title / price only).
+        $sendSpecifics = ! $request->boolean('auto');
         $api = $this->tiktokApi();
         $service = new TikTokDataService($api, $this->shopKey());
         $results = [];

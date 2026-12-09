@@ -98,6 +98,32 @@ class Ebay1DataController extends Controller
         return true;
     }
 
+    /**
+     * Columns that always carry the exact SKU of their row, on every marketplace page. MPN and Model everywhere; a
+     * marketplace with its own attribute names (Amazon, Temu, TikTok, other channels) also gets their usual aliases,
+     * filled only where the category already has that column.
+     *
+     * @return array<string, string> aspect key => column name
+     */
+    protected function skuColumnMap(): array
+    {
+        $map = ['mpn' => 'MPN', 'model' => 'Model'];
+        if (! $this->createsSkuColumns()) {
+            $map += ['modelnumber' => 'Model Number', 'partnumber' => 'Part Number', 'manufacturerpartnumber' => 'Manufacturer Part Number'];
+        }
+
+        return $map;
+    }
+
+    /**
+     * True on the eBay pages: MPN and Model are created for every SKU even when its category has no such column
+     * (eBay accepts free item specifics). The other marketplaces only fill the columns their category defines.
+     */
+    protected function createsSkuColumns(): bool
+    {
+        return ($this->cfg()['channel'] ?? 'ebay') === 'ebay';
+    }
+
     /** Hook: extra keys of the rows answer. @return array<string, mixed> */
     protected function rowsExtra(): array
     {
@@ -364,7 +390,10 @@ class Ebay1DataController extends Controller
             //  - Manufacturer (5 Core), Condition (New) and Country of Origin (China) are always applied to a
             //    missing listing. A listed row keeps what it has and only gets them when the cell is blank.
             // Temu keeps the marketplace's values; only Brand is fixed there.
-            $skuColumns = $this->fillsFixedValues() ? ['mpn' => 'MPN', 'model' => 'Model'] : [];
+            // MPN and Model equal the SKU on EVERY marketplace page (also Temu, TikTok, Amazon and the others, which
+            // keep their own values for the remaining columns).
+            $skuColumns = $this->skuColumnMap();
+            $createSkuColumns = $this->createsSkuColumns();
             $alwaysColumns = $this->fillsFixedValues() ? ['brand' => '5 Core', 'durabilityguarantee' => '30'] : ['brand' => '5 Core'];
             $missingColumns = $this->fillsFixedValues() ? ['manufacturer' => '5 Core', 'condition' => 'New', 'countryoforigin' => 'China'] : [];
             $present = [];
@@ -382,7 +411,18 @@ class Ebay1DataController extends Controller
             foreach ($data as $i => $entry) {
                 $hash = $this->categoryHash((string) $entry['category']);
                 $isMissingListing = ! in_array((string) $entry['listed'], ['Listed', 'Created'], true);
-                foreach ($present[$hash] ?? [] as $k => $columnName) {
+                // MPN and Model are created for every real SKU even when its category has no such column yet,
+                // so a listing never keeps a wrong / missing MPN or Model: both always equal the SKU.
+                $columnsHere = $present[$hash] ?? [];
+                if ($createSkuColumns && ! $this->isParentRow((string) $entry['sku'], (string) ($entry['parent'] ?? ''))) {
+                    foreach (['mpn', 'model'] as $fixedKey) {
+                        $fixedName = $skuColumns[$fixedKey] ?? null;
+                        if ($fixedName !== null && ! isset($columnsHere[$fixedKey])) {
+                            $columnsHere[$fixedKey] = $fixedName;
+                        }
+                    }
+                }
+                foreach ($columnsHere as $k => $columnName) {
                     $target = $columnName;
                     foreach (array_keys($entry['specifics']) as $specName) {
                         if ($this->aspectKey((string) $specName) === $k) {
@@ -953,6 +993,7 @@ class Ebay1DataController extends Controller
             $ctx = null;
             $result = ['success' => true, 'message' => ''];
             $upcResult = null;
+            $rejectedFields = [];
             try {
                 $ctx = $service->tradingReviseContext();
                 if ($overrides !== [] || $upc !== '') {
@@ -977,6 +1018,43 @@ class Ebay1DataController extends Controller
                         $sku,
                         $overrides
                     );
+                    // eBay refuses the whole revise when ONE value is bad (too long, not allowed for the category...).
+                    // Then the fields are sent one after the other, each together with the ones eBay already accepted,
+                    // so every good field is created / updated and only the bad ones are reported.
+                    if (! ($result['success'] ?? false) && count($overrides) > 1) {
+                        $accepted = [];
+                        foreach ($overrides as $candidate) {
+                            $try = array_merge($accepted, [$candidate]);
+                            try {
+                                $single = EbayTradingReviseItem::reviseTechnicalSpecifications(
+                                    $ctx['endpoint'],
+                                    $ctx['compatLevel'],
+                                    $ctx['devId'],
+                                    $ctx['appId'],
+                                    $ctx['certId'],
+                                    $ctx['siteId'],
+                                    $ctx['authToken'],
+                                    $item,
+                                    $sku,
+                                    $try
+                                );
+                            } catch (\Throwable $e) {
+                                $single = ['success' => false, 'message' => $e->getMessage()];
+                            }
+                            if ($single['success'] ?? false) {
+                                $accepted = $try;
+                            } else {
+                                $rejectedFields[] = $candidate['name'].' = '.$candidate['value'].' → '.trim((string) ($single['message'] ?? 'rejected by eBay'));
+                            }
+                        }
+                        if ($accepted !== []) {
+                            $result = [
+                                'success' => true,
+                                'message' => 'Sent '.count($accepted).' of '.count($overrides).' fields.',
+                            ];
+                            $overrides = $accepted;
+                        }
+                    }
                 }
                 // The UPC goes to ProductListingDetails; nothing is sent when eBay already has this code.
                 if ($upc !== '' && ($result['success'] ?? false)) {
@@ -1006,7 +1084,7 @@ class Ebay1DataController extends Controller
             }
 
             if (! ($result['success'] ?? false)) {
-                $results[] = ['sku' => $sku, 'status' => 'failed', 'message' => (string) ($result['message'] ?? 'eBay rejected the change.')];
+                $results[] = ['sku' => $sku, 'status' => 'failed', 'message' => (string) ($result['message'] ?? 'eBay rejected the change.'), 'rejected' => $rejectedFields];
 
                 continue;
             }
@@ -1105,7 +1183,7 @@ class Ebay1DataController extends Controller
             $message = trim((string) ($result['message'] ?? '').($upcMessage !== '' ? ' '.$upcMessage : '').($titleMessage !== '' ? ' '.$titleMessage : '').($priceMessage !== '' ? ' '.$priceMessage : ''));
             $specsUnchanged = $overrides === [] || stripos((string) ($result['message'] ?? ''), 'No values changed') === 0;
             $unchanged = $title === '' && $price <= 0 && ! $upcChanged && $specsUnchanged;
-            $results[] = ['sku' => $sku, 'status' => $unchanged ? 'unchanged' : 'pushed', 'message' => $message];
+            $results[] = ['sku' => $sku, 'status' => $unchanged ? 'unchanged' : 'pushed', 'message' => $message, 'rejected' => $rejectedFields];
         }
 
         return response()->json(['success' => true, 'results' => $results]);

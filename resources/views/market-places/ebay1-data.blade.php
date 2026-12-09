@@ -1979,10 +1979,8 @@
                     if (!E1_ID_RE.test(String(row.item_id || '').trim())) return false;
                     if (row.title_pending && String(row.ebay_title || '').trim() !== '') return true;
                     if (row.price_pending && Number(row.ebay_price) > 0) return true;
-                    // Temu: item specifics are a test and go only for ticked rows.
-                    if (E1_TEMU && !selected.length) return false;
+                    // Same rule on every marketplace page: every filled column of the row goes out.
                     const spec = row.specifics && !Array.isArray(row.specifics) ? row.specifics : {};
-                    if (E1_TEMU) return (row.push_cols || []).some(function (name) { return String(spec[name] || '').trim() !== ''; });
                     return Object.keys(spec).some(function (name) { return String(spec[name] || '').trim() !== ''; });
                 });
                 return { selected: selected.length > 0, targets: targets };
@@ -2086,13 +2084,9 @@
                     ? todo.length + ' selected SKU' + (todo.length === 1 ? '' : 's')
                     : 'all ' + todo.length + ' SKUs of ' + (activeTab === ALL ? 'every category' : '"' + catLabel(activeTab) + '"');
                 const confirmText = E1_AMAZON
-                    ? (scope.selected
-                        ? 'Push ' + where + ' to the live Amazon listings?\n\nThe item specifics of these ticked rows are sent to Amazon, together with an edited Amazon title. Amazon may reject a value that is not in its own list; the answer is shown per SKU. Blank values are not sent. The price is not sent from this page.'
-                        : 'Push ' + where + ' to the live Amazon listings?\n\nOnly edited Amazon titles are sent. Item specifics are sent only for ticked rows: tick the SKUs first to send them.')
+                    ? 'Push ' + where + ' to the live Amazon listings?\n\nEvery filled column (item specific) of these rows is created / updated on Amazon, together with an edited Amazon title. Amazon may reject a value that is not in its own list; the answer is shown per SKU and field, and the good fields are still saved. Blank values are not sent. The price is not sent from this page.'
                     : E1_TEMU
-                    ? (scope.selected
-                        ? 'Push ' + where + ' to the live ' + E1_LABEL + ' products?\n\nITEM SPECIFICS (TEST): the item specifics of these ticked rows are sent to ' + E1_SITE + ', together with an edited product name and an edited price. ' + E1_SITE + ' may reject a value that is not in its own list; the answer is shown per SKU. Blank values are not sent.'
-                        : 'Push ' + where + ' to the live ' + E1_LABEL + ' products?\n\nOnly edited product names and edited prices are sent. Item specifics are a test: tick the SKUs first to send them.')
+                    ? 'Push ' + where + ' to the live ' + E1_LABEL + ' products?\n\nEvery filled column (item specific) of these rows is created / updated on ' + E1_SITE + ', together with an edited product name and an edited price. ' + E1_SITE + ' may reject a value that is not in its own list; the answer is shown per SKU and field, and the good fields are still saved. Blank values are not sent.'
                     : 'Push the item specifics of ' + where + ' to the live {{ $ebayCfg['label'] }} listings?\nAn edited eBay title and an edited price are sent too (a pushed price can be replaced later by the saved S PRC sync). Blank values are not sent and values already on eBay are left alone.';
                 if (!window.confirm(confirmText)) return;
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -2104,8 +2098,8 @@
                 for (let i = 0; i < todo.length; i += size) {
                     const chunk = todo.slice(i, i + size).map(function (row) {
                         const specifics = {};
-                        // Temu (test): only the cells that were edited or changed by autofill are sent, never the whole row.
-                        const sendNames = E1_TEMU ? (row.push_cols || []) : Object.keys(row.specifics || {});
+                        // Every filled column of the row is sent (blank values are skipped by the server).
+                        const sendNames = Object.keys(row.specifics || {});
                         sendNames.forEach(function (name) {
                             const v = String((row.specifics || {})[name] || '').trim();
                             if (v !== '') specifics[name] = v;
@@ -2129,6 +2123,12 @@
                             else if (r.status === 'pushed') pushed++;
                             else if (r.status === 'unchanged') unchanged++;
                             else skipped++;
+                            // Fields eBay refused (the rest of the row was still created / updated on eBay).
+                            (r.rejected || []).forEach(function (m) { problems.push(r.sku + ' – eBay refused: ' + m); });
+                            // Amazon / Temu / TikTok report the fields they did not take inside the message.
+                            if (r.status === 'pushed' && /not sent|not amazon|rejected|not one of the values|is not an attribute/i.test(String(r.message || ''))) {
+                                problems.push(r.sku + ': ' + r.message);
+                            }
                         });
                     } catch (e) {
                         failed += chunk.length;
