@@ -312,6 +312,25 @@
         @endif
     </td>
 
+    <td class="text-center align-middle supplier-history-col">
+        @php $hm = ($historyMeta ?? [])[$supplier->id] ?? null; @endphp
+        @if($hm)
+            <button type="button" class="btn btn-sm btn-soft-info supplier-history-btn py-0 px-2"
+                data-id="{{ $supplier->id }}" data-name="{{ $supplier->name }}"
+                title="Last edit: {{ $hm['at_full'] }} by {{ $hm['by'] }} — click to see all edits">
+                <i class="mdi mdi-history"></i> <span class="fw-semibold">{{ $hm['count'] }}</span>
+            </button>
+            <div class="text-muted" style="font-size: .68rem; line-height: 1.15; white-space: nowrap;" title="{{ $hm['at_full'] }}">
+                {{ \Illuminate\Support\Str::limit($hm['by'], 14) }}<br>{{ $hm['at'] }}
+            </div>
+        @else
+            <button type="button" class="btn btn-sm btn-link text-muted supplier-history-btn py-0 px-1"
+                data-id="{{ $supplier->id }}" data-name="{{ $supplier->name }}" title="No edits recorded yet">
+                <i class="mdi mdi-history"></i>
+            </button>
+        @endif
+    </td>
+
     <td class="text-center">
         <div class="d-flex justify-content-center align-items-center gap-1">
             <!-- Edit Button -->
@@ -342,12 +361,13 @@
                     <input type="hidden" name="supplier_id" value="{{ $supplier->id }}">
                     @csrf
                     <div class="modal-header sup-header">
-                        <span class="sup-header-icon"><i class="mdi mdi-account-edit-outline"></i></span>
+                        <span class="sup-header-icon"><i class="mdi mdi-handshake-outline"></i></span>
                         <div class="sup-header-text">
-                            <h5 class="modal-title" id="editSupplierModal{{ $supplier->id }}Label">Edit supplier</h5>
-                            <div class="sup-header-sub">{{ $supplier->name }}@if($supplier->company) · {{ $supplier->company }}@endif</div>
+                            <h5 class="modal-title" id="editSupplierModal{{ $supplier->id }}Label">Grow Together <span class="sup-header-zh">携手共赢</span></h5>
+                            <div class="sup-header-sub">Your success is our success <span class="sup-dot">•</span> 您的成功，就是我们的成功</div>
                         </div>
-                        <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+                        <span class="sup-header-pill" title="{{ $supplier->name }}"><i class="mdi mdi-account-circle-outline"></i> {{ $supplier->name }}</span>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     @include('purchase-master.supplier.partials.form-fields', ['supplier' => $supplier])
                 </form>

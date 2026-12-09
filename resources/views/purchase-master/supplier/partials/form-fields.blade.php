@@ -17,8 +17,8 @@
 @endphp
 
 <div class="modal-body sup-body">
-    <div class="sup-card">
-        <div class="sup-card-title"><span class="sup-chip"><i class="mdi mdi-card-account-details-outline"></i></span> Basic information</div>
+    <div class="sup-card sup-card--blue">
+        <div class="sup-card-title"><span class="sup-chip"><i class="mdi mdi-card-account-details-outline"></i></span> Basic information <span class="sup-zh">基本信息</span></div>
         <div class="row g-3">
             <div class="col-md-4">
                 <label class="sup-label">Type <span class="sup-req">*</span></label>
@@ -54,8 +54,8 @@
         </div>
     </div>
 
-    <div class="sup-card">
-        <div class="sup-card-title"><span class="sup-chip sup-chip--green"><i class="mdi mdi-phone-in-talk-outline"></i></span> Contact</div>
+    <div class="sup-card sup-card--green">
+        <div class="sup-card-title"><span class="sup-chip"><i class="mdi mdi-phone-in-talk-outline"></i></span> Contact <span class="sup-zh">联系方式</span></div>
         <div class="row g-3">
             <div class="col-md-6">
                 <label class="sup-label">Email address <span class="sup-req">*</span></label>
@@ -100,8 +100,8 @@
         </div>
     </div>
 
-    <div class="sup-card">
-        <div class="sup-card-title"><span class="sup-chip sup-chip--orange"><i class="mdi mdi-web"></i></span> Online presence</div>
+    <div class="sup-card sup-card--orange">
+        <div class="sup-card-title"><span class="sup-chip"><i class="mdi mdi-web"></i></span> Online presence <span class="sup-zh">线上店铺</span></div>
         <div class="row g-3">
             <div class="col-md-4">
                 <label class="sup-label">Alibaba profile</label>
@@ -124,8 +124,8 @@
         </div>
     </div>
 
-    <div class="sup-card">
-        <div class="sup-card-title"><span class="sup-chip sup-chip--violet"><i class="mdi mdi-map-marker-outline"></i></span> Location, bank &amp; notes</div>
+    <div class="sup-card sup-card--violet">
+        <div class="sup-card-title"><span class="sup-chip"><i class="mdi mdi-map-marker-outline"></i></span> Location, bank &amp; notes <span class="sup-zh">地址、银行及备注</span></div>
         <div class="row g-3">
             <div class="col-md-4">
                 <label class="sup-label">City</label>
@@ -167,9 +167,9 @@
 </div>
 
 <div class="modal-footer sup-footer">
-    <span class="sup-footnote"><span class="sup-req">*</span> Required fields</span>
-    <button type="button" class="btn sup-btn sup-btn--ghost" data-bs-dismiss="modal">Cancel</button>
+    <span class="sup-footnote"><span class="sup-req">*</span> Required fields <span class="sup-zh">必填项</span></span>
+    <button type="button" class="btn sup-btn sup-btn--ghost" data-bs-dismiss="modal">Cancel <span class="sup-zh">取消</span></button>
     <button type="submit" class="btn sup-btn sup-btn--primary">
-        <i class="mdi mdi-content-save-outline me-1"></i>{{ $isEdit ? 'Save changes' : 'Save supplier' }}
+        <i class="mdi mdi-rocket-launch-outline me-1"></i>{{ $isEdit ? 'Save changes' : 'Save supplier' }} <span class="sup-zh-btn">保存</span>
     </button>
 </div>

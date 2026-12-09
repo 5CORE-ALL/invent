@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Validation\Rule;
+
+/**
+ * Forms that can be attached to supplier emails. Each form is a list of fields
+ * (English label + Chinese label, since most suppliers read Chinese); the public page,
+ * the validation and the "Form responses" screen are all generated from this list.
+ *
+ * Field keys: name, label, zh, type (text|textarea|number|date|email|tel|url|select),
+ *             required (bool), options (for select: value => [en, zh]), section (starts a new heading).
+ */
+class SupplierForms
+{
+    /** @return array<string, array<string, mixed>> */
+    public static function all(): array
+    {
+        return [
+            'profile' => [
+                'title' => 'Supplier Information Form',
+                'zh' => '供应商信息表',
+                'intro' => 'Please confirm your company, contact and bank details so we always have them correct.',
+                'intro_zh' => '请确认贵公司、联系人及银行信息，以便我们保持资料准确。',
+                'fields' => [
+                    ['section' => ['Company', '公司信息'], 'name' => 'company_name', 'label' => 'Company name', 'zh' => '公司名称', 'type' => 'text', 'required' => true],
+                    ['name' => 'contact_person', 'label' => 'Contact person', 'zh' => '联系人', 'type' => 'text', 'required' => true],
+                    ['name' => 'email', 'label' => 'Email', 'zh' => '邮箱', 'type' => 'email', 'required' => true],
+                    ['name' => 'phone', 'label' => 'Phone', 'zh' => '电话', 'type' => 'tel'],
+                    ['name' => 'whatsapp', 'label' => 'WhatsApp', 'zh' => 'WhatsApp', 'type' => 'tel'],
+                    ['name' => 'wechat', 'label' => 'WeChat ID', 'zh' => '微信号', 'type' => 'text'],
+                    ['name' => 'website', 'label' => 'Website', 'zh' => '网址', 'type' => 'url'],
+                    ['name' => 'address', 'label' => 'Address', 'zh' => '地址', 'type' => 'textarea', 'required' => true],
+                    ['name' => 'main_products', 'label' => 'Main products', 'zh' => '主营产品', 'type' => 'textarea'],
+                    ['section' => ['Bank details', '银行信息'], 'name' => 'bank_account_name', 'label' => 'Account holder name', 'zh' => '账户名称', 'type' => 'text'],
+                    ['name' => 'bank_name', 'label' => 'Bank name', 'zh' => '开户银行', 'type' => 'text'],
+                    ['name' => 'bank_account_number', 'label' => 'Account number', 'zh' => '银行账号', 'type' => 'text'],
+                    ['name' => 'swift_code', 'label' => 'SWIFT code', 'zh' => 'SWIFT 代码', 'type' => 'text'],
+                    ['name' => 'bank_address', 'label' => 'Bank address', 'zh' => '银行地址', 'type' => 'textarea'],
+                ],
+            ],
+            'quotation' => [
+                'title' => 'Price Quotation Form',
+                'zh' => '报价单',
+                'intro' => 'Please share your best price and terms for the item below.',
+                'intro_zh' => '请提供以下产品的最优价格及条款。',
+                'fields' => [
+                    ['section' => ['Product & price', '产品与价格'], 'name' => 'product_name', 'label' => 'Product / item', 'zh' => '产品名称', 'type' => 'text', 'required' => true],
+                    ['name' => 'sku', 'label' => 'Item code / SKU', 'zh' => '产品编号', 'type' => 'text'],
+                    ['name' => 'unit_price', 'label' => 'Unit price', 'zh' => '单价', 'type' => 'number', 'required' => true],
+                    ['name' => 'currency', 'label' => 'Currency', 'zh' => '币种', 'type' => 'select', 'required' => true,
+                        'options' => ['USD' => ['USD', '美元'], 'CNY' => ['CNY', '人民币'], 'EUR' => ['EUR', '欧元']]],
+                    ['section' => ['Terms', '条款'], 'name' => 'moq', 'label' => 'Minimum order quantity', 'zh' => '最小起订量', 'type' => 'number', 'required' => true],
+                    ['name' => 'lead_time_days', 'label' => 'Lead time (days)', 'zh' => '交货期（天）', 'type' => 'number', 'required' => true],
+                    ['name' => 'payment_terms', 'label' => 'Payment terms', 'zh' => '付款方式', 'type' => 'select',
+                        'options' => [
+                            '30% deposit, 70% before shipment' => ['30% deposit, 70% before shipment', '30%定金，发货前付70%'],
+                            '100% advance' => ['100% advance', '全额预付'],
+                            'After delivery' => ['After delivery', '货到付款'],
+                            'Other' => ['Other (write in remarks)', '其他（请在备注中说明）'],
+                        ]],
+                    ['name' => 'carton_size', 'label' => 'Carton size / packing', 'zh' => '包装 / 箱规', 'type' => 'text'],
+                    ['name' => 'validity_date', 'label' => 'Quote valid until', 'zh' => '报价有效期', 'type' => 'date'],
+                    ['name' => 'remarks', 'label' => 'Remarks', 'zh' => '备注', 'type' => 'textarea'],
+                ],
+            ],
+            'order_status' => [
+                'title' => 'Order Status Update',
+                'zh' => '订单进度更新',
+                'intro' => 'Please tell us where your order stands.',
+                'intro_zh' => '请告知我们订单的最新进度。',
+                'fields' => [
+                    ['section' => ['Order', '订单'], 'name' => 'order_ref', 'label' => 'Order / PO number', 'zh' => '订单号', 'type' => 'text', 'required' => true],
+                    ['name' => 'status', 'label' => 'Current status', 'zh' => '当前状态', 'type' => 'select', 'required' => true,
+                        'options' => [
+                            'Not started' => ['Not started', '未开始'],
+                            'In production' => ['In production', '生产中'],
+                            'Ready to ship' => ['Ready to ship', '待发货'],
+                            'Shipped' => ['Shipped', '已发货'],
+                        ]],
+                    ['name' => 'ready_date', 'label' => 'Expected ready date', 'zh' => '预计完成日期', 'type' => 'date'],
+                    ['name' => 'tracking_no', 'label' => 'Tracking / B/L number', 'zh' => '运单号', 'type' => 'text'],
+                    ['name' => 'remarks', 'label' => 'Remarks', 'zh' => '备注', 'type' => 'textarea'],
+                ],
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function get(?string $key): ?array
+    {
+        $all = self::all();
+
+        return $key !== null && isset($all[$key]) ? $all[$key] : null;
+    }
+
+    /** Laravel validation rules generated from a form definition. @return array<string, array<int, mixed>> */
+    public static function rules(array $form): array
+    {
+        $rules = [];
+        foreach ($form['fields'] as $f) {
+            $r = [! empty($f['required']) ? 'required' : 'nullable'];
+            switch ($f['type']) {
+                case 'number': array_push($r, 'numeric', 'min:0', 'max:999999999'); break;
+                case 'date': $r[] = 'date'; break;
+                case 'email': array_push($r, 'email', 'max:255'); break;
+                case 'url': array_push($r, 'url', 'max:255'); break;
+                case 'textarea': array_push($r, 'string', 'max:2000'); break;
+                case 'select': $r[] = Rule::in(array_map('strval', array_keys($f['options'] ?? []))); break;
+                default: array_push($r, 'string', 'max:255');
+            }
+            $rules[$f['name']] = $r;
+        }
+
+        return $rules;
+    }
+}

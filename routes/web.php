@@ -478,6 +478,12 @@ Route::get('/quote-form/{token}', [\App\Http\Controllers\PurchaseMaster\Containe
 Route::post('/quote-form/{token}', [\App\Http\Controllers\PurchaseMaster\ContainerQuoteRequestController::class, 'publicSubmit'])
     ->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:20,1')->name('container.quote.form.submit');
 
+// Supplier forms (sent from the Suppliers page Draft emails) — public (no login), one submit per link.
+Route::get('/supplier-form/{token}', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:60,1')->name('supplier.form.public');
+Route::post('/supplier-form/{token}', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'submit'])
+    ->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:20,1')->name('supplier.form.public.submit');
+
 // Comparison QR form — public (no login), reached through a personal link sent to the supplier.
 Route::get('/comparison-quote/{token}', [\App\Http\Controllers\PurchaseMaster\ComparisonQuoteRequestController::class, 'publicForm'])
     ->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:60,1')->name('comparison.qr.form');
@@ -6264,6 +6270,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/supplier/drafts', [SupplierController::class, 'supplierDrafts'])->name('supplier.drafts');
     Route::post('/supplier/drafts', [SupplierController::class, 'saveSupplierDraft'])->name('supplier.drafts.save');
     Route::post('/supplier/drafts/delete', [SupplierController::class, 'deleteSupplierDraft'])->name('supplier.drafts.delete');
+    Route::post('/supplier/drafts/send', [SupplierController::class, 'sendSupplierDraft'])->name('supplier.drafts.send');
+    Route::post('/supplier/forms/link', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'link'])->name('supplier.forms.link');
+    Route::get('/supplier/forms/responses', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'responses'])->name('supplier.forms.responses');
     Route::post('/supplier.create', [SupplierController::class, 'postSupplier'])->name('supplier.create');
     Route::post('/supplier/{id}/approval-status', [SupplierController::class, 'updateApprovalStatus'])->name('supplier.approval-status');
     Route::delete('/supplier/delete/{id}', [SupplierController::class, 'deleteSupplier'])->name('supplier.delete');
@@ -6274,6 +6283,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::put('/supplier/{id}/bank-accounts/{accountId}', [SupplierController::class, 'updateSupplierBankAccount'])->name('supplier.bank.update');
     Route::delete('/supplier/{id}/bank-accounts/{accountId}', [SupplierController::class, 'deleteSupplierBankAccount'])->name('supplier.bank.delete');
     Route::get('/supplier/{id}/bank-history', [SupplierController::class, 'getSupplierBankHistory'])->name('supplier.bank.history');
+    Route::get('/supplier/{id}/edit-history', [SupplierController::class, 'supplierEditHistory'])->whereNumber('id')->name('supplier.edit.history');
 
     Route::post('/supplier/import', [SupplierController::class, 'bulkImport'])->name('supplier.import');
     Route::get('/supplier/export', [SupplierController::class, 'exportSuppliers'])->name('supplier.export');

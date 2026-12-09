@@ -344,48 +344,92 @@
             margin: 1rem auto;
         }
         .sup-modal.modal-content {
-            border-radius: 18px;
-            background: #f4f6fb;
-            box-shadow: 0 24px 60px rgba(15, 23, 42, .28) !important;
+            border-radius: 20px;
+            background: linear-gradient(180deg, #eef2ff 0%, #f8f5ff 55%, #fff7ed 100%);
+            box-shadow: 0 28px 70px rgba(79, 70, 229, .32) !important;
         }
         .sup-modal .sup-header {
+            position: relative;
+            overflow: hidden;
             display: flex;
             align-items: center;
             gap: 14px;
-            padding: 16px 22px !important;
+            padding: 18px 22px !important;
             border: 0;
-            border-radius: 18px 18px 0 0;
+            border-radius: 20px 20px 0 0;
             color: #fff;
-            background: linear-gradient(135deg, var(--bs-primary, #3b82f6) 0%, #1e293b 190%);
+            background: linear-gradient(115deg, #4f46e5 0%, #7c3aed 42%, #db2777 78%, #f97316 100%);
         }
+        .sup-modal .sup-header::before,
+        .sup-modal .sup-header::after {
+            content: "";
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+            background: rgba(255, 255, 255, .13);
+        }
+        .sup-modal .sup-header::before { width: 190px; height: 190px; right: -50px; top: -95px; }
+        .sup-modal .sup-header::after { width: 120px; height: 120px; left: 38%; bottom: -80px; background: rgba(255, 255, 255, .09); }
+        .sup-modal .sup-header > * { position: relative; z-index: 1; }
         .sup-modal .sup-header-icon {
-            width: 44px;
-            height: 44px;
-            flex: 0 0 44px;
+            width: 50px;
+            height: 50px;
+            flex: 0 0 50px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 24px;
-            border-radius: 14px;
-            background: rgba(255, 255, 255, .18);
-            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25);
+            font-size: 28px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, .2);
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), 0 6px 14px rgba(0, 0, 0, .18);
         }
+        .sup-modal .sup-header-text { min-width: 0; flex: 1 1 auto; }
         .sup-modal .sup-header .modal-title {
             color: #fff;
-            font-size: 1.15rem;
-            font-weight: 700;
+            font-size: 1.3rem;
+            font-weight: 800;
+            letter-spacing: .01em;
             line-height: 1.2;
             margin: 0;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+        }
+        .sup-modal .sup-header-zh {
+            margin-left: 6px;
+            padding: 1px 10px;
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #fff;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .2);
+            white-space: nowrap;
         }
         .sup-modal .sup-header-sub {
-            font-size: .8rem;
-            color: rgba(255, 255, 255, .8);
-            margin-top: 2px;
-            max-width: 60vw;
+            margin-top: 3px;
+            font-size: .82rem;
+            color: rgba(255, 255, 255, .9);
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
+        .sup-modal .sup-dot { opacity: .6; margin: 0 4px; }
+        .sup-modal .sup-header-pill {
+            flex: 0 1 auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            max-width: 240px;
+            padding: 6px 14px;
+            font-size: .8rem;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: #fff;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .18);
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35);
+        }
+        .sup-modal .sup-header .btn-close { flex: 0 0 auto; opacity: .9; }
         #addSupplierModal .sup-body,
         [id^="editSupplierModal"] .sup-body {
             padding: 18px 22px 6px !important;
@@ -393,162 +437,202 @@
             flex-direction: column;
             gap: 14px;
         }
+        /* Each section has its own colour */
+        .sup-modal .sup-card--blue   { --acc: #2563eb; --acc2: #38bdf8; --acc-soft: #e0ecff; --acc-ring: rgba(37, 99, 235, .16); --acc-bg: #f3f8ff; }
+        .sup-modal .sup-card--green  { --acc: #059669; --acc2: #34d399; --acc-soft: #d1fae5; --acc-ring: rgba(5, 150, 105, .16);  --acc-bg: #f2fcf7; }
+        .sup-modal .sup-card--orange { --acc: #ea580c; --acc2: #fbbf24; --acc-soft: #ffedd5; --acc-ring: rgba(234, 88, 12, .16);  --acc-bg: #fff8f1; }
+        .sup-modal .sup-card--violet { --acc: #7c3aed; --acc2: #f472b6; --acc-soft: #ede9fe; --acc-ring: rgba(124, 58, 237, .16); --acc-bg: #faf6ff; }
         .sup-modal .sup-card {
+            position: relative;
+            overflow: hidden;
+            padding: 16px 18px 18px 22px;
             background: #fff;
-            border: 1px solid #e6ebf3;
-            border-radius: 14px;
-            padding: 14px 16px 16px;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+            border: 1px solid color-mix(in srgb, var(--acc) 16%, #e8edf5);
+            border-radius: 16px;
+            box-shadow: 0 6px 18px var(--acc-ring);
+        }
+        .sup-modal .sup-card::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 6px;
+            background: linear-gradient(180deg, var(--acc), var(--acc2));
         }
         .sup-modal .sup-card-title {
             display: flex;
             align-items: center;
-            gap: 8px;
-            margin-bottom: 12px;
-            font-size: .72rem;
-            font-weight: 700;
-            letter-spacing: .06em;
+            gap: 9px;
+            margin-bottom: 14px;
+            font-size: .76rem;
+            font-weight: 800;
+            letter-spacing: .07em;
             text-transform: uppercase;
-            color: #64748b;
+            color: var(--acc);
         }
         .sup-modal .sup-chip {
-            width: 26px;
-            height: 26px;
+            width: 30px;
+            height: 30px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 15px;
-            border-radius: 8px;
-            color: #2563eb;
-            background: #e8f0fe;
+            font-size: 17px;
+            border-radius: 10px;
+            color: #fff;
+            background: linear-gradient(135deg, var(--acc), var(--acc2));
+            box-shadow: 0 4px 10px var(--acc-ring);
         }
-        .sup-modal .sup-chip--green { color: #059669; background: #dcfce7; }
-        .sup-modal .sup-chip--orange { color: #d97706; background: #fef3c7; }
-        .sup-modal .sup-chip--violet { color: #7c3aed; background: #ede9fe; }
+        .sup-modal .sup-zh {
+            margin-left: 2px;
+            padding: 1px 9px;
+            font-size: .72rem;
+            font-weight: 700;
+            letter-spacing: .04em;
+            text-transform: none;
+            color: var(--acc);
+            border-radius: 999px;
+            background: var(--acc-soft);
+        }
         .sup-modal .sup-label {
             display: block;
             margin-bottom: 4px;
             font-size: .76rem;
-            font-weight: 600;
+            font-weight: 700;
             color: #475569;
         }
         .sup-modal .sup-req { color: #ef4444; }
-        .sup-modal .sup-input {
-            position: relative;
-        }
+        .sup-modal .sup-input { position: relative; }
         .sup-modal .sup-input > .mdi {
             position: absolute;
             left: 11px;
             top: 50%;
             transform: translateY(-50%);
-            font-size: 17px;
+            font-size: 18px;
             line-height: 1;
-            color: #94a3b8;
+            color: var(--acc);
+            opacity: .85;
             pointer-events: none;
             z-index: 2;
         }
-        .sup-modal .sup-input--area > .mdi {
-            top: 14px;
-            transform: none;
-        }
+        .sup-modal .sup-input--area > .mdi { top: 16px; transform: none; }
         #addSupplierModal .sup-form .sup-input .form-control,
         #addSupplierModal .sup-form .sup-input .form-select,
         [id^="editSupplierModal"] .sup-form .sup-input .form-control,
         [id^="editSupplierModal"] .sup-form .sup-input .form-select {
-            min-height: 40px;
-            padding-top: .4rem;
-            padding-bottom: .4rem;
-            padding-left: 2.15rem;
+            min-height: 42px;
+            padding-top: .4rem !important;
+            padding-bottom: .4rem !important;
+            padding-left: 2.5rem !important;
             font-size: .88rem;
             color: #0f172a;
-            background-color: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 10px;
+            background-color: var(--acc-bg);
+            border: 1.5px solid color-mix(in srgb, var(--acc) 14%, #e2e8f0);
+            border-radius: 12px;
             transition: border-color .15s, box-shadow .15s, background-color .15s;
         }
         #addSupplierModal .sup-form .sup-input textarea.form-control,
         [id^="editSupplierModal"] .sup-form .sup-input textarea.form-control {
-            min-height: 78px;
+            min-height: 84px;
             resize: vertical;
         }
         .sup-modal .sup-input .form-control::placeholder { color: #a3aec0; }
+        #addSupplierModal .sup-form .sup-input .form-control:hover,
+        #addSupplierModal .sup-form .sup-input .form-select:hover,
+        [id^="editSupplierModal"] .sup-form .sup-input .form-control:hover,
+        [id^="editSupplierModal"] .sup-form .sup-input .form-select:hover {
+            border-color: color-mix(in srgb, var(--acc) 45%, #e2e8f0);
+        }
         #addSupplierModal .sup-form .form-control:focus,
         #addSupplierModal .sup-form .form-select:focus,
         [id^="editSupplierModal"] .sup-form .form-control:focus,
         [id^="editSupplierModal"] .sup-form .form-select:focus {
             background-color: #fff;
-            border-color: var(--bs-primary, #3b82f6);
-            box-shadow: 0 0 0 .22rem rgba(59, 130, 246, .15);
+            border-color: var(--acc);
+            box-shadow: 0 0 0 .25rem var(--acc-ring);
         }
-        .sup-modal .sup-input:focus-within > .mdi { color: var(--bs-primary, #3b82f6); }
         /* Category multi-select */
         #addSupplierModal .sup-form .select2-container .select2-selection--multiple,
         [id^="editSupplierModal"] .sup-form .select2-container .select2-selection--multiple {
-            min-height: 40px !important;
-            padding: 3px 6px;
-            background-color: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 10px;
+            min-height: 42px !important;
+            padding: 4px 8px;
+            background-color: var(--acc-bg);
+            border: 1.5px solid color-mix(in srgb, var(--acc) 14%, #e2e8f0);
+            border-radius: 12px;
         }
         .sup-modal .select2-container--bootstrap-5.select2-container--focus .select2-selection,
         .sup-modal .select2-container--bootstrap-5.select2-container--open .select2-selection {
-            border-color: var(--bs-primary, #3b82f6);
-            box-shadow: 0 0 0 .22rem rgba(59, 130, 246, .15);
+            border-color: var(--acc);
+            box-shadow: 0 0 0 .25rem var(--acc-ring);
             background-color: #fff;
         }
         .sup-modal .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice {
             border: 0;
-            border-radius: 8px;
-            padding: 3px 8px;
+            border-radius: 999px;
+            padding: 4px 11px;
             font-size: .8rem;
-            font-weight: 600;
-            color: #1d4ed8;
-            background: #e0ecff;
+            font-weight: 700;
+            color: #fff;
+            background: linear-gradient(135deg, #2563eb, #38bdf8);
+            box-shadow: 0 3px 8px rgba(37, 99, 235, .25);
         }
         .sup-modal .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice__remove {
-            color: #1d4ed8;
-            opacity: .7;
+            color: #fff;
+            opacity: .85;
         }
         /* Footer */
         .sup-modal .sup-footer {
             display: flex;
             align-items: center;
             gap: 10px;
-            padding: 12px 22px 16px;
+            padding: 14px 22px 18px;
             border: 0;
-            border-radius: 0 0 18px 18px;
-            background: #f4f6fb;
+            border-radius: 0 0 20px 20px;
+            background: transparent;
         }
         .sup-modal .sup-footnote {
             margin-right: auto;
             font-size: .76rem;
-            color: #94a3b8;
+            color: #7c859a;
         }
+        .sup-modal .sup-footnote .sup-zh { color: #7c3aed; background: #ede9fe; }
         .sup-modal .sup-btn {
-            padding: .5rem 1.2rem;
-            font-size: .88rem;
-            font-weight: 600;
-            border-radius: 10px;
+            padding: .55rem 1.3rem;
+            font-size: .9rem;
+            font-weight: 700;
+            border-radius: 12px;
             transition: transform .12s, box-shadow .15s, background-color .15s;
         }
         .sup-modal .sup-btn--ghost {
             color: #475569;
             background: #fff;
-            border: 1px solid #dbe2ec;
+            border: 1.5px solid #dbe2ec;
         }
-        .sup-modal .sup-btn--ghost:hover { background: #eef2f7; }
+        .sup-modal .sup-btn--ghost:hover { background: #f1f5f9; }
+        .sup-modal .sup-btn--ghost .sup-zh { color: #64748b; background: #eef2f7; }
         .sup-modal .sup-btn--primary {
             color: #fff;
             border: 0;
-            background: linear-gradient(135deg, var(--bs-primary, #3b82f6), #1e40af 220%);
-            box-shadow: 0 6px 16px rgba(59, 130, 246, .3);
+            background: linear-gradient(115deg, #4f46e5, #7c3aed 55%, #db2777);
+            box-shadow: 0 8px 20px rgba(124, 58, 237, .38);
         }
         .sup-modal .sup-btn--primary:hover {
             color: #fff;
             transform: translateY(-1px);
-            box-shadow: 0 8px 20px rgba(59, 130, 246, .38);
+            box-shadow: 0 12px 26px rgba(124, 58, 237, .48);
         }
         .sup-modal .sup-btn--primary:disabled { opacity: .7; transform: none; }
+        .sup-modal .sup-zh-btn {
+            margin-left: 4px;
+            padding: 1px 8px;
+            font-size: .75rem;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .22);
+        }
+        @media (max-width: 767.98px) {
+            .sup-modal .sup-header-pill { display: none; }
+            .sup-modal .sup-header-sub { white-space: normal; }
+        }
         @media (max-width: 575.98px) {
             #addSupplierModal .sup-body,
             [id^="editSupplierModal"] .sup-body { padding: 14px 12px 4px !important; }
@@ -926,6 +1010,10 @@
                                 title="Saved email drafts for suppliers">
                                 <i class="mdi mdi-email-open-outline me-1"></i>Draft emails
                             </button>
+                            <button type="button" id="supplier-responses-btn" class="btn btn-outline-info btn-sm text-nowrap"
+                                title="Forms sent to suppliers and the answers they submitted">
+                                <i class="mdi mdi-clipboard-text-outline me-1"></i>Form responses
+                            </button>
                             <button type="button" class="btn btn-primary btn-sm text-nowrap" data-bs-toggle="modal"
                                 data-bs-target="#addSupplierModal">
                                 <i class="mdi mdi-plus me-1"></i>Add
@@ -977,6 +1065,7 @@
                                 <th class="text-center">Bank</th>
                                 <th class="text-center" title="Latest Advance % from purchase contracts">Advance</th>
                                 <th class="sortable" data-sort-key="wechat">WeChat <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="text-center" title="Who edited this supplier, and when">History</th>
                                 <th class="text-end">Actions</th>
                             </tr>
                         </thead>
@@ -1061,12 +1150,13 @@
             <form method="POST" action="{{ route('supplier.create') }}" class="needs-validation sup-form" novalidate id="addSupplierForm">
                 @csrf
                 <div class="modal-header sup-header">
-                    <span class="sup-header-icon"><i class="mdi mdi-account-plus-outline"></i></span>
+                    <span class="sup-header-icon"><i class="mdi mdi-handshake-outline"></i></span>
                     <div class="sup-header-text">
-                        <h5 class="modal-title" id="supplierModalLabel">Add supplier</h5>
-                        <div class="sup-header-sub">Add a new supplier, forwarder or photographer</div>
+                        <h5 class="modal-title" id="supplierModalLabel">Grow Together <span class="sup-header-zh">携手共赢</span></h5>
+                        <div class="sup-header-sub">Great partners build great business <span class="sup-dot">•</span> 好伙伴成就大事业</div>
                     </div>
-                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <span class="sup-header-pill"><i class="mdi mdi-account-plus-outline"></i> New partner · 新伙伴</span>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 @if ($errors->any())
                     <div class="alert alert-danger m-3 mb-0">
@@ -1366,6 +1456,60 @@
     </div>
 </div>
 
+{{-- Edit history of one supplier --}}
+<div class="modal fade" id="supplierHistoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header text-white" style="background: linear-gradient(115deg, #4f46e5, #7c3aed 55%, #db2777);">
+                <h5 class="modal-title fw-bold"><i class="mdi mdi-history me-1"></i>Edit history — <span id="shName">…</span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="background:#f8fafc;">
+                <div class="alert alert-danger py-2 d-none" id="shError"></div>
+                <div id="shList"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Form responses: forms emailed to suppliers and what they submitted --}}
+<div class="modal fade" id="supplierResponsesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header text-white" style="background: linear-gradient(115deg, #0891b2, #4f46e5);">
+                <h5 class="modal-title fw-bold"><i class="mdi mdi-clipboard-text-outline me-1"></i>Form responses <span class="small opacity-75">· 表格回复</span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger py-2 d-none" id="srError"></div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <select id="srStatus" class="form-select form-select-sm" style="max-width: 200px;">
+                        <option value="">All</option>
+                        <option value="submitted">Submitted</option>
+                        <option value="pending">Waiting for supplier</option>
+                    </select>
+                    <input type="search" id="srSearch" class="form-control form-control-sm" style="max-width: 240px;" placeholder="Search supplier / form…">
+                    <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="srRefresh"><i class="mdi mdi-refresh"></i> Refresh</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>Supplier</th><th>Form</th><th>Sent by</th><th>Created</th><th>Status</th><th class="text-end">Actions</th></tr>
+                        </thead>
+                        <tbody id="srBody"><tr><td colspan="6" class="text-muted">Loading…</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 {{-- Draft emails: saved subject + message templates for emailing suppliers --}}
 <div class="modal fade" id="supplierDraftsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -1381,11 +1525,28 @@
                     <select id="sdmSupplier" class="form-select form-select-sm" style="max-width: 260px;">
                         <option value="">— Select a supplier —</option>
                     </select>
+                    <label class="small fw-semibold mb-0 ms-2" for="sdmAttach"><i class="mdi mdi-paperclip"></i> Attach form:</label>
+                    <select id="sdmAttach" class="form-select form-select-sm" style="max-width: 280px;" title="The supplier gets a personal link and can fill the form only once">
+                        <option value="">— No form —</option>
+                    </select>
                     <button type="button" class="btn btn-primary btn-sm ms-auto" id="sdmAddToggle"><i class="mdi mdi-plus"></i> Add</button>
                 </div>
-                <div class="small text-muted mb-2">
+                <div class="small text-muted mb-2" id="sdmHelp">
                     Pick a supplier to fill in the placeholders, then use <b>Email</b> to open the draft in your mail app or <b>Copy</b> to copy it.
+                    Use <b>Attach form</b> to add a one-time form link the supplier can fill in only once (answers appear under <b>Form responses</b>).
                 </div>
+                <div class="alert alert-success py-2 mb-2 d-none" id="sdmBulk">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <i class="mdi mdi-email-multiple-outline fs-5"></i>
+                        <div class="flex-grow-1">
+                            <b id="sdmBulkCount">0</b> suppliers are selected in the table. <b>Send</b> emails the chosen draft to
+                            <u>each of them separately</u> (one personal email per supplier; <code>{supplier}</code> and <code>{company}</code> are filled in for each).
+                        </div>
+                        <label class="small fw-semibold mb-0" for="sdmSender">Send from:</label>
+                        <select id="sdmSender" class="form-select form-select-sm" style="max-width: 280px;"></select>
+                    </div>
+                </div>
+                <div class="d-none mb-2" id="sdmResult"></div>
                 <div class="border rounded p-2 bg-light mb-2 d-none" id="sdmForm">
                     <input type="hidden" id="sdmId">
                     <div class="mb-2">
@@ -3547,6 +3708,8 @@
             list: @json(route('supplier.drafts')),
             save: @json(route('supplier.drafts.save')),
             del: @json(route('supplier.drafts.delete')),
+            send: @json(route('supplier.drafts.send')),
+            link: @json(route('supplier.forms.link')),
             suppliers: @json(route('supplier.list.json')),
         };
         const csrf = @json(csrf_token());
@@ -3558,8 +3721,52 @@
         const formEl = document.getElementById('sdmForm');
         const supplierSel = document.getElementById('sdmSupplier');
         let rows = [];
+        const expanded = new Set(); // ids of drafts whose full text is shown
         let suppliers = [];
         let suppliersLoaded = false;
+        let senders = [];
+        let defaultSender = '';
+        const bulkEl = document.getElementById('sdmBulk');
+        const resultEl = document.getElementById('sdmResult');
+        const senderSel = document.getElementById('sdmSender');
+        const attachSel = document.getElementById('sdmAttach');
+        const editing = new Map(); // draft id -> { subject, body } while it is being edited inline
+
+        // Supplier a single-recipient action (Email / Copy) is for: the one ticked row, else "Fill in for"
+        function targetSupplierId() {
+            const ids = selectedIds();
+            if (ids.length === 1) return ids[0];
+            const s = currentSupplier();
+            return s ? Number(s.id) : 0;
+        }
+        const FORM_INTRO = '\n\nPlease fill in this form (it can be submitted only once):\n';
+        // Subject + body with placeholders filled in; creates the supplier's personal form link when a form is attached.
+        async function compose(d) {
+            const subject = fill(d.subject);
+            let body = fill(d.body);
+            if (!attachSel.value) return { subject: subject, body: body.replace(/\{form_link\}/g, '') };
+            const sid = targetSupplierId();
+            if (!sid) throw new Error('Pick a supplier ("Fill in for") to attach a form.');
+            const j = await api(urls.link, 'POST', { supplier_id: sid, form_key: attachSel.value });
+            body = /\{form_link\}/.test(body) ? body.replace(/\{form_link\}/g, j.url) : body.replace(/\s+$/, '') + FORM_INTRO + j.url;
+            return { subject: subject, body: body };
+        }
+
+        // Suppliers ticked in the main table (checkbox column)
+        function selectedIds() {
+            return Array.from(document.querySelectorAll('#suppliers-table tbody .supplier-row-select:checked'))
+                .map(cb => Number(cb.value)).filter(Boolean);
+        }
+        function isBulk() { return selectedIds().length >= 2; }
+        function refreshBulk() {
+            const n = selectedIds().length;
+            const bulk = n >= 2;
+            bulkEl.classList.toggle('d-none', !bulk);
+            document.getElementById('sdmBulkCount').textContent = n;
+            document.getElementById('sdmHelp').classList.toggle('d-none', bulk);
+            supplierSel.disabled = bulk;
+            if (bulk) supplierSel.value = '';
+        }
 
         function esc(s) {
             return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3606,14 +3813,33 @@
                 listEl.innerHTML = '<div class="list-group-item text-muted">No drafts yet.</div>';
                 return;
             }
+            const bulk = isBulk();
             listEl.innerHTML = rows.map(function (d) {
+                const open = expanded.has(d.id);
                 return '<div class="list-group-item" data-id="' + d.id + '">' +
                     '<div class="d-flex align-items-start gap-2">' +
                     '<div class="flex-grow-1" style="min-width:0">' +
                     '<div class="fw-semibold">' + esc(fill(d.subject)) + (d.builtin ? ' <span class="badge bg-secondary">Default</span>' : '') + '</div>' +
-                    '<div class="small text-muted" style="white-space:pre-wrap;max-height:4.5em;overflow:hidden;">' + esc(fill(d.body)) + '</div>' +
+                    (open && editing.has(d.id)
+                        ? '<div class="mt-1">' +
+                            '<input type="text" class="form-control form-control-sm mb-1 sdm-ed-subject" data-id="' + d.id + '" maxlength="255" placeholder="Subject" value="' + esc(editing.get(d.id).subject) + '">' +
+                            '<textarea class="form-control form-control-sm sdm-ed-body" data-id="' + d.id + '" rows="10" maxlength="10000" placeholder="Email message">' + esc(editing.get(d.id).body) + '</textarea>' +
+                            '<div class="small text-muted mt-1">' + (d.builtin ? 'Default drafts stay as they are — <b>Save</b> creates your own editable copy. ' : '') +
+                                'Placeholders: <code>{supplier}</code> <code>{company}</code> <code>{email}</code> <code>{sender}</code> <code>{form_link}</code></div>' +
+                            '<div class="d-flex gap-1 mt-1">' +
+                                '<button type="button" class="btn btn-sm btn-success sdm-save-inline" data-id="' + d.id + '"><i class="mdi mdi-content-save-outline"></i> Save</button>' +
+                                '<button type="button" class="btn btn-sm btn-light sdm-cancel-inline" data-id="' + d.id + '">Cancel</button>' +
+                            '</div></div>'
+                        : open
+                        ? '<div class="small border rounded bg-light p-2 mt-1" style="white-space:pre-wrap;">' + esc(fill(d.body)) + '</div>' +
+                            '<div class="mt-1"><button type="button" class="btn btn-sm btn-outline-secondary sdm-edit-inline" data-id="' + d.id + '"><i class="mdi mdi-pencil"></i> Edit</button></div>'
+                        : '<div class="small text-muted" style="white-space:pre-wrap;max-height:4.5em;overflow:hidden;">' + esc(fill(d.body)) + '</div>') +
                     '</div>' +
-                    '<button type="button" class="btn btn-sm btn-outline-primary sdm-mail" data-id="' + d.id + '" title="Open in your mail app"><i class="mdi mdi-email-outline"></i> Email</button>' +
+                    '<button type="button" class="btn btn-sm ' + (open ? 'btn-info text-white' : 'btn-outline-info') + ' sdm-view" data-id="' + d.id + '" title="' + (open ? 'Hide full draft' : 'View full draft') + '">' +
+                        '<i class="mdi ' + (open ? 'mdi-eye-off-outline' : 'mdi-eye-outline') + '"></i> View</button>' +
+                    (bulk
+                        ? '<button type="button" class="btn btn-sm btn-success sdm-mail" data-id="' + d.id + '" title="Send a separate email to each of the ' + selectedIds().length + ' selected suppliers"><i class="mdi mdi-send"></i> Send to ' + selectedIds().length + '</button>'
+                        : '<button type="button" class="btn btn-sm btn-outline-primary sdm-mail" data-id="' + d.id + '" title="Open in your mail app"><i class="mdi mdi-email-outline"></i> Email</button>') +
                     '<button type="button" class="btn btn-sm btn-outline-secondary sdm-copy" data-id="' + d.id + '" title="Copy subject and message"><i class="mdi mdi-content-copy"></i> Copy</button>' +
                     (d.builtin ? '' :
                         '<button type="button" class="btn btn-sm btn-link p-0 sdm-edit" data-id="' + d.id + '" title="Edit"><i class="mdi mdi-pencil"></i></button>' +
@@ -3623,6 +3849,19 @@
         }
         function apply(j) {
             rows = j.drafts || [];
+            if (j.senders) {
+                senders = j.senders;
+                defaultSender = j.default_sender || '';
+                const keep = senderSel.value;
+                senderSel.innerHTML = senders.map(x => '<option value="' + esc(x.key) + '">' + esc(x.email) + '</option>').join('');
+                senderSel.value = keep && senders.some(x => x.key === keep) ? keep : (defaultSender || (senders[0] ? senders[0].key : ''));
+            }
+            if (j.forms) {
+                const keepForm = attachSel.value;
+                attachSel.innerHTML = '<option value="">— No form —</option>' +
+                    j.forms.map(f => '<option value="' + esc(f.key) + '">' + esc(f.title) + ' · ' + esc(f.zh) + '</option>').join('');
+                attachSel.value = j.forms.some(f => f.key === keepForm) ? keepForm : '';
+            }
             if (j.placeholders) document.getElementById('sdmPlaceholders').innerHTML = j.placeholders.map(p => '<code>{' + p + '}</code>').join(' ');
             render();
         }
@@ -3645,10 +3884,18 @@
         }
         async function open() {
             showErr('');
+            resultEl.classList.add('d-none');
+            refreshBulk();
             formEl.classList.add('d-none');
             listEl.innerHTML = '<div class="list-group-item text-muted">Loading…</div>';
             bootstrap.Modal.getOrCreateInstance(modalEl).show();
-            loadSuppliers();
+            loadSuppliers().then(function () {
+                const ids = selectedIds();
+                if (ids.length === 1 && Array.from(supplierSel.options).some(o => o.value === String(ids[0]))) {
+                    supplierSel.value = String(ids[0]);
+                    render();
+                }
+            });
             try { apply(await api(urls.list)); } catch (err) { showErr(err.message); listEl.innerHTML = ''; }
         }
 
@@ -3666,26 +3913,99 @@
                 formEl.classList.add('d-none');
             } catch (err) { showErr(err.message); }
         });
+        listEl.addEventListener('input', function (e) {
+            const sub = e.target.closest('.sdm-ed-subject');
+            const body = e.target.closest('.sdm-ed-body');
+            const el = sub || body;
+            if (!el) return;
+            const ed = editing.get(Number(el.dataset.id));
+            if (ed) ed[sub ? 'subject' : 'body'] = el.value;
+        });
         listEl.addEventListener('click', async function (e) {
             const find = btn => rows.find(d => d.id === Number(btn.dataset.id));
             const edit = e.target.closest('.sdm-edit');
             if (edit) { openForm(find(edit)); return; }
+            const editInline = e.target.closest('.sdm-edit-inline');
+            if (editInline) {
+                const d = find(editInline);
+                editing.set(d.id, { subject: d.subject, body: d.body });
+                render();
+                return;
+            }
+            const cancelInline = e.target.closest('.sdm-cancel-inline');
+            if (cancelInline) { editing.delete(Number(cancelInline.dataset.id)); render(); return; }
+            const saveInline = e.target.closest('.sdm-save-inline');
+            if (saveInline) {
+                const id = Number(saveInline.dataset.id);
+                const d = rows.find(x => x.id === id);
+                const ed = editing.get(id);
+                const subject = (ed.subject || '').trim();
+                if (!subject || !(ed.body || '').trim()) { showErr('Enter the subject name and the email.'); return; }
+                showErr('');
+                saveInline.disabled = true;
+                try {
+                    // defaults are read-only, so saving one stores a new editable draft
+                    apply(await api(urls.save, 'POST', { id: d.builtin ? null : id, subject: subject, body: ed.body }));
+                    editing.delete(id);
+                    expanded.delete(id);
+                    render();
+                } catch (err) { showErr(err.message); saveInline.disabled = false; }
+                return;
+            }
+            const view = e.target.closest('.sdm-view');
+            if (view) {
+                const id = Number(view.dataset.id);
+                if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
+                render();
+                return;
+            }
             const mail = e.target.closest('.sdm-mail');
+            if (mail && isBulk()) {
+                const d = find(mail);
+                const ids = selectedIds();
+                const from = senderSel.options[senderSel.selectedIndex] ? senderSel.options[senderSel.selectedIndex].textContent : '';
+                const formName = attachSel.value ? attachSel.options[attachSel.selectedIndex].textContent : '';
+                if (!confirm('Send "' + d.subject.replace(/\{[a-z_]+\}/g, '…') + '" as ' + ids.length + ' separate emails (one per selected supplier)' +
+                    (from ? ' from ' + from : '') + (formName ? '\nwith a personal one-time form link: ' + formName : '') + '?')) return;
+                showErr('');
+                resultEl.classList.add('d-none');
+                const orig = mail.innerHTML;
+                mail.disabled = true;
+                mail.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Sending…';
+                try {
+                    const j = await api(urls.send, 'POST', { draft_id: d.id, supplier_ids: ids, sender: senderSel.value, form_key: attachSel.value || null });
+                    const lines = (j.results || []).map(r =>
+                        '<li class="' + (r.ok ? 'text-success' : 'text-danger') + '"><i class="mdi ' + (r.ok ? 'mdi-check-circle' : 'mdi-alert-circle') + '"></i> <b>' + esc(r.supplier) + '</b>' +
+                        (r.email ? ' — ' + esc(r.email) : '') + (r.ok ? '' : ' — ' + esc(r.message || 'failed')) + '</li>').join('');
+                    resultEl.className = 'alert ' + (j.failed ? 'alert-warning' : 'alert-success') + ' py-2 mb-2';
+                    resultEl.innerHTML = '<div class="fw-semibold mb-1">Sent ' + j.sent + ' email' + (j.sent === 1 ? '' : 's') + (j.failed ? ', ' + j.failed + ' failed' : '') +
+                        ' (from ' + esc(j.from) + ')</div><ul class="list-unstyled mb-0 small">' + lines + '</ul>';
+                } catch (err) { showErr(err.message); }
+                finally { mail.disabled = false; mail.innerHTML = orig; }
+                return;
+            }
             if (mail) {
                 const d = find(mail);
                 const s = currentSupplier();
-                window.location.href = 'mailto:' + encodeURIComponent((s && s.email ? s.email.split(/[;,]/)[0] : '').trim()) +
-                    '?subject=' + encodeURIComponent(fill(d.subject)) + '&body=' + encodeURIComponent(fill(d.body));
+                showErr('');
+                mail.disabled = true;
+                try {
+                    const c = await compose(d);
+                    window.location.href = 'mailto:' + encodeURIComponent((s && s.email ? s.email.split(/[;,]/)[0] : '').trim()) +
+                        '?subject=' + encodeURIComponent(c.subject) + '&body=' + encodeURIComponent(c.body);
+                } catch (err) { showErr(err.message); }
+                finally { mail.disabled = false; }
                 return;
             }
             const copy = e.target.closest('.sdm-copy');
             if (copy) {
                 const d = find(copy);
                 try {
-                    await navigator.clipboard.writeText('Subject: ' + fill(d.subject) + '\n\n' + fill(d.body));
+                    const c = await compose(d);
+                    await navigator.clipboard.writeText('Subject: ' + c.subject + '\n\n' + c.body);
                     copy.innerHTML = '<i class="mdi mdi-check"></i> Copied';
                     setTimeout(render, 1200);
-                } catch (err) { showErr('Could not copy to the clipboard.'); }
+                } catch (err) { showErr(err.message || 'Could not copy to the clipboard.'); }
                 return;
             }
             const del = e.target.closest('.sdm-del');
@@ -3694,6 +4014,156 @@
             showErr('');
             try { apply(await api(urls.del, 'POST', { id: Number(del.dataset.id) })); }
             catch (err) { showErr(err.message); }
+        });
+    })();
+    </script>
+
+
+    {{-- Edit history popup (History column) --}}
+    <script>
+    (function () {
+        const urlBase = @json(rtrim(url('/supplier'), '/'));
+        const modalEl = document.getElementById('supplierHistoryModal');
+        const listEl = document.getElementById('shList');
+        const errEl = document.getElementById('shError');
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        const ACTION = {
+            created: ['Created', 'bg-success', 'mdi-plus-circle-outline'],
+            updated: ['Edited', 'bg-primary', 'mdi-pencil-outline'],
+            approval: ['Approval changed', 'bg-warning text-dark', 'mdi-check-decagram-outline'],
+            deleted: ['Deleted', 'bg-danger', 'mdi-delete-outline'],
+        };
+        function empty(v) { return v === '' || v == null ? '<span class="text-muted fst-italic">empty</span>' : esc(v); }
+        function render(items) {
+            if (!items.length) {
+                listEl.innerHTML = '<div class="text-center text-muted py-4"><i class="mdi mdi-history fs-1 d-block"></i>No edits recorded yet. Changes made from now on will appear here.</div>';
+                return;
+            }
+            listEl.innerHTML = items.map(function (h) {
+                const a = ACTION[h.action] || ACTION.updated;
+                const changes = (h.changes || []).map(c =>
+                    '<div class="row g-1 py-1 border-top small">' +
+                    '<div class="col-sm-3 fw-semibold text-secondary">' + esc(c.label) + '</div>' +
+                    '<div class="col-sm-9" style="word-break:break-word;white-space:pre-wrap;">' +
+                        '<span class="text-danger text-decoration-line-through">' + empty(c.old) + '</span>' +
+                        ' <i class="mdi mdi-arrow-right text-muted"></i> ' +
+                        '<span class="text-success fw-semibold">' + empty(c.new) + '</span></div></div>').join('');
+                return '<div class="card border-0 shadow-sm mb-2"><div class="card-body py-2 px-3">' +
+                    '<div class="d-flex align-items-center gap-2">' +
+                        '<span class="badge ' + a[1] + '"><i class="mdi ' + a[2] + '"></i> ' + a[0] + '</span>' +
+                        '<span class="fw-semibold">' + esc(h.user) + '</span>' +
+                        '<span class="text-muted small ms-auto" title="' + esc(h.at) + '">' + esc(h.at) + ' · ' + esc(h.ago) + '</span>' +
+                    '</div>' + changes + '</div></div>';
+            }).join('');
+        }
+        document.addEventListener('click', async function (e) {
+            const btn = e.target.closest('.supplier-history-btn');
+            if (!btn) return;
+            errEl.classList.add('d-none');
+            document.getElementById('shName').textContent = btn.dataset.name || '';
+            listEl.innerHTML = '<div class="text-muted">Loading…</div>';
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            try {
+                const res = await fetch(urlBase + '/' + btn.dataset.id + '/edit-history', { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                const j = await res.json().catch(() => ({}));
+                if (!res.ok || j.success === false) throw new Error(j.message || 'Could not load the history.');
+                render(j.history || []);
+            } catch (err) {
+                errEl.textContent = err.message;
+                errEl.classList.remove('d-none');
+                listEl.innerHTML = '';
+            }
+        });
+    })();
+    </script>
+
+    {{-- Form responses: forms sent to suppliers and the answers they submitted --}}
+    <script>
+    (function () {
+        const url = @json(route('supplier.forms.responses'));
+        const modalEl = document.getElementById('supplierResponsesModal');
+        const bodyEl = document.getElementById('srBody');
+        const errEl = document.getElementById('srError');
+        const statusSel = document.getElementById('srStatus');
+        const searchEl = document.getElementById('srSearch');
+        let rows = [];
+        const openIds = new Set();
+
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        function render() {
+            const q = searchEl.value.trim().toLowerCase();
+            const list = rows.filter(r => !q || (r.supplier + ' ' + r.form + ' ' + (r.email || '')).toLowerCase().includes(q));
+            if (!list.length) {
+                bodyEl.innerHTML = '<tr><td colspan="6" class="text-muted">No forms found.</td></tr>';
+                return;
+            }
+            bodyEl.innerHTML = list.map(function (r) {
+                const done = r.status === 'submitted';
+                const open = openIds.has(r.id);
+                let html = '<tr>' +
+                    '<td><div class="fw-semibold">' + esc(r.supplier) + '</div><div class="small text-muted">' + esc(r.email || '') + '</div></td>' +
+                    '<td>' + esc(r.form) + '</td>' +
+                    '<td>' + esc(r.created_by || '') + '</td>' +
+                    '<td class="small text-nowrap">' + esc(r.created_at) + '</td>' +
+                    '<td>' + (done
+                        ? '<span class="badge bg-success">Submitted</span><div class="small text-muted">' + esc(r.submitted_at) + '</div>'
+                        : '<span class="badge bg-warning text-dark">Waiting for supplier</span>') + '</td>' +
+                    '<td class="text-end text-nowrap">' +
+                        (done ? '<button type="button" class="btn btn-sm ' + (open ? 'btn-info text-white' : 'btn-outline-info') + ' sr-view" data-id="' + r.id + '"><i class="mdi mdi-eye-outline"></i> ' + (open ? 'Hide' : 'View') + '</button>'
+                              : '<button type="button" class="btn btn-sm btn-outline-secondary sr-copy" data-url="' + esc(r.url) + '"><i class="mdi mdi-link-variant"></i> Copy link</button>') +
+                    '</td></tr>';
+                if (done && open) {
+                    html += '<tr class="table-light"><td colspan="6"><div class="row g-2">' +
+                        (r.answers.length ? r.answers.map(a =>
+                            '<div class="col-md-4"><div class="small text-muted">' + esc(a.label) + ' <span class="opacity-75">' + esc(a.zh) + '</span></div>' +
+                            '<div class="fw-semibold" style="white-space:pre-wrap;word-break:break-word;">' + esc(a.value) + '</div></div>').join('')
+                            : '<div class="text-muted">No answers.</div>') +
+                        '</div></td></tr>';
+                }
+                return html;
+            }).join('');
+        }
+        async function load() {
+            errEl.classList.add('d-none');
+            bodyEl.innerHTML = '<tr><td colspan="6" class="text-muted">Loading…</td></tr>';
+            try {
+                const res = await fetch(url + (statusSel.value ? '?status=' + encodeURIComponent(statusSel.value) : ''), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                const j = await res.json().catch(() => ({}));
+                if (!res.ok || j.success === false) throw new Error(j.message || 'Could not load the form responses.');
+                rows = j.rows || [];
+                render();
+            } catch (err) {
+                errEl.textContent = err.message;
+                errEl.classList.remove('d-none');
+                bodyEl.innerHTML = '';
+            }
+        }
+        document.getElementById('supplier-responses-btn').addEventListener('click', function () {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            load();
+        });
+        document.getElementById('srRefresh').addEventListener('click', load);
+        statusSel.addEventListener('change', load);
+        searchEl.addEventListener('input', render);
+        bodyEl.addEventListener('click', async function (e) {
+            const view = e.target.closest('.sr-view');
+            if (view) {
+                const id = Number(view.dataset.id);
+                if (openIds.has(id)) openIds.delete(id); else openIds.add(id);
+                render();
+                return;
+            }
+            const copy = e.target.closest('.sr-copy');
+            if (copy) {
+                try {
+                    await navigator.clipboard.writeText(copy.dataset.url);
+                    copy.innerHTML = '<i class="mdi mdi-check"></i> Copied';
+                } catch (err) { prompt('Copy this link:', copy.dataset.url); }
+            }
         });
     })();
     </script>

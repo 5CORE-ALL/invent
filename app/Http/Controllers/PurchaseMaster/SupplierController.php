@@ -7,12 +7,16 @@ use App\Models\Category;
 use App\Models\Supplier;
 use App\Models\SupplierBankAccount;
 use App\Models\SupplierBankAccountHistory;
+use App\Models\SupplierEditHistory;
 use App\Models\SupplierRating;
 use App\Models\SupplierRemarkHistory;
+use App\Support\SupplierForms;
 use Illuminate\Support\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Storage;
@@ -106,11 +110,13 @@ class SupplierController extends Controller
         $canEditSupplierBank = $this->canEditSupplierBank();
         $bankSupplierNames = Supplier::distinctNamesForListPage()->values()->all();
 
+        $historyMeta = $this->editHistoryMeta($suppliers->pluck('id')->all());
+
         // If AJAX request, return JSON
         if ($request->ajax()) {
             return response()->json([
                 'success' => true,
-                'html' => view('purchase-master.supplier.partials.rows', compact('suppliers', 'categories', 'canEditSupplierBank'))->render(),
+                'html' => view('purchase-master.supplier.partials.rows', compact('suppliers', 'categories', 'canEditSupplierBank', 'historyMeta'))->render(),
                 'pagination' => (string) $suppliers->onEachSide(1)->links('pagination::bootstrap-5'),
                 'currentPage' => $suppliers->currentPage(),
                 'lastPage' => max(1, $suppliers->lastPage()),
@@ -129,7 +135,8 @@ class SupplierController extends Controller
             'sortKey',
             'direction',
             'canEditSupplierBank',
-            'bankSupplierNames'
+            'bankSupplierNames',
+            'historyMeta'
         ));
     }
 
@@ -624,7 +631,7 @@ class SupplierController extends Controller
 
     // ── Draft emails (saved subject + message templates for emailing suppliers) ──
 
-    private const DRAFT_PLACEHOLDERS = ['supplier', 'company', 'email', 'sender'];
+    private const DRAFT_PLACEHOLDERS = ['supplier', 'company', 'email', 'sender', 'form_link'];
 
     /** Built-in starting points shown on top of the saved drafts (read-only). */
     private const DEFAULT_SUPPLIER_DRAFTS = [
@@ -685,7 +692,172 @@ class SupplierController extends Controller
             }
         }
 
-        return ['success' => true, 'drafts' => $list, 'placeholders' => self::DRAFT_PLACEHOLDERS];
+        $senders = [];
+        $defaultSender = '';
+        try {
+            $mailboxes = app(ContainerQuoteRequestController::class);
+            foreach ($mailboxes->senderOptions() as $key => $opt) {
+                $senders[] = ['key' => (string) $key, 'email' => $opt['email'], 'name' => $opt['name']];
+            }
+            $defaultSender = $mailboxes->defaultSenderKey();
+        } catch (\Throwable $e) {
+            // sender list is only needed for bulk sending
+        }
+
+        return [
+            'success' => true,
+            'drafts' => $list,
+            'placeholders' => self::DRAFT_PLACEHOLDERS,
+            'senders' => $senders,
+            'default_sender' => $defaultSender,
+            'forms' => SupplierFormController::formList(),
+        ];
+    }
+
+    /** @return array<int, string> valid email addresses found in a free-text field */
+    private function extractSupplierEmails(string $raw): array
+    {
+        $out = [];
+        foreach (preg_split('/[;,\s]+/', $raw) ?: [] as $part) {
+            $part = strtolower(trim($part));
+            if ($part !== '' && filter_var($part, FILTER_VALIDATE_EMAIL)) {
+                $out[] = $part;
+            }
+        }
+
+        return array_values(array_unique($out));
+    }
+
+    /**
+     * Send one draft to every selected supplier — a separate, personalised email per supplier
+     * (never one email with everybody in the To / CC field).
+     */
+    public function sendSupplierDraft(Request $request)
+    {
+        if ($deny = $this->denyUnlessInternalUser()) {
+            return $deny;
+        }
+
+        $data = $request->validate([
+            'draft_id' => 'required|integer',
+            'supplier_ids' => 'required|array|min:1|max:50',
+            'supplier_ids.*' => 'integer',
+            'sender' => 'nullable|string|max:40',
+            'form_key' => 'nullable|string|max:40',
+        ]);
+
+        $formKey = trim((string) ($data['form_key'] ?? ''));
+        if ($formKey !== '') {
+            if (! SupplierForms::get($formKey)) {
+                return response()->json(['success' => false, 'message' => 'Unknown form.'], 422);
+            }
+            if (! Schema::hasTable('supplier_form_requests')) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Supplier forms are not set up on the server yet — run: php artisan migrate',
+                ], 500);
+            }
+        }
+
+        $draft = collect($this->supplierDraftsPayload()['drafts'])->firstWhere('id', (int) $data['draft_id']);
+        if (! $draft) {
+            return response()->json(['success' => false, 'message' => 'Draft not found.'], 404);
+        }
+
+        $mailboxes = app(ContainerQuoteRequestController::class);
+        $options = $mailboxes->senderOptions();
+        $key = trim((string) ($data['sender'] ?? ''));
+        $sender = $options[$key !== '' && isset($options[$key]) ? $key : $mailboxes->defaultSenderKey()] ?? reset($options);
+        if (! $sender) {
+            return response()->json(['success' => false, 'message' => 'No sender mailbox is configured.'], 422);
+        }
+        if (str_starts_with($sender['mailer'], 'quotes')
+            && trim((string) config('mail.mailers.' . $sender['mailer'] . '.password')) === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'The ' . $sender['email'] . ' mailbox is not connected yet: its mail password is missing in .env.',
+            ], 422);
+        }
+
+        $senderName = trim((string) (Auth::user()->name ?? '')) ?: $sender['name'];
+        $results = [];
+
+        $suppliers = Supplier::whereNull('deleted_at')
+            ->whereIn('id', array_unique($data['supplier_ids']))
+            ->orderBy('name')
+            ->get();
+
+        foreach ($suppliers as $supplier) {
+            $emails = $this->extractSupplierEmails((string) $supplier->email);
+            if (! $emails) {
+                $results[] = ['supplier' => $supplier->name, 'email' => '', 'ok' => false,
+                    'message' => 'No valid email address saved for this supplier.'];
+                continue;
+            }
+
+            // A separate one-time form link for every supplier (each can fill it in only once).
+            $formReq = null;
+            $url = '';
+            if ($formKey !== '') {
+                $formReq = SupplierFormController::createRequest($supplier, $formKey, $senderName);
+                $url = SupplierFormController::urlFor($formReq);
+            }
+
+            $map = [
+                'supplier' => (string) $supplier->name,
+                'company' => trim((string) $supplier->company) !== '' ? (string) $supplier->company : (string) $supplier->name,
+                'email' => $emails[0],
+                'sender' => $senderName,
+                'form_link' => $url,
+            ];
+            $fill = fn (string $text): string => preg_replace_callback(
+                '/\{(supplier|company|email|sender|form_link)\}/',
+                fn ($m) => $map[$m[1]],
+                $text
+            );
+            $subject = $fill((string) $draft['subject']);
+            $bodyText = $fill((string) $draft['body']);
+            if ($url !== '' && ! str_contains((string) $draft['body'], '{form_link}')) {
+                $bodyText = rtrim($bodyText) . "\n\nPlease fill in this form (it can be submitted only once):\n" . $url;
+            }
+            $html = nl2br(e($bodyText));
+            if ($url !== '') {
+                $html = str_replace(e($url), '<a href="' . e($url) . '">' . e($url) . '</a>', $html);
+            }
+
+            try {
+                Mail::mailer($sender['mailer'])->html($html, function ($m) use ($sender, $emails, $supplier, $subject) {
+                    $m->from($sender['email'], $sender['name'])->subject($subject);
+                    if (! empty($sender['reply_to'])) {
+                        $m->replyTo($sender['reply_to'], $sender['name']);
+                    }
+                    foreach ($emails as $i => $addr) {
+                        $m->to($addr, $i === 0 ? $supplier->name : null);
+                    }
+                });
+                if ($formReq) {
+                    $formReq->update(['sent_at' => now()]);
+                }
+                $results[] = ['supplier' => $supplier->name, 'email' => implode(', ', $emails), 'ok' => true, 'form' => $formKey !== ''];
+            } catch (\Throwable $e) {
+                if ($formReq) {
+                    $formReq->delete(); // the mail never left, so drop the unused link
+                }
+                Log::warning('Supplier draft email failed for supplier ' . $supplier->id . ': ' . $e->getMessage());
+                $results[] = ['supplier' => $supplier->name, 'email' => implode(', ', $emails), 'ok' => false,
+                    'message' => 'Could not send: ' . mb_substr($e->getMessage(), 0, 200)];
+            }
+        }
+
+        $sent = count(array_filter($results, fn ($r) => $r['ok']));
+
+        return response()->json([
+            'success' => true,
+            'sent' => $sent,
+            'failed' => count($results) - $sent,
+            'results' => $results,
+            'from' => $sender['email'],
+        ]);
     }
 
     public function supplierDrafts()
@@ -748,6 +920,136 @@ class SupplierController extends Controller
         DB::table('supplier_email_drafts')->where('id', (int) $data['id'])->delete();
 
         return response()->json($this->supplierDraftsPayload());
+    }
+
+    // ── Edit history (who changed what on the Suppliers page) ──
+
+    /** Fields shown in the history, with their label. */
+    private const HISTORY_LABELS = [
+        'type' => 'Type', 'category_id' => 'Category (Main Items)', 'name' => 'Supplier name', 'company' => 'Company',
+        'alias' => 'Alias', 'parent' => 'Parent', 'country_code' => 'Prefix', 'phone' => 'Phone', 'city' => 'City',
+        'zone' => 'Zone', 'email' => 'Email', 'whatsapp' => 'WhatsApp', 'wechat' => 'WeChat', 'alibaba' => 'Alibaba',
+        'link_1688' => '1688', 'qq' => 'QQ', 'website' => 'Website', 'others' => 'Others', 'address' => 'Address',
+        'bank_details' => 'Bank details', 'approval_status' => 'Approved',
+    ];
+
+    private const HISTORY_APPROVAL = ['red' => 'Disqualified', 'yellow' => 'Explore', 'green' => 'Qualified'];
+
+    /** Readable text for one field value in the history (category ids become names, etc.). */
+    private function historyValue(string $field, $value, array $categoryNames): string
+    {
+        $v = trim((string) $value);
+        if ($v === '') {
+            return '';
+        }
+        if ($field === 'category_id') {
+            return collect(explode(',', $v))->map(fn ($id) => $categoryNames[(int) trim($id)] ?? trim($id))->filter()->implode(', ');
+        }
+        if ($field === 'approval_status') {
+            return self::HISTORY_APPROVAL[$v] ?? $v;
+        }
+
+        return mb_strlen($v) > 600 ? mb_substr($v, 0, 600) . '…' : $v;
+    }
+
+    /** Never lets a logging problem break saving the supplier. */
+    private function logSupplierEdit(Supplier $supplier, string $action, array $dirty, array $original): void
+    {
+        try {
+            if (! Schema::hasTable('supplier_edit_histories')) {
+                return;
+            }
+
+            $changes = [];
+            if ($action !== 'created' && $action !== 'deleted') {
+                $ids = [];
+                foreach (['category_id'] as $f) {
+                    foreach ([$dirty[$f] ?? null, $original[$f] ?? null] as $val) {
+                        foreach (explode(',', (string) $val) as $id) {
+                            if (trim($id) !== '') {
+                                $ids[] = (int) trim($id);
+                            }
+                        }
+                    }
+                }
+                $categoryNames = $ids ? Category::whereIn('id', array_unique($ids))->pluck('name', 'id')->all() : [];
+
+                foreach (self::HISTORY_LABELS as $field => $label) {
+                    if (! array_key_exists($field, $dirty)) {
+                        continue;
+                    }
+                    $old = $this->historyValue($field, $original[$field] ?? null, $categoryNames);
+                    $new = $this->historyValue($field, $dirty[$field], $categoryNames);
+                    if ($old === $new) {
+                        continue; // e.g. empty string -> null
+                    }
+                    $changes[] = ['field' => $field, 'label' => $label, 'old' => $old, 'new' => $new];
+                }
+                if (! $changes) {
+                    return; // nothing really changed
+                }
+            }
+
+            SupplierEditHistory::create([
+                'supplier_id' => $supplier->id,
+                'user_id' => Auth::id(),
+                'user_name' => trim((string) (Auth::user()->name ?? '')) ?: 'System',
+                'action' => $action,
+                'changes' => $changes,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('Supplier edit history could not be saved: ' . $e->getMessage());
+        }
+    }
+
+    /** Edit count + last edit per supplier, for the History column. @return array<int, array<string, mixed>> */
+    private function editHistoryMeta(array $supplierIds): array
+    {
+        if (! $supplierIds || ! Schema::hasTable('supplier_edit_histories')) {
+            return [];
+        }
+
+        $counts = SupplierEditHistory::query()
+            ->whereIn('supplier_id', $supplierIds)
+            ->selectRaw('supplier_id, COUNT(*) AS edits, MAX(id) AS last_id')
+            ->groupBy('supplier_id')
+            ->get();
+        $last = SupplierEditHistory::query()->whereIn('id', $counts->pluck('last_id'))->get()->keyBy('supplier_id');
+
+        $out = [];
+        foreach ($counts as $row) {
+            $l = $last->get($row->supplier_id);
+            $out[(int) $row->supplier_id] = [
+                'count' => (int) $row->edits,
+                'by' => $l->user_name ?? '',
+                'at' => $l && $l->created_at ? $l->created_at->diffForHumans() : '',
+                'at_full' => $l && $l->created_at ? $l->created_at->format('d M Y H:i') : '',
+            ];
+        }
+
+        return $out;
+    }
+
+    /** Full edit history of one supplier (newest first) for the History popup. */
+    public function supplierEditHistory($id)
+    {
+        $supplier = Supplier::findOrFail($id);
+        $rows = Schema::hasTable('supplier_edit_histories')
+            ? SupplierEditHistory::where('supplier_id', $supplier->id)->orderByDesc('id')->limit(200)->get()
+            : collect();
+
+        return response()->json([
+            'success' => true,
+            'supplier' => $supplier->name,
+            'history' => $rows->map(fn ($h) => [
+                'id' => $h->id,
+                'user' => $h->user_name ?: 'System',
+                'action' => $h->action,
+                'at' => optional($h->created_at)->format('d M Y H:i'),
+                'ago' => optional($h->created_at)->diffForHumans(),
+                'changes' => $h->changes ?: [],
+            ])->values(),
+        ]);
     }
 
     public function postSupplier(Request $request)
@@ -818,7 +1120,12 @@ class SupplierController extends Controller
                     : (in_array($ap, ['red', 'green', 'yellow'], true) ? $ap : null);
             }
 
+            $isNewSupplier = ! $supplier->exists;
+            $dirty = $supplier->getDirty();
+            $original = $supplier->getOriginal();
+
             if ($supplier->save()) {
+                $this->logSupplierEdit($supplier, $isNewSupplier ? 'created' : 'updated', $dirty, $original);
                 $msg = !empty($inputs['supplier_id'])
                     ? 'Supplier successfully updated.'
                     : 'Supplier successfully created.';
@@ -854,7 +1161,10 @@ class SupplierController extends Controller
 
         $supplier = Supplier::findOrFail($id);
         $supplier->approval_status = $validated['approval_status'] ?? null;
+        $dirty = $supplier->getDirty();
+        $original = $supplier->getOriginal();
         $supplier->save();
+        $this->logSupplierEdit($supplier, 'approval', $dirty, $original);
 
         return response()->json([
             'success' => true,
@@ -866,6 +1176,7 @@ class SupplierController extends Controller
     {
         $supplier = Supplier::findOrFail($id);
         if ($supplier->delete()) {
+            $this->logSupplierEdit($supplier, 'deleted', [], []);
             Session::flash('flash_message', 'Supplier successfully deleted…');
         } else {
             Session::flash('flash_message', 'Something went wrong.');
