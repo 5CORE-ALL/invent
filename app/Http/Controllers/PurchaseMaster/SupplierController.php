@@ -55,6 +55,37 @@ class SupplierController extends Controller
             });
         }
 
+        // "Missing data" badges (red dots): how many suppliers lack each field, and the optional filter
+        // ?missing=email,qq (suppliers that lack ALL the listed fields).
+        $missingFields = ['alibaba', 'link_1688', 'qq', 'email', 'whatsapp', 'wechat'];
+        $missingCounts = array_fill_keys(array_merge($missingFields, ['bank']), 0);
+        try {
+            $selects = array_map(
+                fn ($c) => "SUM(CASE WHEN {$c} IS NULL OR TRIM({$c}) = '' THEN 1 ELSE 0 END) AS {$c}",
+                $missingFields
+            );
+            $agg = (clone $query)->reorder()->selectRaw(implode(', ', $selects))->first();
+            foreach ($missingFields as $c) {
+                $missingCounts[$c] = (int) ($agg->{$c} ?? 0);
+            }
+            $missingCounts['bank'] = (clone $query)->whereDoesntHave('bankAccounts')->count();
+        } catch (\Throwable $e) {
+            // badges are optional; never break the list
+        }
+        $missingActive = array_values(array_intersect(
+            array_filter(array_map('trim', explode(',', (string) $request->get('missing', '')))),
+            array_merge($missingFields, ['bank'])
+        ));
+        foreach ($missingActive as $field) {
+            if ($field === 'bank') {
+                $query->whereDoesntHave('bankAccounts');
+            } else {
+                $query->where(function ($q) use ($field) {
+                    $q->whereNull($field)->orWhereRaw("TRIM({$field}) = ''");
+                });
+            }
+        }
+
         // Apply sorting (whitelisted to prevent SQL injection)
         $sortableColumns = [
             'category' => 'category_id',
@@ -129,10 +160,13 @@ class SupplierController extends Controller
                 'totalCount' => $totalCount,
                 'sort' => $sortKey,
                 'direction' => $direction,
+                'missingCounts' => $missingCounts,
             ]);
         }
 
         return view('purchase-master.supplier.suppliers' , compact(
+            'missingCounts',
+            'missingActive',
             'suppliers',
             'categories',
             'filteredCount',

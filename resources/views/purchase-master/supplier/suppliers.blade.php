@@ -169,6 +169,9 @@
             margin-bottom: 8px;
             font-size: 0.85rem;
         }
+        .miss-badge { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 3px; border-radius: 999px; background: #fde8e8; color: #c0392b; font-size: .68rem; font-weight: 700; line-height: 1.5; cursor: pointer; vertical-align: middle; }
+        .miss-badge:hover { background: #f8c9c9; }
+        .miss-badge.is-active { background: #dc3545; color: #fff; box-shadow: 0 0 0 2px rgba(220, 53, 69, .25); }
         /* Draft emails: borderless View / Send / Copy + Edit / Delete icons */
         .sdm-actions { display: flex; align-items: flex-start; gap: 2px; flex: 0 0 auto; }
         .sdm-act { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; min-width: 52px; padding: 4px 8px; border: 0 !important; outline: 0; background: transparent; border-radius: 8px; font-size: .74rem; font-weight: 600; line-height: 1.2; cursor: pointer; box-shadow: none !important; }
@@ -1298,13 +1301,13 @@
                                 <th class="sortable" data-sort-key="zone">Zone <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable" data-sort-key="phone">Phone <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable" data-sort-key="rating">Rating <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="sortable" data-sort-key="alibaba" title="Alibaba">Ali <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="sortable" data-sort-key="link_1688">1688 <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="sortable" data-sort-key="qq">QQ <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="sortable" data-sort-key="email">Email <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="sortable" data-sort-key="whatsapp">WhatsApp <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="text-center">Bank</th>
-                                <th class="sortable" data-sort-key="wechat">WeChat <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable" data-sort-key="alibaba" title="Alibaba">Ali <span class="miss-badge" data-miss="alibaba" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['alibaba'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable" data-sort-key="link_1688">1688 <span class="miss-badge" data-miss="link_1688" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['link_1688'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable" data-sort-key="qq">QQ <span class="miss-badge" data-miss="qq" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['qq'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable" data-sort-key="email">Email <span class="miss-badge" data-miss="email" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['email'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable" data-sort-key="whatsapp">WhatsApp <span class="miss-badge" data-miss="whatsapp" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['whatsapp'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="text-center">Bank <span class="miss-badge" data-miss="bank" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['bank'] ?? 0) }}</span></th>
+                                <th class="sortable" data-sort-key="wechat">WeChat <span class="miss-badge" data-miss="wechat" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['wechat'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="text-center" title="Who edited this supplier, and when">History</th>
                                 <th class="text-end">Actions</th>
                             </tr>
@@ -2898,6 +2901,15 @@
 
             // Column sorting state (server-side; round-tripped through loadSuppliers).
             // Initialised from the request that rendered this page so deep-links / refreshes work.
+            // Red-count badges in the Ali / 1688 / QQ / Email / WhatsApp / Bank / WeChat headers:
+            // click one to show only suppliers that lack that data (click again to clear; several = all of them).
+            var missingActive = new Set(@json($missingActive ?? []));
+            function updateMissingBadges() {
+                $('.miss-badge').each(function () {
+                    $(this).toggleClass('is-active', missingActive.has($(this).attr('data-miss')));
+                });
+            }
+            updateMissingBadges();
             var currentSort = {
                 key: @json($sortKey ?? ''),
                 direction: @json(($direction ?? 'asc') === 'desc' ? 'desc' : 'asc')
@@ -2920,7 +2932,17 @@
             updateSortIcons();
 
             // Cycle: unsorted -> asc -> desc -> unsorted (per column)
-            $(document).on('click', '#suppliers-table thead th.sortable', function () {
+            $(document).on('click', '.miss-badge', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var key = $(this).attr('data-miss');
+                if (missingActive.has(key)) { missingActive.delete(key); } else { missingActive.add(key); }
+                updateMissingBadges();
+                loadSuppliers(1);
+            });
+
+            $(document).on('click', '#suppliers-table thead th.sortable', function (e) {
+                if ($(e.target).closest('.miss-badge').length) return;
                 var key = $(this).attr('data-sort-key');
                 if (!key) return;
                 if (currentSort.key === key) {
@@ -2955,6 +2977,7 @@
                 if (category) params.set('category', category);
                 if (type) params.set('type', type);
                 if (search) params.set('search', search);
+                if (missingActive.size) params.set('missing', Array.from(missingActive).join(','));
                 if (currentSort.key) {
                     params.set('sort', currentSort.key);
                     params.set('direction', currentSort.direction);
@@ -3194,6 +3217,12 @@
                                 );
                             }
                             
+                            if (response.missingCounts) {
+                                $('.miss-badge').each(function () {
+                                    var k = $(this).attr('data-miss');
+                                    if (response.missingCounts[k] !== undefined) { $(this).text(response.missingCounts[k]); }
+                                });
+                            }
                             // Update count badge with smooth transition
                             let countHtml = '<strong>' + formatNumber(response.filteredCount) + '</strong>';
                             if (response.filteredCount != response.totalCount) {
