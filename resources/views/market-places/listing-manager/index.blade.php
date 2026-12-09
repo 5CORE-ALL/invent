@@ -4617,7 +4617,10 @@
                     const watched = rows.filter(r => backgroundPublishWatched.has(Number(r.id)));
                     const failed = watched.filter(r => r.status === 'failed' && r.last_error);
                     const demoted = watched.filter(r => r.status !== 'failed' && r.status !== 'listed' && r.last_error);
-                    if (failed.length) {
+                    const asking = failed.find(r => Array.isArray(r.missing_attributes) && r.missing_attributes.length);
+                    if (asking && openMissingAttributes(asking, asking.missing_attributes)) {
+                        toast(asking.channel + ' needs more details for ' + asking.sku + ' before it can be published. Fill them in the window.', 'info');
+                    } else if (failed.length) {
                         toast(failed[0].channel + ' publish failed for ' + failed[0].sku + ': ' + failed[0].last_error, 'error');
                     } else if (demoted.length) {
                         toast(demoted[0].channel + ' did not list ' + demoted[0].sku + ': ' + demoted[0].last_error, 'error');
@@ -4630,6 +4633,39 @@
             }
             loadDrafts();
         }, 10000);
+    }
+
+    // Opens the "fill the missing attributes" window for a draft whose publish stopped on required category fields the SKU has
+    // no data for (Shein, Temu). The answers are saved on the SKU in Product Master, then the draft is published again.
+    // Returns true when the window was opened.
+    function openMissingAttributes(draft, list, hideModalId) {
+        if (!draft || !draft.id || !Array.isArray(list) || !list.length || !window.TemuMissingAttrs) return false;
+        const isShein = /shein/i.test(String(draft.channel || ''));
+        return window.TemuMissingAttrs.handle(
+            { responseJSON: { missing_attributes: list } },
+            function () {
+                return $.ajax({
+                    url: "{{ url('/listing-manager/drafts') }}/" + draft.id + '/publish',
+                    method: 'POST',
+                    data: {},
+                });
+            },
+            {
+                title: draft.sku || '',
+                channelLabel: isShein ? 'Shein' : (draft.channel || 'Temu'),
+                saveUrl: isShein ? '/listing-shein-attributes/save' : '/listing-temu-attributes/save',
+                hideModal: hideModalId || '',
+                onSuccess: function (res) {
+                    toast((res && res.message) || 'Published.', res && res.queued ? 'info' : 'success');
+                    loadDrafts();
+                    if (res && res.queued) watchBackgroundPublishes();
+                },
+                onError: function (message) {
+                    toast(message || 'Publish failed.', 'error');
+                    loadDrafts();
+                },
+            }
+        );
     }
 
     function publishDraft() {
@@ -4665,6 +4701,14 @@
             }
         }).fail(function (xhr) {
             const res = xhr.responseJSON || {};
+            // Shein / Temu: the category needs fields the SKU has no data for. Ask for them (nothing was sent), save them on the
+            // SKU in Product Master and publish again.
+            const asked = openMissingAttributes(res.draft || { id: id, channel: (currentDraft && currentDraft.channel) || '' }, res.missing_attributes, 'lmListingEditorModal');
+            if (asked) {
+                if (res.draft) fillEditor(res.draft);
+                loadDrafts();
+                return;
+            }
             toast(res.message || 'Publish failed.', 'error');
             if (res.draft) fillEditor(res.draft);
         }).always(function () {
@@ -4822,12 +4866,16 @@
                     formatter: c => {
                         const row = c.getRow().getData() || {};
                         const hint = row.status === 'failed'
-                            ? (row.last_error || 'Publish failed — open the editor for details.')
+                            ? ((Array.isArray(row.missing_attributes) && row.missing_attributes.length ? 'Click to fill the missing attributes. ' : '') + (row.last_error || 'Publish failed — open the editor for details.'))
                             : (row.status === 'queued' ? 'Publishing in the background; refreshes automatically.' : '');
                         return statusPill(c.getValue(), hint);
                     },
                     cellClick: (e, cell) => {
                         const row = cell.getRow().getData() || {};
+                        if (row.status === 'failed' && openMissingAttributes(row, row.missing_attributes)) {
+                            e.preventDefault();
+                            return;
+                        }
                         if (row.status === 'failed' && row.last_error) {
                             e.preventDefault();
                             toast(row.last_error, 'error');
@@ -6727,4 +6775,5 @@
     });
 })();
 </script>
+@include('partials.temu-missing-attributes')
 @endsection

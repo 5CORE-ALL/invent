@@ -3266,6 +3266,11 @@ class ListingManagerController extends Controller
      */
     public const BACKGROUND_PUBLISH_LOCK_MINUTES = 45;
 
+    public static function missingAttributesKey(int $draftId): string
+    {
+        return 'lm.missing-attrs.'.$draftId;
+    }
+
     public static function backgroundPublishLockKey(int $draftId): string
     {
         return 'lm.publish-draft.running.'.$draftId;
@@ -3384,12 +3389,28 @@ class ListingManagerController extends Controller
             $draft->notes = trim((string) $draft->notes . "\nPublish failed: " . ($result['message'] ?? 'Unknown error'));
             $draft->save();
 
-            return ['status' => 422, 'body' => [
+            // Shein / Temu stopped before sending anything because the category needs fields the SKU has no data
+            // for: keep the questions with the draft so the page can open the "fill the missing attributes" window
+            // (a background publish has no browser to answer to).
+            $missingAttributes = is_array($result['missing_attributes'] ?? null) ? array_values($result['missing_attributes']) : [];
+            if ($missingAttributes !== []) {
+                Cache::put(self::missingAttributesKey((int) $draft->id), $missingAttributes, now()->addDays(2));
+            } else {
+                Cache::forget(self::missingAttributesKey((int) $draft->id));
+            }
+
+            $failBody = [
                 'success' => false,
                 'message' => $result['message'] ?? 'Publish failed.',
                 'draft' => $this->serializeDraft($draft->fresh()->load('channel:id,channel,logo'), true),
-            ]];
+            ];
+            if ($missingAttributes !== []) {
+                $failBody['missing_attributes'] = $missingAttributes;
+            }
+
+            return ['status' => 422, 'body' => $failBody];
         }
+        Cache::forget(self::missingAttributesKey((int) $draft->id));
 
         unset($details['newegg_feed_request_id']);
         $itemId = trim((string) ($result['item_id'] ?? ''));
@@ -4316,6 +4337,7 @@ class ListingManagerController extends Controller
             'publish_checked_at' => $d->publish_checked_at?->toDateTimeString(),
             'notes' => $d->notes,
             'last_error' => self::lastPublishError($d->notes),
+            'missing_attributes' => $d->status === 'failed' ? (array) (Cache::get(self::missingAttributesKey((int) $d->id)) ?: []) : [],
             'updated_at' => $d->updated_at?->toDateTimeString(),
             'amazon_snapshot' => is_array($d->amazon_snapshot) ? $d->amazon_snapshot : [],
             'can_direct_publish' => ListingManagerPublishDispatcher::canDirectPublish($channelName),
