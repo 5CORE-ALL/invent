@@ -13,8 +13,16 @@ class Supplier extends Model
     protected $fillable = [
         'type', 'category_id', 'name', 'company', 'alias', 'sku', 'parent', 'phone', 'city',
         'email', 'whatsapp', 'wechat', 'alibaba', 'link_1688', 'qq', 'others', 'address', 'bank_details',
-        'approval_status', 'next_followup', 'currency',
+        'approval_status', 'next_followup', 'currency', 'photo',
     ];
+
+    /** Public URL of the contact picture (null when none uploaded). */
+    public function getPhotoUrlAttribute(): ?string
+    {
+        $photo = $this->attributes['photo'] ?? null;
+
+        return $photo ? asset('uploads/suppliers/' . $photo) : null;
+    }
 
     public function ratings()
     {

@@ -336,25 +336,37 @@
         [id^="editSupplierModal"] .select2-container .select2-selection--multiple {
             min-height: 32px !important;
         }
-        /* ── Next-gen Add / Edit supplier modal ─────────────────────────── */
+        /* ── Next-gen Add / Edit supplier modal (full height, one screen) ── */
         #addSupplierModal .modal-dialog,
         [id^="editSupplierModal"] .modal-dialog {
-            max-width: min(1080px, 96vw);
-            width: 96vw;
-            margin: 1rem auto;
+            max-width: min(1320px, 98vw);
+            width: 98vw;
+            height: calc(100vh - 1rem);
+            margin: .5rem auto;
         }
-        .sup-modal.modal-content {
+        #addSupplierModal .sup-modal.modal-content,
+        [id^="editSupplierModal"] .sup-modal.modal-content {
+            height: 100%;
+            max-height: none;
+            overflow: visible;
             border-radius: 20px;
             background: linear-gradient(180deg, #eef2ff 0%, #f8f5ff 55%, #fff7ed 100%);
             box-shadow: 0 28px 70px rgba(79, 70, 229, .32) !important;
         }
+        .sup-modal .sup-form {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
         .sup-modal .sup-header {
             position: relative;
             overflow: hidden;
+            flex: 0 0 auto;
             display: flex;
             align-items: center;
             gap: 14px;
-            padding: 18px 22px !important;
+            padding: 12px 22px !important;
             border: 0;
             border-radius: 20px 20px 0 0;
             color: #fff;
@@ -372,21 +384,21 @@
         .sup-modal .sup-header::after { width: 120px; height: 120px; left: 38%; bottom: -80px; background: rgba(255, 255, 255, .09); }
         .sup-modal .sup-header > * { position: relative; z-index: 1; }
         .sup-modal .sup-header-icon {
-            width: 50px;
-            height: 50px;
-            flex: 0 0 50px;
+            width: 44px;
+            height: 44px;
+            flex: 0 0 44px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 28px;
-            border-radius: 16px;
+            font-size: 25px;
+            border-radius: 14px;
             background: rgba(255, 255, 255, .2);
             box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), 0 6px 14px rgba(0, 0, 0, .18);
         }
         .sup-modal .sup-header-text { min-width: 0; flex: 1 1 auto; }
         .sup-modal .sup-header .modal-title {
             color: #fff;
-            font-size: 1.3rem;
+            font-size: 1.2rem;
             font-weight: 800;
             letter-spacing: .01em;
             line-height: 1.2;
@@ -396,7 +408,7 @@
         .sup-modal .sup-header-zh {
             margin-left: 6px;
             padding: 1px 10px;
-            font-size: 1.05rem;
+            font-size: 1rem;
             font-weight: 700;
             color: #fff;
             border-radius: 999px;
@@ -404,8 +416,8 @@
             white-space: nowrap;
         }
         .sup-modal .sup-header-sub {
-            margin-top: 3px;
-            font-size: .82rem;
+            margin-top: 2px;
+            font-size: .8rem;
             color: rgba(255, 255, 255, .9);
             white-space: nowrap;
             overflow: hidden;
@@ -418,7 +430,7 @@
             align-items: center;
             gap: 6px;
             max-width: 240px;
-            padding: 6px 14px;
+            padding: 5px 14px;
             font-size: .8rem;
             font-weight: 600;
             white-space: nowrap;
@@ -430,13 +442,33 @@
             box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35);
         }
         .sup-modal .sup-header .btn-close { flex: 0 0 auto; opacity: .9; }
+
+        /* Body fills the remaining height; only scrolls on screens too short for all fields */
         #addSupplierModal .sup-body,
         [id^="editSupplierModal"] .sup-body {
-            padding: 18px 22px 6px !important;
+            flex: 1 1 auto;
+            min-height: 0;
+            padding: 12px 18px 6px !important;
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
+            max-height: none !important;
+        }
+        .sup-modal .sup-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            align-items: start;
+        }
+        .sup-modal .sup-col {
             display: flex;
             flex-direction: column;
-            gap: 14px;
+            gap: 12px;
+            min-width: 0;
         }
+        @media (max-width: 991.98px) {
+            .sup-modal .sup-grid { grid-template-columns: minmax(0, 1fr); }
+        }
+
         /* Each section has its own colour */
         .sup-modal .sup-card--blue   { --acc: #2563eb; --acc2: #38bdf8; --acc-soft: #e0ecff; --acc-ring: rgba(37, 99, 235, .16); --acc-bg: #f3f8ff; }
         .sup-modal .sup-card--green  { --acc: #059669; --acc2: #34d399; --acc-soft: #d1fae5; --acc-ring: rgba(5, 150, 105, .16);  --acc-bg: #f2fcf7; }
@@ -444,8 +476,7 @@
         .sup-modal .sup-card--violet { --acc: #7c3aed; --acc2: #f472b6; --acc-soft: #ede9fe; --acc-ring: rgba(124, 58, 237, .16); --acc-bg: #faf6ff; }
         .sup-modal .sup-card {
             position: relative;
-            overflow: hidden;
-            padding: 16px 18px 18px 22px;
+            padding: 11px 14px 13px 18px;
             background: #fff;
             border: 1px solid color-mix(in srgb, var(--acc) 16%, #e8edf5);
             border-radius: 16px;
@@ -458,27 +489,28 @@
             top: 0;
             bottom: 0;
             width: 6px;
+            border-radius: 16px 0 0 16px;
             background: linear-gradient(180deg, var(--acc), var(--acc2));
         }
         .sup-modal .sup-card-title {
             display: flex;
             align-items: center;
-            gap: 9px;
-            margin-bottom: 14px;
-            font-size: .76rem;
+            gap: 8px;
+            margin-bottom: 9px;
+            font-size: .74rem;
             font-weight: 800;
             letter-spacing: .07em;
             text-transform: uppercase;
             color: var(--acc);
         }
         .sup-modal .sup-chip {
-            width: 30px;
-            height: 30px;
+            width: 26px;
+            height: 26px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 17px;
-            border-radius: 10px;
+            font-size: 15px;
+            border-radius: 9px;
             color: #fff;
             background: linear-gradient(135deg, var(--acc), var(--acc2));
             box-shadow: 0 4px 10px var(--acc-ring);
@@ -486,7 +518,7 @@
         .sup-modal .sup-zh {
             margin-left: 2px;
             padding: 1px 9px;
-            font-size: .72rem;
+            font-size: .7rem;
             font-weight: 700;
             letter-spacing: .04em;
             text-transform: none;
@@ -496,66 +528,99 @@
         }
         .sup-modal .sup-label {
             display: block;
-            margin-bottom: 4px;
-            font-size: .76rem;
+            margin-bottom: 3px;
+            font-size: .74rem;
             font-weight: 700;
             color: #475569;
         }
         .sup-modal .sup-req { color: #ef4444; }
-        .sup-modal .sup-input { position: relative; }
-        .sup-modal .sup-input > .mdi {
-            position: absolute;
-            left: 11px;
-            top: 50%;
-            transform: translateY(-50%);
-            font-size: 18px;
-            line-height: 1;
-            color: var(--acc);
-            opacity: .85;
-            pointer-events: none;
-            z-index: 2;
-        }
-        .sup-modal .sup-input--area > .mdi { top: 16px; transform: none; }
-        #addSupplierModal .sup-form .sup-input .form-control,
-        #addSupplierModal .sup-form .sup-input .form-select,
-        [id^="editSupplierModal"] .sup-form .sup-input .form-control,
-        [id^="editSupplierModal"] .sup-form .sup-input .form-select {
-            min-height: 42px;
-            padding-top: .4rem !important;
-            padding-bottom: .4rem !important;
-            padding-left: 2.5rem !important;
-            font-size: .88rem;
-            color: #0f172a;
-            background-color: var(--acc-bg);
+
+        /* A field = [icon | control] in one rounded box, so the icon can never overlap the text */
+        .sup-modal .sup-input {
+            display: flex;
+            align-items: center;
+            min-height: 38px;
+            background: var(--acc-bg);
             border: 1.5px solid color-mix(in srgb, var(--acc) 14%, #e2e8f0);
             border-radius: 12px;
             transition: border-color .15s, box-shadow .15s, background-color .15s;
         }
+        .sup-modal .sup-input:hover { border-color: color-mix(in srgb, var(--acc) 45%, #e2e8f0); }
+        .sup-modal .sup-input:focus-within {
+            background: #fff;
+            border-color: var(--acc);
+            box-shadow: 0 0 0 .22rem var(--acc-ring);
+        }
+        .sup-modal .sup-input > .mdi {
+            position: static !important;
+            flex: 0 0 34px;
+            width: 34px;
+            text-align: center;
+            font-size: 17px;
+            line-height: 1;
+            color: var(--acc);
+            opacity: .85;
+            pointer-events: none;
+        }
+        #addSupplierModal .sup-form .sup-input .form-control,
+        #addSupplierModal .sup-form .sup-input .form-select,
+        [id^="editSupplierModal"] .sup-form .sup-input .form-control,
+        [id^="editSupplierModal"] .sup-form .sup-input .form-select {
+            flex: 1 1 auto;
+            min-width: 0;
+            min-height: 34px;
+            padding: .25rem .6rem .25rem 0 !important;
+            font-size: .86rem;
+            color: #0f172a;
+            background-color: transparent !important;
+            border: 0 !important;
+            border-radius: 0 12px 12px 0;
+            box-shadow: none !important;
+        }
+        #addSupplierModal .sup-form .sup-input .form-select,
+        [id^="editSupplierModal"] .sup-form .sup-input .form-select {
+            padding-right: 2rem !important;
+            cursor: pointer;
+        }
+        /* Prefix + phone merged into one field */
+        #addSupplierModal .sup-form .sup-input--merged .form-control.sup-prefix,
+        [id^="editSupplierModal"] .sup-form .sup-input--merged .form-control.sup-prefix {
+            flex: 0 0 64px;
+            width: 64px;
+            padding: .25rem .3rem !important;
+            font-weight: 700;
+            text-align: center;
+            color: var(--acc);
+        }
+        .sup-modal .sup-merge-sep {
+            flex: 0 0 1.5px;
+            align-self: stretch;
+            margin: 7px 8px 7px 0;
+            background: color-mix(in srgb, var(--acc) 28%, #e2e8f0);
+            border-radius: 2px;
+        }
+        .sup-modal .sup-input--area { align-items: flex-start; }
+        .sup-modal .sup-input--area > .mdi { margin-top: 9px; }
         #addSupplierModal .sup-form .sup-input textarea.form-control,
         [id^="editSupplierModal"] .sup-form .sup-input textarea.form-control {
-            min-height: 84px;
-            resize: vertical;
+            min-height: 72px;
+            padding-top: .45rem !important;
+            resize: none;
         }
         .sup-modal .sup-input .form-control::placeholder { color: #a3aec0; }
-        #addSupplierModal .sup-form .sup-input .form-control:hover,
-        #addSupplierModal .sup-form .sup-input .form-select:hover,
-        [id^="editSupplierModal"] .sup-form .sup-input .form-control:hover,
-        [id^="editSupplierModal"] .sup-form .sup-input .form-select:hover {
-            border-color: color-mix(in srgb, var(--acc) 45%, #e2e8f0);
-        }
-        #addSupplierModal .sup-form .form-control:focus,
-        #addSupplierModal .sup-form .form-select:focus,
-        [id^="editSupplierModal"] .sup-form .form-control:focus,
-        [id^="editSupplierModal"] .sup-form .form-select:focus {
-            background-color: #fff;
-            border-color: var(--acc);
-            box-shadow: 0 0 0 .25rem var(--acc-ring);
-        }
-        /* Category multi-select */
+
+        /* Category multi-select: the dropdown opens inside its own wrapper, right under the field */
+        .sup-modal .sup-select-wrap { position: relative; }
+        #addSupplierModal .sup-form .select2-container,
+        [id^="editSupplierModal"] .sup-form .select2-container { width: 100% !important; }
         #addSupplierModal .sup-form .select2-container .select2-selection--multiple,
         [id^="editSupplierModal"] .sup-form .select2-container .select2-selection--multiple {
-            min-height: 42px !important;
-            padding: 4px 8px;
+            min-height: 38px !important;
+            padding: 3px 8px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
             background-color: var(--acc-bg);
             border: 1.5px solid color-mix(in srgb, var(--acc) 14%, #e2e8f0);
             border-radius: 12px;
@@ -563,29 +628,179 @@
         .sup-modal .select2-container--bootstrap-5.select2-container--focus .select2-selection,
         .sup-modal .select2-container--bootstrap-5.select2-container--open .select2-selection {
             border-color: var(--acc);
-            box-shadow: 0 0 0 .25rem var(--acc-ring);
+            box-shadow: 0 0 0 .22rem var(--acc-ring);
             background-color: #fff;
         }
+        .sup-modal .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__rendered {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+            padding: 0;
+            margin: 0;
+        }
         .sup-modal .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin: 0;
             border: 0;
             border-radius: 999px;
-            padding: 4px 11px;
-            font-size: .8rem;
+            padding: 3px 10px 3px 8px;
+            font-size: .78rem;
             font-weight: 700;
             color: #fff;
             background: linear-gradient(135deg, #2563eb, #38bdf8);
             box-shadow: 0 3px 8px rgba(37, 99, 235, .25);
         }
         .sup-modal .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice__remove {
-            color: #fff;
-            opacity: .85;
+            position: static;
+            margin: 0;
+            width: 12px;
+            height: 12px;
+            flex: 0 0 12px;
+            opacity: .9;
+            filter: brightness(0) invert(1);
         }
+        .sup-modal .select2-container--bootstrap-5 .select2-search--inline .select2-search__field {
+            margin: 0;
+            min-height: 26px;
+        }
+        .sup-modal .select2-container--bootstrap-5 .select2-dropdown {
+            z-index: 2100;
+            margin-top: 4px;
+            border: 1.5px solid color-mix(in srgb, var(--acc) 30%, #e2e8f0);
+            border-radius: 12px;
+            box-shadow: 0 16px 36px rgba(15, 23, 42, .22);
+            overflow: hidden;
+        }
+        .sup-modal .select2-container--bootstrap-5 .select2-results__options { max-height: 230px; }
+        /* the "＋ Add New …" entry stands out at the end of the list */
+        .sup-modal .select2-results__option[id$="-__add_new__"] {
+            position: sticky;
+            bottom: 0;
+            font-weight: 800;
+            color: var(--acc);
+            background: var(--acc-soft);
+            border-top: 1px dashed var(--acc);
+        }
+        .sup-modal .select2-results__option[id$="-__add_new__"]:hover,
+        .sup-modal .select2-results__option--highlighted[id$="-__add_new__"] { background: var(--acc); color: #fff; }
+
+        /* Contact picture upload */
+        .sup-modal .sup-photo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 6px 8px;
+            background: var(--acc-bg);
+            border: 1.5px dashed color-mix(in srgb, var(--acc) 40%, #e2e8f0);
+            border-radius: 14px;
+        }
+        .sup-modal .sup-photo-preview {
+            flex: 0 0 56px;
+            width: 56px;
+            height: 56px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border-radius: 50%;
+            color: var(--acc);
+            font-size: 34px;
+            background: #fff;
+            box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--acc-soft), 0 6px 14px var(--acc-ring);
+        }
+        .sup-modal .sup-photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+        .sup-modal .sup-photo-body { min-width: 0; flex: 1 1 auto; }
+        .sup-modal .sup-photo-btn,
+        .sup-modal .sup-photo-remove {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 12px;
+            font-size: .78rem;
+            font-weight: 700;
+            border-radius: 999px;
+            cursor: pointer;
+            border: 0;
+        }
+        .sup-modal .sup-photo-btn { color: #fff; background: linear-gradient(135deg, var(--acc), var(--acc2)); box-shadow: 0 4px 10px var(--acc-ring); }
+        .sup-modal .sup-photo-btn:hover { filter: brightness(1.06); }
+        .sup-modal .sup-photo-remove { color: #dc2626; background: #fee2e2; }
+        .sup-modal .sup-photo-hint { font-size: .72rem; color: #7c859a; }
+
+        /* Picture column in the main table */
+        #suppliers-table .supplier-photo-thumb {
+            width: 36px;
+            height: 36px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            object-fit: cover;
+            border-radius: 50%;
+            vertical-align: middle;
+            box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(15, 23, 42, .25);
+        }
+        #suppliers-table .supplier-photo-thumb--empty {
+            font-size: .85rem;
+            font-weight: 800;
+            color: #6366f1;
+            background: #eef2ff;
+            box-shadow: 0 0 0 2px #fff, 0 0 0 3px #e0e7ff;
+        }
+        #suppliers-table a:hover .supplier-photo-thumb { transform: scale(1.12); transition: transform .12s; }
+
+        /* inline "Add New" strip under Type / Zone / Category */
+        .sup-modal .sup-addnew {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 6px;
+            padding: 4px 6px 4px 10px;
+            background: var(--acc-soft);
+            border: 1.5px dashed var(--acc);
+            border-radius: 12px;
+            animation: supAddNewIn .16s ease-out;
+        }
+        .sup-modal .sup-addnew > .mdi { font-size: 17px; color: var(--acc); }
+        .sup-modal .sup-addnew-input {
+            flex: 1 1 auto;
+            min-width: 0;
+            height: 28px;
+            padding: 0 8px;
+            font-size: .84rem;
+            color: #0f172a;
+            background: #fff;
+            border: 1px solid color-mix(in srgb, var(--acc) 35%, #e2e8f0);
+            border-radius: 8px;
+            outline: 0;
+        }
+        .sup-modal .sup-addnew-input:focus { border-color: var(--acc); box-shadow: 0 0 0 .18rem var(--acc-ring); }
+        .sup-modal .sup-addnew-ok,
+        .sup-modal .sup-addnew-x {
+            width: 28px;
+            height: 28px;
+            flex: 0 0 28px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 0;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        .sup-modal .sup-addnew-ok { color: #fff; background: var(--acc); }
+        .sup-modal .sup-addnew-x { color: #64748b; background: #fff; }
+        @keyframes supAddNewIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
         /* Footer */
         .sup-modal .sup-footer {
+            flex: 0 0 auto;
             display: flex;
             align-items: center;
             gap: 10px;
-            padding: 14px 22px 18px;
+            padding: 10px 20px 12px;
             border: 0;
             border-radius: 0 0 20px 20px;
             background: transparent;
@@ -597,8 +812,8 @@
         }
         .sup-modal .sup-footnote .sup-zh { color: #7c3aed; background: #ede9fe; }
         .sup-modal .sup-btn {
-            padding: .55rem 1.3rem;
-            font-size: .9rem;
+            padding: .5rem 1.3rem;
+            font-size: .88rem;
             font-weight: 700;
             border-radius: 12px;
             transition: transform .12s, box-shadow .15s, background-color .15s;
@@ -635,8 +850,8 @@
         }
         @media (max-width: 575.98px) {
             #addSupplierModal .sup-body,
-            [id^="editSupplierModal"] .sup-body { padding: 14px 12px 4px !important; }
-            .sup-modal .sup-footer { padding: 10px 12px 14px; }
+            [id^="editSupplierModal"] .sup-body { padding: 10px 10px 4px !important; }
+            .sup-modal .sup-footer { padding: 8px 12px 12px; }
         }
 
         #ratingModal .rating-criteria-card {
@@ -989,7 +1204,7 @@
 
                         <div class="flex-shrink-0 supplier-filter-type">
                             @php
-                                $types = ['Supplier','Forwarders', 'Photographer'];
+                                $types = $allTypes ?? ['Supplier','Forwarders', 'Photographer'];
                             @endphp
                             <select class="form-select form-select-sm select2" id="type-filter" name="type" data-placeholder="Type" aria-label="Type">
                                 <option value="">All Types</option>
@@ -1050,6 +1265,7 @@
                                 </th>
                                 <th class="sortable" data-sort-key="category">Category <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="text-center" title="Total suppliers in each of this row's categories (category-wide count)">Suppliers</th>
+                                <th class="text-center" style="width: 56px;" title="Contact picture">Picture</th>
                                 <th class="sortable" data-sort-key="name">Name <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable text-center" data-sort-key="approval" title="Approved">Appr <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable" data-sort-key="company">Company <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
@@ -1063,7 +1279,6 @@
                                 <th class="sortable" data-sort-key="email">Email <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable" data-sort-key="whatsapp">WhatsApp <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="text-center">Bank</th>
-                                <th class="text-center" title="Latest Advance % from purchase contracts">Advance</th>
                                 <th class="sortable" data-sort-key="wechat">WeChat <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="text-center" title="Who edited this supplier, and when">History</th>
                                 <th class="text-end">Actions</th>
@@ -1147,7 +1362,7 @@
 <div class="modal fade" id="addSupplierModal" tabindex="-1" aria-labelledby="supplierModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered shadow-none">
         <div class="modal-content border-0 shadow-lg sup-modal">
-            <form method="POST" action="{{ route('supplier.create') }}" class="needs-validation sup-form" novalidate id="addSupplierForm">
+            <form method="POST" action="{{ route('supplier.create') }}" enctype="multipart/form-data" class="needs-validation sup-form" novalidate id="addSupplierForm">
                 @csrf
                 <div class="modal-header sup-header">
                     <span class="sup-header-icon"><i class="mdi mdi-handshake-outline"></i></span>
@@ -1525,15 +1740,11 @@
                     <select id="sdmSupplier" class="form-select form-select-sm" style="max-width: 260px;">
                         <option value="">— Select a supplier —</option>
                     </select>
-                    <label class="small fw-semibold mb-0 ms-2" for="sdmAttach"><i class="mdi mdi-paperclip"></i> Attach form:</label>
-                    <select id="sdmAttach" class="form-select form-select-sm" style="max-width: 280px;" title="The supplier gets a personal link and can fill the form only once">
-                        <option value="">— No form —</option>
-                    </select>
                     <button type="button" class="btn btn-primary btn-sm ms-auto" id="sdmAddToggle"><i class="mdi mdi-plus"></i> Add</button>
                 </div>
                 <div class="small text-muted mb-2" id="sdmHelp">
                     Pick a supplier to fill in the placeholders, then use <b>Email</b> to open the draft in your mail app or <b>Copy</b> to copy it.
-                    Use <b>Attach form</b> to add a one-time form link the supplier can fill in only once (answers appear under <b>Form responses</b>).
+                    On any draft use <b>Attach form</b> to add a one-time form link the supplier can fill in only once (answers appear under <b>Form responses</b>).
                 </div>
                 <div class="alert alert-success py-2 mb-2 d-none" id="sdmBulk">
                     <div class="d-flex flex-wrap align-items-center gap-2">
@@ -1649,7 +1860,10 @@
                         placeholder: function () {
                             return $select.data('placeholder') || 'Select...';
                         },
-                        dropdownParent: $modal.length ? $modal : $(document.body),
+                        // Inside the supplier form the dropdown opens in its own wrapper, right under the field.
+                        dropdownParent: $select.closest('.sup-select-wrap').length
+                            ? $select.closest('.sup-select-wrap')
+                            : ($modal.length ? $modal : $(document.body)),
                         allowClear: false
                     };
 
@@ -1682,6 +1896,19 @@
                         };
                         select2Options.insertTag = function (data, tag) {
                             data.push(tag);
+                        };
+                        // "＋ Add New category…" stays at the bottom of the list whatever is typed.
+                        select2Options.matcher = function (params, data) {
+                            if (data && data.id === '__add_new__') {
+                                return data;
+                            }
+                            if ($.trim(params.term || '') === '') {
+                                return data;
+                            }
+                            if (typeof data.text === 'undefined') {
+                                return null;
+                            }
+                            return data.text.toLowerCase().indexOf(params.term.toLowerCase()) > -1 ? data : null;
                         };
                     }
 
@@ -1855,7 +2082,7 @@
 
             // Field names that should never be bulk-overwritten on other
             // suppliers (these are per-row identity fields).
-            var BULK_EDIT_BLOCKED_FIELDS = ['_token', 'supplier_id', 'name'];
+            var BULK_EDIT_BLOCKED_FIELDS = ['_token', 'supplier_id', 'name', 'photo', 'remove_photo'];
 
             // Pretty labels for the confirmation dialog so users don't see
             // raw form field names like "category_id[]" / "bank_details".
@@ -1925,7 +2152,9 @@
                 return $.ajax({
                     url: $form.attr('action'),
                     method: 'POST',
-                    data: $form.serialize(),
+                    data: new FormData($form[0]),
+                    processData: false,
+                    contentType: false,
                     dataType: 'json',
                     headers: { 'X-Requested-With': 'XMLHttpRequest' }
                 });
@@ -2137,6 +2366,158 @@
                 $select.val(selected).trigger('change');
             }
             
+            // ---------------------------------------------------------------------
+            // "＋ Add New …" for Type, Zone and Category in the Add / Edit supplier modals.
+            // Shows a small inline strip (input + ✓ / ✕) right under the field.
+            // Type / Zone become real options (saved with the supplier); a Category is
+            // created on the server through the existing category.create flow above.
+            // ---------------------------------------------------------------------
+            function supCloseAddNew($scope) {
+                $scope.find('.sup-addnew').remove();
+            }
+
+            function supOpenAddNew($select, label, onSubmit, onCancel) {
+                var $anchor = $select.closest('.sup-select-wrap, .sup-input');
+                var $col = $anchor.parent();
+                supCloseAddNew($col);
+
+                var $strip = $(
+                    '<div class="sup-addnew">' +
+                        '<i class="mdi mdi-plus-circle-outline"></i>' +
+                        '<input type="text" class="sup-addnew-input" maxlength="100" autocomplete="off">' +
+                        '<button type="button" class="sup-addnew-ok" title="Add"><i class="mdi mdi-check"></i></button>' +
+                        '<button type="button" class="sup-addnew-x" title="Cancel"><i class="mdi mdi-close"></i></button>' +
+                    '</div>'
+                );
+                $strip.find('input').attr('placeholder', 'New ' + label + ' name…');
+                $anchor.after($strip);
+
+                function done(ok) {
+                    var name = $.trim($strip.find('input').val());
+                    if (ok && name === '') {
+                        $strip.find('input').trigger('focus');
+                        return;
+                    }
+                    $strip.remove();
+                    if (ok) { onSubmit(name); } else if (onCancel) { onCancel(); }
+                }
+                $strip.on('click', '.sup-addnew-ok', function () { done(true); });
+                $strip.on('click', '.sup-addnew-x', function () { done(false); });
+                $strip.on('keydown', 'input', function (ev) {
+                    if (ev.key === 'Enter') { ev.preventDefault(); done(true); }
+                    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done(false); }
+                });
+                setTimeout(function () { $strip.find('input').trigger('focus'); }, 30);
+            }
+
+            // Type / Zone (plain selects)
+            $(document).on('focus mousedown', 'select[data-add-new]', function () {
+                var v = $(this).val();
+                if (v !== '__add_new__') { $(this).data('prev', v); }
+            });
+            $(document).on('change', 'select[data-add-new]', function () {
+                var $sel = $(this);
+                if ($sel.val() !== '__add_new__') { return; }
+                var prev = $sel.data('prev') || '';
+                var label = $sel.attr('data-add-new');
+                supOpenAddNew($sel, label, function (name) {
+                    var found = null;
+                    $sel.find('option').each(function () {
+                        if ($(this).val() !== '__add_new__' && $.trim($(this).val()).toLowerCase() === name.toLowerCase()) {
+                            found = $(this).val();
+                            return false;
+                        }
+                    });
+                    if (found === null) {
+                        found = name;
+                        $sel.find('option[value="__add_new__"]').before(new Option(name, name, false, false));
+                        // keep the same select in every other open modal in sync
+                        $('select[data-add-new="' + label + '"]').not($sel).each(function () {
+                            $(this).find('option[value="__add_new__"]').before(new Option(name, name, false, false));
+                        });
+                    }
+                    $sel.val(found).data('prev', found);
+                }, function () {
+                    $sel.val(prev);
+                });
+            });
+
+            // Category (Select2 multi-select)
+            $(document).on('select2:select', 'select[name="category_id[]"]', function (e) {
+                var data = e.params && e.params.data ? e.params.data : null;
+                if (!data || data.id !== '__add_new__') { return; }
+                var $sel = $(this);
+                // Drop the placeholder from the selection straight away and close the list.
+                $sel.val(($sel.val() || []).filter(function (v) { return v !== '__add_new__'; })).trigger('change');
+                if ($sel.data('select2')) { $sel.select2('close'); }
+                supOpenAddNew($sel, 'category', function (name) {
+                    var existing = null;
+                    $sel.find('option').each(function () {
+                        if ($(this).val() !== '__add_new__' && $.trim($(this).text()).toLowerCase() === name.toLowerCase()) {
+                            existing = $(this).val();
+                            return false;
+                        }
+                    });
+                    if (existing !== null) {
+                        $sel.val(($sel.val() || []).concat([String(existing)])).trigger('change');
+                        return;
+                    }
+                    // Hand over to the "create category on the server" handler above.
+                    var tempId = '__new__:' + name;
+                    $sel.append(new Option(name, tempId, true, true));
+                    $sel.trigger('change');
+                    $sel.trigger({
+                        type: 'select2:select',
+                        params: { data: { id: tempId, text: name, newTag: true, newName: name } }
+                    });
+                });
+            });
+
+            // Contact picture: preview / remove
+            function supPhotoReset($w) {
+                var src = $w.attr('data-initial-src') || '';
+                $w.find('.sup-photo-input').val('');
+                $w.find('.sup-photo-remove-flag').val('0');
+                $w.find('img').attr('src', src).toggleClass('d-none', !src);
+                $w.find('.mdi-account-circle-outline').toggleClass('d-none', !!src);
+                $w.find('.sup-photo-remove').toggleClass('d-none', !src);
+                $w.find('.sup-photo-btn-text').text(src ? 'Change picture' : 'Upload picture');
+            }
+            $(document).on('change', '.sup-photo-input', function () {
+                var $w = $(this).closest('.sup-photo');
+                var file = this.files && this.files[0];
+                if (!file) { return; }
+                if (file.size > 4 * 1024 * 1024) {
+                    alert('Please choose a picture smaller than 4 MB.');
+                    this.value = '';
+                    return;
+                }
+                var url = URL.createObjectURL(file);
+                $w.find('img').attr('src', url).removeClass('d-none');
+                $w.find('.mdi-account-circle-outline').addClass('d-none');
+                $w.find('.sup-photo-remove').removeClass('d-none');
+                $w.find('.sup-photo-remove-flag').val('0');
+                $w.find('.sup-photo-btn-text').text('Change picture');
+            });
+            $(document).on('click', '.sup-photo-remove', function () {
+                var $w = $(this).closest('.sup-photo');
+                $w.find('.sup-photo-input').val('');
+                $w.find('.sup-photo-remove-flag').val('1');
+                $w.find('img').attr('src', '').addClass('d-none');
+                $w.find('.mdi-account-circle-outline').removeClass('d-none');
+                $w.find('.sup-photo-remove').addClass('d-none');
+                $w.find('.sup-photo-btn-text').text('Upload picture');
+            });
+            // Cancelling the modal puts the picture widget back to what is saved
+            $(document).on('hidden.bs.modal', '#addSupplierModal, [id^="editSupplierModal"]', function () {
+                $(this).find('.sup-photo').each(function () { supPhotoReset($(this)); });
+            });
+
+            // Closing / re-opening a modal discards any half-typed "Add New" strip.
+            $(document).on('hidden.bs.modal', '#addSupplierModal, [id^="editSupplierModal"]', function () {
+                $(this).find('.sup-addnew').remove();
+            });
+
             // Initialize Select2 when edit modal is shown
             $(document).on('shown.bs.modal', '[id^="editSupplierModal"]', function() {
                 const modal = $(this);
@@ -2309,7 +2690,9 @@
                 $.ajax({
                     url: form.attr('action'),
                     method: 'POST',
-                    data: form.serialize(),
+                    data: new FormData(form[0]),   // FormData so the contact picture is uploaded too
+                    processData: false,
+                    contentType: false,
                     dataType: 'json',
                     timeout: 60000,
                     headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
@@ -3710,6 +4093,7 @@
             del: @json(route('supplier.drafts.delete')),
             send: @json(route('supplier.drafts.send')),
             link: @json(route('supplier.forms.link')),
+            attach: @json(route('supplier.drafts.form')),
             suppliers: @json(route('supplier.list.json')),
         };
         const csrf = @json(csrf_token());
@@ -3729,7 +4113,12 @@
         const bulkEl = document.getElementById('sdmBulk');
         const resultEl = document.getElementById('sdmResult');
         const senderSel = document.getElementById('sdmSender');
-        const attachSel = document.getElementById('sdmAttach');
+        const attachByDraft = new Map(); // draft id -> form key attached to that draft (saved on the server)
+        const attachFlash = new Map();   // draft id -> 'saved' | 'saving' | 'error' (small status next to the dropdown)
+        let formsList = [];
+        const attachKey = d => attachByDraft.get(d.id) || '';
+        const formTitle = k => { const f = formsList.find(x => x.key === k); return f ? f.title + ' · ' + f.zh : ''; };
+        const LINK_PREVIEW = '🔗 [personal form link]';
         const editing = new Map(); // draft id -> { subject, body } while it is being edited inline
 
         // Supplier a single-recipient action (Email / Copy) is for: the one ticked row, else "Fill in for"
@@ -3744,10 +4133,11 @@
         async function compose(d) {
             const subject = fill(d.subject);
             let body = fill(d.body);
-            if (!attachSel.value) return { subject: subject, body: body.replace(/\{form_link\}/g, '') };
+            const formKey = attachKey(d);
+            if (!formKey) return { subject: subject, body: body.replace(/\{form_link\}/g, '') };
             const sid = targetSupplierId();
             if (!sid) throw new Error('Pick a supplier ("Fill in for") to attach a form.');
-            const j = await api(urls.link, 'POST', { supplier_id: sid, form_key: attachSel.value });
+            const j = await api(urls.link, 'POST', { supplier_id: sid, form_key: formKey });
             body = /\{form_link\}/.test(body) ? body.replace(/\{form_link\}/g, j.url) : body.replace(/\s+$/, '') + FORM_INTRO + j.url;
             return { subject: subject, body: body };
         }
@@ -3816,6 +4206,25 @@
             const bulk = isBulk();
             listEl.innerHTML = rows.map(function (d) {
                 const open = expanded.has(d.id);
+                const fk = attachKey(d);
+                const previewBody = (function () {
+                    let b = fill(d.body);
+                    if (!fk) return b;
+                    return /\{form_link\}/.test(b) ? b.replace(/\{form_link\}/g, LINK_PREVIEW) : b.replace(/\s+$/, '') + FORM_INTRO + LINK_PREVIEW;
+                })();
+                const attachRow =
+                    '<div class="d-flex flex-wrap align-items-center gap-2 mt-2 sdm-attach-row">' +
+                        '<span class="small fw-semibold text-nowrap"><i class="mdi mdi-paperclip"></i> Attach form:</span>' +
+                        '<select class="form-select form-select-sm sdm-attach" data-id="' + d.id + '" style="max-width:300px" title="The supplier gets a personal link and can fill the form only once">' +
+                            '<option value="">— No form —</option>' +
+                            formsList.map(f => '<option value="' + esc(f.key) + '"' + (f.key === fk ? ' selected' : '') + '>' + esc(f.title) + ' · ' + esc(f.zh) + '</option>').join('') +
+                        '</select>' +
+                        (attachFlash.get(d.id) === 'saving' ? '<span class="small text-muted"><span class="spinner-border spinner-border-sm"></span> Saving…</span>'
+                            : attachFlash.get(d.id) === 'saved' ? '<span class="badge bg-success"><i class="mdi mdi-check"></i> Saved</span>'
+                            : attachFlash.get(d.id) === 'error' ? '<span class="badge bg-danger">Not saved</span>'
+                            : '') +
+                        (fk ? '<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="mdi mdi-link-variant"></i> one-time link will be added</span>' : '') +
+                    '</div>';
                 return '<div class="list-group-item" data-id="' + d.id + '">' +
                     '<div class="d-flex align-items-start gap-2">' +
                     '<div class="flex-grow-1" style="min-width:0">' +
@@ -3831,9 +4240,10 @@
                                 '<button type="button" class="btn btn-sm btn-light sdm-cancel-inline" data-id="' + d.id + '">Cancel</button>' +
                             '</div></div>'
                         : open
-                        ? '<div class="small border rounded bg-light p-2 mt-1" style="white-space:pre-wrap;">' + esc(fill(d.body)) + '</div>' +
+                        ? '<div class="small border rounded bg-light p-2 mt-1" style="white-space:pre-wrap;">' + esc(previewBody) + '</div>' +
                             '<div class="mt-1"><button type="button" class="btn btn-sm btn-outline-secondary sdm-edit-inline" data-id="' + d.id + '"><i class="mdi mdi-pencil"></i> Edit</button></div>'
-                        : '<div class="small text-muted" style="white-space:pre-wrap;max-height:4.5em;overflow:hidden;">' + esc(fill(d.body)) + '</div>') +
+                        : '<div class="small text-muted" style="white-space:pre-wrap;max-height:4.5em;overflow:hidden;">' + esc(previewBody) + '</div>') +
+                    attachRow +
                     '</div>' +
                     '<button type="button" class="btn btn-sm ' + (open ? 'btn-info text-white' : 'btn-outline-info') + ' sdm-view" data-id="' + d.id + '" title="' + (open ? 'Hide full draft' : 'View full draft') + '">' +
                         '<i class="mdi ' + (open ? 'mdi-eye-off-outline' : 'mdi-eye-outline') + '"></i> View</button>' +
@@ -3849,6 +4259,9 @@
         }
         function apply(j) {
             rows = j.drafts || [];
+            // the attached form of every draft is stored on the server
+            attachByDraft.clear();
+            rows.forEach(function (d) { if (d.form_key) attachByDraft.set(d.id, d.form_key); });
             if (j.senders) {
                 senders = j.senders;
                 defaultSender = j.default_sender || '';
@@ -3857,10 +4270,7 @@
                 senderSel.value = keep && senders.some(x => x.key === keep) ? keep : (defaultSender || (senders[0] ? senders[0].key : ''));
             }
             if (j.forms) {
-                const keepForm = attachSel.value;
-                attachSel.innerHTML = '<option value="">— No form —</option>' +
-                    j.forms.map(f => '<option value="' + esc(f.key) + '">' + esc(f.title) + ' · ' + esc(f.zh) + '</option>').join('');
-                attachSel.value = j.forms.some(f => f.key === keepForm) ? keepForm : '';
+                formsList = j.forms;
             }
             if (j.placeholders) document.getElementById('sdmPlaceholders').innerHTML = j.placeholders.map(p => '<code>{' + p + '}</code>').join(' ');
             render();
@@ -3921,6 +4331,25 @@
             const ed = editing.get(Number(el.dataset.id));
             if (ed) ed[sub ? 'subject' : 'body'] = el.value;
         });
+        listEl.addEventListener('change', function (e) {
+            const sel = e.target.closest('.sdm-attach');
+            if (!sel) return;
+            const id = Number(sel.dataset.id);
+            if (sel.value) attachByDraft.set(id, sel.value); else attachByDraft.delete(id);
+            attachFlash.set(id, 'saving');
+            render();
+            showErr('');
+            // save the choice so it is still attached next time
+            api(urls.attach, 'POST', { draft_id: id, form_key: sel.value || null }).then(function () {
+                attachFlash.set(id, 'saved');
+            }).catch(function (err) {
+                attachFlash.set(id, 'error');
+                showErr(err.message);
+            }).then(function () {
+                render();
+                setTimeout(function () { attachFlash.delete(id); render(); }, 2200);
+            });
+        });
         listEl.addEventListener('click', async function (e) {
             const find = btn => rows.find(d => d.id === Number(btn.dataset.id));
             const edit = e.target.closest('.sdm-edit');
@@ -3945,7 +4374,7 @@
                 saveInline.disabled = true;
                 try {
                     // defaults are read-only, so saving one stores a new editable draft
-                    apply(await api(urls.save, 'POST', { id: d.builtin ? null : id, subject: subject, body: ed.body }));
+                    apply(await api(urls.save, 'POST', { id: d.builtin ? null : id, subject: subject, body: ed.body, form_key: attachKey(d) || null }));
                     editing.delete(id);
                     expanded.delete(id);
                     render();
@@ -3964,7 +4393,7 @@
                 const d = find(mail);
                 const ids = selectedIds();
                 const from = senderSel.options[senderSel.selectedIndex] ? senderSel.options[senderSel.selectedIndex].textContent : '';
-                const formName = attachSel.value ? attachSel.options[attachSel.selectedIndex].textContent : '';
+                const formName = attachKey(d) ? formTitle(attachKey(d)) : '';
                 if (!confirm('Send "' + d.subject.replace(/\{[a-z_]+\}/g, '…') + '" as ' + ids.length + ' separate emails (one per selected supplier)' +
                     (from ? ' from ' + from : '') + (formName ? '\nwith a personal one-time form link: ' + formName : '') + '?')) return;
                 showErr('');
@@ -3973,7 +4402,7 @@
                 mail.disabled = true;
                 mail.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Sending…';
                 try {
-                    const j = await api(urls.send, 'POST', { draft_id: d.id, supplier_ids: ids, sender: senderSel.value, form_key: attachSel.value || null });
+                    const j = await api(urls.send, 'POST', { draft_id: d.id, supplier_ids: ids, sender: senderSel.value, form_key: attachKey(d) || null });
                     const lines = (j.results || []).map(r =>
                         '<li class="' + (r.ok ? 'text-success' : 'text-danger') + '"><i class="mdi ' + (r.ok ? 'mdi-check-circle' : 'mdi-alert-circle') + '"></i> <b>' + esc(r.supplier) + '</b>' +
                         (r.email ? ' — ' + esc(r.email) : '') + (r.ok ? '' : ' — ' + esc(r.message || 'failed')) + '</li>').join('');

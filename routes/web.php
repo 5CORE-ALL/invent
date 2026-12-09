@@ -6270,6 +6270,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/supplier/drafts', [SupplierController::class, 'supplierDrafts'])->name('supplier.drafts');
     Route::post('/supplier/drafts', [SupplierController::class, 'saveSupplierDraft'])->name('supplier.drafts.save');
     Route::post('/supplier/drafts/delete', [SupplierController::class, 'deleteSupplierDraft'])->name('supplier.drafts.delete');
+    Route::post('/supplier/drafts/form', [SupplierController::class, 'saveSupplierDraftForm'])->name('supplier.drafts.form');
     Route::post('/supplier/drafts/send', [SupplierController::class, 'sendSupplierDraft'])->name('supplier.drafts.send');
     Route::post('/supplier/forms/link', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'link'])->name('supplier.forms.link');
     Route::get('/supplier/forms/responses', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'responses'])->name('supplier.forms.responses');

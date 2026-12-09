@@ -74,6 +74,16 @@
     </td>
 
 
+    <td class="text-center align-middle supplier-photo-col">
+        @php $photoUrl = $supplier->photo_url; @endphp
+        @if($photoUrl)
+            <a href="{{ $photoUrl }}" target="_blank" rel="noopener" title="{{ $supplier->name }}">
+                <img src="{{ $photoUrl }}" alt="{{ $supplier->name }}" loading="lazy" class="supplier-photo-thumb">
+            </a>
+        @else
+            <span class="supplier-photo-thumb supplier-photo-thumb--empty" title="No picture">{{ mb_strtoupper(mb_substr(trim((string) $supplier->name) ?: '?', 0, 1)) }}</span>
+        @endif
+    </td>
     <td class="supplier-name-col" title="{{ $supplier->name ?? '' }}">{{ $supplier->name ?? '-' }}</td>
     @php
         $approvalRaw = $supplier->approval_status ?? '';
@@ -286,24 +296,6 @@
         </button>
     </td>
 
-    <td class="text-center align-middle">
-        @php
-            $adv = $supplier->latestAdvance;
-            $advPct = $adv && $adv->advance_percent !== null ? (float) $adv->advance_percent : null;
-            $advAmt = $adv && $adv->advance_amount !== null ? (float) $adv->advance_amount : null;
-            $advCurr = $adv ? strtoupper((string) ($adv->currency ?? 'USD')) : 'USD';
-            $advSym = $advCurr === 'RMB' || $advCurr === 'CNY' ? '¥' : '$';
-        @endphp
-        @if($advPct !== null)
-            <span class="fw-semibold text-primary"
-                  title="{{ $advAmt !== null ? 'Advance: '.$advSym.number_format($advAmt, 2) : 'Advance %' }}">
-                {{ rtrim(rtrim(number_format($advPct, 2, '.', ''), '0'), '.') }}%
-            </span>
-        @else
-            <span class="text-muted">—</span>
-        @endif
-    </td>
-
     <td>
         @if(!empty($supplier->wechat))
             <span class="supplier-data-dot supplier-data-dot--ok" title="WeChat ID: {{ $supplier->wechat }}"></span>
@@ -357,7 +349,7 @@
     <div class="modal fade" id="editSupplierModal{{ $supplier->id }}" tabindex="-1" aria-labelledby="editSupplierModal{{ $supplier->id }}Label" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-centered shadow-none">
             <div class="modal-content border-0 shadow-lg sup-modal">
-                <form method="POST" action="{{ route('supplier.create') }}" class="needs-validation sup-form" novalidate id="editSupplierForm{{ $supplier->id }}">
+                <form method="POST" action="{{ route('supplier.create') }}" enctype="multipart/form-data" class="needs-validation sup-form" novalidate id="editSupplierForm{{ $supplier->id }}">
                     <input type="hidden" name="supplier_id" value="{{ $supplier->id }}">
                     @csrf
                     <div class="modal-header sup-header">

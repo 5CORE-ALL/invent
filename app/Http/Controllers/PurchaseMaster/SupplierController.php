@@ -102,7 +102,7 @@ class SupplierController extends Controller
         // Get total count of all suppliers (unfiltered)
         $totalCount = Supplier::count();
         
-        $suppliers = $query->with(['ratings', 'latestRemark', 'latestAdvance'])
+        $suppliers = $query->with(['ratings', 'latestRemark'])
             ->withCount('bankAccounts')
             ->paginate(20)
             ->appends($request->query());
@@ -112,11 +112,16 @@ class SupplierController extends Controller
 
         $historyMeta = $this->editHistoryMeta($suppliers->pluck('id')->all());
 
+        // Dropdown values for the Add / Edit form + type filter: the defaults plus anything already in use
+        // (so a type / zone added with "Add New" shows up for everyone).
+        $allTypes = $this->distinctValuesWithDefaults('type', ['Supplier', 'Forwarders', 'Photographer']);
+        $allZones = $this->distinctValuesWithDefaults('zone', ['GHZ', 'Ningbo', 'Tianjin']);
+
         // If AJAX request, return JSON
         if ($request->ajax()) {
             return response()->json([
                 'success' => true,
-                'html' => view('purchase-master.supplier.partials.rows', compact('suppliers', 'categories', 'canEditSupplierBank', 'historyMeta'))->render(),
+                'html' => view('purchase-master.supplier.partials.rows', compact('suppliers', 'categories', 'canEditSupplierBank', 'historyMeta', 'allTypes', 'allZones'))->render(),
                 'pagination' => (string) $suppliers->onEachSide(1)->links('pagination::bootstrap-5'),
                 'currentPage' => $suppliers->currentPage(),
                 'lastPage' => max(1, $suppliers->lastPage()),
@@ -136,7 +141,9 @@ class SupplierController extends Controller
             'direction',
             'canEditSupplierBank',
             'bankSupplierNames',
-            'historyMeta'
+            'historyMeta',
+            'allTypes',
+            'allZones'
         ));
     }
 
@@ -683,12 +690,16 @@ class SupplierController extends Controller
     private function supplierDraftsPayload(): array
     {
         $list = [];
+        $attached = Schema::hasTable('supplier_draft_forms')
+            ? DB::table('supplier_draft_forms')->pluck('form_key', 'draft_id')->all()
+            : [];
         foreach (self::DEFAULT_SUPPLIER_DRAFTS as $i => $d) {
-            $list[] = ['id' => -($i + 1), 'subject' => $d['subject'], 'body' => $d['body'], 'builtin' => true];
+            $id = -($i + 1);
+            $list[] = ['id' => $id, 'subject' => $d['subject'], 'body' => $d['body'], 'builtin' => true, 'form_key' => $attached[$id] ?? null];
         }
         if (Schema::hasTable('supplier_email_drafts')) {
             foreach (DB::table('supplier_email_drafts')->orderBy('id')->get() as $d) {
-                $list[] = ['id' => (int) $d->id, 'subject' => $d->subject, 'body' => $d->body, 'builtin' => false];
+                $list[] = ['id' => (int) $d->id, 'subject' => $d->subject, 'body' => $d->body, 'builtin' => false, 'form_key' => $attached[(int) $d->id] ?? null];
             }
         }
 
@@ -883,7 +894,9 @@ class SupplierController extends Controller
             'id' => 'nullable|integer|min:1',
             'subject' => 'required|string|max:255',
             'body' => 'required|string|max:10000',
+            'form_key' => 'nullable|string|max:50',
         ]);
+        $formKey = ! empty($data['form_key']) && SupplierForms::get($data['form_key']) ? $data['form_key'] : null;
 
         if (! empty($data['id'])) {
             $updated = DB::table('supplier_email_drafts')->where('id', (int) $data['id'])->update([
@@ -895,16 +908,64 @@ class SupplierController extends Controller
                 return response()->json(['success' => false, 'message' => 'Draft not found.'], 404);
             }
         } else {
-            DB::table('supplier_email_drafts')->insert([
+            $newId = DB::table('supplier_email_drafts')->insertGetId([
                 'subject' => trim($data['subject']),
                 'body' => $data['body'],
                 'created_by' => trim((string) (Auth::user()->name ?? '')) ?: 'System',
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            // a copy made from a default draft keeps the form that was attached to it
+            if ($formKey) {
+                $this->storeDraftFormKey((int) $newId, $formKey);
+            }
         }
 
         return response()->json($this->supplierDraftsPayload());
+    }
+
+    private function storeDraftFormKey(int $draftId, ?string $formKey): void
+    {
+        if (! Schema::hasTable('supplier_draft_forms')) {
+            return;
+        }
+        if (! $formKey) {
+            DB::table('supplier_draft_forms')->where('draft_id', $draftId)->delete();
+
+            return;
+        }
+        DB::table('supplier_draft_forms')->updateOrInsert(
+            ['draft_id' => $draftId],
+            [
+                'form_key' => $formKey,
+                'updated_by' => trim((string) (Auth::user()->name ?? '')) ?: 'System',
+                'updated_at' => now(),
+                'created_at' => now(),
+            ]
+        );
+    }
+
+    /** Remember which form is attached to a draft (empty form_key = none). */
+    public function saveSupplierDraftForm(Request $request)
+    {
+        if ($deny = $this->denyUnlessInternalUser()) {
+            return $deny;
+        }
+        if (! Schema::hasTable('supplier_draft_forms')) {
+            return response()->json(['success' => false, 'message' => 'Run "php artisan migrate" once to save attached forms.'], 503);
+        }
+
+        $data = $request->validate([
+            'draft_id' => 'required|integer|not_in:0',
+            'form_key' => 'nullable|string|max:50',
+        ]);
+        $formKey = $data['form_key'] ?? null;
+        if ($formKey && ! SupplierForms::get($formKey)) {
+            return response()->json(['success' => false, 'message' => 'Unknown form.'], 422);
+        }
+        $this->storeDraftFormKey((int) $data['draft_id'], $formKey ?: null);
+
+        return response()->json(['success' => true, 'draft_id' => (int) $data['draft_id'], 'form_key' => $formKey ?: null]);
     }
 
     public function deleteSupplierDraft(Request $request)
@@ -918,8 +979,27 @@ class SupplierController extends Controller
 
         $data = $request->validate(['id' => 'required|integer|min:1']);
         DB::table('supplier_email_drafts')->where('id', (int) $data['id'])->delete();
+        $this->storeDraftFormKey((int) $data['id'], null);
 
         return response()->json($this->supplierDraftsPayload());
+    }
+
+    /** @param array<int, string> $defaults @return array<int, string> */
+    private function distinctValuesWithDefaults(string $column, array $defaults): array
+    {
+        $used = Supplier::query()->whereNotNull($column)->where($column, '!=', '')->distinct()->pluck($column)
+            ->map(fn ($v) => trim((string) $v))->filter()->all();
+        $seen = [];
+        $out = [];
+        foreach (array_merge($defaults, $used) as $v) {
+            $k = mb_strtolower($v);
+            if ($v !== '' && ! isset($seen[$k])) {
+                $seen[$k] = true;
+                $out[] = $v;
+            }
+        }
+
+        return $out;
     }
 
     // ── Edit history (who changed what on the Suppliers page) ──
@@ -930,7 +1010,7 @@ class SupplierController extends Controller
         'alias' => 'Alias', 'parent' => 'Parent', 'country_code' => 'Prefix', 'phone' => 'Phone', 'city' => 'City',
         'zone' => 'Zone', 'email' => 'Email', 'whatsapp' => 'WhatsApp', 'wechat' => 'WeChat', 'alibaba' => 'Alibaba',
         'link_1688' => '1688', 'qq' => 'QQ', 'website' => 'Website', 'others' => 'Others', 'address' => 'Address',
-        'bank_details' => 'Bank details', 'approval_status' => 'Approved',
+        'bank_details' => 'Bank details', 'approval_status' => 'Approved', 'photo' => 'Picture',
     ];
 
     private const HISTORY_APPROVAL = ['red' => 'Disqualified', 'yellow' => 'Explore', 'green' => 'Qualified'];
@@ -1054,10 +1134,22 @@ class SupplierController extends Controller
 
     public function postSupplier(Request $request)
     {
+        // "＋ Add New…" placeholder entries from the form must never be saved as real values.
+        if (is_array($request->input('category_id'))) {
+            $request->merge(['category_id' => array_values(array_filter(
+                $request->input('category_id'),
+                fn ($v) => $v !== '__add_new__'
+            ))]);
+        }
+        if ($request->input('zone') === '__add_new__') {
+            $request->merge(['zone' => null]);
+        }
+
         $data = $request->except('_token');
 
         $rules = [
-            'type'         => 'required|string',
+            'photo'        => 'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:4096',
+            'type'         => 'required|string|not_in:__add_new__',
             'category_id'  => 'required|array',
             'category_id.*'=> 'integer',
             'name'         => 'required|string',
@@ -1120,6 +1212,18 @@ class SupplierController extends Controller
                     : (in_array($ap, ['red', 'green', 'yellow'], true) ? $ap : null);
             }
 
+            // Contact picture: upload / replace / remove (public/uploads/suppliers)
+            if (Schema::hasColumn('suppliers', 'photo')) {
+                if ($request->hasFile('photo')) {
+                    $newPhoto = $this->storeSupplierPhoto($request->file('photo'));
+                    $this->deleteSupplierPhotoFile($supplier->photo);
+                    $supplier->photo = $newPhoto;
+                } elseif ($request->input('remove_photo') === '1' && $supplier->photo) {
+                    $this->deleteSupplierPhotoFile($supplier->photo);
+                    $supplier->photo = null;
+                }
+            }
+
             $isNewSupplier = ! $supplier->exists;
             $dirty = $supplier->getDirty();
             $original = $supplier->getOriginal();
@@ -1151,6 +1255,29 @@ class SupplierController extends Controller
         }
 
         return redirect()->back();
+    }
+
+    private function storeSupplierPhoto(\Illuminate\Http\UploadedFile $file): string
+    {
+        $dir = public_path('uploads/suppliers');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        $ext = strtolower($file->extension() ?: 'jpg');
+        $name = 'supplier_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+        $file->move($dir, $name);
+
+        return $name;
+    }
+
+    private function deleteSupplierPhotoFile(?string $name): void
+    {
+        if ($name && basename($name) === $name) {
+            $path = public_path('uploads/suppliers/' . $name);
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        }
     }
 
     public function updateApprovalStatus(Request $request, $id)
