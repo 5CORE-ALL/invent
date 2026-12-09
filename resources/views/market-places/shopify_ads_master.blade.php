@@ -236,6 +236,8 @@
 @endsection
 
 @section('content')
+    @include('layouts.shared/page-title', ['sub_title' => 'Ads Masters', 'page_title' => 'Social media dashboard'])
+
     <div class="row">
         <div class="col-12">
             <div class="card">
