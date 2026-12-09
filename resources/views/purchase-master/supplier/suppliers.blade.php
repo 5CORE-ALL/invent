@@ -1274,6 +1274,10 @@
 
                 <div class="miss-bar" id="miss-bar">
                     <span class="miss-bar-label"><i class="mdi mdi-circle-small text-danger"></i>No data:</span>
+                    <span class="miss-badge" data-miss="category_id" role="button" tabindex="0" title="Show only suppliers with no Category. Click again to clear.">Category <b class="miss-n">{{ (int) ($missingCounts['category_id'] ?? 0) }}</b></span>
+                    <span class="miss-badge" data-miss="company" role="button" tabindex="0" title="Show only suppliers with no Company. Click again to clear.">Company <b class="miss-n">{{ (int) ($missingCounts['company'] ?? 0) }}</b></span>
+                    <span class="miss-badge" data-miss="zone" role="button" tabindex="0" title="Show only suppliers with no Zone. Click again to clear.">Zone <b class="miss-n">{{ (int) ($missingCounts['zone'] ?? 0) }}</b></span>
+                    <span class="miss-badge" data-miss="phone" role="button" tabindex="0" title="Show only suppliers with no Phone. Click again to clear.">Phone <b class="miss-n">{{ (int) ($missingCounts['phone'] ?? 0) }}</b></span>
                     <span class="miss-badge" data-miss="alibaba" role="button" tabindex="0" title="Show only suppliers with no Ali (red dot). Click again to clear.">Ali <b class="miss-n">{{ (int) ($missingCounts['alibaba'] ?? 0) }}</b></span>
                     <span class="miss-badge" data-miss="link_1688" role="button" tabindex="0" title="Show only suppliers with no 1688 (red dot). Click again to clear.">1688 <b class="miss-n">{{ (int) ($missingCounts['link_1688'] ?? 0) }}</b></span>
                     <span class="miss-badge" data-miss="qq" role="button" tabindex="0" title="Show only suppliers with no QQ (red dot). Click again to clear.">QQ <b class="miss-n">{{ (int) ($missingCounts['qq'] ?? 0) }}</b></span>
@@ -4629,7 +4633,19 @@
                 mail.disabled = true;
                 mail.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Sending…';
                 try {
-                    const j = await api(urls.send, 'POST', { draft_id: d.id, supplier_ids: ids, sender: senderSel.value, form_key: attachKey(d) || null });
+                    // No limit on how many suppliers: they are sent in batches of 25 (no timeouts), with progress shown.
+                    const j = { sent: 0, failed: 0, results: [], from: '' };
+                    const BATCH = 25;
+                    for (let i = 0; i < ids.length; i += BATCH) {
+                        if (ids.length > BATCH) {
+                            mail.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Sending ' + Math.min(i + BATCH, ids.length) + ' / ' + ids.length + '…';
+                        }
+                        const part = await api(urls.send, 'POST', { draft_id: d.id, supplier_ids: ids.slice(i, i + BATCH), sender: senderSel.value, form_key: attachKey(d) || null });
+                        j.sent += part.sent || 0;
+                        j.failed += part.failed || 0;
+                        j.results = j.results.concat(part.results || []);
+                        j.from = part.from || j.from;
+                    }
                     const lines = (j.results || []).map(r =>
                         '<li class="' + (r.ok ? 'text-success' : 'text-danger') + '"><i class="mdi ' + (r.ok ? 'mdi-check-circle' : 'mdi-alert-circle') + '"></i> <b>' + esc(r.supplier) + '</b>' +
                         (r.email ? ' — ' + esc(r.email) : '') + (r.ok ? '' : ' — ' + esc(r.message || 'failed')) + '</li>').join('');

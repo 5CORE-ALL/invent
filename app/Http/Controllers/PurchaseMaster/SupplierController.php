@@ -57,7 +57,7 @@ class SupplierController extends Controller
 
         // "Missing data" badges (red dots): how many suppliers lack each field, and the optional filter
         // ?missing=email,qq (suppliers that lack ALL the listed fields).
-        $missingFields = ['alibaba', 'link_1688', 'qq', 'email', 'whatsapp', 'wechat'];
+        $missingFields = ['category_id', 'company', 'zone', 'phone', 'alibaba', 'link_1688', 'qq', 'email', 'whatsapp', 'wechat'];
         $missingCounts = array_fill_keys(array_merge($missingFields, ['bank']), 0);
         try {
             $selects = array_map(
@@ -823,7 +823,7 @@ class SupplierController extends Controller
 
         $data = $request->validate([
             'draft_id' => 'required|integer',
-            'supplier_ids' => 'required|array|min:1|max:50',
+            'supplier_ids' => 'required|array|min:1',   // no upper limit (the page sends them in small batches)
             'supplier_ids.*' => 'integer',
             'sender' => 'nullable|string|max:40',
             'form_key' => 'nullable|string|max:40',
@@ -864,6 +864,7 @@ class SupplierController extends Controller
 
         $senderName = trim((string) (Auth::user()->name ?? '')) ?: $sender['name'];
         $results = [];
+        @set_time_limit(0);
 
         $suppliers = Supplier::whereNull('deleted_at')
             ->whereIn('id', array_unique($data['supplier_ids']))
@@ -1361,7 +1362,7 @@ class SupplierController extends Controller
     public function bulkUpdateSuppliers(Request $request)
     {
         $payload = $request->validate([
-            'ids'       => 'required|array|min:1|max:1000',
+            'ids'       => 'required|array|min:1',
             'ids.*'     => 'integer',
             'fields'    => 'required|array|min:1',
         ]);
