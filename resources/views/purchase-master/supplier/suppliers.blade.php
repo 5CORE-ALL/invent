@@ -1225,6 +1225,10 @@
                                 title="Saved email drafts for suppliers">
                                 <i class="mdi mdi-email-open-outline me-1"></i>Draft emails
                             </button>
+                            <button type="button" id="supplier-formlinks-btn" class="btn btn-outline-primary btn-sm text-nowrap"
+                                title="Copy the link of any supplier form">
+                                <i class="mdi mdi-link-variant me-1"></i>Form links
+                            </button>
                             <button type="button" id="supplier-responses-btn" class="btn btn-outline-info btn-sm text-nowrap"
                                 title="Forms sent to suppliers and the answers they submitted">
                                 <i class="mdi mdi-clipboard-text-outline me-1"></i>Form responses
@@ -1691,6 +1695,34 @@
 </div>
 
 {{-- Form responses: forms emailed to suppliers and what they submitted --}}
+<div class="modal fade" id="supplierFormLinksModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold"><i class="mdi mdi-link-variant me-1"></i>Form links <span class="small opacity-75">表单链接</span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger py-2 d-none" id="sflError"></div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <label class="small fw-semibold mb-0" for="sflSupplier"><i class="mdi mdi-account-outline"></i> Link for supplier:</label>
+                    <select id="sflSupplier" class="form-select form-select-sm" style="max-width: 320px;">
+                        <option value="">— Select a supplier —</option>
+                    </select>
+                </div>
+                <div class="small text-muted mb-3" id="sflHelp">
+                    Each link is personal to the supplier and can be filled in <b>only once</b>. Pick a supplier (or tick suppliers in the table — one link each),
+                    then press the copy button next to a form.
+                </div>
+                <div id="sflList" class="list-group"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="supplierResponsesModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg">
@@ -1740,10 +1772,12 @@
                     <select id="sdmSupplier" class="form-select form-select-sm" style="max-width: 260px;">
                         <option value="">— Select a supplier —</option>
                     </select>
+                    <label class="small fw-semibold mb-0 ms-2" for="sdmSender"><i class="mdi mdi-email-fast-outline"></i> Send from:</label>
+                    <select id="sdmSender" class="form-select form-select-sm" style="max-width: 280px;"></select>
                     <button type="button" class="btn btn-primary btn-sm ms-auto" id="sdmAddToggle"><i class="mdi mdi-plus"></i> Add</button>
                 </div>
                 <div class="small text-muted mb-2" id="sdmHelp">
-                    Pick a supplier to fill in the placeholders, then use <b>Email</b> to open the draft in your mail app or <b>Copy</b> to copy it.
+                    Pick a supplier to fill in the placeholders, then press <b>Send</b> to email it straight from the system (no mail app opens) or <b>Copy</b> to copy it.
                     On any draft use <b>Attach form</b> to add a one-time form link the supplier can fill in only once (answers appear under <b>Form responses</b>).
                 </div>
                 <div class="alert alert-success py-2 mb-2 d-none" id="sdmBulk">
@@ -1753,8 +1787,6 @@
                             <b id="sdmBulkCount">0</b> suppliers are selected in the table. <b>Send</b> emails the chosen draft to
                             <u>each of them separately</u> (one personal email per supplier; <code>{supplier}</code> and <code>{company}</code> are filled in for each).
                         </div>
-                        <label class="small fw-semibold mb-0" for="sdmSender">Send from:</label>
-                        <select id="sdmSender" class="form-select form-select-sm" style="max-width: 280px;"></select>
                     </div>
                 </div>
                 <div class="d-none mb-2" id="sdmResult"></div>
@@ -4249,7 +4281,7 @@
                         '<i class="mdi ' + (open ? 'mdi-eye-off-outline' : 'mdi-eye-outline') + '"></i> View</button>' +
                     (bulk
                         ? '<button type="button" class="btn btn-sm btn-success sdm-mail" data-id="' + d.id + '" title="Send a separate email to each of the ' + selectedIds().length + ' selected suppliers"><i class="mdi mdi-send"></i> Send to ' + selectedIds().length + '</button>'
-                        : '<button type="button" class="btn btn-sm btn-outline-primary sdm-mail" data-id="' + d.id + '" title="Open in your mail app"><i class="mdi mdi-email-outline"></i> Email</button>') +
+                        : '<button type="button" class="btn btn-sm btn-outline-success sdm-mail" data-id="' + d.id + '" title="Send this email to the supplier"><i class="mdi mdi-send"></i> Send</button>') +
                     '<button type="button" class="btn btn-sm btn-outline-secondary sdm-copy" data-id="' + d.id + '" title="Copy subject and message"><i class="mdi mdi-content-copy"></i> Copy</button>' +
                     (d.builtin ? '' :
                         '<button type="button" class="btn btn-sm btn-link p-0 sdm-edit" data-id="' + d.id + '" title="Edit"><i class="mdi mdi-pencil"></i></button>' +
@@ -4389,12 +4421,16 @@
                 return;
             }
             const mail = e.target.closest('.sdm-mail');
-            if (mail && isBulk()) {
+            if (mail) {
                 const d = find(mail);
-                const ids = selectedIds();
+                const bulk = isBulk();
+                const ids = bulk ? selectedIds() : [targetSupplierId()].filter(Boolean);
+                if (!ids.length) { showErr('Pick a supplier ("Fill in for") or tick a supplier in the table first.'); return; }
                 const from = senderSel.options[senderSel.selectedIndex] ? senderSel.options[senderSel.selectedIndex].textContent : '';
                 const formName = attachKey(d) ? formTitle(attachKey(d)) : '';
-                if (!confirm('Send "' + d.subject.replace(/\{[a-z_]+\}/g, '…') + '" as ' + ids.length + ' separate emails (one per selected supplier)' +
+                const who = bulk ? ids.length + ' separate emails (one per selected supplier)'
+                    : 'an email to ' + ((suppliers.find(x => Number(x.id) === ids[0]) || {}).name || 'the supplier');
+                if (!confirm('Send "' + d.subject.replace(/\{[a-z_]+\}/g, '…') + '" as ' + who +
                     (from ? ' from ' + from : '') + (formName ? '\nwith a personal one-time form link: ' + formName : '') + '?')) return;
                 showErr('');
                 resultEl.classList.add('d-none');
@@ -4409,21 +4445,9 @@
                     resultEl.className = 'alert ' + (j.failed ? 'alert-warning' : 'alert-success') + ' py-2 mb-2';
                     resultEl.innerHTML = '<div class="fw-semibold mb-1">Sent ' + j.sent + ' email' + (j.sent === 1 ? '' : 's') + (j.failed ? ', ' + j.failed + ' failed' : '') +
                         ' (from ' + esc(j.from) + ')</div><ul class="list-unstyled mb-0 small">' + lines + '</ul>';
+                    resultEl.scrollIntoView({ block: 'nearest' });
                 } catch (err) { showErr(err.message); }
                 finally { mail.disabled = false; mail.innerHTML = orig; }
-                return;
-            }
-            if (mail) {
-                const d = find(mail);
-                const s = currentSupplier();
-                showErr('');
-                mail.disabled = true;
-                try {
-                    const c = await compose(d);
-                    window.location.href = 'mailto:' + encodeURIComponent((s && s.email ? s.email.split(/[;,]/)[0] : '').trim()) +
-                        '?subject=' + encodeURIComponent(c.subject) + '&body=' + encodeURIComponent(c.body);
-                } catch (err) { showErr(err.message); }
-                finally { mail.disabled = false; }
                 return;
             }
             const copy = e.target.closest('.sdm-copy');
@@ -4447,6 +4471,140 @@
     })();
     </script>
 
+
+    {{-- Form links: copy the link of any supplier form --}}
+    <script>
+    (function () {
+        const FORMS = @json(collect(\App\Support\SupplierForms::all())->map(fn ($f, $k) => ['key' => $k, 'title' => $f['title'], 'zh' => $f['zh'], 'intro' => $f['intro'] ?? ''])->values());
+        const urls = { link: @json(route('supplier.forms.link')), suppliers: @json(route('supplier.list.json')) };
+        const csrf = @json(csrf_token());
+        const modalEl = document.getElementById('supplierFormLinksModal');
+        const listEl = document.getElementById('sflList');
+        const errEl = document.getElementById('sflError');
+        const supSel = document.getElementById('sflSupplier');
+        let suppliers = [];
+        let loaded = false;
+        const made = {}; // form key -> text of the last generated link(s)
+
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        function showErr(m) { errEl.textContent = m || ''; errEl.classList.toggle('d-none', !m); }
+        function ticked() {
+            return Array.from(document.querySelectorAll('#suppliers-table tbody .supplier-row-select:checked')).map(cb => Number(cb.value)).filter(Boolean);
+        }
+        function nameOf(id) { const s = suppliers.find(x => Number(x.id) === Number(id)); return s ? s.name : ('#' + id); }
+        async function copyText(text) {
+            try {
+                await navigator.clipboard.writeText(text);
+            } catch (e) {
+                const ta = document.createElement('textarea');
+                ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                document.body.appendChild(ta); ta.select();
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                if (!ok) throw new Error('Could not copy to the clipboard.');
+            }
+        }
+        function render() {
+            listEl.innerHTML = FORMS.map(function (f) {
+                const text = made[f.key];
+                return '<div class="list-group-item" data-key="' + esc(f.key) + '">' +
+                    '<div class="d-flex align-items-start gap-2">' +
+                        '<div class="flex-grow-1" style="min-width:0">' +
+                            '<div class="fw-semibold">' + esc(f.title) + ' <span class="text-muted fw-normal">· ' + esc(f.zh) + '</span></div>' +
+                            '<div class="small text-muted">' + esc(f.intro) + '</div>' +
+                        '</div>' +
+                        '<button type="button" class="btn btn-sm btn-outline-primary text-nowrap sfl-copy" data-key="' + esc(f.key) + '" title="Create the link and copy it"><i class="mdi mdi-content-copy"></i> Copy link</button>' +
+                    '</div>' +
+                    (text ? '<div class="input-group input-group-sm mt-2"><textarea class="form-control sfl-out" rows="' + Math.min(4, text.split('\n').length) + '" readonly>' + esc(text) + '</textarea>' +
+                        '<button type="button" class="btn btn-outline-secondary sfl-recopy" data-key="' + esc(f.key) + '" title="Copy again"><i class="mdi mdi-content-copy"></i></button></div>' : '') +
+                '</div>';
+            }).join('');
+        }
+        async function loadSuppliers() {
+            if (loaded) return;
+            try {
+                const res = await fetch(urls.suppliers, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                const j = await res.json();
+                suppliers = j.suppliers || [];
+                loaded = true;
+                supSel.innerHTML = '<option value="">— Select a supplier —</option>' + suppliers.map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('');
+            } catch (e) { /* the select just stays empty */ }
+        }
+        function targets() {
+            const t = ticked();
+            if (t.length) return t;
+            return supSel.value ? [Number(supSel.value)] : [];
+        }
+        async function make(formKey) {
+            const ids = targets();
+            if (!ids.length) throw new Error('Pick a supplier (or tick suppliers in the table) first.');
+            const lines = [];
+            for (const id of ids) {
+                const res = await fetch(urls.link, {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
+                    body: JSON.stringify({ supplier_id: id, form_key: formKey }),
+                });
+                const j = await res.json().catch(() => ({}));
+                if (!res.ok || j.success === false) throw new Error(j.message || 'Could not create the link.');
+                lines.push(ids.length > 1 ? nameOf(id) + ': ' + j.url : j.url);
+            }
+            return lines.join('\n');
+        }
+        function refreshHelp() {
+            const n = ticked().length;
+            supSel.disabled = n > 0;
+            document.getElementById('sflHelp').innerHTML = n > 0
+                ? '<b>' + n + '</b> supplier' + (n === 1 ? ' is' : 's are') + ' ticked in the table — a personal link is created for ' + (n === 1 ? 'it' : 'each') + '. Each link can be filled in <b>only once</b>.'
+                : 'Each link is personal to the supplier and can be filled in <b>only once</b>. Pick a supplier (or tick suppliers in the table — one link each), then press <b>Copy link</b> next to a form.';
+        }
+
+        document.getElementById('supplier-formlinks-btn').addEventListener('click', function () {
+            showErr('');
+            Object.keys(made).forEach(k => delete made[k]);
+            refreshHelp();
+            render();
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            loadSuppliers().then(function () {
+                const t = ticked();
+                if (t.length === 1) supSel.value = String(t[0]);
+            });
+        });
+        supSel.addEventListener('change', function () { Object.keys(made).forEach(k => delete made[k]); render(); });
+        listEl.addEventListener('click', async function (e) {
+            const re = e.target.closest('.sfl-recopy');
+            if (re) {
+                try { await copyText(made[re.dataset.key] || ''); re.innerHTML = '<i class="mdi mdi-check"></i>'; setTimeout(() => { re.innerHTML = '<i class="mdi mdi-content-copy"></i>'; }, 1200); }
+                catch (err) { showErr(err.message); }
+                return;
+            }
+            const btn = e.target.closest('.sfl-copy');
+            if (!btn) return;
+            showErr('');
+            const key = btn.dataset.key;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Creating…';
+            try {
+                made[key] = await make(key);
+                render();
+                const again = listEl.querySelector('.sfl-copy[data-key="' + key + '"]');
+                try {
+                    await copyText(made[key]);
+                    if (again) { again.classList.replace('btn-outline-primary', 'btn-success'); again.innerHTML = '<i class="mdi mdi-check"></i> Copied'; }
+                } catch (err) {
+                    showErr('Link created — copy it from the box below.');
+                }
+                setTimeout(render, 1800);
+            } catch (err) {
+                showErr(err.message);
+                btn.disabled = false;
+                btn.innerHTML = '<i class="mdi mdi-content-copy"></i> Copy link';
+            }
+        });
+    })();
+    </script>
 
     {{-- Edit history popup (History column) --}}
     <script>
