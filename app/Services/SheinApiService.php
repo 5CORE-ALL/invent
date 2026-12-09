@@ -4921,29 +4921,34 @@ class SheinApiService
         // added to every SKC that has none (new listings and every edit, so updating images keeps it too). Shein's image
         // type for it is tried from SHEIN_SKU_IMAGE_TYPES (the one that worked last time first); an answer that refuses
         // the image falls back to the next type and finally to the plain payload, so a publish is never worse than before.
+        // Every configured type is sent at once (the main image repeated under each), so whichever one Shein reads as the
+        // SKU image is there. A refusal about the picture falls back to one type at a time and finally to the plain payload.
         $types = $this->skuImageTypes();
-        $variants = [];
-        foreach ($types as $type) {
-            $variant = self::withSkuImage($payload, $type);
-            if ($variant !== null) {
-                $variants[$type] = $variant;
-            }
-        }
-        // Nothing to add (the SKC already has its SKU image, or there is no image): send as it is.
-        if ($variants === [] || ! isset($variants[$types[0] ?? 0])) {
+        $attempts = [];
+        $all = self::withSkuImage($payload, $types);
+        if ($all === null) {
+            // Nothing to add (the SKC already has its SKU image, or there is no image): send as it is.
             return $this->sendPublishOrEdit($payload);
         }
+        $attempts['all'] = $all;
+        if (count($types) > 1) {
+            foreach ($types as $type) {
+                $one = self::withSkuImage($payload, [$type]);
+                if ($one !== null) {
+                    $attempts[$type] = $one;
+                }
+            }
+        }
 
-        foreach ($variants as $type => $variant) {
+        foreach ($attempts as $label => $variant) {
             $result = $this->sendPublishOrEdit($variant);
             if (! empty($result['success'])) {
-                Cache::put('shein.sku_image_type', $type, now()->addDays(60));
-                $result['message'] = rtrim((string) ($result['message'] ?? '')).' The main image was also set as the SKU image.';
+                $result['message'] = rtrim((string) ($result['message'] ?? '')).' The main image was also sent as the SKU image (image type '.($label === 'all' ? implode(' + ', $types) : $label).').';
 
                 return $result;
             }
             $text = mb_strtolower(implode(' | ', array_map('strval', (array) ($result['validation'] ?? []))).' '.(string) ($result['message'] ?? ''));
-            Log::warning('Shein publishOrEdit with SKU image type '.$type.' was not accepted', ['message' => mb_substr($text, 0, 600)]);
+            Log::warning('Shein publishOrEdit with SKU image type '.$label.' was not accepted', ['message' => mb_substr($text, 0, 800)]);
             if (! preg_match('/image|picture|photo|\bimg\b/u', $text)) {
                 // Not about the picture: the same answer the plain payload would get.
                 return $result;
@@ -4953,17 +4958,12 @@ class SheinApiService
         return $this->sendPublishOrEdit($payload);
     }
 
-    /** Shein image types tried for the "SKU Image" (colour-block / swatch image), the last working one first. */
+    /** Shein image types sent for the "SKU Image" of Seller Hub (SHEIN_SKU_IMAGE_TYPES, comma separated). */
     private function skuImageTypes(): array
     {
         $configured = trim((string) config('services.shein.sku_image_types', '6,5'));
-        $types = array_values(array_unique(array_filter(array_map('intval', preg_split('/[\s,;]+/', $configured) ?: []), static fn ($t) => $t > 0)));
-        $learned = (int) Cache::get('shein.sku_image_type', 0);
-        if ($learned > 0 && in_array($learned, $types, true)) {
-            $types = array_merge([$learned], array_values(array_diff($types, [$learned])));
-        }
 
-        return $types;
+        return array_values(array_unique(array_filter(array_map('intval', preg_split('/[\s,;]+/', $configured) ?: []), static fn ($t) => $t > 0)));
     }
 
     /**
@@ -4972,7 +4972,7 @@ class SheinApiService
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>|null
      */
-    private static function withSkuImage(array $payload, int $type): ?array
+    private static function withSkuImage(array $payload, array $types): ?array
     {
         $changed = false;
         foreach ((array) ($payload['skc_list'] ?? []) as $i => $skc) {
@@ -4980,29 +4980,32 @@ class SheinApiService
             if ($list === []) {
                 continue;
             }
-            $has = false;
+            $present = [];
             $main = '';
             foreach ($list as $row) {
                 $rowType = (int) ($row['image_type'] ?? 0);
                 if ($rowType === 1 && $main === '') {
                     $main = trim((string) ($row['image_url'] ?? ''));
                 }
-                if ($rowType === $type) {
-                    $has = true;
-                }
+                $present[$rowType] = true;
             }
             if ($main === '') {
                 $main = trim((string) ($list[0]['image_url'] ?? ''));
             }
-            if ($has || $main === '') {
+            if ($main === '') {
                 continue;
             }
-            $payload['skc_list'][$i]['image_info']['image_info_list'][] = [
-                'image_sort' => 1,
-                'image_type' => (string) $type,
-                'image_url' => $main,
-            ];
-            $changed = true;
+            foreach ($types as $type) {
+                if (isset($present[$type])) {
+                    continue;
+                }
+                $payload['skc_list'][$i]['image_info']['image_info_list'][] = [
+                    'image_sort' => 1,
+                    'image_type' => (string) $type,
+                    'image_url' => $main,
+                ];
+                $changed = true;
+            }
         }
 
         return $changed ? $payload : null;
@@ -5085,7 +5088,10 @@ class SheinApiService
             'success' => true,
             'message' => 'Shein accepted the product ('.implode(', ', array_keys($ids)).'). '
                 .'New products go through Shein\'s review before they show in Seller Hub; search Product List by that SPU code.'
+                // Shein keeps a product as a DRAFT in Seller Hub when it still reports missing fields: say which.
+                .($validation !== [] ? ' Shein still reports (the product may stay a draft in Seller Hub until fixed): '.implode(' | ', array_slice($validation, 0, 8)).'.' : '')
                 .($notices !== [] ? ' Shein note: '.implode(' | ', $notices) : ''),
+            'warnings' => $validation,
             'spu_name' => $spu !== '' ? $spu : null,
             'sku_code' => $skuCode !== '' ? $skuCode : null,
             'notices' => $notices,
