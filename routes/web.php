@@ -5253,6 +5253,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/ebay1-data/push', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'pushSpecifics'])->name('ebay1.data.push');
     Route::post('/ebay1-data/cell-styles', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'saveCellStyles'])->name('ebay1.data.cell.styles');
     Route::get('/ebay1-data/ebay-categories', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'ebayCategories'])->name('ebay1.data.ebay.categories');
+    Route::get('/ebay1-data/category-suggestions', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'categorySuggestions'])->name('ebay1.data.category.suggestions');
     Route::post('/ebay1-data/change-category', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'changeCategory'])->name('ebay1.data.change.category');
     Route::get('/ebay1-data/missing-history', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'missingHistory'])->name('ebay1.data.missing.history');
     Route::post('/ebay1-data/missing-history', [\App\Http\Controllers\MarketPlace\Ebay1DataController::class, 'saveMissingHistory'])->name('ebay1.data.missing.history.save');

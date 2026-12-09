@@ -1856,6 +1856,59 @@ class Ebay1DataController extends Controller
     }
 
     /**
+     * GET /ebay1-data/category-suggestions?q=<title>&paths[]=<category path of a sibling>
+     * Suggestions for the Change Category window: what eBay itself suggests for the title (Taxonomy API), and the eBay
+     * category ID of every category the sibling SKUs already sit in, so a click on it can be applied straight away.
+     */
+    public function categorySuggestions(Request $request)
+    {
+        @set_time_limit(120);
+        @ini_set('memory_limit', '1024M');
+        $title = trim((string) $request->query('q', ''));
+        $paths = array_slice(array_values(array_unique(array_filter(array_map(
+            static fn ($p) => trim((string) $p),
+            (array) $request->query('paths', [])
+        )))), 0, 30);
+
+        $siblings = [];
+        foreach ($paths as $path) {
+            $hit = EbayCategoryTree::byPath($path);
+            if ($hit !== null) {
+                $siblings[] = ['id' => $hit['id'], 'path' => $hit['path'], 'from' => $path];
+            }
+        }
+
+        $ebay = [];
+        $note = '';
+        if ($title !== '') {
+            try {
+                $service = new \App\Services\Ebay2ApiService();
+                if ($service->isConfigured()) {
+                    $found = $service->getCategorySuggestions(mb_substr($title, 0, 350));
+                    if ($found['success'] ?? false) {
+                        foreach (array_slice((array) ($found['categories'] ?? []), 0, 8) as $cat) {
+                            $id = trim((string) ($cat['id'] ?? ''));
+                            if ($id === '') {
+                                continue;
+                            }
+                            $known = EbayCategoryTree::byId($id);
+                            $ebay[] = ['id' => $id, 'path' => $known['path'] ?? (string) ($cat['path'] ?? $id)];
+                        }
+                    } else {
+                        $note = (string) ($found['message'] ?? '');
+                    }
+                } else {
+                    $note = 'The eBay API is not configured on this server.';
+                }
+            } catch (\Throwable $e) {
+                $note = $e->getMessage();
+            }
+        }
+
+        return response()->json(['success' => true, 'siblings' => $siblings, 'ebay' => $ebay, 'note' => $note]);
+    }
+
+    /**
      * POST /ebay1-data/change-category
      * Moves the given SKUs to one eBay category: on the live eBay 1 listing when there is one, and in this app
      * (Category Master, so Technical Specifications follows, and the stored eBay 1 pull of each SKU, which is what
