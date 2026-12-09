@@ -1439,6 +1439,17 @@ class SheinApiService
     }
 
     /**
+     * Read-only diagnostics (artisan shein:probe-images --spec): one signed POST, any endpoint.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function probePost(string $endpoint, array $payload): array
+    {
+        return $this->sheinApiPost($endpoint, $payload);
+    }
+
+    /**
      * POST signed JSON to Shein Open API.
      *
      * @param  array<string, mixed>  $payload

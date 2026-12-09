@@ -699,6 +699,8 @@ class SheinListingPublishService
                 continue;
             }
             $raw = strtoupper(trim((string) ($row['imageType'] ?? $row['image_type'] ?? '')));
+            // Shein answers with names (MAIN / DETAIL / SQUARE); publishOrEdit takes numbers. Only main (1) is mapped: the
+            // square copy Shein makes of the main image goes back as a detail image, as it always did.
             if (ctype_digit($raw) && (int) $raw > 0) {
                 $type = (int) $raw;
             } else {
