@@ -377,6 +377,10 @@ class MarketplaceExportService
             } else {
                 $map = $mapping[$code] ?? ['source' => '', 'fixed' => ''];
                 $src = $map['source'];
+                // The "Category Name" column always carries the category the SKU is exported under.
+                if ($src === '' && (preg_match('/(^|[^a-z])category[ _.-]?name$/i', $code) === 1 || preg_match('/^category[ _.-]?name$/i', trim((string) ($f['label'] ?? ''))) === 1)) {
+                    $src = 'category';
+                }
                 if ($src === 'fixed') {
                     $value = trim($map['fixed']);
                     $source = $value !== '' ? 'fixed' : 'empty';
@@ -595,8 +599,88 @@ class MarketplaceExportService
         }
 
         $first = (int) $tpl['first_row'];
-        // Rows from the first data row on are replaced (a template normally has none).
-        $xml = preg_replace_callback('#<row\b[^>]*\br="(\d+)"[^>]*?(?:/>|>.*?</row>)#s', static fn ($m) => (int) $m[1] >= $first ? '' : $m[0], $xml) ?? $xml;
+
+        // Only the columns of the categories being exported are kept: a column that is "not applicable" (NA) to every one
+        // of the exported SKUs' categories is dropped from the sheet (header and all), so a Best Buy export of Instrument
+        // Strings does not carry the 1,300 columns of every other category. $map: old column index => new column index.
+        $map = $this->keptColumns($tpl, $rows);
+        $prune = $map !== [];
+        $toCol = static fn (int $index): string => \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index);
+        $lastCol = $prune ? $toCol(count($map)) : null;
+
+        // Rows from the first data row on are replaced (a template normally has none); header rows lose the dropped columns.
+        $remapCells = static function (string $rowXml) use ($map): string {
+            $rowXml = preg_replace('#(<row\b[^>]*?)\sspans="[^"]*"#', '$1', $rowXml) ?? $rowXml;
+
+            return preg_replace_callback(
+                '#<c\b([^>]*?)\br="([A-Z]+)(\d+)"([^>]*?)(/>|>.*?</c>)#s',
+                static function ($m) use ($map): string {
+                    $idx = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($m[2]);
+                    if (! isset($map[$idx])) {
+                        return '';
+                    }
+
+                    return '<c'.$m[1].'r="'.\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($map[$idx]).$m[3].'"'.$m[4].$m[5];
+                },
+                $rowXml
+            ) ?? $rowXml;
+        };
+        $xml = preg_replace_callback(
+            '#<row\b[^>]*\br="(\d+)"[^>]*?(?:/>|>.*?</row>)#s',
+            static fn ($m) => (int) $m[1] >= $first ? '' : ($prune ? $remapCells($m[0]) : $m[0]),
+            $xml
+        ) ?? $xml;
+
+        if ($prune) {
+            // Column widths / styles of the kept columns, renumbered.
+            $xml = preg_replace_callback('#<cols>(.*?)</cols>#s', static function ($m) use ($map): string {
+                $new = [];
+                if (preg_match_all('#<col\b[^>]*/?>#', $m[1], $tags)) {
+                    foreach ($tags[0] as $tag) {
+                        if (! preg_match('#\bmin="(\d+)"#', $tag, $a) || ! preg_match('#\bmax="(\d+)"#', $tag, $b)) {
+                            continue;
+                        }
+                        $base = preg_replace('#\s(?:min|max)="\d+"#', '', $tag) ?? $tag;
+                        for ($i = (int) $a[1]; $i <= min((int) $b[1], 16384); $i++) {
+                            if (isset($map[$i])) {
+                                $new[$map[$i]] = preg_replace('#^<col#', '<col min="'.$map[$i].'" max="'.$map[$i].'"', $base);
+                            }
+                        }
+                    }
+                }
+                ksort($new);
+
+                return '<cols>'.implode('', $new).'</cols>';
+            }, $xml, 1) ?? $xml;
+
+            // Drop-downs of the kept columns, renumbered; the sheet-wide formatting range ends at the new last column.
+            $kept = 0;
+            $xml = preg_replace_callback('#<dataValidation\b[^>]*?\bsqref="([^"]*)"[^>]*?(?:/>|>.*?</dataValidation>)#s', static function ($m) use ($map, &$kept): string {
+                $ranges = [];
+                foreach (preg_split('/\s+/', trim($m[1])) ?: [] as $range) {
+                    if (preg_match('/^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/', $range, $p) !== 1) {
+                        continue;
+                    }
+                    $from = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($p[1]);
+                    $to = isset($p[3]) && $p[3] !== '' ? \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($p[3]) : $from;
+                    $cols = array_values(array_filter(range($from, min($to, $from + 2000)), static fn ($i) => isset($map[$i])));
+                    if ($cols === []) {
+                        continue;
+                    }
+                    $lo = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($map[$cols[0]]);
+                    $hi = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($map[end($cols)]);
+                    $ranges[] = isset($p[3]) && $p[3] !== '' ? $lo.$p[2].':'.$hi.$p[4] : $lo.$p[2];
+                }
+                if ($ranges === []) {
+                    return '';
+                }
+                $kept++;
+
+                return preg_replace('#\bsqref="[^"]*"#', 'sqref="'.implode(' ', $ranges).'"', $m[0], 1) ?? $m[0];
+            }, $xml) ?? $xml;
+            $xml = preg_replace('#<dataValidations\b[^>]*\bcount="\d+"#', '<dataValidations count="'.$kept.'"', $xml, 1) ?? $xml;
+            $xml = preg_replace_callback('#(<conditionalFormatting\b[^>]*\bsqref=")([A-Z]+)(\d+):([A-Z]+)(\d+)(")#', static fn ($m) => $m[1].$m[2].$m[3].':'.$lastCol.$m[5].$m[6], $xml) ?? $xml;
+        }
 
         $escape = static function (string $text): string {
             $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $text) ?? $text;
@@ -612,8 +696,11 @@ class MarketplaceExportService
                 if (! $r || ! $r['applicable'] || $r['value'] === '') {
                     continue;
                 }
-                $col = $f['col'];
-                $idx = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($col);
+                $idx = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($f['col']);
+                if ($prune && ! isset($map[$idx])) {
+                    continue;
+                }
+                $col = $prune ? $toCol($map[$idx]) : $f['col'];
                 $s = isset($style[$idx]) ? ' s="'.$style[$idx].'"' : '';
                 if ($r['numeric'] && is_numeric($r['value'])) {
                     $cells .= '<c r="'.$col.$line.'"'.$s.'><v>'.(float) $r['value'].'</v></c>';
@@ -626,7 +713,7 @@ class MarketplaceExportService
         }
         $xml = str_replace('</sheetData>', $out.'</sheetData>', $xml);
         $last = max($first, $line - 1);
-        $xml = preg_replace_callback('#<dimension\b[^>]*\bref="([A-Z]+)(\d+):([A-Z]+)(\d+)"#', static fn ($m) => '<dimension ref="'.$m[1].$m[2].':'.$m[3].max((int) $m[4], $last).'"', $xml, 1) ?? $xml;
+        $xml = preg_replace_callback('#<dimension\b[^>]*\bref="([A-Z]+)(\d+):([A-Z]+)(\d+)"#', static fn ($m) => '<dimension ref="'.$m[1].$m[2].':'.($lastCol ?? $m[3]).max((int) $m[4], $last).'"', $xml, 1) ?? $xml;
 
         if (! $zip->addFromString($name, $xml) || ! $zip->close()) {
             throw new \RuntimeException('Could not write the export.');
@@ -670,11 +757,63 @@ class MarketplaceExportService
             $line++;
         }
 
+        // Drop the columns that do not belong to the exported categories (highest first so the letters stay valid).
+        $map = $this->keptColumns($tpl, $rows);
+        if ($map !== []) {
+            $drop = [];
+            foreach ($tpl['fields'] as $f) {
+                $idx = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($f['col']);
+                if (! isset($map[$idx])) {
+                    $drop[] = $idx;
+                }
+            }
+            rsort($drop);
+            foreach ($drop as $idx) {
+                $sheet->removeColumnByIndex($idx);
+            }
+        }
+
         $tmp = tempnam(sys_get_temp_dir(), 'mexp_').'.xlsx';
         IOFactory::createWriter($book, 'Xlsx')->save($tmp);
         $book->disconnectWorksheets();
 
         return $tmp;
+    }
+
+    /**
+     * Columns to keep in the export: every field that applies (required, recommended or optional) to the category of at
+     * least one exported SKU. Returns old column index => new (consecutive) column index, or [] to keep every column.
+     *
+     * @param  array<string, mixed>  $tpl
+     * @param  list<array<string, mixed>>  $rows
+     * @return array<int, int>
+     */
+    private function keptColumns(array $tpl, array $rows): array
+    {
+        $applies = [];
+        foreach ($rows as $row) {
+            foreach ($row['resolved'] ?? [] as $code => $r) {
+                if (! empty($r['applicable'])) {
+                    $applies[$code] = true;
+                }
+            }
+        }
+        if ($applies === []) {
+            return [];
+        }
+
+        $map = [];
+        $n = 0;
+        foreach ($tpl['fields'] as $f) {
+            if (isset($applies[$f['code']])) {
+                $map[\PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($f['col'])] = ++$n;
+            }
+        }
+        if (count($map) === count($tpl['fields'])) {
+            return [];
+        }
+
+        return $map;
     }
 
     // ----------------------------------------------------------------- helpers
