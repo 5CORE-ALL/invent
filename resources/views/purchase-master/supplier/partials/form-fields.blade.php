@@ -117,9 +117,9 @@
                 <div class="sup-card-title"><span class="sup-chip"><i class="mdi mdi-phone-in-talk-outline"></i></span> Contact <span class="sup-zh">联系方式</span></div>
                 <div class="row g-2">
                     <div class="col-md-6">
-                        <label class="sup-label">Email address <span class="sup-req">*</span></label>
+                        <label class="sup-label">Email address</label>
                         <div class="sup-input"><i class="mdi mdi-email-outline"></i>
-                            <input type="email" name="email" class="form-control" placeholder="name@company.com" value="{{ $val('email') }}" required>
+                            <input type="email" name="email" class="form-control" placeholder="name@company.com" value="{{ $val('email') }}">
                         </div>
                     </div>
                     <div class="col-md-6">

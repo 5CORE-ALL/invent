@@ -261,9 +261,14 @@ class ForecastAnalysisController extends Controller
             return $jungleRatingBySkuNoSp[$skuNoSpaces] ?? null;
         };
 
-        $supplierRows = Supplier::where('type', 'Supplier')->get(['name', 'parent']);
+        $supplierRows = Supplier::where('type', 'Supplier')->get(['name', 'parent', 'zone']);
         $supplierMapByParent = [];
+        $supplierZoneByName = [];
         foreach ($supplierRows as $row) {
+            $zn = trim((string) $row->name);
+            if ($zn !== '' && ! isset($supplierZoneByName[$zn])) {
+                $supplierZoneByName[$zn] = trim((string) $row->zone);
+            }
             $parents = array_map('trim', explode(',', strtoupper($row->parent ?? '')));
             foreach ($parents as $parent) {
                 if (!empty($parent)) {
@@ -1137,6 +1142,8 @@ class ForecastAnalysisController extends Controller
                 ? (string) $toOrderMeta->supplier_name
                 : $mfrgSupplier;
             $item->Category = $categoryBySku[$sheetSku] ?? '';
+            // Zone of the row's supplier (read-only; edited on the Suppliers page).
+            $item->supplier_zone = $supplierZoneByName[trim((string) $item->mfrg_supplier)] ?? '';
             $item->mfrg_qty = $mfrgQtyRaw;
             $item->pkg_inst = $mfrgPkgInst;
             $item->u_manual = $mfrgUManual;
@@ -1782,6 +1789,9 @@ class ForecastAnalysisController extends Controller
             'demo' => $demo,
             'allCategories' => $allCategories,
             'execUsers' => $execUsers,
+            'supplierZones' => Supplier::where('type', 'Supplier')->get(['name', 'zone'])
+                ->mapWithKeys(fn ($s) => [trim((string) $s->name) => trim((string) $s->zone)])
+                ->all(),
         ]);
     }
 

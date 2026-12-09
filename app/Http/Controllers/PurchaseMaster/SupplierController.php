@@ -1251,7 +1251,7 @@ class SupplierController extends Controller
             'category_id'  => 'required|array',
             'category_id.*'=> 'integer',
             'name'         => 'required|string',
-            'email'        => 'required|email',
+            'email'        => 'nullable|email',
             'parent'       => 'nullable|string',
         ];
 

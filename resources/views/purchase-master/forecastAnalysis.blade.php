@@ -1009,6 +1009,17 @@
                                 @endforeach
                             </select>
 
+                            <select id="zone-filter"
+                                    class="form-select form-select-sm border-primary forecast-filter-field"
+                                    title="Zone"
+                                    aria-label="Zone">
+                                <option value="">Zone</option>
+                                <option value="__blank__">(Blank)</option>
+                                @foreach (collect($supplierZones ?? [])->filter()->unique()->sort()->values() as $zoneOpt)
+                                    <option value="{{ $zoneOpt }}">{{ $zoneOpt }}</option>
+                                @endforeach
+                            </select>
+
                             <div class="dropdown forecast-filter-nrp">
                                 <button class="btn btn-sm btn-light border border-primary dropdown-toggle w-100" type="button" id="nrp-filter-dropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Filter by NRP: All items (REQ / 2BDC / LATER)">
                                     NRP
@@ -3526,7 +3537,7 @@
             else if (col === 'rfq_report') patch.rfq_report = value;
             else if (col === 'Hide') patch.hide = value;
             else if (col === 'Date of Appr') patch.date_apprvl = value;
-            else if (col === 'supplier') patch.mfrg_supplier = value;
+            else if (col === 'supplier') { patch.mfrg_supplier = value; patch.supplier_zone = (window.FA_SUPPLIER_ZONES || {})[String(value || '').trim()] || ''; }
             else if (col === 'Category') patch.Category = value;
             else if (col === 'area') patch.r2s_zone = value;
             else if (col === 'Exec') patch.exec = value;
@@ -4505,6 +4516,24 @@
                             }
                         }
                         return '<span class="forecast-supplier-name" title="' + escHtml(value) + '" style="color:' + color + ';font-weight:700;">' + display + '</span>';
+                    }
+                },
+                {
+                    title: "Zone",
+                    field: "supplier_zone",
+                    minWidth: 50,
+                    width: 62,
+                    maxWidth: 110,
+                    widthGrow: 0,
+                    hozAlign: "center",
+                    vertAlign: "middle",
+                    headerSort: true,
+                    headerTooltip: "Supplier zone (from the Suppliers page)",
+                    formatter: function(cell) {
+                        const v = String(cell.getValue() || "").trim();
+                        if (!v) return '<span class="text-muted">—</span>';
+                        const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                        return '<span style="font-weight:700;" title="' + esc(v) + '">' + esc(v) + '</span>';
                     }
                 },
                 {
@@ -5823,6 +5852,8 @@
         let currentSearchParent = '';
         let currentSearchSupplier = '';
         let currentExecutiveFilter = '';
+        let currentZoneFilter = '';
+        window.FA_SUPPLIER_ZONES = @json($supplierZones ?? new \stdClass);
         let currentSupplierFilter = null;
         let currentContainerFilter = null;
         let currentTwoOrdColorFilter = '';
@@ -5888,6 +5919,7 @@
             currentSearchParent      = '';
             currentSearchSupplier    = '';
             currentExecutiveFilter   = '';
+            currentZoneFilter        = '';
             currentSupplierFilter    = null;
             currentContainerFilter   = null;
             currentTwoOrdColorFilter = '';
@@ -5907,6 +5939,8 @@
             });
             const execEl = document.getElementById('executive-filter');
             if (execEl) { execEl.value = ''; execEl.dispatchEvent(new Event('eta:sync')); }
+            const zoneElReset = document.getElementById('zone-filter');
+            if (zoneElReset) zoneElReset.value = '';
             const sf = document.getElementById('stage-filter');
             if (sf) sf.value = '';
             const sbadge = document.getElementById('stage-filter-badge');
@@ -6564,6 +6598,14 @@
             return rowExec.toLowerCase() === currentExecutiveFilter.toLowerCase();
         }
 
+        function rowMatchesZoneFilter(data) {
+            if (!currentZoneFilter) return true;
+            if (data && (data.is_parent || data.isParent)) return true;
+            const rowZone = String((data && data.supplier_zone) || '').trim();
+            if (currentZoneFilter === '__blank__') return rowZone === '';
+            return rowZone === currentZoneFilter;
+        }
+
         function rowMatchesToolbarTextFilters(data, options) {
             const opts = options || {};
             if (currentSearchQuery) {
@@ -6581,6 +6623,7 @@
             if (!rowMatchesParentSearch(data)) return false;
             if (!rowMatchesSupplierSearch(data)) return false;
             if (!opts.skipExecutive && !rowMatchesExecutiveFilter(data)) return false;
+            if (!rowMatchesZoneFilter(data)) return false;
             return true;
         }
 
@@ -6656,6 +6699,7 @@
                         skuFallbackParentKeys.add(parentKey);
                     }
                     if (!rowMatchesExecutiveFilter(child)) return;
+                    if (!rowMatchesZoneFilter(child)) return;
                     if (rowMatchesCategoricalFilters(child, nrpSel)) {
                         visibleParentKeys.add(parentKey);
                         skuAndCategoricalHits += 1;
@@ -6758,7 +6802,8 @@
                         hasActiveTopQtySignFilter() ||
                         !!currentSearchParent ||
                         !!currentSearchSupplier ||
-                        !!currentExecutiveFilter;
+                        !!currentExecutiveFilter ||
+                        !!currentZoneFilter;
                     if (useChildDerivedParentVisibility) {
                         return visibleParentKeys.has(data.Parent);
                     }
@@ -7191,7 +7236,7 @@
             const FA_COL_GROUP_KEYS = ['basic', 'grp1', 'grp2', 'others'];
             const FA_COL_GROUP_LABELS = { basic: 'basic', grp1: 'GRP1', grp2: 'GRP2', others: 'Others' };
             const FA_COL_GROUPS = {
-                basic: ['Image', 'Parent', 'SKU', 'alert', 'mfrg_supplier', 'Category', 'stage', 'exec'],
+                basic: ['Image', 'Parent', 'SKU', 'alert', 'mfrg_supplier', 'supplier_zone', 'Category', 'stage', 'exec'],
                 grp1: ['INV', 'L30', 'ov_dil', 'return_rate', 'days_cover', 'monthly_sale', 'msl', 'to_order', 'two_order_qty', 'order_given', 'readyToShipQty', 'transit', 'MOQ', 'moq_days', 'nr', 'date_apprvl', 'TAT'],
                 grp2: ['CP', 'LP', 'cbm', 'total_cbm', 'avg_nroi_pct', 'avg_npft_pct', 'std_price', 'std_pft_pct', 'std_nroi_pct', 'mfrg_order_date', 'r2s_amount', 'r2s_new_photo'],
                 others: [],
@@ -8074,6 +8119,14 @@
                 makeSearchHandler('search-sku',      function(v) { currentSearchSku      = v; });
                 makeSearchHandler('search-parent',   function(v) { currentSearchParent   = v; });
                 makeSearchHandler('search-supplier', function(v) { currentSearchSupplier = v; });
+
+                const zoneEl = document.getElementById('zone-filter');
+                if (zoneEl) {
+                    zoneEl.addEventListener('change', function() {
+                        currentZoneFilter = String(zoneEl.value || '').trim();
+                        setCombinedFilters();
+                    });
+                }
 
                 const execEl = document.getElementById('executive-filter');
                 if (execEl) {

@@ -2844,11 +2844,11 @@
                     return false;
                 }
 
-                // Validate email (mandatory)
+                // Email is optional, but if one is typed it must look valid
                 const emailValue = (formData.get('email') || '').trim();
-                if (!emailValue || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
+                if (emailValue && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
                     e.preventDefault();
-                    alert(emailValue ? 'Please enter a valid email address.' : 'Please enter the email address.');
+                    alert('Please enter a valid email address.');
                     const emailInput = form.find('input[name="email"]');
                     if (emailInput.length > 0) {
                         emailInput.focus();
