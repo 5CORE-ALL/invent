@@ -568,8 +568,14 @@
     </div>
 
     {{-- Overdue status email draft --}}
+    <style>
+        #mipOverdueMailModal .modal-dialog { width: 80vw; max-width: 80vw; height: calc(100vh - 1rem); margin: .5rem auto; }
+        #mipOverdueMailModal .modal-content { height: 100%; }
+        #mipOverdueMailModal .modal-body { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+        #mipOverdueMailModal #odm-body { flex: 1 1 auto; min-height: 250px; resize: none; }
+    </style>
     <div class="modal fade" id="mipOverdueMailModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-dialog modal-xl">
             <div class="modal-content">
                 <div class="modal-header bg-warning">
                     <h5 class="modal-title"><i class="fas fa-envelope me-2"></i> Draft: overdue items status</h5>
@@ -595,7 +601,7 @@
                         <label class="form-check-label small" for="odm-overdue-only">Overdue items only <span class="text-muted">(past the D Date; D Date defaults to O Date + 30 days)</span></label>
                     </div>
                     <label class="form-label fw-semibold small mb-1">Message <span class="text-muted fw-normal">(editable)</span></label>
-                    <textarea id="odm-body" class="form-control" rows="18" style="font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;"></textarea>
+                    <textarea id="odm-body" class="form-control" rows="10" style="font-family:Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;"></textarea>
                     <div id="odm-note" class="small text-muted mt-2"></div>
                 </div>
                 <div class="modal-footer">
