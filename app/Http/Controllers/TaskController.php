@@ -11963,6 +11963,114 @@ class TaskController extends Controller
             ->with('success', $message);
     }
 
+    /**
+     * Any team member can request a brand-new incentive option.
+     * The request is assigned as a task to president@5core.com.
+     */
+    public function requestNewIncentive(Request $request)
+    {
+        $viewer = Auth::user();
+        if (! $viewer) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'new_title' => 'required|string|max:200',
+            'new_amount' => 'nullable|numeric|min:0',
+            'new_cutoff' => 'nullable|date_format:Y-m-d|after_or_equal:'.TaskBusinessTime::incentiveToday()->toDateString(),
+            'new_reason' => 'nullable|string|max:2000',
+        ], [
+            'new_title.required' => 'Tell us what target the new incentive is for.',
+        ]);
+
+        $president = 'president@5core.com';
+        $title = trim($validated['new_title']);
+        $amount = isset($validated['new_amount']) && $validated['new_amount'] !== null ? (float) $validated['new_amount'] : null;
+        $cutoff = $validated['new_cutoff'] ?? null;
+        $reason = trim((string) ($validated['new_reason'] ?? ''));
+        $requesterName = trim((string) ($viewer->name ?: $viewer->email));
+        $link = route('incentives.index').'#inc-user-'.$viewer->id;
+
+        $lines = [
+            $requesterName.' ('.$viewer->email.') has requested a new incentive.',
+            '',
+            'Target: '.$title,
+            'Incentive amount: '.($amount !== null ? '₹'.number_format($amount) : 'Not specified'),
+            'Cutoff date: '.($cutoff ?: 'Not specified'),
+            'Reason / details: '.($reason !== '' ? $reason : '—'),
+            '',
+            'Review and add the incentive here: '.$link,
+        ];
+
+        // Assign the request to the president as a Task Manager task.
+        $taskCreated = false;
+        try {
+            $now = now();
+            $due = $now->copy()->addDays(2);
+            $data = [
+                'title' => 'New Incentive Request',
+                'description' => implode(' ', array_filter(array_map('trim', $lines))),
+                'group' => 'Incentives',
+                'priority' => 'High',
+                'assignor' => trim((string) $viewer->email) ?: $president,
+                'assign_to' => $president,
+                'status' => 'Todo',
+                'eta_time' => 10,
+                'start_date' => $now,
+                'completion_date' => $due,
+                'due_date' => $due,
+                'completion_day' => 0,
+                'etc_done' => 0,
+                'is_missed' => 0,
+                'is_missed_track' => 0,
+                'workspace' => 0,
+                'order' => 0,
+                'task_id' => '',
+                'link1' => $link,
+                'link2' => '',
+                'link3' => '',
+                'link4' => '',
+                'link5' => '',
+                'link6' => '',
+                'link7' => '',
+                'link8' => 'incentive_new_request_'.$viewer->id.'_'.$now->format('YmdHis'),
+                'link9' => '',
+                'is_data_from' => 0,
+                'is_automate_task' => 0,
+                'task_type' => 'manual',
+                'rework_reason' => '',
+                'delete_rating' => 0,
+                'delete_feedback' => '',
+                'split_tasks' => 0,
+            ];
+            if (Schema::hasColumn('tasks', 'is_corrective_action')) {
+                $data['is_corrective_action'] = 0;
+            }
+            $task = Task::create($data);
+            $taskCreated = true;
+
+            try {
+                $this->taskWhatsApp->notifyNewTaskAssigned($task);
+            } catch (\Throwable $e) {
+                \Log::warning('New incentive request task WhatsApp failed', ['task_id' => $task->id, 'error' => $e->getMessage()]);
+            }
+        } catch (\Throwable $e) {
+            \Log::error('Failed to create new incentive request task', ['user_id' => $viewer->id, 'error' => $e->getMessage()]);
+        }
+
+        if (! $taskCreated) {
+            return redirect()
+                ->back()
+                ->withInput()
+                ->withErrors(['new_title' => 'Could not send your request right now. Please try again.']);
+        }
+
+        return redirect()
+            ->route('incentives.index')
+            ->withFragment('inc-user-'.$viewer->id)
+            ->with('success', 'Your new incentive request was sent to '.$president.'.');
+    }
+
     /** The incentive owner asks president@5core.com to pay this incentive on the salary sheet. */
     public function claimIncentive(Request $request)
     {

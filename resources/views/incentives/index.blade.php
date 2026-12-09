@@ -650,7 +650,7 @@
     @endif
     @if ($errors->any())
         <div class="alert alert-danger">
-            <div class="fw-bold mb-1">{{ ($errors->has('decision') || $errors->has('review_note') || $errors->has('retry_cutoff_date')) ? 'Could not review this request.' : 'Could not save incentives.' }}</div>
+            <div class="fw-bold mb-1">{{ ($errors->has('decision') || $errors->has('review_note') || $errors->has('retry_cutoff_date')) ? 'Could not review this request.' : (($errors->has('new_title') || $errors->has('new_amount') || $errors->has('new_cutoff') || $errors->has('new_reason')) ? 'Could not send your incentive request.' : 'Could not save incentives.') }}</div>
             <ul class="mb-0">
                 @foreach ($errors->all() as $error)
                     <li>{{ $error }}</li>
@@ -664,9 +664,16 @@
             <h4>Incentives</h4>
             <div class="inc-des">{{ $withIncentive }} of {{ count($people) }} {{ count($people) === 1 ? 'person' : 'people' }} with an incentive</div>
         </div>
-        <div class="inc-total-pill" title="Active incentive total">
-            ₹
-            <span id="inc-total-pill">{{ $rupee($total) }}</span>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if (! $canApproveClaims)
+                <button type="button" class="btn btn-success fw-bold" data-bs-toggle="modal" data-bs-target="#inc-new-modal">
+                    <i class="ri-add-circle-line" aria-hidden="true"></i> Request new incentive
+                </button>
+            @endif
+            <div class="inc-total-pill" title="Active incentive total">
+                ₹
+                <span id="inc-total-pill">{{ $rupee($total) }}</span>
+            </div>
         </div>
     </div>
 
@@ -1207,6 +1214,49 @@
         </div>
     </div>
 
+    @if (! $canApproveClaims)
+    <div class="modal fade inc-nx" id="inc-new-modal" tabindex="-1" aria-labelledby="inc-new-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" action="{{ route('incentives.request.new') }}" class="modal-content inc-nx-sheet" data-kind="approve">
+                @csrf
+                <div class="inc-nx-head">
+                    <div>
+                        <div class="inc-nx-kicker">Incentive</div>
+                        <h5 id="inc-new-title">Request new incentive</h5>
+                    </div>
+                    <button type="button" class="inc-nx-close" data-bs-dismiss="modal" aria-label="Close">&times;</button>
+                </div>
+                <div class="inc-nx-body">
+                    <p class="inc-nx-note">This request is sent to president@5core.com.</p>
+                    <div class="inc-nx-field">
+                        <label for="inc-new-title-field">Target / what you will achieve</label>
+                        <input type="text" name="new_title" id="inc-new-title-field" maxlength="200" required value="{{ old('new_title') }}" placeholder="e.g. Reduce dispatch errors below 1%">
+                    </div>
+                    <div class="inc-nx-field">
+                        <label for="inc-new-amount-field">Incentive amount you expect (optional)</label>
+                        <div class="inc-nx-money">
+                            <span>₹</span>
+                            <input type="number" name="new_amount" id="inc-new-amount-field" min="0" step="any" placeholder="0" value="{{ old('new_amount') }}">
+                        </div>
+                    </div>
+                    <div class="inc-nx-field">
+                        <label for="inc-new-cutoff-field">Cutoff date you need (optional)</label>
+                        <input type="date" name="new_cutoff" id="inc-new-cutoff-field" min="{{ $businessToday }}" value="{{ old('new_cutoff') }}">
+                    </div>
+                    <div class="inc-nx-field">
+                        <label for="inc-new-reason-field">Details (optional)</label>
+                        <textarea name="new_reason" id="inc-new-reason-field" maxlength="2000" placeholder="Explain how you will achieve it and why it deserves an incentive">{{ old('new_reason') }}</textarea>
+                    </div>
+                </div>
+                <div class="inc-nx-foot">
+                    <button type="button" class="inc-nx-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="inc-nx-submit">Send request</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
+
     <div class="modal fade inc-nx" id="inc-claim-modal" tabindex="-1" aria-labelledby="inc-claim-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <form method="post" action="{{ route('incentives.claim') }}" class="modal-content inc-nx-sheet" id="inc-claim-form" data-kind="approve">
@@ -1366,6 +1416,14 @@
 @endsection
 
 @section('script')
+@if ($errors->has('new_title') || $errors->has('new_amount') || $errors->has('new_cutoff') || $errors->has('new_reason'))
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var el = document.getElementById('inc-new-modal');
+    if (el && window.bootstrap) { new bootstrap.Modal(el).show(); }
+});
+</script>
+@endif
 <script>
 // Month-by-month incentive history (every row incl. inactive / paid / closed / deleted).
 (function () {

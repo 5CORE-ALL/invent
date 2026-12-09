@@ -8733,6 +8733,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/incentives/transfer', [\App\Http\Controllers\TaskController::class, 'transferIncentives'])->name('incentives.transfer');
     Route::delete('/incentives/{id}', [\App\Http\Controllers\TaskController::class, 'deleteIncentive'])->whereNumber('id')->name('incentives.destroy');
     Route::post('/incentives/extend', [\App\Http\Controllers\TaskController::class, 'extendIncentiveDate'])->name('incentives.extend');
+    Route::post('/incentives/request-new', [\App\Http\Controllers\TaskController::class, 'requestNewIncentive'])->name('incentives.request.new');
     Route::post('/incentives/claim', [\App\Http\Controllers\TaskController::class, 'claimIncentive'])->name('incentives.claim');
     Route::post('/incentives/extend-requests/review', [\App\Http\Controllers\TaskController::class, 'reviewIncentiveExtend'])->name('incentives.extend.review');
     Route::post('/incentives/alerts/clear', [\App\Http\Controllers\TaskController::class, 'clearIncentiveAlerts'])->name('incentives.alerts.clear');
