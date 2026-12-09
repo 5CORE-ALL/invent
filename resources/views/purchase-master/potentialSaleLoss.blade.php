@@ -27,17 +27,17 @@
         #psl-price-note { font-size: 0.78rem; color: #64748b; }
 
         #psl-table.tabulator {
-            border: 1px solid #1e4bb5;
+            border: 1px solid #111827;
             background: #fff;
             font-size: 13px;
         }
         #psl-table .tabulator-header {
-            background: #2f5fbf;
-            border-bottom: 1px solid #1e4bb5;
+            background: #1f2937;
+            border-bottom: 1px solid #111827;
             color: #fff;
         }
         #psl-table .tabulator-header .tabulator-col {
-            background: #2f5fbf;
+            background: #1f2937;
             border-right: 1px solid rgba(255, 255, 255, 0.28);
         }
         #psl-table .tabulator-header .tabulator-col .tabulator-col-content {
