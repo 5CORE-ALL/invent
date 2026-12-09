@@ -2803,6 +2803,13 @@ class SheinApiService
             if ($complete) {
                 // Longer-lived copy of just the SKC names, used to hide listings Shein no longer has.
                 Cache::put(self::SKC_NAMES_CACHE_KEY, array_keys($map), now()->addDays(3));
+                $allCodes = [];
+                foreach ($map as $codes) {
+                    foreach ($codes as $c) {
+                        $allCodes[strtoupper(trim((string) $c))] = true;
+                    }
+                }
+                Cache::put(self::SKU_CODES_CACHE_KEY, array_keys($allCodes), now()->addDays(3));
             }
         }
 
@@ -2810,6 +2817,27 @@ class SheinApiService
     }
 
     public const SKC_NAMES_CACHE_KEY = 'shein:skc-names:v1';
+
+    public const SKU_CODES_CACHE_KEY = 'shein:sku-codes:v1';
+
+    /**
+     * Every skuCode (upper case) Shein listed on the last complete product-list read, or null when unknown.
+     *
+     * @return array<string, true>|null
+     */
+    public static function knownSkuCodes(): ?array
+    {
+        try {
+            $codes = Cache::get(self::SKU_CODES_CACHE_KEY);
+        } catch (\Throwable) {
+            return null;
+        }
+        if (! is_array($codes) || count($codes) < 100) {
+            return null;
+        }
+
+        return array_fill_keys(array_map('strtoupper', $codes), true);
+    }
 
     /**
      * Every SKC name (upper case) Shein listed on the last complete product-list read, or null when unknown.

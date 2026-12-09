@@ -569,10 +569,11 @@ class ChannelListingRegistry
 
         try {
             $known = \App\Services\SheinApiService::knownSkcNames();
+            $knownCodes = \App\Services\SheinApiService::knownSkuCodes();
         } catch (\Throwable $e) {
             return $map;
         }
-        if ($known === null) {
+        if ($known === null || $knownCodes === null) {
             // The Shein product list is not cached (never read, or the cache was cleared): read it in the
             // background (at most every 30 minutes) so the next load of the page is exact.
             try {
@@ -588,7 +589,17 @@ class ChannelListingRegistry
 
         foreach ($map as $key => $id) {
             $id = trim((string) $id);
-            if ($id !== '' && \App\Services\SheinApiService::looksLikeSkcName($id) && ! isset($known[strtoupper($id)])) {
+            if ($id === '') {
+                continue;
+            }
+            $upper = strtoupper($id);
+            if (\App\Services\SheinApiService::looksLikeSkcName($id)) {
+                // saved SKC name
+                if (! isset($known[$upper])) {
+                    unset($map[$key]);
+                }
+            } elseif (preg_match('/^i[a-z0-9]{8,}$/i', $id) === 1 && ! isset($knownCodes[$upper])) {
+                // saved Shein skuCode (I...) that Shein no longer has
                 unset($map[$key]);
             }
         }
