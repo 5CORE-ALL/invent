@@ -14,12 +14,13 @@ class SupplierFormRequest extends Model
 
     protected $fillable = [
         'token', 'supplier_id', 'supplier_name', 'supplier_email', 'form_key',
-        'created_by', 'sent_at', 'submitted_at', 'submitted_ip', 'data',
+        'created_by', 'sent_at', 'submitted_at', 'submitted_ip', 'data', 'applied_at',
     ];
 
     protected $casts = [
         'sent_at' => 'datetime',
         'submitted_at' => 'datetime',
+        'applied_at' => 'datetime',
         'data' => 'array',
     ];
 }

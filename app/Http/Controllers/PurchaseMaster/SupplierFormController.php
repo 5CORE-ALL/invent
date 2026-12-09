@@ -5,6 +5,7 @@ namespace App\Http\Controllers\PurchaseMaster;
 use App\Http\Controllers\Controller;
 use App\Models\Supplier;
 use App\Models\SupplierFormRequest;
+use App\Support\SupplierFormApplier;
 use App\Support\SupplierForms;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -106,6 +107,25 @@ class SupplierFormController extends Controller
         return response()->json(['success' => true, 'url' => self::urlFor($req), 'request_id' => $req->id]);
     }
 
+    /** Copy a submitted profile form into the supplier's record (also used to catch up older submissions). */
+    public function applyToSupplier(int $id): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+        $req = SupplierFormRequest::find($id);
+        if (! $req || ! $req->submitted_at) {
+            return response()->json(['success' => false, 'message' => 'This form has not been submitted yet.'], 422);
+        }
+        $actor = 'Supplier form (applied by ' . (trim((string) (Auth::user()->name ?? '')) ?: 'staff') . ')';
+        $changed = SupplierFormApplier::apply($req, $actor);
+        if ($changed === null) {
+            return response()->json(['success' => false, 'message' => 'Only submitted Supplier Information forms of an existing supplier can be applied.'], 422);
+        }
+
+        return response()->json(['success' => true, 'changed' => $changed, 'message' => $changed ? 'Supplier updated: ' . implode(', ', $changed) . '.' : 'Supplier record already matches the form.']);
+    }
+
     /** Forms sent to suppliers and the answers received (newest first). */
     public function responses(Request $request): JsonResponse
     {
@@ -156,6 +176,8 @@ class SupplierFormController extends Controller
                 'sent_at' => optional($r->sent_at)->format('d M Y H:i'),
                 'submitted_at' => optional($r->submitted_at)->format('d M Y H:i'),
                 'status' => $r->submitted_at ? 'submitted' : 'pending',
+                'can_apply' => $r->form_key === 'profile' && $r->submitted_at && $r->supplier_id,
+                'applied_at' => ! empty($r->applied_at) ? $r->applied_at->format('d M Y H:i') : null,
                 'url' => $r->submitted_at ? null : self::urlFor($r),
                 'answers' => $answers,
             ];
@@ -331,6 +353,12 @@ class SupplierFormController extends Controller
 
         if ($saved) {
             session()->flash('supplier_form_saved', true);
+            // put the answers into the supplier's own record right away (never blocks the thank-you page)
+            try {
+                SupplierFormApplier::apply(SupplierFormRequest::find($req->id));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Supplier form answers could not be applied: ' . $e->getMessage());
+            }
         }
 
         return redirect()->route('supplier.form.public', $token);

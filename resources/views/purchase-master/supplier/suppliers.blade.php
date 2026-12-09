@@ -4681,6 +4681,9 @@
     <script>
     (function () {
         const url = @json(route('supplier.forms.responses'));
+        const applyBase = @json(rtrim(url('/supplier/forms'), '/'));
+        const csrfToken = @json(csrf_token());
+        let needsReload = false; // supplier records changed -> refresh the table when this window closes
         const modalEl = document.getElementById('supplierResponsesModal');
         const bodyEl = document.getElementById('srBody');
         const errEl = document.getElementById('srError');
@@ -4721,7 +4724,12 @@
                             (a.url ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener"><img src="' + esc(a.url) + '" alt="" style="height:64px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.2)"></a></div>'
                                 : '<div class="fw-semibold" style="white-space:pre-wrap;word-break:break-word;">' + esc(a.value) + '</div></div>')).join('')
                             : '<div class="text-muted">No answers.</div>') +
-                        '</div></td></tr>';
+                        '</div>' +
+                        (r.can_apply
+                            ? '<div class="mt-2 d-flex align-items-center gap-2"><button type="button" class="btn btn-sm btn-primary sr-apply" data-id="' + r.id + '"><i class="mdi mdi-account-check-outline"></i> ' + (r.applied_at ? 'Update supplier record again' : 'Update supplier record') + '</button>' +
+                                (r.applied_at ? '<span class="badge bg-success"><i class="mdi mdi-check"></i> Applied ' + esc(r.applied_at) + '</span>' : '<span class="small text-muted">Copies these answers into the supplier\'s details.</span>') +
+                                '</div>' : '') +
+                        '</td></tr>';
                 }
                 return html;
             }).join('');
@@ -4736,8 +4744,8 @@
                 rows = j.rows || [];
                 render();
             } catch (err) {
+                errEl.className = 'alert alert-danger py-2';
                 errEl.textContent = err.message;
-                errEl.classList.remove('d-none');
                 bodyEl.innerHTML = '';
             }
         }
@@ -4746,6 +4754,7 @@
             load();
         });
         document.getElementById('srRefresh').addEventListener('click', load);
+        modalEl.addEventListener('hidden.bs.modal', function () { if (needsReload) window.location.reload(); });
         statusSel.addEventListener('change', load);
         searchEl.addEventListener('input', render);
         bodyEl.addEventListener('click', async function (e) {
@@ -4754,6 +4763,30 @@
                 const id = Number(view.dataset.id);
                 if (openIds.has(id)) openIds.delete(id); else openIds.add(id);
                 render();
+                return;
+            }
+            const apply = e.target.closest('.sr-apply');
+            if (apply) {
+                const orig = apply.innerHTML;
+                apply.disabled = true;
+                apply.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Updating…';
+                try {
+                    const res = await fetch(applyBase + '/' + apply.dataset.id + '/apply', {
+                        method: 'POST',
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrfToken },
+                    });
+                    const j = await res.json().catch(() => ({}));
+                    if (!res.ok || j.success === false) throw new Error(j.message || 'Could not update the supplier.');
+                    needsReload = true;
+                    await load();
+                    errEl.className = 'alert alert-success py-2';
+                    errEl.textContent = j.message;
+                } catch (err) {
+                    errEl.className = 'alert alert-danger py-2';
+                    errEl.textContent = err.message;
+                    apply.disabled = false;
+                    apply.innerHTML = orig;
+                }
                 return;
             }
             const copy = e.target.closest('.sr-copy');
