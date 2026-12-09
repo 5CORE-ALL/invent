@@ -141,6 +141,10 @@ class MFRGInProgressController extends Controller
         return view('purchase-master.mfrg-progress.mfrg-new', [
             'allSuppliers' => $allSuppliers,
             'supplierZones' => $supplierZones,
+            // supplier name => supplier id (same ids the Suppliers page "Draft emails" uses to send mail)
+            'supplierIdsByName' => Supplier::distinctNameRowsForDropdownJson()
+                ->mapWithKeys(fn ($s) => [trim((string) $s->name) => (int) $s->id])
+                ->all(),
             'execUsers' => $execUsers,
         ]);
     }

@@ -447,6 +447,9 @@
                                 </button>
                                 <button type="button" class="btn btn-sm btn-info text-white" id="mip-followup-btn" title="Follow-Up"><i class="fas fa-comment-dots"></i></button>
                                 <button type="button" class="btn btn-sm btn-warning" id="mip-overdue-mail-btn" title="Draft email to supplier asking status of overdue items"><i class="fas fa-envelope"></i></button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="mip-drafts-btn" title="Saved email drafts — tick rows, then send a separate email to each selected supplier">
+                                    <i class="fas fa-envelope-open-text me-1"></i>Draft emails
+                                </button>
                                 @if ($canMipDelete)
                                 <button type="button" class="btn btn-sm btn-danger d-none" id="delete-selected-btn" title="Delete selected rows"><i class="fas fa-trash-alt"></i></button>
                                 @endif
@@ -690,6 +693,24 @@
                     return activeSet.has(row);
                 }));
             }
+
+            // Draft emails (shared with the Suppliers page): "selected suppliers" = the suppliers of the ticked rows.
+            const MIP_SUPPLIER_IDS = @json($supplierIdsByName ?? new \stdClass);
+            const MIP_SUPPLIER_IDS_UPPER = {};
+            Object.keys(MIP_SUPPLIER_IDS).forEach(function (k) { if (!(k.toUpperCase() in MIP_SUPPLIER_IDS_UPPER)) MIP_SUPPLIER_IDS_UPPER[k.toUpperCase()] = MIP_SUPPLIER_IDS[k]; });
+            window.SupplierSelection = {
+                ids: function () {
+                    const seen = new Set();
+                    getMipActiveSelectedRows().forEach(function (r) {
+                        const name = String((r.getData() || {}).supplier || '').trim();
+                        const id = MIP_SUPPLIER_IDS[name] || MIP_SUPPLIER_IDS_UPPER[name.toUpperCase()];
+                        if (id) seen.add(Number(id));
+                    });
+                    return Array.from(seen);
+                },
+                sync: function () {},
+                clear: function () {}
+            };
 
             function pruneMipSelectionToActive() {
                 if (!table) return;
@@ -1106,6 +1127,14 @@
                 const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(v);
                 return isNaN(d.getTime()) ? null : d;
             }
+            // Whole days between the order date (O Date) and today; null when there is no O Date.
+            function mipOrderDays(createdAt) {
+                const d = mipParseYmd(createdAt);
+                if (!d) return null;
+                const now = new Date();
+                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                return Math.max(0, Math.round((today - d) / 86400000));
+            }
             function mipAutoDueDate(createdAt) {
                 const d = mipParseYmd(createdAt);
                 if (!d) return '';
@@ -1345,6 +1374,21 @@
                           // An automatic D Date follows the O Date (O Date + 30 days).
                           if (d.delivery_date_auto || !d.delivery_date) { const a = mipAutoDueDate(cell.getValue()); try { cell.getRow().update({ delivery_date: a, delivery_date_auto: !!a }); } catch (e) {} }
                           try { cell.getRow().reformat(); } catch (e) {} postInline(d.sku || '', d.id || 0, 'created_at', cell.getValue(), d.source_table).then(r => { if (!r || !r.success) alert((r && r.message) || 'Save failed'); }).catch(err => alert('Could not save date: ' + (err && err.message ? err.message : err))); } },
+                    { title: "Days", field: "order_days", width: 46, hozAlign: "center", headerTooltip: "Days since the order date (O Date)",
+                      sorter: function (x, y, aRow, bRow) {
+                          const av = mipOrderDays((aRow.getData() || {}).created_at), bv = mipOrderDays((bRow.getData() || {}).created_at);
+                          if (av === null && bv === null) return 0;
+                          if (av === null) return -1;
+                          if (bv === null) return 1;
+                          return av - bv;
+                      },
+                      formatter: function (cell) {
+                          const n = mipOrderDays((cell.getRow().getData() || {}).created_at);
+                          if (n === null) return '<span class="text-muted">-</span>';
+                          // Same colour rule as the old MIP page: over 25 days red, 15–25 amber.
+                          const color = n > 25 ? '#dc3545' : (n >= 15 ? '#d99100' : '#212529');
+                          return '<span style="font-weight:700;color:' + color + ';" title="' + n + ' day' + (n === 1 ? '' : 's') + ' since the order date">' + n + '</span>';
+                      } },
                     { title: "D Date", field: "delivery_date", width: 68, hozAlign: "center", formatter: deliveryDaysFormatter,
                       editor: "date",
                       cellEdited: function (cell) { const d = cell.getRow().getData();
@@ -1478,6 +1522,7 @@
 
             // ---- Column show/hide menu (shared for all users via channel_tabulator_column_settings) ----
             const TABULATOR_COLUMN_CHANNEL = 'mfrg_in_progress';
+            const MIP_DEFAULT_HIDDEN_COLS = ['exec'];
             const TABULATOR_COLUMN_VISIBILITY_URL = '/tabulator-column-visibility';
             function applyColumnVisibilityFromServer() {
                 return fetch(TABULATOR_COLUMN_VISIBILITY_URL + '?channel=' + encodeURIComponent(TABULATOR_COLUMN_CHANNEL), {
@@ -1485,10 +1530,12 @@
                 })
                     .then(r => r.json())
                     .then(function (saved) {
-                        if (!saved || typeof saved !== 'object') return;
+                        if (!saved || typeof saved !== 'object') saved = {};
                         table.getColumns().forEach(function (col) {
                             const field = col.getField();
                             if (!field) return;
+                            // Columns hidden by default until someone ticks them in the columns menu.
+                            if (!(field in saved) && MIP_DEFAULT_HIDDEN_COLS.indexOf(field) !== -1) { col.hide(); return; }
                             if (saved[field] === false) col.hide(); else col.show();
                         });
                         table.redraw(true);
@@ -1516,7 +1563,7 @@
             const MIP_COL_GROUP_LABELS = { basic: 'basic', grp1: 'GRP1', grp2: 'GRP2', others: 'Others' };
             const MIP_COL_GROUPS = {
                 basic: ['product_image', 'supplier', 'supplier_zone', 'Category', 'stage', 'sku', 'exec'],
-                grp1: ['moq', 'qty', 'created_at', 'delivery_date', 'mip_po_number', 'total_cbm', 'CBM', 'row_cp', 'row_amount'],
+                grp1: ['moq', 'qty', 'created_at', 'order_days', 'delivery_date', 'mip_po_number', 'total_cbm', 'CBM', 'row_cp', 'row_amount'],
                 grp2: ['pkg_inst', 'u_manual', 'compliance', 'pre_mip_checklist_status', 'supplier_platform_links'],
                 others: [],
             };
@@ -2816,4 +2863,7 @@
             });
         });
     </script>
+
+    {{-- Draft emails — same modal / send / copy / attach-form behaviour as the Suppliers page --}}
+    @include('purchase-master.supplier.partials.draft-emails', ['triggerId' => 'mip-drafts-btn'])
 @endsection
