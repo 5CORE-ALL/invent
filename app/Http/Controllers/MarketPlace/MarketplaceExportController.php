@@ -445,7 +445,9 @@ class MarketplaceExportController extends Controller
         }
         @set_time_limit(300);
 
-        return response()->json(['success' => true, 'rows' => $this->cellRows($tpl, $this->skus($request), (bool) $request->input('fresh', false))]);
+        // cache_only: the data page opens at once with the master data the server already holds, then asks for the rest in
+        // the background (and a scheduled job keeps that data warm), so nothing waits on the slow master reading.
+        return response()->json(['success' => true, 'rows' => $this->cellRows($tpl, $this->skus($request), (bool) $request->input('fresh', false), (bool) $request->input('cache_only', false))]);
     }
 
     /**
@@ -453,7 +455,7 @@ class MarketplaceExportController extends Controller
      * @param  list<string>  $skus
      * @return list<array<string, mixed>>
      */
-    private function cellRows(array $tpl, array $skus, bool $fresh): array
+    private function cellRows(array $tpl, array $skus, bool $fresh, bool $cacheOnly = false): array
     {
         $mapping = $this->service->mapping($tpl['key']);
         $saved = [];
@@ -475,11 +477,21 @@ class MarketplaceExportController extends Controller
                 $state = 'confirmed';
             }
             $typed = array_merge($over['values'] ?? [], json_decode((string) ($row->values ?? ''), true) ?: []);
-            $cacheKey = 'mx_master_'.md5($this->key($sku));
+            $cacheKey = self::masterCacheKey($sku);
             if ($fresh) {
                 \Illuminate\Support\Facades\Cache::forget($cacheKey);
             }
-            $master = \Illuminate\Support\Facades\Cache::remember($cacheKey, 900, fn () => $this->service->masterValues($sku));
+            if ($cacheOnly) {
+                $master = \Illuminate\Support\Facades\Cache::get($cacheKey);
+                if (! is_array($master)) {
+                    // Not read yet: the page asks again in the background.
+                    $out[] = ['sku' => $sku, 'category' => $category, 'state' => $state, 'v' => null, 'm' => null];
+
+                    continue;
+                }
+            } else {
+                $master = \Illuminate\Support\Facades\Cache::remember($cacheKey, self::MASTER_TTL, fn () => $this->service->masterValues($sku));
+            }
             $resolved = $this->service->resolve($tpl, $category, $mapping, $typed, $master);
 
             $values = [];
@@ -606,7 +618,7 @@ class MarketplaceExportController extends Controller
             $rows[] = [
                 'sku' => $sku,
                 'category' => $category,
-                'resolved' => $this->service->resolve($tpl, $category, $mapping, $typed, $this->service->masterValues($sku)),
+                'resolved' => $this->service->resolve($tpl, $category, $mapping, $typed, \Illuminate\Support\Facades\Cache::remember(self::masterCacheKey($sku), self::MASTER_TTL, fn () => $this->service->masterValues($sku))),
             ];
         }
 
@@ -702,8 +714,15 @@ class MarketplaceExportController extends Controller
         $wanted = array_keys($original);
 
         // The category every SKU has on the Item Data page: stored there, Macy's live category, or its parent's.
+        // Worked out over every product SKU, so it is kept for a few minutes instead of being redone for each small batch
+        // the data page asks for (storeOnItemPage forgets it when a category is chosen).
         $derived = [];
-        foreach ($macys->categoriesForProducts($this->productRows()) as $k => $path) {
+        $derivedRaw = \Illuminate\Support\Facades\Cache::remember(
+            'mx_derived_'.$channel.'_'.$tpl['key'],
+            300,
+            fn () => $macys->categoriesForProducts($this->productRows())
+        );
+        foreach ($derivedRaw as $k => $path) {
             $derived[$k] = $this->canonicalCategory($tpl, (string) $path);
         }
 
@@ -756,6 +775,7 @@ class MarketplaceExportController extends Controller
             return;
         }
         app(\App\Services\MarketplaceExport\LinkedItemDataService::class)->forChannel($channel)->storeCategory($skus, $category);
+        \Illuminate\Support\Facades\Cache::forget('mx_derived_'.$channel.'_'.$tpl['key']);
     }
 
     /**
@@ -792,5 +812,14 @@ class MarketplaceExportController extends Controller
     private function key(string $sku): string
     {
         return mb_strtolower(trim($sku));
+    }
+
+    /** How long the master data of a SKU is kept; the scheduled export-masters:warm job refreshes it long before. */
+    public const MASTER_TTL = 21600;
+
+    /** Cache key of the master data of a SKU (shared with the export-masters:warm command). */
+    public static function masterCacheKey(string $sku): string
+    {
+        return 'mx_master_'.md5(mb_strtolower(trim($sku)));
     }
 }

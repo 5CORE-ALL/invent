@@ -44,6 +44,7 @@ class ChannelItemDataController extends Ebay1DataController
         'neweggb2b' => \App\Models\NeweggMetric::class,
         'aliexpress' => \App\Models\AliexpressMetric::class,
         'alibaba' => \App\Models\AlibabaMetric::class,
+        'bestbuyusa' => \App\Models\BestbuyUsaProduct::class,
     ];
 
     private ?array $cfgMemo = null;
@@ -272,6 +273,66 @@ class ChannelItemDataController extends Ebay1DataController
             // Later rows replace earlier ones, so the newest row of a SKU wins.
             $out[$this->skuKey((string) $row->sku)] = $item;
         });
+
+        return $out;
+    }
+
+    /**
+     * Title, price and stock of a SKU from our masters, for the cells the marketplace gave nothing for (its API sync has
+     * no row for the SKU, or the marketplace has no sync here): the Title Master title (150 / 100 / 80 / 60), the Std Prc of
+     * the pricing pages (amazon_data_view.STANDARD_PRICE) and the inventory of the CP Master listing row.
+     *
+     * @param  iterable<int, object>  $listing
+     * @return array<string, array{title?: string, price?: float, stock?: float}>
+     */
+    protected function masterRowValues(iterable $listing): array
+    {
+        $out = [];
+        $skus = [];
+        foreach ($listing as $item) {
+            $sku = trim((string) ($item->sku ?? ''));
+            if ($sku === '' || stripos($sku, 'PARENT') !== false) {
+                continue;
+            }
+            $key = $this->skuKey($sku);
+            $skus[$key] = $sku;
+            if (isset($item->INV) && is_numeric($item->INV)) {
+                $out[$key]['stock'] = (float) $item->INV;
+            }
+        }
+        if ($skus === []) {
+            return $out;
+        }
+
+        try {
+            if (Schema::hasTable('product_master')) {
+                $titleColumns = array_values(array_filter(['title150', 'title100', 'title80', 'title60'], static fn ($c) => Schema::hasColumn('product_master', $c)));
+                if ($titleColumns !== []) {
+                    foreach (array_chunk(array_values($skus), 500) as $chunk) {
+                        foreach (DB::table('product_master')->whereIn('sku', $chunk)->get(array_merge(['sku'], $titleColumns)) as $row) {
+                            foreach ($titleColumns as $column) {
+                                $title = trim((string) ($row->{$column} ?? ''));
+                                if ($title !== '' && strcasecmp($title, (string) $row->sku) !== 0) {
+                                    $out[$this->skuKey((string) $row->sku)]['title'] = $title;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            foreach (array_chunk(array_values($skus), 500) as $chunk) {
+                foreach (\App\Models\AmazonDataView::whereIn('sku', $chunk)->get(['sku', 'value']) as $row) {
+                    $val = is_array($row->value) ? $row->value : (json_decode((string) ($row->value ?? ''), true) ?: []);
+                    $std = $val['STANDARD_PRICE'] ?? null;
+                    if (is_numeric($std) && (float) $std > 0) {
+                        $out[$this->skuKey((string) $row->sku)]['price'] = round((float) $std, 2);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // the cells simply stay blank
+        }
 
         return $out;
     }
@@ -534,7 +595,12 @@ class ChannelItemDataController extends Ebay1DataController
      */
     protected function fillSpecificsFromElsewhere(array $specifics, string $skuKey, string $sku = '', string $category = ''): array
     {
-        if (! $this->isLinked() || $category === '') {
+        if (! $this->isLinked()) {
+            // A marketplace without a category catalog: its blank columns still take the fixed values and the value of
+            // the column of the same name on eBay 1 Data / Amz Data.
+            return $specifics === [] ? $specifics : $this->linkedData()->enrichNames($specifics, $skuKey, $sku);
+        }
+        if ($category === '') {
             return $specifics;
         }
 

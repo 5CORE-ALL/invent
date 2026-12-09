@@ -337,22 +337,65 @@
     }
 
     // ------------------------------------------------------------- loading
-    // The master data of a SKU is slow to gather, so cells arrive a few SKUs at a time.
+    const sleep = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); };
+
+    // Updates only the rows that just got data (and their parent rows), never the whole table: with a thousand SKUs a full
+    // update after every batch froze the page.
+    function updateRows(skus) {
+        if (!table) return;
+        syncing = true;
+        const parents = {};
+        skus.forEach(function (sku) {
+            const s = skuMap[sku];
+            if (!s) return;
+            const row = table.getRow(sku);
+            if (row) row.update(flat(s));
+            if (s.parent && groupByParent[s.parent]) parents[s.parent] = true;
+        });
+        Object.keys(parents).forEach(function (p) {
+            const row = table.getRow('P::' + p);
+            if (!row) return;
+            const i = groupInfo(groupByParent[p]);
+            row.update({ category: i.category, mixed: i.mixed, state: i.state, missing: i.missing });
+        });
+        syncing = false;
+        badges();
+        if (filterMode !== 'all' || $('mxdSearch').value.trim() !== '') applyFilters();
+    }
+
+    // The page opens at once with the master data the server already holds (kept warm by a scheduled job); whatever it does
+    // not hold yet is read afterwards in the background, a few SKUs at a time, while the page stays usable.
     async function loadCells(skus, fresh) {
         const todo = skus.filter(function (s) { return skuMap[s] && skuMap[s].category && (fresh || !skuMap[s].loaded); });
         if (!todo.length) { badges(); return; }
         const token = ++loadToken;
+        let rest = todo;
+        if (!fresh) {
+            job('Opening…');
+            for (let i = 0; i < todo.length; i += 150) {
+                if (token !== loadToken) return;
+                const part = todo.slice(i, i + 150);
+                try {
+                    const json = await post(URLS.rows, { skus: part, cache_only: 1 });
+                    json.rows.forEach(function (r) { const s = skuMap[r.sku]; if (s && r.v) { s.v = r.v; s.m = r.m; s.loaded = true; } });
+                    updateRows(part);
+                } catch (err) { break; }
+                await sleep(0);
+            }
+            rest = todo.filter(function (s) { return !skuMap[s].loaded; });
+        }
         const size = 15; let done = 0;
-        for (let i = 0; i < todo.length; i += size) {
+        for (let i = 0; i < rest.length; i += size) {
             if (token !== loadToken) return;
-            const part = todo.slice(i, i + size);
-            job('Reading masters: ' + done + ' / ' + todo.length + ' SKUs…', (done / todo.length) * 100);
+            const part = rest.slice(i, i + size);
+            job((fresh ? 'Reading masters: ' : 'Refreshing in the background: ') + done + ' / ' + rest.length + ' SKUs…', (done / rest.length) * 100);
             try {
                 const json = await post(URLS.rows, { skus: part, fresh: fresh ? 1 : 0 });
                 json.rows.forEach(function (r) { const s = skuMap[r.sku]; if (s) { s.v = r.v; s.m = r.m; s.loaded = true; } });
             } catch (err) { job('Could not read some SKUs: ' + err.message); return; }
             done += part.length;
-            refreshRows();
+            updateRows(part);
+            await sleep(30);
         }
         job('');
     }

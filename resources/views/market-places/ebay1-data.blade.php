@@ -405,9 +405,9 @@
                                 <button type="button" class="btn btn-sm btn-outline-primary" id="e1dMacysFill" title="Fill from masters: fills the blank cells of the ticked rows (or of the open tab) with what CP Master, Title / Description / Image masters know. A value already there is kept.">
                                     <i class="fas fa-magic"></i> Fill from masters
                                 </button>
-                                <a href="{{ route('marketplace.export', ['template' => $exportTemplate]) }}" class="btn btn-sm btn-primary" title="Marketplace Export of {{ $ebayCfg['label'] }}: the sheet to upload on {{ $ebayCfg['label'] }}. It uses the category and the values of this page.">
+                                <button type="button" class="btn btn-sm btn-primary" id="e1dMacysExport" data-template="{{ $exportTemplate }}" title="{{ $ebayCfg['label'] }} Export: downloads the {{ $ebayCfg['label'] }} sheet of the ticked SKUs only (with nothing ticked, of the open tab). It uses the category and the values of this page.">
                                     <i class="fas fa-file-export"></i> {{ $ebayCfg['label'] }} Export
-                                </a>
+                                </button>
                             @endif
                             @if ($isAmazon)
                                 <button type="button" class="btn btn-sm btn-outline-dark" id="e1dFetchCats" title="Fetch categories: read the Amazon product type (and the values) of every listed SKU that has no product type yet, straight from Amazon. Categories on this page come from Amazon only.">
@@ -5131,6 +5131,71 @@
                             jobShow(E1_LABEL + ' sheet failed', 1, 0, 1, false, [e.message || 'The sheet could not be read']);
                         } finally {
                             macysSheetBtn.disabled = false;
+                        }
+                    });
+                }
+                // Marketplace sheet of the ticked SKUs only (nothing ticked: the open tab), downloaded from here; the page is not left.
+                const macysExportBtn = document.getElementById('e1dMacysExport');
+                if (macysExportBtn) {
+                    macysExportBtn.addEventListener('click', async function () {
+                        const selected = table && tableReady ? table.getSelectedData().filter(function (r) { return !isParentRow(r); }) : [];
+                        let targets = selected;
+                        let scopeText = selected.length + ' ticked SKU' + (selected.length === 1 ? '' : 's');
+                        if (!targets.length) {
+                            targets = table && tableReady ? table.getData('active').filter(function (r) { return passesTab(r) && !isParentRow(r); }) : [];
+                            scopeText = activeTab === ALL ? 'all ' + targets.length + ' SKUs' : 'the ' + targets.length + ' SKUs of "' + catLabel(activeTab) + '"';
+                            if (!targets.length) {
+                                rowToast('Tick the SKUs to export.', false);
+                                return;
+                            }
+                            if (!window.confirm('No SKU is ticked, so ' + scopeText + ' would be exported.\n\nTick the SKUs you want to export first, or press OK to export these.')) return;
+                        }
+                        const template = macysExportBtn.dataset.template || '{{ $exportTemplate }}';
+                        const skus = targets.map(function (r) { return String(r.sku); });
+                        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                        const headers = { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf };
+                        const original = macysExportBtn.innerHTML;
+                        macysExportBtn.disabled = true;
+                        macysExportBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Preparing…';
+                        try {
+                            // What the sheet will hold: SKUs without a category are left out, missing required cells stay red.
+                            const checkRes = await fetch('/marketplace-export/check', { method: 'POST', headers: headers, body: JSON.stringify({ template: template, skus: skus }) });
+                            const check = await checkRes.json().catch(function () { return {}; });
+                            if (!checkRes.ok || check.success === false) throw new Error(check.message || ('The check failed (HTTP ' + checkRes.status + ')'));
+                            if (!check.exportable) throw new Error('None of ' + scopeText + ' has a ' + E1_LABEL + ' category yet. Choose the category first.');
+                            let note = 'Export ' + check.exportable + ' of ' + check.total + ' SKU' + (check.total === 1 ? '' : 's') + ' (' + scopeText + ') as the ' + E1_LABEL + ' sheet?';
+                            if (check.no_category && check.no_category.length) note += '\n\n' + check.no_category.length + ' SKU' + (check.no_category.length === 1 ? ' has' : 's have') + ' no category and ' + (check.no_category.length === 1 ? 'is' : 'are') + ' left out.';
+                            if (check.missing_count) note += '\n\n' + check.missing_count + ' SKU' + (check.missing_count === 1 ? ' still misses' : 's still miss') + ' required columns (left blank in the sheet).';
+                            if (!window.confirm(note)) return;
+                            const res = await fetch('/marketplace-export/download', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', Accept: 'application/octet-stream, application/json', 'X-CSRF-TOKEN': csrf },
+                                body: JSON.stringify({ template: template, skus: skus.join('\n') }),
+                            });
+                            if (!res.ok) {
+                                const text = await res.text();
+                                let message = 'The export failed (HTTP ' + res.status + ')';
+                                try { message = JSON.parse(text).message || message; } catch (e) { /* not JSON */ }
+                                throw new Error(message);
+                            }
+                            const blob = await res.blob();
+                            const disposition = res.headers.get('Content-Disposition') || '';
+                            const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+                            const name = match ? decodeURIComponent(match[1]) : (template + '_export.xlsx');
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = name;
+                            document.body.appendChild(a);
+                            a.click();
+                            a.remove();
+                            setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+                            rowToast(check.exportable + ' SKU' + (check.exportable === 1 ? '' : 's') + ' exported.', true);
+                        } catch (e) {
+                            rowToast(e.message || 'The export failed', false);
+                        } finally {
+                            macysExportBtn.disabled = false;
+                            macysExportBtn.innerHTML = original;
                         }
                     });
                 }

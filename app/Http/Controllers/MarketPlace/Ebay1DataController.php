@@ -141,6 +141,18 @@ class Ebay1DataController extends Controller
     }
 
     /**
+     * Hook: title, price and stock a page shows when the marketplace itself gave none (no API sync): taken from our masters.
+     * Only blank cells use these values; what the marketplace holds always wins.
+     *
+     * @param  iterable<int, object>  $listing
+     * @return array<string, array{title?: string, price?: float, stock?: float}>  SKU key => values
+     */
+    protected function masterRowValues(iterable $listing): array
+    {
+        return [];
+    }
+
+    /**
      * Hook: fills blank cells of the item specifics of a SKU from another source (Amz Data: the eBay 1 values).
      * Only columns the SKU already has are filled; no column is added.
      *
@@ -230,6 +242,7 @@ class Ebay1DataController extends Controller
             $sources = $this->columnSourcesByCategory();
             $techSpecs = ($extras === [] && $sources === []) ? [] : $this->technicalSpecValuesBySku();
             $masterTitles = $this->masterTitlesBySku();
+            $masterRow = $this->masterRowValues($listing);
 
             // UPC column: the code held in CP Master (product_master), as on Technical Specifications.
             $cpUpc = ProductUpc::forSkus($listing->map(static fn ($item) => trim((string) ($item->sku ?? '')))->filter()->values()->all());
@@ -358,11 +371,11 @@ class Ebay1DataController extends Controller
                     'listed' => (string) ($item->listed ?? 'Pending'),
                     'item_id' => $itemId,
                     'buyer_link' => (string) ($item->buyer_link ?? ($metric['ebay_link'] ?? '')),
-                    'ebay_title' => $pendingTitle !== '' ? $pendingTitle : ($masterTitles[$key] ?? (string) ($metric['ebay_title'] ?? '')),
+                    'ebay_title' => $pendingTitle !== '' ? $pendingTitle : ($masterTitles[$key] ?? (trim((string) ($metric['ebay_title'] ?? '')) !== '' ? (string) $metric['ebay_title'] : (string) ($masterRow[$key]['title'] ?? ''))),
                     'title_pending' => $pendingTitle !== '',
-                    'ebay_price' => $pendingPrice !== null ? $pendingPrice : $this->num($metric['ebay_price'] ?? null),
+                    'ebay_price' => $pendingPrice !== null ? $pendingPrice : ($this->num($metric['ebay_price'] ?? null) ?: $this->num($masterRow[$key]['price'] ?? null)),
                     'price_pending' => $pendingPrice !== null,
-                    'ebay_stock' => $this->num($metric['ebay_stock'] ?? null),
+                    'ebay_stock' => $this->num($metric['ebay_stock'] ?? null) ?? $this->num($masterRow[$key]['stock'] ?? null),
                     'ebay_l7' => $this->num($metric['ebay_l7'] ?? null),
                     'ebay_l30' => $this->num($metric['ebay_l30'] ?? null),
                     'ebay_l60' => $this->num($metric['ebay_l60'] ?? null),

@@ -400,6 +400,13 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->name('linked-item-data-sync')
             ->appendOutputTo($log);
+        // Marketplace Export data pages: keep the master data of every SKU cached so the pages open at once.
+        $schedule->command('export-masters:warm --limit=120')
+            ->everyTenMinutes()
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->name('export-masters-warm')
+            ->appendOutputTo($log);
         // Doba LQS from the live goods/detail catalog (100 products per call).
         $schedule->command('lqs:sync-doba')
             ->dailyAt('05:05')

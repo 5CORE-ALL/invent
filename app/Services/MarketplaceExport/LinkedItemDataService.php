@@ -4,6 +4,7 @@ namespace App\Services\MarketplaceExport;
 
 use App\Support\Marketplace\AutomatedListingPage;
 use App\Support\Marketplace\ChannelItemData;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -324,19 +325,20 @@ class LinkedItemDataService
             $specifics = $stored ? (json_decode((string) $stored->specifics, true) ?: []) : [];
             $specifics = is_array($specifics) ? $specifics : [];
 
-            $resolved = $this->export->resolve($tpl, isset($inTemplate[$category]) ? $category : '', $mapping, [], $this->export->masterValues($sku));
+            $master = $this->export->masterValues($sku);
+            $resolved = $this->export->resolve($tpl, isset($inTemplate[$category]) ? $category : '', $mapping, [], $master);
+            $options = $this->optionsByLabel();
             $have = [];
             foreach ($specifics as $name => $value) {
                 if (trim((string) (is_scalar($value) ? $value : '')) !== '') {
                     $have[$this->aspectKey((string) $name)] = (string) $name;
                 }
             }
+            $before = $specifics;
 
-            $changed = 0;
+            // Every column of the category, required or optional, that has a value somewhere is filled; a column nobody
+            // has a value for stays as it is. A value already typed is never replaced.
             foreach ($columns as $column) {
-                if ($column['req'] !== 'R') {
-                    continue; // only the columns the page shows (required ones) are stored, optional ones stay on the export page
-                }
                 $k = $this->aspectKey($column['name']);
                 // MSRP always follows the Std Prc of /macys-pricing; every other column keeps what it already has.
                 $follows = $k === 'msrp' && $this->export->standardPrice($sku) !== null;
@@ -344,15 +346,43 @@ class LinkedItemDataService
                     continue;
                 }
                 $r = $resolved[$column['code']] ?? null;
-                if ($r === null || ! $r['applicable'] || $r['value'] === '' || $r['invalid']) {
+                $value = '';
+                if ($r !== null && ! $r['applicable']) {
+                    continue;
+                }
+                if ($r !== null && $r['value'] !== '') {
+                    if ($r['invalid']) {
+                        continue;
+                    }
+                    $value = $r['value'];
+                } else {
+                    // The export mapping gives nothing for this column: the master value whose name fits the column head.
+                    $masterKey = $this->masterKeyForName($column['name']);
+                    $raw = $masterKey !== null ? trim((string) ($master[$masterKey] ?? '')) : '';
+                    if ($raw !== '') {
+                        $choices = $options[$k] ?? [];
+                        $value = $choices !== [] ? (string) ($this->pickOption($choices, $raw) ?? '') : $raw;
+                    }
+                }
+                if ($value === '') {
                     continue;
                 }
                 $target = $have[$k] ?? $column['name'];
-                if ($follows && trim((string) ($specifics[$target] ?? '')) === $r['value']) {
+                if ($follows && trim((string) ($specifics[$target] ?? '')) === $value) {
                     continue;
                 }
-                $specifics[$target] = $r['value'];
-                $changed++;
+                $specifics[$target] = $value;
+            }
+
+            // Fixed values (Brand, MPN / Model, Manufacturer, Country of Origin) and the value eBay 1 Data / Amz Data hold
+            // for a column of the same head, for what is still blank.
+            $specifics = $this->enrich($specifics, $key, $sku, $category);
+
+            $changed = 0;
+            foreach ($specifics as $name => $value) {
+                if (($before[$name] ?? null) !== $value) {
+                    $changed++;
+                }
             }
 
             $payload = ['specifics' => json_encode($specifics, JSON_UNESCAPED_UNICODE), 'updated_at' => now()];
@@ -483,6 +513,36 @@ class LinkedItemDataService
         if ($fields === []) {
             return $specifics;
         }
+
+        return $this->applyEnrich($specifics, $fields, $skuKey, $sku);
+    }
+
+    /**
+     * Same rules for a marketplace with no category catalog: the columns are the ones the SKU already has.
+     *
+     * @param  array<string, mixed>  $specifics
+     * @return array<string, mixed>
+     */
+    public function enrichNames(array $specifics, string $skuKey, string $sku): array
+    {
+        $fields = [];
+        foreach (array_keys($specifics) as $name) {
+            $name = (string) $name;
+            if ($name !== '' && ! str_starts_with($name, '__')) {
+                $fields[] = ['name' => $name, 'code' => '', 'req' => 'O'];
+            }
+        }
+
+        return $fields === [] ? $specifics : $this->applyEnrich($specifics, $fields, $skuKey, $sku);
+    }
+
+    /**
+     * @param  array<string, mixed>  $specifics
+     * @param  list<array{name: string, code: string, req: string}>  $fields
+     * @return array<string, mixed>
+     */
+    private function applyEnrich(array $specifics, array $fields, string $skuKey, string $sku): array
+    {
         $sku = $sku !== '' ? $sku : $skuKey;
         $source = $this->sourceValues()[$skuKey] ?? [];
         $options = $this->optionsByLabel();
@@ -544,6 +604,101 @@ class LinkedItemDataService
     }
 
     /**
+     * The key of the master value (MarketplaceExportService::masterValues) a column head asks for, or null. Used for the
+     * columns the export mapping has nothing for: Description, Short Description, Title, UPC, Color, Price, Weight,
+     * Length / Width / Height, Bullet Point 1-5, Image URL 1-n ...
+     */
+    private function masterKeyForName(string $name): ?string
+    {
+        $k = $this->aspectKey($name);
+        if ($k === '') {
+            return null;
+        }
+        if (preg_match('/^(product|item|long|detailed|full|main)?description$/', $k) === 1) {
+            return 'description';
+        }
+        if (preg_match('/^(short|brief|summary)(product|item)?description$/', $k) === 1) {
+            return 'description_500';
+        }
+        if (preg_match('/^(product|item)?(title|name)$/', $k) === 1 && $k !== 'name') {
+            return 'title';
+        }
+        if (in_array($k, ['upc', 'gtin', 'ean', 'barcode', 'upcgtin', 'upcean', 'productupc', 'gtin12'], true)) {
+            return 'upc';
+        }
+        if (preg_match('/^colou?r(name|family)?$/', $k) === 1) {
+            return 'color';
+        }
+        if (in_array($k, ['price', 'sellingprice', 'saleprice', 'offerprice'], true)) {
+            return 'price';
+        }
+        if ($k === 'msrp') {
+            return 'msrp';
+        }
+        if (in_array($k, ['listprice', 'regularprice'], true)) {
+            return 'list_price';
+        }
+        if (preg_match('/^(item|product|shipping|package)?weight(lb|lbs|pounds)?$/', $k) === 1) {
+            return 'weight_lb';
+        }
+        foreach (['length' => 'package_length', 'width' => 'package_width', 'height' => 'package_height'] as $dimension => $source) {
+            if (preg_match('/^(item|product|package|shipping)?'.$dimension.'(in|inches)?$/', $k) === 1) {
+                return $source;
+            }
+        }
+        if (preg_match('/^(bulletpoint|bullet|keyfeature|keyproductfeature|feature|productfeature)s?([1-5])$/', $k, $m) === 1) {
+            return 'bullet_'.$m[2];
+        }
+        if (preg_match('/^(main|primary)(image|imageurl|photo)$/', $k) === 1 || in_array($k, ['image', 'imageurl', 'image1', 'imageurl1'], true)) {
+            return 'image_1';
+        }
+        if (preg_match('/^(additional|other|extra)?(image|imageurl|photo)(\d{1,2})$/', $k, $m) === 1 && (int) $m[3] >= 1 && (int) $m[3] <= 11) {
+            return 'image_'.(int) $m[3];
+        }
+
+        return null;
+    }
+
+    /**
+     * Gives the stored SKUs of this marketplace the values the masters (and eBay 1 Data / Amz Data) have gained since they
+     * were last filled: a batch per call, round and round through all stored SKUs, so everything is revisited over a day or
+     * two. Typed values are never replaced.
+     *
+     * @return array{checked: int, filled: int, skus: int, skipped: int}
+     */
+    public function refreshStored(int $limit = 60): array
+    {
+        $none = ['checked' => 0, 'filled' => 0, 'skus' => 0, 'skipped' => 0];
+        if (! $this->ready()) {
+            return $none;
+        }
+        $cursorKey = 'linked_item_data.refresh_cursor.'.$this->channel;
+        $last = (string) Cache::get($cursorKey, '');
+        $rows = DB::table($this->table())
+            ->whereNotNull('category_path')
+            ->where('category_path', '!=', '')
+            ->where('sku', '>', $last)
+            ->orderBy('sku')
+            ->limit(max(1, $limit))
+            ->get(['sku', 'category_path']);
+        if ($rows->isEmpty()) {
+            Cache::forget($cursorKey); // the next run starts again from the first SKU
+
+            return $none;
+        }
+        Cache::forever($cursorKey, (string) $rows->last()->sku);
+
+        $skus = [];
+        $categories = [];
+        foreach ($rows as $row) {
+            $skus[] = (string) $row->sku;
+            $categories[$this->skuKey((string) $row->sku)] = (string) $row->category_path;
+        }
+
+        return ['checked' => count($skus)] + $this->fill($skus, $categories);
+    }
+
+    /**
      * What eBay 1 Data and Amz Data hold per SKU: SKU key => match key => value (eBay 1 first, Amazon for what it lacks).
      *
      * @return array<string, array<string, string>>
@@ -553,6 +708,28 @@ class LinkedItemDataService
         if ($this->sourceMemo !== null) {
             return $this->sourceMemo;
         }
+        // Reading every eBay 1 / Amz Data row is slow and the export data page asks for it with every small batch, so the
+        // result is kept for a few minutes (the background fill re-reads it when it needs fresh values).
+        try {
+            $cached = Cache::get('lid_source_values');
+            if (is_array($cached)) {
+                return $this->sourceMemo = $cached;
+            }
+        } catch (\Throwable) {
+        }
+        $this->sourceMemo = $this->readSourceValues();
+        try {
+            Cache::put('lid_source_values', $this->sourceMemo, 600);
+        } catch (\Throwable) {
+            // too big for this cache store: it is simply read again next time
+        }
+
+        return $this->sourceMemo;
+    }
+
+    /** @return array<string, array<string, string>> */
+    private function readSourceValues(): array
+    {
         $this->sourceMemo = [];
         foreach (['ebay1_item_specifics', 'amz1_item_specifics'] as $table) {
             if (! Schema::hasTable($table)) {

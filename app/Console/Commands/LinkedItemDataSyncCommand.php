@@ -14,9 +14,9 @@ use Illuminate\Console\Command;
  */
 class LinkedItemDataSyncCommand extends Command
 {
-    protected $signature = 'channel-item-data:sync {channel? : One marketplace key (macys, bestbuyusa, doba, topdawg, purchasingpower); all of them when omitted} {--limit=100 : Most new SKUs handled per marketplace in one run} {--tree : Read the category tree from the marketplace API first (Macy\'s, Best Buy)}';
+    protected $signature = 'channel-item-data:sync {channel? : One marketplace key (macys, bestbuyusa, doba, topdawg, purchasingpower); all of them when omitted} {--limit=100 : Most new SKUs handled per marketplace in one run} {--tree : Read the category tree from the marketplace API first (Macy\'s, Best Buy)} {--refresh=60 : Stored SKUs per marketplace whose blank cells are filled again from the masters, eBay 1 Data and Amz Data in one run (0 = none); every run continues where the last stopped}';
 
-    protected $description = 'Add new active CP Master SKUs to the Item Data pages linked to Marketplace Export (category of their parent, values from the masters)';
+    protected $description = 'Add new active CP Master SKUs to the Item Data pages linked to Marketplace Export (category of their parent, values from the masters) and keep filling blank cells of the stored ones';
 
     public function handle(LinkedItemDataService $service, ChannelCategoryCatalog $catalog): int
     {
@@ -51,6 +51,12 @@ class LinkedItemDataSyncCommand extends Command
 
             $result = $one->syncNew(max(1, (int) $this->option('limit')));
             $this->info($channel.' - new SKUs: '.$result['new'].' | values filled on '.$result['skus'].' SKUs ('.$result['filled'].' cells) | without a category yet: '.$result['no_category']);
+
+            $refresh = (int) $this->option('refresh');
+            if ($refresh > 0) {
+                $again = $one->refreshStored($refresh);
+                $this->info($channel.' - refreshed '.$again['checked'].' stored SKUs | filled '.$again['filled'].' cells on '.$again['skus'].' SKUs');
+            }
         }
 
         return self::SUCCESS;
