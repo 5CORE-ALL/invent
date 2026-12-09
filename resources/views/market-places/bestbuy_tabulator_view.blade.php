@@ -1928,6 +1928,10 @@
         document.getElementById('bestbuy-promo-switch')?.addEventListener('change', function () {
             const sw = this;
             const enabled = sw.checked;
+            if (!enabled && !confirm('Switch Promotion OFF?\n\nThis also ENDS the live Best Buy promotions Prmt% created (regular prices come back). Promotions made by hand are not touched.')) {
+                sw.checked = true;
+                return;
+            }
             sw.disabled = true;
             fetch('/bestbuy-promotion-setting', {
                 method: 'POST',
@@ -1943,6 +1947,7 @@
                     if (!res || !res.success) throw new Error('save failed');
                     const label = document.getElementById('bestbuy-promo-state');
                     if (label) label.textContent = res.enabled ? 'On' : 'Off';
+                    if (res.ending_live) alert('Promotion is OFF. Ending the live Best Buy promotions in the background — regular prices come back in a few minutes.');
                     if (table) table.replaceData();
                 })
                 .catch(function () {

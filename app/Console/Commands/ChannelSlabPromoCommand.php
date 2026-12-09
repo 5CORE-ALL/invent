@@ -15,7 +15,8 @@ class ChannelSlabPromoCommand extends Command
         {channel : shopify_b2b, shopify_b2c, shein, bestbuy, macys, newegg, tiktok or tiktok2}
         {--dry-run : Compute only. Nothing is saved or pushed}
         {--push : Also change the live price (promotion) to follow PRMT%}
-        {--limit= : Only the first N SKUs (testing)}';
+        {--limit= : Only the first N SKUs (testing)}
+        {--end-all : Promo switch OFF: end every live promotion this job created (hand-made ones stay) and exit}';
 
     protected $description = 'Apply the shared Dil vs PRMT slabs: save PRMT% per SKU and (with --push) run the percentage-off promotion on the channel.';
 
@@ -29,6 +30,14 @@ class ChannelSlabPromoCommand extends Command
             $this->error('channel must be one of: '.implode(', ', ChannelSlabPromoService::channels()));
 
             return self::FAILURE;
+        }
+        if ($this->option('end-all')) {
+            $res = $service->endAll($channel, fn (string $msg) => $this->line($msg));
+            foreach (array_slice($res['errors'], 0, 10) as $err) {
+                $this->warn('  · '.$err);
+            }
+
+            return ($res['failed'] > 0 && $res['removed'] === 0) ? self::FAILURE : self::SUCCESS;
         }
         $limit = $this->option('limit') !== null && $this->option('limit') !== '' ? (int) $this->option('limit') : null;
 

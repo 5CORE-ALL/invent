@@ -287,6 +287,59 @@ class ChannelSlabPromoService
         }
     }
 
+    /**
+     * Promo switch turned OFF: end every promotion this job created (source "slab") so the regular price is back on the
+     * channel. Hand-made promotions are left alone. Works even while the switch is OFF (that is its purpose).
+     *
+     * @param  callable(string):void|null  $logger
+     * @return array{found: int, removed: int, failed: int, errors: list<string>}
+     */
+    public function endAll(string $channel, ?callable $logger = null): array
+    {
+        $channel = strtolower(trim($channel));
+        if (! self::isSupported($channel)) {
+            throw new \InvalidArgumentException('channel must be one of: '.implode(', ', self::channels()));
+        }
+        @set_time_limit(0);
+        $log = $logger ?? static function (string $msg): void {};
+        $stats = ['found' => 0, 'removed' => 0, 'failed' => 0, 'errors' => []];
+
+        $lock = Cache::lock('channel-slab-promo-run-'.$channel, 7200);
+        if (! $lock->get()) {
+            $log('Slab promo already running for '.$channel.' — skipped.');
+            $stats['errors'][] = 'lock: already running';
+
+            return $stats;
+        }
+
+        try {
+            $skus = [];
+            foreach ($this->activePromos($channel) as $a) {
+                if (($a['source'] ?? 'manual') === self::SOURCE) {
+                    $skus[] = (string) $a['sku'];
+                }
+            }
+            $stats['found'] = count($skus);
+            $log('  Live slab promotions to end on '.$channel.': '.$stats['found']);
+            foreach (array_chunk($skus, $this->chunkSize($channel)) as $chunk) {
+                $res = $this->removeChunk($channel, $chunk);
+                $stats['removed'] += (int) ($res['removed'] ?? 0);
+                $stats['failed'] += (int) ($res['failed'] ?? 0);
+                foreach ((array) ($res['results'] ?? []) as $r) {
+                    if (($r['status'] ?? '') === 'failed') {
+                        $stats['errors'][] = ($r['sku'] ?? '?').': '.($r['message'] ?? 'failed');
+                    }
+                }
+            }
+            $log(sprintf('  Ended %d, failed %d', $stats['removed'], $stats['failed']));
+            Log::info('Slab promo end-all', ['channel' => $channel] + array_diff_key($stats, ['errors' => 1]));
+
+            return $stats;
+        } finally {
+            $lock->release();
+        }
+    }
+
     /** @var array<string, TikTokSlabPromoService> */
     private array $tiktokSvc = [];
 

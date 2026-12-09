@@ -196,7 +196,42 @@ class PromotionsController extends Controller
             ['visibility' => ['enabled' => $enabled], 'column_order' => []]
         );
 
-        return response()->json(['success' => true, 'channel' => $channel, 'enabled' => $enabled]);
+        $ending = false;
+        if (! $enabled && \App\Services\ChannelSlabPromoService::isSupported($channel)) {
+            $ending = self::endLivePromosInBackground($channel);
+        }
+
+        return response()->json(['success' => true, 'channel' => $channel, 'enabled' => $enabled, 'ending_live' => $ending]);
+    }
+
+    /**
+     * Promo switch OFF: end the live slab promotions of the channel (background job, regular price comes back).
+     * Hand-made promotions are left alone. Returns true when the job was started.
+     */
+    public static function endLivePromosInBackground(string $channel): bool
+    {
+        try {
+            $php = PHP_BINARY ?: 'php';
+            if (stripos($php, 'fpm') !== false || stripos($php, 'cgi') !== false) {
+                $cli = trim((string) shell_exec('command -v php 2>/dev/null'));
+                if ($cli !== '') {
+                    $php = $cli;
+                }
+            }
+            $cmd = escapeshellarg($php).' '.escapeshellarg(base_path('artisan')).' promo:slab-apply '.escapeshellarg($channel).' --end-all';
+            $log = storage_path('logs/'.$channel.'-dil-prmt-apply-manual.log');
+            if (stripos(PHP_OS_FAMILY, 'Windows') !== false) {
+                pclose(popen('start /B '.$cmd, 'r'));
+            } else {
+                pclose(popen('nohup '.$cmd.' >> '.escapeshellarg($log).' 2>&1 &', 'r'));
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('End live promos failed to start', ['channel' => $channel, 'error' => $e->getMessage()]);
+
+            return false;
+        }
     }
 
     /**

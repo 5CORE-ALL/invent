@@ -60,7 +60,9 @@ class BestBuyPricingController extends Controller
             ['visibility' => ['enabled' => $enabled], 'column_order' => []]
         );
 
-        return response()->json(['success' => true, 'enabled' => $enabled]);
+        $ending = ! $enabled && PromotionsController::endLivePromosInBackground('bestbuy');
+
+        return response()->json(['success' => true, 'enabled' => $enabled, 'ending_live' => $ending]);
     }
 
     public function bestbuyPricingView(Request $request)

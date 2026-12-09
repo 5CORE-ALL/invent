@@ -1313,6 +1313,12 @@
                 const d = row.getData();
                 if (!d.prmt_rule) return;
                 const enabled = input.checked;
+                // OFF also ends the live promotions this job created on the channel (hand-made ones stay).
+                const endsLive = ['bestbuy', 'macys', 'shopify_b2b', 'shopify_b2c', 'shein', 'newegg', 'tiktok', 'tiktok2'].indexOf(d.prmt_rule) !== -1;
+                if (!enabled && endsLive && !confirm('Switch Promo OFF for ' + d.prmt_rule + '?\n\nThis also ENDS the live promotions Prmt% created on the channel (regular prices come back). Promotions made by hand are not touched.')) {
+                    input.checked = true;
+                    return;
+                }
                 input.disabled = true;
                 $.ajax({
                     url: '{{ route("promotions.promo.switch") }}',
@@ -1321,6 +1327,9 @@
                     data: { channel: d.prmt_rule, enabled: enabled ? 1 : 0 },
                 }).done(function (res) {
                     row.update({ promo_enabled: !!(res && res.enabled) });
+                    if (res && res.ending_live) {
+                        alert('Promo is OFF. Ending the live promotions on ' + d.prmt_rule + ' in the background — the regular prices come back in a few minutes.');
+                    }
                 }).fail(function () {
                     alert('Could not save the Promo switch. Please try again.');
                     row.update({ promo_enabled: !enabled });
