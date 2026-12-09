@@ -558,7 +558,7 @@
                 <div class="small text-muted" id="e1dCatSibCats"></div>
             </div>
             <label class="e1d-addopt fw-bold border-bottom mb-1"><input type="checkbox" id="e1dCatAllSkus"> <span id="e1dCatSkuHead">SKUs</span></label>
-            <div class="e1d-addlist mb-2" id="e1dCatSkus" style="max-height:{{ $ebayCfg['base'] === '/ebay1-data' ? '230' : '170' }}px"></div>
+            <div class="e1d-addlist mb-2" id="e1dCatSkus" style="max-height:{{ in_array($ebayCfg['base'], ['/ebay1-data', '/tiktok1-item-data', '/tiktok2-item-data'], true) ? '230' : '170' }}px"></div>
             <div class="mb-2" id="e1dCatSuggestBox" hidden>
                 <div class="small fw-bold mb-1">Suggested categories <span class="text-muted fw-normal">(click one to pick it)</span></div>
                 <div id="e1dCatSuggest"></div>
@@ -669,8 +669,8 @@
             const E1_CAT_WORD = E1_AMAZON ? 'product type' : 'category';
             const E1_ITEM_WORD = E1_AMAZON ? 'listing' : 'product';
             const E1_SITE = @json($siteName);
-            // eBay 1 only for now: the Change Category window suggests categories and offers the sibling SKUs.
-            const E1_SIB = E1_BASE === '/ebay1-data';
+            // eBay 1, TikTok 1 and TikTok 2: the Change Category window suggests categories and offers the sibling SKUs.
+            const E1_SIB = ['/ebay1-data', '/tiktok1-item-data', '/tiktok2-item-data'].indexOf(E1_BASE) !== -1;
             const E1_LABEL = @json($ebayCfg['label']);
             const E1_TITLE_NAME = @json($ebayCfg['title_name'] ?? 'eBay title');
             const E1_PRICE_NAME = @json($ebayCfg['price_name'] ?? 'Price');
@@ -1154,7 +1154,7 @@
                     (json.ebay || []).forEach(function (s) {
                         if (seen.has(s.id)) return;
                         seen.add(s.id);
-                        items.push({ id: s.id, path: s.path, tag: 'eBay suggests', ebay: true });
+                        items.push({ id: s.id, path: s.path, tag: E1_SITE + ' suggests', ebay: true });
                     });
                     if (!items.length) {
                         holder.innerHTML = '<div class="small text-muted">No suggestion' + (json.note ? ' (' + esc(json.note) + ')' : '') + '. Search below.</div>';

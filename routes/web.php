@@ -5343,6 +5343,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         foreach ([
             '' => 'index', '/rows' => 'rows', '/column-options' => 'columnOptions', '/ebay-categories' => 'ebayCategories',
             '/missing-history' => 'missingHistory', '/category-field-targets' => 'categoryFieldTargets',
+            '/category-suggestions' => 'categorySuggestions',
         ] as $ttPath => $ttMethod) {
             Route::get($ttBase.$ttPath, [$ttCtl, $ttMethod])->name('tiktok'.$ttNo.'.item.data'.str_replace('/', '.', $ttPath));
         }

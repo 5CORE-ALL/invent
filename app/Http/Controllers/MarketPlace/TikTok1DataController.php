@@ -1102,6 +1102,66 @@ class TikTok1DataController extends Ebay1DataController
         ]);
     }
     /**
+     * GET /tiktok1-item-data/category-suggestions?q=<title>&paths[]=<category path of a sibling>
+     * Suggestions for the Change Category window: what TikTok recommends for the title, and the category ID (in this shop's
+     * category list) of every category the sibling SKUs already sit in.
+     */
+    public function categorySuggestions(Request $request)
+    {
+        @set_time_limit(120);
+        @ini_set('memory_limit', '1024M');
+        $shop = $this->shopKey();
+        $title = trim((string) $request->query('q', ''));
+        $paths = array_slice(array_values(array_unique(array_filter(array_map(
+            static fn ($p) => trim((string) $p),
+            (array) $request->query('paths', [])
+        )))), 0, 30);
+
+        $nodes = TikTokCategoryTree::read($shop)['nodes'];
+        $flat = static fn (string $p): string => mb_strtolower(trim(preg_replace('/\s*>\s*/u', '>', preg_replace('/\s+/u', ' ', $p) ?? $p) ?? $p));
+        $byPath = [];
+        foreach ($nodes as $id => $path) {
+            $byPath[$flat((string) $path)] = (string) $id;
+        }
+
+        $siblings = [];
+        foreach ($paths as $path) {
+            $id = $byPath[$flat($path)] ?? '';
+            if ($id !== '') {
+                $siblings[] = ['id' => $id, 'path' => (string) $nodes[$id], 'from' => $path];
+            }
+        }
+
+        $found = [];
+        $note = '';
+        if ($title !== '') {
+            try {
+                $api = $this->tiktokApi();
+                if ($api->isConfigured()) {
+                    $result = $api->searchListingCategories('', mb_substr($title, 0, 300));
+                    if ($result['success'] ?? false) {
+                        foreach (array_slice((array) ($result['categories'] ?? []), 0, 8) as $cat) {
+                            $id = trim((string) ($cat['id'] ?? ''));
+                            if ($id !== '') {
+                                $found[] = ['id' => $id, 'path' => (string) ($nodes[$id] ?? ($cat['path'] ?? $id))];
+                            }
+                        }
+                    }
+                    if ($found === []) {
+                        $note = (string) ($result['message'] ?? '');
+                    }
+                } else {
+                    $note = 'TikTok credentials are not configured.';
+                }
+            } catch (\Throwable $e) {
+                $note = $e->getMessage();
+            }
+        }
+
+        return response()->json(['success' => true, 'siblings' => $siblings, 'ebay' => $found, 'note' => $note]);
+    }
+
+    /**
      * POST /tiktok1-data/change-category
      * App only: Category Master (TikTok column) and the stored TikTok copy of each SKU. The live TikTok product keeps its
      * category, and the next pull from TikTok restores the category TikTok has.
