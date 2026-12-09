@@ -13,15 +13,19 @@
             display: inline-block;
             flex-shrink: 0;
             color: #fff;
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: 700;
-            padding: 6px 12px;
+            padding: 4px 8px;
             border-radius: 6px;
             white-space: nowrap;
             line-height: 1.2;
             cursor: pointer;
             transition: transform .1s ease, filter .1s ease;
         }
+        /* one compact row: badges + Search + Trends + Refresh (scrolls sideways on very narrow windows) */
+        .sam-toolbar { flex-wrap: nowrap !important; overflow-x: auto; gap: .35rem !important; }
+        .sam-toolbar .sam-badges { flex-wrap: nowrap !important; gap: .3rem !important; padding: 0 !important; }
+        .sam-toolbar .btn { flex: 0 0 auto; white-space: nowrap; padding: .15rem .45rem; }
         .sam-stat-badge:hover { transform: translateY(-1px); filter: brightness(1.1); }
         .sam-stat-badge--spend  { background: #ef4444; }
         .sam-stat-badge--clicks { background: #4c7ed8; }
@@ -247,8 +251,8 @@
                     <div id="sam-panels" class="mb-2"></div>
 
                     {{-- Badge strip + Search + Refresh --}}
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                        <div class="d-flex align-items-center flex-wrap gap-2 flex-grow-1 py-1" style="min-width:0;">
+                    <div class="d-flex align-items-center mb-2 sam-toolbar">
+                        <div class="d-flex align-items-center flex-grow-1 sam-badges" style="min-width:0;">
                             <span class="sam-stat-badge sam-stat-badge--active" title="Active (running / enabled) campaigns across all channels">ACTIVE: <span id="sam-badge-active">0</span></span>
                             <span class="sam-stat-badge sam-stat-badge--spend sam-badge-link" data-metric="spend" data-label="Spend" title="Click for trend">SPEND: <span id="sam-badge-spend">$0</span></span>
                             <span class="sam-stat-badge sam-stat-badge--clicks sam-badge-link" data-metric="clicks" data-label="Clicks" title="Click for trend">CLICKS: <span id="sam-badge-clicks">0</span></span>
@@ -260,7 +264,7 @@
                             <span class="sam-stat-badge sam-stat-badge--ssales sam-badge-link" data-metric="ssales" data-label="Shopify Sales" title="Net Sales (gross − discounts) from /shopify — click for trend">SHOPIFY SALES: <span id="sam-badge-ssales">$0</span></span>
                         </div>
                         <input type="text" id="sam-search" class="form-control form-control-sm"
-                            placeholder="Search channel…" style="width:180px; flex-shrink:0;">
+                            placeholder="Search channel…" style="width:130px; flex-shrink:0;">
                         <button type="button" id="sam-trends" class="btn btn-sm btn-outline-secondary">
                             <i class="fa fa-chart-line"></i> Trends
                         </button>
