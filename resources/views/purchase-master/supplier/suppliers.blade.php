@@ -169,6 +169,11 @@
             margin-bottom: 8px;
             font-size: 0.85rem;
         }
+        select.form-select.supplier-status-select { width: 118px; min-width: 118px; font-size: .74rem; padding: .15rem 1.5rem .15rem .55rem; background-position: right .4rem center; background-size: 12px 10px; border-radius: 999px; font-weight: 600; cursor: pointer; text-overflow: clip; }
+        select.form-select.supplier-status-select.st-Active { background-color: #e6f4ea; color: #146c43; border-color: #a3cfbb; }
+        select.form-select.supplier-status-select.st-OnHold { background-color: #fff6e0; color: #8a6200; border-color: #ffe08a; }
+        select.form-select.supplier-status-select.st-Inactive { background-color: #eceff1; color: #495057; border-color: #ced4da; }
+        select.form-select.supplier-status-select.st-Blacklisted { background-color: #fde8e8; color: #b02a37; border-color: #f1aeb5; }
         .miss-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
         .miss-bar-label { font-size: .78rem; font-weight: 600; color: #6c757d; }
         .miss-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px 2px 10px; border-radius: 999px; background: #fff; border: 1px solid #f1b0b0; color: #495057; font-size: .78rem; font-weight: 600; line-height: 1.5; cursor: pointer; user-select: none; }
@@ -1316,6 +1321,7 @@
                                 <th class="text-center" style="width: 56px;" title="Contact picture">Picture</th>
                                 <th class="sortable" data-sort-key="name">Name <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable text-center" data-sort-key="approval" title="Approved">Appr <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable text-center" data-sort-key="status" title="Manual status (suppliers only)">Status <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable" data-sort-key="company">Company <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable parents-col" data-sort-key="parent">Product <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable" data-sort-key="zone">Zone <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
@@ -1988,6 +1994,25 @@
             var supplierApprovalBaseUrl = @json(rtrim(url('/supplier'), '/'));
 
             var approvalTitles = { red: 'disqualified', yellow: 'Explore', green: 'Qualified' };
+
+            // Manual Status (suppliers only): pick Active / On Hold / Inactive / Blacklisted, saved right away.
+            $(document).on('change', '.supplier-status-select', function () {
+                var $sel = $(this), id = $sel.data('id'), val = $sel.val(), prev = $sel.attr('data-prev') || '';
+                $sel.prop('disabled', true);
+                $.ajax({
+                    url: supplierApprovalBaseUrl + '/' + id + '/status',
+                    method: 'POST',
+                    data: { _token: '{{ csrf_token() }}', status: val },
+                    success: function () {
+                        $sel.attr('data-prev', val).attr('class', 'form-select form-select-sm supplier-status-select' + (val ? ' st-' + val.replace(/\s+/g, '') : ''));
+                    },
+                    error: function (xhr) {
+                        $sel.val(prev);
+                        alert((xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Could not save the status.');
+                    },
+                    complete: function () { $sel.prop('disabled', false); }
+                });
+            });
 
             $(document).on('click', '.supplier-approval-pick', function (e) {
                 e.preventDefault();

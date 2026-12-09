@@ -109,6 +109,7 @@ class SupplierController extends Controller
             'category' => 'category_id',
             'name'     => 'name',
             'approval' => 'approval_status',
+            'status'   => 'status',
             'company'  => 'company',
             'alias'    => 'alias',
             'parent'   => 'parent',
@@ -1107,7 +1108,7 @@ class SupplierController extends Controller
         'alias' => 'Alias', 'parent' => 'Parent', 'country_code' => 'Prefix', 'phone' => 'Phone', 'city' => 'City',
         'zone' => 'Zone', 'email' => 'Email', 'whatsapp' => 'WhatsApp', 'wechat' => 'WeChat', 'alibaba' => 'Alibaba',
         'link_1688' => '1688', 'qq' => 'QQ', 'website' => 'Website', 'others' => 'Others', 'address' => 'Address',
-        'bank_details' => 'Bank details', 'approval_status' => 'Approved', 'photo' => 'Picture',
+        'bank_details' => 'Bank details', 'approval_status' => 'Approved', 'status' => 'Status', 'photo' => 'Picture',
     ];
 
     private const HISTORY_APPROVAL = ['red' => 'Disqualified', 'yellow' => 'Explore', 'green' => 'Qualified'];
@@ -1481,6 +1482,28 @@ class SupplierController extends Controller
             'success' => true,
             'approval_status' => $supplier->approval_status,
         ]);
+    }
+
+    /** Manual status of a supplier (only suppliers of Type "Supplier"; never changed automatically). */
+    public const SUPPLIER_STATUSES = ['Active', 'On Hold', 'Inactive', 'Blacklisted'];
+
+    public function updateSupplierStatus(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'status' => ['nullable', 'string', 'in:' . implode(',', self::SUPPLIER_STATUSES)],
+        ]);
+
+        $supplier = Supplier::findOrFail($id);
+        if (strcasecmp(trim((string) $supplier->type), 'Supplier') !== 0) {
+            return response()->json(['success' => false, 'message' => 'Status can only be set for suppliers (Type = Supplier).'], 422);
+        }
+        $supplier->status = ($validated['status'] ?? '') !== '' ? $validated['status'] : null;
+        $dirty = $supplier->getDirty();
+        $original = $supplier->getOriginal();
+        $supplier->save();
+        $this->logSupplierEdit($supplier, 'updated', $dirty, $original);
+
+        return response()->json(['success' => true, 'status' => $supplier->status]);
     }
 
     function deleteSupplier($id)

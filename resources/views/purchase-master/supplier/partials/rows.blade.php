@@ -123,6 +123,24 @@
             </ul>
         </div>
     </td>
+    @php
+        $stOptions = \App\Http\Controllers\PurchaseMaster\SupplierController::SUPPLIER_STATUSES;
+        $stValue = (string) ($supplier->status ?? '');
+        $stIsSupplier = strcasecmp(trim((string) $supplier->type), 'Supplier') === 0;
+    @endphp
+    <td class="text-center align-middle supplier-status-cell">
+        @if($stIsSupplier)
+            <select class="form-select form-select-sm supplier-status-select {{ $stValue !== '' ? 'st-' . str_replace(' ', '', $stValue) : '' }}"
+                data-id="{{ $supplier->id }}" data-prev="{{ $stValue }}" aria-label="Status of {{ $supplier->name }}">
+                <option value="">—</option>
+                @foreach($stOptions as $opt)
+                    <option value="{{ $opt }}" {{ $stValue === $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                @endforeach
+            </select>
+        @else
+            <span class="text-muted" title="Status is for suppliers only">-</span>
+        @endif
+    </td>
     <td class="text-center align-middle">
         @if(!empty($supplier->company))
             <button type="button"
