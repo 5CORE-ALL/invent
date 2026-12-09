@@ -3952,6 +3952,16 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/get-parent-by-sku/{sku}', 'getParentBySku')->name('getParentBySku');
     });
 
+    // Sourcing Products section: kept out of CP Masters and every other page; only Purchase Forecast Analysis and Purchase Order show them.
+    Route::controller(\App\Http\Controllers\PurchaseMaster\SourcingProductController::class)->prefix('sourcing-products')->group(function () {
+        Route::get('/', 'index')->name('sourcing.products.index');
+        Route::get('/data', 'data')->name('sourcing.products.data');
+        Route::post('/store', 'store')->name('sourcing.products.store');
+        Route::post('/update/{id}', 'update')->whereNumber('id')->name('sourcing.products.update');
+        Route::post('/delete', 'destroy')->name('sourcing.products.delete');
+        Route::post('/promote/{id}', 'promote')->whereNumber('id')->name('sourcing.products.promote');
+    });
+
     // LedgerMaster
     Route::controller(LedgerMasterController::class)->group(function () {
         Route::get('/ledger-master/advance-and-payments/', 'advanceAndPayments')->name('ledger.advance.payments');

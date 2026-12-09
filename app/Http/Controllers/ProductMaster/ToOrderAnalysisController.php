@@ -550,6 +550,15 @@ class ToOrderAnalysisController extends Controller
                 if ($cp <= 0 && $faItem) {
                     $cp = (float) ($faItem->CP ?? 0);
                 }
+                // Sourcing products have no CP Master row: take CBM / image from the Forecast row they came from.
+                if (! $product && $faItem) {
+                    if ($cbm <= 0) {
+                        $cbm = (float) ($faItem->{'CBM MSL'} ?? 0);
+                    }
+                    if (empty($imagePath)) {
+                        $imagePath = $faItem->Image ?? null;
+                    }
+                }
                 $pmSpecsBarcode = $this->productMasterSpecsAndBarcode($product);
 
                 $shopifyImage = $shopifySkus->get($sheetSku)?->image_src ?? null;

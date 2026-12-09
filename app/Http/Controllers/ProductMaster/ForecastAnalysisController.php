@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ProductMaster;
 use App\Http\Controllers\ApiController;
 use App\Http\Controllers\Controller;
 use App\Models\ProductMaster;
+use App\Models\SourcingProduct;
 use App\Models\ShopifySku;
 use App\Models\ForecastAnalysisHistory;
 use App\Models\ChannelMasterSummary;
@@ -179,6 +180,20 @@ class ForecastAnalysisController extends Controller
         $productListData = DB::table('product_master')
             ->whereNull('deleted_at')
             ->get(['sku', 'parent', 'Values']);
+
+        // Sourcing products are kept out of CP Master (and every other page); Forecast Analysis, and the
+        // Purchase Order page built from it, are the only places they appear. A SKU that already exists
+        // in CP Master wins, so nothing is listed twice.
+        $cpMasterSkuKeys = [];
+        foreach ($productListData as $cpRow) {
+            $cpKey = SourcingProduct::normalizeSku($cpRow->sku ?? '');
+            if ($cpKey !== '') {
+                $cpMasterSkuKeys[$cpKey] = true;
+            }
+        }
+        foreach (SourcingProduct::forecastRows($cpMasterSkuKeys) as $sourcingRow) {
+            $productListData->push($sourcingRow);
+        }
 
         // Load all shopify data and normalize SKUs for matching
         $shopifyData = $this->cachedOrRun('fa_shopify_skus', 1800, function () {
@@ -888,6 +903,7 @@ class ForecastAnalysisController extends Controller
             $item->SKU = $sheetSku;
             $item->has_cd = !empty($cdAvailableBySku[$sheetSku]);
             $item->Parent = $normalizeSku($prodData->parent ?? '');
+            $item->is_sourcing = ! empty($prodData->is_sourcing);
             $toOrderKey = $sheetSku . '|' . $item->Parent;
             $item->two_order_qty = (float) (
                 $toOrderApprovedBySkuParent->get(
@@ -1968,6 +1984,14 @@ class ForecastAnalysisController extends Controller
                 $this->logForecastAnalysisChange($sku, $parent, 'cp', $oldCp, $valueNum);
                 return response()->json(['success' => true, 'message' => 'CP updated successfully']);
             }
+            $sourcing = SourcingProduct::mapBySku()[SourcingProduct::normalizeSku($sku)] ?? null;
+            if ($sourcing) {
+                $oldCp = $sourcing->cp;
+                $sourcing->cp = $valueNum;
+                $sourcing->save();
+                $this->logForecastAnalysisChange($sku, $parent, 'cp', $oldCp, $valueNum);
+                return response()->json(['success' => true, 'message' => 'CP updated successfully']);
+            }
             return response()->json(['success' => false, 'message' => 'Product not found']);
         }
 
@@ -1981,6 +2005,14 @@ class ForecastAnalysisController extends Controller
                 $values['cbm'] = $valueNum !== null ? $valueNum : '';
                 $product->Values = $values;
                 $product->save();
+                $this->logForecastAnalysisChange($sku, $parent, 'cbm', $oldCbm, $valueNum);
+                return response()->json(['success' => true, 'message' => 'CBM updated successfully']);
+            }
+            $sourcing = SourcingProduct::mapBySku()[SourcingProduct::normalizeSku($sku)] ?? null;
+            if ($sourcing) {
+                $oldCbm = $sourcing->cbm;
+                $sourcing->cbm = $valueNum;
+                $sourcing->save();
                 $this->logForecastAnalysisChange($sku, $parent, 'cbm', $oldCbm, $valueNum);
                 return response()->json(['success' => true, 'message' => 'CBM updated successfully']);
             }

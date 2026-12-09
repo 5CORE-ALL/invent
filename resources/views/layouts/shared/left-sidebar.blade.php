@@ -3270,6 +3270,14 @@
             </li>
 
 
+            {{-- Sourcing: its own section. Products here are NOT in CP Masters or other pages; only Purchase Forecast Analysis and Purchase Order show them. --}}
+            <li class="side-nav-item">
+                <a href="{{ route('sourcing.products.index') }}" class="side-nav-link">
+                    <i class="ri-search-eye-line"></i>
+                    <span>Sourcing</span>
+                </a>
+            </li>
+
             <li class="side-nav-item">
                 <a data-bs-toggle="collapse" href="#suppliers" aria-expanded="false" aria-controls="suppliers"
                     class="side-nav-link">
