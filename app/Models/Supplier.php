@@ -16,6 +16,32 @@ class Supplier extends Model
         'approval_status', 'next_followup', 'currency', 'photo',
     ];
 
+    protected static function booted(): void
+    {
+        // A Chinese name gets its English (pinyin) spelling in "alias" automatically. An alias somebody
+        // typed themselves is never overwritten; only a blank one or the one generated from the old name.
+        static::saving(function (Supplier $supplier) {
+            $name = trim((string) ($supplier->name ?? ''));
+            if (! \App\Support\EnglishName::hasChinese($name)) {
+                return;
+            }
+            $english = \App\Support\EnglishName::from($name);
+            if (! $english) {
+                return;
+            }
+            $alias = trim((string) ($supplier->alias ?? ''));
+            $oldName = (string) $supplier->getOriginal('name');
+            $oldAuto = $oldName !== '' ? \App\Support\EnglishName::from($oldName) : null;
+            $aliasTypedNow = $supplier->isDirty('alias') && $alias !== '' && $alias !== $oldAuto;
+            if ($aliasTypedNow) {
+                return;
+            }
+            if ($alias === '' || ($oldAuto !== null && strcasecmp($alias, $oldAuto) === 0)) {
+                $supplier->alias = $english;
+            }
+        });
+    }
+
     /** Public URL of the contact picture (null when none uploaded). */
     public function getPhotoUrlAttribute(): ?string
     {

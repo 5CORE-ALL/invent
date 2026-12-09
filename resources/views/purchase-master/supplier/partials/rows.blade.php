@@ -84,7 +84,11 @@
             <span class="supplier-photo-thumb supplier-photo-thumb--empty" title="No picture">{{ mb_strtoupper(mb_substr(trim((string) $supplier->name) ?: '?', 0, 1)) }}</span>
         @endif
     </td>
-    <td class="supplier-name-col" title="{{ $supplier->name ?? '' }}">{{ $supplier->name ?? '-' }}</td>
+    <td class="supplier-name-col" title="{{ $supplier->name ?? '' }}">{{ $supplier->name ?? '-' }}
+        @if(\App\Support\EnglishName::hasChinese($supplier->name) && trim((string) $supplier->alias) !== '')
+            <div class="supplier-name-en" style="font-size:.72rem;line-height:1.1;color:#6c757d;">{{ $supplier->alias }}</div>
+        @endif
+    </td>
     @php
         $approvalRaw = $supplier->approval_status ?? '';
         $approvalEffective = in_array($approvalRaw, ['green', 'yellow'], true) ? $approvalRaw : 'red';
