@@ -1336,65 +1336,39 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 supplier-pagination">
-                    <div class="text-muted small mb-0" id="supplier-page-info">
-                        Page {{ $suppliers->currentPage() }} of {{ max(1, $suppliers->lastPage()) }}
-                        · {{ number_format($suppliers->total()) }} suppliers
+                {{-- Footer styled like the Amazon Analytics (Tabulator) pagination: Page Size, First / Prev / 1 2 3 … / Next / Last --}}
+                <div class="supplier-pagination sp-footer">
+                    <div class="text-muted small mb-0 sp-info" id="supplier-page-info">
+                        Showing {{ number_format($suppliers->firstItem() ?? 0) }} to {{ number_format($suppliers->lastItem() ?? 0) }}
+                        of {{ number_format($suppliers->total()) }} suppliers
                     </div>
-                    <div class="pagination-wrapper" id="pagination-wrapper">
-                        {{ $suppliers->onEachSide(1)->links('pagination::bootstrap-5') }}
-                    </div>
+                    <div class="pagination-wrapper sp-paginator" id="pagination-wrapper"
+                         data-current="{{ $suppliers->currentPage() }}" data-last="{{ max(1, $suppliers->lastPage()) }}"
+                         data-per="{{ $perPageChoice ?? '25' }}"></div>
                 </div>
 
                 <style>
-                    .pagination-wrapper {
-                        width: auto;
-                        overflow-x: auto;
+                    .supplier-pagination.sp-footer {
+                        display: flex; align-items: center; justify-content: center; position: relative; flex-wrap: wrap; gap: 8px;
+                        background: #f8fafc !important; border-top: 1px solid #e2e8f0 !important; padding: 10px 16px !important;
                     }
-                    .pagination-wrapper .pagination {
-                        margin: 0;
-                        background: #fff;
-                        box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-                        border-radius: 4px;
-                        display: flex;
-                        flex-wrap: nowrap;
-                        gap: 4px;
+                    .sp-footer .sp-info { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); }
+                    .sp-paginator { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; overflow: visible; }
+                    .sp-paginator label { margin: 0 4px 0 0; font-size: 13px; color: #475569; font-weight: 500; }
+                    .sp-paginator select.sp-size {
+                        height: 36px; border-radius: 8px; border: 1px solid #e2e8f0; background: #fff; color: #475569;
+                        font-size: 14px; padding: 0 8px; margin-right: 6px; cursor: pointer;
                     }
-                    .pagination-wrapper .page-item .page-link {
-                        padding: 0.2rem 0.55rem;
-                        min-width: 32px;
-                        text-align: center;
-                        color: #464646;
-                        border: 1px solid #f1f1f1;
-                        font-weight: 500;
-                        transition: all 0.2s ease;
-                        border-radius: 6px;
-                        font-size: 0.8rem;
-                        line-height: 1.2;
+                    .sp-paginator .sp-pages { display: inline-flex; gap: 4px; }
+                    .sp-paginator .sp-page {
+                        font-size: 14px; font-weight: 500; min-width: 36px; height: 36px; line-height: 36px; padding: 0 10px;
+                        border-radius: 8px; border: 1px solid #e2e8f0; background: #fff; color: #475569; cursor: pointer;
+                        transition: all .15s ease; text-align: center;
                     }
-                    .pagination-wrapper .page-item.active .page-link {
-                        background: linear-gradient(135deg, #727cf5, #6366f1);
-                        border: none;
-                        color: white;
-                        font-weight: 600;
-                        box-shadow: 0 2px 4px rgba(114,124,245,0.2);
-                    }
-                    .pagination-wrapper .page-item .page-link:hover:not(.active) {
-                        background-color: #f8f9fa;
-                        color: #727cf5;
-                        border-color: #e9ecef;
-                    }
-                    /* Hide Laravel's default "Showing x to y" line only — keep the page buttons */
-                    .pagination-wrapper > p.small {
-                        display: none !important;
-                    }
-                    @media (max-width: 576px) {
-                        .pagination-wrapper .page-item .page-link {
-                            padding: 0.4rem 0.8rem;
-                            min-width: 35px;
-                            font-size: 0.875rem;
-                        }
-                    }
+                    .sp-paginator .sp-page:hover { background: #f1f5f9; border-color: #cbd5e1; color: #1e293b; }
+                    .sp-paginator .sp-page.active { background: #4361ee; border-color: #4361ee; color: #fff; font-weight: 600; box-shadow: 0 2px 6px rgba(67,97,238,.3); }
+                    .sp-paginator .sp-page[disabled] { opacity: .4; cursor: not-allowed; }
+                    @media (max-width: 992px) { .sp-footer .sp-info { position: static; transform: none; width: 100%; text-align: center; } }
                 </style>
             </div>
         </div>
@@ -2155,13 +2129,46 @@
                 refreshBulkBanner();
             });
 
+            // Header checkbox = select / unselect EVERY supplier that matches the current filters,
+            // on all pages (not just the 20 rows in view).
             $(document).on('change', '.supplier-select-all', function () {
                 var check = $(this).prop('checked');
+                var $box = $(this);
+                // instant feedback for the rows in view
                 pageBoxes().each(function () {
                     if (check) { selectedSet.add(String(this.value)); } else { selectedSet.delete(String(this.value)); }
                 });
                 syncRowsFromSelection();
                 refreshBulkBanner();
+
+                var p = new URLSearchParams();
+                var category = $('#category-filter').val() || '';
+                var type = $('#type-filter').val() || '';
+                var search = ($('#search-input').val() || '').trim();
+                if (category) p.set('category', category);
+                if (type) p.set('type', type);
+                if (search) p.set('search', search);
+                var others = Array.from(missingActive).filter(function (k) { return k !== 'email'; });
+                if (others.length) p.set('missing', others.join(','));
+                var em = missingActive.has('email') ? 'blank' : ($('#email-filter').val() === 'filled' ? 'filled' : '');
+                if (em) p.set('email_filter', em);
+                p.set('ids_only', '1');
+
+                $bulkBannerText.text('Selecting all pages…');
+                $bulkBanner.addClass('is-visible').css('display', '');
+                $.ajax({
+                    url: '{{ route('supplier.list') }}?' + p.toString(),
+                    method: 'GET',
+                    dataType: 'json',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                }).done(function (res) {
+                    (res.ids || []).forEach(function (id) {
+                        if (check) { selectedSet.add(String(id)); } else { selectedSet.delete(String(id)); }
+                    });
+                }).always(function () {
+                    syncRowsFromSelection();
+                    refreshBulkBanner();
+                });
             });
 
             $(document).on('click', '#supplier-bulk-clear', function () {
@@ -3010,12 +3017,13 @@
                     params.set('sort', currentSort.key);
                     params.set('direction', currentSort.direction);
                 }
+                if (spPer && spPer !== '25') params.set('per_page', spPer);
                 if (page > 1) params.set('page', page);
                 
                 // Show loading indicator with smooth fade
                 $('#loading-indicator').fadeIn(200);
                 $('#suppliers-table tbody').addClass('fade-out');
-                $('.pagination-wrapper').fadeOut(150);
+                // the pager stays visible while loading
                 
                 // Update URL without page refresh
                 const newURL = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
@@ -3236,15 +3244,16 @@
                                 });
                             }, 100);
                             
-                            // Update pagination with smooth fade-in
-                            $('#pagination-wrapper').html(response.pagination).fadeIn(200);
+                            // Update the Tabulator-style pager + "Showing x to y of N"
+                            $('.pagination-wrapper').show();
+                            renderSupplierPager(response.currentPage || 1, response.lastPage || 1);
                             if (response.currentPage && response.lastPage) {
-                                $('#supplier-page-info').text(
-                                    'Page ' + response.currentPage + ' of ' + response.lastPage
-                                    + ' · ' + formatNumber(response.filteredCount) + ' suppliers'
-                                );
+                                var per = parseInt(response.perPage, 10) || 25;
+                                var from = response.filteredCount ? ((response.currentPage - 1) * per + 1) : 0;
+                                var to = Math.min(response.filteredCount, response.currentPage * per);
+                                $('#supplier-page-info').text('Showing ' + formatNumber(from) + ' to ' + formatNumber(to) + ' of ' + formatNumber(response.filteredCount) + ' suppliers');
                             }
-                            
+
                             if (response.missingCounts) {
                                 $('.miss-badge').each(function () {
                                     var k = $(this).attr('data-miss');
@@ -3465,6 +3474,37 @@
                 }, 800);
             });
             
+            // ---- Tabulator-style pager (same look as the Amazon Analytics page) ----
+            var SP_SIZES = ['25', '50', '100', '200', '500', '1000', 'all'];
+            var spPer = String($('#pagination-wrapper').data('per') || '25');
+            function renderSupplierPager(current, last) {
+                current = parseInt(current, 10) || 1; last = Math.max(1, parseInt(last, 10) || 1);
+                var h = '<label>Page Size</label><select class="sp-size" aria-label="Page Size" title="Page Size">';
+                SP_SIZES.forEach(function (v) { h += '<option value="' + v + '"' + (v === spPer ? ' selected' : '') + '>' + (v === 'all' ? 'All' : v) + '</option>'; });
+                h += '</select>';
+                h += '<button type="button" class="sp-page" data-page="1" title="First Page"' + (current <= 1 ? ' disabled' : '') + '>First</button>';
+                h += '<button type="button" class="sp-page" data-page="' + (current - 1) + '" title="Prev Page"' + (current <= 1 ? ' disabled' : '') + '>Prev</button>';
+                var start = Math.max(1, Math.min(current - 2, last - 4)), end = Math.min(last, start + 4);
+                h += '<span class="sp-pages">';
+                for (var i = start; i <= end; i++) {
+                    h += '<button type="button" class="sp-page' + (i === current ? ' active' : '') + '" data-page="' + i + '" title="Show Page ' + i + '">' + i + '</button>';
+                }
+                h += '</span>';
+                h += '<button type="button" class="sp-page" data-page="' + (current + 1) + '" title="Next Page"' + (current >= last ? ' disabled' : '') + '>Next</button>';
+                h += '<button type="button" class="sp-page" data-page="' + last + '" title="Last Page"' + (current >= last ? ' disabled' : '') + '>Last</button>';
+                $('#pagination-wrapper').html(h).attr('data-current', current).attr('data-last', last);
+            }
+            window.renderSupplierPager = renderSupplierPager;
+            window.supplierPerPage = function () { return spPer; };
+            renderSupplierPager($('#pagination-wrapper').data('current'), $('#pagination-wrapper').data('last'));
+            $(document).on('click', '#pagination-wrapper .sp-page:not([disabled])', function () {
+                loadSuppliers(parseInt($(this).attr('data-page'), 10) || 1);
+            });
+            $(document).on('change', '#pagination-wrapper .sp-size', function () {
+                spPer = String($(this).val());
+                loadSuppliers(1);
+            });
+
             // Handle pagination clicks via AJAX
             $(document).on('click', '.pagination-wrapper .pagination a', function(e) {
                 e.preventDefault();

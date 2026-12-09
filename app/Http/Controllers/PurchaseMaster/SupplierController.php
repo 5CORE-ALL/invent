@@ -97,6 +97,13 @@ class SupplierController extends Controller
             }
         }
 
+        // "Select all" in the table header: the ids of EVERY supplier matching the current filters (all pages).
+        if ($request->boolean('ids_only')) {
+            $ids = (clone $query)->reorder()->pluck('suppliers.id')->map(fn ($v) => (int) $v)->values();
+
+            return response()->json(['success' => true, 'ids' => $ids, 'count' => $ids->count()]);
+        }
+
         // Apply sorting (whitelisted to prevent SQL injection)
         $sortableColumns = [
             'category' => 'category_id',
@@ -144,9 +151,16 @@ class SupplierController extends Controller
         // Get total count of all suppliers (unfiltered)
         $totalCount = Supplier::count();
         
+        // Page size like the Amazon Analytics page: 25 / 50 / 100 / 200 / 500 / 1000 / All (default 25)
+        $perPageChoice = (string) $request->get('per_page', '25');
+        if (! in_array($perPageChoice, ['25', '50', '100', '200', '500', '1000', 'all'], true)) {
+            $perPageChoice = '25';
+        }
+        $perPage = $perPageChoice === 'all' ? max(1, (int) $filteredCount) : (int) $perPageChoice;
+
         $suppliers = $query->with(['ratings', 'latestRemark'])
             ->withCount('bankAccounts')
-            ->paginate(20)
+            ->paginate($perPage)
             ->appends($request->query());
         $categories = $this->categoriesWithSupplierCounts();
         $canEditSupplierBank = $this->canEditSupplierBank();
@@ -166,6 +180,7 @@ class SupplierController extends Controller
                 'html' => view('purchase-master.supplier.partials.rows', compact('suppliers', 'categories', 'canEditSupplierBank', 'historyMeta', 'allTypes', 'allZones'))->render(),
                 'pagination' => (string) $suppliers->onEachSide(1)->links('pagination::bootstrap-5'),
                 'currentPage' => $suppliers->currentPage(),
+                'perPage' => $perPage,
                 'lastPage' => max(1, $suppliers->lastPage()),
                 'filteredCount' => $filteredCount,
                 'totalCount' => $totalCount,
@@ -179,6 +194,7 @@ class SupplierController extends Controller
             'missingCounts',
             'missingActive',
             'emailFilter',
+            'perPageChoice',
             'suppliers',
             'categories',
             'filteredCount',
