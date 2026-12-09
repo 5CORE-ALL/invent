@@ -472,6 +472,8 @@ class ToOrderAnalysisController extends Controller
             $qcIssuesBySku = $this->buildQcPackingIssuesBySku($allSkus);
 
             $processedData = [];
+            $doaToday = now()->toDateString();
+            $doaToStamp = [];
             $execService = app(PurchasePageExecService::class);
             $pageExec = $execService->getAssignment('to_order') ?? '';
             $categorySupplierCountMap = $this->categorySupplierCountMap();
@@ -603,6 +605,16 @@ class ToOrderAnalysisController extends Controller
                     }
                 }
 
+                // DOA auto-fill: every SKU on this page has Order qty > 0 (2 Ord hit).
+                // If no DOA exists yet (to_order or forecast), stamp today and persist below.
+                $doaValue = trim((string) ($toOrder->date_apprvl ?? '')) !== ''
+                    ? $toOrder->date_apprvl
+                    : trim((string) ($forecast?->date_apprvl ?? ''));
+                if ($doaValue === '') {
+                    $doaValue = $doaToday;
+                    $doaToStamp[$sheetSku] = ['sku' => $sheetSku, 'parent' => $parent, 'to_order_id' => $toOrder->id ?? null];
+                }
+
                 $processedData[] = array_merge([
                     'id'              => $toOrder->id,
                     'product_master_id' => $product->id ?? null,
@@ -618,10 +630,8 @@ class ToOrderAnalysisController extends Controller
                     'packing_cdr_path' => $packingCdrPath,
                     'instructions_item_pkg' => $instructionsItemPkg,
                     'instructions_carton_design' => $instructionsCartonDesign,
-                    // Prefer to_order DOA; fall back to forecast_analysis.date_apprvl.
-                    'Date of Appr'    => trim((string) ($toOrder->date_apprvl ?? '')) !== ''
-                        ? $toOrder->date_apprvl
-                        : trim((string) ($forecast?->date_apprvl ?? '')),
+                    // Prefer to_order DOA; fall back to forecast_analysis.date_apprvl; else auto-stamped today.
+                    'Date of Appr'    => $doaValue,
                     'Clink'           => ($forecast ? ($forecast->clink ?? '') : ''),
                     // Use stored supplier; only fallback to parent lookup when never set (null). Empty = user chose "Select" so keep blank.
                     'Supplier'        => $toOrder->supplier_name !== null ? (string) $toOrder->supplier_name : ($supplierName ?? ''),
@@ -659,6 +669,8 @@ class ToOrderAnalysisController extends Controller
                 ], $monthData, $this->lmpFieldsForSku($sheetSku, $lmpDetailsLookup, $lmpLowestLookup));
             }
 
+            $this->persistAutoDoa($doaToStamp, $doaToday);
+
             $this->attachToOrderPreChecklists($processedData);
             $this->attachCategorySupplierCounts($processedData, $categorySupplierCountMap);
             $this->attachComparisonCdFields($processedData);
@@ -675,6 +687,57 @@ class ToOrderAnalysisController extends Controller
                 'message' => 'Something went wrong!',
                 'error'   => $e->getMessage()
             ], 500);
+        }
+    }
+
+    /**
+     * Persist auto-filled DOA (only where DOA is still empty) so the date is stable across reloads.
+     * Writes forecast_analysis (insert if missing) and any existing to_order_analysis rows for the SKU.
+     *
+     * @param  array<string, array{sku:string,parent:string,to_order_id:mixed}>  $items
+     */
+    private function persistAutoDoa(array $items, string $today): void
+    {
+        if (empty($items)) {
+            return;
+        }
+
+        try {
+            foreach ($items as $item) {
+                $sku = trim((string) $item['sku']);
+                if ($sku === '') {
+                    continue;
+                }
+                $skuLower = strtolower($sku);
+
+                $faRows = DB::table('forecast_analysis')
+                    ->whereRaw('TRIM(LOWER(sku)) = ?', [$skuLower])
+                    ->get(['id', 'date_apprvl']);
+                if ($faRows->isEmpty()) {
+                    $parent = trim((string) $item['parent']);
+                    DB::table('forecast_analysis')->insert([
+                        'sku'         => $sku,
+                        'parent'      => $parent !== '' ? $parent : null,
+                        'date_apprvl' => $today,
+                        'created_at'  => now(),
+                        'updated_at'  => now(),
+                    ]);
+                } else {
+                    DB::table('forecast_analysis')
+                        ->whereIn('id', $faRows->filter(fn ($r) => trim((string) ($r->date_apprvl ?? '')) === '')->pluck('id')->all())
+                        ->update(['date_apprvl' => $today, 'updated_at' => now()]);
+                }
+
+                DB::table('to_order_analysis')
+                    ->whereNull('deleted_at')
+                    ->whereRaw('TRIM(LOWER(sku)) = ?', [$skuLower])
+                    ->where(function ($q) {
+                        $q->whereNull('date_apprvl');
+                    })
+                    ->update(['date_apprvl' => $today, 'updated_at' => now()]);
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('Auto DOA stamp failed on to-order-analysis: ' . $e->getMessage());
         }
     }
 
