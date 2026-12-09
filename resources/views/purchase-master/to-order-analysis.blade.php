@@ -2887,27 +2887,6 @@
                         },
                     },
                     {
-                        title: "MOQ",
-                        field: "approved_qty",
-                        headerTooltip: "Minimum order quantity",
-                        hozAlign: "center",
-                        vertAlign: "middle",
-                        width: 80,
-                        minWidth: 70,
-                        formatter: function (cell) {
-                            const row = cell.getRow().getData();
-                            const val = cell.getValue();
-                            const num = parseInt(val, 10);
-                            const hasVal = val !== "" && val != null && !isNaN(num);
-                            const display = hasVal ? num : "—";
-                            const sku = escapeHtmlAttr(row.SKU || "");
-                            return `<div class="d-flex justify-content-center align-items-center w-100">
-                                <button type="button" class="toa-moq-btn btn btn-link p-0 border-0 text-dark fw-semibold"
-                                    data-sku="${sku}" title="Click to edit MOQ">${display}</button>
-                            </div>`;
-                        }
-                    },
-                    {
                         title: "MSL",
                         field: "msl",
                         hozAlign: "center",
@@ -2949,6 +2928,27 @@
                                 };
                                 openMonthModal(monthData, sku);
                             }
+                        }
+                    },
+                    {
+                        title: "MOQ",
+                        field: "approved_qty",
+                        headerTooltip: "Minimum order quantity",
+                        hozAlign: "center",
+                        vertAlign: "middle",
+                        width: 80,
+                        minWidth: 70,
+                        formatter: function (cell) {
+                            const row = cell.getRow().getData();
+                            const val = cell.getValue();
+                            const num = parseInt(val, 10);
+                            const hasVal = val !== "" && val != null && !isNaN(num);
+                            const display = hasVal ? num : "—";
+                            const sku = escapeHtmlAttr(row.SKU || "");
+                            return `<div class="d-flex justify-content-center align-items-center w-100">
+                                <button type="button" class="toa-moq-btn btn btn-link p-0 border-0 text-dark fw-semibold"
+                                    data-sku="${sku}" title="Click to edit MOQ">${display}</button>
+                            </div>`;
                         }
                     },
                     {
@@ -5061,7 +5061,7 @@
                 const TOA_COL_GROUP_LABELS = { basic: 'basic', grp1: 'GRP1', grp2: 'GRP2', others: 'Others' };
                 const TOA_COL_GROUPS = {
                     basic: ['Image', 'Parent', 'SKU', 'Supplier', 'Category', 'category_supplier_count', 'stage', 'Exec'],
-                    grp1: ['approved_qty', 'msl', 'Date of Appr', 'doa_days', 'nr', 'pre_order_checklist_status'],
+                    grp1: ['msl', 'approved_qty', 'Date of Appr', 'doa_days', 'nr', 'pre_order_checklist_status'],
                     grp2: ['pkg_view', 'fix_view'],
                     others: [], // remainder
                 };
