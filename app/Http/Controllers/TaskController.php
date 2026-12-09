@@ -562,8 +562,9 @@ class TaskController extends Controller
                     $byEmail[$assignorEmail]['assignor_task']++;
                 }
 
-                // A Done task the assignor has not checked and deleted is overdue for the ASSIGNOR.
-                if (TaskBusinessTime::isDoneUncheckedOverdue(
+                // A Done task the assignor has not checked and deleted is overdue for the ASSIGNOR too
+                // (skipped when the assignor is also an assignee: the assignee count below already has it).
+                if (!$assignsToSelf && TaskBusinessTime::isDoneUncheckedOverdue(
                     $task->status ?? '',
                     $task->getRawOriginal('start_date') ?? $task->start_date,
                     $task->getRawOriginal('created_at') ?? $task->created_at,
@@ -2039,16 +2040,23 @@ class TaskController extends Controller
             COALESCE(SUM(CASE WHEN status NOT IN ('Done', 'Archived') THEN eta_time ELSE 0 END), 0) as pending_etc
         ")->first();
 
+        // Every task assigned to these people stays overdue (any status, Done included) until it is deleted.
         $overdue = $this->whereOverdueByBusinessTid(clone $q)
-            ->whereNotIn('status', ['Done', 'Archived'])
+            ->where('status', '!=', 'Archived')
             ->count();
 
-        // Done tasks these people assigned that they have not checked and deleted: overdue for the assignor.
+        // Done tasks these people assigned that they have not checked and deleted: overdue for the assignor
+        // too (not counted twice when the assignor is also an assignee).
         $overdue += $this->whereOverdueByBusinessTid($this->taskManagerVisibilityQuery())
             ->where('status', 'Done')
             ->where(function ($query) use ($emails) {
                 foreach ($emails as $email) {
                     $query->orWhereRaw('LOWER(TRIM(assignor)) = ?', [$email]);
+                }
+            })
+            ->where(function ($query) use ($emails) {
+                foreach ($emails as $email) {
+                    $query->whereRaw('COALESCE(assign_to, \'\') NOT LIKE ?', ['%'.$email.'%']);
                 }
             })
             ->count();

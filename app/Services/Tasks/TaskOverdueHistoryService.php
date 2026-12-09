@@ -33,7 +33,8 @@ class TaskOverdueHistoryService
             ->whereNotNull('assign_to')
             ->where('assign_to', '!=', '')
             ->where(function ($q) {
-                $q->whereNull('status')->orWhereNotIn('status', ['Done', 'Archived']);
+                // Any status (Done included) stays overdue until the task is deleted; only Archived is out.
+                $q->whereNull('status')->orWhere('status', '!=', 'Archived');
             })
             ->select(['id', 'assign_to', 'status', 'start_date', 'created_at', 'schedule_type', 'is_automate_task', 'group'])
             ->orderBy('id')
@@ -58,12 +59,13 @@ class TaskOverdueHistoryService
                 }
             });
 
-        // Done tasks the assignor has not checked and deleted are overdue for the ASSIGNOR.
+        // Done tasks the assignor has not checked and deleted are overdue for the ASSIGNOR too
+        // (skipped when the assignor is also an assignee: already counted above).
         Task::query()
             ->where('status', 'Done')
             ->whereNotNull('assignor')
             ->where('assignor', '!=', '')
-            ->select(['id', 'assignor', 'status', 'start_date', 'created_at', 'schedule_type', 'is_automate_task', 'group'])
+            ->select(['id', 'assignor', 'assign_to', 'status', 'start_date', 'created_at', 'schedule_type', 'is_automate_task', 'group'])
             ->orderBy('id')
             ->chunkById(2000, function ($tasks) use (&$byEmail) {
                 foreach ($tasks as $task) {
@@ -76,7 +78,8 @@ class TaskOverdueHistoryService
                         $task->group ?? null
                     );
                     $assignor = trim((string) $task->assignor);
-                    if ($overdue && $assignor !== '') {
+                    $assignees = array_map('strtolower', array_map('trim', explode(',', (string) $task->assign_to)));
+                    if ($overdue && $assignor !== '' && ! in_array(strtolower($assignor), $assignees, true)) {
                         $byEmail[$assignor] = ($byEmail[$assignor] ?? 0) + 1;
                     }
                 }

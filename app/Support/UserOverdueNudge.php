@@ -36,7 +36,7 @@ final class UserOverdueNudge
         }
 
         $minOverdueDays = max(0, $minOverdueDays);
-        $cacheKey = 'overdue_nudge_count_v5_'.$user->id.'_'.$minOverdueDays.'_'.TaskBusinessTime::overdueToday()->toDateString();
+        $cacheKey = 'overdue_nudge_count_v6_'.$user->id.'_'.$minOverdueDays.'_'.TaskBusinessTime::overdueToday()->toDateString();
 
         return (int) Cache::remember($cacheKey, now()->addMinutes(2), function () use ($email, $minOverdueDays) {
             TaskBusinessTime::applyDatabaseSession();
@@ -71,9 +71,9 @@ final class UserOverdueNudge
                         ELSE {$regular}
                     END)";
 
-            // Open tasks assigned to this user.
+            // Tasks assigned to this user: any status (Done included) stays overdue until it is deleted.
             $assigneeOverdue = (int) Task::query()
-                ->whereNotIn('status', ['Done', 'Archived'])
+                ->where('status', '!=', 'Archived')
                 ->whereNotNull('start_date')
                 ->where(function ($q) use ($email) {
                     $q->whereRaw('LOWER(TRIM(assign_to)) = ?', [$email])
@@ -84,11 +84,13 @@ final class UserOverdueNudge
                 ->whereRaw($overdueCase)
                 ->count();
 
-            // Done tasks this user assigned and has not checked and deleted: overdue for the assignor.
+            // Done tasks this user assigned and has not checked and deleted: overdue for the assignor too
+            // (not counted twice when the assignor is also an assignee).
             $assignorOverdue = (int) Task::query()
                 ->where('status', 'Done')
                 ->whereNotNull('start_date')
                 ->whereRaw('LOWER(TRIM(assignor)) = ?', [$email])
+                ->whereRaw('LOWER(COALESCE(assign_to, \'\')) NOT LIKE ?', ['%'.$email.'%'])
                 ->whereRaw($overdueCase)
                 ->count();
 

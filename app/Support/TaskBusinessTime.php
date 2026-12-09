@@ -253,9 +253,10 @@ class TaskBusinessTime
     }
 
     /**
-     * Overdue rule for an OPEN task (assignee side): Done and Archived are never overdue here.
+     * Overdue rule for a task (assignee side): a task stays overdue by its timing whatever its status
+     * (Todo, Working, Done, ...) until it is deleted. Only Archived tasks are excluded.
      * See {@see isOverdueByTiming()} for the timing, and {@see isDoneUncheckedOverdue()} for Done tasks
-     * the assignor has not checked/deleted (those count against the assignor).
+     * the assignor has not checked/deleted (those also count against the assignor).
      */
     public static function isTaskOverdue(
         mixed $status,
@@ -266,7 +267,7 @@ class TaskBusinessTime
         mixed $group = null
     ): bool {
         $status = (string) $status;
-        if ($status === 'Done' || $status === 'Archived') {
+        if ($status === 'Archived') {
             return false;
         }
 

@@ -39,8 +39,9 @@ class TaskBusinessTimeWeeklyMonthlyOverdueTest extends TestCase
             \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-09-03 09:00:00', $tz));
             $this->assertTrue(TaskBusinessTime::isTaskOverdue('Todo', $start, $start, null, false));
 
-            // Done is never overdue.
-            $this->assertFalse(TaskBusinessTime::isTaskOverdue('Done', $start, $start, 'daily', true));
+            // Done stays overdue (same timing) until deleted; Archived never is.
+            $this->assertTrue(TaskBusinessTime::isTaskOverdue('Done', $start, $start, 'daily', true));
+            $this->assertFalse(TaskBusinessTime::isTaskOverdue('Archived', $start, $start, 'daily', true));
         } finally {
             \Carbon\Carbon::setTestNow();
         }
@@ -88,8 +89,8 @@ class TaskBusinessTimeWeeklyMonthlyOverdueTest extends TestCase
             $this->assertFalse(TaskBusinessTime::isDoneUncheckedOverdue('Todo', $start, $start, null, false));
             $this->assertFalse(TaskBusinessTime::isDoneUncheckedOverdue('Archived', $start, $start, null, false));
 
-            // The assignee side still never sees a Done task as overdue.
-            $this->assertFalse(TaskBusinessTime::isTaskOverdue('Done', $start, $start, null, false));
+            // The assignee side also keeps a Done task overdue until it is deleted.
+            $this->assertTrue(TaskBusinessTime::isTaskOverdue('Done', $start, $start, null, false));
 
             // Sourcing / Purchase get 15 days.
             \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-09-15 09:00:00', $tz));
@@ -124,8 +125,8 @@ class TaskBusinessTimeWeeklyMonthlyOverdueTest extends TestCase
             $this->assertTrue(TaskBusinessTime::isTaskOverdue('Todo', $start, $start, null, false, 'PURCHASE'));
             $this->assertTrue(TaskBusinessTime::isTaskOverdue('Todo', $start, $start, 'daily', true, 'Sourcing'));
 
-            // Done is never overdue.
-            $this->assertFalse(TaskBusinessTime::isTaskOverdue('Done', $start, $start, null, false, 'PURCHASE'));
+            // Done stays overdue too until deleted.
+            $this->assertTrue(TaskBusinessTime::isTaskOverdue('Done', $start, $start, null, false, 'PURCHASE'));
 
             // Weekly automated task in a long group counts 15 days from created_at, not 6.
             \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-09-10 09:00:00', $tz));

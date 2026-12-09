@@ -3204,7 +3204,8 @@
             }
 
             function tsTaskIsOverdueForPanel(t) {
-                if (!t || t.status === 'Archived' || t.status === 'Done') {
+                // Any status (Done included) stays overdue until the task is deleted.
+                if (!t || t.status === 'Archived') {
                     return false;
                 }
                 var isAuto = t.is_automate_task == 1 || t.is_automate_task === true || t.is_automate_task === '1';
