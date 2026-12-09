@@ -105,12 +105,12 @@ final class GoogleShoppingBgtParts
     }
 
     /**
-     * BGT Vs LT ACOS gave BGT 0: pause the ad only when its L30 spend is at least $30 (SBGT 0 — Google cannot push
-     * a $0 budget, so the campaign is paused); with less L30 spend the ad keeps running (SBGT at least $1).
+     * BGT Vs LT ACOS gave BGT 0: pause the ad only when its lifetime spend is at least $30 (SBGT 0 — Google cannot push
+     * a $0 budget, so the campaign is paused); with less lifetime spend the ad keeps running (SBGT at least $1).
      */
     public static function applyAcosLtZeroRule(array &$arr, ?int $hitBgt): void
     {
-        $spend = isset($arr['spend']) && is_numeric($arr['spend']) ? (float) $arr['spend'] : null;
+        $spend = GoogleShoppingAcosLifetime::spendForCampaign($arr['campaign_id'] ?? null);
         $decision = GoogleShoppingBgtAcosLtRule::zeroBlockDecision($hitBgt, $spend);
         if ($decision === 'pause') {
             $arr['sbgt'] = 0;

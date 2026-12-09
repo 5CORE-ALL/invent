@@ -12,10 +12,10 @@ use App\Models\GoogleShoppingBgtAcosLtRuleSetting;
 final class GoogleShoppingBgtAcosLtRule extends GoogleShoppingBgtSlabRule
 {
     /**
-     * Extra pause condition: when this block gives BGT 0, the ad is paused only if its L30 spend is at least this
+     * Extra pause condition: when this block gives BGT 0, the ad is paused only if its lifetime spend is at least this
      * many dollars; below it the ad keeps running (SBGT is lifted to $1 if the other parts would have zeroed it).
      */
-    public const PAUSE_MIN_L30_SPEND = 30.0;
+    public const PAUSE_MIN_LT_SPEND = 30.0;
 
     /**
      * What a BGT 0 on this block means for the campaign.
@@ -23,7 +23,7 @@ final class GoogleShoppingBgtAcosLtRule extends GoogleShoppingBgtSlabRule
      * @param  int|null  $hitBgt  BGT the lifetime-ACOS slab gave (null = no slab matched / ACOS unknown)
      * @return 'pause'|'run'|null  null = the block did not give 0, so the rule does not apply
      */
-    public static function zeroBlockDecision(?int $hitBgt, ?float $spendL30, ?array $rule = null): ?string
+    public static function zeroBlockDecision(?int $hitBgt, ?float $spendLifetime, ?array $rule = null): ?string
     {
         if ($hitBgt === null || $hitBgt !== 0) {
             return null;
@@ -39,9 +39,9 @@ final class GoogleShoppingBgtAcosLtRule extends GoogleShoppingBgtSlabRule
         if (! $configured) {
             return null;
         }
-        $spend = $spendL30 !== null && is_finite($spendL30) ? $spendL30 : 0.0;
+        $spend = $spendLifetime !== null && is_finite($spendLifetime) ? $spendLifetime : 0.0;
 
-        return $spend >= self::PAUSE_MIN_L30_SPEND ? 'pause' : 'run';
+        return $spend >= self::PAUSE_MIN_LT_SPEND ? 'pause' : 'run';
     }
 
     public static function cacheKey(): string

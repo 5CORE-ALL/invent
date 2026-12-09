@@ -1108,7 +1108,7 @@
             ['key' => 'cvr', 'title' => 'BGT Vs CVR', 'hint' => 'Inclusive Google Shopping CVR L30 range (Sold ÷ Clicks × 100). First matching slab wins, top to bottom. Saved in a Google-only table.', 'tbody' => 'gac-bgt-cvr-bands-body', 'add' => 'gac-bgt-cvr-add-band-btn', 'err' => 'gacRawBgtCvrRuleErr'],
             ['key' => 'prc', 'title' => 'BGT PRC', 'hint' => 'Inclusive Shopify Price range (parent = average of children with price > 0). First matching slab wins, top to bottom. Saved in a Google-only table.', 'tbody' => 'gac-bgt-prc-bands-body', 'add' => 'gac-bgt-prc-add-band-btn', 'err' => 'gacRawBgtPrcRuleErr'],
             ['key' => 'dil', 'title' => 'BGT Vs DIL', 'hint' => 'Inclusive Dil% range (OV L30 ÷ INV × 100; parent = children total). First matching slab wins, top to bottom; the matching BGT is added to SBGT. Negative values are allowed. Default slabs add 0. Saved in a Google-only table.', 'tbody' => 'gac-bgt-dil-bands-body', 'add' => 'gac-bgt-dil-add-band-btn', 'err' => 'gacRawBgtDilRuleErr'],
-            ['key' => 'acoslt', 'title' => 'BGT Vs LT ACOS', 'hint' => 'Inclusive lifetime ACOS % range (all-time Spend ÷ all-time Sales × 100, every day the campaign has data; spend with no sales = 100). First matching slab wins, top to bottom; the matching BGT is added to SBGT. Negative values are allowed. Default slabs add 0. Saved in a Google-only table.', 'tbody' => 'gac-bgt-acoslt-bands-body', 'add' => 'gac-bgt-acoslt-add-band-btn', 'err' => 'gacRawBgtAcosLtRuleErr', 'note' => 'Note: when this block gives BGT 0, the ad is paused only if its L30 spend is at least $30. With less than $30 L30 spend the ad keeps running (SBGT is kept at $1 minimum).'],
+            ['key' => 'acoslt', 'title' => 'BGT Vs LT ACOS', 'hint' => 'Inclusive lifetime ACOS % range (all-time Spend ÷ all-time Sales × 100, every day the campaign has data; spend with no sales = 100). First matching slab wins, top to bottom; the matching BGT is added to SBGT. Negative values are allowed. Default slabs add 0. Saved in a Google-only table.', 'tbody' => 'gac-bgt-acoslt-bands-body', 'add' => 'gac-bgt-acoslt-add-band-btn', 'err' => 'gacRawBgtAcosLtRuleErr', 'note' => 'Note: when this block gives BGT 0, the ad is paused only if its lifetime spend is at least $30. With less than $30 lifetime spend the ad keeps running (SBGT is kept at $1 minimum).'],
         ];
     @endphp
     <div class="modal fade" id="gacRawBgtRulesModal" tabindex="-1" aria-labelledby="gacRawBgtRulesModalLabel" aria-hidden="true">
@@ -5945,7 +5945,7 @@
                                 n = 0;
                             } else {
                                 n = acosBandSbgt(a) + (Number(d.rest) || 0);
-                                if (n < 1) n = d.floor ? 1 : 0; // floor: BGT Vs LT ACOS gave 0 but L30 spend < $30 — the ad keeps running
+                                if (n < 1) n = d.floor ? 1 : 0; // floor: BGT Vs LT ACOS gave 0 but lifetime spend < $30 — the ad keeps running
                                 if (d.cap != null && isFinite(Number(d.cap)) && n > Number(d.cap)) n = Number(d.cap);
                             }
                             var k = String(n);

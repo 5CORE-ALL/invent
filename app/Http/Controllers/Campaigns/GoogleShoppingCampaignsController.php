@@ -4490,7 +4490,7 @@ class GoogleShoppingCampaignsController extends Controller
                         }
                         $cap = isset($arr['sbgt_cap']) && is_numeric($arr['sbgt_cap']) ? (int) $arr['sbgt_cap'] : null;
                         $forced = ! empty($arr['sbgt_forced_zero']);
-                        // BGT Vs LT ACOS gave 0 with L30 spend under $30: the ad keeps running, SBGT is at least $1.
+                        // BGT Vs LT ACOS gave 0 with lifetime spend under $30: the ad keeps running, SBGT is at least $1.
                         $floor = ! empty($arr['sbgt_acos_lt_floor']);
                         $pk = $ak.'|'.$rest.'|'.($cap ?? 'n').'|'.($forced ? 1 : 0).'|'.($floor ? 1 : 0);
                         if (! isset($partsCounts[$pk])) {
