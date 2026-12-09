@@ -54,7 +54,7 @@
     #ruleBookModal .rb-title { font-weight: 800; font-size: 1.02rem; color: #0f172a; word-break: break-word; }
     #ruleBookModal .rb-body { white-space: pre-wrap; word-break: break-word; color: #334155; line-height: 1.55; margin-top: 4px; }
     #ruleBookModal .rb-meta { font-size: .72rem; color: #94a3b8; margin-top: 6px; }
-    #ruleBookModal .rb-actions { display: flex; flex-direction: column; gap: 4px; }
+    #ruleBookModal .rb-actions { display: flex; flex-flow: row wrap; justify-content: flex-end; align-content: flex-start; gap: 4px; max-width: 132px; align-self: flex-start; }
     #ruleBookModal .rb-actions button { border: 0; width: 30px; height: 30px; border-radius: 9px; background: #eef2f7; color: #475569; font-size: .8rem; }
     #ruleBookModal .rb-actions button:hover:not(:disabled) { background: #dbe5f1; }
     #ruleBookModal .rb-actions button.rb-del:hover { background: #fee2e2; color: #b91c1c; }
@@ -64,7 +64,7 @@
 
     /* add / edit form */
     #ruleBookModal .rb-form { background: #fff; border-radius: 16px; padding: 18px; border: 1px solid #e5eaf2; }
-    #ruleBookModal .rb-form textarea { min-height: 220px; }
+    #ruleBookModal .rb-form textarea { min-height: 150px; }
 
     /* presentation */
     #ruleBookModal .rb-stage { display: flex; flex-direction: column; min-height: calc(100vh - 150px); }
@@ -91,7 +91,7 @@
 
 @push('fab-dock')
 <button type="button" id="ruleBookFab" title="Rule Book" aria-label="Open the Rule Book">
-    <i class="fas fa-book-open"></i>
+    <i class="ri-book-open-line"></i>
     <span class="rb-fab-text">RULES</span>
 </button>
 @endpush
@@ -100,14 +100,14 @@
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" id="ruleBookDialog">
         <div class="modal-content shadow-lg">
             <div class="modal-header">
-                <div class="rb-head-icon"><i class="fas fa-book-open"></i></div>
+                <div class="rb-head-icon"><i class="ri-book-open-line"></i></div>
                 <div>
                     <h5 class="modal-title fw-bold mb-0" id="ruleBookTitle">Rule Book</h5>
                     <div class="rb-sub" id="ruleBookSub"></div>
                 </div>
                 <div class="rb-tools">
-                    <button type="button" class="rb-btn rb-play" id="rbPlayBtn" title="Show the rules one by one, like a presentation" disabled><i class="fas fa-play"></i> Play</button>
-                    <button type="button" class="rb-btn rb-add rb-hidden" id="rbAddBtn" title="Add a new rule" aria-label="Add a new rule"><i class="fas fa-plus"></i></button>
+                    <button type="button" class="rb-btn rb-play" id="rbPlayBtn" title="Show the rules one by one, like a presentation" disabled><i class="ri-play-fill"></i> Play</button>
+                    <button type="button" class="rb-btn rb-add rb-hidden" id="rbAddBtn" title="Add a new rule" aria-label="Add a new rule"><i class="ri-add-line"></i></button>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
             </div>
@@ -130,7 +130,7 @@
                     </div>
                     <div class="d-flex justify-content-end gap-2">
                         <button type="button" class="btn btn-light" id="rbFormCancel">Cancel</button>
-                        <button type="button" class="btn btn-primary" id="rbFormSave"><i class="fas fa-save me-1"></i> Save rule</button>
+                        <button type="button" class="btn btn-primary" id="rbFormSave"><i class="ri-save-line me-1"></i> Save rule</button>
                     </div>
                 </div>
 
@@ -140,11 +140,11 @@
                     <div class="rb-slide" id="rbSlide"></div>
                     <div class="rb-dots" id="rbDots"></div>
                     <div class="rb-controls">
-                        <button type="button" id="rbPrev" title="Previous (←)"><i class="fas fa-backward-step"></i></button>
-                        <button type="button" class="rb-primary" id="rbPause" title="Pause / resume (Space)"><i class="fas fa-pause"></i></button>
+                        <button type="button" id="rbPrev" title="Previous (←)"><i class="ri-skip-back-fill"></i></button>
+                        <button type="button" class="rb-primary" id="rbPause" title="Pause / resume (Space)"><i class="ri-pause-fill"></i></button>
                         <span class="rb-counter" id="rbCounter"></span>
-                        <button type="button" id="rbNext" title="Next (→)"><i class="fas fa-forward-step"></i></button>
-                        <button type="button" id="rbExit" title="Back to the list (Esc)"><i class="fas fa-xmark me-1"></i> Exit</button>
+                        <button type="button" id="rbNext" title="Next (→)"><i class="ri-skip-forward-fill"></i></button>
+                        <button type="button" id="rbExit" title="Back to the list (Esc)"><i class="ri-close-line me-1"></i> Exit</button>
                     </div>
                 </div>
             </div>
@@ -153,7 +153,12 @@
 </div>
 
 <script>
+    // The button is rendered by the shared .fab-dock, which comes AFTER this script in the page, so wait for it.
     (function () {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+        else init();
+
+        function init() {
         var fab = document.getElementById('ruleBookFab');
         if (!fab) return;
         // never inside an embedded iframe
@@ -187,7 +192,9 @@
 
         /* ---------------- views ---------------- */
         function setMode(m) {
+            var changed = state.mode !== m;
             state.mode = m;
+            if (changed) { var mb = modalEl.querySelector('.modal-body'); if (mb) mb.scrollTop = 0; }
             $('rbListView').classList.toggle('rb-hidden', m !== 'list');
             $('rbFormView').classList.toggle('rb-hidden', m !== 'form');
             $('rbPlayView').classList.toggle('rb-hidden', m !== 'play');
@@ -207,7 +214,7 @@
 
             var html = '';
             if (!n) {
-                html = '<div class="rb-empty"><i class="fas fa-book-open"></i>No rules yet.' +
+                html = '<div class="rb-empty"><i class="ri-book-open-line"></i>No rules yet.' +
                     (state.canEdit ? ' Click the <b>+</b> button to add the first one.' : '') + '</div>';
             } else {
                 state.rules.forEach(function (r, i) {
@@ -219,10 +226,10 @@
                         '</div>' +
                         (state.canEdit
                             ? '<div class="rb-actions">' +
-                              '<button type="button" data-act="up" title="Move up"' + (i === 0 ? ' disabled' : '') + '><i class="fas fa-chevron-up"></i></button>' +
-                              '<button type="button" data-act="down" title="Move down"' + (i === n - 1 ? ' disabled' : '') + '><i class="fas fa-chevron-down"></i></button>' +
-                              '<button type="button" data-act="edit" title="Edit"><i class="fas fa-pen"></i></button>' +
-                              '<button type="button" class="rb-del" data-act="del" title="Delete"><i class="fas fa-trash"></i></button>' +
+                              '<button type="button" data-act="up" title="Move up"' + (i === 0 ? ' disabled' : '') + '><i class="ri-arrow-up-s-line"></i></button>' +
+                              '<button type="button" data-act="down" title="Move down"' + (i === n - 1 ? ' disabled' : '') + '><i class="ri-arrow-down-s-line"></i></button>' +
+                              '<button type="button" data-act="edit" title="Edit"><i class="ri-pencil-line"></i></button>' +
+                              '<button type="button" class="rb-del" data-act="del" title="Delete"><i class="ri-delete-bin-line"></i></button>' +
                               '</div>'
                             : '') +
                         '</div>';
@@ -286,10 +293,10 @@
             slide.style.animation = 'none'; void slide.offsetWidth; slide.style.animation = '';
             if (atEnd) {
                 slide.className = 'rb-slide rb-end';
-                slide.innerHTML = '<div class="rb-kicker">That\'s all</div><div class="rb-big-title"><i class="fas fa-circle-check me-2"></i>End of the Rule Book</div>' +
+                slide.innerHTML = '<div class="rb-kicker">That\'s all</div><div class="rb-big-title"><i class="ri-checkbox-circle-line me-2"></i>End of the Rule Book</div>' +
                     '<div class="rb-big-body" style="text-align:center">' + n + (n === 1 ? ' rule' : ' rules') + ' shown.</div>';
                 $('rbCounter').textContent = n + ' / ' + n;
-                $('rbPause').innerHTML = '<i class="fas fa-rotate-right"></i>';
+                $('rbPause').innerHTML = '<i class="ri-restart-line"></i>';
                 $('rbPause').title = 'Play again';
             } else {
                 var r = state.rules[state.idx];
@@ -298,7 +305,7 @@
                     '<div class="rb-big-title">' + esc(r.title) + '</div>' +
                     (r.body ? '<div class="rb-big-body">' + esc(r.body) + '</div>' : '');
                 $('rbCounter').textContent = (state.idx + 1) + ' / ' + n;
-                $('rbPause').innerHTML = state.paused ? '<i class="fas fa-play"></i>' : '<i class="fas fa-pause"></i>';
+                $('rbPause').innerHTML = state.paused ? '<i class="ri-play-fill"></i>' : '<i class="ri-pause-fill"></i>';
                 $('rbPause').title = state.paused ? 'Resume (Space)' : 'Pause (Space)';
             }
             $('rbPrev').disabled = state.idx <= 0;
@@ -325,6 +332,7 @@
             if (!state.rules.length) return;
             showError(''); state.paused = false; state.idx = 0;
             setMode('play'); drawSlide();
+            modalEl.focus();
         }
         function stopPlay() { clearTimer(); state.paused = false; setMode('list'); render(); }
 
@@ -336,12 +344,18 @@
         $('rbDots').addEventListener('click', function (e) { var d = e.target.closest('[data-i]'); if (d) go(+d.dataset.i); });
 
         // keyboard while presenting (capture so Esc leaves the presentation first, not the whole modal)
-        modalEl.addEventListener('keydown', function (e) {
-            if (state.mode !== 'play') return;
+        // Bound on the document (not the modal): when Play is clicked its button is hidden and focus falls back to <body>.
+        function isSpace(e) { return e.key === ' ' || e.key === 'Spacebar' || e.key === 'Space' || e.code === 'Space'; }
+        document.addEventListener('keyup', function (e) {
+            // a focused button would otherwise also "click" on Space and toggle twice
+            if (state.mode === 'play' && modalEl.classList.contains('show') && isSpace(e)) e.preventDefault();
+        }, true);
+        document.addEventListener('keydown', function (e) {
+            if (state.mode !== 'play' || !modalEl.classList.contains('show')) return;
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stopPlay(); }
             else if (e.key === 'ArrowRight') { e.preventDefault(); go(state.idx + 1); }
             else if (e.key === 'ArrowLeft') { e.preventDefault(); go(state.idx - 1); }
-            else if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); togglePause(); }
+            else if (isSpace(e)) { e.preventDefault(); togglePause(); }
         }, true);
 
         /* ---------------- open / close ---------------- */
@@ -351,6 +365,7 @@
             req(URL_BASE).then(apply).catch(function (e) { showError(e.message); });
         });
         modalEl.addEventListener('hidden.bs.modal', function () { clearTimer(); state.paused = false; state.mode = 'list'; setMode('list'); });
+        }
     })();
 </script>
 @endunless
