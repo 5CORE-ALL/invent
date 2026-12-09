@@ -163,7 +163,7 @@ class ChannelListingRegistry
                 'dataView' => \App\Models\SheinDataView::class,
                 'status' => \App\Models\SheinListingStatus::class,
                 // A Shein product that is inactive / disabled / delisted / deleted is Missing L again, even with its old sku code stored.
-                'listed' => ['type' => 'column', 'model' => SheinMetric::class, 'column' => 'shein_sku_code', 'reject_sku' => true, 'status_column' => 'status', 'hide_statuses' => ['inactive', 'disabled', 'delisted', 'deleted']],
+                'listed' => ['type' => 'column', 'model' => SheinMetric::class, 'column' => 'shein_sku_code', 'reject_sku' => true, 'status_column' => 'status', 'hide_statuses' => ['inactive', 'disabled', 'delisted', 'deleted'], 'drop_dead_skc' => true],
                 'id_field' => 'listing_id',
                 'buyer_tpl' => null,
                 'seller_tpl' => null,
@@ -530,14 +530,14 @@ class ChannelListingRegistry
         $type = $listed['type'] ?? 'status';
 
         return match ($type) {
-            'column' => ListingCountsEngine::listedIdsFromColumn(
+            'column' => self::dropDeadSheinSkcs($listed, ListingCountsEngine::listedIdsFromColumn(
                 (string) ($listed['model'] ?? ''),
                 $skus,
                 (string) ($listed['column'] ?? 'item_id'),
                 (bool) ($listed['reject_sku'] ?? false),
                 (array) ($listed['hide_statuses'] ?? []),
                 (string) ($listed['status_column'] ?? 'listing_status')
-            ),
+            )),
             'price' => ListingCountsEngine::listedIdsFromPrice(
                 (string) ($listed['model'] ?? ''),
                 $skus,
@@ -549,6 +549,51 @@ class ChannelListingRegistry
                 $skus
             ),
         };
+    }
+
+    /**
+     * Shein keeps a SKU's last saved SKC name in shein_metrics.shein_sku_code even after Shein removed the product.
+     * Counting those made Listed too high. When Shein's full product list has been read (known SKC names), a saved
+     * SKC name that is not on that list is not a live listing, so the SKU is Missing L again. Other ids (skuCodes,
+     * seller SKUs) are kept, and nothing is dropped while the Shein list is unknown.
+     *
+     * @param  array<string, mixed>  $listedCfg
+     * @param  array<string, string>  $map
+     * @return array<string, string>
+     */
+    private static function dropDeadSheinSkcs(array $listedCfg, array $map): array
+    {
+        if (empty($listedCfg['drop_dead_skc']) || $map === []) {
+            return $map;
+        }
+
+        try {
+            $known = \App\Services\SheinApiService::knownSkcNames();
+        } catch (\Throwable $e) {
+            return $map;
+        }
+        if ($known === null) {
+            // The Shein product list is not cached (never read, or the cache was cleared): read it in the
+            // background (at most every 30 minutes) so the next load of the page is exact.
+            try {
+                if (\Illuminate\Support\Facades\Cache::add('shein:skc-names-warm-queued', 1, 1800)) {
+                    \App\Jobs\WarmSheinLiveListingsCache::dispatch();
+                }
+            } catch (\Throwable $e) {
+                // never break a listing page
+            }
+
+            return $map;
+        }
+
+        foreach ($map as $key => $id) {
+            $id = trim((string) $id);
+            if ($id !== '' && \App\Services\SheinApiService::looksLikeSkcName($id) && ! isset($known[strtoupper($id)])) {
+                unset($map[$key]);
+            }
+        }
+
+        return $map;
     }
 
     /**
