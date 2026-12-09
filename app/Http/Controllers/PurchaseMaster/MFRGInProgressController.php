@@ -97,6 +97,7 @@ class MFRGInProgressController extends Controller
             'data' => $combinedData,
             'suppliers' => $supplierCache['names'],
             'supplier_platforms_by_name' => $supplierCache['platformsByName'],
+            'supplier_zones_by_name' => $supplierCache['zonesByName'] ?? [],
             'execOptions' => app(PurchasePageExecService::class)->getOptions(),
             'pageExec' => app(PurchasePageExecService::class)->getAssignment('mip') ?? '',
             'execCanEdit' => PurchasePageExecService::userCanEdit(),
@@ -302,7 +303,16 @@ class MFRGInProgressController extends Controller
         $supplierRows = Supplier::query()
             ->where('type', 'Supplier')
             ->orderBy('name')
-            ->get(['name', 'parent', 'website', 'email', 'whatsapp', 'wechat', 'alibaba']);
+            ->get(['name', 'parent', 'website', 'email', 'whatsapp', 'wechat', 'alibaba', 'zone']);
+
+        // Zone per supplier name (shown read-only in the MIP "Zone" column / filter).
+        $zonesByName = [];
+        foreach ($supplierRows as $srow) {
+            $zn = trim((string) ($srow->name ?? ''));
+            if ($zn !== '' && ! isset($zonesByName[$zn])) {
+                $zonesByName[$zn] = trim((string) ($srow->zone ?? ''));
+            }
+        }
 
         $supplierMapByParent = [];
         foreach ($supplierRows as $srow) {
@@ -318,6 +328,7 @@ class MFRGInProgressController extends Controller
             'map' => $supplierMapByParent,
             'names' => $supplierRows->pluck('name')->values(),
             'platformsByName' => self::buildPlatformsByNameFromSupplierRows($supplierRows),
+            'zonesByName' => $zonesByName,
         ];
     }
 
@@ -481,9 +492,11 @@ class MFRGInProgressController extends Controller
         $categoryBySku = SupplierCategorySync::resolveCategoryMapForSkus(
             $mfrgData->map(fn ($row) => $normalizeSku($row->sku ?? ''))->filter()->unique()->values()->all()
         );
+        $zonesByName = $supplierCache['zonesByName'] ?? [];
         foreach ($mfrgData as $row) {
             $skuKey = $normalizeSku($row->sku ?? '');
             $row->Category = $categoryBySku[$skuKey] ?? '';
+            $row->supplier_zone = $zonesByName[trim((string) ($row->supplier ?? ''))] ?? '';
         }
 
         // Attach exec from to_order_analysis (single source of truth shared with to-order-analysis page)

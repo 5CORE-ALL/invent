@@ -411,6 +411,17 @@
                                 <th data-column="11" class="text-center">D<br/>date<div class="resizer"></div></th>
                                 <th data-column="5" hidden>Rate<div class="resizer"></div></th>
                                 <th data-column="6" class="text-center" style="width: 112.5px; min-width: 112.5px; max-width: 112.5px;">Supplier<div class="resizer"></div></th>
+                                <th data-column="28" class="text-center" style="width: 96px; min-width: 90px;" title="Supplier zone">
+                                    Zone
+                                    <div class="resizer"></div>
+                                    <select class="form-select form-select-sm mt-1 mip-zone-header-filter" style="width:100%; font-size:11px; padding:2px 4px;">
+                                        <option value="">— All —</option>
+                                        <option value="__blank__">(Blank)</option>
+                                        @foreach (collect($supplier_zones_by_name ?? [])->filter()->unique()->sort()->values() as $zoneOpt)
+                                            <option value="{{ e($zoneOpt) }}">{{ $zoneOpt }}</option>
+                                        @endforeach
+                                    </select>
+                                </th>
                                 <th data-column="26" class="text-center" style="width: 54px; min-width: 48px; max-width: 60px;"><i class="fas fa-comments mip-comm-header-icon" aria-hidden="true" data-bs-toggle="tooltip" data-bs-placement="top" title="Communication"></i><span class="visually-hidden">Communication</span><div class="resizer"></div></th>
                                 <th data-column="27" class="text-center" style="width: 72px; min-width: 64px;">PO<div class="resizer"></div></th>
                                 <th data-column="7" hidden>Advance<br/>Amt<div class="resizer"></div></th>
@@ -631,6 +642,16 @@
                                                 </option>
                                             @endforeach
                                         </select>
+                                    </td>
+                                    @php
+                                        $mipZoneVal = trim((string) (($supplier_zones_by_name ?? [])[trim((string) ($item->supplier ?? ''))] ?? ''));
+                                    @endphp
+                                    <td data-column="28" class="text-center align-middle mip-zone-cell" data-zone="{{ e($mipZoneVal) }}" style="font-size: 12px; font-weight: 600;">
+                                        @if ($mipZoneVal !== '')
+                                            {{ $mipZoneVal }}
+                                        @else
+                                            <span class="text-muted">-</span>
+                                        @endif
                                     </td>
                                     <td data-column="26" class="text-center align-middle mip-platform-cell" style="width: 54px; min-width: 48px; max-width: 60px;">
                                         @php
@@ -1225,6 +1246,7 @@
     }
 
     window.MIP_SUPPLIER_PLATFORMS = @json($supplier_platforms_by_name ?? []);
+    window.MIP_SUPPLIER_ZONES = @json($supplier_zones_by_name ?? []);
 
     function mipEscapeHtml(str) {
         return String(str == null ? '' : str)
@@ -1983,6 +2005,11 @@
                     filters['exec'] = execFilter;
                 }
 
+                const zoneFilter = (document.querySelector('.mip-zone-header-filter')?.value || '').trim();
+                if (zoneFilter !== '') {
+                    filters['zone'] = zoneFilter;
+                }
+
                 const supplierDropdown = (document.getElementById('mip-export-supplier-select')?.value || '').trim();
                 if (supplierDropdown !== '') {
                     filters['supplier_dropdown'] = supplierDropdown;
@@ -1996,6 +2023,7 @@
                 const skuSearch  = normalizeSearchText(filters['3']  || '');
                 const suppSearch = normalizeSearchText(filters['6']  || '');
                 const execFilter = (filters['exec'] || '').trim();
+                const zoneFilter = (filters['zone'] || '').trim();
                 const suppDropdown = normalizeSearchText(filters['supplier_dropdown'] || '');
 
                 rows.forEach(function (row) {
@@ -2036,6 +2064,13 @@
                         if (txt !== suppDropdown) show = false;
                     }
 
+                    // Zone filter (exact match; "__blank__" = suppliers with no zone)
+                    if (show && zoneFilter) {
+                        const zoneTd  = row.querySelector('td[data-column="28"]');
+                        const rowZone = (zoneTd ? zoneTd.getAttribute('data-zone') : '') || '';
+                        if (zoneFilter === '__blank__' ? rowZone !== '' : rowZone !== zoneFilter) show = false;
+                    }
+
                     // Executive filter (exact match from dropdown)
                     if (show && execFilter) {
                         const execTd  = row.querySelector('td[data-column="50"]');
@@ -2071,6 +2106,11 @@
             const mipExecHeaderFilter = document.querySelector('.mip-exec-header-filter');
             if (mipExecHeaderFilter) {
                 mipExecHeaderFilter.addEventListener('change', scheduleApply);
+            }
+
+            const mipZoneHeaderFilter = document.querySelector('.mip-zone-header-filter');
+            if (mipZoneHeaderFilter) {
+                mipZoneHeaderFilter.addEventListener('change', scheduleApply);
             }
 
             const mipSupplierDropdown = document.getElementById('mip-export-supplier-select');
@@ -2152,6 +2192,12 @@
                                 const platCell = row.querySelector('td[data-column="26"]');
                                 if (platCell) {
                                     platCell.innerHTML = mipPlatformCellHtml(String(value || '').trim());
+                                }
+                                const zoneCell = row.querySelector('td[data-column="28"]');
+                                if (zoneCell) {
+                                    const z = String((window.MIP_SUPPLIER_ZONES || {})[String(value || '').trim()] || '').trim();
+                                    zoneCell.setAttribute('data-zone', z);
+                                    if (z) { zoneCell.textContent = z; } else { zoneCell.innerHTML = '<span class="text-muted">-</span>'; }
                                 }
                             }
 
