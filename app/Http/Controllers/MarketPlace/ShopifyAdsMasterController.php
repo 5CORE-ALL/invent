@@ -100,6 +100,9 @@ class ShopifyAdsMasterController extends Controller
         try {
             $rows = $this->googleMetricRows();
             $rows[] = $this->tiktokVideoAdsMetrics();
+            foreach ($this->tiktok2Rows() as $tt2) {
+                $rows[] = $tt2;
+            }
             $rows[] = $this->metaAllChannelsMetrics('Facebook');
         } catch (\Throwable $e) {
             \Log::warning('ShopifyAdsMaster::getRolledUpSpend rows failed: ' . $e->getMessage());
@@ -1321,6 +1324,7 @@ class ShopifyAdsMasterController extends Controller
 
         return array_merge($this->googleMetricRows(), [
             $this->tiktokVideoAdsMetrics(),
+        ], $this->tiktok2Rows(), [
             $facebook,
             $instagram,
         ]);
@@ -2388,6 +2392,48 @@ class ShopifyAdsMasterController extends Controller
     private function googleYoutubeAdsMetrics(): array
     {
         return $this->googleAdsChannelMetrics('Youtube ads', 'youtube');
+    }
+
+    /** Pages built on this controller can switch the TikTok 2 row off (the Sales Ads Master copy does). */
+    protected function showsTiktok2(): bool
+    {
+        return true;
+    }
+
+    /** @return array<int, array<string, mixed>> the TikTok 2 row (empty when this page hides it) */
+    private function tiktok2Rows(): array
+    {
+        return $this->showsTiktok2() ? [$this->tiktok2VideoAdsMetrics()] : [];
+    }
+
+    /**
+     * TikTok 2 (second TikTok shop) L30 totals from the /tiktok2-dashboard campaign table.
+     * Campaign rows carry cost, orders and gross revenue but no clicks (TikTok 2 has no per-video
+     * report), so Clicks stays 0. Anything missing (no table / no rows yet) shows as 0.
+     */
+    private function tiktok2VideoAdsMetrics(): array
+    {
+        try {
+            $campaigns = \App\Services\TikTok2GmvMaxCampaignStore::rows('L30');
+            if ($campaigns !== []) {
+                $row = (object) [
+                    'spend'  => array_sum(array_map(fn ($c) => (float) ($c['cost'] ?? 0), $campaigns)),
+                    'clicks' => 0,
+                    'sold'   => array_sum(array_map(fn ($c) => (int) ($c['sku_orders'] ?? 0), $campaigns)),
+                    'sales'  => array_sum(array_map(fn ($c) => (float) ($c['gross_revenue'] ?? 0), $campaigns)),
+                    'active' => count(array_filter(
+                        $campaigns,
+                        fn ($c) => stripos((string) ($c['status'] ?? ''), 'ENABLE') !== false
+                    )),
+                ];
+
+                return $this->metricRow('TikTok 2 Video Ads', $row);
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('ShopifyAdsMaster TikTok 2 dashboard metrics failed: ' . $e->getMessage());
+        }
+
+        return $this->metricRow('TikTok 2 Video Ads');
     }
 
     /**

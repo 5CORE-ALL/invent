@@ -15,6 +15,12 @@ class ShopifyAdsMasterDuplicateController extends ShopifyAdsMasterController
         return ['Youtube ads'];
     }
 
+    /** The TikTok 2 row is only on /social-media-dashboard. */
+    protected function showsTiktok2(): bool
+    {
+        return false;
+    }
+
     protected function viewName(): string
     {
         return 'market-places.shopify_ads_master_duplicate';
