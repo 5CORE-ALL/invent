@@ -2,6 +2,17 @@
     @php
     $categoryIds = explode(',', $supplier->category_id ?? '');
     $supplierCategoryNames = $categories->whereIn('id', $categoryIds)->pluck('name')->toArray();
+    // Phone-number WeChat IDs are shown with a country prefix (13924469339 -> +8613924469339); text handles stay as-is.
+    $supplierWechat = trim((string) $supplier->wechat);
+    if ($supplierWechat !== '' && preg_match('/^\+?[\d\s\-().]+$/', $supplierWechat)) {
+        $wcDigits = preg_replace('/\D/', '', $supplierWechat);
+        if ($wcDigits !== '') {
+            if ($supplierWechat[0] !== '+' && ! (str_starts_with($wcDigits, '86') && strlen($wcDigits) >= 12)) {
+                $wcDigits = '86' . ltrim($wcDigits, '0');
+            }
+            $supplierWechat = '+' . $wcDigits;
+        }
+    }
 @endphp
 
 
@@ -326,174 +337,19 @@
     <!-- Edit Supplier Modal -->
     <div class="modal fade" id="editSupplierModal{{ $supplier->id }}" tabindex="-1" aria-labelledby="editSupplierModal{{ $supplier->id }}Label" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-centered shadow-none">
-            <div class="modal-content border-0 shadow-lg">
-                <form method="POST" action="{{ route('supplier.create') }}" class="needs-validation" novalidate id="editSupplierForm{{ $supplier->id }}">
+            <div class="modal-content border-0 shadow-lg sup-modal">
+                <form method="POST" action="{{ route('supplier.create') }}" class="needs-validation sup-form" novalidate id="editSupplierForm{{ $supplier->id }}">
                     <input type="hidden" name="supplier_id" value="{{ $supplier->id }}">
                     @csrf
-                    <!-- Modal Header -->
-                    <div class="modal-header bg-primary text-white">
-                        <h5 class="modal-title fw-bold d-flex align-items-center m-0" id="editSupplierModal{{ $supplier->id }}Label">
-                            <i class="mdi mdi-account-edit me-2 fs-5"></i> Edit Supplier
-                        </h5>
+                    <div class="modal-header sup-header">
+                        <span class="sup-header-icon"><i class="mdi mdi-account-edit-outline"></i></span>
+                        <div class="sup-header-text">
+                            <h5 class="modal-title" id="editSupplierModal{{ $supplier->id }}Label">Edit supplier</h5>
+                            <div class="sup-header-sub">{{ $supplier->name }}@if($supplier->company) · {{ $supplier->company }}@endif</div>
+                        </div>
                         <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-
-                    <!-- Modal Body -->
-                    <div class="modal-body py-3">
-                        <div class="container-fluid px-0">
-                            <div class="row g-3">
-
-                                <!-- Type -->
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Type <span class="text-danger">*</span></label>
-                                    @php $types = ['Supplier', 'Forwarders', 'Photographer']; @endphp
-                                    <select name="type" class="form-select" required>
-                                        <option value="">Select Type</option>
-                                        @foreach($types as $type)
-                                            <option value="{{ $type }}" {{ $supplier->type == $type ? 'selected' : '' }}>{{ $type }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-
-                                <!-- Category -->
-                                @php
-                                    $selected = collect(explode(',', $supplier->category_id ?? ''))->filter()->map(fn($id) => (int) trim($id))->filter()->toArray();
-                                @endphp
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Category <span class="text-danger">*</span></label>
-                                    <select name="category_id[]" class="form-select select2" data-placeholder="Select Category" multiple required id="categorySelect{{ $supplier->id }}">
-                                        @foreach($categories as $category)
-                                            <option value="{{ $category->id }}" {{ in_array((int) $category->id, $selected) ? 'selected' : '' }}>
-                                                {{ $category->name }}
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Supplier Name *</label>
-                                    <input type="text" name="name" class="form-control" placeholder="Supplier Name" value="{{ $supplier->name }}" required>
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Company Name</label>
-                                    <input type="text" name="company" class="form-control" placeholder="Company Name" value="{{ $supplier->company }}">
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Alias</label>
-                                    <input type="text" name="alias" class="form-control" placeholder="Alias" value="{{ $supplier->alias }}">
-                                </div>
-
-                                <div class="col-md-4">
-                                    <div class="row g-1">
-                                        <div class="col-4">
-                                            <label class="form-label fw-semibold">Code</label>
-                                            <input type="text" name="country_code" class="form-control" placeholder="+86" value="{{ $supplier->country_code }}">
-                                        </div>
-                                        <div class="col-8">
-                                            <label class="form-label fw-semibold">Phone</label>
-                                            <input type="text" name="phone" class="form-control" placeholder="Phone Number" value="{{ $supplier->phone }}">
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">City</label>
-                                    <input type="text" name="city" class="form-control" placeholder="City" value="{{ $supplier->city }}">
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Zone</label>
-                                    <select name="zone" class="form-select">
-                                        <option value="">Select Zone</option>
-                                        <option value="GHZ" {{ ($supplier->zone ?? '') == 'GHZ' ? 'selected' : '' }}>GHZ</option>
-                                        <option value="Ningbo" {{ ($supplier->zone ?? '') == 'Ningbo' ? 'selected' : '' }}>Ningbo</option>
-                                        <option value="Tianjin" {{ ($supplier->zone ?? '') == 'Tianjin' ? 'selected' : '' }}>Tianjin</option>
-                                    </select>
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Approved</label>
-                                    <div class="d-flex align-items-center gap-2 approval-form-dots flex-wrap">
-                                        <label class="mb-0 cursor-pointer small text-muted border rounded px-2 py-1" title="Not set">
-                                            <input type="radio" name="approval_status" value="" class="d-none" {{ empty($supplier->approval_status) ? 'checked' : '' }}> None
-                                        </label>
-                                        <label class="mb-0 cursor-pointer d-inline-flex align-items-center" title="disqualified">
-                                            <input type="radio" name="approval_status" value="red" class="d-none" {{ ($supplier->approval_status ?? '') === 'red' ? 'checked' : '' }}>
-                                            <span class="d-inline-block supplier-approval-dot supplier-approval-dot--red border-0" title="disqualified"></span>
-                                        </label>
-                                        <label class="mb-0 cursor-pointer d-inline-flex align-items-center" title="Qualified">
-                                            <input type="radio" name="approval_status" value="green" class="d-none" {{ ($supplier->approval_status ?? '') === 'green' ? 'checked' : '' }}>
-                                            <span class="d-inline-block supplier-approval-dot supplier-approval-dot--green border-0" title="Qualified"></span>
-                                        </label>
-                                        <label class="mb-0 cursor-pointer d-inline-flex align-items-center" title="Explore">
-                                            <input type="radio" name="approval_status" value="yellow" class="d-none" {{ ($supplier->approval_status ?? '') === 'yellow' ? 'checked' : '' }}>
-                                            <span class="d-inline-block supplier-approval-dot supplier-approval-dot--yellow border-0" title="Explore"></span>
-                                        </label>
-                                    </div>
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Email Address</label>
-                                    <input type="email" name="email" class="form-control" placeholder="Email Address" value="{{ $supplier->email }}">
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">WhatsApp Number</label>
-                                    <input type="text" name="whatsapp" class="form-control" placeholder="WhatsApp Number" value="{{ $supplier->whatsapp }}">
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">WeChat ID</label>
-                                    <input type="text" name="wechat" class="form-control" placeholder="WeChat ID" value="{{ $supplier->wechat }}">
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Alibaba Profile</label>
-                                    <input type="text" name="alibaba" class="form-control" placeholder="Alibaba Profile" value="{{ $supplier->alibaba }}">
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">1688</label>
-                                    <input type="text" name="link_1688" class="form-control" placeholder="1688 Profile / URL" value="{{ $supplier->link_1688 }}">
-                                </div>
-
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">QQ</label>
-                                    <input type="text" name="qq" class="form-control" placeholder="QQ ID" value="{{ $supplier->qq }}">
-                                </div>
-                                <div class="col-md-12">
-                                    <div class="row">
-                                        <div class="col-md-4">
-                                            <label class="form-label fw-semibold">Website URL</label>
-                                            <input type="text" name="website" class="form-control" placeholder="enter website URL" value="{{ $supplier->website }}">
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label fw-semibold">Others</label>
-                                            <input type="text" name="others" class="form-control" placeholder="Other Details" value="{{ $supplier->others }}">
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label fw-semibold">Address</label>
-                                            <input type="text" name="address" class="form-control" placeholder="Full Address" value="{{ $supplier->address }}">
-                                        </div>
-                                    </div>
-                                </div>
-                                <!-- Bank Details -->
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Bank Details</label>
-                                    <textarea name="bank_details" class="form-control" rows="2" placeholder="Bank Details">{{ $supplier->bank_details }}</textarea>
-                                </div>
-                            </div>
-                        </div>
-                        <!-- Submit Button -->
-                        <div class="d-flex justify-content-end mt-2">
-                            <button type="submit" class="btn btn-primary btn-sm">
-                                <i class="mdi mdi-content-save"></i> Save Supplier
-                            </button>
-                        </div>
-                    </div>
+                    @include('purchase-master.supplier.partials.form-fields', ['supplier' => $supplier])
                 </form>
             </div>
         </div>
@@ -643,7 +499,7 @@
                                 <div class="sv-value">
                                     @if(!empty($supplier->whatsapp))
                                         <a href="https://wa.me/{{ $viewWaNumber }}" target="_blank" class="text-success text-decoration-none">
-                                            <i class="mdi mdi-whatsapp"></i> {{ $supplier->whatsapp }}
+                                            <i class="mdi mdi-whatsapp"></i> +{{ $viewWaNumber }}
                                         </a>
                                     @else
                                         <span class="text-muted">—</span>
@@ -656,7 +512,7 @@
                                 <div class="sv-label">WeChat</div>
                                 <div class="sv-value">
                                     @if(!empty($supplier->wechat))
-                                        <span class="text-success"><i class="mdi mdi-wechat"></i> {{ $supplier->wechat }}</span>
+                                        <span class="text-success"><i class="mdi mdi-wechat"></i> {{ $supplierWechat }}</span>
                                     @else
                                         <span class="text-muted">—</span>
                                     @endif

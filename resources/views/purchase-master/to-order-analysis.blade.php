@@ -1192,16 +1192,16 @@
                                 </div>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold">Email</label>
-                                <input type="email" name="email" class="form-control" placeholder="Email Address">
+                                <label class="form-label fw-semibold">Email <span class="text-danger">*</span></label>
+                                <input type="email" name="email" class="form-control" placeholder="Email Address" required>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold">WhatsApp</label>
-                                <input type="text" name="whatsapp" class="form-control" placeholder="WhatsApp Number">
+                                <input type="text" name="whatsapp" class="form-control" placeholder="WhatsApp Number (e.g. +8613924469339)">
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold">WeChat</label>
-                                <input type="text" name="wechat" class="form-control" placeholder="WeChat ID">
+                                <input type="text" name="wechat" class="form-control" placeholder="WeChat ID (e.g. +8613924469339)">
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold">Alibaba</label>
@@ -1486,6 +1486,7 @@
                 }
                 if (!fd.get('type')) { alert('Please select a type.'); return; }
                 if (!String(fd.get('name') || '').trim()) { alert('Please enter supplier name.'); return; }
+                if (!String(fd.get('email') || '').trim()) { alert('Please enter the email address.'); return; }
 
                 const orig = $btn.html();
                 $btn.prop('disabled', true).html('<i class="mdi mdi-loading mdi-spin me-1"></i> Saving...');

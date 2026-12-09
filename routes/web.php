@@ -6261,6 +6261,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/supplier.list', [SupplierController::class, 'supplierList'])->name('supplier.list');
     Route::get('/supplier.list.json', [SupplierController::class, 'getSuppliersJson'])->name('supplier.list.json');
     Route::get('/supplier/categories.json', [SupplierController::class, 'getCategoriesJson'])->name('supplier.categories.json');
+    Route::get('/supplier/drafts', [SupplierController::class, 'supplierDrafts'])->name('supplier.drafts');
+    Route::post('/supplier/drafts', [SupplierController::class, 'saveSupplierDraft'])->name('supplier.drafts.save');
+    Route::post('/supplier/drafts/delete', [SupplierController::class, 'deleteSupplierDraft'])->name('supplier.drafts.delete');
     Route::post('/supplier.create', [SupplierController::class, 'postSupplier'])->name('supplier.create');
     Route::post('/supplier/{id}/approval-status', [SupplierController::class, 'updateApprovalStatus'])->name('supplier.approval-status');
     Route::delete('/supplier/delete/{id}', [SupplierController::class, 'deleteSupplier'])->name('supplier.delete');

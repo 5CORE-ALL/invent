@@ -11,7 +11,9 @@ use App\Models\SupplierRating;
 use App\Models\SupplierRemarkHistory;
 use Illuminate\Support\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -587,6 +589,167 @@ class SupplierController extends Controller
         return response()->json(['categories' => $categories]);
     }
 
+    /** WhatsApp numbers are always stored with a leading "+" and digits only (null when empty). */
+    private function normalizeWhatsapp($value): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $value);
+
+        return $digits === '' ? null : '+' . $digits;
+    }
+
+    /**
+     * A phone-number WeChat ID always gets a country prefix: 13924469339 -> +8613924469339
+     * (numbers already starting with + or 86 are kept). Text handles are left as typed.
+     */
+    private function normalizeWechat($value): ?string
+    {
+        $v = trim((string) $value);
+        if ($v === '') {
+            return null;
+        }
+        if (! preg_match('/^\+?[\d\s\-().]+$/', $v)) {
+            return $v;
+        }
+
+        $digits = preg_replace('/\D/', '', $v);
+        if ($digits === '') {
+            return $v;
+        }
+        if ($v[0] !== '+' && ! (str_starts_with($digits, '86') && strlen($digits) >= 12)) {
+            $digits = '86' . ltrim($digits, '0');
+        }
+
+        return '+' . $digits;
+    }
+
+    // ── Draft emails (saved subject + message templates for emailing suppliers) ──
+
+    private const DRAFT_PLACEHOLDERS = ['supplier', 'company', 'email', 'sender'];
+
+    /** Built-in starting points shown on top of the saved drafts (read-only). */
+    private const DEFAULT_SUPPLIER_DRAFTS = [
+        [
+            'subject' => 'Quotation request - {company}',
+            'body' => "Dear {supplier},\n\nWe are interested in your products. Please share your best price list, MOQ, lead time and payment terms for the items we discussed.\n\nLooking forward to your reply.\n\nThanks & regards,\n{sender}",
+        ],
+        [
+            'subject' => 'Sample request - {company}',
+            'body' => "Dear {supplier},\n\nBefore placing an order we would like to receive samples of the following items. Please confirm the sample cost, shipping charges and the time needed to dispatch.\n\nThanks & regards,\n{sender}",
+        ],
+        [
+            'subject' => 'Order follow-up - {company}',
+            'body' => "Dear {supplier},\n\nPlease share the latest production / shipment status of our order, along with the expected ready date.\n\nThanks & regards,\n{sender}",
+        ],
+        [
+            'subject' => 'Payment confirmation - {company}',
+            'body' => "Dear {supplier},\n\nWe have processed the payment for our order. Please find the details attached and confirm once received.\n\nThanks & regards,\n{sender}",
+        ],
+        [
+            'subject' => 'Updated contact & bank details - {company}',
+            'body' => "Dear {supplier},\n\nPlease confirm that your company name, contact details and bank account details we have on file are still correct. Let us know about any changes before we send the next payment.\n\nThanks & regards,\n{sender}",
+        ],
+    ];
+
+    private function denyUnlessInternalUser(): ?\Illuminate\Http\JsonResponse
+    {
+        $user = Auth::user();
+        if ($user && method_exists($user, 'is5CoreMember') && $user->is5CoreMember()) {
+            return null;
+        }
+
+        return response()->json(['success' => false, 'message' => 'Only 5Core users can do this.'], 403);
+    }
+
+    private function supplierDraftsMissing(): ?\Illuminate\Http\JsonResponse
+    {
+        if (Schema::hasTable('supplier_email_drafts')) {
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Draft emails are not set up on the server yet — run: php artisan migrate',
+        ], 500);
+    }
+
+    /** @return array<string, mixed> */
+    private function supplierDraftsPayload(): array
+    {
+        $list = [];
+        foreach (self::DEFAULT_SUPPLIER_DRAFTS as $i => $d) {
+            $list[] = ['id' => -($i + 1), 'subject' => $d['subject'], 'body' => $d['body'], 'builtin' => true];
+        }
+        if (Schema::hasTable('supplier_email_drafts')) {
+            foreach (DB::table('supplier_email_drafts')->orderBy('id')->get() as $d) {
+                $list[] = ['id' => (int) $d->id, 'subject' => $d->subject, 'body' => $d->body, 'builtin' => false];
+            }
+        }
+
+        return ['success' => true, 'drafts' => $list, 'placeholders' => self::DRAFT_PLACEHOLDERS];
+    }
+
+    public function supplierDrafts()
+    {
+        if ($deny = $this->denyUnlessInternalUser()) {
+            return $deny;
+        }
+
+        return response()->json($this->supplierDraftsPayload());
+    }
+
+    /** Add a draft, or edit an existing one when an id is sent. */
+    public function saveSupplierDraft(Request $request)
+    {
+        if ($deny = $this->denyUnlessInternalUser()) {
+            return $deny;
+        }
+        if ($missing = $this->supplierDraftsMissing()) {
+            return $missing;
+        }
+
+        $data = $request->validate([
+            'id' => 'nullable|integer|min:1',
+            'subject' => 'required|string|max:255',
+            'body' => 'required|string|max:10000',
+        ]);
+
+        if (! empty($data['id'])) {
+            $updated = DB::table('supplier_email_drafts')->where('id', (int) $data['id'])->update([
+                'subject' => trim($data['subject']),
+                'body' => $data['body'],
+                'updated_at' => now(),
+            ]);
+            if (! $updated && ! DB::table('supplier_email_drafts')->where('id', (int) $data['id'])->exists()) {
+                return response()->json(['success' => false, 'message' => 'Draft not found.'], 404);
+            }
+        } else {
+            DB::table('supplier_email_drafts')->insert([
+                'subject' => trim($data['subject']),
+                'body' => $data['body'],
+                'created_by' => trim((string) (Auth::user()->name ?? '')) ?: 'System',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        return response()->json($this->supplierDraftsPayload());
+    }
+
+    public function deleteSupplierDraft(Request $request)
+    {
+        if ($deny = $this->denyUnlessInternalUser()) {
+            return $deny;
+        }
+        if ($missing = $this->supplierDraftsMissing()) {
+            return $missing;
+        }
+
+        $data = $request->validate(['id' => 'required|integer|min:1']);
+        DB::table('supplier_email_drafts')->where('id', (int) $data['id'])->delete();
+
+        return response()->json($this->supplierDraftsPayload());
+    }
+
     public function postSupplier(Request $request)
     {
         $data = $request->except('_token');
@@ -596,6 +759,7 @@ class SupplierController extends Controller
             'category_id'  => 'required|array',
             'category_id.*'=> 'integer',
             'name'         => 'required|string',
+            'email'        => 'required|email',
             'parent'       => 'nullable|string',
         ];
 
@@ -627,15 +791,18 @@ class SupplierController extends Controller
                 : null;
             $supplier->name         = trim($inputs['name']);
             $supplier->company      = !empty($inputs['company']) ? trim($inputs['company']) : null;
-            $supplier->alias        = !empty($inputs['alias']) ? trim($inputs['alias']) : null;
+            // The Alias field is no longer on the form; keep any alias already saved.
+            if (array_key_exists('alias', $inputs)) {
+                $supplier->alias    = !empty($inputs['alias']) ? trim($inputs['alias']) : null;
+            }
             $supplier->parent       = !empty($inputs['parent']) ? trim($inputs['parent']) : null;
             $supplier->country_code = !empty($inputs['country_code']) ? trim($inputs['country_code']) : null;
             $supplier->phone        = !empty($inputs['phone']) ? trim($inputs['phone']) : null;
             $supplier->city         = !empty($inputs['city']) ? trim($inputs['city']) : null;
             $supplier->zone         = !empty($inputs['zone']) ? trim($inputs['zone']) : null;
             $supplier->email        = !empty($inputs['email']) ? trim($inputs['email']) : null;
-            $supplier->whatsapp     = !empty($inputs['whatsapp']) ? trim($inputs['whatsapp']) : null;
-            $supplier->wechat       = !empty($inputs['wechat']) ? trim($inputs['wechat']) : null;
+            $supplier->whatsapp     = $this->normalizeWhatsapp($inputs['whatsapp'] ?? null);
+            $supplier->wechat       = $this->normalizeWechat($inputs['wechat'] ?? null);
             $supplier->alibaba      = !empty($inputs['alibaba']) ? trim($inputs['alibaba']) : null;
             $supplier->link_1688    = !empty($inputs['link_1688']) ? trim($inputs['link_1688']) : null;
             $supplier->qq           = !empty($inputs['qq']) ? trim($inputs['qq']) : null;
@@ -742,8 +909,8 @@ class SupplierController extends Controller
                     'city'          => $data['city'] ?? '',
                     'zone'          => $data['zone'] ?? '',
                     'email'         => $data['email'] ?? '',
-                    'whatsapp'      => $data['whatsapp'] ?? '',
-                    'wechat'        => $data['wechat'] ?? '',
+                    'whatsapp'      => $this->normalizeWhatsapp($data['whatsapp'] ?? null) ?? '',
+                    'wechat'        => $this->normalizeWechat($data['wechat'] ?? null) ?? '',
                     'alibaba'       => $data['alibaba'] ?? '',
                     'link_1688'     => $data['link_1688'] ?? $data['1688'] ?? '',
                     'qq'            => $data['qq'] ?? '',

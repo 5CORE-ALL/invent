@@ -336,6 +336,225 @@
         [id^="editSupplierModal"] .select2-container .select2-selection--multiple {
             min-height: 32px !important;
         }
+        /* ── Next-gen Add / Edit supplier modal ─────────────────────────── */
+        #addSupplierModal .modal-dialog,
+        [id^="editSupplierModal"] .modal-dialog {
+            max-width: min(1080px, 96vw);
+            width: 96vw;
+            margin: 1rem auto;
+        }
+        .sup-modal.modal-content {
+            border-radius: 18px;
+            background: #f4f6fb;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, .28) !important;
+        }
+        .sup-modal .sup-header {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 16px 22px !important;
+            border: 0;
+            border-radius: 18px 18px 0 0;
+            color: #fff;
+            background: linear-gradient(135deg, var(--bs-primary, #3b82f6) 0%, #1e293b 190%);
+        }
+        .sup-modal .sup-header-icon {
+            width: 44px;
+            height: 44px;
+            flex: 0 0 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, .18);
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25);
+        }
+        .sup-modal .sup-header .modal-title {
+            color: #fff;
+            font-size: 1.15rem;
+            font-weight: 700;
+            line-height: 1.2;
+            margin: 0;
+        }
+        .sup-modal .sup-header-sub {
+            font-size: .8rem;
+            color: rgba(255, 255, 255, .8);
+            margin-top: 2px;
+            max-width: 60vw;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #addSupplierModal .sup-body,
+        [id^="editSupplierModal"] .sup-body {
+            padding: 18px 22px 6px !important;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .sup-modal .sup-card {
+            background: #fff;
+            border: 1px solid #e6ebf3;
+            border-radius: 14px;
+            padding: 14px 16px 16px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+        }
+        .sup-modal .sup-card-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+            font-size: .72rem;
+            font-weight: 700;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+            color: #64748b;
+        }
+        .sup-modal .sup-chip {
+            width: 26px;
+            height: 26px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            border-radius: 8px;
+            color: #2563eb;
+            background: #e8f0fe;
+        }
+        .sup-modal .sup-chip--green { color: #059669; background: #dcfce7; }
+        .sup-modal .sup-chip--orange { color: #d97706; background: #fef3c7; }
+        .sup-modal .sup-chip--violet { color: #7c3aed; background: #ede9fe; }
+        .sup-modal .sup-label {
+            display: block;
+            margin-bottom: 4px;
+            font-size: .76rem;
+            font-weight: 600;
+            color: #475569;
+        }
+        .sup-modal .sup-req { color: #ef4444; }
+        .sup-modal .sup-input {
+            position: relative;
+        }
+        .sup-modal .sup-input > .mdi {
+            position: absolute;
+            left: 11px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 17px;
+            line-height: 1;
+            color: #94a3b8;
+            pointer-events: none;
+            z-index: 2;
+        }
+        .sup-modal .sup-input--area > .mdi {
+            top: 14px;
+            transform: none;
+        }
+        #addSupplierModal .sup-form .sup-input .form-control,
+        #addSupplierModal .sup-form .sup-input .form-select,
+        [id^="editSupplierModal"] .sup-form .sup-input .form-control,
+        [id^="editSupplierModal"] .sup-form .sup-input .form-select {
+            min-height: 40px;
+            padding-top: .4rem;
+            padding-bottom: .4rem;
+            padding-left: 2.15rem;
+            font-size: .88rem;
+            color: #0f172a;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            transition: border-color .15s, box-shadow .15s, background-color .15s;
+        }
+        #addSupplierModal .sup-form .sup-input textarea.form-control,
+        [id^="editSupplierModal"] .sup-form .sup-input textarea.form-control {
+            min-height: 78px;
+            resize: vertical;
+        }
+        .sup-modal .sup-input .form-control::placeholder { color: #a3aec0; }
+        #addSupplierModal .sup-form .form-control:focus,
+        #addSupplierModal .sup-form .form-select:focus,
+        [id^="editSupplierModal"] .sup-form .form-control:focus,
+        [id^="editSupplierModal"] .sup-form .form-select:focus {
+            background-color: #fff;
+            border-color: var(--bs-primary, #3b82f6);
+            box-shadow: 0 0 0 .22rem rgba(59, 130, 246, .15);
+        }
+        .sup-modal .sup-input:focus-within > .mdi { color: var(--bs-primary, #3b82f6); }
+        /* Category multi-select */
+        #addSupplierModal .sup-form .select2-container .select2-selection--multiple,
+        [id^="editSupplierModal"] .sup-form .select2-container .select2-selection--multiple {
+            min-height: 40px !important;
+            padding: 3px 6px;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+        }
+        .sup-modal .select2-container--bootstrap-5.select2-container--focus .select2-selection,
+        .sup-modal .select2-container--bootstrap-5.select2-container--open .select2-selection {
+            border-color: var(--bs-primary, #3b82f6);
+            box-shadow: 0 0 0 .22rem rgba(59, 130, 246, .15);
+            background-color: #fff;
+        }
+        .sup-modal .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice {
+            border: 0;
+            border-radius: 8px;
+            padding: 3px 8px;
+            font-size: .8rem;
+            font-weight: 600;
+            color: #1d4ed8;
+            background: #e0ecff;
+        }
+        .sup-modal .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice__remove {
+            color: #1d4ed8;
+            opacity: .7;
+        }
+        /* Footer */
+        .sup-modal .sup-footer {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 22px 16px;
+            border: 0;
+            border-radius: 0 0 18px 18px;
+            background: #f4f6fb;
+        }
+        .sup-modal .sup-footnote {
+            margin-right: auto;
+            font-size: .76rem;
+            color: #94a3b8;
+        }
+        .sup-modal .sup-btn {
+            padding: .5rem 1.2rem;
+            font-size: .88rem;
+            font-weight: 600;
+            border-radius: 10px;
+            transition: transform .12s, box-shadow .15s, background-color .15s;
+        }
+        .sup-modal .sup-btn--ghost {
+            color: #475569;
+            background: #fff;
+            border: 1px solid #dbe2ec;
+        }
+        .sup-modal .sup-btn--ghost:hover { background: #eef2f7; }
+        .sup-modal .sup-btn--primary {
+            color: #fff;
+            border: 0;
+            background: linear-gradient(135deg, var(--bs-primary, #3b82f6), #1e40af 220%);
+            box-shadow: 0 6px 16px rgba(59, 130, 246, .3);
+        }
+        .sup-modal .sup-btn--primary:hover {
+            color: #fff;
+            transform: translateY(-1px);
+            box-shadow: 0 8px 20px rgba(59, 130, 246, .38);
+        }
+        .sup-modal .sup-btn--primary:disabled { opacity: .7; transform: none; }
+        @media (max-width: 575.98px) {
+            #addSupplierModal .sup-body,
+            [id^="editSupplierModal"] .sup-body { padding: 14px 12px 4px !important; }
+            .sup-modal .sup-footer { padding: 10px 12px 14px; }
+        }
+
         #ratingModal .rating-criteria-card {
             padding: 0.4rem 0.6rem !important;
         }
@@ -703,6 +922,10 @@
 
                         <div class="d-flex gap-1 align-items-center flex-shrink-0 ms-auto">
                             @include('purchase-master.partials.page-info-toolbar', ['pageKey' => 'suppliers'])
+                            <button type="button" id="supplier-drafts-btn" class="btn btn-outline-secondary btn-sm text-nowrap"
+                                title="Saved email drafts for suppliers">
+                                <i class="mdi mdi-email-open-outline me-1"></i>Draft emails
+                            </button>
                             <button type="button" class="btn btn-primary btn-sm text-nowrap" data-bs-toggle="modal"
                                 data-bs-target="#addSupplierModal">
                                 <i class="mdi mdi-plus me-1"></i>Add
@@ -834,12 +1057,19 @@
 <!-- Supplier Modal -->
 <div class="modal fade" id="addSupplierModal" tabindex="-1" aria-labelledby="supplierModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered shadow-none">
-        <div class="modal-content border-0 shadow-lg">
-            <form method="POST" action="{{ route('supplier.create') }}" class="needs-validation" novalidate id="addSupplierForm">
+        <div class="modal-content border-0 shadow-lg sup-modal">
+            <form method="POST" action="{{ route('supplier.create') }}" class="needs-validation sup-form" novalidate id="addSupplierForm">
                 @csrf
-                
+                <div class="modal-header sup-header">
+                    <span class="sup-header-icon"><i class="mdi mdi-account-plus-outline"></i></span>
+                    <div class="sup-header-text">
+                        <h5 class="modal-title" id="supplierModalLabel">Add supplier</h5>
+                        <div class="sup-header-sub">Add a new supplier, forwarder or photographer</div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
                 @if ($errors->any())
-                    <div class="alert alert-danger m-3">
+                    <div class="alert alert-danger m-3 mb-0">
                         <ul class="mb-0">
                             @foreach ($errors->all() as $error)
                                 <li>{{ $error }}</li>
@@ -847,142 +1077,7 @@
                         </ul>
                     </div>
                 @endif
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title fw-bold" id="supplierModalLabel">
-                        <i class="mdi mdi-account-plus me-2"></i> Add Supplier
-                    </h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body py-3">
-                    <div class="row g-3">
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Type <span class="text-danger">*</span></label>
-                            @php
-                                $types = ['Supplier','Forwarders', 'Photographer'];
-                            @endphp
-                            <select name="type" class="form-select" required>
-                                <option value="">Select Type</option>
-                                @foreach($types as $type)
-                                    <option value="{{ $type }}">{{ $type }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Category <span class="text-danger">*</span></label>
-                            <select name="category_id[]" class="form-select select2" data-placeholder="Select Category" multiple required>
-                                @foreach($categories as $category)
-                                    <option value="{{ $category->id }}">{{ $category->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Name <span class="text-danger">*</span></label>
-                            <input type="text" name="name" class="form-control" required placeholder="Supplier Name">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Company</label>
-                            <input type="text" name="company" class="form-control" placeholder="Company Name">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Alias</label>
-                            <input type="text" name="alias" class="form-control" placeholder="Alias">
-                        </div>
-                        <div class="col-md-4">
-                            <div class="row g-1">
-                                <div class="col-4">
-                                    <label class="form-label fw-semibold">Code</label>
-                                    <input type="text" name="country_code" class="form-control" placeholder="+86">
-                                </div>
-                                <div class="col-8">
-                                    <label class="form-label fw-semibold">Phone</label>
-                                    <input type="text" name="phone" class="form-control" placeholder="Phone Number">
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">City</label>
-                            <input type="text" name="city" class="form-control" placeholder="City">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Zone</label>
-                            <select name="zone" class="form-select">
-                                <option value="">Select Zone</option>
-                                <option value="GHZ">GHZ</option>
-                                <option value="Ningbo">Ningbo</option>
-                                <option value="Tianjin">Tianjin</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Approved</label>
-                            <div class="d-flex align-items-center gap-2 approval-form-dots flex-wrap">
-                                <label class="mb-0 cursor-pointer small text-muted border rounded px-2 py-1" title="Not set">
-                                    <input type="radio" name="approval_status" value="" class="d-none" checked> None
-                                </label>
-                                <label class="mb-0 cursor-pointer d-inline-flex align-items-center" title="disqualified">
-                                    <input type="radio" name="approval_status" value="red" class="d-none">
-                                    <span class="d-inline-block supplier-approval-dot supplier-approval-dot--red border-0" title="disqualified"></span>
-                                </label>
-                                <label class="mb-0 cursor-pointer d-inline-flex align-items-center" title="Qualified">
-                                    <input type="radio" name="approval_status" value="green" class="d-none">
-                                    <span class="d-inline-block supplier-approval-dot supplier-approval-dot--green border-0" title="Qualified"></span>
-                                </label>
-                                <label class="mb-0 cursor-pointer d-inline-flex align-items-center" title="Explore">
-                                    <input type="radio" name="approval_status" value="yellow" class="d-none">
-                                    <span class="d-inline-block supplier-approval-dot supplier-approval-dot--yellow border-0" title="Explore"></span>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Email</label>
-                            <input type="email" name="email" class="form-control" placeholder="Email Address">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">WhatsApp</label>
-                            <input type="text" name="whatsapp" class="form-control" placeholder="WhatsApp Number">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">WeChat</label>
-                            <input type="text" name="wechat" class="form-control" placeholder="WeChat ID">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Alibaba</label>
-                            <input type="text" name="alibaba" class="form-control" placeholder="Alibaba Profile">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">1688</label>
-                            <input type="text" name="link_1688" class="form-control" placeholder="1688 Profile / URL">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">QQ</label>
-                            <input type="text" name="qq" class="form-control" placeholder="QQ ID">
-                        </div>
-                        <div class="col-md-12">
-                            <div class="row">
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Website URL</label>
-                                    <input type="text" name="website" class="form-control" placeholder="enter website URL">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Others</label>
-                                    <input type="text" name="others" class="form-control" placeholder="Other Details">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Address</label>
-                                    <input type="text" name="address" class="form-control" placeholder="Full Address">
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-md-12">
-                            <label class="form-label fw-semibold">Bank Details</label>
-                            <textarea name="bank_details" class="form-control" rows="2" placeholder="Bank Details"></textarea>
-                        </div>
-                    </div>
-                    <div class="d-flex justify-content-end mt-2">
-                        <button type="submit" class="btn btn-primary btn-sm">
-                            <i class="mdi mdi-content-save"></i> Save Supplier
-                        </button>
-                    </div>
-                </div>
+                @include('purchase-master.supplier.partials.form-fields', ['supplier' => null])
             </form>
         </div>
     </div>
@@ -1266,6 +1361,51 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary" id="supplierBankSaveCloseBtn">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Draft emails: saved subject + message templates for emailing suppliers --}}
+<div class="modal fade" id="supplierDraftsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold"><i class="mdi mdi-email-open-outline me-1"></i>Draft emails</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger py-2 d-none" id="sdmError"></div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <label class="small fw-semibold mb-0" for="sdmSupplier">Fill in for:</label>
+                    <select id="sdmSupplier" class="form-select form-select-sm" style="max-width: 260px;">
+                        <option value="">— Select a supplier —</option>
+                    </select>
+                    <button type="button" class="btn btn-primary btn-sm ms-auto" id="sdmAddToggle"><i class="mdi mdi-plus"></i> Add</button>
+                </div>
+                <div class="small text-muted mb-2">
+                    Pick a supplier to fill in the placeholders, then use <b>Email</b> to open the draft in your mail app or <b>Copy</b> to copy it.
+                </div>
+                <div class="border rounded p-2 bg-light mb-2 d-none" id="sdmForm">
+                    <input type="hidden" id="sdmId">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold mb-0">Subject name *</label>
+                        <input type="text" id="sdmSubject" class="form-control form-control-sm" maxlength="255" placeholder="Email subject">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold mb-0">Email *</label>
+                        <textarea id="sdmBody" class="form-control form-control-sm" rows="9" maxlength="10000" placeholder="Email message"></textarea>
+                    </div>
+                    <div class="small text-muted mb-2">Placeholders: <span id="sdmPlaceholders"></span></div>
+                    <div class="d-flex gap-1">
+                        <button type="button" class="btn btn-sm btn-success" id="sdmSave">Save</button>
+                        <button type="button" class="btn btn-sm btn-light" id="sdmCancel">Cancel</button>
+                    </div>
+                </div>
+                <div id="sdmList" class="list-group"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -1970,6 +2110,18 @@
                     const nameInput = form.find('input[name="name"]');
                     if (nameInput.length > 0) {
                         nameInput.focus();
+                    }
+                    return false;
+                }
+
+                // Validate email (mandatory)
+                const emailValue = (formData.get('email') || '').trim();
+                if (!emailValue || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
+                    e.preventDefault();
+                    alert(emailValue ? 'Please enter a valid email address.' : 'Please enter the email address.');
+                    const emailInput = form.find('input[name="email"]');
+                    if (emailInput.length > 0) {
+                        emailInput.focus();
                     }
                     return false;
                 }
@@ -3353,5 +3505,196 @@
             $('#supplierBankAccountsPanel').removeClass('d-none');
         });
 
+    </script>
+
+    {{-- WhatsApp number fields always start with "+" and hold digits only --}}
+    <script>
+    (function () {
+        function plusDigits(v) {
+            var d = String(v || '').replace(/\D/g, '');
+            return d ? '+' + d : '';
+        }
+        document.addEventListener('focusin', function (e) {
+            var el = e.target;
+            if (el.matches && el.matches('input[data-plus-prefix]') && !el.value) el.value = '+';
+        });
+        document.addEventListener('input', function (e) {
+            var el = e.target;
+            if (el.matches && el.matches('input[data-plus-prefix]')) el.value = plusDigits(el.value) || '+';
+        });
+        document.addEventListener('focusout', function (e) {
+            var el = e.target;
+            if (el.matches && el.matches('input[data-plus-prefix]') && el.value === '+') el.value = '';
+            // WeChat ID that is a phone number gets the +86 prefix; text handles are left alone
+            if (el.matches && el.matches('input[data-cn-prefix]')) {
+                var v = el.value.trim();
+                if (v && /^\+?[\d\s\-().]+$/.test(v)) {
+                    var d = v.replace(/\D/g, '');
+                    if (d) {
+                        if (v.charAt(0) !== '+' && !(d.indexOf('86') === 0 && d.length >= 12)) d = '86' + d.replace(/^0+/, '');
+                        el.value = '+' + d;
+                    }
+                }
+            }
+        });
+    })();
+    </script>
+
+    {{-- Draft emails (saved subject + message templates for suppliers) --}}
+    <script>
+    (function () {
+        const urls = {
+            list: @json(route('supplier.drafts')),
+            save: @json(route('supplier.drafts.save')),
+            del: @json(route('supplier.drafts.delete')),
+            suppliers: @json(route('supplier.list.json')),
+        };
+        const csrf = @json(csrf_token());
+        const senderName = @json(trim((string) (auth()->user()->name ?? '')) ?: '5Core Purchase');
+
+        const modalEl = document.getElementById('supplierDraftsModal');
+        const errEl = document.getElementById('sdmError');
+        const listEl = document.getElementById('sdmList');
+        const formEl = document.getElementById('sdmForm');
+        const supplierSel = document.getElementById('sdmSupplier');
+        let rows = [];
+        let suppliers = [];
+        let suppliersLoaded = false;
+
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        function showErr(msg) {
+            errEl.textContent = msg || '';
+            errEl.classList.toggle('d-none', !msg);
+        }
+        async function api(url, method, body) {
+            const opts = { method: method || 'GET', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf } };
+            if (body !== undefined) {
+                opts.headers['Content-Type'] = 'application/json';
+                opts.body = JSON.stringify(body);
+            }
+            const res = await fetch(url, opts);
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || json.success === false) {
+                let msg = json.message || 'Request failed.';
+                if (json.errors) msg = Object.values(json.errors).flat().join(' ');
+                throw new Error(msg);
+            }
+            return json;
+        }
+
+        // Replace {placeholders} using the supplier chosen in the dropdown (left as-is when none is chosen).
+        function currentSupplier() {
+            return suppliers.find(s => String(s.id) === supplierSel.value) || null;
+        }
+        function fill(text) {
+            const s = currentSupplier();
+            const map = {
+                supplier: s ? (s.name || '') : null,
+                company: s ? (s.company || s.name || '') : null,
+                email: s ? (s.email || '') : null,
+                sender: senderName,
+            };
+            return String(text || '').replace(/\{(supplier|company|email|sender)\}/g, function (m, k) {
+                return map[k] === null || map[k] === undefined ? m : map[k];
+            });
+        }
+
+        function render() {
+            if (!rows.length) {
+                listEl.innerHTML = '<div class="list-group-item text-muted">No drafts yet.</div>';
+                return;
+            }
+            listEl.innerHTML = rows.map(function (d) {
+                return '<div class="list-group-item" data-id="' + d.id + '">' +
+                    '<div class="d-flex align-items-start gap-2">' +
+                    '<div class="flex-grow-1" style="min-width:0">' +
+                    '<div class="fw-semibold">' + esc(fill(d.subject)) + (d.builtin ? ' <span class="badge bg-secondary">Default</span>' : '') + '</div>' +
+                    '<div class="small text-muted" style="white-space:pre-wrap;max-height:4.5em;overflow:hidden;">' + esc(fill(d.body)) + '</div>' +
+                    '</div>' +
+                    '<button type="button" class="btn btn-sm btn-outline-primary sdm-mail" data-id="' + d.id + '" title="Open in your mail app"><i class="mdi mdi-email-outline"></i> Email</button>' +
+                    '<button type="button" class="btn btn-sm btn-outline-secondary sdm-copy" data-id="' + d.id + '" title="Copy subject and message"><i class="mdi mdi-content-copy"></i> Copy</button>' +
+                    (d.builtin ? '' :
+                        '<button type="button" class="btn btn-sm btn-link p-0 sdm-edit" data-id="' + d.id + '" title="Edit"><i class="mdi mdi-pencil"></i></button>' +
+                        '<button type="button" class="btn btn-sm btn-link text-danger p-0 sdm-del" data-id="' + d.id + '" title="Delete"><i class="mdi mdi-delete"></i></button>') +
+                    '</div></div>';
+            }).join('');
+        }
+        function apply(j) {
+            rows = j.drafts || [];
+            if (j.placeholders) document.getElementById('sdmPlaceholders').innerHTML = j.placeholders.map(p => '<code>{' + p + '}</code>').join(' ');
+            render();
+        }
+        function openForm(d) {
+            document.getElementById('sdmId').value = d ? d.id : '';
+            document.getElementById('sdmSubject').value = d ? d.subject : '';
+            document.getElementById('sdmBody').value = d ? d.body : '';
+            formEl.classList.remove('d-none');
+            document.getElementById('sdmSubject').focus();
+        }
+        async function loadSuppliers() {
+            if (suppliersLoaded) return;
+            try {
+                const j = await api(urls.suppliers);
+                suppliers = j.suppliers || [];
+                suppliersLoaded = true;
+                supplierSel.innerHTML = '<option value="">— Select a supplier —</option>' +
+                    suppliers.map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('');
+            } catch (err) { /* placeholders just stay unfilled */ }
+        }
+        async function open() {
+            showErr('');
+            formEl.classList.add('d-none');
+            listEl.innerHTML = '<div class="list-group-item text-muted">Loading…</div>';
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            loadSuppliers();
+            try { apply(await api(urls.list)); } catch (err) { showErr(err.message); listEl.innerHTML = ''; }
+        }
+
+        document.getElementById('supplier-drafts-btn').addEventListener('click', open);
+        supplierSel.addEventListener('change', render);
+        document.getElementById('sdmAddToggle').addEventListener('click', function () { openForm(null); });
+        document.getElementById('sdmCancel').addEventListener('click', function () { formEl.classList.add('d-none'); });
+        document.getElementById('sdmSave').addEventListener('click', async function () {
+            showErr('');
+            const subject = document.getElementById('sdmSubject').value.trim();
+            const body = document.getElementById('sdmBody').value;
+            if (!subject || !body.trim()) { showErr('Enter the subject name and the email.'); return; }
+            try {
+                apply(await api(urls.save, 'POST', { id: document.getElementById('sdmId').value || null, subject: subject, body: body }));
+                formEl.classList.add('d-none');
+            } catch (err) { showErr(err.message); }
+        });
+        listEl.addEventListener('click', async function (e) {
+            const find = btn => rows.find(d => d.id === Number(btn.dataset.id));
+            const edit = e.target.closest('.sdm-edit');
+            if (edit) { openForm(find(edit)); return; }
+            const mail = e.target.closest('.sdm-mail');
+            if (mail) {
+                const d = find(mail);
+                const s = currentSupplier();
+                window.location.href = 'mailto:' + encodeURIComponent((s && s.email ? s.email.split(/[;,]/)[0] : '').trim()) +
+                    '?subject=' + encodeURIComponent(fill(d.subject)) + '&body=' + encodeURIComponent(fill(d.body));
+                return;
+            }
+            const copy = e.target.closest('.sdm-copy');
+            if (copy) {
+                const d = find(copy);
+                try {
+                    await navigator.clipboard.writeText('Subject: ' + fill(d.subject) + '\n\n' + fill(d.body));
+                    copy.innerHTML = '<i class="mdi mdi-check"></i> Copied';
+                    setTimeout(render, 1200);
+                } catch (err) { showErr('Could not copy to the clipboard.'); }
+                return;
+            }
+            const del = e.target.closest('.sdm-del');
+            if (!del) return;
+            if (!confirm('Delete this draft email?')) return;
+            showErr('');
+            try { apply(await api(urls.del, 'POST', { id: Number(del.dataset.id) })); }
+            catch (err) { showErr(err.message); }
+        });
+    })();
     </script>
 @endsection
