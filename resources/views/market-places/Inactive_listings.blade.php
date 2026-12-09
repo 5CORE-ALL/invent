@@ -416,7 +416,9 @@
         ilSkuTables[id] = new Tabulator('#il-tbl-' + id, {
             ajaxURL: ilChannelBase + '/' + encodeURIComponent(ch.slug) + '/data',
             ajaxResponse: function (_u, _p, response) {
-                const list = (response && response.data) ? response.data : [];
+                // Child SKUs only: parent placeholders are not listed or counted.
+                const list = ((response && response.data) ? response.data : [])
+                    .filter(function (d) { return String(d.kind || 'child') !== 'parent'; });
                 // Make the tab badge match what the table really lists.
                 $('.il-sku-tab-btn[data-il-id="' + id + '"] .badge').text(list.length.toLocaleString('en-US'));
                 return list;
@@ -491,7 +493,7 @@
 
     function openIlSkuModal() {
         const rows = (table ? table.getData() : [])
-            .filter(r => Number(r.cp_inactive_child || 0) > 0 || Number(r.cp_inactive_parent || 0) > 0)
+            .filter(r => Number(r.cp_inactive_child || 0) > 0)
             .sort((a, b) => Number(b.cp_inactive_child || 0) - Number(a.cp_inactive_child || 0));
         if (!rows.length) {
             alert('No inactive SKUs to show yet. The counts may still be loading.');
@@ -507,7 +509,7 @@
             const slug = String(r.channel_slug || '').trim();
             if (!slug) return;
             const id = ilSafeId(slug);
-            const count = Number(r.cp_inactive_child || 0) + Number(r.cp_inactive_parent || 0);
+            const count = Number(r.cp_inactive_child || 0);
             totalSkus += Number(r.cp_inactive_child || 0);
             ilSkuChannels[id] = { slug: slug, name: String(r.channel || slug), url: String(r.cp_detail_url || r.detail_url || '') };
             tabs.push(`<li class="nav-item"><button type="button" class="nav-link il-sku-tab-btn py-1 px-2${tabs.length === 0 ? ' active' : ''}" data-il-id="${id}">${escapeHtml(r.channel || slug)} <span class="badge bg-danger ms-1">${count.toLocaleString('en-US')}</span></button></li>`);
