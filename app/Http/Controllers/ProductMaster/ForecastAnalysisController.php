@@ -1831,6 +1831,63 @@ class ForecastAnalysisController extends Controller
         return response()->json(['success' => true, 'message' => 'Supplier linked to parent.', 'supplier_tag' => $supplier->name]);
     }
 
+    /**
+     * Auto-fill DOA (forecast_analysis.date_apprvl) for SKUs whose "2 Ord" is > 0.
+     * 2 Ord is computed on the client, so the grid posts the SKUs that qualify.
+     * Only stamps when DOA is currently empty; an existing DOA is never overwritten.
+     *
+     * Body: { items: [ { sku, parent }, ... ] }
+     */
+    public function stampDoaForPositiveTwoOrd(Request $request)
+    {
+        $items = $request->input('items', []);
+        if (! is_array($items) || empty($items)) {
+            return response()->json(['success' => true, 'stamped' => [], 'date' => now()->toDateString()]);
+        }
+
+        $today = now()->toDateString();
+        $stamped = [];
+
+        foreach ($items as $item) {
+            $sku = trim((string) ($item['sku'] ?? ''));
+            $parent = trim((string) ($item['parent'] ?? ''));
+            if ($sku === '' || stripos($sku, 'PARENT') === 0) {
+                continue;
+            }
+
+            $rows = DB::table('forecast_analysis')
+                ->whereRaw('TRIM(LOWER(sku)) = ?', [strtolower($sku)])
+                ->get(['id', 'date_apprvl']);
+
+            if ($rows->isEmpty()) {
+                DB::table('forecast_analysis')->insert([
+                    'sku'         => $sku,
+                    'parent'      => $parent !== '' ? $parent : null,
+                    'date_apprvl' => $today,
+                    'created_at'  => now(),
+                    'updated_at'  => now(),
+                ]);
+                $this->logForecastAnalysisChange($sku, $parent, 'date_apprvl', null, $today);
+                $stamped[] = $sku;
+                continue;
+            }
+
+            // If any record already carries a DOA, leave it alone.
+            $hasDoa = $rows->contains(fn ($r) => trim((string) ($r->date_apprvl ?? '')) !== '');
+            if ($hasDoa) {
+                continue;
+            }
+
+            DB::table('forecast_analysis')
+                ->whereIn('id', $rows->pluck('id')->all())
+                ->update(['date_apprvl' => $today, 'updated_at' => now()]);
+            $this->logForecastAnalysisChange($sku, $parent, 'date_apprvl', null, $today);
+            $stamped[] = $sku;
+        }
+
+        return response()->json(['success' => true, 'stamped' => $stamped, 'date' => $today]);
+    }
+
     public function updateForcastSheet(Request $request)
     {
         $sku = trim((string) $request->input('sku'));

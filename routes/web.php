@@ -6482,6 +6482,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
 
     // Update Forecast Sheet
     Route::post('/update-forecast-data', [ForecastAnalysisController::class, 'updateForcastSheet'])->name('update.forecast.data');
+    Route::post('/forecast-analysis/stamp-doa', [ForecastAnalysisController::class, 'stampDoaForPositiveTwoOrd'])->name('forecast.analysis.stamp.doa');
 
     // Purchase pipeline page executive assignment (To Order / MIP / R2S)
     Route::controller(PurchasePageExecController::class)->group(function () {

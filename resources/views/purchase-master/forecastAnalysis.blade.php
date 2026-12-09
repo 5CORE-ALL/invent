@@ -5500,6 +5500,31 @@
                     return processedItem;
                 });
 
+                // Auto-fill DOA the moment a SKU's 2 Ord goes > 0 and it has no DOA yet.
+                // Shown immediately, and persisted once so the date doesn't reset on reload.
+                (function autoFillDoaForPositiveTwoOrd() {
+                    const d0 = new Date();
+                    const todayStr = d0.getFullYear() + '-' +
+                        String(d0.getMonth() + 1).padStart(2, '0') + '-' +
+                        String(d0.getDate()).padStart(2, '0');
+                    const pending = [];
+                    processed.forEach(function(r) {
+                        if (r.isParent) return;
+                        if (!((parseFloat(r.to_order) || 0) > 0)) return;
+                        if (String(r.date_apprvl ?? '').trim() !== '') return;
+                        r.date_apprvl = todayStr;
+                        if (r.raw_data) r.raw_data.date_apprvl = todayStr;
+                        pending.push({ sku: r.SKU || '', parent: r.Parent || '' });
+                    });
+                    if (!pending.length) return;
+                    $.post('/forecast-analysis/stamp-doa', {
+                        items: pending,
+                        _token: $('meta[name="csrf-token"]').attr('content')
+                    }).fail(function(err) {
+                        console.warn('DOA auto-stamp failed:', err);
+                    });
+                })();
+
                 // Update parent rows with sum of all child SKUs (INV, L30, etc.).
                 // Previously ran 8 .reduce() + 7 .map().filter().reduce() chains per parent
                 // (~15 array sweeps × N children). Now a single typed for-loop per parent.
