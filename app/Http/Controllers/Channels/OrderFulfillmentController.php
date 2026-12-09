@@ -1487,7 +1487,7 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
         // The amount columns are plain numbers (no JSON) and feed the Order Amt column.
         $wanted = match ($slug) {
             'amazon' => ['id', 'amazon_order_id', 'order_date', 'status', 'total_amount'],
-            'temu', 'temu2', 'temu3' => ['id', 'parent_order_status_text', 'order_status_text', 'parent_order_time', 'parent_order_sn', 'order_sn', 'display_sku', 'ext_code', 'product_sku_id', 'order_base_amount', 'order_total_amount'],
+            'temu', 'temu2', 'temu3' => ['id', 'parent_order_status_text', 'order_status_text', 'parent_order_time', 'awaiting_at', 'parent_order_sn', 'order_sn', 'display_sku', 'ext_code', 'product_sku_id', 'order_base_amount', 'order_total_amount'],
             'tiktok', 'tiktok2' => ['id', 'order_id', 'order_status', 'line_status', 'order_created_at', 'seller_sku', 'sku_id', 'order_amount', 'sale_price', 'original_price', 'quantity'],
             'bestbuy', 'macy' => ['id', 'status', 'order_created_at', 'sku', 'order_id', 'channel_order_id', 'unit_price', 'quantity'],
             'purchasingpower' => ['id', 'status', 'date_created', 'offer_sku', 'product_sku', 'order_id', 'order_number', 'amount', 'unit_price', 'quantity'],
@@ -2002,7 +2002,9 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
             ],
             'temu', 'temu2', 'temu3' => [
                 'status' => (string) ($order->parent_order_status_text ?: $order->order_status_text ?: ''),
-                'order_date' => $order->parent_order_time ?? null,
+                // Temu: the time the order moved to awaiting shipment (paid, eligible to ship), not when the buyer
+                // started it (parent_order_time can be over an hour earlier). Falls back to the placed time.
+                'order_date' => $order->awaiting_at ?? $order->parent_order_time ?? null,
                 'order_id' => (string) ($order->parent_order_sn ?: $order->order_sn ?: ''),
                 'order_number' => (string) ($order->parent_order_sn ?: $order->order_sn ?: ''),
                 'sku' => (string) ($order->display_sku ?: $order->ext_code ?: $order->product_sku_id ?: ''),

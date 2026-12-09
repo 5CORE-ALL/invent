@@ -62,6 +62,7 @@ class Temu2Order extends Model
         'parent_shipping_time' => 'datetime',
         'latest_delivery_time' => 'datetime',
         'order_update_time' => 'datetime',
+        'awaiting_at' => 'datetime',
         'order_shipping_time' => 'datetime',
         'tracking_fetched_at' => 'datetime',
         'fetched_at' => 'datetime',

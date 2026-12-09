@@ -154,6 +154,7 @@ class FetchTemu2Orders extends Command
 
                         $pendingRecords[] = [
                             'order_sn' => $orderSn,
+                            'awaiting' => \App\Support\TemuOrderAwaitingTime::candidate($parentStatus, $parentMap),
                             'record' => [
                                 'parent_order_sn' => $parentMap['parentOrderSn'] ?? null,
                                 'parent_order_status' => $parentStatus,
@@ -201,7 +202,7 @@ class FetchTemu2Orders extends Command
                 // API pageSize stays 100; persist in config-sized write chunks.
                 $this->writeItemsInChunks($pendingRecords, function (array $chunk) use (&$totalUpserted) {
                     foreach ($chunk as $entry) {
-                        Temu2Order::updateOrCreate(['order_sn' => $entry['order_sn']], $entry['record']);
+                        \App\Support\TemuOrderAwaitingTime::upsert(Temu2Order::class, (string) $entry['order_sn'], $entry['record'], $entry['awaiting'] ?? null);
                         $totalUpserted++;
                     }
 
