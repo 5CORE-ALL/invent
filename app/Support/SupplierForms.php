@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
  * (English label + Chinese label, since most suppliers read Chinese); the public page,
  * the validation and the "Form responses" screen are all generated from this list.
  *
- * Field keys: name, label, zh, type (text|textarea|number|date|email|tel|url|select),
+ * Field keys: name, label, zh, type (text|textarea|number|date|email|tel|url|select|file [picture]),
  *             required (bool), options (for select: value => [en, zh]), section (starts a new heading).
  */
 class SupplierForms
@@ -24,20 +24,36 @@ class SupplierForms
                 'intro' => 'Please confirm your company, contact and bank details so we always have them correct.',
                 'intro_zh' => '请确认贵公司、联系人及银行信息，以便我们保持资料准确。',
                 'fields' => [
-                    ['section' => ['Company', '公司信息'], 'name' => 'company_name', 'label' => 'Company name', 'zh' => '公司名称', 'type' => 'text', 'required' => true],
-                    ['name' => 'contact_person', 'label' => 'Contact person', 'zh' => '联系人', 'type' => 'text', 'required' => true],
-                    ['name' => 'email', 'label' => 'Email', 'zh' => '邮箱', 'type' => 'email', 'required' => true],
+                    ['section' => ['Company', '公司信息'], 'name' => 'type', 'label' => 'Type', 'zh' => '类型', 'type' => 'select',
+                        'options' => ['Supplier' => ['Supplier', '供应商'], 'Forwarders' => ['Forwarder', '货代'], 'Photographer' => ['Photographer', '摄影师']]],
+                    ['name' => 'company_name', 'label' => 'Company name', 'zh' => '公司名称', 'type' => 'text', 'required' => true],
+                    ['name' => 'contact_person', 'label' => 'Contact', 'zh' => '联系人', 'type' => 'text', 'required' => true],
+                    ['name' => 'category', 'label' => 'Category ( Main Items )', 'zh' => '主营类别', 'type' => 'text'],
+                    ['name' => 'main_products', 'label' => 'Main products', 'zh' => '主营产品', 'type' => 'textarea'],
+                    ['name' => 'photo', 'label' => 'Contact picture', 'zh' => '联系人照片', 'type' => 'file'],
+
+                    ['section' => ['Contact', '联系方式'], 'name' => 'email', 'label' => 'Email', 'zh' => '邮箱', 'type' => 'email', 'required' => true],
+                    ['name' => 'country_code', 'label' => 'Prefix', 'zh' => '区号', 'type' => 'text'],
                     ['name' => 'phone', 'label' => 'Phone', 'zh' => '电话', 'type' => 'tel'],
                     ['name' => 'whatsapp', 'label' => 'WhatsApp', 'zh' => 'WhatsApp', 'type' => 'tel'],
                     ['name' => 'wechat', 'label' => 'WeChat ID', 'zh' => '微信号', 'type' => 'text'],
-                    ['name' => 'website', 'label' => 'Website', 'zh' => '网址', 'type' => 'url'],
+                    ['name' => 'qq', 'label' => 'QQ', 'zh' => 'QQ', 'type' => 'text'],
+
+                    ['section' => ['Online presence', '线上店铺'], 'name' => 'alibaba', 'label' => 'Alibaba profile', 'zh' => '阿里巴巴', 'type' => 'text'],
+                    ['name' => 'link_1688', 'label' => '1688', 'zh' => '1688', 'type' => 'text'],
+                    ['name' => 'website', 'label' => 'Website', 'zh' => '网址', 'type' => 'text'],
+
+                    ['section' => ['Location & notes', '地址及备注'], 'name' => 'city', 'label' => 'City', 'zh' => '城市', 'type' => 'text'],
+                    ['name' => 'zone', 'label' => 'Zone', 'zh' => '区域', 'type' => 'text'],
+                    ['name' => 'others', 'label' => 'Others', 'zh' => '其他', 'type' => 'text'],
                     ['name' => 'address', 'label' => 'Address', 'zh' => '地址', 'type' => 'textarea', 'required' => true],
-                    ['name' => 'main_products', 'label' => 'Main products', 'zh' => '主营产品', 'type' => 'textarea'],
+
                     ['section' => ['Bank details', '银行信息'], 'name' => 'bank_account_name', 'label' => 'Account holder name', 'zh' => '账户名称', 'type' => 'text'],
                     ['name' => 'bank_name', 'label' => 'Bank name', 'zh' => '开户银行', 'type' => 'text'],
                     ['name' => 'bank_account_number', 'label' => 'Account number', 'zh' => '银行账号', 'type' => 'text'],
                     ['name' => 'swift_code', 'label' => 'SWIFT code', 'zh' => 'SWIFT 代码', 'type' => 'text'],
                     ['name' => 'bank_address', 'label' => 'Bank address', 'zh' => '银行地址', 'type' => 'textarea'],
+                    ['name' => 'bank_details', 'label' => 'Bank details (other)', 'zh' => '其他银行信息', 'type' => 'textarea'],
                 ],
             ],
             'quotation' => [
@@ -106,6 +122,7 @@ class SupplierForms
                 case 'date': $r[] = 'date'; break;
                 case 'email': array_push($r, 'email', 'max:255'); break;
                 case 'url': array_push($r, 'url', 'max:255'); break;
+                case 'file': array_push($r, 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:4096'); break;
                 case 'textarea': array_push($r, 'string', 'max:2000'); break;
                 case 'select': $r[] = Rule::in(array_map('strval', array_keys($f['options'] ?? []))); break;
                 default: array_push($r, 'string', 'max:255');

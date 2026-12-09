@@ -136,7 +136,11 @@ class SupplierFormController extends Controller
                     if ($f['type'] === 'select' && isset($f['options'][$value])) {
                         $value = $f['options'][$value][0] . ' / ' . $f['options'][$value][1];
                     }
-                    $answers[] = ['label' => $f['label'], 'zh' => $f['zh'], 'value' => (string) $value];
+                    $answer = ['label' => $f['label'], 'zh' => $f['zh'], 'value' => (string) $value];
+                    if ($f['type'] === 'file') {
+                        $answer['url'] = asset((string) $value);
+                    }
+                    $answers[] = $answer;
                 }
             }
 
@@ -207,7 +211,18 @@ class SupplierFormController extends Controller
                     'company_name' => $s->company ?: $s->name,
                     'contact_person' => $s->name,
                     'email' => $firstEmail($s->email),
-                    'phone' => $phone !== '' ? trim(($prefix !== '' && strpos($phone, '+') !== 0 ? $prefix . ' ' : '') . $phone) : '',
+                    'country_code' => $prefix,
+                    'phone' => $phone,
+                    'type' => $s->type,
+                    'category' => $this->categoryNames((string) $s->category_id),
+                    'qq' => $s->qq,
+                    'alibaba' => $s->alibaba,
+                    'link_1688' => $s->link_1688,
+                    'city' => $s->city,
+                    'zone' => $s->zone,
+                    'others' => $s->others,
+                    'bank_details' => $s->bank_details,
+                    'photo' => $s->photo_url,
                     'whatsapp' => preg_replace('/\\D/', '', (string) $s->whatsapp) !== '' ? '+' . preg_replace('/\\D/', '', (string) $s->whatsapp) : '',
                     'wechat' => $s->wechat,
                     'website' => $s->website ?? '',
@@ -254,6 +269,17 @@ class SupplierFormController extends Controller
         return $out;
     }
 
+    /** "Driver Unit, Mic Stand" from a comma separated list of category ids. */
+    private function categoryNames(string $ids): string
+    {
+        $ids = array_values(array_filter(array_map('intval', explode(',', $ids))));
+        if (! $ids) {
+            return '';
+        }
+
+        return \App\Models\Category::whereIn('id', $ids)->orderBy('name')->pluck('name')->implode(', ');
+    }
+
     public function submit(Request $request, string $token)
     {
         $req = SupplierFormRequest::where('token', $token)->first();
@@ -269,6 +295,21 @@ class SupplierFormController extends Controller
 
         $clean = [];
         foreach ($form['fields'] as $f) {
+            if ($f['type'] === 'file') {
+                $file = $request->file($f['name']);
+                if ($file && $file->isValid()) {
+                    $dir = public_path('uploads/supplier-forms');
+                    if (! is_dir($dir)) {
+                        mkdir($dir, 0775, true);
+                    }
+                    $fileName = 'form_' . $req->id . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(3)) . '.' . strtolower($file->extension() ?: 'jpg');
+                    $file->move($dir, $fileName);
+                    $clean[$f['name']] = 'uploads/supplier-forms/' . $fileName;
+                } else {
+                    $clean[$f['name']] = null;
+                }
+                continue;
+            }
             $v = $values[$f['name']] ?? null;
             $clean[$f['name']] = is_string($v) ? trim($v) : $v;
         }

@@ -4718,7 +4718,8 @@
                     html += '<tr class="table-light"><td colspan="6"><div class="row g-2">' +
                         (r.answers.length ? r.answers.map(a =>
                             '<div class="col-md-4"><div class="small text-muted">' + esc(a.label) + ' <span class="opacity-75">' + esc(a.zh) + '</span></div>' +
-                            '<div class="fw-semibold" style="white-space:pre-wrap;word-break:break-word;">' + esc(a.value) + '</div></div>').join('')
+                            (a.url ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener"><img src="' + esc(a.url) + '" alt="" style="height:64px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.2)"></a></div>'
+                                : '<div class="fw-semibold" style="white-space:pre-wrap;word-break:break-word;">' + esc(a.value) + '</div></div>')).join('')
                             : '<div class="text-muted">No answers.</div>') +
                         '</div></td></tr>';
                 }
