@@ -231,7 +231,21 @@ class TopDawgApiService
             if ($updatedSince) {
                 $body['updated_since'] = $updatedSince;
             }
-            $response = $this->postTopDawgEndpoint('/SupplierProduct/list', $body, 60);
+            // TopDawg answers a 1000-row page slowly (a 3.6 MB page timed out at 60 s in inactive-listings:sync):
+            // allow 180 s and try the page once more when the connection times out.
+            $attempt = 0;
+            while (true) {
+                try {
+                    $response = $this->postTopDawgEndpoint('/SupplierProduct/list', $body, 180);
+                    break;
+                } catch (\Illuminate\Http\Client\ConnectionException $e) {
+                    if (++$attempt >= 2) {
+                        throw $e;
+                    }
+                    Log::warning('TopDawgApiService: products page timed out, retrying', ['page' => $page, 'error' => $e->getMessage()]);
+                    sleep(3);
+                }
+            }
 
             Log::debug('TopDawg API response', ['path' => '/SupplierProduct/list', 'page' => $page, 'response' => $response->json()]);
 
