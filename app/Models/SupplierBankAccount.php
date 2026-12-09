@@ -22,6 +22,8 @@ class SupplierBankAccount extends Model
         'account_number',
         'acc_type',
         'currency',
+        'zelle',
+        'beneficiary_address',
         'file_image',
         'snippet_image',
     ];

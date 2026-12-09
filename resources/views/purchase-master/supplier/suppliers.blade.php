@@ -169,6 +169,22 @@
             margin-bottom: 8px;
             font-size: 0.85rem;
         }
+        /* Draft emails: borderless View / Send / Copy + Edit / Delete icons */
+        .sdm-actions { display: flex; align-items: flex-start; gap: 2px; flex: 0 0 auto; }
+        .sdm-act { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; min-width: 52px; padding: 4px 8px; border: 0 !important; outline: 0; background: transparent; border-radius: 8px; font-size: .74rem; font-weight: 600; line-height: 1.2; cursor: pointer; box-shadow: none !important; }
+        .sdm-act i { font-size: 1.15rem; line-height: 1; }
+        .sdm-act:hover { background: rgba(100, 116, 139, .12); }
+        .sdm-act:disabled { opacity: .6; cursor: default; }
+        .sdm-act-view { color: #3bafda; } .sdm-act-view.is-on { background: rgba(59, 175, 218, .16); }
+        .sdm-act-send { color: #4a81d4; } .sdm-act-send.is-on { background: rgba(74, 129, 212, .16); }
+        .sdm-act-copy { color: #6c757d; }
+        .sdm-ico { border: 0 !important; outline: 0; background: transparent; padding: 4px 5px; border-radius: 6px; font-size: 1rem; line-height: 1; cursor: pointer; box-shadow: none !important; }
+        .sdm-ico:hover { background: rgba(100, 116, 139, .12); }
+        .sdm-ico-edit { color: #1abc9c; } .sdm-ico-del { color: #e74c3c; }
+        .supplier-bulk-banner.is-visible { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+        .supplier-bulk-banner .supplier-bulk-actions { display: inline-flex; gap: 6px; margin-left: 6px; }
+        .supplier-bulk-banner .supplier-bulk-actions .btn { padding: 1px 10px; font-size: 0.78rem; }
+        #suppliers-table tbody .supplier-row-select { cursor: pointer; }
         .supplier-bulk-banner .supplier-bulk-clear {
             color: #664d03;
             text-decoration: underline;
@@ -1250,7 +1266,12 @@
 
                 <div class="supplier-bulk-banner" id="supplier-bulk-banner" role="status" aria-live="polite">
                     <i class="mdi mdi-information-outline"></i>
-                    <span id="supplier-bulk-banner-text"></span>
+                    <span id="supplier-bulk-banner-text" class="me-1"></span>
+                    <span class="supplier-bulk-actions">
+                        <button type="button" class="btn btn-sm btn-warning" id="supplier-bulk-edit" title="Open one selected supplier, change a field and apply it to all selected"><i class="mdi mdi-pencil-outline"></i> Bulk edit</button>
+                        <button type="button" class="btn btn-sm btn-outline-dark" id="supplier-bulk-email" title="Send the supplier form email to all selected"><i class="mdi mdi-email-outline"></i> Email selected</button>
+                        <button type="button" class="btn btn-sm btn-outline-dark" id="supplier-bulk-links" title="Form links"><i class="mdi mdi-link-variant"></i> Form links</button>
+                    </span>
                     <span class="supplier-bulk-clear" id="supplier-bulk-clear">Clear selection</span>
                 </div>
                 <div class="table-responsive" style="position: relative; overflow-x: auto;">
@@ -2038,55 +2059,115 @@
             var $bulkBanner = $('#supplier-bulk-banner');
             var $bulkBannerText = $('#supplier-bulk-banner-text');
 
+            // Selection is kept in a Set so it survives table reloads
+            // (search / filter / sort / pagination), not just the checkboxes in the DOM.
+            var selectedSet = new Set();
+            var lastClickedIdx = null;
+            var shiftHeld = false;
+
+            function pageBoxes() { return $('#suppliers-table tbody .supplier-row-select'); }
+
             function getSelectedSupplierIds() {
-                return $('#suppliers-table tbody .supplier-row-select:checked').map(function () {
-                    return String($(this).val());
-                }).get();
+                return Array.from(selectedSet);
+            }
+
+            function syncRowsFromSelection() {
+                pageBoxes().each(function () {
+                    var on = selectedSet.has(String(this.value));
+                    this.checked = on;
+                    $(this).closest('tr').toggleClass('supplier-row-selected', on);
+                });
             }
 
             function refreshBulkBanner() {
                 var ids = getSelectedSupplierIds();
+                var $rowBoxes = pageBoxes();
+                var onPage = $rowBoxes.filter(':checked').length;
                 if (ids.length === 0) {
-                    $bulkBanner.hide();
+                    $bulkBanner.removeClass('is-visible').hide();
                 } else {
-                    $bulkBannerText.text(ids.length + ' supplier' + (ids.length === 1 ? '' : 's') + ' selected. Edit any one to bulk-apply your changes.');
-                    $bulkBanner.show();
+                    var txt = ids.length + ' supplier' + (ids.length === 1 ? '' : 's') + ' selected';
+                    if (ids.length !== onPage) { txt += ' (' + onPage + ' on this page)'; }
+                    txt += '.';
+                    $bulkBannerText.text(txt);
+                    $bulkBanner.addClass('is-visible').css('display', '');
+                    $('#supplier-bulk-email').toggle(ids.length >= 1);
                 }
-                // Sync the "select all" indeterminate / checked state.
-                var $rowBoxes = $('#suppliers-table tbody .supplier-row-select');
                 var total = $rowBoxes.length;
-                var checked = ids.length;
                 var $all = $('.supplier-select-all');
-                if (total === 0) {
+                if (total === 0 || onPage === 0) {
                     $all.prop('checked', false).prop('indeterminate', false);
-                } else if (checked === 0) {
-                    $all.prop('checked', false).prop('indeterminate', false);
-                } else if (checked === total) {
+                } else if (onPage === total) {
                     $all.prop('checked', true).prop('indeterminate', false);
                 } else {
                     $all.prop('checked', false).prop('indeterminate', true);
                 }
+                document.dispatchEvent(new CustomEvent('supplier-selection-changed', { detail: { ids: ids } }));
             }
 
+            window.SupplierSelection = {
+                ids: function () { return getSelectedSupplierIds(); },
+                sync: function () { syncRowsFromSelection(); refreshBulkBanner(); },
+                clear: function () { selectedSet.clear(); syncRowsFromSelection(); refreshBulkBanner(); }
+            };
+
+            $(document).on('click', '.supplier-row-select', function (e) {
+                shiftHeld = !!e.shiftKey;
+            });
+
             $(document).on('change', '.supplier-row-select', function () {
-                var checked = $(this).prop('checked');
-                $(this).closest('tr').toggleClass('supplier-row-selected', checked);
+                var $boxes = pageBoxes();
+                var idx = $boxes.index(this);
+                var checked = this.checked;
+                if (shiftHeld && lastClickedIdx !== null && lastClickedIdx > -1 && idx > -1) {
+                    // Shift + click = select / unselect the whole range.
+                    var from = Math.min(lastClickedIdx, idx), to = Math.max(lastClickedIdx, idx);
+                    $boxes.slice(from, to + 1).each(function () {
+                        if (checked) { selectedSet.add(String(this.value)); } else { selectedSet.delete(String(this.value)); }
+                    });
+                } else if (checked) {
+                    selectedSet.add(String(this.value));
+                } else {
+                    selectedSet.delete(String(this.value));
+                }
+                lastClickedIdx = idx;
+                shiftHeld = false;
+                syncRowsFromSelection();
                 refreshBulkBanner();
             });
 
             $(document).on('change', '.supplier-select-all', function () {
                 var check = $(this).prop('checked');
-                $('#suppliers-table tbody .supplier-row-select').each(function () {
-                    $(this).prop('checked', check);
-                    $(this).closest('tr').toggleClass('supplier-row-selected', check);
+                pageBoxes().each(function () {
+                    if (check) { selectedSet.add(String(this.value)); } else { selectedSet.delete(String(this.value)); }
                 });
+                syncRowsFromSelection();
                 refreshBulkBanner();
             });
 
             $(document).on('click', '#supplier-bulk-clear', function () {
-                $('#suppliers-table tbody .supplier-row-select').prop('checked', false)
-                    .closest('tr').removeClass('supplier-row-selected');
-                refreshBulkBanner();
+                window.SupplierSelection.clear();
+            });
+
+            $(document).on('click', '#supplier-bulk-email', function () {
+                $('#supplier-drafts-btn').trigger('click');
+            });
+            $(document).on('click', '#supplier-bulk-links', function () {
+                $('#supplier-formlinks-btn').trigger('click');
+            });
+            $(document).on('click', '#supplier-bulk-edit', function () {
+                // Bulk edit = open any selected supplier that is on this page, change
+                // a field and Save: the change is applied to ALL selected suppliers.
+                var $first = pageBoxes().filter(':checked').first();
+                if (!$first.length) {
+                    alert('None of the selected suppliers is on this page. Go to a page that shows one of them, then click Bulk edit.');
+                    return;
+                }
+                var id = $first.val();
+                var $m = $('#editSupplierModal' + id);
+                if ($m.length) {
+                    bootstrap.Modal.getOrCreateInstance($m[0]).show();
+                }
             });
 
             // Snapshot each Edit Supplier modal's form values when it opens, so
@@ -2244,19 +2325,39 @@
                 var origLabel = $submitBtn.html();
                 $submitBtn.prop('disabled', true).html('<i class="mdi mdi-loading mdi-spin"></i> Saving ' + targetIds.length + '...');
 
-                var jobs = targetIds.map(function (id) {
-                    if (id === sourceId) {
-                        // Source modal already has the user's edits applied;
-                        // post it as-is so all fields they touched persist.
-                        return postSupplierForm($form);
-                    }
-                    var $targetForm = $('#editSupplierForm' + id);
-                    if (!$targetForm.length) {
-                        // Row was deselected client-side but form not present.
-                        return $.Deferred().resolve().promise();
-                    }
-                    return postSupplierBulkPayload($targetForm, diff);
-                });
+                // The edited supplier (if selected) is saved from its own modal; every other
+                // selected supplier gets just the changed fields via ONE server request
+                // (works for rows on other pages too).
+                var jobs = [];
+                var jobIds = [];
+                // The full-form save is only needed when per-row identity fields changed
+                // (name / picture); everything else goes through the bulk endpoint.
+                var photoPicked = !!($form.find('input[type="file"][name="photo"]')[0] && $form.find('input[type="file"][name="photo"]')[0].files.length);
+                var needsFullSave = targetIds.indexOf(sourceId) !== -1 && (
+                    (initial.name || '') !== (current.name || '') || photoPicked || current.remove_photo === '1');
+                if (needsFullSave) {
+                    jobs.push(postSupplierForm($form));
+                    jobIds.push([sourceId]);
+                }
+                var otherIds = targetIds.filter(function (id) { return !(needsFullSave && id === sourceId); });
+                if (otherIds.length) {
+                    var fields = {};
+                    Object.keys(diff).forEach(function (k) {
+                        fields[k.replace(/\[\]$/, '')] = diff[k];
+                    });
+                    jobs.push($.ajax({
+                        url: @json(route('supplier.bulk-update')),
+                        method: 'POST',
+                        contentType: 'application/json',
+                        dataType: 'json',
+                        data: JSON.stringify({ ids: otherIds.map(Number), fields: fields }),
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-TOKEN': $form.find('input[name="_token"]').val() || $('meta[name="csrf-token"]').attr('content') || ''
+                        }
+                    }));
+                    jobIds.push(otherIds);
+                }
 
                 // Use $.when with always() so we wait for ALL requests to settle
                 // (including failures) before deciding what to show.
@@ -2265,7 +2366,7 @@
                     var d = $.Deferred();
                     job.done(function () { d.resolve(); })
                        .fail(function (xhr) {
-                           failures.push({ id: targetIds[idx], xhr: xhr });
+                           failures.push({ id: jobIds[idx].join(','), xhr: xhr });
                            d.resolve();
                        });
                     return d.promise();
@@ -2286,8 +2387,8 @@
                 });
             });
 
-            // Reflect any pre-checked rows on page load.
-            refreshBulkBanner();
+            // Start with a clean selection on page load.
+            window.SupplierSelection.sync();
 
             // Initialize Select2 on page load
             initSelect2();
@@ -2985,6 +3086,7 @@
                             
                             // Update table body with rows (modals removed, data-bs-toggle already removed)
                             $('#suppliers-table tbody').removeClass('fade-out').html(cleanTempDiv.html()).addClass('fade-in');
+                            if (window.SupplierSelection) { window.SupplierSelection.sync(); }
                             
                             // Store modal IDs from extracted modals (reuse the modalIds array from above)
                             // modalIds already contains the IDs we found, but let's also verify from extracted modals
@@ -4162,22 +4264,21 @@
         }
         const FORM_INTRO = '\n\nPlease fill in this form (it can be submitted only once):\n';
         // Subject + body with placeholders filled in; creates the supplier's personal form link when a form is attached.
-        async function compose(d) {
-            const subject = fill(d.subject);
-            let body = fill(d.body);
+        async function compose(d, supplierObj) {
+            const subject = fill(d.subject, supplierObj);
+            let body = fill(d.body, supplierObj);
             const formKey = attachKey(d);
             if (!formKey) return { subject: subject, body: body.replace(/\{form_link\}/g, '') };
-            const sid = targetSupplierId();
-            if (!sid) throw new Error('Pick a supplier ("Fill in for") to attach a form.');
-            const j = await api(urls.link, 'POST', { supplier_id: sid, form_key: formKey });
+            // personal link for this supplier; with nobody picked a general one-time link is made
+            const sid = supplierObj ? Number(supplierObj.id) : targetSupplierId();
+            const j = await api(urls.link, 'POST', { supplier_id: sid || null, form_key: formKey });
             body = /\{form_link\}/.test(body) ? body.replace(/\{form_link\}/g, j.url) : body.replace(/\s+$/, '') + FORM_INTRO + j.url;
             return { subject: subject, body: body };
         }
 
         // Suppliers ticked in the main table (checkbox column)
         function selectedIds() {
-            return Array.from(document.querySelectorAll('#suppliers-table tbody .supplier-row-select:checked'))
-                .map(cb => Number(cb.value)).filter(Boolean);
+            return (window.SupplierSelection ? window.SupplierSelection.ids() : []).map(Number).filter(Boolean);
         }
         function isBulk() { return selectedIds().length >= 2; }
         function refreshBulk() {
@@ -4217,8 +4318,8 @@
         function currentSupplier() {
             return suppliers.find(s => String(s.id) === supplierSel.value) || null;
         }
-        function fill(text) {
-            const s = currentSupplier();
+        function fill(text, supplierOverride) {
+            const s = supplierOverride || currentSupplier();
             const map = {
                 supplier: s ? (s.name || '') : null,
                 company: s ? (s.company || s.name || '') : null,
@@ -4265,7 +4366,7 @@
                         ? '<div class="mt-1">' +
                             '<input type="text" class="form-control form-control-sm mb-1 sdm-ed-subject" data-id="' + d.id + '" maxlength="255" placeholder="Subject" value="' + esc(editing.get(d.id).subject) + '">' +
                             '<textarea class="form-control form-control-sm sdm-ed-body" data-id="' + d.id + '" rows="10" maxlength="10000" placeholder="Email message">' + esc(editing.get(d.id).body) + '</textarea>' +
-                            '<div class="small text-muted mt-1">' + (d.builtin ? 'Default drafts stay as they are — <b>Save</b> creates your own editable copy. ' : '') +
+                            '<div class="small text-muted mt-1">' + (d.builtin ? '<b>Save</b> replaces this default with your own editable version. ' : '') +
                                 'Placeholders: <code>{supplier}</code> <code>{company}</code> <code>{email}</code> <code>{sender}</code> <code>{form_link}</code></div>' +
                             '<div class="d-flex gap-1 mt-1">' +
                                 '<button type="button" class="btn btn-sm btn-success sdm-save-inline" data-id="' + d.id + '"><i class="mdi mdi-content-save-outline"></i> Save</button>' +
@@ -4277,15 +4378,16 @@
                         : '<div class="small text-muted" style="white-space:pre-wrap;max-height:4.5em;overflow:hidden;">' + esc(previewBody) + '</div>') +
                     attachRow +
                     '</div>' +
-                    '<button type="button" class="btn btn-sm ' + (open ? 'btn-info text-white' : 'btn-outline-info') + ' sdm-view" data-id="' + d.id + '" title="' + (open ? 'Hide full draft' : 'View full draft') + '">' +
-                        '<i class="mdi ' + (open ? 'mdi-eye-off-outline' : 'mdi-eye-outline') + '"></i> View</button>' +
+                    '<div class="sdm-actions">' +
+                    '<button type="button" class="sdm-act sdm-act-view' + (open ? ' is-on' : '') + ' sdm-view" data-id="' + d.id + '" title="' + (open ? 'Hide full draft' : 'View full draft') + '">' +
+                        '<i class="mdi ' + (open ? 'mdi-eye-off-outline' : 'mdi-eye-outline') + '"></i><span>View</span></button>' +
                     (bulk
-                        ? '<button type="button" class="btn btn-sm btn-success sdm-mail" data-id="' + d.id + '" title="Send a separate email to each of the ' + selectedIds().length + ' selected suppliers"><i class="mdi mdi-send"></i> Send to ' + selectedIds().length + '</button>'
-                        : '<button type="button" class="btn btn-sm btn-outline-success sdm-mail" data-id="' + d.id + '" title="Send this email to the supplier"><i class="mdi mdi-send"></i> Send</button>') +
-                    '<button type="button" class="btn btn-sm btn-outline-secondary sdm-copy" data-id="' + d.id + '" title="Copy subject and message"><i class="mdi mdi-content-copy"></i> Copy</button>' +
-                    (d.builtin ? '' :
-                        '<button type="button" class="btn btn-sm btn-link p-0 sdm-edit" data-id="' + d.id + '" title="Edit"><i class="mdi mdi-pencil"></i></button>' +
-                        '<button type="button" class="btn btn-sm btn-link text-danger p-0 sdm-del" data-id="' + d.id + '" title="Delete"><i class="mdi mdi-delete"></i></button>') +
+                        ? '<button type="button" class="sdm-act sdm-act-send is-on sdm-mail" data-id="' + d.id + '" title="Send a separate email to each of the ' + selectedIds().length + ' selected suppliers"><i class="mdi mdi-send"></i><span>Send to ' + selectedIds().length + '</span></button>'
+                        : '<button type="button" class="sdm-act sdm-act-send sdm-mail" data-id="' + d.id + '" title="Send this email to the supplier"><i class="mdi mdi-send"></i><span>Send</span></button>') +
+                    '<button type="button" class="sdm-act sdm-act-copy sdm-copy" data-id="' + d.id + '" title="Copy subject and message"><i class="mdi mdi-content-copy"></i><span>Copy</span></button>' +
+                    '<button type="button" class="sdm-ico sdm-ico-edit sdm-edit" data-id="' + d.id + '" title="' + (d.builtin ? 'Edit (saves your own version in place of this default)' : 'Edit') + '"><i class="mdi mdi-pencil"></i></button>' +
+                    '<button type="button" class="sdm-ico sdm-ico-del sdm-del" data-id="' + d.id + '" title="' + (d.builtin ? 'Delete (removes this default from this page)' : 'Delete') + '"><i class="mdi mdi-delete"></i></button>' +
+                    '</div>' +
                     '</div></div>';
             }).join('');
         }
@@ -4307,8 +4409,12 @@
             if (j.placeholders) document.getElementById('sdmPlaceholders').innerHTML = j.placeholders.map(p => '<code>{' + p + '}</code>').join(' ');
             render();
         }
+        let replaceDefaultId = null;   // when editing a built-in default: its id (it is replaced by the saved copy)
+        let replaceFormKey = null;
         function openForm(d) {
-            document.getElementById('sdmId').value = d ? d.id : '';
+            replaceDefaultId = d && d.builtin ? d.id : null;
+            replaceFormKey = d && d.builtin ? (attachKey(d) || null) : null;
+            document.getElementById('sdmId').value = d && !d.builtin ? d.id : '';
             document.getElementById('sdmSubject').value = d ? d.subject : '';
             document.getElementById('sdmBody').value = d ? d.body : '';
             formEl.classList.remove('d-none');
@@ -4351,7 +4457,8 @@
             const body = document.getElementById('sdmBody').value;
             if (!subject || !body.trim()) { showErr('Enter the subject name and the email.'); return; }
             try {
-                apply(await api(urls.save, 'POST', { id: document.getElementById('sdmId').value || null, subject: subject, body: body }));
+                apply(await api(urls.save, 'POST', { id: document.getElementById('sdmId').value || null, subject: subject, body: body, replace_default: replaceDefaultId, form_key: replaceFormKey }));
+                replaceDefaultId = null; replaceFormKey = null;
                 formEl.classList.add('d-none');
             } catch (err) { showErr(err.message); }
         });
@@ -4406,7 +4513,7 @@
                 saveInline.disabled = true;
                 try {
                     // defaults are read-only, so saving one stores a new editable draft
-                    apply(await api(urls.save, 'POST', { id: d.builtin ? null : id, subject: subject, body: ed.body, form_key: attachKey(d) || null }));
+                    apply(await api(urls.save, 'POST', { id: d.builtin ? null : id, subject: subject, body: ed.body, form_key: attachKey(d) || null, replace_default: d.builtin ? id : null }));
                     editing.delete(id);
                     expanded.delete(id);
                     render();
@@ -4454,8 +4561,22 @@
             if (copy) {
                 const d = find(copy);
                 try {
-                    const c = await compose(d);
-                    await navigator.clipboard.writeText('Subject: ' + c.subject + '\n\n' + c.body);
+                    let text;
+                    if (isBulk() && attachKey(d)) {
+                        // several suppliers ticked: one block per supplier, each with its own form link
+                        const blocks = [];
+                        for (const id of selectedIds()) {
+                            const sup = suppliers.find(x => Number(x.id) === id);
+                            if (!sup) continue;
+                            const c = await compose(d, sup);
+                            blocks.push('===== ' + sup.name + (sup.email ? ' <' + sup.email + '>' : '') + ' =====\nSubject: ' + c.subject + '\n\n' + c.body);
+                        }
+                        text = blocks.join('\n\n\n');
+                    } else {
+                        const c = await compose(d);
+                        text = 'Subject: ' + c.subject + '\n\n' + c.body;
+                    }
+                    await navigator.clipboard.writeText(text);
                     copy.innerHTML = '<i class="mdi mdi-check"></i> Copied';
                     setTimeout(render, 1200);
                 } catch (err) { showErr(err.message || 'Could not copy to the clipboard.'); }
@@ -4463,7 +4584,8 @@
             }
             const del = e.target.closest('.sdm-del');
             if (!del) return;
-            if (!confirm('Delete this draft email?')) return;
+            const delDraft = find(del);
+            if (!confirm(delDraft && delDraft.builtin ? 'Remove this default draft from this page?' : 'Delete this draft email?')) return;
             showErr('');
             try { apply(await api(urls.del, 'POST', { id: Number(del.dataset.id) })); }
             catch (err) { showErr(err.message); }
@@ -4487,7 +4609,7 @@
     <script>
     (function () {
         const FORMS = @json($supplierFormLinkList);
-        const urls = { link: @json(route('supplier.forms.link')), suppliers: @json(route('supplier.list.json')) };
+        const urls = { link: @json(route('supplier.forms.link')), suppliers: @json(route('supplier.list.json')), preview: @json(route('supplier.forms.preview')) };
         const csrf = @json(csrf_token());
         const modalEl = document.getElementById('supplierFormLinksModal');
         const listEl = document.getElementById('sflList');
@@ -4502,7 +4624,7 @@
         }
         function showErr(m) { errEl.textContent = m || ''; errEl.classList.toggle('d-none', !m); }
         function ticked() {
-            return Array.from(document.querySelectorAll('#suppliers-table tbody .supplier-row-select:checked')).map(cb => Number(cb.value)).filter(Boolean);
+            return (window.SupplierSelection ? window.SupplierSelection.ids() : []).map(Number).filter(Boolean);
         }
         function nameOf(id) { const s = suppliers.find(x => Number(x.id) === Number(id)); return s ? s.name : ('#' + id); }
         async function copyText(text) {
@@ -4526,7 +4648,10 @@
                             '<div class="fw-semibold">' + esc(f.title) + ' <span class="text-muted fw-normal">· ' + esc(f.zh) + '</span></div>' +
                             '<div class="small text-muted">' + esc(f.intro) + '</div>' +
                         '</div>' +
-                        '<button type="button" class="btn btn-sm btn-outline-primary text-nowrap sfl-copy" data-key="' + esc(f.key) + '" title="Create the link and copy it"><i class="mdi mdi-content-copy"></i> Copy link</button>' +
+                        '<div class="d-flex gap-1 flex-shrink-0">' +
+                            '<button type="button" class="btn btn-sm btn-outline-secondary text-nowrap sfl-view" data-key="' + esc(f.key) + '" title="Open a read-only preview of this form (nothing is sent)"><i class="mdi mdi-eye-outline"></i> View</button>' +
+                            '<button type="button" class="btn btn-sm btn-outline-primary text-nowrap sfl-copy" data-key="' + esc(f.key) + '" title="Create the link and copy it"><i class="mdi mdi-content-copy"></i> Copy link</button>' +
+                        '</div>' +
                     '</div>' +
                     (text ? '<div class="input-group input-group-sm mt-2"><textarea class="form-control sfl-out" rows="' + Math.min(4, text.split('\n').length) + '" readonly>' + esc(text) + '</textarea>' +
                         '<button type="button" class="btn btn-outline-secondary sfl-recopy" data-key="' + esc(f.key) + '" title="Copy again"><i class="mdi mdi-content-copy"></i></button></div>' : '') +
@@ -4589,6 +4714,14 @@
             if (re) {
                 try { await copyText(made[re.dataset.key] || ''); re.innerHTML = '<i class="mdi mdi-check"></i>'; setTimeout(() => { re.innerHTML = '<i class="mdi mdi-content-copy"></i>'; }, 1200); }
                 catch (err) { showErr(err.message); }
+                return;
+            }
+            const view = e.target.closest('.sfl-view');
+            if (view) {
+                const t = targets();
+                let u = urls.preview + '?form_key=' + encodeURIComponent(view.dataset.key);
+                if (t.length) u += '&supplier_id=' + encodeURIComponent(t[0]);
+                window.open(u, '_blank', 'noopener');
                 return;
             }
             const btn = e.target.closest('.sfl-copy');

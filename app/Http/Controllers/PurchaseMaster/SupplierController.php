@@ -662,6 +662,10 @@ class SupplierController extends Controller
             'subject' => 'Updated contact & bank details - {company}',
             'body' => "Dear {supplier},\n\nPlease confirm that your company name, contact details and bank account details we have on file are still correct. Let us know about any changes before we send the next payment.\n\nThanks & regards,\n{sender}",
         ],
+        [
+            'subject' => 'Bank account details - {company}',
+            'body' => "Dear {supplier},\n\nBefore we send the next payment, please confirm your bank account details using the Bank Account Form below (account holder, bank name, account number, SWIFT code and bank address).\n\nThanks & regards,\n{sender}",
+        ],
     ];
 
     private function denyUnlessInternalUser(): ?\Illuminate\Http\JsonResponse
@@ -693,8 +697,14 @@ class SupplierController extends Controller
         $attached = Schema::hasTable('supplier_draft_forms')
             ? DB::table('supplier_draft_forms')->pluck('form_key', 'draft_id')->all()
             : [];
+        $hiddenDefaults = Schema::hasTable('supplier_hidden_drafts')
+            ? DB::table('supplier_hidden_drafts')->pluck('draft_id')->map(fn ($v) => (int) $v)->all()
+            : [];
         foreach (self::DEFAULT_SUPPLIER_DRAFTS as $i => $d) {
             $id = -($i + 1);
+            if (in_array($id, $hiddenDefaults, true)) {
+                continue; // deleted from this page
+            }
             $list[] = ['id' => $id, 'subject' => $d['subject'], 'body' => $d['body'], 'builtin' => true, 'form_key' => $attached[$id] ?? null];
         }
         if (Schema::hasTable('supplier_email_drafts')) {
@@ -895,6 +905,7 @@ class SupplierController extends Controller
             'subject' => 'required|string|max:255',
             'body' => 'required|string|max:10000',
             'form_key' => 'nullable|string|max:50',
+            'replace_default' => 'nullable|integer|lt:0',
         ]);
         $formKey = ! empty($data['form_key']) && SupplierForms::get($data['form_key']) ? $data['form_key'] : null;
 
@@ -918,6 +929,10 @@ class SupplierController extends Controller
             // a copy made from a default draft keeps the form that was attached to it
             if ($formKey) {
                 $this->storeDraftFormKey((int) $newId, $formKey);
+            }
+            // editing a default saves your own version in its place: the default is hidden from this page
+            if (! empty($data['replace_default'])) {
+                $this->hideDefaultDraft((int) $data['replace_default']);
             }
         }
 
@@ -943,6 +958,19 @@ class SupplierController extends Controller
                 'created_at' => now(),
             ]
         );
+    }
+
+    /** Hide a built-in default draft from the Draft emails list (this page only). */
+    private function hideDefaultDraft(int $draftId): void
+    {
+        if ($draftId >= 0 || ! Schema::hasTable('supplier_hidden_drafts')) {
+            return;
+        }
+        DB::table('supplier_hidden_drafts')->updateOrInsert(
+            ['draft_id' => $draftId],
+            ['hidden_by' => trim((string) (Auth::user()->name ?? '')) ?: 'System', 'created_at' => now(), 'updated_at' => now()]
+        );
+        $this->storeDraftFormKey($draftId, null);
     }
 
     /** Remember which form is attached to a draft (empty form_key = none). */
@@ -977,7 +1005,13 @@ class SupplierController extends Controller
             return $missing;
         }
 
-        $data = $request->validate(['id' => 'required|integer|min:1']);
+        $data = $request->validate(['id' => 'required|integer|not_in:0']);
+        if ((int) $data['id'] < 0) {
+            // a default draft is built in: deleting it just removes it from this page
+            $this->hideDefaultDraft((int) $data['id']);
+
+            return response()->json($this->supplierDraftsPayload());
+        }
         DB::table('supplier_email_drafts')->where('id', (int) $data['id'])->delete();
         $this->storeDraftFormKey((int) $data['id'], null);
 
@@ -1255,6 +1289,93 @@ class SupplierController extends Controller
         }
 
         return redirect()->back();
+    }
+
+    /**
+     * Bulk edit: apply ONLY the supplied fields to every selected supplier.
+     * Works for any ids (also rows on other pages) and never requires the
+     * untouched fields, so incomplete records can still be bulk-updated.
+     */
+    public function bulkUpdateSuppliers(Request $request)
+    {
+        $payload = $request->validate([
+            'ids'       => 'required|array|min:1|max:1000',
+            'ids.*'     => 'integer',
+            'fields'    => 'required|array|min:1',
+        ]);
+
+        $fields = $payload['fields'];
+
+        $textColumns = ['company', 'parent', 'country_code', 'phone', 'city', 'zone',
+            'alibaba', 'link_1688', 'qq', 'website', 'others', 'address', 'bank_details', 'alias'];
+        $errors = [];
+
+        if (array_key_exists('email', $fields) && trim((string) $fields['email']) !== ''
+            && ! filter_var(trim((string) $fields['email']), FILTER_VALIDATE_EMAIL)) {
+            $errors[] = 'Email is not valid.';
+        }
+        if (array_key_exists('type', $fields) && (trim((string) $fields['type']) === '' || $fields['type'] === '__add_new__')) {
+            $errors[] = 'Type cannot be empty.';
+        }
+        if (array_key_exists('zone', $fields) && $fields['zone'] === '__add_new__') {
+            unset($fields['zone']);
+        }
+        if (array_key_exists('category_id', $fields)) {
+            $cats = array_values(array_filter((array) $fields['category_id'], fn ($v) => $v !== '__add_new__' && is_numeric($v)));
+            if (! $cats) {
+                $errors[] = 'Pick at least one category.';
+            }
+            $fields['category_id'] = $cats;
+        }
+        if ($errors) {
+            return response()->json(['success' => false, 'message' => implode(' ', $errors)], 422);
+        }
+
+        $updated = 0;
+        DB::transaction(function () use ($payload, $fields, $textColumns, &$updated) {
+            foreach (Supplier::whereIn('id', array_unique($payload['ids']))->get() as $supplier) {
+                foreach ($textColumns as $col) {
+                    if (array_key_exists($col, $fields)) {
+                        $v = trim((string) $fields[$col]);
+                        $supplier->{$col} = $v !== '' ? $v : null;
+                    }
+                }
+                if (array_key_exists('type', $fields)) {
+                    $supplier->type = trim((string) $fields['type']);
+                }
+                if (array_key_exists('email', $fields)) {
+                    $v = trim((string) $fields['email']);
+                    $supplier->email = $v !== '' ? $v : null;
+                }
+                if (array_key_exists('whatsapp', $fields)) {
+                    $supplier->whatsapp = $this->normalizeWhatsapp($fields['whatsapp']);
+                }
+                if (array_key_exists('wechat', $fields)) {
+                    $supplier->wechat = $this->normalizeWechat($fields['wechat']);
+                }
+                if (array_key_exists('category_id', $fields)) {
+                    $supplier->category_id = implode(',', $fields['category_id']);
+                }
+                if (array_key_exists('approval_status', $fields)) {
+                    $ap = $fields['approval_status'];
+                    $supplier->approval_status = in_array($ap, ['red', 'green', 'yellow'], true) ? $ap : null;
+                }
+
+                $dirty = $supplier->getDirty();
+                $original = $supplier->getOriginal();
+                if ($dirty) {
+                    $supplier->save();
+                    $this->logSupplierEdit($supplier, 'updated', $dirty, $original);
+                    $updated++;
+                }
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'updated' => $updated,
+            'message' => $updated . ' supplier' . ($updated === 1 ? '' : 's') . ' updated.',
+        ]);
     }
 
     private function storeSupplierPhoto(\Illuminate\Http\UploadedFile $file): string

@@ -47,6 +47,14 @@
         .sf-body textarea.form-control { min-height: 0; resize: none; }
         .sf-body .form-control:focus, .sf-body .form-select:focus { border-color: #7c3aed; box-shadow: 0 0 0 .2rem rgba(124, 58, 237, .16); }
         .sf-body .invalid-feedback { font-size: .72rem; margin-top: 1px; }
+        .sf-rep { margin-top: 8px; border-style: dashed; background: #faf8ff; }
+        .sf-rep-remove { margin-left: auto; border: 0; background: transparent; color: #dc2626; font-size: .72rem; font-weight: 700; text-transform: none; letter-spacing: 0; padding: 0 4px; order: 3; }
+        .sf-rep-remove:hover { text-decoration: underline; }
+        .sf-rep .sf-sec-title::after { order: 2; }
+        .sf-add-wrap { margin-top: 8px; }
+        .sf-add { border: 1.5px dashed #a78bfa; border-radius: 10px; background: #f5f3ff; color: #6d28d9; font-weight: 700; font-size: .82rem; padding: .3rem .9rem; }
+        .sf-add:hover { background: #ede9fe; }
+        .sf-add .plus { display: inline-flex; width: 20px; height: 20px; border-radius: 50%; align-items: center; justify-content: center; background: #7c3aed; color: #fff; font-size: 15px; line-height: 1; margin-right: 6px; }
         .sf-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
         .sf-submit { border: 0; border-radius: 12px; padding: .55rem 1.8rem; font-weight: 800; color: #fff; background: linear-gradient(115deg, #4f46e5, #7c3aed 55%, #db2777); box-shadow: 0 8px 20px rgba(124, 58, 237, .38); }
         .sf-submit:hover { color: #fff; filter: brightness(1.06); }
@@ -92,6 +100,12 @@
                     </p>
                 </div>
             @else
+                @if (! empty($preview))
+                    <div class="sf-info" style="background:#fff3cd;border-color:#ffe69c;color:#664d03;">
+                        <b>Preview only</b> — this is how the supplier sees the form. Nothing can be submitted from here and no link was created.
+                    </div>
+                @endif
+
                 @if ($errors->any())
                     <div class="sf-error">Please check the highlighted fields. · 请检查标红的字段。</div>
                 @endif
@@ -150,7 +164,7 @@
                     $colWeights = implode(' ', array_map(fn ($col) => max(array_column($col, 'cols')) . 'fr', $columns));
                 @endphp
 
-                <form method="POST" action="{{ route('supplier.form.public.submit', $req->token) }}" enctype="multipart/form-data" novalidate id="sfForm">
+                <form method="POST" action="{{ ! empty($preview) ? '#' : route('supplier.form.public.submit', $req->token) }}" enctype="multipart/form-data" novalidate id="sfForm">
                     @csrf
                     <div class="sf-cols" style="grid-template-columns: {{ $colWeights }};">
                         @foreach ($columns as $col)
@@ -178,7 +192,7 @@
                                                     <input id="f_{{ $name }}" name="{{ $name }}" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="form-control{{ $errors->has($name) ? ' is-invalid' : '' }}">
                                                 </div>
                                             @elseif ($f['type'] === 'textarea')
-                                                <textarea id="f_{{ $name }}" name="{{ $name }}" rows="2" class="{{ $cls }}" maxlength="2000" @if(! empty($f['required'])) required @endif>{{ $val }}</textarea>
+                                                <textarea id="f_{{ $name }}" name="{{ $name }}" rows="2" class="{{ $cls }}" maxlength="{{ (int) ($f['max'] ?? 2000) }}" @if(! empty($f['required'])) required @endif>{{ $val }}</textarea>
                                             @elseif ($f['type'] === 'select')
                                                 <select id="f_{{ $name }}" name="{{ $name }}" class="form-select{{ $errors->has($name) ? ' is-invalid' : '' }}" @if(! empty($f['required'])) required @endif>
                                                     <option value="">— Select · 请选择 —</option>
@@ -190,7 +204,7 @@
                                                 <input id="f_{{ $name }}" name="{{ $name }}" value="{{ $val }}" class="{{ $cls }}"
                                                     type="{{ in_array($f['type'], ['number', 'date', 'email', 'tel', 'url'], true) ? $f['type'] : 'text' }}"
                                                     @if($f['type'] === 'number') step="any" min="0" @endif
-                                                    maxlength="255" @if(! empty($f['required'])) required @endif>
+                                                    maxlength="{{ (int) ($f['max'] ?? 255) }}" @if(! empty($f['required'])) required @endif>
                                             @endif
                                             @error($name)
                                                 <div class="invalid-feedback d-block">{{ $message }}</div>
@@ -204,14 +218,67 @@
                         @endforeach
                     </div>
 
+                    @if (! empty($form['repeat']))
+                        @php $oldRows = (array) old($form['repeat']['key'], []); @endphp
+                        <div id="sfRepList" data-max="{{ (int) $form['repeat']['max'] }}">
+                            @foreach (array_values($oldRows) as $ri => $oldRow)
+                                @include('purchase-master.supplier.public-form-repeat', ['form' => $form, 'idx' => $ri, 'row' => (array) $oldRow])
+                            @endforeach
+                        </div>
+                        <template id="sfRepTpl">
+                            @include('purchase-master.supplier.public-form-repeat', ['form' => $form, 'idx' => '__i__', 'row' => []])
+                        </template>
+                        <div class="sf-add-wrap">
+                            <button type="button" class="sf-add" id="sfRepAdd"><span class="plus">+</span>{{ $form['repeat']['add'] }} · {{ $form['repeat']['add_zh'] }}</button>
+                            <span class="sf-note ms-2">Up to {{ (int) $form['repeat']['max'] }} extra · 最多 {{ (int) $form['repeat']['max'] }} 个</span>
+                        </div>
+                    @endif
+
                     <div class="sf-foot">
-                        <button type="submit" class="sf-submit" id="sfSubmit">Submit form · 提交</button>
+                        <button type="submit" class="sf-submit" id="sfSubmit" @if(! empty($preview)) disabled title="Preview only" @endif>Submit form · 提交</button>
                         <span class="sf-note"><span class="text-danger">*</span> Required · 必填。
                             This form can be submitted <b>only once</b> · 此表格只能提交<b>一次</b>。</span>
                     </div>
                 </form>
+                @if (! empty($form['repeat']))
+                <script>
+                    (function () {
+                        var list = document.getElementById('sfRepList');
+                        var tpl = document.getElementById('sfRepTpl');
+                        var addBtn = document.getElementById('sfRepAdd');
+                        var max = parseInt(list.dataset.max, 10) || 5;
+                        var next = list.querySelectorAll('[data-rep-item]').length;
+                        var title = @json($form['repeat']['title']);
+                        function renumber() {
+                            var items = list.querySelectorAll('[data-rep-item]');
+                            items.forEach(function (it, i) { it.querySelector('[data-rep-title]').textContent = title + ' #' + (i + 2); });
+                            addBtn.disabled = items.length >= max;
+                        }
+                        addBtn.addEventListener('click', function () {
+                            if (list.querySelectorAll('[data-rep-item]').length >= max) return;
+                            var html = tpl.innerHTML.replace(/__i__/g, String(next++));
+                            var wrap = document.createElement('div');
+                            wrap.innerHTML = html.trim();
+                            var el = wrap.firstElementChild;
+                            list.appendChild(el);
+                            renumber();
+                            var first = el.querySelector('input, select, textarea');
+                            if (first) { first.focus(); }
+                            el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        });
+                        list.addEventListener('click', function (e) {
+                            var b = e.target.closest('[data-rep-remove]');
+                            if (!b) return;
+                            b.closest('[data-rep-item]').remove();
+                            renumber();
+                        });
+                        renumber();
+                    })();
+                </script>
+                @endif
                 <script>
                     document.getElementById('sfForm').addEventListener('submit', function (e) {
+                        @if (! empty($preview)) e.preventDefault(); return; @endif
                         var ok = true;
                         this.querySelectorAll('[required]').forEach(function (el) {
                             var bad = !String(el.value || '').trim();

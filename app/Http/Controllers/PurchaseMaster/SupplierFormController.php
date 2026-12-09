@@ -40,6 +40,19 @@ class SupplierFormController extends Controller
         ]);
     }
 
+    /** A one-time link that is not tied to a supplier yet (used when a draft is copied without picking a supplier). */
+    public static function createGenericRequest(string $formKey, string $by): SupplierFormRequest
+    {
+        return SupplierFormRequest::create([
+            'token' => Str::random(48),
+            'supplier_id' => null,
+            'supplier_name' => 'Supplier',
+            'supplier_email' => null,
+            'form_key' => $formKey,
+            'created_by' => $by,
+        ]);
+    }
+
     public static function urlFor(SupplierFormRequest $req): string
     {
         return route('supplier.form.public', $req->token);
@@ -91,18 +104,25 @@ class SupplierFormController extends Controller
         }
 
         $data = $request->validate([
-            'supplier_id' => 'required|integer',
+            'supplier_id' => 'nullable|integer',
             'form_key' => 'required|string|max:40',
         ]);
         if (! SupplierForms::get($data['form_key'])) {
             return response()->json(['success' => false, 'message' => 'Unknown form.'], 422);
+        }
+        $by = trim((string) (Auth::user()->name ?? '')) ?: 'System';
+        if (empty($data['supplier_id'])) {
+            // no supplier picked (e.g. Copy on a draft): a general one-time link
+            $req = self::createGenericRequest($data['form_key'], $by);
+
+            return response()->json(['success' => true, 'url' => self::urlFor($req), 'request_id' => $req->id]);
         }
         $supplier = Supplier::whereNull('deleted_at')->find($data['supplier_id']);
         if (! $supplier) {
             return response()->json(['success' => false, 'message' => 'Supplier not found.'], 404);
         }
 
-        $req = self::createRequest($supplier, $data['form_key'], trim((string) (Auth::user()->name ?? '')) ?: 'System');
+        $req = self::createRequest($supplier, $data['form_key'], $by);
 
         return response()->json(['success' => true, 'url' => self::urlFor($req), 'request_id' => $req->id]);
     }
@@ -162,6 +182,24 @@ class SupplierFormController extends Controller
                     }
                     $answers[] = $answer;
                 }
+                if (! empty($form['repeat'])) {
+                    foreach ((array) ($r->data[$form['repeat']['key']] ?? []) as $i => $entry) {
+                        $parts = [];
+                        foreach (SupplierForms::repeatFields($form) as $f) {
+                            $v = $entry[$f['name']] ?? null;
+                            if ($v === null || $v === '') {
+                                continue;
+                            }
+                            if ($f['type'] === 'select' && isset($f['options'][$v])) {
+                                $v = $f['options'][$v][0];
+                            }
+                            $parts[] = $f['label'] . ': ' . $v;
+                        }
+                        if ($parts) {
+                            $answers[] = ['label' => $form['repeat']['title'] . ' #' . ($i + 2), 'zh' => $form['repeat']['zh'], 'value' => implode(' · ', $parts)];
+                        }
+                    }
+                }
             }
 
             return [
@@ -176,7 +214,7 @@ class SupplierFormController extends Controller
                 'sent_at' => optional($r->sent_at)->format('d M Y H:i'),
                 'submitted_at' => optional($r->submitted_at)->format('d M Y H:i'),
                 'status' => $r->submitted_at ? 'submitted' : 'pending',
-                'can_apply' => $r->form_key === 'profile' && $r->submitted_at && $r->supplier_id,
+                'can_apply' => in_array($r->form_key, ['profile', 'bank'], true) && $r->submitted_at && $r->supplier_id,
                 'applied_at' => ! empty($r->applied_at) ? $r->applied_at->format('d M Y H:i') : null,
                 'url' => $r->submitted_at ? null : self::urlFor($r),
                 'answers' => $answers,
@@ -184,6 +222,38 @@ class SupplierFormController extends Controller
         })->values();
 
         return response()->json(['success' => true, 'rows' => $rows, 'forms' => self::formList()]);
+    }
+
+    /** Read-only preview of a form (optionally pre-filled for a supplier). Nothing is created or sent. */
+    public function preview(Request $request)
+    {
+        $user = Auth::user();
+        if (! $user || ! method_exists($user, 'is5CoreMember') || ! $user->is5CoreMember()) {
+            abort(403);
+        }
+        $form = SupplierForms::get((string) $request->query('form_key'));
+        if (! $form) {
+            abort(404);
+        }
+        $supplier = $request->query('supplier_id')
+            ? Supplier::whereNull('deleted_at')->find((int) $request->query('supplier_id'))
+            : null;
+
+        $req = new SupplierFormRequest([
+            'token' => 'preview',
+            'supplier_id' => $supplier->id ?? null,
+            'supplier_name' => $supplier->name ?? 'Preview',
+            'form_key' => $request->query('form_key'),
+        ]);
+
+        return view('purchase-master.supplier.public-form', [
+            'req' => $req,
+            'form' => $form,
+            'prefill' => $supplier ? $this->prefillFor($req, $form) : [],
+            'submitted' => false,
+            'justSubmitted' => false,
+            'preview' => true,
+        ]);
     }
 
     // ── Public (supplier, no login) ───────────────────────────────────────
@@ -253,6 +323,9 @@ class SupplierFormController extends Controller
                 ];
                 $cur = strtoupper(trim((string) $s->currency));
                 $known['currency'] = $cur === 'RMB' ? 'CNY' : $cur;
+                if ($req->form_key === 'bank') {
+                    $known['currency'] = '';  // the bank form uses the bank account's own currency (USD / RMB)
+                }
 
                 if (Schema::hasTable('supplier_bank_accounts')) {
                     $bank = \App\Models\SupplierBankAccount::where('supplier_id', $s->id)->orderByDesc('id')->first();
@@ -260,9 +333,14 @@ class SupplierFormController extends Controller
                         $known['bank_account_name'] = $bank->company_name;
                         $known['bank_account_number'] = $bank->account_number;
                         $known['swift_code'] = $bank->swift;
+                        $known['zelle'] = $bank->zelle ?? '';
+                        $bc = strtoupper(trim((string) $bank->currency));
+                        $known['currency'] = in_array($bc, ['USD', 'RMB'], true) ? $bc : ($req->form_key === 'bank' ? '' : ($known['currency'] ?? ''));
                         $known['bank_address'] = implode(', ', array_filter(array_map('trim', [
-                            (string) $bank->address, (string) $bank->address_2, (string) $bank->city, (string) $bank->province, (string) $bank->country,
+                            (string) $bank->address, (string) $bank->address_2, (string) $bank->city, (string) $bank->province,
                         ])));
+                        $known['bank_country'] = $bank->country;
+                        $known['beneficiary_address'] = $bank->beneficiary_address ?? '';
                     }
                 }
             }
@@ -334,6 +412,22 @@ class SupplierFormController extends Controller
             }
             $v = $values[$f['name']] ?? null;
             $clean[$f['name']] = is_string($v) ? trim($v) : $v;
+        }
+
+        // additional entries (e.g. extra bank accounts): keep only the ones that have something filled in
+        if (! empty($form['repeat'])) {
+            $rows = [];
+            foreach ((array) ($values[$form['repeat']['key']] ?? []) as $entry) {
+                $row = [];
+                foreach (SupplierForms::repeatFields($form) as $f) {
+                    $v = is_array($entry) ? ($entry[$f['name']] ?? null) : null;
+                    $row[$f['name']] = is_string($v) ? trim($v) : $v;
+                }
+                if (array_filter($row, fn ($v) => $v !== null && $v !== '')) {
+                    $rows[] = $row;
+                }
+            }
+            $clean[$form['repeat']['key']] = $rows;
         }
 
         // Only the first submit wins, even if the link is opened twice at the same moment.

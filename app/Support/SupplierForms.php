@@ -21,8 +21,8 @@ class SupplierForms
             'profile' => [
                 'title' => 'Supplier Information Form',
                 'zh' => '供应商信息表',
-                'intro' => 'Please confirm your company, contact and bank details so we always have them correct.',
-                'intro_zh' => '请确认贵公司、联系人及银行信息，以便我们保持资料准确。',
+                'intro' => 'Please confirm your company and contact details so we always have them correct.',
+                'intro_zh' => '请确认贵公司及联系人信息，以便我们保持资料准确。',
                 'fields' => [
                     ['section' => ['Company', '公司信息'], 'name' => 'type', 'label' => 'Type', 'zh' => '类型', 'type' => 'select',
                         'options' => ['Supplier' => ['Supplier', '供应商'], 'Forwarders' => ['Forwarder', '货代'], 'Photographer' => ['Photographer', '摄影师']]],
@@ -47,13 +47,27 @@ class SupplierForms
                     ['name' => 'zone', 'label' => 'Zone', 'zh' => '区域', 'type' => 'text'],
                     ['name' => 'others', 'label' => 'Others', 'zh' => '其他', 'type' => 'text'],
                     ['name' => 'address', 'label' => 'Address', 'zh' => '地址', 'type' => 'textarea', 'required' => true],
-
-                    ['section' => ['Bank details', '银行信息'], 'name' => 'bank_account_name', 'label' => 'Account holder name', 'zh' => '账户名称', 'type' => 'text'],
-                    ['name' => 'bank_name', 'label' => 'Bank name', 'zh' => '开户银行', 'type' => 'text'],
-                    ['name' => 'bank_account_number', 'label' => 'Account number', 'zh' => '银行账号', 'type' => 'text'],
-                    ['name' => 'swift_code', 'label' => 'SWIFT code', 'zh' => 'SWIFT 代码', 'type' => 'text'],
-                    ['name' => 'bank_address', 'label' => 'Bank address', 'zh' => '银行地址', 'type' => 'textarea'],
-                    ['name' => 'bank_details', 'label' => 'Bank details (other)', 'zh' => '其他银行信息', 'type' => 'textarea'],
+                ],
+            ],
+            'bank' => [
+                'title' => 'Bank Account Form',
+                'zh' => '银行账户表',
+                'intro' => 'Please confirm your bank account details so our payments reach you correctly.',
+                'intro_zh' => '请确认贵公司的银行账户信息，以便我们准确付款。',
+                // the bank fields can be repeated for additional accounts ("+ Add another bank account")
+                'repeat' => ['key' => 'extra_banks', 'title' => 'Additional bank account', 'zh' => '其他银行账户', 'add' => 'Add another bank account', 'add_zh' => '添加银行账户', 'max' => 5],
+                'fields' => [
+                    ['section' => ['Bank details', '银行信息'], 'name' => 'bank_account_name', 'label' => 'Beneficiary', 'zh' => '收款人', 'type' => 'text', 'max' => 50],
+                    ['name' => 'beneficiary_address', 'label' => 'Beneficiary address', 'zh' => '收款人地址', 'type' => 'textarea', 'max' => 255],
+                    ['name' => 'bank_name', 'label' => 'Bank name', 'zh' => '开户银行', 'type' => 'text', 'max' => 50],
+                    ['name' => 'bank_account_number', 'label' => 'Account number', 'zh' => '银行账号', 'type' => 'text', 'max' => 50],
+                    ['name' => 'swift_code', 'label' => 'SWIFT code', 'zh' => 'SWIFT 代码', 'type' => 'text', 'max' => 50],
+                    ['name' => 'currency', 'label' => 'Currency', 'zh' => '币种', 'type' => 'select',
+                        'options' => ['USD' => ['USD', '美元'], 'RMB' => ['Yuan', '人民币']]],
+                    ['name' => 'zelle', 'label' => 'Zelle', 'zh' => 'Zelle', 'type' => 'text', 'max' => 80],
+                    ['name' => 'bank_address', 'label' => 'Bank address', 'zh' => '银行地址', 'type' => 'textarea', 'max' => 255],
+                    ['name' => 'bank_country', 'label' => 'Bank country', 'zh' => '银行所在国家', 'type' => 'text', 'max' => 50],
+                    ['name' => 'bank_details', 'label' => 'Bank details (other)', 'zh' => '其他银行信息', 'type' => 'textarea', 'no_repeat' => true],
                 ],
             ],
             'quotation' => [
@@ -111,23 +125,47 @@ class SupplierForms
         return $key !== null && isset($all[$key]) ? $all[$key] : null;
     }
 
+    /** Rules for one field. */
+    private static function fieldRules(array $f, bool $required): array
+    {
+        $r = [$required ? 'required' : 'nullable'];
+        switch ($f['type']) {
+            case 'number': array_push($r, 'numeric', 'min:0', 'max:999999999'); break;
+            case 'date': $r[] = 'date'; break;
+            case 'email': array_push($r, 'email', 'max:255'); break;
+            case 'url': array_push($r, 'url', 'max:255'); break;
+            case 'file': array_push($r, 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:4096'); break;
+            case 'textarea': array_push($r, 'string', 'max:' . (int) ($f['max'] ?? 2000)); break;
+            case 'select': $r[] = Rule::in(array_map('strval', array_keys($f['options'] ?? []))); break;
+            default: array_push($r, 'string', 'max:' . (int) ($f['max'] ?? 255));
+        }
+
+        return $r;
+    }
+
+    /** Fields that are repeated for each additional entry (e.g. extra bank accounts). @return array<int, array<string, mixed>> */
+    public static function repeatFields(array $form): array
+    {
+        if (empty($form['repeat'])) {
+            return [];
+        }
+
+        return array_values(array_filter($form['fields'], fn ($f) => empty($f['no_repeat']) && $f['type'] !== 'file'));
+    }
+
     /** Laravel validation rules generated from a form definition. @return array<string, array<int, mixed>> */
     public static function rules(array $form): array
     {
         $rules = [];
         foreach ($form['fields'] as $f) {
-            $r = [! empty($f['required']) ? 'required' : 'nullable'];
-            switch ($f['type']) {
-                case 'number': array_push($r, 'numeric', 'min:0', 'max:999999999'); break;
-                case 'date': $r[] = 'date'; break;
-                case 'email': array_push($r, 'email', 'max:255'); break;
-                case 'url': array_push($r, 'url', 'max:255'); break;
-                case 'file': array_push($r, 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:4096'); break;
-                case 'textarea': array_push($r, 'string', 'max:2000'); break;
-                case 'select': $r[] = Rule::in(array_map('strval', array_keys($f['options'] ?? []))); break;
-                default: array_push($r, 'string', 'max:255');
+            $rules[$f['name']] = self::fieldRules($f, ! empty($f['required']));
+        }
+        if (! empty($form['repeat'])) {
+            $key = $form['repeat']['key'];
+            $rules[$key] = ['nullable', 'array', 'max:' . (int) $form['repeat']['max']];
+            foreach (self::repeatFields($form) as $f) {
+                $rules[$key . '.*.' . $f['name']] = self::fieldRules($f, false);
             }
-            $rules[$f['name']] = $r;
         }
 
         return $rules;

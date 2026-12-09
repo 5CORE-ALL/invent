@@ -6272,10 +6272,12 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/supplier/drafts/delete', [SupplierController::class, 'deleteSupplierDraft'])->name('supplier.drafts.delete');
     Route::post('/supplier/drafts/form', [SupplierController::class, 'saveSupplierDraftForm'])->name('supplier.drafts.form');
     Route::post('/supplier/drafts/send', [SupplierController::class, 'sendSupplierDraft'])->name('supplier.drafts.send');
+    Route::get('/supplier/forms/preview', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'preview'])->name('supplier.forms.preview');
     Route::post('/supplier/forms/link', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'link'])->name('supplier.forms.link');
     Route::post('/supplier/forms/{id}/apply', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'applyToSupplier'])->whereNumber('id')->name('supplier.forms.apply');
     Route::get('/supplier/forms/responses', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'responses'])->name('supplier.forms.responses');
     Route::post('/supplier.create', [SupplierController::class, 'postSupplier'])->name('supplier.create');
+    Route::post('/supplier/bulk-update', [SupplierController::class, 'bulkUpdateSuppliers'])->name('supplier.bulk-update');
     Route::post('/supplier/{id}/approval-status', [SupplierController::class, 'updateApprovalStatus'])->name('supplier.approval-status');
     Route::delete('/supplier/delete/{id}', [SupplierController::class, 'deleteSupplier'])->name('supplier.delete');
     Route::post('/forecast-analysis/link-supplier-parent', [\App\Http\Controllers\ProductMaster\ForecastAnalysisController::class, 'linkSupplierToParent'])->name('forecast.link-supplier-parent');

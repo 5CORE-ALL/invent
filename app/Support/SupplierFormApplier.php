@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Copies the answers of a submitted "Supplier Information Form" into the supplier's own record
+ * Copies the answers of a submitted "Supplier Information Form" / "Bank Account Form" into the supplier's own record
  * (and bank account), and writes an entry in the supplier's edit history.
  * Only answers that were actually filled in are applied — blank answers never erase existing data.
  */
@@ -48,7 +48,7 @@ class SupplierFormApplier
      */
     public static function apply(SupplierFormRequest $req, string $actor = 'Supplier (via form)'): ?array
     {
-        if ($req->form_key !== 'profile' || ! $req->submitted_at || ! $req->supplier_id || ! is_array($req->data)) {
+        if (! in_array($req->form_key, ['profile', 'bank'], true) || ! $req->submitted_at || ! $req->supplier_id || ! is_array($req->data)) {
             return null;
         }
         $supplier = Supplier::whereNull('deleted_at')->find($req->supplier_id);
@@ -130,6 +130,13 @@ class SupplierFormApplier
             $changes[] = $bankChange;
         }
 
+        // additional bank accounts ("+ Add another bank account" on the form): each becomes its own bank account
+        foreach ((array) ($a['extra_banks'] ?? []) as $extra) {
+            if ($c = self::addExtraBank($supplier, (array) $extra)) {
+                $changes[] = $c;
+            }
+        }
+
         if ($changes) {
             try {
                 if (Schema::hasTable('supplier_edit_histories')) {
@@ -165,6 +172,10 @@ class SupplierFormApplier
             'swift' => $a['swift_code'] ?? null,
             'address' => $a['bank_address'] ?? null,
             'nick_name' => $a['bank_name'] ?? null,
+            'currency' => in_array($a['currency'] ?? null, ['USD', 'RMB'], true) ? $a['currency'] : null,
+            'zelle' => Schema::hasColumn('supplier_bank_accounts', 'zelle') ? ($a['zelle'] ?? null) : null,
+            'country' => $a['bank_country'] ?? null,
+            'beneficiary_address' => Schema::hasColumn('supplier_bank_accounts', 'beneficiary_address') ? ($a['beneficiary_address'] ?? null) : null,
         ];
         $map = array_filter($map, fn ($v) => $v !== null && trim((string) $v) !== '');
         if (! $map) {
@@ -176,7 +187,7 @@ class SupplierFormApplier
             // the form shows address / city / province / country joined into one line — don't split it up if untouched
             if (isset($map['address'])) {
                 $joined = implode(', ', array_filter(array_map('trim', [
-                    (string) $bank->address, (string) $bank->address_2, (string) $bank->city, (string) $bank->province, (string) $bank->country,
+                    (string) $bank->address, (string) $bank->address_2, (string) $bank->city, (string) $bank->province,
                 ])));
                 if (trim((string) $map['address']) === $joined) {
                     unset($map['address']);
@@ -201,6 +212,40 @@ class SupplierFormApplier
         }
 
         return ['field' => 'bank_account', 'label' => 'Bank account', 'old' => '', 'new' => 'Bank account ' . $verb . ' from the form (' . implode(', ', array_keys($map)) . ')'];
+    }
+
+    /** @param array<string, mixed> $x */
+    private static function addExtraBank(Supplier $supplier, array $x): ?array
+    {
+        if (! Schema::hasTable('supplier_bank_accounts')) {
+            return null;
+        }
+        $map = [
+            'company_name' => $x['bank_account_name'] ?? null,
+            'account_number' => $x['bank_account_number'] ?? null,
+            'swift' => $x['swift_code'] ?? null,
+            'address' => $x['bank_address'] ?? null,
+            'nick_name' => $x['bank_name'] ?? null,
+            'country' => $x['bank_country'] ?? null,
+            'currency' => in_array($x['currency'] ?? null, ['USD', 'RMB'], true) ? $x['currency'] : null,
+        ];
+        foreach (['zelle', 'beneficiary_address'] as $col) {
+            if (Schema::hasColumn('supplier_bank_accounts', $col)) {
+                $map[$col] = $x[$col === 'zelle' ? 'zelle' : 'beneficiary_address'] ?? null;
+            }
+        }
+        $map = array_filter($map, fn ($v) => $v !== null && trim((string) $v) !== '');
+        if (! $map) {
+            return null;
+        }
+        // don't add the same account twice (same account number already saved for this supplier)
+        if (isset($map['account_number']) && SupplierBankAccount::where('supplier_id', $supplier->id)
+            ->where('account_number', $map['account_number'])->exists()) {
+            return null;
+        }
+        SupplierBankAccount::create(array_merge(['supplier_id' => $supplier->id, 'supplier_name' => $supplier->name], $map));
+
+        return ['field' => 'bank_account', 'label' => 'Bank account', 'old' => '', 'new' => 'Additional bank account added from the form (' . ($map['nick_name'] ?? $map['account_number'] ?? $map['company_name'] ?? 'new') . ')'];
     }
 
     private static function show(string $field, $value, array $categoryNames): string
