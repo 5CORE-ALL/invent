@@ -64,6 +64,10 @@
         .e1d-catrow:hover { background: #eff6ff; }
         .e1d-catrow.on { background: #dbeafe; font-weight: 600; }
         .e1d-catrow small { color: #94a3b8; margin-left: .35rem; }
+        .e1d-catsug { border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; }
+        .e1d-catsug .e1d-catrow .tag { display: inline-block; font-size: .66rem; font-weight: 600; border-radius: 10px; padding: 0 .45rem; margin-right: .4rem; background: #e0e7ff; color: #3730a3; }
+        .e1d-catsug .e1d-catrow .tag.ebay { background: #fef3c7; color: #92400e; }
+        .e1d-sibhead { background: #f8fafc; font-size: .72rem; font-weight: 700; color: #475569; padding: .25rem .9rem; border-bottom: 1px solid #e2e8f0; text-transform: uppercase; letter-spacing: .03em; }
         .e1d-badge.specmiss { background: #dc2626; display: inline-flex; align-items: center; gap: 6px; }
         .e1d-hist-dot {
             display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 2px solid #fecaca;
@@ -549,8 +553,16 @@
         <div class="e1d-modal-box" role="dialog" aria-modal="true" aria-labelledby="e1dCatTitle">
             <h5 id="e1dCatTitle" class="mb-2"><i class="fas fa-tags text-dark"></i> Change Category</h5>
             <p class="small text-muted mb-2" id="e1dCatIntro"></p>
+            <div class="mb-2" id="e1dCatSibBox" hidden>
+                <label class="e1d-addopt border rounded mb-1"><input type="checkbox" id="e1dCatSibToggle" checked> <span id="e1dCatSibText"></span></label>
+                <div class="small text-muted" id="e1dCatSibCats"></div>
+            </div>
             <label class="e1d-addopt fw-bold border-bottom mb-1"><input type="checkbox" id="e1dCatAllSkus"> <span id="e1dCatSkuHead">SKUs</span></label>
-            <div class="e1d-addlist mb-2" id="e1dCatSkus" style="max-height:170px"></div>
+            <div class="e1d-addlist mb-2" id="e1dCatSkus" style="max-height:{{ $ebayCfg['base'] === '/ebay1-data' ? '230' : '170' }}px"></div>
+            <div class="mb-2" id="e1dCatSuggestBox" hidden>
+                <div class="small fw-bold mb-1">Suggested categories <span class="text-muted fw-normal">(click one to pick it)</span></div>
+                <div id="e1dCatSuggest"></div>
+            </div>
             <label class="form-label small fw-bold" for="e1dCatSearch">Move them to this eBay category</label>
             <input type="text" id="e1dCatSearch" class="form-control form-control-sm mb-1" placeholder="Search all eBay categories, e.g. car subwoofers" autocomplete="off">
             <div class="small text-muted mb-1" id="e1dCatCount"></div>
@@ -657,6 +669,8 @@
             const E1_CAT_WORD = E1_AMAZON ? 'product type' : 'category';
             const E1_ITEM_WORD = E1_AMAZON ? 'listing' : 'product';
             const E1_SITE = @json($siteName);
+            // eBay 1 only for now: the Change Category window suggests categories and offers the sibling SKUs.
+            const E1_SIB = E1_BASE === '/ebay1-data';
             const E1_LABEL = @json($ebayCfg['label']);
             const E1_TITLE_NAME = @json($ebayCfg['title_name'] ?? 'eBay title');
             const E1_PRICE_NAME = @json($ebayCfg['price_name'] ?? 'Price');
@@ -1045,11 +1059,144 @@
                 return { selected: false, rows: table.getData('active').filter(passesTab) };
             }
 
+            // ---- eBay 1: sibling SKUs (same parent, or the same SKU name apart from the last word, e.g. GFS RED / GFS BLACK) ----
+            let catSib = new Set(); // SKUs added to the window as siblings of the rows it was opened for
+
+            function skuWords(sku) {
+                return String(sku || '').trim().toUpperCase().split(/\s+/).filter(Boolean);
+            }
+
+            function findSiblings(base) {
+                const have = new Set(base.map(function (r) { return String(r.sku); }));
+                const parents = new Set();
+                const bases = new Set();   // SKU name without its last word
+                const prefixes = new Set(); // every shorter beginning of a SKU name
+                base.forEach(function (r) {
+                    const p = String(r.parent || '').trim().toLowerCase();
+                    if (p) parents.add(p);
+                    const w = skuWords(r.sku);
+                    if (w.length >= 2) {
+                        bases.add(w.slice(0, -1).join(' '));
+                        for (let n = 1; n < w.length; n++) prefixes.add(w.slice(0, n).join(' '));
+                    }
+                });
+                return rows.filter(function (r) {
+                    const sku = String(r.sku || '');
+                    if (!sku || have.has(sku) || isParentRow(r)) return false;
+                    const p = String(r.parent || '').trim().toLowerCase();
+                    if (p && parents.has(p)) return true;
+                    const w = skuWords(sku);
+                    if (w.length < 2) return false;
+                    if (prefixes.has(w.slice(0, -1).join(' '))) return true;
+                    for (let n = 1; n < w.length; n++) if (bases.has(w.slice(0, n).join(' '))) return true;
+                    return false;
+                }).slice(0, 500);
+            }
+
+            function catCurrent(row) {
+                const key = catKey(row);
+                return key === NO_CATEGORY ? 'No category' : key;
+            }
+
+            function renderCatSibSummary() {
+                const box = document.getElementById('e1dCatSibBox');
+                if (!E1_SIB) { box.hidden = true; return; }
+                const sibRows = catRows.filter(function (r) { return catSib.has(String(r.sku)); });
+                box.hidden = false;
+                const picked = sibRows.filter(function (r) { return catPicked.has(String(r.sku)); }).length;
+                const toggle = document.getElementById('e1dCatSibToggle');
+                toggle.disabled = !sibRows.length;
+                toggle.checked = sibRows.length > 0 && picked === sibRows.length;
+                toggle.indeterminate = picked > 0 && picked < sibRows.length;
+                document.getElementById('e1dCatSibText').innerHTML = sibRows.length
+                    ? 'Also move the <b>' + sibRows.length + ' sibling SKU' + (sibRows.length === 1 ? '' : 's') + '</b> (same parent / same SKU name) in one shot <span class="text-muted">· ' + picked + ' ticked</span>'
+                    : 'No sibling SKUs found (same parent or same SKU name).';
+                const counts = {};
+                sibRows.forEach(function (r) { const c = catCurrent(r); counts[c] = (counts[c] || 0) + 1; });
+                const parts = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).map(function (c) { return esc(c) + ' (' + counts[c] + ')'; });
+                document.getElementById('e1dCatSibCats').innerHTML = parts.length ? 'Siblings now sit in: ' + parts.join(' · ') : '';
+            }
+
+            let catSuggestSeq = 0;
+            async function loadCatSuggestions() {
+                const box = document.getElementById('e1dCatSuggestBox');
+                const holder = document.getElementById('e1dCatSuggest');
+                if (!E1_SIB) { box.hidden = true; return; }
+                const seq = ++catSuggestSeq;
+                box.hidden = false;
+                holder.innerHTML = '<div class="small text-muted"><i class="fas fa-spinner fa-spin"></i> Looking for suggestions…</div>';
+                const baseRows = catRows.filter(function (r) { return !catSib.has(String(r.sku)); });
+                const title = String((baseRows[0] || {}).ebay_title || (baseRows[0] || {}).sku || '');
+                const paths = [];
+                const used = {};
+                // "In use": the categories the siblings already sit in (the rows being moved are not counted).
+                catRows.forEach(function (r) {
+                    const key = catKey(r);
+                    if (key === NO_CATEGORY || !catSib.has(String(r.sku))) return;
+                    used[key] = (used[key] || 0) + 1;
+                });
+                Object.keys(used).sort(function (a, b) { return used[b] - used[a]; }).slice(0, 10).forEach(function (p) { paths.push(p); });
+                const qs = new URLSearchParams();
+                qs.set('q', title);
+                paths.forEach(function (p) { qs.append('paths[]', p); });
+                try {
+                    const res = await fetch(E1_BASE + '/category-suggestions?' + qs.toString(), { headers: { Accept: 'application/json' } });
+                    const json = await res.json();
+                    if (seq !== catSuggestSeq) return;
+                    if (!res.ok || json.success === false) throw new Error(json.message || 'No suggestions');
+                    const seen = new Set();
+                    const items = [];
+                    (json.siblings || []).forEach(function (s) {
+                        if (seen.has(s.id)) return;
+                        seen.add(s.id);
+                        items.push({ id: s.id, path: s.path, tag: 'In use · ' + (used[s.from] || 0) + ' SKU' + ((used[s.from] || 0) === 1 ? '' : 's'), ebay: false });
+                    });
+                    (json.ebay || []).forEach(function (s) {
+                        if (seen.has(s.id)) return;
+                        seen.add(s.id);
+                        items.push({ id: s.id, path: s.path, tag: 'eBay suggests', ebay: true });
+                    });
+                    if (!items.length) {
+                        holder.innerHTML = '<div class="small text-muted">No suggestion' + (json.note ? ' (' + esc(json.note) + ')' : '') + '. Search below.</div>';
+                        return;
+                    }
+                    holder.innerHTML = '';
+                    const wrap = document.createElement('div');
+                    wrap.className = 'e1d-catsug';
+                    items.forEach(function (it) {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'e1d-catrow' + (catChoice && catChoice.id === it.id ? ' on' : '');
+                        btn.innerHTML = '<span class="tag' + (it.ebay ? ' ebay' : '') + '">' + esc(it.tag) + '</span>' + esc(it.path) + '<small>' + esc(it.id) + '</small>';
+                        btn.addEventListener('click', function () {
+                            catChoice = { id: it.id, path: it.path };
+                            wrap.querySelectorAll('.e1d-catrow').forEach(function (el) { el.classList.remove('on'); });
+                            btn.classList.add('on');
+                            document.getElementById('e1dCatList').querySelectorAll('.e1d-catrow').forEach(function (el) { el.classList.remove('on'); });
+                            syncCatState();
+                        });
+                        wrap.appendChild(btn);
+                    });
+                    holder.appendChild(wrap);
+                } catch (e) {
+                    if (seq !== catSuggestSeq) return;
+                    holder.innerHTML = '<div class="small text-muted">Suggestions are not available (' + esc(e.message || 'error') + '). Search below.</div>';
+                }
+            }
+
             function renderCatSkus() {
                 const box = document.getElementById('e1dCatSkus');
                 box.innerHTML = '';
-                catRows.forEach(function (row) {
+                let sibHeadDone = false;
+                catRows.forEach(function (row, rowIndex) {
                     const sku = String(row.sku);
+                    if (E1_SIB && catSib.has(sku) && !sibHeadDone) {
+                        sibHeadDone = true;
+                        const head = document.createElement('div');
+                        head.className = 'e1d-sibhead';
+                        head.textContent = 'Siblings (same parent / same SKU name) and the category each is in now';
+                        box.appendChild(head);
+                    }
                     const label = document.createElement('label');
                     label.className = 'e1d-addopt';
                     const cb = document.createElement('input');
@@ -1060,7 +1207,9 @@
                         syncCatState();
                     });
                     const text = document.createElement('span');
-                    text.innerHTML = esc(sku) + ' <small class="text-muted">' + esc(catLabel(catKey(row))) + '</small>';
+                    text.innerHTML = E1_SIB
+                        ? esc(sku) + (catSib.has(sku) ? ' <span class="badge bg-info text-dark">sibling</span>' : '') + ' <small class="text-muted" title="' + esc(catCurrent(row)) + '">now in: ' + esc(catCurrent(row)) + '</small>'
+                        : esc(sku) + ' <small class="text-muted">' + esc(catLabel(catKey(row))) + '</small>';
                     label.appendChild(cb);
                     label.appendChild(text);
                     box.appendChild(label);
@@ -1073,6 +1222,7 @@
                 all.checked = catRows.length > 0 && catPicked.size === catRows.length;
                 all.indeterminate = catPicked.size > 0 && catPicked.size < catRows.length;
                 document.getElementById('e1dCatSkuHead').textContent = 'SKUs to change (' + catPicked.size + ' of ' + catRows.length + ' ticked)';
+                renderCatSibSummary();
                 document.getElementById('e1dCatGo').disabled = catBusy || !catChoice || catPicked.size === 0;
                 const picked = document.getElementById('e1dCatPicked');
                 picked.classList.toggle('on', !!catChoice);
@@ -1113,6 +1263,7 @@
                         btn.addEventListener('click', function () {
                             catChoice = { id: cat.id, path: cat.path };
                             list.querySelectorAll('.e1d-catrow').forEach(function (el) { el.classList.remove('on'); });
+                            document.querySelectorAll('#e1dCatSuggest .e1d-catrow').forEach(function (el) { el.classList.remove('on'); });
                             btn.classList.add('on');
                             syncCatState();
                         });
@@ -1132,6 +1283,11 @@
                     return;
                 }
                 catRows = scope.rows.slice();
+                catSib = new Set();
+                if (E1_SIB) {
+                    // The siblings of the rows (other tabs included) join the list, ticked, with the category each is in now.
+                    findSiblings(catRows).forEach(function (r) { catSib.add(String(r.sku)); catRows.push(r); });
+                }
                 catPicked = new Set(catRows.map(function (r) { return String(r.sku); }));
                 catChoice = null;
                 catBusy = false;
@@ -1143,6 +1299,7 @@
                 renderCatSkus();
                 document.getElementById('e1dCatModal').hidden = false;
                 loadCatList();
+                loadCatSuggestions();
                 setTimeout(function () { document.getElementById('e1dCatSearch').focus(); }, 50);
             }
 
@@ -1402,6 +1559,15 @@
                 document.getElementById('e1dCatSearch').addEventListener('input', function () {
                     clearTimeout(catTimer);
                     catTimer = setTimeout(loadCatList, 300);
+                });
+                document.getElementById('e1dCatSibToggle').addEventListener('change', function () {
+                    const on = this.checked;
+                    catRows.forEach(function (r) {
+                        const sku = String(r.sku);
+                        if (!catSib.has(sku)) return;
+                        if (on) catPicked.add(sku); else catPicked.delete(sku);
+                    });
+                    renderCatSkus();
                 });
                 document.getElementById('e1dCatAllSkus').addEventListener('change', function () {
                     catPicked = this.checked ? new Set(catRows.map(function (r) { return String(r.sku); })) : new Set();
