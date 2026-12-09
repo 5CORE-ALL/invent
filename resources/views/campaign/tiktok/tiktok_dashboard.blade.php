@@ -122,6 +122,11 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" role="switch" id="tt-rule-on">
+                        <label class="form-check-label fw-bold" for="tt-rule-on">Rule <span id="tt-rule-on-txt" class="badge bg-secondary">OFF</span></label>
+                        <span class="small text-muted ms-2">When off, the Sbgt column is hidden and no budget is suggested. Click <em>Save Rule</em> to apply.</span>
+                    </div>
                     <p class="small text-muted mb-3">
                         Each row is a band. Pick <strong>&gt;</strong>, <strong>&gt;=</strong>, <strong>&lt;</strong>, <strong>&lt;=</strong>, or <strong>=</strong>
                         on ACOS From, ACOS To, and Spend. Rows are checked <strong>top to bottom</strong>; the first band whose three
@@ -493,10 +498,12 @@
                              spend_op: g('spend_op'), spend_from: parseFloat(g('spend_from')) || 0, sbgt: parseInt(g('sbgt'), 10) || 0 };
                 }).get();
             }
+            function setOn(on) { $('#tt-rule-on').prop('checked', !!on); $('#tt-rule-on-txt').text(on ? 'ON' : 'OFF').toggleClass('bg-success', !!on).toggleClass('bg-secondary', !on); }
+            $('#tt-rule-on').on('change', function() { setOn(this.checked); });
             function showErr(msg) { $('#tt-rule-err').text(msg || '').toggleClass('d-none', !msg); }
             $('#tt-rule-btn').on('click', function() {
                 showErr('');
-                $.getJSON(RULE_URL).done(function(r) { draw((r && r.bands) || []); })
+                $.getJSON(RULE_URL).done(function(r) { draw((r && r.bands) || []); setOn(r && r.enabled); })
                     .fail(function() { draw([]); showErr('Could not load the rule.'); });
                 bootstrap.Modal.getOrCreateInstance(modalEl).show();
             });
@@ -512,19 +519,21 @@
                 const btn = $(this).prop('disabled', true);
                 showErr('');
                 $.ajax({ url: RULE_SAVE_URL, method: 'POST', contentType: 'application/json', headers: { 'X-CSRF-TOKEN': CSRF },
-                         data: JSON.stringify({ bands: readBands() }) })
-                    .done(function(r) { draw((r && r.rule && r.rule.bands) || readBands()); table.setData(); })
+                         data: JSON.stringify({ bands: readBands(), enabled: $('#tt-rule-on').prop('checked') }) })
+                    .done(function(r) { draw((r && r.rule && r.rule.bands) || readBands()); setOn(r && r.rule && r.rule.enabled); table.setData(); })
                     .fail(function(x) { showErr((x.responseJSON && (x.responseJSON.error || x.responseJSON.message)) || 'Could not save the rule.'); })
                     .always(function() { btn.prop('disabled', false); });
             });
         })();
 
+        let sbgtOn = false;   // the Sbgt rule is OFF until it is switched on in the rule modal
         const table = new Tabulator('#tt-table', {
             ajaxURL: DATA_URL,
             ajaxParams: function() { return { range: range }; },
             ajaxResponse: function(_u, _p, resp) {
                 const s = Object.assign({}, (resp && resp.sums) || {});
                 s.growth_investment = ((resp && resp.data) || []).reduce(function(a, r) { return a + Number(r.growth_investment || 0); }, 0);
+                sbgtOn = !!(resp && resp.sbgt_enabled);
                 summaries.campaigns = { s: s, resp: resp };
                 if (view === 'campaigns') { renderBadges(); }
                 // the Cost column is gone, so keep the highest-spend-first order by sorting the data itself
@@ -550,7 +559,7 @@
                   } },
                 { title: 'Campaign name', field: 'campaign_name', width: 270, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
                 numCol('Current budget', 'budget', 125, wholeMoneyCell),
-                { title: 'Sbgt', field: 'sbgt', width: 80, sorter: 'number', hozAlign: 'center', headerHozAlign: 'center', headerSortStartingDir: 'desc',
+                { title: 'Sbgt', field: 'sbgt', width: 80, visible: false, sorter: 'number', hozAlign: 'center', headerHozAlign: 'center', headerSortStartingDir: 'desc',
                   headerTooltip: 'Suggested daily budget from the Sbgt rule (L30 ACOS + spend). Click "Sbgt Rule" to edit it.',
                   formatter: function(c) {
                       const v = c.getValue();
@@ -582,6 +591,11 @@
                       return '<span title="' + String(v).replace(/[<>"&]/g, '') + '" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + color + ';"></span>';
                   } },
             ],
+        });
+
+        // show the Sbgt column only while the rule is ON
+        table.on('dataLoaded', function() {
+            try { sbgtOn ? table.showColumn('sbgt') : table.hideColumn('sbgt'); } catch (e) { /* column not ready yet */ }
         });
 
         $('#tt-range button').on('click', function() {

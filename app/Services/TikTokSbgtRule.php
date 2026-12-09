@@ -42,6 +42,25 @@ class TikTokSbgtRule
         ];
     }
 
+    /** Is the rule switched on? Off by default: until it is turned on, no Sbgt is suggested. */
+    public static function enabled(): bool
+    {
+        try {
+            if (Schema::hasTable('tiktok_sbgt_rules')) {
+                $row = DB::table('tiktok_sbgt_rules')->where('key', self::KEY)->first();
+                if ($row) {
+                    $rule = json_decode((string) $row->rule, true);
+
+                    return is_array($rule) && ! empty($rule['enabled']);
+                }
+            }
+        } catch (\Throwable) {
+            // treat as off
+        }
+
+        return false;
+    }
+
     /** The saved bands (or the defaults when nothing is saved / the table is missing). */
     public static function bands(): array
     {
@@ -70,7 +89,7 @@ class TikTokSbgtRule
      *
      * @throws \InvalidArgumentException
      */
-    public static function save(array $bands): array
+    public static function save(array $bands, bool $enabled = false): array
     {
         if ($bands === []) {
             throw new \InvalidArgumentException('At least one band is required.');
@@ -108,7 +127,7 @@ class TikTokSbgtRule
 
         DB::table('tiktok_sbgt_rules')->updateOrInsert(
             ['key' => self::KEY],
-            ['rule' => json_encode(['bands' => $clean]), 'updated_at' => now(), 'created_at' => now()]
+            ['rule' => json_encode(['bands' => $clean, 'enabled' => $enabled]), 'updated_at' => now(), 'created_at' => now()]
         );
 
         return self::normalize($clean);

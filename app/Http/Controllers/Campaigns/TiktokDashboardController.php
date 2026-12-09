@@ -25,7 +25,7 @@ class TiktokDashboardController extends Controller
     /** Current Sbgt rule bands (defaults when nothing is saved yet). */
     public function getRule(): JsonResponse
     {
-        return response()->json(['bands' => TikTokSbgtRule::bands()]);
+        return response()->json(['bands' => TikTokSbgtRule::bands(), 'enabled' => TikTokSbgtRule::enabled()]);
     }
 
     /**
@@ -35,14 +35,14 @@ class TiktokDashboardController extends Controller
     public function saveRule(Request $request): JsonResponse
     {
         try {
-            $bands = TikTokSbgtRule::save((array) $request->input('bands', []));
+            $bands = TikTokSbgtRule::save((array) $request->input('bands', []), $request->boolean('enabled'));
         } catch (\InvalidArgumentException $e) {
             return response()->json(['success' => false, 'error' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
             return response()->json(['success' => false, 'error' => 'Could not save the rule: ' . $e->getMessage()], 500);
         }
 
-        return response()->json(['success' => true, 'rule' => ['bands' => $bands]]);
+        return response()->json(['success' => true, 'rule' => ['bands' => $bands, 'enabled' => TikTokSbgtRule::enabled()]]);
     }
 
     public function creatives(Request $request): JsonResponse

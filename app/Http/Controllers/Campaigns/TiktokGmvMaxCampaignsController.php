@@ -37,10 +37,11 @@ class TiktokGmvMaxCampaignsController extends Controller
             $creativeTotals = [];
         }
         // Suggested budget (Sbgt): the rule always runs on the campaign's L30 spend + ACOS, whatever range is shown
+        $sbgtEnabled = TikTokSbgtRule::enabled();
+        $sbgtByCampaign = [];
         try {
             $bands = TikTokSbgtRule::bands();
-            $sbgtByCampaign = [];
-            foreach ($range === 'L30' ? $rows : TikTokGmvMaxCampaignStore::rows('L30') as $c) {
+            foreach (! $sbgtEnabled ? [] : ($range === 'L30' ? $rows : TikTokGmvMaxCampaignStore::rows('L30')) as $c) {
                 $sbgtByCampaign[(string) ($c['campaign_id'] ?? '')] = TikTokSbgtRule::match((float) ($c['cost'] ?? 0), (float) ($c['gross_revenue'] ?? 0), $bands);
             }
         } catch (\Throwable) {
@@ -79,6 +80,7 @@ class TiktokGmvMaxCampaignsController extends Controller
         return response()->json([
             'success' => true,
             'range' => $range,
+            'sbgt_enabled' => $sbgtEnabled,
             'data' => $rows,
             'sums' => [
                 'campaigns' => count($rows),
