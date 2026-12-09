@@ -157,10 +157,19 @@ class SupplierFormController extends Controller
         }
 
         $query = SupplierFormRequest::query()->orderByDesc('id')->limit(300);
+        $hasReopen = Schema::hasColumn('supplier_form_requests', 'reopened_at');
         if ($request->query('status') === 'submitted') {
             $query->whereNotNull('submitted_at');
+            if ($hasReopen) {
+                $query->whereNull('reopened_at');
+            }
         } elseif ($request->query('status') === 'pending') {
-            $query->whereNull('submitted_at');
+            $query->where(function ($q) use ($hasReopen) {
+                $q->whereNull('submitted_at');
+                if ($hasReopen) {
+                    $q->orWhereNotNull('reopened_at');
+                }
+            });
         }
 
         $rows = $query->get()->map(function (SupplierFormRequest $r) {
@@ -213,15 +222,42 @@ class SupplierFormController extends Controller
                 'created_at' => optional($r->created_at)->format('d M Y H:i'),
                 'sent_at' => optional($r->sent_at)->format('d M Y H:i'),
                 'submitted_at' => optional($r->submitted_at)->format('d M Y H:i'),
-                'status' => $r->submitted_at ? 'submitted' : 'pending',
+                'status' => $r->submitted_at ? ($r->reopened_at ? 'reopened' : 'submitted') : 'pending',
                 'can_apply' => in_array($r->form_key, ['profile', 'bank'], true) && $r->submitted_at && $r->supplier_id,
                 'applied_at' => ! empty($r->applied_at) ? $r->applied_at->format('d M Y H:i') : null,
-                'url' => $r->submitted_at ? null : self::urlFor($r),
+                'url' => $r->isOpen() ? self::urlFor($r) : null,
+                'reopened_at' => $r->reopened_at ? $r->reopened_at->format('d M Y H:i') : null,
+                'resubmissions' => count((array) ($r->history ?? [])),
                 'answers' => $answers,
             ];
         })->values();
 
         return response()->json(['success' => true, 'rows' => $rows, 'forms' => self::formList()]);
+    }
+
+    /** Ask the supplier to resubmit: the same link accepts one more submission (and edits). */
+    public function reopen(int $id): JsonResponse
+    {
+        if ($deny = $this->denyUnlessInternal()) {
+            return $deny;
+        }
+        if (! Schema::hasColumn('supplier_form_requests', 'reopened_at')) {
+            return response()->json(['success' => false, 'message' => 'Run: php artisan migrate'], 503);
+        }
+        $req = SupplierFormRequest::find($id);
+        if (! $req || ! $req->submitted_at) {
+            return response()->json(['success' => false, 'message' => 'This form has not been submitted yet.'], 422);
+        }
+        $req->forceFill([
+            'reopened_at' => now(),
+            'reopened_by' => trim((string) (Auth::user()->name ?? '')) ?: 'System',
+        ])->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'The link is open again — the supplier can now edit and resubmit. Send them the link.',
+            'url' => self::urlFor($req),
+        ]);
     }
 
     /** Read-only preview of a form (optionally pre-filled for a supplier). Nothing is created or sent. */
@@ -266,11 +302,29 @@ class SupplierFormController extends Controller
             abort(404);
         }
 
+        $open = $req->isOpen();
+        $reopened = $open && $req->submitted_at;
+        $prefill = $open ? $this->prefillFor($req, $form) : [];
+        $extraRows = [];
+        if ($reopened && is_array($req->data)) {
+            // asked to resubmit: start from what the supplier sent last time
+            foreach ($form['fields'] as $f) {
+                $v = $req->data[$f['name']] ?? null;
+                if ($v === null || $v === '') {
+                    continue;
+                }
+                $prefill[$f['name']] = $f['type'] === 'file' ? asset((string) $v) : $v;
+            }
+            $extraRows = (array) ($req->data[$form['repeat']['key'] ?? ''] ?? []);
+        }
+
         return view('purchase-master.supplier.public-form', [
             'req' => $req,
             'form' => $form,
-            'prefill' => $req->submitted_at ? [] : $this->prefillFor($req, $form),
-            'submitted' => (bool) $req->submitted_at,
+            'prefill' => $prefill,
+            'prefillExtras' => $extraRows,
+            'reopened' => (bool) $reopened,
+            'submitted' => ! $open,
             'justSubmitted' => (bool) session('supplier_form_saved'),
         ]);
     }
@@ -387,7 +441,7 @@ class SupplierFormController extends Controller
         if (! $req || ! $form) {
             abort(404);
         }
-        if ($req->submitted_at) {
+        if (! $req->isOpen()) {
             return redirect()->route('supplier.form.public', $token);
         }
 
@@ -406,7 +460,8 @@ class SupplierFormController extends Controller
                     $file->move($dir, $fileName);
                     $clean[$f['name']] = 'uploads/supplier-forms/' . $fileName;
                 } else {
-                    $clean[$f['name']] = null;
+                    // resubmitting without choosing a new picture keeps the one sent before
+                    $clean[$f['name']] = $req->submitted_at && is_array($req->data) ? ($req->data[$f['name']] ?? null) : null;
                 }
                 continue;
             }
@@ -433,14 +488,23 @@ class SupplierFormController extends Controller
         // Only the first submit wins, even if the link is opened twice at the same moment.
         $saved = DB::transaction(function () use ($req, $clean, $request) {
             $row = SupplierFormRequest::where('id', $req->id)->lockForUpdate()->first();
-            if (! $row || $row->submitted_at) {
+            if (! $row || ! $row->isOpen()) {
                 return false;
             }
-            $row->update([
+            $update = [
                 'data' => $clean,
                 'submitted_at' => now(),
                 'submitted_ip' => mb_substr((string) $request->ip(), 0, 64),
-            ]);
+            ];
+            if ($row->submitted_at) {
+                // a resubmission: keep the earlier answers, lock the link again, let 5Core apply the new answers
+                $hist = (array) ($row->history ?? []);
+                $hist[] = ['submitted_at' => optional($row->submitted_at)->toDateTimeString(), 'data' => $row->data];
+                $update['history'] = $hist;
+                $update['reopened_at'] = null;
+                $update['applied_at'] = null;
+            }
+            $row->update($update);
 
             return true;
         });

@@ -100,6 +100,12 @@
                     </p>
                 </div>
             @else
+                @if (! empty($reopened))
+                    <div class="sf-info" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;">
+                        You can update your answers and submit again — we asked for a resubmission. · 您可以修改答案并重新提交（我们已请求重新提交）。
+                    </div>
+                @endif
+
                 @if (! empty($preview))
                     <div class="sf-info" style="background:#fff3cd;border-color:#ffe69c;color:#664d03;">
                         <b>Preview only</b> — this is how the supplier sees the form. Nothing can be submitted from here and no link was created.
@@ -219,7 +225,7 @@
                     </div>
 
                     @if (! empty($form['repeat']))
-                        @php $oldRows = (array) old($form['repeat']['key'], []); @endphp
+                        @php $oldRows = (array) old($form['repeat']['key'], $prefillExtras ?? []); @endphp
                         <div id="sfRepList" data-max="{{ (int) $form['repeat']['max'] }}">
                             @foreach (array_values($oldRows) as $ri => $oldRow)
                                 @include('purchase-master.supplier.public-form-repeat', ['form' => $form, 'idx' => $ri, 'row' => (array) $oldRow])

@@ -6274,6 +6274,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/supplier/drafts/send', [SupplierController::class, 'sendSupplierDraft'])->name('supplier.drafts.send');
     Route::get('/supplier/forms/preview', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'preview'])->name('supplier.forms.preview');
     Route::post('/supplier/forms/link', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'link'])->name('supplier.forms.link');
+    Route::post('/supplier/forms/{id}/reopen', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'reopen'])->whereNumber('id')->name('supplier.forms.reopen');
     Route::post('/supplier/forms/{id}/apply', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'applyToSupplier'])->whereNumber('id')->name('supplier.forms.apply');
     Route::get('/supplier/forms/responses', [\App\Http\Controllers\PurchaseMaster\SupplierFormController::class, 'responses'])->name('supplier.forms.responses');
     Route::post('/supplier.create', [SupplierController::class, 'postSupplier'])->name('supplier.create');

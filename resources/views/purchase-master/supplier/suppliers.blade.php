@@ -1789,8 +1789,8 @@
             <div class="modal-body">
                 <div class="alert alert-danger py-2 d-none" id="sdmError"></div>
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                    <label class="small fw-semibold mb-0" for="sdmSupplier">Fill in for:</label>
-                    <select id="sdmSupplier" class="form-select form-select-sm" style="max-width: 260px;">
+                    <label class="small fw-semibold mb-0 d-none" for="sdmSupplier">Fill in for:</label>
+                    <select id="sdmSupplier" class="form-select form-select-sm d-none" style="max-width: 260px;">
                         <option value="">— Select a supplier —</option>
                     </select>
                     <label class="small fw-semibold mb-0 ms-2" for="sdmSender"><i class="mdi mdi-email-fast-outline"></i> Send from:</label>
@@ -1798,7 +1798,7 @@
                     <button type="button" class="btn btn-primary btn-sm ms-auto" id="sdmAddToggle"><i class="mdi mdi-plus"></i> Add</button>
                 </div>
                 <div class="small text-muted mb-2" id="sdmHelp">
-                    Pick a supplier to fill in the placeholders, then press <b>Send</b> to email it straight from the system (no mail app opens) or <b>Copy</b> to copy it.
+                    Tick a supplier in the table to fill in the placeholders, then press <b>Send</b> to email it straight from the system (no mail app opens) or <b>Copy</b> to copy it.
                     On any draft use <b>Attach form</b> to add a one-time form link the supplier can fill in only once (answers appear under <b>Form responses</b>).
                 </div>
                 <div class="alert alert-success py-2 mb-2 d-none" id="sdmBulk">
@@ -4532,7 +4532,7 @@
                 const d = find(mail);
                 const bulk = isBulk();
                 const ids = bulk ? selectedIds() : [targetSupplierId()].filter(Boolean);
-                if (!ids.length) { showErr('Pick a supplier ("Fill in for") or tick a supplier in the table first.'); return; }
+                if (!ids.length) { showErr('Tick a supplier in the table first.'); return; }
                 const from = senderSel.options[senderSel.selectedIndex] ? senderSel.options[senderSel.selectedIndex].textContent : '';
                 const formName = attachKey(d) ? formTitle(attachKey(d)) : '';
                 const who = bulk ? ids.length + ' separate emails (one per selected supplier)'
@@ -4837,6 +4837,8 @@
             }
             bodyEl.innerHTML = list.map(function (r) {
                 const done = r.status === 'submitted';
+                const reopened = r.status === 'reopened';
+                const viewable = done || reopened;
                 const open = openIds.has(r.id);
                 let html = '<tr>' +
                     '<td><div class="fw-semibold">' + esc(r.supplier) + '</div><div class="small text-muted">' + esc(r.email || '') + '</div></td>' +
@@ -4844,13 +4846,16 @@
                     '<td>' + esc(r.created_by || '') + '</td>' +
                     '<td class="small text-nowrap">' + esc(r.created_at) + '</td>' +
                     '<td>' + (done
-                        ? '<span class="badge bg-success">Submitted</span><div class="small text-muted">' + esc(r.submitted_at) + '</div>'
+                        ? '<span class="badge bg-success">Submitted</span><div class="small text-muted">' + esc(r.submitted_at) + '</div>' + (r.resubmissions ? '<div class="small text-muted">Resubmitted ' + r.resubmissions + '×</div>' : '')
+                        : reopened
+                        ? '<span class="badge bg-info text-dark">Resubmission requested</span><div class="small text-muted">since ' + esc(r.reopened_at) + '</div>'
                         : '<span class="badge bg-warning text-dark">Waiting for supplier</span>') + '</td>' +
                     '<td class="text-end text-nowrap">' +
-                        (done ? '<button type="button" class="btn btn-sm ' + (open ? 'btn-info text-white' : 'btn-outline-info') + ' sr-view" data-id="' + r.id + '"><i class="mdi mdi-eye-outline"></i> ' + (open ? 'Hide' : 'View') + '</button>'
-                              : '<button type="button" class="btn btn-sm btn-outline-secondary sr-copy" data-url="' + esc(r.url) + '"><i class="mdi mdi-link-variant"></i> Copy link</button>') +
+                        (viewable ? '<button type="button" class="btn btn-sm ' + (open ? 'btn-info text-white' : 'btn-outline-info') + ' sr-view" data-id="' + r.id + '"><i class="mdi mdi-eye-outline"></i> ' + (open ? 'Hide' : 'View') + '</button> ' : '') +
+                        (done ? '<button type="button" class="btn btn-sm btn-outline-warning sr-reopen" data-id="' + r.id + '" title="Let the supplier edit and submit this form again"><i class="mdi mdi-lock-open-variant-outline"></i> Ask to resubmit</button>' : '') +
+                        (!done && r.url ? '<button type="button" class="btn btn-sm btn-outline-secondary sr-copy" data-url="' + esc(r.url) + '"><i class="mdi mdi-link-variant"></i> Copy link</button>' : '') +
                     '</td></tr>';
-                if (done && open) {
+                if (viewable && open) {
                     html += '<tr class="table-light"><td colspan="6"><div class="row g-2">' +
                         (r.answers.length ? r.answers.map(a =>
                             '<div class="col-md-4"><div class="small text-muted">' + esc(a.label) + ' <span class="opacity-75">' + esc(a.zh) + '</span></div>' +
@@ -4919,6 +4924,28 @@
                     errEl.textContent = err.message;
                     apply.disabled = false;
                     apply.innerHTML = orig;
+                }
+                return;
+            }
+            const reopenBtn = e.target.closest('.sr-reopen');
+            if (reopenBtn) {
+                if (!confirm('Open this form again so the supplier can edit and resubmit it?\n(The earlier answers are kept.)')) return;
+                reopenBtn.disabled = true;
+                try {
+                    const res = await fetch(applyBase + '/' + reopenBtn.dataset.id + '/reopen', {
+                        method: 'POST',
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrfToken },
+                    });
+                    const j = await res.json().catch(() => ({}));
+                    if (!res.ok || j.success === false) throw new Error(j.message || 'Could not reopen the form.');
+                    await load();
+                    errEl.className = 'alert alert-success py-2';
+                    errEl.textContent = j.message;
+                    try { await navigator.clipboard.writeText(j.url); errEl.textContent += ' (Link copied.)'; } catch (e2) { /* copy button is on the row */ }
+                } catch (err) {
+                    errEl.className = 'alert alert-danger py-2';
+                    errEl.textContent = err.message;
+                    reopenBtn.disabled = false;
                 }
                 return;
             }
