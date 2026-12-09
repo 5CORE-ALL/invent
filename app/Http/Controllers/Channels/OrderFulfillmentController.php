@@ -1478,6 +1478,14 @@ class OrderFulfillmentController extends SalesOrderFulfillmentController
             return $query->whereBetween($table.'.'.$column, [$bounds['from_date'], $bounds['to_date']]);
         }
 
+        // Doba and Shein save the order time as a China (Asia/Shanghai) wall clock. Compared with the Pacific bounds below,
+        // every order of the last ~15 hours looked like "tomorrow" and was cut off, so new orders never reached Pending.
+        if (in_array($slug, ['doba', 'shein'], true)) {
+            $china = $this->californiaSqlBounds($from, $to, 'Asia/Shanghai');
+
+            return $query->whereBetween($table.'.'.$column, [$china['from_dt'], $china['to_dt']]);
+        }
+
         return $query->whereBetween($table.'.'.$column, [$bounds['from_dt'], $bounds['to_dt']]);
     }
 
