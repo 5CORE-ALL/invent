@@ -169,9 +169,13 @@
             margin-bottom: 8px;
             font-size: 0.85rem;
         }
-        .miss-badge { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 3px; border-radius: 999px; background: #fde8e8; color: #c0392b; font-size: .68rem; font-weight: 700; line-height: 1.5; cursor: pointer; vertical-align: middle; }
-        .miss-badge:hover { background: #f8c9c9; }
-        .miss-badge.is-active { background: #dc3545; color: #fff; box-shadow: 0 0 0 2px rgba(220, 53, 69, .25); }
+        .miss-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+        .miss-bar-label { font-size: .78rem; font-weight: 600; color: #6c757d; }
+        .miss-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px 2px 10px; border-radius: 999px; background: #fff; border: 1px solid #f1b0b0; color: #495057; font-size: .78rem; font-weight: 600; line-height: 1.5; cursor: pointer; user-select: none; }
+        .miss-badge .miss-n { min-width: 22px; padding: 0 6px; border-radius: 999px; background: #fde8e8; color: #c0392b; font-size: .72rem; text-align: center; }
+        .miss-badge:hover { background: #fff5f5; }
+        .miss-badge.is-active { background: #dc3545; border-color: #dc3545; color: #fff; box-shadow: 0 0 0 2px rgba(220, 53, 69, .25); }
+        .miss-badge.is-active .miss-n { background: #fff; color: #dc3545; }
         /* Draft emails: borderless View / Send / Copy + Edit / Delete icons */
         .sdm-actions { display: flex; align-items: flex-start; gap: 2px; flex: 0 0 auto; }
         .sdm-act { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; min-width: 52px; padding: 4px 8px; border: 0 !important; outline: 0; background: transparent; border-radius: 8px; font-size: .74rem; font-weight: 600; line-height: 1.2; cursor: pointer; box-shadow: none !important; }
@@ -1267,6 +1271,17 @@
                     </div>
                 </form>
 
+                <div class="miss-bar" id="miss-bar">
+                    <span class="miss-bar-label"><i class="mdi mdi-circle-small text-danger"></i>No data:</span>
+                    <span class="miss-badge" data-miss="alibaba" role="button" tabindex="0" title="Show only suppliers with no Ali (red dot). Click again to clear.">Ali <b class="miss-n">{{ (int) ($missingCounts['alibaba'] ?? 0) }}</b></span>
+                    <span class="miss-badge" data-miss="link_1688" role="button" tabindex="0" title="Show only suppliers with no 1688 (red dot). Click again to clear.">1688 <b class="miss-n">{{ (int) ($missingCounts['link_1688'] ?? 0) }}</b></span>
+                    <span class="miss-badge" data-miss="qq" role="button" tabindex="0" title="Show only suppliers with no QQ (red dot). Click again to clear.">QQ <b class="miss-n">{{ (int) ($missingCounts['qq'] ?? 0) }}</b></span>
+                    <span class="miss-badge" data-miss="email" role="button" tabindex="0" title="Show only suppliers with no Email (red dot). Click again to clear.">Email <b class="miss-n">{{ (int) ($missingCounts['email'] ?? 0) }}</b></span>
+                    <span class="miss-badge" data-miss="whatsapp" role="button" tabindex="0" title="Show only suppliers with no WhatsApp (red dot). Click again to clear.">WhatsApp <b class="miss-n">{{ (int) ($missingCounts['whatsapp'] ?? 0) }}</b></span>
+                    <span class="miss-badge" data-miss="bank" role="button" tabindex="0" title="Show only suppliers with no Bank (red dot). Click again to clear.">Bank <b class="miss-n">{{ (int) ($missingCounts['bank'] ?? 0) }}</b></span>
+                    <span class="miss-badge" data-miss="wechat" role="button" tabindex="0" title="Show only suppliers with no WeChat (red dot). Click again to clear.">WeChat <b class="miss-n">{{ (int) ($missingCounts['wechat'] ?? 0) }}</b></span>
+                </div>
+
                 <div class="supplier-bulk-banner" id="supplier-bulk-banner" role="status" aria-live="polite">
                     <i class="mdi mdi-information-outline"></i>
                     <span id="supplier-bulk-banner-text" class="me-1"></span>
@@ -1301,13 +1316,13 @@
                                 <th class="sortable" data-sort-key="zone">Zone <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable" data-sort-key="phone">Phone <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="sortable" data-sort-key="rating">Rating <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="sortable" data-sort-key="alibaba" title="Alibaba">Ali <span class="miss-badge" data-miss="alibaba" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['alibaba'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="sortable" data-sort-key="link_1688">1688 <span class="miss-badge" data-miss="link_1688" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['link_1688'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="sortable" data-sort-key="qq">QQ <span class="miss-badge" data-miss="qq" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['qq'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="sortable" data-sort-key="email">Email <span class="miss-badge" data-miss="email" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['email'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="sortable" data-sort-key="whatsapp">WhatsApp <span class="miss-badge" data-miss="whatsapp" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['whatsapp'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
-                                <th class="text-center">Bank <span class="miss-badge" data-miss="bank" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['bank'] ?? 0) }}</span></th>
-                                <th class="sortable" data-sort-key="wechat">WeChat <span class="miss-badge" data-miss="wechat" title="Suppliers with no data here (red dot). Click to show only them.">{{ (int) ($missingCounts['wechat'] ?? 0) }}</span> <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable" data-sort-key="alibaba" title="Alibaba">Ali <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable" data-sort-key="link_1688">1688 <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable" data-sort-key="qq">QQ <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable" data-sort-key="email">Email <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="sortable" data-sort-key="whatsapp">WhatsApp <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
+                                <th class="text-center">Bank</th>
+                                <th class="sortable" data-sort-key="wechat">WeChat <span class="sort-icon"><i class="mdi mdi-unfold-more-horizontal"></i></span></th>
                                 <th class="text-center" title="Who edited this supplier, and when">History</th>
                                 <th class="text-end">Actions</th>
                             </tr>
@@ -2901,7 +2916,7 @@
 
             // Column sorting state (server-side; round-tripped through loadSuppliers).
             // Initialised from the request that rendered this page so deep-links / refreshes work.
-            // Red-count badges in the Ali / 1688 / QQ / Email / WhatsApp / Bank / WeChat headers:
+            // Red-count chips ("No data:" bar above the table) for Ali / 1688 / QQ / Email / WhatsApp / Bank / WeChat:
             // click one to show only suppliers that lack that data (click again to clear; several = all of them).
             var missingActive = new Set(@json($missingActive ?? []));
             function updateMissingBadges() {
@@ -2942,7 +2957,6 @@
             });
 
             $(document).on('click', '#suppliers-table thead th.sortable', function (e) {
-                if ($(e.target).closest('.miss-badge').length) return;
                 var key = $(this).attr('data-sort-key');
                 if (!key) return;
                 if (currentSort.key === key) {
@@ -3220,7 +3234,7 @@
                             if (response.missingCounts) {
                                 $('.miss-badge').each(function () {
                                     var k = $(this).attr('data-miss');
-                                    if (response.missingCounts[k] !== undefined) { $(this).text(response.missingCounts[k]); }
+                                    if (response.missingCounts[k] !== undefined) { $(this).find('.miss-n').text(response.missingCounts[k]); }
                                 });
                             }
                             // Update count badge with smooth transition
