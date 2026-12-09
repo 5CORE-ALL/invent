@@ -29,6 +29,18 @@
         .mat-dil-name { flex: 1 1 auto; font-weight: 600; color: #334155; }
         .mat-dil-val { font-weight: 700; min-width: 48px; text-align: right; }
         .mat-dil-pct { color: #64748b; min-width: 36px; text-align: right; }
+        /* Inventory / sales badge per Dil slab (Inv@SP, Inv@LP, sales and sales ÷ Inv@SP) */
+        .mat-sbadge { border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; padding: 6px 10px; margin: 0 0 14px; overflow-x: auto; }
+        .mat-srow { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.3; padding: 2px 0; min-width: 960px; }
+        .mat-srow.is-filterable { cursor: pointer; }
+        .mat-srow.is-filterable:hover { background: #eef2ff; border-radius: 4px; }
+        .mat-srow.is-active { background: #e0e7ff; border-radius: 4px; }
+        .mat-srow.mat-shead { color: #94a3b8; font-size: 11px; font-weight: 600; }
+        .mat-srow.mat-stotal { border-top: 1px dashed #cbd5e1; margin-top: 2px; padding-top: 3px; }
+        .mat-sname { flex: 1 1 auto; min-width: 110px; font-weight: 600; color: #334155; }
+        .mat-snum { min-width: 92px; text-align: right; font-weight: 700; }
+        .mat-scnt { min-width: 50px; text-align: right; color: #64748b; }
+        .mat-sdot { display: inline-block; width: 14px; height: 14px; flex: 0 0 14px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12); }
         .mat-dil-dot {
             display: inline-block; width: 16px; height: 16px; flex: 0 0 16px; border-radius: 50%;
             box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
@@ -50,9 +62,14 @@
                             <option value="gt0">INV &gt; 0</option>
                             <option value="0">INV = 0</option>
                         </select>
+                        <select id="mat-filter" class="form-select form-select-sm" aria-label="Filter" title="Filter by Dil range (per slab)">
+                            <option value="">Filter: Dil Range (All Slabs)</option>
+                        </select>
                         <button type="button" id="mat-clear-band" class="btn btn-sm btn-outline-secondary" style="display:none;">Clear Dil filter</button>
                         <span class="text-muted small ms-auto" id="mat-count"></span>
                     </div>
+
+                    <div class="mat-sbadge" id="mat-sales-badge"></div>
 
                     <div class="mat-dil-pies">
                         <div class="mat-dil-wrap">
@@ -114,6 +131,33 @@
                 if (abs >= 1000) return '$' + Math.round(v / 1000).toLocaleString('en-US') + 'K';
                 return '$' + v.toLocaleString('en-US');
             }
+            // Full dollars (per SKU), e.g. $12,345.
+            function usd(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('en-US'); }
+            function pctText(v) { return v == null ? '—' : v.toFixed(2) + '%'; }
+            function skuKey(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ''); }
+            let salesLoaded = false, salesFailed = false;
+
+            // Per SKU: Inv@SP $ = INV x Std Prc, Inv@LP $ = INV x LP, share of total Inv@SP,
+            // and Today / Yesterday sales as a % of the SKU's Inv@SP $ (same as All Marketplace Master).
+            function enrichRows(rows, salesBySku) {
+                let totalSp = 0;
+                rows.forEach(function (r) {
+                    const inv = Math.max(0, num(r.INV));
+                    r.inv_sp = inv * num(r.std_price);
+                    r.inv_lp = inv * num(r.lp);
+                    if (inv > 0) totalSp += r.inv_sp;
+                    // Before the sales load: blank. After: a SKU with no orders is 0.
+                    const s = salesBySku ? (salesBySku[skuKey(r.sku)] || {}) : null;
+                    r.today = s ? num(s.today) : null;
+                    r.yesterday = s ? num(s.yesterday) : null;
+                    r.l30_sales = s ? num(s.l30_sales) : null;
+                });
+                rows.forEach(function (r) {
+                    r.sp_pct = (num(r.INV) > 0 && totalSp > 0) ? r.inv_sp / totalSp * 100 : null;
+                    r.y_pct = (r.yesterday != null && r.inv_sp > 0) ? r.yesterday / r.inv_sp * 100 : null;
+                    r.t_pct = (r.today != null && r.inv_sp > 0) ? r.today / r.inv_sp * 100 : null;
+                });
+            }
             function slabKey(dil) {
                 const n = Math.round(num(dil) * 100) / 100;
                 if (n === 0) return '0';
@@ -165,6 +209,52 @@
                 return true;
             }
             function rowBand(d) { return num(d.INV) > 0 ? slabKey(d.dil) : null; }
+
+            // Badge on top: one row per Dil slab with Inv@SP $, Inv@LP $, % of total, sales and sales ÷ Inv@SP $.
+            function drawSalesBadge() {
+                const rows = allRows.filter(passesToolbar).filter(function (r) { return num(r.INV) > 0; });
+                const zero = function () { return { n: 0, sp: 0, lp: 0, today: 0, yest: 0, l30: 0 }; };
+                const acc = {}, tot = zero();
+                SLABS.forEach(function (s) { acc[s.key] = zero(); });
+                rows.forEach(function (r) {
+                    const a = acc[slabKey(r.dil)];
+                    [a, tot].forEach(function (t) {
+                        t.n += 1; t.sp += num(r.inv_sp); t.lp += num(r.inv_lp);
+                        t.today += num(r.today); t.yest += num(r.yesterday); t.l30 += num(r.l30_sales);
+                    });
+                });
+                const sales = function (v) { return salesLoaded ? usd(v) : '…'; };
+                const ratio = function (v, sp) { return (salesLoaded && sp > 0) ? (v / sp * 100).toFixed(2) + '%' : '—'; };
+                const share = function (sp) { return tot.sp > 0 ? Math.round(sp / tot.sp * 100) + '%' : '—'; };
+                function line(label, a, cls, color, band) {
+                    return '<div class="mat-srow ' + cls + '"' + (band ? ' data-band="' + band + '"' : '') + '>'
+                        + '<span class="mat-sname">' + esc(label) + '</span>'
+                        + '<span class="mat-scnt">' + a.n.toLocaleString('en-US') + '</span>'
+                        + '<span class="mat-snum" title="INV x Std Prc">' + money(a.sp) + '</span>'
+                        + '<span class="mat-snum" title="INV x LP">' + money(a.lp) + '</span>'
+                        + '<span class="mat-snum">' + share(a.sp) + '</span>'
+                        + '<span class="mat-snum">' + sales(a.today) + '</span>'
+                        + '<span class="mat-snum">' + sales(a.yest) + '</span>'
+                        + '<span class="mat-snum">' + sales(a.l30) + '</span>'
+                        + '<span class="mat-snum">' + ratio(a.yest, a.sp) + '</span>'
+                        + '<span class="mat-snum">' + ratio(a.today, a.sp) + '</span>'
+                        + '<span class="mat-sdot" style="' + (color ? 'background:' + color + ';' : 'visibility:hidden;') + '"></span></div>';
+                }
+                let html = '<div class="mat-srow mat-shead">'
+                    + '<span class="mat-sname">Dil slab</span><span class="mat-scnt">SKU</span>'
+                    + '<span class="mat-snum">Inv@SP $</span><span class="mat-snum">Inv@LP $</span><span class="mat-snum">% of total</span>'
+                    + '<span class="mat-snum">Today Sales</span><span class="mat-snum">Y Sales</span><span class="mat-snum">L30 Sales</span>'
+                    + '<span class="mat-snum" title="Yesterday sales / Inv@SP $">Y Sales Inv %</span>'
+                    + '<span class="mat-snum" title="Today sales / Inv@SP $">T Sales Inv %</span>'
+                    + '<span class="mat-sdot" style="visibility:hidden;"></span></div>';
+                SLABS.forEach(function (s) {
+                    html += line(s.label, acc[s.key], 'is-filterable' + (activeBand === s.key ? ' is-active' : ''), s.color, s.key);
+                });
+                html += line('Total', tot, 'mat-stotal', null, null);
+                if (salesFailed) html += '<div class="text-danger" style="font-size:11px;">Could not load sales data.</div>';
+                else if (!salesLoaded) html += '<div class="text-muted" style="font-size:11px;">Loading sales from the marketplace order tables…</div>';
+                document.getElementById('mat-sales-badge').innerHTML = html;
+            }
 
             function drawBadges() {
                 const rows = allRows.filter(passesToolbar).filter(function (r) { return num(r.INV) > 0; });
@@ -267,6 +357,14 @@
                             return '<span style="color:' + slabColor(v) + ';font-weight:700;">' + v.toFixed(2) + '%</span>';
                         },
                     },
+                    { title: 'Inv@SP $', field: 'inv_sp', hozAlign: 'right', sorter: 'number', width: 105, headerTooltip: 'INV x Std Prc', formatter: function (c) { return usd(c.getValue()); } },
+                    { title: 'Inv@LP $', field: 'inv_lp', hozAlign: 'right', sorter: 'number', width: 105, headerTooltip: 'INV x LP', formatter: function (c) { return usd(c.getValue()); } },
+                    { title: '% of total', field: 'sp_pct', hozAlign: 'right', sorter: 'number', width: 95, headerTooltip: 'Share of total Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
+                    { title: 'Today Sales', field: 'today', hozAlign: 'right', sorter: 'number', width: 105, formatter: function (c) { return c.getValue() == null ? '' : usd(c.getValue()); } },
+                    { title: 'Y Sales', field: 'yesterday', hozAlign: 'right', sorter: 'number', width: 95, formatter: function (c) { return c.getValue() == null ? '' : usd(c.getValue()); } },
+                    { title: 'L30 Sales', field: 'l30_sales', hozAlign: 'right', sorter: 'number', width: 105, formatter: function (c) { return c.getValue() == null ? '' : usd(c.getValue()); } },
+                    { title: 'Y Sales Inv %', field: 'y_pct', hozAlign: 'right', sorter: 'number', width: 115, headerTooltip: 'Yesterday sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
+                    { title: 'T Sales Inv %', field: 't_pct', hozAlign: 'right', sorter: 'number', width: 115, headerTooltip: 'Today sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
                 ],
             });
 
@@ -278,7 +376,9 @@
                     return true;
                 });
                 drawBadges();
+                drawSalesBadge();
                 document.getElementById('mat-clear-band').style.display = activeBand ? '' : 'none';
+                document.getElementById('mat-filter').value = activeBand || '';
                 document.getElementById('mat-count').textContent = table.getDataCount('active') + ' of ' + allRows.length + ' SKUs';
             }
             function setBand(key) {
@@ -288,9 +388,26 @@
 
             document.getElementById('mat-search').addEventListener('input', applyFilters);
             document.getElementById('mat-inv-filter').addEventListener('change', applyFilters);
+
+            // "Filter" dropdown: Dil range, one option per slab (stays in sync with the badge/bar clicks).
+            const filterSelect = document.getElementById('mat-filter');
+            SLABS.forEach(function (s) {
+                const opt = document.createElement('option');
+                opt.value = s.key;
+                opt.textContent = 'Dil: ' + s.label;
+                filterSelect.appendChild(opt);
+            });
+            filterSelect.addEventListener('change', function () {
+                activeBand = filterSelect.value || null;
+                applyFilters();
+            });
             document.getElementById('mat-clear-band').addEventListener('click', function () { setBand(null); });
             document.querySelector('.mat-dil-pies').addEventListener('click', function (e) {
                 const row = e.target.closest('.mat-dil-row.is-filterable');
+                if (row) setBand(row.getAttribute('data-band'));
+            });
+            document.getElementById('mat-sales-badge').addEventListener('click', function (e) {
+                const row = e.target.closest('.mat-srow.is-filterable');
                 if (row) setBand(row.getAttribute('data-band'));
             });
 
@@ -299,10 +416,33 @@
                 headers: { 'Accept': 'application/json' },
             }).then(function (r) { return r.json(); }).then(function (rows) {
                 allRows = (Array.isArray(rows) ? rows : []).filter(function (r) { return !isParent(r); });
+                enrichRows(allRows, null);
                 table.setData(allRows).then(applyFilters);
+                loadSales();
             }).catch(function () {
                 table.alert('Failed to load data', 'error');
             });
+
+            // Today / Yesterday / L30 sales per SKU (marketplace order tables, same source as Sales by Dil Slab).
+            // Slower than the inventory data, so it is merged in once it arrives.
+            function loadSales() {
+                fetch('/sales-by-dil-slab-data', {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' },
+                }).then(function (r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                }).then(function (res) {
+                    const bySku = {};
+                    (res.rows || []).forEach(function (s) { bySku[skuKey(s.sku)] = s; });
+                    salesLoaded = true;
+                    enrichRows(allRows, bySku);
+                    table.replaceData(allRows).then(applyFilters);
+                }).catch(function () {
+                    salesFailed = true;
+                    drawSalesBadge();
+                });
+            }
         })();
     </script>
 @endsection
