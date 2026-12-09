@@ -5869,10 +5869,12 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/shopifyB2C-zero-view', action: [Shopifyb2cZeroController::class, 'shopifyb2cZeroView'])->name('shopifyB2C.zero.view');
     Route::get('/shopifyB2C-low-visibility-view', action: [Shopifyb2cLowVisibilityController::class, 'shopifyb2cLowVisibilityView'])->name('shopifyB2C.low.visibility.view');
     Route::get('/shopifyB2C', [Shopifyb2cController::class, 'shopifyb2cView'])->name('shopifyB2C');
-    Route::get('/shopify-ads-master', [ShopifyAdsMasterController::class, 'index'])->name('shopify.ads.master');
-    Route::get('/shopify-ads-master/data', [ShopifyAdsMasterController::class, 'data'])->name('shopify.ads.master.data');
-    Route::get('/shopify-ads-master/history', [ShopifyAdsMasterController::class, 'history'])->name('shopify.ads.master.history');
-    Route::get('/shopify-ads-master/channel-summary', [ShopifyAdsMasterController::class, 'channelSummary'])->name('shopify.ads.master.channel.summary');
+    // old address still works: send bookmarks / old links to the new URL
+    Route::redirect('/shopify-ads-master', '/social-media-dashboard', 301);
+    Route::get('/social-media-dashboard', [ShopifyAdsMasterController::class, 'index'])->name('shopify.ads.master');
+    Route::get('/social-media-dashboard/data', [ShopifyAdsMasterController::class, 'data'])->name('shopify.ads.master.data');
+    Route::get('/social-media-dashboard/history', [ShopifyAdsMasterController::class, 'history'])->name('shopify.ads.master.history');
+    Route::get('/social-media-dashboard/channel-summary', [ShopifyAdsMasterController::class, 'channelSummary'])->name('shopify.ads.master.channel.summary');
     Route::get('/shopify-ads-master-duplicate', [\App\Http\Controllers\MarketPlace\ShopifyAdsMasterDuplicateController::class, 'index'])->name('shopify.ads.master.duplicate');
     Route::get('/shopify-ads-master-duplicate/data', [\App\Http\Controllers\MarketPlace\ShopifyAdsMasterDuplicateController::class, 'data'])->name('shopify.ads.master.duplicate.data');
     Route::get('/shopify-ads-master-duplicate/history', [\App\Http\Controllers\MarketPlace\ShopifyAdsMasterDuplicateController::class, 'history'])->name('shopify.ads.master.duplicate.history');
