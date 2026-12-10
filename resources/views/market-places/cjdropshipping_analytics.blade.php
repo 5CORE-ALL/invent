@@ -305,7 +305,6 @@
                                     return '<span style="color:#0d6efd;font-size:11px;font-weight:600;">' + cjEsc(v) + '</span>';
                                 }
                             },
-                            (window.ParentExpand ? ParentExpand.columnDef() : { title: 'P', field: '_parent_expand', width: 36, headerSort: false }),
                             {
                                 title: 'SKU',
                                 field: 'sku',
