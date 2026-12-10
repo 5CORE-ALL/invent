@@ -10040,6 +10040,155 @@ class TaskController extends Controller
         ]);
     }
 
+    /**
+     * Daily active-time history behind the Y Time dot (one member, or every member the viewer may see).
+     * Hours per Pacific day, ending yesterday. Each day is the larger of the attendance summary, the
+     * attendance sessions and (for Team Logger people) the stored Team Logger hours; yesterday itself
+     * uses the exact same calculation as the Y Time column.
+     */
+    public function yesterdayTimeHistory(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_id' => 'nullable|integer|exists:users,id',
+            'days' => 'nullable|integer|in:7,14,30,60,90',
+        ]);
+        $days = (int) ($validated['days'] ?? 30);
+
+        $visible = $this->getTaskSummaryVisibleUserIds(Auth::user());
+        $userId = isset($validated['user_id']) ? (int) $validated['user_id'] : 0;
+
+        if ($userId > 0) {
+            if ($visible !== null && ! in_array($userId, $visible, true)) {
+                return response()->json(['success' => false, 'message' => 'You do not have access to this user.'], 403);
+            }
+            $ids = [$userId];
+            $name = (string) (User::query()->whereKey($userId)->value('name') ?? 'Member');
+        } else {
+            $ids = $visible;
+            $name = 'All team members';
+        }
+
+        $userQuery = User::query();
+        if ($ids !== null) {
+            $userQuery->whereIn('id', $ids);
+        }
+        $users = $userQuery->get(['id', 'name', 'email']);
+        $userIds = $users->pluck('id')->map(fn ($v) => (int) $v)->all();
+
+        $ptTz = 'America/Los_Angeles';
+        $endDay = \Carbon\Carbon::today($ptTz)->subDay();
+        $startDay = $endDay->copy()->subDays($days - 1);
+        $dates = [];
+        $labels = [];
+        for ($d = $startDay->copy(); $d->lte($endDay); $d->addDay()) {
+            $dates[] = $d->toDateString();
+            $labels[] = $d->format('d M');
+        }
+        $fromDate = $startDay->toDateString();
+        $toDate = $endDay->toDateString();
+
+        // seconds[userId][date]
+        $seconds = [];
+        $bump = function (int $uid, string $date, int $value) use (&$seconds): void {
+            if ($value > ($seconds[$uid][$date] ?? 0)) {
+                $seconds[$uid][$date] = $value;
+            }
+        };
+
+        if ($userIds !== [] && Schema::hasTable('attendance_daily_summaries')) {
+            AttendanceDailySummary::query()
+                ->whereIn('user_id', $userIds)
+                ->whereBetween('work_date', [$fromDate, $toDate])
+                ->get(['user_id', 'work_date', 'active_seconds'])
+                ->each(function ($row) use ($bump) {
+                    $date = \Carbon\Carbon::parse((string) $row->work_date)->toDateString();
+                    $bump((int) $row->user_id, $date, (int) ($row->active_seconds ?? 0));
+                });
+        }
+
+        if ($userIds !== [] && Schema::hasTable('attendance_sessions')) {
+            $dbTz = config('app.timezone');
+            $sessionSum = [];
+            AttendanceSession::query()
+                ->whereIn('user_id', $userIds)
+                ->where('started_at', '>=', $startDay->copy()->startOfDay()->timezone($dbTz))
+                ->where('started_at', '<=', $endDay->copy()->endOfDay()->timezone($dbTz))
+                ->get(['user_id', 'started_at', 'total_active_seconds'])
+                ->each(function ($row) use (&$sessionSum, $ptTz) {
+                    if (! $row->started_at) {
+                        return;
+                    }
+                    $date = $row->started_at->copy()->timezone($ptTz)->toDateString();
+                    $uid = (int) $row->user_id;
+                    $sessionSum[$uid][$date] = ($sessionSum[$uid][$date] ?? 0) + (int) $row->total_active_seconds;
+                });
+            foreach ($sessionSum as $uid => $perDay) {
+                foreach ($perDay as $date => $value) {
+                    $bump((int) $uid, (string) $date, (int) $value);
+                }
+            }
+        }
+
+        if ($userIds !== [] && Schema::hasTable('team_logger_daily_hours')) {
+            $tlUsers = $users->filter(fn (User $u) => AttL30Metrics::usesTeamLogger($u->name, $u->email));
+            if ($tlUsers->isNotEmpty()) {
+                $byEmailDate = [];
+                TeamLoggerDailyHours::query()
+                    ->whereBetween('work_date', [$fromDate, $toDate])
+                    ->get(['employee_email', 'work_date', 'active_hours', 'productive_hours'])
+                    ->each(function ($row) use (&$byEmailDate) {
+                        $email = strtolower(trim((string) $row->employee_email));
+                        if ($email === '') {
+                            return;
+                        }
+                        $hours = (float) $row->active_hours;
+                        if ($hours <= 0) {
+                            $hours = (float) $row->productive_hours;
+                        }
+                        $date = \Carbon\Carbon::parse((string) $row->work_date)->toDateString();
+                        $byEmailDate[$email][$date] = max($byEmailDate[$email][$date] ?? 0, $hours);
+                    });
+                $mapper = new TeamSalaryCalculator();
+                foreach ($tlUsers as $u) {
+                    $appEmail = strtolower(trim((string) $u->email));
+                    $tlEmail = strtolower($mapper->teamLoggerEmail((string) $u->email));
+                    foreach ($dates as $date) {
+                        $hours = $byEmailDate[$tlEmail][$date] ?? $byEmailDate[$appEmail][$date] ?? 0;
+                        if ($hours > 0) {
+                            $bump((int) $u->id, $date, (int) round($hours * 3600));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Yesterday: exactly what the Y Time column shows.
+        $yesterdaySeconds = $this->yesterdayActiveSecondsByUser($userIds, $toDate);
+        foreach ($yesterdaySeconds as $uid => $value) {
+            $seconds[(int) $uid][$toDate] = (int) $value;
+        }
+
+        $values = [];
+        foreach ($dates as $date) {
+            $sum = 0;
+            foreach ($seconds as $perDay) {
+                $sum += (int) ($perDay[$date] ?? 0);
+            }
+            $values[] = round($sum / 3600, 1);
+        }
+
+        return response()->json([
+            'success' => true,
+            'name' => $name,
+            'days' => $days,
+            'dates' => $dates,
+            'labels' => $labels,
+            'values' => $values,
+            'total' => round(array_sum($values), 1),
+            'yesterday' => $values === [] ? 0 : $values[count($values) - 1],
+        ]);
+    }
+
     public function getUserScoreHistory(Request $request): JsonResponse
     {
         $validated = $request->validate([

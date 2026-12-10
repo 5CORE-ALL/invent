@@ -8616,6 +8616,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/chat-rules/{id}/run', [\App\Http\Controllers\ChatRuleController::class, 'run'])->whereNumber('id')->name('chat.rules.run');
     Route::delete('/chat-rules/{id}', [\App\Http\Controllers\ChatRuleController::class, 'destroy'])->whereNumber('id')->name('chat.rules.destroy');
     Route::get('/tasks/yesterday-done', [\App\Http\Controllers\TaskController::class, 'yesterdayDone'])->name('tasks.yesterdayDone');
+    Route::get('/tasks/yesterday-time-history', [\App\Http\Controllers\TaskController::class, 'yesterdayTimeHistory'])->name('tasks.yesterdayTimeHistory');
     Route::get('/tasks/yesterday-done-history', [\App\Http\Controllers\TaskController::class, 'yesterdayDoneHistory'])->name('tasks.yesterdayDoneHistory');
     Route::get('/tasks/data', [\App\Http\Controllers\TaskController::class, 'getData'])->name('tasks.data');
     Route::get('/tasks/automated', [\App\Http\Controllers\TaskController::class, 'automatedIndex'])->name('tasks.automated');

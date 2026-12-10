@@ -2136,7 +2136,12 @@
                                                 ])
                                                 : null;
                                         @endphp
-                                        <td class="task-summary-num" title="Active time yesterday (PT): {{ $yTimeH }}h {{ $yTimeM }}m">{{ $yTimeH }}h {{ $yTimeM }}m
+                                        <td class="task-summary-num" title="Active time yesterday (PT): {{ $yTimeH }}h {{ $yTimeM }}m"><span class="summary-trend-dot none ts-yhist-dot"
+                                                  data-hist-metric="time"
+                                                  data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
+                                                  data-user-name="{{ e($row['team_member']) }}"
+                                                  title="Y Time history (daily)" role="button" tabindex="0"
+                                                  aria-label="Y Time history for {{ e($row['team_member']) }}"></span>{{ $yTimeH }}h {{ $yTimeM }}m
                                             @if($yTimeMonitorUrl)
                                                 <a href="{{ $yTimeMonitorUrl }}"
                                                    target="_blank"
@@ -2148,7 +2153,8 @@
                                         </td>
                                         @php $yDone = (int) ($row['y_done'] ?? 0); @endphp
                                         <td class="text-center">
-                                            <span class="summary-trend-dot none ts-ydone-hist-dot"
+                                            <span class="summary-trend-dot none ts-yhist-dot"
+                                                  data-hist-metric="done"
                                                   data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
                                                   data-user-name="{{ e($row['team_member']) }}"
                                                   data-current="{{ $yDone }}"

@@ -1,20 +1,22 @@
 {{--
-    Y Done rolling history (Task Summary).
+    Y Done / Y Time rolling history (Task Summary).
 
-    Opened from the dot beside each member's Y Done badge. Same layout as the marketplace "Rolling History"
-    graphs (eBay / channel badges): full-width blue header, range select, line chart with trend-coloured
-    points, value labels, day-on-day change, dashed median line and a Highest / Median / Lowest side panel.
+    Opened from the dot (.ts-yhist-dot, data-hist-metric="done|time") beside each member's Y Done / Y Time value.
+    Same layout as the marketplace "Rolling History" graphs (eBay / channel badges): full-width blue header,
+    range select, line chart with trend-coloured points, value labels, day-on-day change, dashed median line
+    and a Total / Avg (Sundays excluded) / Highest / Median / Lowest side panel.
 
-    Data: tasks completed per Pacific day (live + deleted Done tasks - the same rule as the Y Done number),
-    from route tasks.yesterdayDoneHistory.
+    Data (Pacific days, ending yesterday):
+      done - tasks completed per day (live + deleted Done tasks), route tasks.yesterdayDoneHistory
+      time - active hours per day, route tasks.yesterdayTimeHistory
 --}}
 @include('partials.lazy-chart-js')
 <style>
-    .ts-ydone-hist-dot {
+    .ts-yhist-dot {
         cursor: pointer;
         vertical-align: middle;
     }
-    .ts-ydone-hist-dot:focus-visible { outline: 2px solid #64748b; outline-offset: 2px; }
+    .ts-yhist-dot:focus-visible { outline: 2px solid #64748b; outline-offset: 2px; }
     #taskSummaryYDoneHistoryModal.modal {
         --tz-modal-width: 100%;
         --tz-modal-margin: 0.5rem 0;
@@ -51,6 +53,15 @@
                     </div>
                     <div style="width: 100px; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 6px 8px; border-left: 1px solid #e9ecef; background: #f8f9fa; border-radius: 0 4px 4px 0;">
                         <div style="text-align: center;">
+                            <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #0d6efd; margin-bottom: 1px;">Total</div>
+                            <div id="ts-yd-total" style="font-size: 13px; font-weight: 700; color: #0d6efd;">-</div>
+                        </div>
+                        <div style="text-align: center; border-bottom: 1px dashed #adb5bd; padding-bottom: 6px;" title="Average per day, Sundays not counted">
+                            <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #0d6efd; margin-bottom: 1px;">Avg / day</div>
+                            <div id="ts-yd-avg" style="font-size: 13px; font-weight: 700; color: #0d6efd;">-</div>
+                            <div style="font-size: 8px; color: #6c757d;">excl. Sundays</div>
+                        </div>
+                        <div style="text-align: center;">
                             <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #dc3545; margin-bottom: 1px;">Highest</div>
                             <div id="ts-yd-highest" style="font-size: 13px; font-weight: 700; color: #dc3545;">-</div>
                         </div>
@@ -79,13 +90,31 @@
 
 <script>
     (function () {
-        var endpoint = @json(route('tasks.yesterdayDoneHistory'));
+        var METRICS = {
+            done: {
+                endpoint: @json(route('tasks.yesterdayDoneHistory')),
+                title: 'Y Done Rolling History',
+                seriesLabel: 'Done',
+                empty: 'tasks completed',
+                fmt: function (v) { return Math.round(Number(v) || 0).toLocaleString('en-US'); },
+                fmtAvg: function (v) { return Number(v).toFixed(1); }
+            },
+            time: {
+                endpoint: @json(route('tasks.yesterdayTimeHistory')),
+                title: 'Y Time Rolling History',
+                seriesLabel: 'Active time',
+                empty: 'active time',
+                fmt: function (v) { return (Math.round((Number(v) || 0) * 10) / 10).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'h'; },
+                fmtAvg: function (v) { return Number(v).toFixed(1) + 'h'; }
+            }
+        };
+        var metric = 'done';
         var chart = null;
         var req = 0;
         var current = { userId: 0, userName: '' };
 
         function el(id) { return document.getElementById(id); }
-        function fmt(v) { return Math.round(Number(v) || 0).toLocaleString('en-US'); }
+        function fmt(v) { return METRICS[metric].fmt(v); }
         function show(id, on, flex) { var e = el(id); if (e) e.style.display = on ? (flex ? 'flex' : 'block') : 'none'; }
 
         // Same rule and colours as the shared .summary-trend-dot: up green, down red, same grey.
@@ -114,10 +143,20 @@
             var sorted = values.slice().sort(function (a, b) { return a - b; });
             var mid = Math.floor(sorted.length / 2);
             var median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-            var medianTxt = Number.isInteger(median) ? fmt(median) : median.toFixed(1);
             el('ts-yd-highest').textContent = fmt(dataMax);
-            el('ts-yd-median').textContent = medianTxt;
+            el('ts-yd-median').textContent = Number.isInteger(median) || metric === 'time' ? fmt(median) : median.toFixed(1);
             el('ts-yd-lowest').textContent = fmt(dataMin);
+
+            // Total counts every day. The average skips Sundays (both their value and the day itself).
+            var total = values.reduce(function (t, v) { return t + v; }, 0);
+            var workSum = 0, workDays = 0;
+            (data.dates || []).forEach(function (d, i) {
+                if (new Date(d + 'T12:00:00').getDay() === 0) return;
+                workSum += values[i];
+                workDays++;
+            });
+            el('ts-yd-total').textContent = fmt(total);
+            el('ts-yd-avg').textContent = workDays ? METRICS[metric].fmtAvg(workSum / workDays) : '-';
 
             var range = dataMax - dataMin;
             var yMin, yMax;
@@ -216,7 +255,7 @@
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: 'Y Done',
+                        label: METRICS[metric].seriesLabel,
                         data: values,
                         backgroundColor: 'rgba(32, 201, 151, 0.08)',
                         borderColor: '#20c997',
@@ -245,7 +284,7 @@
                             callbacks: {
                                 label: function (ctx) {
                                     var i = ctx.dataIndex;
-                                    var parts = ['Done: ' + fmt(ctx.raw)];
+                                    var parts = [METRICS[metric].seriesLabel + ': ' + fmt(ctx.raw)];
                                     if (i > 0) {
                                         var diff = ctx.raw - values[i - 1];
                                         parts.push('vs prior: ' + (diff < 0 ? '▼' : diff > 0 ? '▲' : '▬') + ' ' + fmt(Math.abs(diff)));
@@ -259,7 +298,7 @@
                         y: {
                             min: yMin,
                             max: yMax,
-                            ticks: { font: { size: 13, weight: '600' }, precision: 0, callback: function (v) { return fmt(v); } }
+                            ticks: { font: { size: 13, weight: '600' }, precision: metric === 'time' ? 1 : 0, callback: function (v) { return fmt(v); } }
                         },
                         x: {
                             offset: true,
@@ -283,7 +322,7 @@
             show('ts-yd-loading', true);
             destroyChart();
 
-            var url = endpoint + '?days=' + encodeURIComponent(days)
+            var url = METRICS[metric].endpoint + '?days=' + encodeURIComponent(days)
                 + (current.userId > 0 ? '&user_id=' + encodeURIComponent(current.userId) : '');
 
             fetch(url, {
@@ -302,7 +341,7 @@
                     if (token !== req) return;
                     show('ts-yd-loading', false);
                     if (!data.total) {
-                        el('ts-yd-nodata-text').textContent = 'No completed tasks in the last ' + data.days + ' days.';
+                        el('ts-yd-nodata-text').textContent = 'No ' + METRICS[metric].empty + ' in the last ' + data.days + ' days.';
                         show('ts-yd-nodata', true);
                         return;
                     }
@@ -320,7 +359,8 @@
         function open(dot) {
             current.userId = parseInt(dot.getAttribute('data-user-id'), 10) || 0;
             current.userName = dot.getAttribute('data-user-name') || '';
-            el('ts-yd-title').textContent = (current.userName || 'Team') + ' — Y Done Rolling History';
+            metric = dot.getAttribute('data-hist-metric') === 'time' ? 'time' : 'done';
+            el('ts-yd-title').textContent = (current.userName || 'Team') + ' — ' + METRICS[metric].title;
             el('ts-yd-days').value = '30';
             var m = el('taskSummaryYDoneHistoryModal');
             if (m.parentElement !== document.body) document.body.appendChild(m);
@@ -329,7 +369,7 @@
         }
 
         document.addEventListener('click', function (e) {
-            var dot = e.target && e.target.closest && e.target.closest('.ts-ydone-hist-dot');
+            var dot = e.target && e.target.closest && e.target.closest('.ts-yhist-dot');
             if (!dot) return;
             e.preventDefault();
             e.stopPropagation();
@@ -337,7 +377,7 @@
         }, true);
         document.addEventListener('keydown', function (e) {
             if (e.key !== 'Enter' && e.key !== ' ') return;
-            var dot = e.target && e.target.closest && e.target.closest('.ts-ydone-hist-dot');
+            var dot = e.target && e.target.closest && e.target.closest('.ts-yhist-dot');
             if (!dot) return;
             e.preventDefault();
             e.stopPropagation();
