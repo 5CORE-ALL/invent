@@ -47,7 +47,7 @@
                 </div>
             </div>
             <div class="modal-body p-2">
-                <div id="ts-yd-wrap" style="height: 38vh; display: none; align-items: stretch;">
+                <div id="ts-yd-wrap" style="height: 52vh; display: none; align-items: stretch;">
                     <div style="flex: 1; min-width: 0; position: relative;">
                         <canvas id="ts-yd-canvas"></canvas>
                     </div>
@@ -169,6 +169,11 @@
                 yMax = dataMax + Math.max(range * 0.28, Math.abs(dataMax) * 0.08, range * 0.1);
             }
 
+            // Keep the graph readable: every value up to ~a month, day-on-day change only on short ranges
+            // (the tooltip always has both).
+            var labelAll = values.length <= 31;
+            var showDeltas = values.length <= 14;
+
             var colors = values.map(function (v, i) { return i === 0 ? '#9ca3af' : trendColor(v, values[i - 1]); });
 
             var medianLine = {
@@ -197,6 +202,8 @@
                     var anchors = [];
                     meta.data.forEach(function (pt, i) {
                         if (!pt || pt.skip) return;
+                        // Long ranges would be a wall of numbers: label only the extremes and the latest day.
+                        if (!labelAll && !(values[i] === dataMax || values[i] === dataMin || i === lastIdx)) return;
                         var offsetY = (i % 2 === 0) ? -14 : -32;
                         if (i === lastIdx) offsetY = (lastIdx % 2 === 0) ? -32 : -14;
                         if (i > 0 && anchors.length) {
@@ -232,6 +239,7 @@
                     var meta = c.getDatasetMeta(0);
                     var g = c.ctx;
                     if (!ds || !meta || !meta.data) return;
+                    if (!showDeltas) return;
                     meta.data.forEach(function (pt, i) {
                         if (!pt || pt.skip || i === 0) return;
                         var diff = values[i] - values[i - 1];
@@ -261,7 +269,7 @@
                         borderColor: '#20c997',
                         borderWidth: 1.5,
                         fill: true,
-                        tension: 0.3,
+                        tension: 0,
                         pointRadius: 4,
                         pointHoverRadius: 6,
                         pointBackgroundColor: colors,
