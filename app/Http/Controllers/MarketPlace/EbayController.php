@@ -386,10 +386,17 @@ class EbayController extends Controller
     {
         $bySku = [];
         $byItem = [];
+        $l7BySku = [];
+        $l7ByItem = [];
         try {
             if (! Schema::hasTable('ebay_orders') || ! Schema::hasTable('ebay_order_items')) {
-                return ['sku' => $bySku, 'item' => $byItem];
+                return ['sku' => $bySku, 'item' => $byItem, 'l7_sku' => $l7BySku, 'l7_item' => $l7ByItem];
             }
+
+            // L7 = the 7 Pacific days ending yesterday (same window as the Projected block / Y Sales clock).
+            $tz = 'America/Los_Angeles';
+            $l7End = Carbon::now($tz)->subDay()->toDateString();
+            $l7Start = Carbon::now($tz)->subDays(7)->toDateString();
 
             $orders = \App\Models\EbayOrder::with('items')->where('period', 'l30')->get();
             foreach ($orders as $order) {
@@ -403,6 +410,18 @@ class EbayController extends Controller
                         continue;
                     }
                 }
+
+                $inL7 = false;
+                $created = (is_array($raw) ? ($raw['creationDate'] ?? null) : null) ?: $order->order_date;
+                if ($created) {
+                    try {
+                        $day = Carbon::parse($created)->setTimezone($tz)->toDateString();
+                        $inL7 = $day >= $l7Start && $day <= $l7End;
+                    } catch (\Throwable $e) {
+                        $inL7 = false;
+                    }
+                }
+
                 foreach ($order->items as $line) {
                     $qty = (int) ($line->quantity ?? 0);
                     if ($qty <= 0) {
@@ -411,10 +430,16 @@ class EbayController extends Controller
                     $norm = ShopifySku::normalizeSkuForShopifyLookup((string) ($line->sku ?? ''));
                     if ($norm !== '') {
                         $bySku[$norm] = ($bySku[$norm] ?? 0) + $qty;
+                        if ($inL7) {
+                            $l7BySku[$norm] = ($l7BySku[$norm] ?? 0) + $qty;
+                        }
                     }
                     $itemId = trim((string) ($line->item_id ?? ''));
                     if ($itemId !== '' && $itemId !== '0') {
                         $byItem[$itemId] = ($byItem[$itemId] ?? 0) + $qty;
+                        if ($inL7) {
+                            $l7ByItem[$itemId] = ($l7ByItem[$itemId] ?? 0) + $qty;
+                        }
                     }
                 }
             }
@@ -422,7 +447,7 @@ class EbayController extends Controller
             Log::warning('fetchEbayL30OrderQtyMaps failed: ' . $e->getMessage());
         }
 
-        return ['sku' => $bySku, 'item' => $byItem];
+        return ['sku' => $bySku, 'item' => $byItem, 'l7_sku' => $l7BySku, 'l7_item' => $l7ByItem];
     }
 
     /** Cast a request value to float, treating blanks/nulls as "no bound". */
@@ -840,6 +865,8 @@ class EbayController extends Controller
         $orderL30Maps = $this->fetchEbayL30OrderQtyMaps();
         $orderL30BySku = $orderL30Maps['sku'];
         $orderL30ByItem = $orderL30Maps['item'];
+        $orderL7BySku = $orderL30Maps['l7_sku'] ?? [];
+        $orderL7ByItem = $orderL30Maps['l7_item'] ?? [];
 
         // Prior-day Price / INV / OV L30 (California) for green/red/gray trend dots.
         // Latest snapshot before today (exact yesterday when collect ran; otherwise last known day).
@@ -1287,7 +1314,14 @@ class EbayController extends Controller
                 : ($orderItemL30 > 0 ? $orderItemL30 : $metricL30);
             $row["eBay L60"] = $ebayMetric?->ebay_l60 ?? 0;
             $row["eBay L45"] = round((($row["eBay L30"] ?? 0) + ($row["eBay L60"] ?? 0)) / 2, 2);
-            $row["eBay L7"] = $ebayMetric?->ebay_l7 ?? 0;
+            // E L7 prefers live ebay_orders (7 Pacific days ending yesterday), same source as E L30.
+            $orderSkuL7 = (float) ($orderL7BySku[$pmNorm] ?? 0);
+            $orderItemL7 = ($itemId !== '' && $itemId !== '0')
+                ? (float) ($orderL7ByItem[$itemId] ?? 0)
+                : 0.0;
+            $row["eBay L7"] = $orderSkuL7 > 0
+                ? $orderSkuL7
+                : ($orderItemL7 > 0 ? $orderItemL7 : (float) ($ebayMetric?->ebay_l7 ?? 0));
             $row["eBay Price"] = $ebayMetric?->ebay_price ?? 0;
             $row = array_merge($row, EbayListingEnded::fields($ebayMetric));
             $row['price_yesterday'] = $priceYesterdayBySku[$pmNorm] ?? null;

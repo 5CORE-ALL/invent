@@ -5407,6 +5407,18 @@
                         }
                     },
                     {
+                        title: "EL7 Sold",
+                        field: "eBay L7",
+                        hozAlign: "center",
+                        width: 60,
+                        sorter: "number",
+                        headerTooltip: "eBay units sold in the last 7 days (7 Pacific days ending yesterday), from real eBay orders.",
+                        formatter: function(cell) {
+                            const num = Math.round(parseFloat(cell.getValue()) || 0);
+                            return num;
+                        }
+                    },
+                    {
                         title: "Coupon",
                         field: "zero_sold_coupon_code",
                         hozAlign: "center",
@@ -7489,7 +7501,7 @@
 
                 // General product / inventory / listing
                 if (
-                    /^(image_path|Parent|\(Child\) sku|INV|L30|rating|links_column|eBay Stock|nr_req|nrp|NRL|NR|eBay L30|eBay L45|eBay L60|growth_percent|_select|_parent_sort)$/i.test(f) ||
+                    /^(image_path|Parent|\(Child\) sku|INV|L30|rating|links_column|eBay Stock|nr_req|nrp|NRL|NR|eBay L30|eBay L7|eBay L45|eBay L60|growth_percent|_select|_parent_sort)$/i.test(f) ||
                     /\b(image|parent|sku|inv|ov\s*l30|links|rating|stock|nr\/req|nrp|nrl|nra|growth|e\s*l\d+)\b/i.test(tl)
                 ) {
                     return 'general';
@@ -7677,6 +7689,7 @@
                 'L30': 'L30',
                 'E Dil%': 'Dil%',
                 'eBay L30': 'eBay L30',
+                'eBay L7': 'EL7 Sold',
                 'eBay L45': 'eBay L45',
                 'eBay L60': 'eBay L60',
                 'growth_percent': 'Growth',
