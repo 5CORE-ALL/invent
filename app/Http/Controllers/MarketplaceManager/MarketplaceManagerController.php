@@ -118,6 +118,8 @@ class MarketplaceManagerController extends Controller
             $this->channelMasterIndexFromRows($this->allChannelMasterRows())
         );
 
+        $cjSettings = MarketplaceSyncSettings::getFor('cjdropshipping');
+
         return [
             'slug' => 'cjdropshipping',
             'label' => 'CJ Dropshipping',
@@ -127,12 +129,13 @@ class MarketplaceManagerController extends Controller
             'enabled' => true,
             'has_manager' => true,
             'connected' => app(\App\Services\CjDropshippingApiService::class)->isConfigured(),
-            'listings_count' => null,
+            'listings_count' => Schema::hasTable('cj_variants') ? (int) \App\Models\CjVariant::query()->count() : null,
             'sync_settings' => [
-                'inventory' => ['inventory_sync' => false],
-                'order' => ['fetch_orders' => true, 'auto_import_to_shopify' => false],
+                // CJ stock is read into the app (never pushed to CJ); orders are fetched only.
+                'inventory' => ['inventory_sync' => (bool) ($cjSettings['inventory']['stock_pull'] ?? true)],
+                'order' => ['fetch_orders' => (bool) ($cjSettings['order']['fetch_orders'] ?? true), 'auto_import_to_shopify' => false],
             ],
-            'manage_url' => route('marketplace.manager.cjdropshipping.orders'),
+            'manage_url' => route('marketplace.manager.cjdropshipping.index'),
             'mp_channel' => $mp['channel'] ?? null,
             'mp_alias' => $mp['alias'] ?? null,
             'mp_missing_link' => $mp['missing_link'] ?? null,

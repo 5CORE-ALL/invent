@@ -14,9 +14,9 @@
 @endphp
 <div class="row">
     <div class="col-12">
-        <div class="d-flex justify-content-between align-items-center mb-3 mt-3 flex-wrap gap-2">
+        @include('marketplace.cjdropshipping._nav', ['active' => 'orders', 'heading' => 'CJ Dropshipping — Orders', 'connected' => $configured])
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
             <div>
-                <h4 class="mb-1">CJ Dropshipping Orders</h4>
                 <p class="text-muted mb-0">
                     CJdropshipping orders saved: <strong>{{ number_format($allCount) }}</strong>
                     <span class="text-muted">(orders of other marketplaces and repeated order numbers are not kept)</span>
@@ -28,7 +28,6 @@
                 </p>
             </div>
             <div class="d-flex gap-2">
-                <a href="{{ route('marketplace.manager.index') }}" class="btn btn-outline-secondary btn-sm">Back to Marketplace Manager</a>
                 @if($ready && $configured)
                     <form method="post" action="{{ route('marketplace.manager.cjdropshipping.orders.sync') }}" class="d-inline">
                         @csrf
@@ -44,12 +43,6 @@
             </div>
         </div>
 
-        @if(session('success'))
-            <div class="alert alert-success py-2">{{ session('success') }}</div>
-        @endif
-        @if(session('error'))
-            <div class="alert alert-danger py-2">{{ session('error') }}</div>
-        @endif
         @if(!$configured)
             <div class="alert alert-warning py-2">
                 CJ Dropshipping API key is not set. Add <code>CJDROPSHIPPING_API_KEY=…</code> to <code>.env</code> and run

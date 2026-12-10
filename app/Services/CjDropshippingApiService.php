@@ -52,6 +52,61 @@ class CjDropshippingApiService
         ];
     }
 
+    /**
+     * "My Products" of the CJ account (products added to it).
+     *
+     * @return array{total: int, list: list<array<string, mixed>>}
+     */
+    public function myProducts(int $page = 1, int $pageSize = 50): array
+    {
+        $data = $this->get('/product/myProduct/query', ['pageNum' => max(1, $page), 'pageSize' => min(100, max(1, $pageSize))]);
+
+        return [
+            'total' => (int) ($data['totalRecords'] ?? 0),
+            'list' => is_array($data['content'] ?? null) ? array_values($data['content']) : [],
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function variants(string $pid): array
+    {
+        $data = $this->get('/product/variant/query', ['pid' => $pid]);
+
+        return array_values(array_filter($data, 'is_array'));
+    }
+
+    /**
+     * Stock of one variant by warehouse.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function stockByVid(string $vid): array
+    {
+        $data = $this->get('/product/stock/queryByVid', ['vid' => $vid]);
+
+        return array_values(array_filter($data, 'is_array'));
+    }
+
+    /** @return array<string, mixed> */
+    public function account(): array
+    {
+        return $this->get('/setting/get');
+    }
+
+    /** @return array<string, mixed> */
+    public function balance(): array
+    {
+        return $this->get('/shopping/pay/getBalance');
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function shops(): array
+    {
+        $data = $this->get('/shop/getShops', ['pageNum' => 1, 'pageSize' => 50]);
+
+        return array_values(array_filter($data, 'is_array'));
+    }
+
     /** @return array<string, mixed> */
     public function orderDetail(string $orderId): array
     {
@@ -96,7 +151,8 @@ class CjDropshippingApiService
             return $this->request($method, $path, $payload, $retriedAuth, $attempt + 1);
         }
 
-        if (! $response->successful() || ! is_array($json) || empty($json['result'])) {
+        // Most endpoints answer {result: true}; a few (shops, inventory by product) answer {success: true}.
+        if (! $response->successful() || ! is_array($json) || (empty($json['result']) && empty($json['success']))) {
             $message = is_array($json) ? (string) ($json['message'] ?? '') : '';
             throw new \RuntimeException('CJ Dropshipping API '.$path.' failed: '.($message !== '' ? $message : 'HTTP '.$response->status()));
         }

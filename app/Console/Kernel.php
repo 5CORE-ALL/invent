@@ -1017,6 +1017,15 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // CJ Dropshipping: products, variants and CJ warehouse stock (read-only).
+        $schedule->command('cjdropshipping:sync-stock')
+            ->hourly()
+            ->timezone('Asia/Kolkata')
+            ->name('cjdropshipping-sync-stock')
+            ->withoutOverlapping(55)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         $schedule->job(new \App\Jobs\SyncMarketplaceOrdersJob('shein', '', true, 7))
             ->everyThirtyMinutes()
             ->timezone('Asia/Kolkata')

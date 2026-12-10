@@ -793,6 +793,16 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/fetch-tracking-now/status', [\App\Http\Controllers\MarketplaceManager\MarketplaceManagerController::class, 'fetchTrackingNowStatus'])->name('fetch.tracking.status');
         Route::get('/refresh-shopify/status', [\App\Http\Controllers\MarketplaceManager\MarketplaceManagerController::class, 'refreshShopifyStatus'])->name('refresh.shopify.status');
         Route::get('/shopify/active-skus', [\App\Http\Controllers\MarketplaceManager\MarketplaceManagerController::class, 'activeShopifySkus'])->name('shopify.active');
+        Route::get('/cjdropshipping', [\App\Http\Controllers\MarketplaceManager\CjDropshippingController::class, 'overview'])->name('cjdropshipping.index');
+        Route::get('/cjdropshipping/connect', [\App\Http\Controllers\MarketplaceManager\CjDropshippingController::class, 'connect'])->name('cjdropshipping.connect');
+        Route::post('/cjdropshipping/connect/test', [\App\Http\Controllers\MarketplaceManager\CjDropshippingController::class, 'connectTest'])->name('cjdropshipping.connect.test');
+        Route::get('/cjdropshipping/products', [\App\Http\Controllers\MarketplaceManager\CjDropshippingController::class, 'products'])->name('cjdropshipping.products');
+        Route::post('/cjdropshipping/products/sync', [\App\Http\Controllers\MarketplaceManager\CjDropshippingController::class, 'productsSync'])->name('cjdropshipping.products.sync');
+        Route::post('/cjdropshipping/products/{id}/map', [\App\Http\Controllers\MarketplaceManager\CjDropshippingController::class, 'mapSku'])->whereNumber('id')->name('cjdropshipping.products.map');
+        Route::get('/cjdropshipping/inventory', [\App\Http\Controllers\MarketplaceManager\CjDropshippingController::class, 'inventory'])->name('cjdropshipping.inventory');
+        Route::post('/cjdropshipping/inventory/sync', [\App\Http\Controllers\MarketplaceManager\CjDropshippingController::class, 'stockSync'])->name('cjdropshipping.inventory.sync');
+        Route::get('/cjdropshipping/settings', [\App\Http\Controllers\MarketplaceManager\CjDropshippingController::class, 'settings'])->name('cjdropshipping.settings');
+        Route::post('/cjdropshipping/settings', [\App\Http\Controllers\MarketplaceManager\CjDropshippingController::class, 'settingsSave'])->name('cjdropshipping.settings.save');
         Route::get('/cjdropshipping-orders', [\App\Http\Controllers\MarketplaceManager\CjDropshippingOrdersController::class, 'index'])->name('cjdropshipping.orders');
         Route::post('/cjdropshipping-orders/sync', [\App\Http\Controllers\MarketplaceManager\CjDropshippingOrdersController::class, 'sync'])->name('cjdropshipping.orders.sync');
         Route::get('/aliexpress/connect', [\App\Http\Controllers\MarketPlace\AliexpressSyncController::class, 'connect'])->name('aliexpress.connect');
