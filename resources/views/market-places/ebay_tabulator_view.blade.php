@@ -1008,6 +1008,13 @@
                                 data-filter-badge="1" data-metric="sprice_eq_lmp_count" data-live-value="0" data-format="number"
                                 style="background-color:#6610f2;color:#fff;font-weight:700;cursor:pointer;"
                                 title="S PRC = LMP: SKUs where S PRC equals the LMP. Click badge to filter. Click again to clear. Click dot for rolling history.">{!! $ebTrendDot('sprice_eq_lmp_count') !!}S PRC <i class="fas fa-equals"></i> LMP: 0</span>
+                            <!-- Manual Push Prc: pushes the selected SKUs (or all in the current view when none selected) via the S PRC queue. data-no-dot = no rolling-history dot -->
+                            <button type="button" class="badge fs-6 p-2 border-0" id="ch-manual-sprice-push-btn" data-no-dot="1"
+                                style="background-color:#d9480f;color:#fff;font-weight:700;cursor:pointer;"
+                                title="Manually push S PRC to eBay: pushes the selected SKUs, or ALL SKUs in the current view when nothing is selected (runs in the background; skips only SKUs with no S PRC or INV = 0)">
+                                <i class="fas fa-paper-plane"></i> Push Prc
+                                <span class="bg-light text-dark rounded px-1 ms-1" id="ch-manual-sprice-push-count" style="font-size:0.85em;">All</span>
+                            </button>
                             <span class="badge fs-6 p-2" id="ebay1-temu-alert-badge"
                                 style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
                                 title="Temu Alert: SKUs where the Temu price is higher than the eBay Price (red alert in the Temu Alert column). Click badge to filter. Click again to clear.">Temu <i class="fas fa-exclamation-triangle"></i> 0</span>
@@ -4292,6 +4299,8 @@
                         ? ('(' + count + ' SKU' + (count !== 1 ? 's' : '') + ' selected)')
                         : '(select SKUs in table)'
                 );
+                // Manual Push Prc button is always visible; the badge shows how many SKUs are selected ("All" = nothing selected -> pushes the whole current view)
+                $('#ch-manual-sprice-push-count').text(count > 0 ? count : 'All');
                     $('#discount-input-container').toggle(count > 0 || decreaseModeActive || increaseModeActive ||
                         samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive);
             }
