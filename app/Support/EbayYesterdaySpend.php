@@ -5,7 +5,6 @@ namespace App\Support;
 use App\Models\ShopifySku;
 use App\Services\EbayChannelMetricsService;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -136,8 +135,11 @@ class EbayYesterdaySpend
      */
     public static function channelTotals(): array
     {
-        $maps = self::maps();
-        $spend = round(array_sum($maps['l1_listing']) + array_sum($maps['l1_campaign']), 2);
+        // Only yesterday's totals are needed here, so skip the heavier "previous day" lookups in maps().
+        $yesterday = Carbon::yesterday('America/Los_Angeles')->toDateString();
+        [$l1Listing] = self::splitListing(self::generalRows([$yesterday]), $yesterday);
+        [$l1Campaign] = self::splitPriority(self::priorityRows([$yesterday]), $yesterday);
+        $spend = round(array_sum($l1Listing) + array_sum($l1Campaign), 2);
         $sales = round((float) (EbayChannelMetricsService::computeYSales(1) ?? 0), 2);
 
         return [
@@ -226,27 +228,27 @@ class EbayYesterdaySpend
      */
     public static function maps(): array
     {
-        return Cache::remember('ebay1_y_spend_column_v2', 900, function () {
-            $yesterday = Carbon::yesterday('America/Los_Angeles')->toDateString();
-            $before = $yesterday;
-            [$l1Listing] = self::splitListing(self::generalRows([$yesterday]), $yesterday);
-            [$l1Campaign, $l1Sku] = self::splitPriority(self::priorityRows([$yesterday]), $yesterday);
-            [$prevListing, $prevListingDate] = self::latestListingBefore($before);
-            [$prevCampaign, $prevCampaignDate, $prevSku, $prevSkuDate] = self::latestPriorityBefore($before);
+        // Computed live on every call (no cross-request cache): the queries below are set-based,
+        // so they stay fast and the numbers are never up to 15 minutes stale.
+        $yesterday = Carbon::yesterday('America/Los_Angeles')->toDateString();
+        $before = $yesterday;
+        [$l1Listing] = self::splitListing(self::generalRows([$yesterday]), $yesterday);
+        [$l1Campaign, $l1Sku] = self::splitPriority(self::priorityRows([$yesterday]), $yesterday);
+        [$prevListing, $prevListingDate] = self::latestListingBefore($before);
+        [$prevCampaign, $prevCampaignDate, $prevSku, $prevSkuDate] = self::latestPriorityBefore($before);
 
-            return [
-                'l1_listing' => $l1Listing,
-                'prev_listing' => $prevListing,
-                'prev_listing_date' => $prevListingDate,
-                'l1_campaign' => $l1Campaign,
-                'prev_campaign' => $prevCampaign,
-                'prev_campaign_date' => $prevCampaignDate,
-                'l1_sku' => $l1Sku,
-                'prev_sku' => $prevSku,
-                'prev_sku_date' => $prevSkuDate,
-                'prev_date' => $before,
-            ];
-        });
+        return [
+            'l1_listing' => $l1Listing,
+            'prev_listing' => $prevListing,
+            'prev_listing_date' => $prevListingDate,
+            'l1_campaign' => $l1Campaign,
+            'prev_campaign' => $prevCampaign,
+            'prev_campaign_date' => $prevCampaignDate,
+            'l1_sku' => $l1Sku,
+            'prev_sku' => $prevSku,
+            'prev_sku_date' => $prevSkuDate,
+            'prev_date' => $before,
+        ];
     }
 
     private static function isCpc(string $funding): bool
@@ -300,27 +302,28 @@ class EbayYesterdaySpend
         }
 
         $from = Carbon::parse($before)->subDays(180)->toDateString();
+
+        // One set-based query: the database finds each listing's latest stored day and sums that
+        // day's fees, so only ~1 row per listing comes back (not every daily row of the window).
+        $amt = self::sqlMoney('t.ad_fees');
+        $rows = DB::select(
+            "SELECT t.listing_id AS k, t.report_range AS d, SUM($amt) AS amt
+             FROM ebay_general_reports t
+             JOIN (
+                 SELECT listing_id, MAX(report_range) AS d
+                 FROM ebay_general_reports
+                 WHERE report_range >= ? AND report_range < ? AND CHAR_LENGTH(report_range) = 10
+                   AND listing_id IS NOT NULL AND listing_id <> ''
+                 GROUP BY listing_id
+             ) m ON m.listing_id = t.listing_id AND m.d = t.report_range
+             GROUP BY t.listing_id, t.report_range",
+            [$from, $before]
+        );
+
         $best = [];
-        DB::table('ebay_general_reports')
-            ->where('report_range', '>=', $from)
-            ->where('report_range', '<', $before)
-            ->select(['listing_id', 'report_range', 'ad_fees'])
-            ->orderBy('id')
-            ->chunk(5000, function ($rows) use (&$best) {
-                foreach ($rows as $row) {
-                    $id = trim((string) ($row->listing_id ?? ''));
-                    $date = (string) ($row->report_range ?? '');
-                    if ($id === '' || strlen($date) !== 10) {
-                        continue;
-                    }
-                    $amount = self::money($row->ad_fees ?? 0);
-                    if (! isset($best[$id]) || $date > $best[$id]['date']) {
-                        $best[$id] = ['date' => $date, 'amount' => $amount];
-                    } elseif ($date === $best[$id]['date']) {
-                        $best[$id]['amount'] = round($best[$id]['amount'] + $amount, 2);
-                    }
-                }
-            });
+        foreach ($rows as $row) {
+            self::keepLatest($best, trim((string) $row->k), (string) $row->d, round((float) $row->amt, 2));
+        }
 
         $amounts = [];
         $dates = [];
@@ -346,27 +349,63 @@ class EbayYesterdaySpend
         $from = Carbon::parse($before)->subDays(180)->toDateString();
         $campaignBest = [];
         $skuBest = [];
-        DB::table('ebay_priority_reports')
-            ->where('report_range', '>=', $from)
-            ->where('report_range', '<', $before)
-            ->select(['campaign_id', 'campaign_name', 'report_range', 'cpc_ad_fees_payout_currency'])
-            ->orderBy('id')
-            ->chunk(5000, function ($rows) use (&$campaignBest, &$skuBest) {
-                foreach ($rows as $row) {
-                    $date = (string) ($row->report_range ?? '');
-                    if (strlen($date) !== 10) {
-                        continue;
-                    }
-                    $amount = self::money($row->cpc_ad_fees_payout_currency ?? 0);
-                    self::keepLatest($campaignBest, trim((string) ($row->campaign_id ?? '')), $date, $amount);
-                    self::keepLatest($skuBest, ShopifySku::normalizeSkuForShopifyLookup((string) ($row->campaign_name ?? '')), $date, $amount);
-                }
-            });
+
+        // Step 1 (one grouped scan, no rows hauled into PHP): the latest stored day of every
+        // (campaign_id, campaign_name).
+        $latest = DB::select(
+            'SELECT campaign_id AS cid, campaign_name AS cname, MAX(report_range) AS d
+             FROM ebay_priority_reports
+             WHERE report_range >= ? AND report_range < ? AND CHAR_LENGTH(report_range) = 10
+             GROUP BY campaign_id, campaign_name',
+            [$from, $before]
+        );
+        if ($latest === []) {
+            return [[], [], [], []];
+        }
+
+        $pairKey = static fn ($cid, $cname) => ($cid === null ? "\0N" : (string) $cid) . "\0" . ($cname === null ? "\0N" : (string) $cname);
+        $latestByPair = [];
+        $latestDates = [];
+        foreach ($latest as $row) {
+            $latestByPair[$pairKey($row->cid, $row->cname)] = (string) $row->d;
+            $latestDates[(string) $row->d] = true;
+        }
+
+        // Step 2: only the handful of distinct "latest" days (indexed on report_range) are summed in
+        // SQL, then each campaign keeps just its own latest day. Same result as walking every raw row.
+        $dates = array_keys($latestDates);
+        $placeholders = implode(',', array_fill(0, count($dates), '?'));
+        $amt = self::sqlMoney('cpc_ad_fees_payout_currency');
+        $sums = DB::select(
+            "SELECT campaign_id AS cid, campaign_name AS cname, report_range AS d, SUM($amt) AS amt
+             FROM ebay_priority_reports
+             WHERE report_range IN ($placeholders)
+             GROUP BY campaign_id, campaign_name, report_range",
+            $dates
+        );
+
+        foreach ($sums as $row) {
+            $date = (string) $row->d;
+            if (($latestByPair[$pairKey($row->cid, $row->cname)] ?? null) !== $date) {
+                continue;
+            }
+            $amount = round((float) $row->amt, 2);
+            self::keepLatest($campaignBest, trim((string) ($row->cid ?? '')), $date, $amount);
+            self::keepLatest($skuBest, ShopifySku::normalizeSkuForShopifyLookup((string) ($row->cname ?? '')), $date, $amount);
+        }
 
         return [
             ...self::splitBest($campaignBest),
             ...self::splitBest($skuBest),
         ];
+    }
+
+    /**
+     * SQL twin of money(): "USD 1,234.50" -> 1234.50 (NULL / blank -> 0).
+     */
+    private static function sqlMoney(string $column): string
+    {
+        return "CAST(REPLACE(REPLACE(REPLACE(COALESCE($column, '0'), 'USD ', ''), ',', ''), '$', '') AS DECIMAL(18,4))";
     }
 
     /**
