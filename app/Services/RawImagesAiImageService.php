@@ -21,14 +21,22 @@ class RawImagesAiImageService
         $fullPrompt = $this->buildGenerationPrompt($prompt, $analysis, $sku, $logoBytes !== []);
 
         $gemini = $this->geminiKey();
+        $openai = $this->openaiKey();
         if ($gemini !== null) {
-            $bytes = $this->editWithGemini($heroBytes, $fullPrompt, $gemini, $logoBytes);
-            if (is_string($bytes) && $bytes !== '') {
-                return $this->resizeToSquareJpeg($bytes, 2000);
+            try {
+                $bytes = $this->editWithGemini($heroBytes, $fullPrompt, $gemini, $logoBytes);
+                if (is_string($bytes) && $bytes !== '') {
+                    return $this->resizeToSquareJpeg($bytes, 2000);
+                }
+            } catch (\Throwable $e) {
+                // Only fall through to OpenAI when one is configured; otherwise surface the Gemini error.
+                if ($openai === null) {
+                    throw $e;
+                }
+                Log::warning('Raw images AI Gemini failed, falling back to OpenAI', ['error' => $e->getMessage()]);
             }
         }
 
-        $openai = $this->openaiKey();
         if ($openai !== null) {
             $png = $this->bytesToPng($heroBytes);
             $tmpPng = tempnam(sys_get_temp_dir(), 'ri_hero_');
@@ -360,6 +368,21 @@ class RawImagesAiImageService
                 }
             }
 
+            // Preview model still overloaded after retries → try the stable image model.
+            if ($this->isGeminiOverloaded($e->getMessage())) {
+                $fallback = trim((string) config('services.raw_images_ai.gemini_fallback_model', 'gemini-2.5-flash-image'));
+                if ($fallback !== '' && ! isset($tried[$fallback])) {
+                    try {
+                        $bytes = $this->geminiGenerateContent($key, $fallback, $jpeg, $prompt, $logoJpegs);
+                        if (is_string($bytes) && $bytes !== '') {
+                            return $bytes;
+                        }
+                    } catch (\Throwable $retry) {
+                        throw new \RuntimeException($this->friendlyGeminiError($retry->getMessage()));
+                    }
+                }
+            }
+
             throw new \RuntimeException($this->friendlyGeminiError($e->getMessage()));
         }
 
@@ -436,25 +459,56 @@ class RawImagesAiImageService
             ];
         }
 
-        $response = Http::timeout(180)
-            ->withHeaders([
-                'x-goog-api-key' => $key,
-                'Content-Type' => 'application/json',
-            ])
-            ->post($url, [
-                'contents' => [[
-                    'role' => 'user',
-                    'parts' => $parts,
-                ]],
-                'generationConfig' => $generationConfig,
-            ]);
+        // Gemini preview image models regularly answer 503 "high demand" — that is temporary,
+        // so retry a few times with a growing pause before giving up.
+        $delays = [3, 8, 15];
+        $attempt = 0;
+        while (true) {
+            $response = Http::timeout(180)
+                ->withHeaders([
+                    'x-goog-api-key' => $key,
+                    'Content-Type' => 'application/json',
+                ])
+                ->post($url, [
+                    'contents' => [[
+                        'role' => 'user',
+                        'parts' => $parts,
+                    ]],
+                    'generationConfig' => $generationConfig,
+                ]);
 
-        if (! $response->successful()) {
+            if ($response->successful()) {
+                return $this->bytesFromGeminiResponse($response->json());
+            }
+
             $msg = trim((string) data_get($response->json(), 'error.message', ''));
-            throw new \RuntimeException($msg !== '' ? $msg : 'Gemini generateContent failed (HTTP '.$response->status().').');
+            if ($msg === '') {
+                $msg = 'Gemini generateContent failed (HTTP '.$response->status().').';
+            }
+
+            if ($this->isGeminiOverloaded($msg, $response->status()) && isset($delays[$attempt])) {
+                Log::info('Raw images AI Gemini overloaded, retrying', [
+                    'model' => $model,
+                    'attempt' => $attempt + 1,
+                    'wait' => $delays[$attempt],
+                ]);
+                sleep($delays[$attempt]);
+                $attempt++;
+
+                continue;
+            }
+
+            throw new \RuntimeException($msg);
+        }
+    }
+
+    private function isGeminiOverloaded(string $message, int $status = 0): bool
+    {
+        if (in_array($status, [500, 502, 503, 504], true)) {
+            return true;
         }
 
-        return $this->bytesFromGeminiResponse($response->json());
+        return (bool) preg_match('/high demand|overloaded|unavailable|try again later/i', $message);
     }
 
     private function geminiInteractions(string $key, string $model, string $jpeg, string $prompt): ?string
