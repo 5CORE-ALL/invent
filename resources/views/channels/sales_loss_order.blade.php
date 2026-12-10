@@ -756,7 +756,7 @@
                                 <div class="lossx-sub" data-f="sub">&nbsp;</div>
                                 <div class="lossx-bar"><i data-f="bar"></i></div>
                                 <div class="lossx-estrow">
-                                    <span class="lossx-chip" data-f="amount">&nbsp;</span>
+                                <span class="lossx-chip" data-f="amount">&nbsp;</span>
                                     <span class="lossx-hbtn" role="button" tabindex="0" data-hist="{{ $lossKey }}" title="History: Fixed / Ignore actions by users ({{ $lossLabel }})" aria-label="Action history ({{ $lossLabel }})"><i class="fas fa-history" aria-hidden="true"></i></span>
                                 </div>
                                 <div class="lossx-mini">
@@ -900,7 +900,7 @@
                             <button type="button" id="lossxNext" title="Next product" aria-label="Next product"><i class="fas fa-step-forward" aria-hidden="true"></i></button>
                             <span class="lossx-pcount" id="lossxPcount">1 / 1</span>
                             <button type="button" class="lossx-pexit" id="lossxPexit" title="Back to the full list" aria-label="Back to the full list"><i class="fas fa-times" aria-hidden="true"></i></button>
-                        </div>
+                    </div>
                     </div>
                     <div class="lossx-status" id="lossxStatus"></div>
                     <div id="lossxList"></div>
@@ -2737,7 +2737,7 @@
             fam.sibs.forEach(function (r) { h += sibItemHtml(r, p); });
             const anyOpen = fam.losses.some(function (g) { return openRows.has(skuKey(g.sku)); });
             return '<div class="lossx-fam' + (anyOpen ? ' has-open' : '') + '">' + h + '</div><div class="lossx-fam-gap"></div>';
-        }).join('');
+            }).join('');
         const left = fams.length - slice.length;
         list.innerHTML = '<div class="lossx-grid">' + COLHEAD + body +
             (left > 0 ? '<button type="button" class="lossx-sort lossx-more" id="lossxMore">Show more (' + num(left) + ' more product' + (left === 1 ? '' : 's') + ')</button>' : '') +
