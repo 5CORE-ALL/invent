@@ -932,6 +932,13 @@
                         </ul>
                     </div>
 
+                    <!-- Manual bulk S PRC push: pushes the S PRC each selected SKU shows in the grid (background queue) -->
+                    <button type="button" class="btn btn-sm btn-primary" id="amz-manual-sprice-push-btn" style="display: none;"
+                        title="Manually push the S PRC shown in the grid for the selected SKUs to Amazon (runs in the background; skips INV = 0, no S PRC, and Price already = S PRC)">
+                        <i class="fas fa-paper-plane"></i> Push S PRC
+                        <span class="badge bg-light text-dark ms-1" id="amz-manual-sprice-push-count">0</span>
+                    </button>
+
                     <!-- Column Visibility Dropdown -->
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button"
@@ -4258,10 +4265,13 @@
                     $('#selected-rows-count').text(selectedCount + ' selected').show();
                     $('#clear-selection-btn').show();
                     $('#bulk-actions-container').show();
+                    $('#amz-manual-sprice-push-count').text(selectedCount);
+                    $('#amz-manual-sprice-push-btn').show();
                 } else {
                     $('#selected-rows-count').hide();
                     $('#clear-selection-btn').hide();
                     $('#bulk-actions-container').hide();
+                    $('#amz-manual-sprice-push-btn').hide();
                 }
                 if (decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) {
                     $('#discount-input-container').show();

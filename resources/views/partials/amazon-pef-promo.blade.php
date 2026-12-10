@@ -5879,6 +5879,107 @@
             queueAmzPushPrcItems(items, { retryFailed: true });
         }
 
+        /**
+         * Manual bulk S PRC push (toolbar "Push S PRC", shown while rows are selected).
+         * Pushes the S PRC each selected SKU shows in the grid right now (CVR Price Rule included), not a Std Prc rule plan,
+         * through the same background Push Prc queue (one rate-limited worker, progress pill, safe to refresh).
+         * Your Price = Std when it is above the S PRC, else the S PRC; Sale = S PRC; Min = Business = 95% of Sale; Max = 110%.
+         * Skipped: INV = 0, no S PRC (blank, or a clearance "C" with no price), Price already equals S PRC.
+         */
+        function bulkPushAmzSpriceManual($btn) {
+            if (!table) {
+                amzPefToast('error', 'Load data first');
+                return;
+            }
+            const targets = collectAmzPefSelectedRows();
+            if (!targets.length) {
+                amzPefToast('error', 'Select one or more SKUs first');
+                return;
+            }
+            const ready = [];
+            let noInv = 0;
+            let noSprice = 0;
+            let unchanged = 0;
+            targets.forEach(function(t) {
+                const d = t.row.getData();
+                if (!(amzPefInv(d) > 0)) {
+                    noInv++;
+                    return;
+                }
+                const sprice = (typeof amazonShownSprice === 'function')
+                    ? (Number(amazonShownSprice(d)) || 0)
+                    : (parseFloat(d && d.SPRICE) || 0);
+                if (!(sprice > 0)) {
+                    noSprice++;
+                    return;
+                }
+                const offer = (typeof amazonYourAndSaleForPush === 'function')
+                    ? amazonYourAndSaleForPush(d, sprice)
+                    : { your: sprice, sale: sprice };
+                const plan = {
+                    std: offer.your > 0 ? offer.your : sprice,
+                    sale: sprice,
+                    effective: sprice,
+                    max: amzMaxFromSale(sprice),
+                    min: amzMinBusinessFromSprc(sprice),
+                    business: amzMinBusinessFromSprc(sprice),
+                    prmt: 0,
+                    cvrDisc: 0,
+                    cvrUpDn: 0,
+                    zeroSold: false,
+                };
+                if (amzListingAlreadyAtPushTarget(d, plan)) {
+                    unchanged++;
+                    return;
+                }
+                ready.push({ row: t.row, d: d, plan: plan });
+            });
+            if (!ready.length) {
+                const why = [];
+                if (noInv) why.push(noInv + ' with INV = 0');
+                if (noSprice) why.push(noSprice + ' with no S PRC');
+                if (unchanged) why.push(unchanged + ' already at S PRC');
+                amzPefToast(
+                    unchanged && !noInv && !noSprice ? 'success' : 'error',
+                    'Nothing to push (' + (why.join(', ') || 'no eligible SKUs') + ')'
+                );
+                return;
+            }
+            const skippedLines = [];
+            if (noInv) skippedLines.push(noInv + ' skipped: INV = 0');
+            if (noSprice) skippedLines.push(noSprice + ' skipped: no S PRC');
+            if (unchanged) skippedLines.push(unchanged + ' left unchanged: Price already = S PRC');
+            if (!confirm(
+                'Push S PRC to Amazon for ' + ready.length + ' selected SKU(s)?'
+                + (skippedLines.length ? ('\n\n' + skippedLines.join('\n')) : '')
+                + '\n\nPushes the S PRC shown in the grid: Sale = S PRC; Your Price = Std when Std is above the S PRC, else the S PRC.'
+                + '\nRuns in the background, so it is safe to refresh.'
+            )) return;
+
+            const originalHtml = $btn && $btn.length ? $btn.html() : '';
+            if ($btn && $btn.length) {
+                $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Queuing…');
+            }
+            const items = ready.map(function(r) {
+                r.row.update({ PUSH_PRC_STATUS: 'processing' });
+                applyAmzPushPrcToSpriceRow(r.row, r.plan, null);
+                return planToAmzPushPrcQueueItem(r.d, r.plan);
+            });
+            if (table) amzTableRedrawPreserveScroll(true);
+            const done = function() {
+                if ($btn && $btn.length) $btn.prop('disabled', false).html(originalHtml);
+            };
+            const req = queueAmzPushPrcItems(items, { retryFailed: true });
+            if (req && typeof req.always === 'function') req.always(done);
+            else done();
+        }
+        window.bulkPushAmzSpriceManual = bulkPushAmzSpriceManual;
+        $(document).off('click.amzmanualsprc', '#amz-manual-sprice-push-btn')
+            .on('click.amzmanualsprc', '#amz-manual-sprice-push-btn', function(e) {
+                e.preventDefault();
+                bulkPushAmzSpriceManual($(this));
+            });
+
         function cancelAmzPushPrcJob() {
             if (!confirm('Cancel remaining Push Prc jobs?')) return;
             $.ajax({
