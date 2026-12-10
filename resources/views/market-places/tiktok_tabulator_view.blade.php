@@ -445,6 +445,22 @@
                         <option value="more">&gt;0</option>
                     </select>
 
+                    <select id="ttl30-trend-filter" class="form-select form-select-sm flex-shrink-0" style="width: 110px;"
+                        title="TT L30 arrow: Up = TT L30 &gt; TT L60 Sold, Down = TT L30 &lt; TT L60 Sold, Equal = same">
+                        <option value="all" selected>TT L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
+
+                    <select id="pttl30-trend-filter" class="form-select form-select-sm flex-shrink-0" style="width: 110px;"
+                        title="PTT L30 arrow: Up = PTT L30 &gt; TT L30, Down = PTT L30 &lt; TT L30, Equal = same">
+                        <option value="all" selected>PTT L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
+
                     <!-- DIL Filter — same options/thresholds as amazon-tabulator-view -->
                     <select id="dil-filter" class="form-select form-select-sm flex-shrink-0" style="width: auto;">
                         <option value="all">DIL%</option>
@@ -3189,11 +3205,25 @@
                         width: 50
                     },
                     {
+                        title: "TT L60 Sold",
+                        field: "TT L60",
+                        hozAlign: "center",
+                        width: 60,
+                        sorter: "number",
+                        headerTooltip: "TikTok units sold in the prior 30 California days (days 31-60), from tiktok_orders.",
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData();
+                            if (ttIsParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                            return Math.round(parseFloat(cell.getValue()) || 0);
+                        }
+                    },
+                    {
                         title: "TT L30",
                         field: "TT L30",
                         hozAlign: "center",
-                        width: 50,
+                        width: 70,
                         sorter: "number",
+                        headerTooltip: "Arrow compares TT L30 vs TT L60 Sold: green up = L30 is higher, red down = L30 is lower, grey = equal.",
                         formatter: function(cell) {
                             const raw = cell.getValue();
                             const rowData = cell.getRow().getData();
@@ -3203,7 +3233,50 @@
                             const value = parseFloat(raw || 0);
                             if (isParent && isNaN(value))
                             return '<span style="color:#6c757d;">-</span>';
-                            return `<span style="font-weight: 700;">${value}</span>`;
+                            const l30 = Math.round(value || 0);
+                            const l60 = Math.round(parseFloat(rowData['TT L60']) || 0);
+                            let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                            if (l30 > l60) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                            else if (l30 < l60) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                            const pct = l60 > 0 ? Math.round(((l30 - l60) / l60) * 100) : (l30 > 0 ? 100 : 0);
+                            const tip = 'TT L30 ' + l30 + ' vs TT L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                            return `<span style="font-weight: 700; white-space:nowrap;">${value} <i class="fas ${icon}" style="color:${color};font-size:11px;margin-left:2px;" title="${tip}"></i></span>`;
+                        }
+                    },
+                    {
+                        title: "TT L7 Sold",
+                        field: "TT L7",
+                        hozAlign: "center",
+                        width: 60,
+                        sorter: "number",
+                        headerTooltip: "TikTok units sold in the last 7 California days (same end date as TT L30), from tiktok_orders.",
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData();
+                            if (ttIsParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                            return Math.round(parseFloat(cell.getValue()) || 0);
+                        }
+                    },
+                    {
+                        title: "PTT L30",
+                        field: "p_tt_l30",
+                        hozAlign: "center",
+                        width: 70,
+                        sorter: "number",
+                        headerTooltip: "Projected TikTok units sold (30-day pace) = TT L7 Sold \u00f7 7 \u00d7 30. Arrow compares PTT L30 vs TT L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                        mutator: function(value, data) {
+                            return ((parseFloat(data['TT L7']) || 0) / 7) * 30;
+                        },
+                        formatter: function(cell) {
+                            const rowData = cell.getRow().getData() || {};
+                            if (ttIsParentRow(rowData)) return '<span style="color:#6c757d;">-</span>';
+                            const p = Math.round(parseFloat(cell.getValue()) || 0);
+                            const l30 = Math.round(parseFloat(rowData['TT L30']) || 0);
+                            let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                            if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                            else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                            const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                            const tip = 'PTT L30 ' + p + ' vs TT L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                            return `<span style="white-space:nowrap;">${p} <i class="fas ${icon}" style="color:${color};font-size:11px;margin-left:3px;" title="${tip}"></i></span>`;
                         }
                     },
                     {
@@ -5291,6 +5364,34 @@
                     });
                 }
 
+                // TT L30 arrow filter: rounded TT L30 vs TT L60 Sold (same rule as the column arrow)
+                const ttl30Trend = $('#ttl30-trend-filter').val();
+                if (ttl30Trend && ttl30Trend !== 'all') {
+                    table.addFilter(function(data) {
+                        if (isParentRow(data)) return parentRowsBypassDataFilters;
+                        const l30 = Math.round(parseFloat(data['TT L30']) || 0);
+                        const l60 = Math.round(parseFloat(data['TT L60']) || 0);
+                        if (ttl30Trend === 'up') return l30 > l60;
+                        if (ttl30Trend === 'down') return l30 < l60;
+                        if (ttl30Trend === 'equal') return l30 === l60;
+                        return true;
+                    });
+                }
+
+                // PTT L30 arrow filter: rounded PTT L30 vs TT L30 (same rule as the column arrow)
+                const pttl30Trend = $('#pttl30-trend-filter').val();
+                if (pttl30Trend && pttl30Trend !== 'all') {
+                    table.addFilter(function(data) {
+                        if (isParentRow(data)) return parentRowsBypassDataFilters;
+                        const p = Math.round(((parseFloat(data['TT L7']) || 0) / 7) * 30);
+                        const l30 = Math.round(parseFloat(data['TT L30']) || 0);
+                        if (pttl30Trend === 'up') return p > l30;
+                        if (pttl30Trend === 'down') return p < l30;
+                        if (pttl30Trend === 'equal') return p === l30;
+                        return true;
+                    });
+                }
+
                 // DIL filter — same as amazon-tabulator-view (L30 / INV * 100)
                 if (dilFilter !== 'all') {
                     table.addFilter(function(data) {
@@ -5503,7 +5604,7 @@
                 applyFilters();
             });
 
-            $('#row-type-filter, #inventory-filter, #gpft-filter, #cvr-filter, #roi-filter, #nroi-filter, #npft-filter, #tiktok-stock-filter, #ad-click-filter, #tl30-filter, #dil-filter')
+            $('#row-type-filter, #inventory-filter, #gpft-filter, #cvr-filter, #roi-filter, #nroi-filter, #npft-filter, #tiktok-stock-filter, #ad-click-filter, #tl30-filter, #ttl30-trend-filter, #pttl30-trend-filter, #dil-filter')
                 .on('change', function() {
                     applyFilters();
                 });
@@ -5787,7 +5888,7 @@
 
                 // basics — product / inventory / listing (Ship checkbox lives here)
                 if (
-                    /^(image_path|Parent|\(Child\) sku|links_column|INV|L30|TT Dil%|TT L30|TT Stock|TT Ship|Ship_productmaster|NR|variation_req|video_req|video_uploaded|nrp|CVR%|cvr|t_views)$/i.test(f) ||
+                    /^(image_path|Parent|\(Child\) sku|links_column|INV|L30|TT Dil%|TT L30|TT L60|TT L7|p_tt_l30|TT Stock|TT Ship|Ship_productmaster|NR|variation_req|video_req|video_uploaded|nrp|CVR%|cvr|t_views)$/i.test(f) ||
                     /\b(image|parent|sku|links|inv|ov\s*l30|^dil$|tt\s*l30|tt\s*stock|tt\s*1?\s*ship|bb\s*ship|^ship$|nra|variation|video\s*req|video\s*uploaded|nr\/?req|^cvr%?$|^t\s*views$)\b/i.test(tl)
                 ) {
                     return 'basics';

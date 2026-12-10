@@ -364,6 +364,32 @@ class TikTokPricingController extends Controller
     }
 
     /**
+     * Sold qty for a rolling California-day window ending $endOffsetDays days before today.
+     * L30 = days 0..29 back from today, L7 = days 0..6, L60 (prior 30) = days 30..59 back.
+     * Keyed by normalized SKU. Uses the same order table / cancelled filter as L30.
+     */
+    private function getTiktokSoldWindowBySku(bool $isTiktokTwo, int $days, int $endOffsetDays = 0): array
+    {
+        $model = $isTiktokTwo ? \App\Models\Tiktok2Order::class : \App\Models\TiktokOrder::class;
+        if (! $model::tableReady()) {
+            return [];
+        }
+
+        $asOf = Carbon::now('America/Los_Angeles')->subDays(max(0, $endOffsetDays));
+        [$start, $end] = $model::californiaDaysWindow($days, $asOf);
+
+        $out = [];
+        foreach ($model::soldQtyBySku($start, $end, null) as $sku => $qty) {
+            $key = $this->normalizeTiktokSkuKey((string) $sku);
+            if ($key !== '') {
+                $out[$key] = ($out[$key] ?? 0) + (int) $qty;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * L30 sold for TikTok 2 — API only (tiktok2_orders). No sheet/CSV fallback.
      */
     private function getTiktokTwoL30SoldDataBySku(): array
@@ -482,6 +508,9 @@ class TikTokPricingController extends Controller
             }
             $soldData[$soldKey] = ($soldData[$soldKey] ?? 0) + (int) $soldQty;
         }
+        // TT L60 = prior 30 California days (days 31-60); TT L7 = last 7 California days (same end as L30).
+        $soldL60Data = $this->getTiktokSoldWindowBySku($isTiktokTwo, 30, 30);
+        $soldL7Data = $this->getTiktokSoldWindowBySku($isTiktokTwo, 7, 0);
 
         // Campaign map and metrics for utilized/ads columns (same as tiktok/utilized)
         $campaignMapBySku = [];
@@ -670,6 +699,8 @@ class TikTokPricingController extends Controller
 
             // Get L30 sold from tiktok_orders (API)
             $processedItem["TT L30"] = $soldData[$skuNorm] ?? $soldData[$skuUpper] ?? 0;
+            $processedItem["TT L60"] = $soldL60Data[$skuNorm] ?? $soldL60Data[$skuUpper] ?? 0;
+            $processedItem["TT L7"] = $soldL7Data[$skuNorm] ?? $soldL7Data[$skuUpper] ?? 0;
 
             // MAP: |INV − TT Stock| ≤ 3 → Map; else signed N Map. Missing L rows have no MAP.
             // Negative Shopify INV + marketplace stock 0 = perfect Map.
@@ -1210,6 +1241,8 @@ class TikTokPricingController extends Controller
             'L30' => $sumL30,
             'TT Dil%' => $dilPct,
             'TT L30' => $dash,
+            'TT L60' => $dash,
+            'TT L7' => $dash,
             'TT Stock' => $dash,
             'TT Ship' => $dash,
             'TT Price' => $dash,
