@@ -2148,7 +2148,12 @@
                                         </td>
                                         @php $yDone = (int) ($row['y_done'] ?? 0); @endphp
                                         <td class="text-center">
-                                            <a href="{{ route('tasks.yesterdayDone', ['user_id' => (int) ($row['user_id'] ?? 0)]) }}"
+                                            <span class="ts-ydone-hist-dot"
+                                                  data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
+                                                  data-user-name="{{ e($row['team_member']) }}"
+                                                  data-current="{{ $yDone }}"
+                                                  title="Y Done history (daily)" role="button" tabindex="0"
+                                                  aria-label="Y Done history for {{ e($row['team_member']) }}"></span><a href="{{ route('tasks.yesterdayDone', ['user_id' => (int) ($row['user_id'] ?? 0)]) }}"
                                                target="_blank"
                                                rel="noopener noreferrer"
                                                class="task-summary-ydone-badge{{ $yDone > 0 ? ' has-count' : '' }}"
@@ -2367,6 +2372,7 @@
     @include('partials.score-history')
     @include('partials.dar-history')
     @include('partials.overdue-history')
+    @include('partials.ydone-history')
     @include('partials.team-member-profile')
     @include('partials.user-kpis')
     @include('partials.user-kpi-index')

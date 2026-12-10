@@ -9934,6 +9934,112 @@ class TaskController extends Controller
         ]);
     }
 
+    /**
+     * Daily "tasks done" history behind the Y Done dot (one member, or every member the viewer may see).
+     * Same rules as the Y Done number: Pacific calendar days, live and deleted Done tasks.
+     */
+    public function yesterdayDoneHistory(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_id' => 'nullable|integer|exists:users,id',
+            'days' => 'nullable|integer|in:7,14,30,60,90',
+        ]);
+        $days = (int) ($validated['days'] ?? 30);
+
+        $visible = $this->getTaskSummaryVisibleUserIds(Auth::user());
+        $userId = isset($validated['user_id']) ? (int) $validated['user_id'] : 0;
+
+        if ($userId > 0) {
+            if ($visible !== null && ! in_array($userId, $visible, true)) {
+                return response()->json(['success' => false, 'message' => 'You do not have access to this user.'], 403);
+            }
+            $ids = [$userId];
+            $name = (string) (User::query()->whereKey($userId)->value('name') ?? 'Member');
+        } else {
+            $ids = $visible;
+            $name = 'All team members';
+        }
+
+        $emailQuery = User::query();
+        if ($ids !== null) {
+            $emailQuery->whereIn('id', $ids);
+        }
+        $emails = [];
+        foreach ($emailQuery->pluck('email') as $email) {
+            $email = strtolower(trim((string) $email));
+            if ($email !== '') {
+                $emails[$email] = true;
+            }
+        }
+
+        // Window: the last $days Pacific days ending yesterday (matches the Y Done column).
+        $endDay = \Carbon\Carbon::today('America/Los_Angeles')->subDay();
+        $startDay = $endDay->copy()->subDays($days - 1);
+        $counts = [];
+        $labels = [];
+        $dates = [];
+        for ($d = $startDay->copy(); $d->lte($endDay); $d->addDay()) {
+            $dates[] = $d->toDateString();
+            $labels[] = $d->format('d M');
+            $counts[$d->toDateString()] = 0;
+        }
+
+        $from = $startDay->copy()->startOfDay()->format('Y-m-d H:i:s');
+        $to = $endDay->copy()->endOfDay()->format('Y-m-d H:i:s');
+        $seen = [];
+
+        $tally = function ($task, bool $deleted) use (&$counts, &$seen, $emails): void {
+            $taskId = (int) ($deleted ? ($task->original_task_id ?? 0) : ($task->id ?? 0));
+            if ($deleted && $taskId > 0 && isset($seen[$taskId])) {
+                return;
+            }
+            if (! $deleted && $taskId > 0) {
+                $seen[$taskId] = true;
+            }
+            if (empty($task->completion_date)) {
+                return;
+            }
+            try {
+                $key = \Carbon\Carbon::parse((string) $task->completion_date)->toDateString();
+            } catch (\Throwable $e) {
+                return;
+            }
+            if (! array_key_exists($key, $counts)) {
+                return;
+            }
+            foreach (array_filter(array_map('trim', explode(',', (string) ($task->assign_to ?? '')))) as $email) {
+                if (isset($emails[strtolower($email)])) {
+                    $counts[$key]++;
+                }
+            }
+        };
+
+        Task::query()
+            ->where('status', 'Done')
+            ->whereBetween('completion_date', [$from, $to])
+            ->get(['id', 'assign_to', 'completion_date'])
+            ->each(fn ($task) => $tally($task, false));
+
+        DeletedTask::query()
+            ->where('status', 'Done')
+            ->whereBetween('completion_date', [$from, $to])
+            ->get(['original_task_id', 'assign_to', 'completion_date'])
+            ->each(fn ($task) => $tally($task, true));
+
+        $series = array_values($counts);
+
+        return response()->json([
+            'success' => true,
+            'name' => $name,
+            'days' => $days,
+            'dates' => $dates,
+            'labels' => $labels,
+            'values' => $series,
+            'total' => array_sum($series),
+            'yesterday' => $series === [] ? 0 : $series[count($series) - 1],
+        ]);
+    }
+
     public function getUserScoreHistory(Request $request): JsonResponse
     {
         $validated = $request->validate([
