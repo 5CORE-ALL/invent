@@ -371,6 +371,8 @@
         document.addEventListener('click', function (e) {
             var dot = e.target && e.target.closest && e.target.closest('.ts-yhist-dot');
             if (!dot) return;
+            // A badge that is also a link: Ctrl/Cmd/Shift-click keeps its normal "open the link" behaviour.
+            if (dot.tagName === 'A' && (e.ctrlKey || e.metaKey || e.shiftKey)) return;
             e.preventDefault();
             e.stopPropagation();
             open(dot);

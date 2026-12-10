@@ -1351,11 +1351,12 @@
                                 <a href="{{ $yTimeAttendanceUrl ?? route('attendance.summary') }}"
                                    target="_blank"
                                    rel="noopener noreferrer"
-                                   class="task-summary-analytics-badge task-summary-analytics-badge-ytime"
+                                   class="task-summary-analytics-badge task-summary-analytics-badge-ytime ts-yhist-dot"
                                    data-ts-metric="y_time"
                                    data-ts-title="Y Time Analytics"
-                                   title="Active time yesterday ({{ $yDoneDate ?? '' }}, PT). Opens attendance for that day.">
-                                    <span class="summary-trend-dot none" data-ts-metric="y_time" title="History" role="button" tabindex="0" aria-label="Y Time history"></span>
+                                   data-hist-metric="time" data-user-id="0" data-user-name="All team members"
+                                   title="Active time yesterday ({{ $yDoneDate ?? '' }}, PT). Click for Y Time history (team total). Ctrl/Cmd-click opens attendance for that day.">
+                                    <span class="summary-trend-dot none ts-yhist-dot" data-hist-metric="time" data-user-id="0" data-user-name="All team members" title="Y Time history (team total)" role="button" tabindex="0" aria-label="Y Time history"></span>
                                     <span class="task-summary-analytics-badge-label">Y Time</span>
                                     <span class="task-summary-analytics-badge-value" id="ts-analytics-val-ytime">{{ $yTimeTotal ?? '0h 0m' }}</span>
                                 </a>
