@@ -1264,6 +1264,8 @@ return [
     'raw_images_ai' => [
         'gemini_key' => env('GEMINI_API_KEY', env('GOOGLE_GEMINI_API_KEY')),
         'gemini_model' => env('RAW_IMAGES_GEMINI_IMAGE_MODEL', 'gemini-3.1-flash-image-preview'),
+        // Used when the primary model keeps answering 503 "high demand".
+        'gemini_fallback_model' => env('RAW_IMAGES_GEMINI_FALLBACK_MODEL', 'gemini-2.5-flash-image'),
         // Image Master "Edit" column — Nano Banana (Gemini image model). Override with IMAGE_MASTER_NANO_BANANA_MODEL.
         'nano_banana_model' => env('IMAGE_MASTER_NANO_BANANA_MODEL', 'gemini-2.5-flash-image'),
         'openai_key' => \App\Support\OpenAiRequest::normalizeApiKey(
