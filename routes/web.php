@@ -7458,6 +7458,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     // CJ Dropshipping
     Route::get('/cjdropshipping/analytics', [CjDropshippingAnalyticsController::class, 'index'])->name('cjdropshipping.analytics');
     Route::get('/cjdropshipping/analytics/data', [CjDropshippingAnalyticsController::class, 'data'])->name('cjdropshipping.analytics.data');
+    Route::post('/cjdropshipping/analytics/upload', [CjDropshippingAnalyticsController::class, 'upload'])->name('cjdropshipping.analytics.upload');
 
     // listing DHGate
     // listing Walmart Canada

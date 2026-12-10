@@ -6,8 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class CjDropshippingAnalyticsController extends Controller
 {
@@ -80,6 +84,239 @@ class CjDropshippingAnalyticsController extends Controller
 
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * Normalised header text => DB column of the CJ "SKU Sales Information" sheet.
+     */
+    private const UPLOAD_HEADER_MAP = [
+        'cjspu' => 'cj_spu',
+        'spuitemnumber' => 'spu_item_number',
+        'productname' => 'product_name',
+        'sku' => 'sku',
+        'skuitemnumber' => 'sku_item_number',
+        'option1' => 'option1',
+        'option1value' => 'option1_value',
+        'option2' => 'option2',
+        'option2value' => 'option2_value',
+        'option3' => 'option3',
+        'option3value' => 'option3_value',
+        'commodityprice' => 'commodity_price',
+        'selfpickupprice' => 'self_pickup_price',
+        'declarationprice' => 'declaration_price',
+        'count1' => 'count1',
+        'price1' => 'price1',
+        'count2' => 'count2',
+        'price2' => 'price2',
+        'count3' => 'count3',
+        'price3' => 'price3',
+    ];
+
+    private const UPLOAD_STRING_LIMITS = [
+        'cj_spu' => 60,
+        'spu_item_number' => 200,
+        'product_name' => 500,
+        'sku' => 80,
+        'sku_item_number' => 200,
+        'option1' => 100,
+        'option1_value' => 200,
+        'option2' => 100,
+        'option2_value' => 200,
+        'option3' => 100,
+        'option3_value' => 200,
+    ];
+
+    private const UPLOAD_DECIMAL_COLUMNS = [
+        'commodity_price', 'self_pickup_price', 'declaration_price', 'price1', 'price2', 'price3',
+    ];
+
+    private const UPLOAD_INT_COLUMNS = ['count1', 'count2', 'count3'];
+
+    /**
+     * Upload the CJ Dropshipping sheet (xlsx / xls / csv / tab-separated txt).
+     * The file is parsed and validated first; only then is cj_analytics_uploads
+     * truncated and refilled.
+     */
+    public function upload(Request $request): JsonResponse
+    {
+        $request->validate([
+            'cj_file' => 'required|file|max:51200',
+        ]);
+
+        try {
+            set_time_limit(300);
+            ini_set('memory_limit', '512M');
+
+            $rows = $this->readUploadRows($request->file('cj_file'));
+            if ($rows === []) {
+                return response()->json(['success' => false, 'message' => 'File is empty.'], 422);
+            }
+
+            $headerIndex = $this->findUploadHeaderRow($rows);
+            if ($headerIndex === null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Could not find the header row (expected "CJ SPU" and "SKU" columns).',
+                ], 422);
+            }
+
+            $fieldByIndex = [];
+            foreach ($rows[$headerIndex] as $i => $header) {
+                $key = $this->normalizeUploadHeader($header);
+                if (isset(self::UPLOAD_HEADER_MAP[$key]) && ! in_array(self::UPLOAD_HEADER_MAP[$key], $fieldByIndex, true)) {
+                    $fieldByIndex[$i] = self::UPLOAD_HEADER_MAP[$key];
+                }
+            }
+
+            $now = now();
+            $records = [];
+            $skipped = 0;
+            foreach (array_slice($rows, $headerIndex + 1) as $row) {
+                $record = $this->buildUploadRecord($row, $fieldByIndex);
+                if ($record === null) {
+                    $skipped++;
+
+                    continue;
+                }
+                $record['created_at'] = $now;
+                $record['updated_at'] = $now;
+                $records[] = $record;
+            }
+
+            if ($records === []) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No valid SKU rows found in the file. Existing data was not changed.',
+                ], 422);
+            }
+
+            DB::table('cj_analytics_uploads')->truncate();
+            foreach (array_chunk($records, 500) as $chunk) {
+                DB::table('cj_analytics_uploads')->insert($chunk);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Uploaded '.count($records).' rows (old data replaced).',
+                'inserted' => count($records),
+                'skipped' => $skipped,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('CJ Dropshipping analytics upload failed: '.$e->getMessage());
+
+            return response()->json(['success' => false, 'message' => 'Upload failed: '.$e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * @return array<int, array<int, string>>
+     */
+    private function readUploadRows(UploadedFile $file): array
+    {
+        $extension = strtolower((string) $file->getClientOriginalExtension());
+
+        if (in_array($extension, ['xlsx', 'xls'], true)) {
+            $spreadsheet = IOFactory::load($file->getRealPath());
+            $best = [];
+            foreach ($spreadsheet->getAllSheets() as $sheet) {
+                $rows = [];
+                foreach ($sheet->toArray(null, true, false, false) as $row) {
+                    $row = array_map(fn ($v) => trim((string) $v), $row);
+                    if (array_filter($row, fn ($v) => $v !== '') !== []) {
+                        $rows[] = $row;
+                    }
+                }
+                if ($rows !== [] && $this->findUploadHeaderRow($rows) !== null) {
+                    return $rows;
+                }
+                if ($best === []) {
+                    $best = $rows;
+                }
+            }
+
+            return $best;
+        }
+
+        // csv / tsv / txt (the CJ template is tab separated, with multi-line quoted cells)
+        $handle = fopen($file->getRealPath(), 'rb');
+        if ($handle === false) {
+            return [];
+        }
+        $firstLine = (string) fgets($handle);
+        rewind($handle);
+        $delimiter = substr_count($firstLine, "\t") >= substr_count($firstLine, ',') ? "\t" : ',';
+
+        $rows = [];
+        $first = true;
+        while (($row = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
+            if ($first) {
+                $first = false;
+                if (isset($row[0])) {
+                    $row[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $row[0]);
+                }
+            }
+            $row = array_map(fn ($v) => trim((string) $v), $row);
+            if (array_filter($row, fn ($v) => $v !== '') !== []) {
+                $rows[] = $row;
+            }
+        }
+        fclose($handle);
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<int, array<int, string>>  $rows
+     */
+    private function findUploadHeaderRow(array $rows): ?int
+    {
+        foreach (array_slice($rows, 0, 25, true) as $index => $row) {
+            $keys = array_map(fn ($v) => $this->normalizeUploadHeader($v), $row);
+            if (in_array('cjspu', $keys, true) && in_array('sku', $keys, true)) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+
+    private function normalizeUploadHeader($value): string
+    {
+        return preg_replace('/[^a-z0-9]/', '', strtolower((string) $value)) ?? '';
+    }
+
+    /**
+     * @param  array<int, string>  $row
+     * @param  array<int, string>  $fieldByIndex
+     * @return array<string, mixed>|null
+     */
+    private function buildUploadRecord(array $row, array $fieldByIndex): ?array
+    {
+        $record = array_fill_keys(array_values(self::UPLOAD_HEADER_MAP), null);
+
+        foreach ($fieldByIndex as $i => $field) {
+            $value = trim((string) ($row[$i] ?? ''));
+            if ($value === '') {
+                continue;
+            }
+            if (in_array($field, self::UPLOAD_DECIMAL_COLUMNS, true)) {
+                $number = str_replace([',', '$', ' '], '', $value);
+                $record[$field] = is_numeric($number) ? round((float) $number, 2) : null;
+            } elseif (in_array($field, self::UPLOAD_INT_COLUMNS, true)) {
+                $number = str_replace([',', ' '], '', $value);
+                $record[$field] = is_numeric($number) ? (int) $number : null;
+            } else {
+                $record[$field] = mb_substr($value, 0, self::UPLOAD_STRING_LIMITS[$field] ?? 255);
+            }
+        }
+
+        // Skips blank rows and the template's "1. Ensure the SKU already exists..." instruction row.
+        $sku = (string) ($record['sku'] ?? '');
+        if ($sku === '' || preg_match('/\s/', $sku) || preg_match('/^\d+\./', $sku)) {
+            return null;
+        }
+
+        return $record;
     }
 
     /**

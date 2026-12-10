@@ -97,6 +97,10 @@
                             <option value="pink">Pink (50%+)</option>
                         </select>
                         <input type="text" id="cj-search" class="form-control form-control-sm" style="max-width:240px;" placeholder="Search Parent or SKU...">
+                        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#cjUploadModal"
+                            title="Upload CJ Dropshipping sheet (replaces previous upload)">
+                            <i class="fa fa-upload"></i> Upload
+                        </button>
                     </div>
 
                     <div id="cjdropshipping-analytics-wrap">
@@ -107,6 +111,42 @@
         </div>
     </div>
 @include('partials.tabulator-column-box-auto')
+
+    <div class="modal fade" id="cjUploadModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title"><i class="fa fa-upload me-2"></i>Upload CJ Dropshipping Sheet</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="cjUploadForm" enctype="multipart/form-data" onsubmit="return false;">
+                        @csrf
+                        <div class="mb-3">
+                            <label class="form-label fw-bold"><i class="fa fa-file-excel text-success me-1"></i>CJ sheet</label>
+                            <input type="file" class="form-control" name="cj_file" id="cj-upload-file" accept=".xlsx,.xls,.csv,.txt" required>
+                        </div>
+                        <div class="alert alert-info mb-2">
+                            <small>
+                                Columns: CJ SPU, SPU Item Number, Product name, SKU, SKU Item Number, option1-3 (+ values),
+                                Commodity price, Self-pickup Price, Declaration Price, count1-3 / price1-3.
+                            </small>
+                        </div>
+                        <div class="alert alert-warning mb-2">
+                            <i class="fa fa-exclamation-triangle me-2"></i><strong>Warning:</strong> The table is truncated and replaced with this file.
+                        </div>
+                        <div id="cj-upload-msg" class="small"></div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" id="cj-upload-submit">
+                        <i class="fa fa-upload me-1"></i>Upload
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @section('script-after-vite')
@@ -338,6 +378,42 @@
             document.getElementById(id).addEventListener('change', applyFilters);
         });
         document.getElementById('cj-search').addEventListener('input', applyFilters);
+
+        document.getElementById('cj-upload-submit').addEventListener('click', function () {
+            const fileInput = document.getElementById('cj-upload-file');
+            const msg = document.getElementById('cj-upload-msg');
+            const btn = this;
+            if (!fileInput.files.length) {
+                msg.innerHTML = '<span class="text-danger">Please choose a file.</span>';
+                return;
+            }
+            const fd = new FormData(document.getElementById('cjUploadForm'));
+            btn.disabled = true;
+            msg.innerHTML = '<span class="text-muted"><i class="fa fa-spinner fa-spin"></i> Uploading...</span>';
+            fetch("{{ route('cjdropshipping.analytics.upload') }}", {
+                method: 'POST',
+                body: fd,
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                }
+            })
+                .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, json: j }; }); })
+                .then(function (res) {
+                    const text = (res.json && (res.json.message || (res.json.errors && Object.values(res.json.errors)[0][0]))) || 'Upload failed.';
+                    if (res.ok && res.json.success) {
+                        msg.innerHTML = '<span class="text-success">' + cjEsc(text) + '</span>';
+                        fileInput.value = '';
+                    } else {
+                        msg.innerHTML = '<span class="text-danger">' + cjEsc(text) + '</span>';
+                    }
+                })
+                .catch(function () {
+                    msg.innerHTML = '<span class="text-danger">Upload failed.</span>';
+                })
+                .finally(function () { btn.disabled = false; });
+        });
+
         loadTable();
     </script>
 @endsection
