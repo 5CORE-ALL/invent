@@ -37,7 +37,8 @@
     #sopFabModal .modal-header { background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%); color: #fff; border-bottom: 0; align-items: center; }
     #sopFabModal .modal-header img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #fff; margin-right: 12px; }
     #sopFabModal .sop-sub { font-size: .78rem; opacity: .85; }
-    #sopFabModal .sop-pen { border: 0; background: rgba(255,255,255,.2); color: #fff; width: 34px; height: 34px; border-radius: 50%; margin-left: auto; margin-right: 10px; }
+    #sopFabModal .sop-pen { border: 0; background: rgba(255,255,255,.2); color: #fff; width: 34px; height: 34px; border-radius: 50%; margin-left: auto; margin-right: 10px; display: inline-grid; place-items: center; padding: 0; }
+    #sopFabModal .sop-pen.d-none { display: none !important; }
     #sopFabModal .sop-pen:hover { background: rgba(255,255,255,.35); }
     #sopFabModal .btn-close { filter: brightness(0) invert(1); }
     #sopFabModal .nav-tabs .nav-link { font-weight: 700; color: #475569; }
@@ -53,7 +54,7 @@
 @push('fab-dock')
 <button type="button" id="sopFab" class="no-data" title="SOP — this page" aria-label="Open the SOP of this page">
     <img src="{{ asset('images/sop-icon.png') }}" alt="SOP" class="no-img-hover" data-no-img-hover>
-    <span class="sop-state"><span class="dot"></span><i class="fas fa-triangle-exclamation tri"></i></span>
+    <span class="sop-state"><span class="dot"></span><i class="ri-alert-fill tri"></i></span>
 </button>
 @endpush
 
@@ -66,15 +67,15 @@
                     <h5 class="modal-title fw-bold mb-0" id="sopFabTitle">SOP</h5>
                     <div class="sop-sub" id="sopFabSub"></div>
                 </div>
-                <button type="button" class="sop-pen d-none" id="sopFabPen" title="Add / edit SOP for this page"><i class="fas fa-pen"></i></button>
+                <button type="button" class="sop-pen d-none" id="sopFabPen" title="Add / edit SOP for this page"><i class="ri-pencil-line" style="font-size:18px;line-height:1"></i></button>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div class="alert alert-danger py-2 d-none" id="sopFabError"></div>
                 <ul class="nav nav-tabs mb-2" role="tablist">
-                    <li class="nav-item"><button type="button" class="nav-link active" data-sop-tab="sop"><i class="fas fa-list-check me-1"></i>SOP</button></li>
-                    <li class="nav-item"><button type="button" class="nav-link tab-do" data-sop-tab="dos"><i class="fas fa-circle-check me-1"></i>Do's</button></li>
-                    <li class="nav-item"><button type="button" class="nav-link tab-dont" data-sop-tab="donts"><i class="fas fa-circle-xmark me-1"></i>Don'ts</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link active" data-sop-tab="sop"><i class="ri-list-check-2 me-1"></i>SOP</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link tab-do" data-sop-tab="dos"><i class="ri-checkbox-circle-line me-1"></i>Do's</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link tab-dont" data-sop-tab="donts"><i class="ri-close-circle-line me-1"></i>Don'ts</button></li>
                 </ul>
                 @foreach (['sop' => 'Write the SOP for this page…', 'dos' => 'Write the Do\'s (one per line)…', 'donts' => 'Write the Don\'ts (one per line)…'] as $k => $ph)
                     <div class="sop-pane {{ $k === 'sop' ? '' : 'd-none' }}" data-sop-pane="{{ $k }}">
@@ -86,7 +87,7 @@
             <div class="modal-footer d-none" id="sopFabFooter">
                 <span class="small text-muted me-auto">Each tab is saved together.</span>
                 <button type="button" class="btn btn-light" id="sopFabCancel">Cancel</button>
-                <button type="button" class="btn btn-primary" id="sopFabSave"><i class="fas fa-save me-1"></i> Save</button>
+                <button type="button" class="btn btn-primary" id="sopFabSave"><i class="ri-save-line me-1"></i> Save</button>
             </div>
         </div>
     </div>
