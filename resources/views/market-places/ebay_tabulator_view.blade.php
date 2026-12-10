@@ -5369,12 +5369,12 @@
                         width: 70
                     },
                     {
-                        title: "E L60",
+                        title: "EL60 Sold",
                         field: "eBay L60",
-                        visible: false,
                         hozAlign: "center",
-                        width: 50,
+                        width: 60,
                         sorter: "number",
+                        headerTooltip: "eBay units sold in the last 60 days.",
                         formatter: function(cell) {
                             const value = cell.getValue();
                             const num = Math.round(parseFloat(value) || 0);
@@ -7158,7 +7158,7 @@
             // cvr_up_dn / t_discounts / 0 Sold / >0 Sold rules stay removed from ebay1.
             // prmt_pct + push_prmt are back (PRMT% column + markdown sale push).
             var alwaysHiddenColumns = [
-                'CVR_60', 'CVR_45', 'eBay L60', 'eBay L45', '_ads_pct',
+                'CVR_60', 'CVR_45', 'eBay L45', '_ads_pct',
                 'cvr_up_dn', 't_discounts',
                 'zero_sold_prmt', 'gt_sold_pct',
                 '_parent_expand'
