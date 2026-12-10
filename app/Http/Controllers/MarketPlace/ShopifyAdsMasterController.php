@@ -99,7 +99,9 @@ class ShopifyAdsMasterController extends Controller
         // absent, so this works even without an active Meta sheet.
         try {
             $rows = $this->googleMetricRows();
-            $rows[] = $this->tiktokVideoAdsMetrics();
+            foreach ($this->tiktokRows() as $tt) {
+                $rows[] = $tt;
+            }
             foreach ($this->tiktok2Rows() as $tt2) {
                 $rows[] = $tt2;
             }
@@ -174,8 +176,10 @@ class ShopifyAdsMasterController extends Controller
             ['Google Shopping', 'shopify_google_shopping', $this->googleShoppingMetrics()],
             ['Google SERP', 'shopify_google_serp', $this->googleSerpMetrics()],
             ['Youtube ads', 'shopify_youtube_ads', $this->googleYoutubeAdsMetrics()],
-            ['TikTok Video Ads', 'shopify_tiktok_video_ads', $this->tiktokVideoAdsMetrics()],
         ];
+        if ($this->showsTiktok()) {
+            $flatChildSources[] = ['TikTok Video Ads', 'shopify_tiktok_video_ads', $this->tiktokVideoAdsMetrics()];
+        }
 
         foreach ($flatChildSources as [$label, $source, $row]) {
             $parentMetrics['spend'] += (float) ($row['spend'] ?? 0);
@@ -1072,10 +1076,12 @@ class ShopifyAdsMasterController extends Controller
             \Log::warning('ShopifyAdsMaster history Meta backfill failed: ' . $e->getMessage());
         }
 
-        try {
-            $this->fillTiktokHistory($labels, $byChannel, $refreshedSold);
-        } catch (\Throwable $e) {
-            \Log::warning('ShopifyAdsMaster history TikTok backfill failed: ' . $e->getMessage());
+        if ($this->showsTiktok()) {
+            try {
+                $this->fillTiktokHistory($labels, $byChannel, $refreshedSold);
+            } catch (\Throwable $e) {
+                \Log::warning('ShopifyAdsMaster history TikTok backfill failed: ' . $e->getMessage());
+            }
         }
 
         try {
@@ -1322,9 +1328,7 @@ class ShopifyAdsMasterController extends Controller
             $instagram['_children'][] = $this->metaChannelMetrics('Instagram'.$sep.$suffix, 'Insta', $adTypes, true);
         }
 
-        return array_merge($this->googleMetricRows(), [
-            $this->tiktokVideoAdsMetrics(),
-        ], $this->tiktok2Rows(), [
+        return array_merge($this->googleMetricRows(), $this->tiktokRows(), $this->tiktok2Rows(), [
             $facebook,
             $instagram,
         ]);
@@ -2394,10 +2398,22 @@ class ShopifyAdsMasterController extends Controller
         return $this->googleAdsChannelMetrics('Youtube ads', 'youtube');
     }
 
-    /** Pages built on this controller can switch the TikTok 2 row off (the Sales Ads Master copy does). */
+    /** The TikTok (Tiktok shop GMV) row is hidden on the Shopify Ads Dashboard; the Sales Ads Master copy shows it. */
+    protected function showsTiktok(): bool
+    {
+        return false;
+    }
+
+    /** The TikTok 2 (Tiktok 2 shop GMV) row is hidden on every page built on this controller. */
     protected function showsTiktok2(): bool
     {
-        return true;
+        return false;
+    }
+
+    /** @return array<int, array<string, mixed>> the TikTok row (empty when this page hides it) */
+    private function tiktokRows(): array
+    {
+        return $this->showsTiktok() ? [$this->tiktokVideoAdsMetrics()] : [];
     }
 
     /** @return array<int, array<string, mixed>> the TikTok 2 row (empty when this page hides it) */

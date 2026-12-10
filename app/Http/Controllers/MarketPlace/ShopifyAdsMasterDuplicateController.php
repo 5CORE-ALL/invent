@@ -15,10 +15,10 @@ class ShopifyAdsMasterDuplicateController extends ShopifyAdsMasterController
         return ['Youtube ads'];
     }
 
-    /** The TikTok 2 row is only on /social-media-dashboard. */
-    protected function showsTiktok2(): bool
+    /** Sales Ads Master keeps the Tiktok shop GMV row (the Shopify Ads Dashboard hides it). */
+    protected function showsTiktok(): bool
     {
-        return false;
+        return true;
     }
 
     protected function viewName(): string

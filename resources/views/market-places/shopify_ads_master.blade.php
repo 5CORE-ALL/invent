@@ -1,5 +1,5 @@
 @php
-    $pageTitle = 'Social media dashboard';
+    $pageTitle = 'Shopify Ads Dashboard';
     $pageSubtitle = 'Shopify B2C';
 @endphp
 
@@ -240,7 +240,7 @@
 @endsection
 
 @section('content')
-    @include('layouts.shared/page-title', ['sub_title' => 'Ads Masters', 'page_title' => 'Social media dashboard'])
+    @include('layouts.shared/page-title', ['sub_title' => 'Ads Masters', 'page_title' => 'Shopify Ads Dashboard'])
 
     <div class="row">
         <div class="col-12">
@@ -302,8 +302,6 @@
                             <option value="Google Shopping">Google Shopping</option>
                             <option value="Google SERP">Google SERP</option>
                             <option value="Youtube ads">Youtube ads</option>
-                            <option value="TikTok Video Ads">Tiktok shop GMV</option>
-                            <option value="TikTok 2 Video Ads">Tiktok 2 shop GMV</option>
                             <option value="Facebook">Facebook</option>
                             <option value="Facebook · G Video">Facebook · G Video</option>
                             <option value="Facebook · G Carousal">Facebook · G Carousal</option>
@@ -438,8 +436,6 @@
                 'Google Shopping': "{{ route('google.shopping.campaigns') }}",
                 'Google SERP':     "{{ route('google.serp.campaigns') }}",
                 'Youtube ads':     "{{ Route::has('google.youtube.ads.campaigns') ? route('google.youtube.ads.campaigns') : url('/google/shopping/youtube-ads') }}",
-                'TikTok Video Ads': "{{ route('tiktok.dashboard') }}",
-                'TikTok 2 Video Ads': "{{ route('tiktok2.dashboard') }}",
                 'Facebook':        "{{ route('facebook.ads.channel') }}",
                 'Facebook · G Video':    "{{ route('facebook.ads.channel.group.video') }}",
                 'Facebook · G Carousal': "{{ route('facebook.ads.channel.group.carousal') }}",
@@ -454,7 +450,7 @@
 
             // Display-only names. The stored channel key stays the same so the
             // saved trend history keeps working.
-            const SAM_DISPLAY_NAMES = { 'TikTok Video Ads': 'Tiktok shop GMV', 'TikTok 2 Video Ads': 'Tiktok 2 shop GMV' };
+            const SAM_DISPLAY_NAMES = {};
 
             function channelFormatter(cell) {
                 const name = cell.getValue() || '';

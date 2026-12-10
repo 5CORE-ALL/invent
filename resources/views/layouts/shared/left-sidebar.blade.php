@@ -1241,7 +1241,7 @@
                 <div class="collapse" id="sidebarAdsMastersList">
                     <ul class="side-nav-second-level">
                         <li>
-                            <a href="{{ route('shopify.ads.master') }}">Social media dashboard</a>
+                            <a href="{{ route('shopify.ads.master') }}">Shopify Ads Dashboard</a>
                         </li>
                         <li>
                             <a href="{{ route('shopify.ads.master.duplicate') }}">Sales Ads Master</a>
