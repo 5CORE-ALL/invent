@@ -187,6 +187,73 @@
             return '$' + Number(v).toFixed(2);
         }
 
+        // ── Profit maths — same as /doba-tabulator ───────────────────────
+        //   Gross = P × margin − Ship − LP        Net = Gross − P × Ads%
+        //   PFT%  = ÷ P × 100                     ROI% = ÷ LP × 100
+        function cjMetrics(price, d) {
+            price = parseFloat(price) || 0;
+            if (!(price > 0)) return null;
+            const lp = parseFloat(d.LP_productmaster) || 0;
+            const ship = parseFloat(d.Ship_productmaster) || 0;
+            const margin = parseFloat(d.cj_margin) || 0.95;
+            const ads = parseFloat(d.cj_ads_pct) || 0;
+            const gross = price * margin - ship - lp;
+            const net = gross - price * (ads / 100);
+            return {
+                gpft: gross / price * 100,
+                groi: lp > 0 ? gross / lp * 100 : null,
+                npft: net / price * 100,
+                nroi: lp > 0 ? net / lp * 100 : null
+            };
+        }
+
+        function cjPctFormatter(kind, source) {
+            // kind: gpft | groi | npft | nroi   source: 'price' (Price column) | 'sprice' (S PRC)
+            return function (cell) {
+                const d = cell.getRow().getData();
+                if (cjIsParent(d)) return '';
+                const m = cjMetrics(source === 'sprice' ? d.sprice : d.cj_commodity_price, d);
+                const v = m ? m[kind] : null;
+                if (v == null || !isFinite(v)) return '<span style="color:#adb5bd;">–</span>';
+                const field = (kind === 'groi' || kind === 'nroi') ? 'NROI' : 'GPFT%';
+                const st = (window.MetricPctColors && MetricPctColors.styleForField(field, v)) || '';
+                const txt = Math.round(v) + '%';
+                return st ? '<span style="' + st + '">' + txt + '</span>' : txt;
+            };
+        }
+
+        function cjPctSorter(kind, source) {
+            return function (a, b, aRow, bRow) {
+                const val = function (row) {
+                    const d = row.getData();
+                    if (cjIsParent(d)) return -Infinity;
+                    const m = cjMetrics(source === 'sprice' ? d.sprice : d.cj_commodity_price, d);
+                    return m && m[kind] != null && isFinite(m[kind]) ? m[kind] : -Infinity;
+                };
+                return val(aRow) - val(bRow);
+            };
+        }
+
+        function cjSaveSprice(row) {
+            const d = row.getData();
+            return fetch("{{ route('cjdropshipping.analytics.save-sprice') }}", {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                },
+                body: JSON.stringify({ sku: d.sku, sprice: d.sprice == null ? '' : d.sprice })
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (j) {
+                    if (!j || !j.success) throw new Error((j && j.message) || 'Save failed');
+                })
+                .catch(function (e) {
+                    alert('S PRC not saved for ' + d.sku + ': ' + e.message);
+                });
+        }
+
         function cjRowMatches(data) {
             if (!data) return false;
             const parent = cjIsParent(data);
@@ -354,7 +421,40 @@
                                 }
                             },
                             { title: 'Price', field: 'cj_commodity_price', hozAlign: 'center', width: 80, sorter: 'number', headerTooltip: 'CJ Commodity price (with shipping)', formatter: cjMoneyFormatter },
-                            { title: 'Pickup Price', field: 'cj_self_pickup_price', hozAlign: 'center', width: 80, sorter: 'number', headerTooltip: 'CJ Self-pickup price (without shipping); falls back to Declaration price when Self-pickup is blank', formatter: cjMoneyFormatter }
+                            { title: 'Pickup Price', field: 'cj_self_pickup_price', hozAlign: 'center', width: 80, sorter: 'number', headerTooltip: 'CJ Self-pickup price (without shipping); falls back to Declaration price when Self-pickup is blank', formatter: cjMoneyFormatter },
+                            { title: 'LP', field: 'LP_productmaster', hozAlign: 'center', width: 70, sorter: 'number', headerTooltip: 'Landed price (Product Master)', formatter: cjMoneyFormatter },
+                            { title: 'Ship', field: 'Ship_productmaster', hozAlign: 'center', width: 70, sorter: 'number', headerTooltip: 'Shipping cost (Product Master)', formatter: cjMoneyFormatter },
+                            { title: 'GPFT%', field: 'gpft', hozAlign: 'center', width: 70, sorter: cjPctSorter('gpft', 'price'), headerTooltip: 'GPFT% = (Price × margin − Ship − LP) ÷ Price. Margin = Marketplace % page (CJ row, else Doba).', formatter: cjPctFormatter('gpft', 'price') },
+                            { title: 'GROI%', field: 'groi', hozAlign: 'center', width: 70, sorter: cjPctSorter('groi', 'price'), headerTooltip: 'GROI% = (Price × margin − Ship − LP) ÷ LP', formatter: cjPctFormatter('groi', 'price') },
+                            { title: 'NPFT%', field: 'npft', hozAlign: 'center', width: 70, sorter: cjPctSorter('npft', 'price'), headerTooltip: 'NPFT% = GPFT% − Ads%', formatter: cjPctFormatter('npft', 'price') },
+                            { title: 'NROI%', field: 'nroi', hozAlign: 'center', width: 70, sorter: cjPctSorter('nroi', 'price'), headerTooltip: 'NROI% = GROI% − Ads% × Price ÷ LP', formatter: cjPctFormatter('nroi', 'price') },
+                            {
+                                title: 'SPRICE',
+                                field: 'sprice',
+                                hozAlign: 'center',
+                                width: 90,
+                                sorter: 'number',
+                                headerTooltip: 'Your selling price. Click to edit; empty clears it. SGPFT / SGROI / SNPFT / SNROI below are calculated from it.',
+                                editor: 'number',
+                                editorParams: { min: 0, step: 0.01 },
+                                editable: function (cell) { return !cjIsParent(cell.getRow().getData()); },
+                                formatter: function (cell) {
+                                    if (cjIsParent(cell.getRow().getData())) return '';
+                                    const v = parseFloat(cell.getValue());
+                                    return v > 0 ? '$' + v.toFixed(2) : '<span style="color:#adb5bd;">set</span>';
+                                },
+                                cellEdited: function (cell) {
+                                    const row = cell.getRow();
+                                    const v = parseFloat(cell.getValue());
+                                    row.update({ sprice: v > 0 ? Math.round(v * 100) / 100 : null });
+                                    row.reformat();
+                                    cjSaveSprice(row);
+                                }
+                            },
+                            { title: 'SGPFT%', field: 'sgpft', hozAlign: 'center', width: 70, sorter: cjPctSorter('gpft', 'sprice'), headerTooltip: 'SGPFT% = (SPRICE × margin − Ship − LP) ÷ SPRICE', formatter: cjPctFormatter('gpft', 'sprice') },
+                            { title: 'SGROI%', field: 'sgroi', hozAlign: 'center', width: 70, sorter: cjPctSorter('groi', 'sprice'), headerTooltip: 'SGROI% = (SPRICE × margin − Ship − LP) ÷ LP', formatter: cjPctFormatter('groi', 'sprice') },
+                            { title: 'SNPFT%', field: 'snpft', hozAlign: 'center', width: 70, sorter: cjPctSorter('npft', 'sprice'), headerTooltip: 'SNPFT% = SGPFT% − Ads%', formatter: cjPctFormatter('npft', 'sprice') },
+                            { title: 'SNROI%', field: 'snroi', hozAlign: 'center', width: 70, sorter: cjPctSorter('nroi', 'sprice'), headerTooltip: 'SNROI% = SGROI% − Ads% × SPRICE ÷ LP', formatter: cjPctFormatter('nroi', 'sprice') }
                         ]
                     });
                     cjTable.on('tableBuilt', function () { applyFilters(); });

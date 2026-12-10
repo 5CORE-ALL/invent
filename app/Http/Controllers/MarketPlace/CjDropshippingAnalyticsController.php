@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\MarketPlace;
 
 use App\Http\Controllers\Controller;
+use App\Models\MarketplacePercentage;
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
 use Illuminate\Http\JsonResponse;
@@ -30,12 +31,16 @@ class CjDropshippingAnalyticsController extends Controller
                 ->where('sku', 'NOT LIKE', 'PARENT %')
                 ->orderBy('parent')
                 ->orderBy('sku')
-                ->get(['id', 'sku', 'parent', 'Values', 'main_image']);
+                ->get();
 
             $skus = $productMasters->pluck('sku')->filter()->unique()->values()->all();
             $shopifyBySku = $skus === [] ? collect() : ShopifySku::mapByProductSkus($skus);
 
             $cjBySku = $this->uploadedCjRowsBySku();
+            $spriceBySku = $this->savedSpricesBySku();
+
+            // Take-home % (Marketplace % page) and ads % — same source and math as /doba-tabulator.
+            [$margin, $adsPct] = $this->marginAndAds();
 
             $children = [];
             foreach ($productMasters as $pm) {
@@ -63,7 +68,40 @@ class CjDropshippingAnalyticsController extends Controller
                     trim(($cj->option3 ?? '').': '.($cj->option3_value ?? ''), ': '),
                 ]))) : null;
 
+                $values = is_array($pm->Values)
+                    ? $pm->Values
+                    : (is_string($pm->Values) ? (json_decode($pm->Values, true) ?: []) : []);
+                $lp = 0.0;
+                foreach ($values as $k => $v) {
+                    if (strtolower((string) $k) === 'lp') {
+                        $lp = (float) $v;
+                        break;
+                    }
+                }
+                if ($lp == 0.0 && isset($pm->lp)) {
+                    $lp = (float) $pm->lp;
+                }
+                $ship = isset($values['ship']) ? (float) $values['ship'] : (isset($pm->ship) ? (float) $pm->ship : 0.0);
+
+                $price = $cj && (float) $cj->commodity_price > 0 ? (float) $cj->commodity_price : 0.0;
+                $sprice = (float) ($spriceBySku[strtoupper($sku)] ?? 0);
+                $now = $this->profitMetrics($price, $lp, $ship, $margin, $adsPct);
+                $sNow = $this->profitMetrics($sprice, $lp, $ship, $margin, $adsPct);
+
                 $children[] = [
+                    'LP_productmaster' => $lp,
+                    'Ship_productmaster' => $ship,
+                    'cj_margin' => $margin,
+                    'cj_ads_pct' => $adsPct,
+                    'gpft' => $now['gpft'],
+                    'groi' => $now['groi'],
+                    'npft' => $now['npft'],
+                    'nroi' => $now['nroi'],
+                    'sprice' => $sprice > 0 ? $sprice : null,
+                    'sgpft' => $sNow['gpft'],
+                    'sgroi' => $sNow['groi'],
+                    'snpft' => $sNow['npft'],
+                    'snroi' => $sNow['nroi'],
                     'cj_spu' => $cj->cj_spu ?? null,
                     'cj_sku' => $cj->sku ?? null,
                     'cj_option' => $cjOption !== '' ? $cjOption : null,
@@ -104,6 +142,112 @@ class CjDropshippingAnalyticsController extends Controller
 
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * Take-home decimal (0-1) and ads % for the CJ page. Uses a "CJ Dropshipping" row on the
+     * Marketplace % page when one exists, otherwise the Doba row (this page copies Doba's math).
+     *
+     * @return array{0: float, 1: float}
+     */
+    private function marginAndAds(): array
+    {
+        $names = ['CJ Dropshipping', 'CJ Dropshipping ', 'CJDropshipping', 'CJ', 'Doba'];
+        $margin = MarketplacePercentage::takeHomeDecimalOrDefault(0.95, ...$names);
+        $ads = 0.0;
+        foreach ($names as $name) {
+            $row = MarketplacePercentage::query()->where('marketplace', trim($name))->first();
+            if ($row !== null && (float) $row->percentage > 0) {
+                $ads = max(0.0, (float) ($row->ad_updates ?? 0));
+                break;
+            }
+        }
+
+        return [$margin, $ads];
+    }
+
+    /**
+     * Same formulas as /doba-tabulator (SGROI% / SNROI% / SGPFT% / SNPFT%):
+     *   G (gross)  = (P × margin − Ship − LP)
+     *   N (net)    = G − P × Ads%
+     *   PFT%  = ÷ P × 100      ROI% = ÷ LP × 100
+     *
+     * @return array{gpft: ?float, groi: ?float, npft: ?float, nroi: ?float}
+     */
+    private function profitMetrics(float $price, float $lp, float $ship, float $margin, float $adsPct): array
+    {
+        $none = ['gpft' => null, 'groi' => null, 'npft' => null, 'nroi' => null];
+        if (! ($price > 0)) {
+            return $none;
+        }
+        $gross = ($price * $margin) - $ship - $lp;
+        $net = $gross - ($price * ($adsPct / 100));
+
+        return [
+            'gpft' => round($gross / $price * 100, 2),
+            'groi' => $lp > 0 ? round($gross / $lp * 100, 2) : null,
+            'npft' => round($net / $price * 100, 2),
+            'nroi' => $lp > 0 ? round($net / $lp * 100, 2) : null,
+        ];
+    }
+
+    /**
+     * @return array<string, float>
+     */
+    private function savedSpricesBySku(): array
+    {
+        if (! Schema::hasTable('cj_sprices')) {
+            return [];
+        }
+        $map = [];
+        foreach (DB::table('cj_sprices')->get(['sku', 'sprice']) as $row) {
+            $map[strtoupper(trim((string) $row->sku))] = (float) $row->sprice;
+        }
+
+        return $map;
+    }
+
+    /**
+     * Save (or clear, with an empty / 0 value) the S PRC of one or more SKUs.
+     * Body: { sku, sprice } or { updates: [{ sku, sprice }, ...] }.
+     */
+    public function saveSprice(Request $request): JsonResponse
+    {
+        $updates = $request->input('updates');
+        if (! is_array($updates)) {
+            $updates = [['sku' => $request->input('sku'), 'sprice' => $request->input('sprice')]];
+        }
+        if (! Schema::hasTable('cj_sprices')) {
+            return response()->json(['success' => false, 'message' => 'cj_sprices table is missing — run php artisan migrate.'], 500);
+        }
+
+        $saved = 0;
+        foreach ($updates as $u) {
+            $sku = trim((string) ($u['sku'] ?? ''));
+            if ($sku === '' || stripos($sku, 'PARENT') === 0) {
+                continue;
+            }
+            $raw = str_replace(['$', ',', ' '], '', (string) ($u['sprice'] ?? ''));
+            if ($raw !== '' && (! is_numeric($raw) || (float) $raw < 0 || (float) $raw > 99999)) {
+                continue;
+            }
+            $price = $raw === '' ? 0.0 : round((float) $raw, 2);
+            if ($price <= 0) {
+                DB::table('cj_sprices')->where('sku', $sku)->delete();
+            } else {
+                DB::table('cj_sprices')->updateOrInsert(
+                    ['sku' => $sku],
+                    ['sprice' => $price, 'updated_at' => now(), 'created_at' => now()]
+                );
+            }
+            $saved++;
+        }
+
+        if ($saved === 0) {
+            return response()->json(['success' => false, 'message' => 'SKU and a valid sprice are required.'], 422);
+        }
+
+        return response()->json(['success' => true, 'updated' => $saved]);
     }
 
     /**
