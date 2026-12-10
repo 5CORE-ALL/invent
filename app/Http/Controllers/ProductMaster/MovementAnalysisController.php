@@ -325,7 +325,9 @@ class MovementAnalysisController extends Controller
         if ($sku === '') {
             return response()->json(['success' => false, 'message' => 'SKU is required.'], 422);
         }
-        $days = max(8, min(90, (int) $request->query('days', 30)));
+        // 7 / 30 / 60 / 90 days, or 0 = lifetime (capped at 365 days).
+        $days = (int) $request->query('days', 30);
+        $days = $days <= 0 ? 365 : max(7, min(365, $days));
         $tz = 'America/Los_Angeles';
         $today = now($tz)->startOfDay();
         $start = $today->copy()->subDays($days - 1);
