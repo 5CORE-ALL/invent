@@ -338,8 +338,15 @@
         return out;
     }
     /** The rule price of the ON switch, with its caps, worked out live. 0 while the rules are loading or the row has none. */
+    function tdSpriceIsCleared(data) {
+        if (!data || !window.amzSpriceClearedSkus || window.amzSpriceClearedSkus.size === 0) return false;
+        return window.amzSpriceClearedSkus.has(String(data['(Child) sku'] || '').trim().toUpperCase());
+    }
+    window.amzSpriceClearedSkus = window.amzSpriceClearedSkus || new Set();
     function tdLiveRuleSprice(data) {
         if (!data || tdIsParentRow(data)) return 0;
+        // SKUs cleared with the Clear SPRICE button stay blank until reload or a rule switch (the switch script empties the Set).
+        if (tdSpriceIsCleared(data)) return 0;
         try {
             // Both switches OFF: no rule prices anything, the saved S PRC stays as it is.
             if (tdSpriceRule() === 'none') return 0;
@@ -811,13 +818,26 @@
         if (tdSelectedSkus.size === 0) { tdShowToast('Select SKUs first', 'error'); return; }
         if (!confirm(`Clear SPRICE for ${tdSelectedSkus.size} SKU(s)?`)) return;
 
+        // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs:
+        // they stay blank (no refill from Sprc Dil / Std prc vs dil) until the page reloads or the ON rule is switched.
+        const clearedSet = window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
         const items = [];
-        table.getRows('active').forEach(function(row) {
+        table.getRows('all').forEach(function(row) {
             const d = row.getData();
             const sku = d && d['(Child) sku'] != null ? String(d['(Child) sku']) : '';
             if (!sku || !tdSelectedSkus.has(sku)) return;
+            const key = sku.trim().toUpperCase();
+            clearedSet.add(key);
+            // Also the full-data copy the page re-reads when it redraws.
+            (allTableData || []).some(function(r) {
+                if (String((r && r['(Child) sku']) || '').trim().toUpperCase() !== key) return false;
+                r.SPRICE = 0; r.sprice = 0; r.has_custom_sprice = false; r.SPRICE_STATUS = null;
+                return true;
+            });
             if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
             else row.update({ SPRICE: null, SGPFT: null, SROI: null, has_custom_sprice: false });
+            try { row.update({ SPRICE_STATUS: null, push_status: null }); } catch (e) { /* ignore */ }
+            try { row.reformat(); } catch (e) { /* ignore */ }
             items.push({ row: row, sku: sku });
         });
 
@@ -828,23 +848,12 @@
             url: "{{ route('topdawg.save.sprice') }}",
             method: 'POST',
             data: { _token: '{{ csrf_token() }}', updates: zeros }
+        }).done(function() {
+            tdShowToast('Cleared SPRICE for ' + items.length + ' SKU(s)', 'success');
+        }).fail(function() {
+            tdShowToast('Failed to clear SPRICE data', 'error');
         }).always(function() {
-            const fills = [];
-            items.forEach(function(item) {
-                const d = item.row.getData() || {};
-                let price = (typeof window.chStdPriceForRow === 'function')
-                    ? (Number(window.chStdPriceForRow(d)) || 0)
-                    : 0;
-                if (!(price > 0)) return;
-                tdApplyRuleSpriceToRow(item.row, price);
-                fills.push({ sku: item.sku, sprice: price });
-            });
-            if (fills.length) {
-                tdSaveSpriceUpdates(fills, { clearFirst: false });
-                tdShowToast('S PRC cleared, then Std prc vs dil saved on ' + fills.length + ' SKU(s)', 'success');
-            } else {
-                tdShowToast('Cleared SPRICE for ' + items.length + ' SKU(s)', 'success');
-            }
+            tdRefreshSpriceCells();
         });
     }
 

@@ -1333,8 +1333,15 @@
      * Discounted Price = the ON rule (same as /temu3-decrease): Sprc Dil switch ON = the Sprc Dil price (Dil slab + CVR / Age / Diff
      * points, solved to the Target SNROI); switch OFF = Std prc vs dil. A SKU with no Sprc Dil price gets none.
      */
+    /** SKUs cleared with the Clear SPRICE button stay blank (no rule refill) until reload or a rule switch (the switch script empties the Set). Upper-case SKU keys. */
+    window.amzSpriceClearedSkus = window.amzSpriceClearedSkus || new Set();
+    function ntoSpriceIsCleared(row) {
+        if (!row || !window.amzSpriceClearedSkus || window.amzSpriceClearedSkus.size === 0) return false;
+        return window.amzSpriceClearedSkus.has(String(row['(Child) sku'] || row.sku || '').trim().toUpperCase());
+    }
     function temuDiscountedPrice(row) {
         if (!row || row.is_parent_summary) return 0;
+        if (ntoSpriceIsCleared(row)) return 0;
         // Sprc Dil and Std prc vs dil both switched OFF: no rule sets a price, S PRC stays as saved.
         if (typeof window.spriceActiveRule === 'function' && window.spriceActiveRule() === 'none') return 0;
         if (ntoDilRuleOn()) {
@@ -1541,6 +1548,8 @@
             const hand = ntoSavedSprice(row);
             if (hand > 0) return { sprice: hand, labels: [], lmpAlert: false, lmp: 0 };
         }
+        // Cleared with the Clear SPRICE button: no rule price until reload or a rule switch.
+        if (ntoSpriceIsCleared(row)) return { sprice: 0, labels: [], lmpAlert: false, lmp: 0 };
         // Clearance (Inv days clearance = YES): only the Clearance Target NROI% prices it, in either mode.
         if (ntoIsClearance(row)) {
             const cp = typeof window.ebayClearancePriceForRow === 'function' ? Number(window.ebayClearancePriceForRow(row)) || 0 : 0;
@@ -4515,11 +4524,14 @@
         if (!wipe.length) { showToast('No SKUs to clear', 'info'); return; }
         if (!confirm('Clear the saved S PRC of ' + scope + ' SKU(s)'
             + (manual ? ', including ' + manual.toLocaleString() + ' set by hand / matched' : '')
-            + '?\n\nThe Dil / Std rules fill S PRC again. Nothing is pushed to Temu.')) return;
+            + '?\n\nThey stay blank until you reload the page or switch the S PRC rule. Nothing is pushed to Temu.')) return;
         const btn = document.getElementById('newtemuone-clear-sprice-btn');
         const html = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Clearing…';
+        // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs (no refill).
+        const clearedSet = window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
+        wipe.forEach(function(w) { clearedSet.add(String(w.sku).trim().toUpperCase()); });
         try {
             await ntoSaveSpriceChunks(wipe);
             const blocked = table && typeof table.blockRedraw === 'function';
@@ -4534,6 +4546,7 @@
             if ($('#ntoMatchPriceModal').hasClass('show')) ntoMpRender();
             showToast('S PRC cleared on ' + wipe.length.toLocaleString() + ' ' + (picked.length ? 'selected ' : '') + 'SKU(s)', 'success');
         } catch (err) {
+            wipe.forEach(function(w) { clearedSet.delete(String(w.sku).trim().toUpperCase()); });
             showToast('Clear failed: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
         } finally {
             btn.disabled = false;

@@ -791,8 +791,15 @@
             return out;
         }
         /** The rule price of the ON switch, with its caps, worked out live. 0 while the rules are loading or the row has none. */
+        /** SKUs cleared with the Clear SPRICE button stay blank until reload or a rule switch (the switch script empties the Set). Upper-case SKU keys. */
+        window.amzSpriceClearedSkus = window.amzSpriceClearedSkus || new Set();
+        function dobaSpriceIsCleared(data) {
+            if (!data || !window.amzSpriceClearedSkus || window.amzSpriceClearedSkus.size === 0) return false;
+            return window.amzSpriceClearedSkus.has(String(data['(Child) sku'] || '').trim().toUpperCase());
+        }
         function dobaLiveRuleSprice(data) {
             if (!data || isDobaParentRow(data)) return 0;
+            if (dobaSpriceIsCleared(data)) return 0;
             try {
                 // Both switches OFF: no rule prices anything, the saved S PRC stays as it is.
                 if (dobaSpriceRule() === 'none') return 0;
@@ -1567,15 +1574,28 @@
                     return;
                 }
 
+                // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs:
+                // they stay blank (no refill from Sprc Dil / Std prc vs dil) until reload or the ON rule is switched.
+                const clearedSet = window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
                 const items = [];
                 selectedSkus.forEach(function(sku) {
                     const rows = table.searchRows('(Child) sku', '=', sku);
                     if (!rows.length) return;
                     const row = rows[0];
+                    const key = String(sku).trim().toUpperCase();
+                    clearedSet.add(key);
+                    // Also the full-data copy the page re-reads when it redraws.
+                    (allTableData || []).some(function(r) {
+                        if (String((r && r['(Child) sku']) || '').trim().toUpperCase() !== key) return false;
+                        r.sprice = 0; r.SPRICE = 0; r.has_custom_sprice = false; r.sprice_manual = false;
+                        return true;
+                    });
                     if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
                     else {
                         row.update({ sprice: 0, spft: 0, sroi: 0, s_self_pick: 0, has_custom_sprice: false });
                     }
+                    try { row.update({ sprice_manual: false, push_status: null }); } catch (e) { /* ignore */ }
+                    try { row.reformat(); } catch (e) { /* ignore */ }
                     items.push({ row: row, sku: sku });
                 });
 
@@ -1590,34 +1610,12 @@
                     method: 'POST',
                     headers: { 'X-CSRF-TOKEN': token, 'Accept': 'application/json' },
                     data: { updates: zeros, _token: token }
+                }).done(function() {
+                    showToast('success', 'SPRICE cleared for ' + items.length + ' SKU(s)');
+                }).fail(function() {
+                    showToast('danger', 'Failed to clear SPRICE data');
                 }).always(function() {
-                    const fills = [];
-                    items.forEach(function(item) {
-                        const d = item.row.getData() || {};
-                        let price = (typeof window.chStdPriceForRow === 'function')
-                            ? (Number(window.chStdPriceForRow(d)) || 0)
-                            : 0;
-                        if (!(price > 0)) return;
-                        dobaApplyRuleSpriceToRow(item.row, price);
-                        fills.push({
-                            sku: item.sku,
-                            sprice: price,
-                            spft_percent: item.row.getData().spft,
-                            sroi_percent: item.row.getData().sroi,
-                            s_self_pick: item.row.getData().s_self_pick,
-                        });
-                    });
-                    if (fills.length) {
-                        $.ajax({
-                            url: '/doba/save-sprice',
-                            method: 'POST',
-                            headers: { 'X-CSRF-TOKEN': token, 'Accept': 'application/json' },
-                            data: { updates: fills, _token: token }
-                        });
-                        showToast('success', 'S PRC cleared, then Sprc Dil saved on ' + fills.length + ' SKU(s)');
-                    } else {
-                        showToast('success', 'SPRICE cleared for ' + items.length + ' SKU(s)');
-                    }
+                    if (typeof dobaRefreshSpriceCells === 'function') dobaRefreshSpriceCells();
                     if (typeof updatePushButtonVisibility === 'function') updatePushButtonVisibility();
                 });
             });
