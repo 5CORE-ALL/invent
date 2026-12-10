@@ -1904,7 +1904,13 @@
          * (same idea as the parent's Price, which is the average of its children).
          * Parent averages are cached for a moment so sorting / rendering many parent rows stays fast.
          */
-        let _amzParentNpftCache = { at: 0, map: null };
+        let _amzParentNpftCache = { at: 0, map: null, pass: -1 };
+        /**
+         * Marks one Tabulator sort pass. table.on('dataSorting') opens it (new id), table.on('dataSorted') closes it.
+         * While open, nothing in the table changes, so per-row sort values and the parent totals can be reused for the
+         * whole pass instead of being recomputed for every comparison / every 400 ms.
+         */
+        var _amzSortPass = { open: false, id: 0 };
         /**
          * Per-parent totals built from the child SKU calcs (cached for a moment so sorting / rendering many parent rows stays fast):
          *   n / sum / priceSum  — children with a price: Σ NPFT$ and Σ price
@@ -1914,7 +1920,13 @@
         function amazonParentAgg(rowData) {
             if (!rowData || !rowData.is_parent_summary || !table) return null;
             const now = Date.now();
-            if (!_amzParentNpftCache.map || now - _amzParentNpftCache.at > 400) {
+            // Inside a sort pass the totals are built once for that pass (a long sort used to rebuild them every 400 ms,
+            // each rebuild running the price rules over every row). Outside a pass the 400 ms window still applies.
+            const parentAggStale = !_amzParentNpftCache.map
+                || (_amzSortPass.open
+                    ? _amzParentNpftCache.pass !== _amzSortPass.id
+                    : now - _amzParentNpftCache.at > 400);
+            if (parentAggStale) {
                 const sums = {};
                 table.getData().forEach(function(r) {
                     if (!r || r.is_parent_summary) return;
@@ -1943,7 +1955,7 @@
                         }
                     }
                 });
-                _amzParentNpftCache = { at: now, map: sums };
+                _amzParentNpftCache = { at: now, map: sums, pass: _amzSortPass.open ? _amzSortPass.id : -1 };
             }
             const k = String(rowData.Parent || rowData.parent || '').trim().toUpperCase();
             return _amzParentNpftCache.map[k] || null;
@@ -2085,9 +2097,27 @@
          * high → low, and always keeps rows with no value (blank cell) at the bottom in both directions.
          */
         function amazonMetricSorter(valueFn) {
+            // A sort compares each row against many others (~n log n comparisons), and these values run the S PRC
+            // rule engine, so computing them per comparison is very slow. Within ONE sort pass (dataSorting ->
+            // dataSorted, nothing can change in between) each row's value is computed once. The cache is dropped
+            // when the pass ends, so it can never be reused after a row, rule or price changes.
+            let cache = new WeakMap();
+            let cachePass = -1;
+            const valueOf = function(row) {
+                const d = row.getData();
+                if (!_amzSortPass.open || d === null || typeof d !== 'object') return valueFn(d);
+                if (cachePass !== _amzSortPass.id) {
+                    cache = new WeakMap();
+                    cachePass = _amzSortPass.id;
+                }
+                if (cache.has(d)) return cache.get(d);
+                const v = valueFn(d);
+                cache.set(d, v);
+                return v;
+            };
             return function(a, b, aRow, bRow, column, dir) {
-                const av = valueFn(aRow.getData());
-                const bv = valueFn(bRow.getData());
+                const av = valueOf(aRow);
+                const bv = valueOf(bRow);
                 const aOk = av != null && isFinite(av);
                 const bOk = bv != null && isFinite(bv);
                 if (!aOk && !bOk) return 0;
@@ -6431,15 +6461,31 @@
                 ]
             });
 
-            // SKU Search: use applyFilters() so it stacks with Sold, A L30 range, and all other filters
-            $('#sku-search').on('keyup', function() {
-                applyFilters();
+            // Sort pass boundaries (see _amzSortPass): per-row sort values are reused only within one sort.
+            table.on('dataSorting', function() {
+                _amzSortPass.id++;
+                _amzSortPass.open = true;
+            });
+            table.on('dataSorted', function() {
+                _amzSortPass.open = false;
             });
 
+            // Every applyFilters() run is a full filter + summary + sort + render pass, so wait until the user pauses typing
+            // instead of running it on every keystroke.
+            var amzSearchDebounceTimer = null;
+            function amazonDebouncedApplyFilters() {
+                if (amzSearchDebounceTimer) clearTimeout(amzSearchDebounceTimer);
+                amzSearchDebounceTimer = setTimeout(function() {
+                    amzSearchDebounceTimer = null;
+                    applyFilters();
+                }, 250);
+            }
+
+            // SKU Search: use applyFilters() so it stacks with Sold, A L30 range, and all other filters
+            $('#sku-search').on('keyup', amazonDebouncedApplyFilters);
+
             // Parent Search: use applyFilters() so it stacks with all other filters
-            $('#parent-search').on('keyup', function() {
-                applyFilters();
-            });
+            $('#parent-search').on('keyup', amazonDebouncedApplyFilters);
 
             table.on('cellEdited', function(cell) {
                 var row = cell.getRow();
@@ -6689,14 +6735,31 @@
                     $('.sold-filter-badge[data-filter="all"]').css({ 'outline': '2px solid #212529', 'outline-offset': '1px' });
                 }
 
-                table.clearFilter(true);
+                // Collect every filter first, then apply them in ONE pass. Each table.addFilter() / clearFilter() call
+                // runs its own full filter + sort + render of the table, so with N filters on this used to cost N+1 passes
+                // (each re-sorting by the heavy S PRC / SNROI columns). Same end state: all filters AND-ed, header filters cleared.
+                var amzPendingFilters = [];
+                var amzAddFilter = function(fn) { amzPendingFilters.push({ field: fn }); };
+                var amzCommitFilters = function() {
+                    try {
+                        if (typeof table.getHeaderFilters === 'function' && table.getHeaderFilters().length) {
+                            table.clearHeaderFilter();
+                        }
+                    } catch (eHdr) { /* ignore */ }
+                    if (amzPendingFilters.length) {
+                        table.setFilter(amzPendingFilters);
+                    } else {
+                        table.clearFilter();
+                    }
+                };
 
                 // Blue triangle click = only Price ≠ S PRC children (INV > 0).
                 // Do not stack INV/Sold/GPFT — that made Row: 430 vs badge 597.
                 if (blueTriangleFilterActive) {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         return amazonHasBlueTriangle(data);
                     });
+                    amzCommitFilters();
                     updateSummary();
                     amazonTabulatorFinalizeFilterApply(sortSnapshot);
                     setTimeout(function() {
@@ -6707,9 +6770,10 @@
 
                 // Clearance "C" badge click = only clearance SKUs (same isolation as the blue triangle).
                 if (clearanceFilterActive) {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         return amazonIsClearanceChildRow(data);
                     });
+                    amzCommitFilters();
                     updateSummary();
                     amazonTabulatorFinalizeFilterApply(sortSnapshot);
                     setTimeout(function() {
@@ -6722,30 +6786,31 @@
                 if (isProductNavigationActive && productUniqueParents.length > 0 && currentProductParentIndex >= 0) {
                     var currentKey = productUniqueParents[currentProductParentIndex];
                     if (currentKey) {
-                        table.addFilter(function(data) {
+                        amzAddFilter(function(data) {
                             var p = normalizeParentKey(data.Parent || data.parent);
                             return p === currentKey || p === ('PARENT ' + currentKey);
                         });
                     }
+                    amzCommitFilters();
                     updateSummary();
                     amazonTabulatorFinalizeFilterApply(sortSnapshot);
                     return;
                 }
 
                 if (inventoryFilter === 'zero') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         return parseFloat(data.INV) === 0 || !data.INV;
                     });
                 } else if (inventoryFilter === 'more') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         return parseFloat(data.INV) > 0;
                     });
                 }
 
                 if (gpftFilter !== 'all') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         const gpft = (data.is_parent_summary ? amazonRowGpftPct(data) : parseFloat(data['GPFT%'])) || 0;
                         if (gpftFilter === 'lt-20') return gpft <= 20;
@@ -6761,7 +6826,7 @@
                 }
 
                 if (roiFilter !== 'all') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         const roiVal = (data.is_parent_summary ? amazonRowGroiPct(data) : parseFloat(data['GROI%'])) || 0;
                         if (roiFilter === 'lt-60') return roiVal < 60;
@@ -6777,7 +6842,7 @@
                 }
 
                 if (nroiFilter !== 'all') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         // Same value the NROI% column shows (parents use their child SKUs).
                         const v = parseFloat(amazonRowNroiPct(data)) || 0;
@@ -6790,7 +6855,7 @@
                 }
 
                 if (npftFilter !== 'all') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         // Same value the NPFT% column shows (parents use their child SKUs).
                         const v = parseFloat(amazonRowNpftPct(data)) || 0;
@@ -6803,7 +6868,7 @@
                 }
 
                 if (diffFilter !== 'all') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassBlankColFilters) return true;
                         const lmp = lmpWithShipping(data);
                         const price = parseFloat(data.price || 0);
@@ -6818,7 +6883,7 @@
 
                 if (cvrFilter !== 'all') {
                     const slabs = { low: 3.5, mid: 7, high: 13, yellow_start: 0.01, pink_after: 13.01 };
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         const cvr = (typeof amazonRowCvrL30 === 'function')
                             ? amazonRowCvrL30(data)
@@ -6851,7 +6916,7 @@
                 // CVR trend filter: CVR L30 vs prior L31–L60 (CVR L60)
                 if (cvrTrendFilter !== 'all') {
                     const cvrTrendTol = 0.1; // Same within ±0.1%
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         const trend = (typeof amazonCvrTrend === 'function')
                             ? amazonCvrTrend(data, cvrTrendTol)
@@ -6865,7 +6930,7 @@
 
                 // CVR Δ filter: CVR L30 vs LT O CVR (more than 20% above = up, more than 20% below = down, else within ±20%)
                 if (cvrDeltaFilter !== 'all') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         const t = amazonCvrVsLtoTrend(data);
                         if (cvrDeltaFilter === 'up') return t === 1;
@@ -6877,7 +6942,7 @@
 
                 // DIL filter (sales velocity = L30 / INV * 100)
                 if (dilFilter !== 'all') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         const inv = parseFloat(data['INV']) || 0;
                         const l30 = parseFloat(data['L30']) || 0;
@@ -6892,7 +6957,7 @@
 
                 // Reviews filter (Amazon avg rating from amazon:collect-reviews)
                 if (ratingFilter !== 'all') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassBlankColFilters) return true;
                         const rawRating = data['amz_avg_rating'];
                         const rating = parseFloat(rawRating);
@@ -6914,11 +6979,11 @@
                 // Filter Rows: parents, skus, or all (skip when Play is active - show current parent group only)
                 if (!isProductNavigationActive) {
                     if (parentFilter === 'parents') {
-                        table.addFilter(function(data) {
+                        amzAddFilter(function(data) {
                             return data.is_parent_summary === true;
                         });
                     } else if (parentFilter === 'skus') {
-                        table.addFilter(function(data) {
+                        amzAddFilter(function(data) {
                             return data.is_parent_summary !== true;
                         });
                     }
@@ -6931,7 +6996,7 @@
                 // (e.g. "CAPO BLUE 2 Pcs" vs "CAPO BLUE 2PCS") still match.
                 var searchVal = ($('#sku-search').val() || '').replace(/\s+/g, '').toLowerCase();
                 if (searchVal) {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         var sku = (data.is_parent_summary ? (data.Parent || data['(Child) sku'] || data.sku || '') : (data['(Child) sku'] || data.sku || ''));
                         sku = (sku + '').replace(/\s+/g, '').toLowerCase();
                         return sku.indexOf(searchVal) !== -1;
@@ -6941,14 +7006,14 @@
                 // Parent search: filter by Parent column
                 var parentSearchVal = ($('#parent-search').val() || '').replace(/\s+/g, '').toLowerCase();
                 if (parentSearchVal) {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         var parent = (data.Parent || '').toString().replace(/\s+/g, '').toLowerCase();
                         return parent.indexOf(parentSearchVal) !== -1;
                     });
                 }
 
                 if (statusFilter !== 'all') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassBlankColFilters) return true;
                         
                         const status = data.SPRICE_STATUS || null;
@@ -6969,7 +7034,7 @@
 
                 // Sold filter (based on A_L30)
                 if (soldFilter !== 'all') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
                         
                         const aL30 = parseFloat(data.A_L30) || 0;
@@ -6985,7 +7050,7 @@
 
                 // S PRC filter: show only rows where SPRICE is blank (no value or 0)
                 if (spriceFilter === 'blank') {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         if (data.is_parent_summary && parentRowsBypassBlankColFilters) return true;
                         const sprice = data.SPRICE;
                         if (sprice == null || sprice === '') return true;
@@ -6995,30 +7060,31 @@
                 }
 
                 if (lmpMissingFilterActive && window.LmpMissingBadge) {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         return LmpMissingBadge.isMissingLmp(data);
                     });
                 }
                 if (priceGtLmpFilterActive && window.PriceGtLmpBadge) {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         return amazonPriceGtLandedLmp(data);
                     });
                 }
                 if (priceLt80LmpFilterActive && window.PriceLt80LmpBadge) {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         return PriceLt80LmpBadge.hasPurpleTriangle(data, 'price');
                     });
                 }
                 if (priceEqLmpFilterActive) {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         return amazonPriceEqLandedLmp(data);
                     });
                 }
                 if (spriceEqLmpFilterActive) {
-                    table.addFilter(function(data) {
+                    amzAddFilter(function(data) {
                         return amazonSpriceEqLandedLmp(data);
                     });
                 }
+                amzCommitFilters();
                 updateSummary();
                 amazonTabulatorFinalizeFilterApply(sortSnapshot);
                 setTimeout(function() {
