@@ -75,28 +75,69 @@
                             <span class="badge bg-dark fs-6 p-2" id="cj-rows-badge">Row: 0</span>
                             <span class="badge fs-6 p-2" style="background:#0d9488;color:#fff;" id="cj-inv-badge">INV: 0</span>
                             <span class="badge fs-6 p-2" style="background:#0369a1;color:#fff;" id="cj-ovl30-badge">OV L30: 0</span>
+                            <span class="badge fs-6 p-2" style="background:#dc3545;color:#fff;cursor:pointer;" id="cj-missing-badge"
+                                title="Click to show only SKUs with inventory but no price on the uploaded CJ sheet"><i class="fas fa-exclamation-triangle"></i> Missing: 0</span>
                             @include('partials.analytics-dil-badge', ['dilChannel' => 'cjdropshipping'])
+                            <span class="badge fs-6 p-2" style="background:#dc3545;color:#fff;" id="cj-gpft-badge"
+                                title="GPFT = total gross profit ÷ total Price of the visible SKUs (one unit each)">GPFT: 0%</span>
+                            <span class="badge fs-6 p-2" style="background:#6f42c1;color:#fff;" id="cj-roi-badge"
+                                title="ROI = total gross profit ÷ total LP of the visible SKUs (one unit each)">ROI: 0%</span>
                         </div>
                     </div>
 
                     <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                        <select id="cj-row-type" class="form-select form-select-sm" style="width:110px;" title="SKU or parent row">
-                            <option value="all">All</option>
-                            <option value="sku" selected>SKU</option>
-                            <option value="row">Parent</option>
+                        <select id="cj-inventory-filter" class="form-select form-select-sm" style="width:110px;">
+                            <option value="all">All INV</option>
+                            <option value="zero">INV = 0</option>
+                            <option value="more" selected>INV &gt; 0</option>
                         </select>
-                        <select id="cj-inventory-filter" class="form-select form-select-sm" style="width:150px;">
-                            <option value="all">All Inventory</option>
-                            <option value="zero">0 Inventory</option>
-                            <option value="more" selected>More than 0</option>
+                        <select id="cj-row-type" class="form-select form-select-sm" style="width:120px;" title="SKU or parent row">
+                            <option value="all">Row</option>
+                            <option value="sku" selected>Child Only</option>
+                            <option value="row">Parent Only</option>
                         </select>
-                        <select id="cj-dil-filter" class="form-select form-select-sm" style="width:160px;">
+                        <select id="cj-gpft-filter" class="form-select form-select-sm" style="width:100px;" title="GPFT% of the CJ Price">
+                            <option value="all">GPFT%</option>
+                            <option value="negative">Negative</option>
+                            <option value="0-10">0-10%</option>
+                            <option value="10-20">10-20%</option>
+                            <option value="20-30">20-30%</option>
+                            <option value="30-40">30-40%</option>
+                            <option value="40-50">40-50%</option>
+                            <option value="50plus">Above 50%</option>
+                        </select>
+                        <select id="cj-dil-filter" class="form-select form-select-sm" style="width:110px;">
                             <option value="all">DIL%</option>
                             <option value="red">Red (&lt;25%)</option>
                             <option value="green">Green (25–50%)</option>
                             <option value="pink">Pink (50%+)</option>
                         </select>
-                        <input type="text" id="cj-search" class="form-control form-control-sm" style="max-width:240px;" placeholder="Search Parent or SKU...">
+                        <select id="cj-nroi-filter" class="form-select form-select-sm" style="width:100px;" title="NROI% — same bands as the NROI% colours">
+                            <option value="all">NROI%</option>
+                            <option value="lt-40">&lt; 40%</option>
+                            <option value="40-70">40–70%</option>
+                            <option value="70-125">70–125%</option>
+                            <option value="gte-125">≥ 125%</option>
+                        </select>
+                        <select id="cj-npft-filter" class="form-select form-select-sm" style="width:100px;" title="NPFT% — same bands as the NPFT% colours">
+                            <option value="all">NPFT%</option>
+                            <option value="lte-10">≤ 10%</option>
+                            <option value="10-20">10–20%</option>
+                            <option value="20-33">20–33%</option>
+                            <option value="gte-33">≥ 33%</option>
+                        </select>
+                        <select id="cj-roi-filter" class="form-select form-select-sm" style="width:100px;" title="ROI% = GROI% of the CJ Price">
+                            <option value="all">ROI%</option>
+                            <option value="lt40">&lt; 40%</option>
+                            <option value="40-75">40–75%</option>
+                            <option value="75-125">75–125%</option>
+                            <option value="gt125">125%+</option>
+                        </select>
+                        <button type="button" id="cj-export-btn" class="btn btn-sm btn-success" title="Export CSV" aria-label="Export CSV">
+                            <i class="fas fa-download"></i>
+                        </button>
+                        <input type="text" id="cj-parent-search" class="form-control form-control-sm" style="max-width:160px;" placeholder="Parent" autocomplete="off">
+                        <input type="text" id="cj-sku-search" class="form-control form-control-sm" style="max-width:160px;" placeholder="SKU" autocomplete="off">
                         <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#cjUploadModal"
                             title="Upload CJ Dropshipping sheet (replaces previous upload)">
                             <i class="fa fa-upload"></i> Upload
@@ -272,12 +313,64 @@
             if (dilF === 'green' && !(dil >= 25 && dil < 50)) return false;
             if (dilF === 'pink' && !(dil >= 50)) return false;
 
-            const q = (document.getElementById('cj-search').value || '').trim().toLowerCase();
-            if (q) {
-                const hay = (String(data.parent || '') + ' ' + String(data.Parent || '') + ' ' + String(data.sku || '')).toLowerCase();
-                if (hay.indexOf(q) === -1) return false;
+            const qParent = (document.getElementById('cj-parent-search').value || '').trim().toLowerCase();
+            if (qParent) {
+                const hay = (String(data.parent || '') + ' ' + String(data.Parent || '')).toLowerCase();
+                if (hay.indexOf(qParent) === -1) return false;
+            }
+            const qSku = (document.getElementById('cj-sku-search').value || '').trim().toLowerCase();
+            if (qSku && String(data.sku || '').toLowerCase().indexOf(qSku) === -1) return false;
+
+            if (cjMissingOnly && !cjIsMissing(data)) return false;
+
+            // GPFT% / NROI% / NPFT% / ROI% band filters — same bands as /doba-tabulator.
+            // Rows with no CJ price have no profit figures, so they match none of the bands.
+            const gpftF = document.getElementById('cj-gpft-filter').value;
+            const nroiF = document.getElementById('cj-nroi-filter').value;
+            const npftF = document.getElementById('cj-npft-filter').value;
+            const roiF = document.getElementById('cj-roi-filter').value;
+            if (gpftF !== 'all' || nroiF !== 'all' || npftF !== 'all' || roiF !== 'all') {
+                if (parent) return false;
+                const m = cjMetrics(data.cj_commodity_price, data);
+                if (!m) return false;
+                const gpft = m.gpft, nroi = m.nroi, npft = m.npft, groi = m.groi;
+                if (gpftF !== 'all') {
+                    if (gpftF === 'negative' && !(gpft < 0)) return false;
+                    if (gpftF === '0-10' && !(gpft >= 0 && gpft < 10)) return false;
+                    if (gpftF === '10-20' && !(gpft >= 10 && gpft < 20)) return false;
+                    if (gpftF === '20-30' && !(gpft >= 20 && gpft < 30)) return false;
+                    if (gpftF === '30-40' && !(gpft >= 30 && gpft < 40)) return false;
+                    if (gpftF === '40-50' && !(gpft >= 40 && gpft < 50)) return false;
+                    if (gpftF === '50plus' && !(gpft >= 50)) return false;
+                }
+                if (nroiF !== 'all') {
+                    if (nroi == null) return false;
+                    if (nroiF === 'lt-40' && !(nroi < 40)) return false;
+                    if (nroiF === '40-70' && !(nroi >= 40 && nroi < 70)) return false;
+                    if (nroiF === '70-125' && !(nroi >= 70 && nroi < 125)) return false;
+                    if (nroiF === 'gte-125' && !(nroi >= 125)) return false;
+                }
+                if (npftF !== 'all') {
+                    if (npftF === 'lte-10' && !(npft <= 10)) return false;
+                    if (npftF === '10-20' && !(npft > 10 && npft < 20)) return false;
+                    if (npftF === '20-33' && !(npft >= 20 && npft < 33)) return false;
+                    if (npftF === 'gte-33' && !(npft >= 33)) return false;
+                }
+                if (roiF !== 'all') {
+                    if (groi == null) return false;
+                    if (roiF === 'lt40' && !(groi < 40)) return false;
+                    if (roiF === '40-75' && !(groi >= 40 && groi < 75)) return false;
+                    if (roiF === '75-125' && !(groi >= 75 && groi < 125)) return false;
+                    if (roiF === 'gt125' && !(groi >= 125)) return false;
+                }
             }
             return true;
+        }
+
+        // Missing = has inventory but no price on the uploaded CJ sheet.
+        let cjMissingOnly = false;
+        function cjIsMissing(data) {
+            return !cjIsParent(data) && cjInv(data) > 0 && !(parseFloat(data.cj_commodity_price) > 0);
         }
 
         function updateSummary(rows) {
@@ -294,6 +387,27 @@
             if (window.AnalyticsDilBadge) {
                 window.AnalyticsDilBadge.set(inv > 0 ? (ov / inv) * 100 : 0, ov, inv);
             }
+
+            // GPFT / ROI of the visible SKUs: total gross profit ÷ total Price, and ÷ total LP (one unit each).
+            let sumPrice = 0, sumLp = 0, sumGross = 0;
+            (rows || []).forEach(function (row) {
+                if (cjIsParent(row)) return;
+                const price = parseFloat(row.cj_commodity_price) || 0;
+                if (!(price > 0)) return;
+                const lp = parseFloat(row.LP_productmaster) || 0;
+                const ship = parseFloat(row.Ship_productmaster) || 0;
+                const margin = parseFloat(row.cj_margin) || 0.95;
+                sumPrice += price;
+                sumLp += lp;
+                sumGross += price * margin - ship - lp;
+            });
+            document.getElementById('cj-gpft-badge').textContent = 'GPFT: ' + (sumPrice > 0 ? (sumGross / sumPrice * 100).toFixed(1) : '0') + '%';
+            document.getElementById('cj-roi-badge').textContent = 'ROI: ' + (sumLp > 0 ? Math.round(sumGross / sumLp * 100) : 0) + '%';
+
+            let missing = 0;
+            (cjAllRows || []).forEach(function (row) { if (cjIsMissing(row)) missing++; });
+            document.getElementById('cj-missing-badge').innerHTML =
+                '<i class="fas fa-exclamation-triangle"></i> Missing: ' + missing.toLocaleString();
         }
 
         function visibleRows() {
@@ -446,7 +560,13 @@
                                 cellEdited: function (cell) {
                                     const row = cell.getRow();
                                     const v = parseFloat(cell.getValue());
-                                    row.update({ sprice: v > 0 ? Math.round(v * 100) / 100 : null });
+                                    const sp = v > 0 ? Math.round(v * 100) / 100 : null;
+                                    const m = cjMetrics(sp, row.getData()) || {};
+                                    const r2 = function (x) { return x == null || !isFinite(x) ? null : Math.round(x * 100) / 100; };
+                                    row.update({
+                                        sprice: sp,
+                                        sgpft: r2(m.gpft), sgroi: r2(m.groi), snpft: r2(m.npft), snroi: r2(m.nroi)
+                                    });
                                     row.reformat();
                                     cjSaveSprice(row);
                                 }
@@ -482,10 +602,20 @@
                 .finally(function () { loader.style.display = 'none'; });
         }
 
-        ['cj-row-type', 'cj-inventory-filter', 'cj-dil-filter'].forEach(function (id) {
+        ['cj-row-type', 'cj-inventory-filter', 'cj-dil-filter', 'cj-gpft-filter', 'cj-nroi-filter', 'cj-npft-filter', 'cj-roi-filter'].forEach(function (id) {
             document.getElementById(id).addEventListener('change', applyFilters);
         });
-        document.getElementById('cj-search').addEventListener('input', applyFilters);
+        ['cj-parent-search', 'cj-sku-search'].forEach(function (id) {
+            document.getElementById(id).addEventListener('input', applyFilters);
+        });
+        document.getElementById('cj-missing-badge').addEventListener('click', function () {
+            cjMissingOnly = !cjMissingOnly;
+            this.style.outline = cjMissingOnly ? '3px solid #212529' : '';
+            applyFilters();
+        });
+        document.getElementById('cj-export-btn').addEventListener('click', function () {
+            if (cjTable) cjTable.download('csv', 'cj_dropshipping_analytics.csv');
+        });
 
         document.getElementById('cj-upload-submit').addEventListener('click', function () {
             const fileInput = document.getElementById('cj-upload-file');
