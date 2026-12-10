@@ -67,9 +67,9 @@ class CjDropshippingAnalyticsController extends Controller
                     'cj_spu' => $cj->cj_spu ?? null,
                     'cj_sku' => $cj->sku ?? null,
                     'cj_option' => $cjOption !== '' ? $cjOption : null,
-                    'cj_commodity_price' => $cj && $cj->commodity_price !== null ? (float) $cj->commodity_price : null,
-                    'cj_self_pickup_price' => $cj && $cj->self_pickup_price !== null ? (float) $cj->self_pickup_price : null,
-                    'cj_declaration_price' => $cj && $cj->declaration_price !== null ? (float) $cj->declaration_price : null,
+                    'cj_commodity_price' => $cj && (float) $cj->commodity_price > 0 ? (float) $cj->commodity_price : null,
+                    'cj_self_pickup_price' => $cj && (float) $cj->self_pickup_price > 0 ? (float) $cj->self_pickup_price : null,
+                    'cj_declaration_price' => $cj && (float) $cj->declaration_price > 0 ? (float) $cj->declaration_price : null,
                     'id' => $pm->id,
                     'Parent' => $parent,
                     'parent' => $parent,
@@ -316,7 +316,9 @@ class CjDropshippingAnalyticsController extends Controller
             }
             if (in_array($field, self::UPLOAD_DECIMAL_COLUMNS, true)) {
                 $number = str_replace([',', '$', ' '], '', $value);
-                $record[$field] = is_numeric($number) ? round((float) $number, 2) : null;
+                $price = is_numeric($number) ? round((float) $number, 2) : null;
+                // CJ prices start at 0.01, so 0 means "not filled in".
+                $record[$field] = $price !== null && $price <= 0 && in_array($field, ['commodity_price', 'self_pickup_price', 'declaration_price'], true) ? null : $price;
             } elseif (in_array($field, self::UPLOAD_INT_COLUMNS, true)) {
                 $number = str_replace([',', ' '], '', $value);
                 $record[$field] = is_numeric($number) ? (int) $number : null;
