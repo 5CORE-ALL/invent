@@ -782,7 +782,7 @@ class EbayTwoController extends Controller
         // non-breaking spaces (U+00A0) while product_masters.sku uses normal spaces, which
         // otherwise breaks the lookup (item_id/price missing → row wrongly shows as Missing L).
         $ebayMetricsQuery = Ebay2Metric::select(EbayListingEnded::withStatusColumn('ebay_2_metrics', [
-            'id', 'sku', 'ebay_price', 'ebay_l30', 'ebay_l60', 'views', 'l7_views', 'item_id', 'ebay_stock',
+            'id', 'sku', 'ebay_price', 'ebay_l30', 'ebay_l60', 'ebay_l7', 'views', 'l7_views', 'item_id', 'ebay_stock',
         ]));
         $ebayMetricsQuery->where(function ($q) use ($skus) {
             if (! empty($skus)) {
@@ -1266,6 +1266,7 @@ class EbayTwoController extends Controller
             $row['metric_ebay_l60'] = (float) ($ebayMetric->ebay_l60 ?? 0);
             $row["eBay L30"] = $ebayMetric->ebay_l30 ?? 0;
             $row["eBay L60"] = $ebayMetric->ebay_l60 ?? 0;
+            $row["eBay L7"] = $ebayMetric->ebay_l7 ?? 0;
             $row["eBay Price"] = $ebayMetric->ebay_price ?? 0;
             $row = array_merge($row, EbayListingEnded::fields($ebayMetric));
             $pmNorm = ShopifySku::normalizeSkuForShopifyLookup((string) $pm->sku);
@@ -1620,6 +1621,7 @@ class EbayTwoController extends Controller
                 $row['metric_ebay_l60'] = (float) ($metric->ebay_l60 ?? 0);
                 $row["eBay L30"] = $metric->ebay_l30 ?? 0;
                 $row["eBay L60"] = $metric->ebay_l60 ?? 0;
+                $row["eBay L7"] = $metric->ebay_l7 ?? 0;
                 $row["eBay Price"] = $metric->ebay_price ?? 0;
                 $row = array_merge($row, EbayListingEnded::fields($metric));
                 $row['price_yesterday'] = $priceYesterdayBySku[$normKey] ?? null;
@@ -1925,6 +1927,7 @@ class EbayTwoController extends Controller
             $l30 = 0.0;
             $ebayL30 = 0.0;
             $ebayL60 = 0.0;
+            $ebayL7 = 0.0;
             $eStock = 0.0;
             $views = 0.0;
             $l7Views = 0.0;
@@ -1949,6 +1952,7 @@ class EbayTwoController extends Controller
                 $l30 += (float) ($child['L30'] ?? 0);
                 $ebayL30 += (float) ($child['eBay L30'] ?? 0);
                 $ebayL60 += (float) ($child['eBay L60'] ?? 0);
+                $ebayL7 += (float) ($child['eBay L7'] ?? 0);
                 $eStock += (float) ($child['E Stock'] ?? 0);
                 $views += (float) ($child['views'] ?? 0);
                 $l7Views += (float) ($child['l7_views'] ?? 0);
@@ -1990,6 +1994,7 @@ class EbayTwoController extends Controller
                 'L30' => $l30,
                 'eBay L30' => $ebayL30,
                 'eBay L60' => $ebayL60,
+                'eBay L7' => $ebayL7,
                 'eBay L45' => $ebayL45,
                 'E Stock' => $eStock,
                 'views' => $views,
