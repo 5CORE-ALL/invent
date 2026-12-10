@@ -714,7 +714,10 @@ class YesterdayMarketplaceMetricsService
 
         $ads = $this->shopifyGoogleAdMetrics($startDate);
 
-        return $this->pack($sales, $sales, $pft, $cogs, $ads['spend'], $orders, $qty, $sales, $ads['sales']);
+        $row = $this->pack($sales, $sales, $pft, $cogs, $ads['spend'], $orders, $qty, $sales, $ads['sales']);
+        $row['ad_unmeasured'] = ! $ads['measured'];
+
+        return $row;
     }
 
     /**
@@ -1127,7 +1130,10 @@ class YesterdayMarketplaceMetricsService
 
         $ads = $this->shopifyGoogleAdMetrics($start->toDateString());
 
-        return $this->pack($sales, $sales, $pft, $cogs, $ads['spend'], $orders, $qty, $sales, $ads['sales']);
+        $row = $this->pack($sales, $sales, $pft, $cogs, $ads['spend'], $orders, $qty, $sales, $ads['sales']);
+        $row['ad_unmeasured'] = ! $ads['measured'];
+
+        return $row;
     }
 
     /**
@@ -1772,12 +1778,17 @@ class YesterdayMarketplaceMetricsService
     }
 
     /**
-     * @return array{spend: float, sales: float}
+     * Shopify / Shopify B2C one-day ad spend on the SAME basis as the L30 Ads% (the
+     * /shopify-ads-master rollup: Google Shopping + SERP + YouTube + Meta), like Amazon's one-day
+     * report spend vs its L30 Ads%. Previously this was Google Shopping/Search only, so Y / T Ads%
+     * read ~4% against a ~32% Ads%.
+     *
+     * @return array{spend: float, sales: float, measured: bool}
      */
     private function shopifyGoogleAdMetrics(string $date): array
     {
         if (! Schema::hasTable('google_ads_campaigns')) {
-            return ['spend' => 0.0, 'sales' => 0.0];
+            return ['spend' => 0.0, 'sales' => 0.0, 'measured' => false];
         }
 
         try {
@@ -1788,18 +1799,27 @@ class YesterdayMarketplaceMetricsService
                 ->whereDate('date', '<=', $to)
                 ->whereIn('advertising_channel_type', ['SHOPPING', 'SEARCH'])
                 ->whereIn('campaign_status', ['ENABLED', 'PAUSED'])
-                ->selectRaw('COALESCE(SUM(metrics_cost_micros), 0) / 1000000 as spend')
                 ->selectRaw('COALESCE(SUM(ga4_actual_revenue), 0) as sales')
                 ->first();
 
+            $spend = 0.0;
+            $measured = true;
+            $master = app(\App\Http\Controllers\MarketPlace\ShopifyAdsMasterController::class);
+            for ($d = Carbon::parse($from, self::TZ); $d->toDateString() <= $to; $d->addDay()) {
+                $day = $master->dailyRolledUpSpend($d->toDateString());
+                $spend += $day['spend'];
+                $measured = $measured && $day['measured'];
+            }
+
             return [
-                'spend' => (float) ($row->spend ?? 0),
+                'spend' => $spend,
                 'sales' => (float) ($row->sales ?? 0),
+                'measured' => $measured && $spend > 0,
             ];
         } catch (\Throwable $e) {
-            Log::warning('Yesterday Shopify Google ad metrics failed: '.$e->getMessage());
+            Log::warning('Yesterday Shopify ad metrics failed: '.$e->getMessage());
 
-            return ['spend' => 0.0, 'sales' => 0.0];
+            return ['spend' => 0.0, 'sales' => 0.0, 'measured' => false];
         }
     }
 

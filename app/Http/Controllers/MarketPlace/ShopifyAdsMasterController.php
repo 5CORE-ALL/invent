@@ -161,6 +161,67 @@ class ShopifyAdsMasterController extends Controller
     }
 
     /**
+     * One California day of the same spend {@see getRolledUpSpend()} sums for L30: Google Shopping +
+     * Google SERP + Youtube ads (every campaign, any status) + Meta (Facebook + Instagram campaigns).
+     * Used for Y / T Ads% on /all-marketplace-master so they sit on the same basis as the L30 Ads%
+     * (Y Ads% = this ÷ Y Sales, exactly like Amazon's one-day report spend vs its L30 Ads%).
+     * Side-effect free.
+     *
+     * @return array{spend: float, google: float, meta: float, measured: bool}
+     */
+    public function dailyRolledUpSpend(string $date): array
+    {
+        $google = 0.0;
+        $googleSeen = false;
+        try {
+            if (Schema::hasTable('google_ads_campaigns')) {
+                foreach (['shopping', 'serp', 'youtube'] as $scope) {
+                    foreach ($this->googleScopeDaily($scope, $date, $date) as $day) {
+                        $google += (float) ($day['spend'] ?? 0);
+                        $googleSeen = true;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('ShopifyAdsMaster::dailyRolledUpSpend google failed: ' . $e->getMessage());
+        }
+
+        $meta = 0.0;
+        try {
+            if (Schema::hasTable('meta_insights_daily') && Schema::hasTable('meta_campaigns')) {
+                $chMap = $this->facebookChMap();
+                $rows = DB::table('meta_insights_daily as mid')
+                    ->join('meta_campaigns as mc', function ($join) {
+                        $join->on('mc.id', '=', 'mid.entity_id')
+                            ->where('mid.entity_type', 'campaign');
+                    })
+                    ->whereDate('mid.date_start', $date)
+                    ->where('mid.breakdown_hash', md5(json_encode([])))
+                    ->groupBy('mc.meta_id')
+                    ->selectRaw('mc.meta_id as meta_id')
+                    ->selectRaw('SUM(mid.spend) as spend')
+                    ->get();
+                foreach ($rows as $r) {
+                    $code = $chMap[(string) $r->meta_id] ?? null;
+                    if ($code === 'FB' || $code === 'Insta') {
+                        $meta += (float) $r->spend;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('ShopifyAdsMaster::dailyRolledUpSpend meta failed: ' . $e->getMessage());
+        }
+
+        return [
+            'spend'    => round($google + $meta, 2),
+            'google'   => round($google, 2),
+            'meta'     => round($meta, 2),
+            // Google imports a full day at a time; no row for the day = not pulled yet.
+            'measured' => $googleSeen,
+        ];
+    }
+
+    /**
      * Rolled-up parent channels for Advertisement Master (sub-rows excluded so
      * Facebook · G Video etc. do not double-count the Shopify parent total).
      *
