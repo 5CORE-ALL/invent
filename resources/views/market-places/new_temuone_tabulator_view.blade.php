@@ -4574,25 +4574,24 @@
         // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs (no refill).
         const clearedSet = window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
         wipe.forEach(function(w) { clearedSet.add(String(w.sku).trim().toUpperCase()); });
+        // Same as Amazon: wipe the grid first so the clear is instant, then save to the server in the background.
+        const blocked = table && typeof table.blockRedraw === 'function';
+        if (blocked) table.blockRedraw();
+        try {
+            wipeRows.forEach(function(row) { chPromoWipeSpriceRow(row); row.update({ nto_manual_sprice: false }); });
+        } finally {
+            if (blocked) table.restoreRedraw();
+        }
+        ntoRepaintNow();
+        if ($('#ntoPriceAlertModal').hasClass('show')) ntoPaRender();
+        if ($('#ntoMatchPriceModal').hasClass('show')) ntoMpRender();
+        btn.disabled = false;
+        btn.innerHTML = html;
+        showToast('S PRC cleared on ' + wipe.length.toLocaleString() + ' ' + (picked.length ? 'selected ' : '') + 'SKU(s)', 'success');
         try {
             await ntoSaveSpriceChunks(wipe);
-            const blocked = table && typeof table.blockRedraw === 'function';
-            if (blocked) table.blockRedraw();
-            try {
-                wipeRows.forEach(function(row) { chPromoWipeSpriceRow(row); row.update({ nto_manual_sprice: false }); });
-            } finally {
-                if (blocked) table.restoreRedraw();
-            }
-            ntoRepaintNow();
-            if ($('#ntoPriceAlertModal').hasClass('show')) ntoPaRender();
-            if ($('#ntoMatchPriceModal').hasClass('show')) ntoMpRender();
-            showToast('S PRC cleared on ' + wipe.length.toLocaleString() + ' ' + (picked.length ? 'selected ' : '') + 'SKU(s)', 'success');
         } catch (err) {
-            wipe.forEach(function(w) { clearedSet.delete(String(w.sku).trim().toUpperCase()); });
-            showToast('Clear failed: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
-        } finally {
-            btn.disabled = false;
-            btn.innerHTML = html;
+            showToast('Clear was not saved: ' + ((err && err.statusText) || (err && err.message) || 'error') + '. Reload the page to see what was saved.', 'error');
         }
     }
     $(document).on('click', '#newtemuone-clear-sprice-btn', function() { ntoClearAllSprice(); });
