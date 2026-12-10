@@ -363,9 +363,8 @@
                             { title: 'CJ SPU', field: 'cj_spu', hozAlign: 'left', width: 120, formatter: cjTextFormatter },
                             { title: 'CJ SKU', field: 'cj_sku', hozAlign: 'left', width: 140, formatter: cjTextFormatter },
                             { title: 'CJ Option', field: 'cj_option', hozAlign: 'left', width: 160, formatter: cjTextFormatter },
-                            { title: 'Commodity $', field: 'cj_commodity_price', hozAlign: 'right', width: 90, sorter: 'number', formatter: cjMoneyFormatter },
-                            { title: 'Self-pickup $', field: 'cj_self_pickup_price', hozAlign: 'right', width: 90, sorter: 'number', formatter: cjMoneyFormatter },
-                            { title: 'Declaration $', field: 'cj_declaration_price', hozAlign: 'right', width: 90, sorter: 'number', formatter: cjMoneyFormatter }
+                            { title: 'Price', field: 'cj_commodity_price', hozAlign: 'right', width: 80, sorter: 'number', headerTooltip: 'CJ Commodity price (with shipping)', formatter: cjMoneyFormatter },
+                            { title: 'Pickup Price', field: 'cj_self_pickup_price', hozAlign: 'right', width: 80, sorter: 'number', headerTooltip: 'CJ Self-pickup price (without shipping)', formatter: cjMoneyFormatter }
                         ]
                     });
                     cjTable.on('tableBuilt', function () { applyFilters(); });
