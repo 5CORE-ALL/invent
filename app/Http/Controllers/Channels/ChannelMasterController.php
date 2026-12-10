@@ -4395,6 +4395,7 @@ class ChannelMasterController extends Controller
         $gpft = (int) ($live['gpft'] ?? 0);
         $groi = (int) ($live['groi'] ?? 0);
         $growth = $l60Sales > 0 ? (($l30Sales - $l60Sales) / $l60Sales) * 100 : ($l30Sales > 0 ? 100.0 : 0.0);
+        $tiktokAdSpend = $this->tiktokDashboardL30Spend();
 
         foreach ($rows as &$row) {
             $key = $this->allMarketplaceSnapshotKey((string) ($row['Channel '] ?? $row['Channel'] ?? ''));
@@ -4415,11 +4416,20 @@ class ChannelMasterController extends Controller
             $row['gprofitL60'] = ((int) ($l60['gpft'] ?? 0)).'%';
             $row['G Roi'] = $groi;
             $row['G RoiL60'] = (int) ($l60['groi'] ?? 0);
-            $row['N PFT'] = $gpft.'%';
-            $row['N ROI'] = $groi;
-            $row['Ads%'] = '0%';
-            $row['TACOS %'] = '0%';
-            $row['Total Ad Spend'] = 0;
+            // Spend = the L30 Spend on /tiktok-dashboard (every L30 campaign, same rows as its
+            // "L30 All" Spend badge). The dashboard data is pushed in the background, and this
+            // is read from the same table on every request, so it stays current with no sync step.
+            $adSpend = $tiktokAdSpend;
+            $adsPct = $l30Sales > 0 ? ($adSpend / $l30Sales) * 100 : 0.0;
+            $pft = (float) ($live['pft'] ?? 0);
+            $cogs = (float) ($live['cogs'] ?? 0);
+            $gpftExact = $l30Sales > 0 ? ($pft / $l30Sales) * 100 : 0.0;
+
+            $row['Total Ad Spend'] = round($adSpend, 2);
+            $row['Ads%'] = round($adsPct, 1).'%';
+            $row['TACOS %'] = round($adsPct, 1).'%';
+            $row['N PFT'] = $adSpend > 0 ? round($gpftExact - $adsPct, 1).'%' : $gpft.'%';
+            $row['N ROI'] = $adSpend > 0 && $cogs > 0 ? round((($pft - $adSpend) / $cogs) * 100, 1) : $groi;
             if ($ySales !== null) {
                 $this->applyLiveYSalesIfPositive($row, $ySales);
             }
@@ -4430,6 +4440,25 @@ class ChannelMasterController extends Controller
         unset($row);
 
         return $rows;
+    }
+
+    /**
+     * L30 Spend shown on /tiktok-dashboard: SUM(cost) of every L30 campaign.
+     */
+    private function tiktokDashboardL30Spend(): float
+    {
+        try {
+            $spend = 0.0;
+            foreach (\App\Services\TikTokGmvMaxCampaignStore::rows('L30') as $campaign) {
+                $spend += (float) ($campaign['cost'] ?? 0);
+            }
+
+            return round($spend, 2);
+        } catch (\Throwable $e) {
+            Log::warning('TikTok dashboard spend lookup failed: '.$e->getMessage());
+
+            return 0.0;
+        }
     }
 
     /**
