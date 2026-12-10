@@ -620,7 +620,7 @@
                 }
                 // ---- Pause conditions (dynamic): IF / AND / OR on DIL, L30, INV. A match = rule 1 (ad paused). ----
                 const PAUSE_COLS = { dil: 'DIL %', l30: 'L30', inv: 'INV' };
-                const PAUSE_OPS = { '<': '< less than', '<=': '<= less or equal', '=': '= equal to', '!=': '!= not equal to', '>=': '>= greater or equal', '>': '> greater than' };
+                const PAUSE_OPS = { '<': '< less than', '<=': '<= less or equal', '=': '= equal to', '!=': '!= not equal to', '>=': '>= greater or equal', '>': '> greater than', 'between': 'Btw (between, inclusive)' };
                 const PAUSE_ACTIONS = { pause: 'Pause', highest: 'Highest', lowest: 'Lowest', avg: 'Avg', highest_plus1: 'Highest+1', lowest_minus1: 'Lowest-1' };
                 /** The bid each pick builds from a category's Highest / Lowest (same maths as the push). */
                 const PICK_LABELS = { highest: 'Highest', lowest: 'Lowest', avg: 'Avg (Highest + Lowest) / 2', highest_plus1: 'Highest + 1', lowest_minus1: 'Lowest - 1' };
@@ -650,7 +650,17 @@
                 }
                 function pauseCondActive(c) {
                     if (c.mode === 'column') return !!PAUSE_COLS[c.value];
-                    return c.value !== '' && c.value != null && isFinite(parseFloat(c.value));
+                    const ok = c.value !== '' && c.value != null && isFinite(parseFloat(c.value));
+                    if (c.op === 'between') return ok && c.value2 !== '' && c.value2 != null && isFinite(parseFloat(c.value2));
+                    return ok;
+                }
+                /** Compare a number with a condition: Btw is inclusive and works whichever of the two numbers is bigger. */
+                function pauseCondHit(left, c, right) {
+                    if (c.op === 'between') {
+                        const b = parseFloat(c.value2);
+                        return left >= Math.min(right, b) && left <= Math.max(right, b);
+                    }
+                    return pauseCmp(left, c.op, right);
                 }
                 function pauseVals(row) {
                     return { dil: rowDil(row), l30: parseFloat(row.L30) || 0, inv: rowInv(row) };
@@ -679,7 +689,7 @@
                     pauseRule.conditions.forEach(function(c) {
                         if (!pauseCondActive(c)) return;
                         const right = c.mode === 'column' ? v[c.value] : parseFloat(c.value);
-                        const hit = pauseCmp(v[c.column], c.op, right);
+                        const hit = pauseCondHit(v[c.column], c, right);
                         if (cur === null || c.join === 'OR') { cur = []; groups.push(cur); }
                         cur.push({ hit: hit, rule: PAUSE_ACTIONS[c.rule] ? c.rule : 'pause' });
                     });
@@ -710,7 +720,13 @@
                             ? '<span class="badge" style="background:#ede9fe;color:#6d28d9;">IF</span>'
                             : '<select class="form-select form-select-sm pz-join">' + ['AND', 'OR'].map(function(j) { return '<option' + (c.join === j ? ' selected' : '') + '>' + j + '</option>'; }).join('') + '</select>';
                         const ops = Object.keys(PAUSE_OPS).map(function(k) { return '<option value="' + k + '"' + (c.op === k ? ' selected' : '') + '>' + arpEsc(PAUSE_OPS[k]) + '</option>'; }).join('');
-                        const valueCell = '<input type="number" step="any" class="form-control form-control-sm pz-valnum" placeholder="e.g. 5" value="' + arpEsc(c.value) + '">';
+                        const valueCell = c.op === 'between'
+                            ? '<div class="d-flex align-items-center gap-1">'
+                                + '<input type="number" step="any" class="form-control form-control-sm pz-valnum" placeholder="from" value="' + arpEsc(c.value) + '">'
+                                + '<span class="text-muted small">to</span>'
+                                + '<input type="number" step="any" class="form-control form-control-sm pz-valnum2" placeholder="to" value="' + arpEsc(c.value2 == null ? '' : c.value2) + '">'
+                                + '</div>'
+                            : '<input type="number" step="any" class="form-control form-control-sm pz-valnum" placeholder="e.g. 5" value="' + arpEsc(c.value) + '">';
                         // Every row has its own Rules dropdown.
                         const ruleCell = '<select class="form-select form-select-sm pz-rule" title="What happens when this row (and the rows above it in its AND group) match">'
                             + Object.keys(PAUSE_ACTIONS).map(function(k) { return '<option value="' + k + '"' + (c.rule === k ? ' selected' : '') + '>' + PAUSE_ACTIONS[k] + '</option>'; }).join('')
@@ -739,7 +755,7 @@
                         let n = 0;
                         vals.forEach(function(v) {
                             const right = c.mode === 'column' ? v[c.value] : parseFloat(c.value);
-                            if (pauseCmp(v[c.column], c.op, right)) n++;
+                            if (pauseCondHit(v[c.column], c, right)) n++;
                         });
                         $cell.text(n.toLocaleString()).attr('title', n + ' of ' + rows.length + ' {{ strtolower($pmtUnit) }}s match this condition');
                     });
@@ -760,7 +776,8 @@
                             column: $r.find('.pz-col').val(),
                             op: $r.find('.pz-op').val(),
                             mode: 'number',
-                            value: $r.find('.pz-valnum').val()
+                            value: $r.find('.pz-valnum').val(),
+                            value2: $r.find('.pz-op').val() === 'between' ? ($r.find('.pz-valnum2').val() || '') : ''
                         });
                     });
                     if (conds.length) pauseRule.conditions = conds;
@@ -1398,7 +1415,10 @@
                 });
                 // Any edit: re-read, repaint the rule counts live (nothing is saved until Save and Apply).
                 $('#arp-pause-rows').on('input change', 'select, input', function() {
+                    const opChanged = $(this).hasClass('pz-op');
                     readPauseRows();
+                    // Switching to / from Btw swaps one value box for two.
+                    if (opChanged) renderPauseRows();
                     paintPauseCounts();
                     paintPauseState();
                     renderRuleCounts();

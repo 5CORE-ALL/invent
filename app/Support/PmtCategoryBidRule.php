@@ -125,7 +125,8 @@ final class PmtCategoryBidRule
     /** Columns a pause condition can use (DIL = OV L30 / INV x 100). */
     public const PAUSE_COLUMNS = ['dil', 'l30', 'inv'];
 
-    public const PAUSE_OPERATORS = ['<', '<=', '=', '!=', '>=', '>'];
+    /** 'between' is inclusive and uses two numbers: value (from) and value2 (to). */
+    public const PAUSE_OPERATORS = ['<', '<=', '=', '!=', '>=', '>', 'between'];
 
     /** The Rules column of a condition group: pause the ad, or bid the category Highest / Lowest. */
     public const PAUSE_ACTIONS = ['pause', 'highest', 'lowest', 'avg', 'highest_plus1', 'lowest_minus1'];
@@ -138,7 +139,7 @@ final class PmtCategoryBidRule
     /**
      * Clean and validate a pause rule from the browser.
      *
-     * @param  mixed  $raw  {enabled: bool, conditions: [{join:'AND'|'OR', column, op, mode:'number'|'column', value}]}
+     * @param  mixed  $raw  {enabled: bool, conditions: [{join:'AND'|'OR', column, op, mode:'number'|'column', value, value2 (between only)}]}
      * @return array{enabled:bool,conditions:array<int,array{join:string,column:string,op:string,mode:string,value:string}>}
      *
      * @throws \InvalidArgumentException
@@ -168,6 +169,14 @@ final class PmtCategoryBidRule
             } elseif ($value !== '' && ! is_numeric($value)) {
                 throw new \InvalidArgumentException('Pause rule: "'.$value.'" is not a number.');
             }
+            // Second number, only used by "between" (value <= column <= value2).
+            $value2 = trim((string) ($c['value2'] ?? ''));
+            if ($op === 'between' && $value2 !== '' && ! is_numeric($value2)) {
+                throw new \InvalidArgumentException('Pause rule: "'.$value2.'" is not a number.');
+            }
+            if ($op !== 'between') {
+                $value2 = '';
+            }
             // An empty number is kept (the row stays in the editor) but never counts when the rule runs.
             $conditions[] = [
                 'join' => ($c['join'] ?? 'AND') === 'OR' ? 'OR' : 'AND',
@@ -176,6 +185,7 @@ final class PmtCategoryBidRule
                 'op' => $op,
                 'mode' => $mode,
                 'value' => $value,
+                'value2' => $value2,
             ];
         }
         if (count($conditions) > 20) {
@@ -244,7 +254,16 @@ final class PmtCategoryBidRule
             if ($left === null) {
                 continue;
             }
+            $right2 = null;
+            if (($c['op'] ?? '') === 'between') {
+                $value2 = $c['value2'] ?? '';
+                if ($value2 === '' || ! is_numeric($value2)) {
+                    continue; // both numbers are needed, same as an empty value
+                }
+                $right2 = (float) $value2;
+            }
             $hit = match ($c['op'] ?? '') {
+                'between' => $left >= min($right, $right2) && $left <= max($right, $right2),
                 '<' => $left < $right,
                 '<=' => $left <= $right,
                 '=' => abs($left - $right) < 1e-9,
