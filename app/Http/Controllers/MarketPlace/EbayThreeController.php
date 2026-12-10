@@ -398,7 +398,7 @@ class EbayThreeController extends Controller
         $skus = array_values($nonParentSkus);
 
         $ebayMetricsAll = Ebay3Metric::select(EbayListingEnded::withStatusColumn('ebay_3_metrics', [
-            'sku', 'ebay_price', 'ebay_l30', 'ebay_l60', 'ebay_stock', 'views', 'l7_views', 'item_id',
+            'sku', 'ebay_price', 'ebay_l30', 'ebay_l60', 'ebay_l7', 'ebay_stock', 'views', 'l7_views', 'item_id',
         ]))
             ->whereIn('sku', $allSkus)
             ->get();
@@ -585,6 +585,7 @@ class EbayThreeController extends Controller
                             'L30' => 0, 
                             'eBay L30' => 0, 
                             'eBay L60' => 0,
+                            'eBay L7' => 0,
                             'eBay Stock' => 0,
                             'views' => 0,
                             'l7_views' => 0,
@@ -618,6 +619,7 @@ class EbayThreeController extends Controller
                     if ($childEbayMetric) {
                         $parentSums[$parentValue]['eBay L30'] += floatval($childEbayMetric->ebay_l30 ?? 0);
                         $parentSums[$parentValue]['eBay L60'] += floatval($childEbayMetric->ebay_l60 ?? 0);
+                        $parentSums[$parentValue]['eBay L7'] += floatval($childEbayMetric->ebay_l7 ?? 0);
                         $parentSums[$parentValue]['eBay Stock'] += floatval($childEbayMetric->ebay_stock ?? 0);
                         $parentSums[$parentValue]['views'] += floatval($childEbayMetric->views ?? 0);
                         $parentSums[$parentValue]['l7_views'] += floatval($childEbayMetric->l7_views ?? 0);
@@ -711,6 +713,7 @@ class EbayThreeController extends Controller
                 $row['L30'] = $sums['L30'];
                 $row['eBay L30'] = $sums['eBay L30'];
                 $row['eBay L60'] = $sums['eBay L60'] ?? 0;
+                $row['eBay L7'] = $sums['eBay L7'] ?? 0;
                 $row['eBay L45'] = round(($row['eBay L30'] + $row['eBay L60']) / 2, 2);
                 $row['eBay Stock'] = $sums['eBay Stock'] ?? 0;
                 $row['views'] = $sums['views'];
@@ -916,6 +919,7 @@ class EbayThreeController extends Controller
             
                 // eBay3 Metrics (common fields)
                 $row['eBay L60'] = $ebayMetric->ebay_l60 ?? 0;
+                $row['eBay L7'] = $ebayMetric->ebay_l7 ?? 0;
                 $row['eBay L45'] = round((($row['eBay L30'] ?? 0) + ($row['eBay L60'] ?? 0)) / 2, 2);
                 $row['eBay Stock'] = $ebayMetric->ebay_stock ?? 0;
                 $row['eBay_item_id'] = $ebayMetric->item_id ?? null;
@@ -1246,6 +1250,7 @@ class EbayThreeController extends Controller
                     'L30' => 0,
                     'eBay L30' => 0,
                     'eBay L60' => 0,
+                    'eBay L7' => 0,
                     'views' => 0,
                     'eBay Price' => 0,
                     'totalPrice' => 0,
@@ -1262,6 +1267,7 @@ class EbayThreeController extends Controller
                     $syntheticParent['L30'] += floatval($child['L30'] ?? 0);
                     $syntheticParent['eBay L30'] += floatval($child['eBay L30'] ?? 0);
                     $syntheticParent['eBay L60'] += floatval($child['eBay L60'] ?? 0);
+                    $syntheticParent['eBay L7'] += floatval($child['eBay L7'] ?? 0);
                     $syntheticParent['views'] += floatval($child['views'] ?? 0);
                     
                     $childPrice = floatval($child['eBay Price'] ?? 0);
