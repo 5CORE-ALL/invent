@@ -2148,7 +2148,7 @@
                                         </td>
                                         @php $yDone = (int) ($row['y_done'] ?? 0); @endphp
                                         <td class="text-center">
-                                            <span class="ts-ydone-hist-dot"
+                                            <span class="summary-trend-dot none ts-ydone-hist-dot"
                                                   data-user-id="{{ (int) ($row['user_id'] ?? 0) }}"
                                                   data-user-name="{{ e($row['team_member']) }}"
                                                   data-current="{{ $yDone }}"

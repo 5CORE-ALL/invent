@@ -6,21 +6,12 @@
     ApexCharts is loaded by task-summary.blade.php; this script only uses it on click.
 --}}
 <style>
+    /* Size, shape, colour and hover come from the shared .summary-trend-dot style (layouts/shared/head-css). */
     .ts-ydone-hist-dot {
-        display: inline-block;
-        width: 10px;
-        height: 10px;
-        min-width: 10px;
-        margin-right: 0.35rem;
-        border-radius: 50%;
-        background: #15803d;
-        box-shadow: 0 0 0 1px rgba(21, 128, 61, 0.35);
         cursor: pointer;
         vertical-align: middle;
-        transition: transform 0.15s ease;
     }
-    .ts-ydone-hist-dot:hover { transform: scale(1.35); }
-    .ts-ydone-hist-dot:focus-visible { outline: 2px solid #15803d; outline-offset: 2px; }
+    .ts-ydone-hist-dot:focus-visible { outline: 2px solid #64748b; outline-offset: 2px; }
     #taskSummaryYDoneHistoryModal .modal-content {
         border-radius: 16px;
         border: none;
