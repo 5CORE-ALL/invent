@@ -5372,20 +5372,13 @@
                         title: "EL60 Sold",
                         field: "eBay L60",
                         hozAlign: "center",
-                        width: 72,
+                        width: 60,
                         sorter: "number",
-                        headerTooltip: "eBay units sold in the last 60 days. Arrow compares E L30 vs E L60: green up = E L30 is higher, red down = E L30 is lower, grey = equal.",
+                        headerTooltip: "eBay units sold in the last 60 days.",
                         formatter: function(cell) {
-                            const rowData = cell.getRow().getData() || {};
-                            const l60 = Math.round(parseFloat(cell.getValue()) || 0);
-                            const l30 = Math.round(parseFloat(rowData['eBay L30']) || 0);
-                            let color = '#6c757d', icon = 'fa-minus', label = 'equal';
-                            if (l30 > l60) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
-                            else if (l30 < l60) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
-                            const pct = l60 > 0 ? Math.round(((l30 - l60) / l60) * 100) : (l30 > 0 ? 100 : 0);
-                            const tip = 'E L30 ' + l30 + ' vs E L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) – ' + label;
-                            return '<span style="white-space:nowrap;">' + l60 +
-                                ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                            const value = cell.getValue();
+                            const num = Math.round(parseFloat(value) || 0);
+                            return num;
                         }
                     },
                     {
@@ -5405,12 +5398,20 @@
                         title: "E L30",
                         field: "eBay L30",
                         hozAlign: "center",
-                        width: 50,
+                        width: 72,
                         sorter: "number",
+                        headerTooltip: "eBay units sold in the last 30 days. Arrow compares E L30 vs E L60: green up = E L30 is higher, red down = E L30 is lower, grey = equal.",
                         formatter: function(cell) {
-                            const value = cell.getValue();
-                            const num = Math.round(parseFloat(value) || 0);
-                            return num;
+                            const rowData = cell.getRow().getData() || {};
+                            const l30 = Math.round(parseFloat(cell.getValue()) || 0);
+                            const l60 = Math.round(parseFloat(rowData['eBay L60']) || 0);
+                            let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                            if (l30 > l60) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                            else if (l30 < l60) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                            const pct = l60 > 0 ? Math.round(((l30 - l60) / l60) * 100) : (l30 > 0 ? 100 : 0);
+                            const tip = 'E L30 ' + l30 + ' vs E L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) – ' + label;
+                            return '<span style="white-space:nowrap;">' + l30 +
+                                ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
                         }
                     },
                     {
