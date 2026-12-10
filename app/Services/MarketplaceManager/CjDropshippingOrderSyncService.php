@@ -5,6 +5,8 @@ namespace App\Services\MarketplaceManager;
 use App\Models\CjOrder;
 use App\Services\CjDropshippingApiService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Pulls the orders of the CJ Dropshipping account into cj_orders.
@@ -38,9 +40,10 @@ class CjDropshippingOrderSyncService
                 $result = $this->api->listOrders($page, 200);
                 $total = $result['total'];
                 $list = $result['list'];
+                $shopify = $this->shopifyOrders($list);
                 foreach ($list as $row) {
                     $fetched++;
-                    $outcome = $this->upsert($row);
+                    $outcome = $this->upsert($row, $shopify[trim((string) ($row['orderNum'] ?? ''))] ?? null);
                     if ($outcome === 'created') {
                         $created++;
                     } elseif ($outcome === 'updated') {
@@ -119,9 +122,10 @@ class CjDropshippingOrderSyncService
 
     /**
      * @param  array<string, mixed>  $row
+     * @param  array{source_name: ?string, tags: ?string}|null  $shopify  our Shopify copy of this order
      * @return 'created'|'updated'|'skipped'
      */
-    private function upsert(array $row): string
+    private function upsert(array $row, ?array $shopify = null): string
     {
         $orderId = trim((string) ($row['orderId'] ?? ''));
         if ($orderId === '') {
@@ -132,6 +136,11 @@ class CjDropshippingOrderSyncService
         $class = self::classify($remark, (string) ($row['orderNum'] ?? ''));
         if (! $class['native']) {
             return 'skipped'; // an order of another marketplace, not a CJdropshipping order
+        }
+        // CJ holds every Shopify order, so the Shopify order decides: only an order whose Shopify source or tags
+        // name CJ Dropshipping is a CJdropshipping order. Web store, Mirakl (Best Buy, Macy's, PP), Vinted … are not.
+        if (! self::shopifyMarksCj($shopify)) {
+            return 'skipped';
         }
         $products = is_array($row['products'] ?? null) ? $row['products'] : [];
         $sku = '';
@@ -186,10 +195,67 @@ class CjDropshippingOrderSyncService
         return $existing === null ? 'created' : 'updated';
     }
 
+    /** @param  array{source_name: ?string, tags: ?string}|null  $shopify */
+    public static function shopifyMarksCj(?array $shopify): bool
+    {
+        if ($shopify === null) {
+            return false;
+        }
+        $text = strtolower(trim((string) ($shopify['source_name'] ?? '').' '.(string) ($shopify['tags'] ?? '')));
+
+        return $text !== '' && preg_match('/cj\s*-?\s*drop|cjdropshipping|(^|[\s,_])cj([\s,_]|$)/', $text) === 1;
+    }
+
+    /**
+     * Shopify source_name / tags of the CJ orders on this page, from our shopify_raw_orders copy, by order name.
+     *
+     * @param  list<array<string, mixed>>  $list
+     * @return array<string, array{source_name: ?string, tags: ?string}>
+     */
+    private function shopifyOrders(array $list): array
+    {
+        $names = [];
+        foreach ($list as $row) {
+            $n = trim((string) ($row['orderNum'] ?? ''));
+            if ($n !== '') {
+                $names[$n] = true;
+            }
+        }
+        if ($names === [] || ! Schema::hasTable('shopify_raw_orders')) {
+            return [];
+        }
+
+        $out = [];
+        foreach (array_chunk(array_keys($names), 500) as $chunk) {
+            $rows = DB::table('shopify_raw_orders')
+                ->whereIn('order_number', $chunk)
+                ->get(['order_number', 'source_name', 'tags']);
+            foreach ($rows as $r) {
+                $key = trim((string) $r->order_number);
+                $out[$key] = [
+                    'source_name' => $r->source_name,
+                    // an order has one row per line item: keep every tag we see
+                    'tags' => trim(($out[$key]['tags'] ?? '').' '.(string) $r->tags),
+                ];
+            }
+        }
+
+        return $out;
+    }
+
     /** Removes saved orders of other marketplaces and repeated store order numbers (the first one stays). */
     private function prune(): void
     {
         CjOrder::query()->where('is_cj_native', false)->delete();
+
+        // Saved orders that Shopify does not name as CJ Dropshipping (saved by the earlier, remark-only rule).
+        CjOrder::query()->select(['id', 'order_num'])->orderBy('id')->chunkById(500, function ($chunk) {
+            $info = $this->shopifyOrders($chunk->map(fn ($o) => ['orderNum' => $o->order_num])->all());
+            $drop = $chunk->filter(fn ($o) => ! self::shopifyMarksCj($info[trim((string) $o->order_num)] ?? null))->pluck('id');
+            if ($drop->isNotEmpty()) {
+                CjOrder::query()->whereIn('id', $drop->all())->delete();
+            }
+        });
 
         $dupNums = CjOrder::query()
             ->whereNotNull('order_num')
