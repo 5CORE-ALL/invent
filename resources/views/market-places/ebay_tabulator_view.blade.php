@@ -662,6 +662,15 @@
                         <option value="positive">Positive Only</option>
                     </select>
 
+                    <select id="el30-trend-filter" class="form-select form-select-sm pricing-filter-item"
+                        style="width: auto; display: inline-block;"
+                        title="E L30 arrow: Up = E L30 &gt; E L60, Down = E L30 &lt; E L60, Equal = same">
+                        <option value="all" selected>E L30 ↑↓</option>
+                        <option value="up">↑ Up</option>
+                        <option value="down">↓ Down</option>
+                        <option value="equal">– Equal</option>
+                    </select>
+
                     <select id="nrl-filter" class="form-select form-select-sm pricing-filter-item"
                         style="width: auto; display: inline-block;">
                         <option value="all">Status</option>
@@ -6871,6 +6880,19 @@
                     });
                 }
 
+                // E L30 arrow filter — same rule as the arrow on the E L30 column (rounded E L30 vs E L60)
+                const el30Trend = $('#el30-trend-filter').val();
+                if (el30Trend && el30Trend !== 'all') {
+                    table.addFilter(function(data) {
+                        const l30 = Math.round(parseFloat(data['eBay L30']) || 0);
+                        const l60 = Math.round(parseFloat(data['eBay L60']) || 0);
+                        if (el30Trend === 'up') return l30 > l60;
+                        if (el30Trend === 'down') return l30 < l60;
+                        if (el30Trend === 'equal') return l30 === l60;
+                        return true;
+                    });
+                }
+
                 const growthSign = $('#growth-sign-filter').val();
                 if (growthSign && growthSign !== 'all') {
                     table.addFilter(function(data) {
@@ -7172,7 +7194,7 @@
                     applyFilters();
                 });
 
-            $('#growth-sign-filter').on('change', function() {
+            $('#growth-sign-filter, #el30-trend-filter').on('change', function() {
                 applyFilters();
             });
 
