@@ -4855,7 +4855,7 @@
                         headerTooltip: "Projected Ads% = projected ad spend ÷ P-Sales × 100. P-Sales = (L7 ÷ 7) × 30.",
                         hozAlign: "center",
                         sorter: "number",
-                        width: 80,
+                        width: 90,
                         mutator: function(value, data) {
                             return pAdsPctFromRow(data);
                         },
@@ -4864,7 +4864,20 @@
                             if (value === null || value === undefined || value === '' || !isFinite(Number(value))) {
                                 return '<span style="color:#adb5bd;font-weight:600;" title="No L7 Sales">—</span>';
                             }
-                            return `<span style="${ammAdsPctBandStyle(parseNumber(value))}font-weight:600;">${parseNumber(value).toFixed(1)}%</span>`;
+                            // Arrow vs the L30 Ads% column: up = P Ads% higher (worse), down = lower (better).
+                            const rowData = cell.getRow().getData();
+                            const chKey = String(rowData['Channel '] || '').trim().toLowerCase();
+                            const l30Ads = (chKey === 'walmart' || chKey === 'topdawg' || chKey === 'shopifyb2c')
+                                ? parseNumber(rowData['TACOS %'] || 0)
+                                : parseNumber(rowData['Ads%'] || 0);
+                            const pAds = parseNumber(value);
+                            let pAdsArrow = '';
+                            if (Math.abs(pAds - l30Ads) >= 0.05) {
+                                pAdsArrow = pAds > l30Ads
+                                    ? `<i class="fas fa-arrow-up ms-1" style="color:#dc3545;font-size:10px;" title="Higher than Ads% (${l30Ads.toFixed(1)}%)"></i>`
+                                    : `<i class="fas fa-arrow-down ms-1" style="color:#28a745;font-size:10px;" title="Lower than Ads% (${l30Ads.toFixed(1)}%)"></i>`;
+                            }
+                            return `<span style="${ammAdsPctBandStyle(pAds)}font-weight:600;">${pAds.toFixed(1)}%</span>${pAdsArrow}`;
                         },
                         bottomCalc: function(values, data) {
                             let spend = 0, pSales = 0;
