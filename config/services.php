@@ -328,6 +328,12 @@ return [
         'token' => env('TOPDAWG_API_TOKEN'),
     ],
 
+    // CJ Dropshipping Open API (developers.cjdropshipping.com). Key looks like CJ1234567@api@xxxxxxxx.
+    'cjdropshipping' => [
+        'base_url' => env('CJDROPSHIPPING_API_BASE_URL', 'https://developers.cjdropshipping.com/api2.0/v1'),
+        'api_key' => env('CJDROPSHIPPING_API_KEY'),
+    ],
+
     'bestbuy' => [
         'client_id' => env('BESTBUY_CLIENT_ID'),
         'client_secret' => env('BESTBUY_CLIENT_SECRET'),

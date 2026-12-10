@@ -793,6 +793,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/fetch-tracking-now/status', [\App\Http\Controllers\MarketplaceManager\MarketplaceManagerController::class, 'fetchTrackingNowStatus'])->name('fetch.tracking.status');
         Route::get('/refresh-shopify/status', [\App\Http\Controllers\MarketplaceManager\MarketplaceManagerController::class, 'refreshShopifyStatus'])->name('refresh.shopify.status');
         Route::get('/shopify/active-skus', [\App\Http\Controllers\MarketplaceManager\MarketplaceManagerController::class, 'activeShopifySkus'])->name('shopify.active');
+        Route::get('/cjdropshipping-orders', [\App\Http\Controllers\MarketplaceManager\CjDropshippingOrdersController::class, 'index'])->name('cjdropshipping.orders');
+        Route::post('/cjdropshipping-orders/sync', [\App\Http\Controllers\MarketplaceManager\CjDropshippingOrdersController::class, 'sync'])->name('cjdropshipping.orders.sync');
         Route::get('/aliexpress/connect', [\App\Http\Controllers\MarketPlace\AliexpressSyncController::class, 'connect'])->name('aliexpress.connect');
         Route::post('/aliexpress/test-connection', [\App\Http\Controllers\MarketPlace\AliexpressSyncController::class, 'testConnection'])->name('aliexpress.test');
         Route::post('/aliexpress/refresh-products', [\App\Http\Controllers\MarketPlace\AliexpressSyncController::class, 'refreshProducts'])->name('aliexpress.refresh');

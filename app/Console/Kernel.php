@@ -1008,6 +1008,15 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping(55)
             ->appendOutputTo($log);
 
+        // CJ Dropshipping: newest 1000 orders of the CJ account (each tagged with its marketplace).
+        $schedule->command('cjdropshipping:sync-orders --pages=5')
+            ->everyThirtyMinutes()
+            ->timezone('Asia/Kolkata')
+            ->name('cjdropshipping-sync-orders')
+            ->withoutOverlapping(55)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         $schedule->job(new \App\Jobs\SyncMarketplaceOrdersJob('shein', '', true, 7))
             ->everyThirtyMinutes()
             ->timezone('Asia/Kolkata')

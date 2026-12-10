@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * CJ Dropshipping Open API client (read side: orders; more endpoints can be added later).
+ *
+ * The API key is exchanged for an access token (valid ~180 days). CJ only allows a new token every
+ * 5 minutes, so the token is cached and refreshed with the refresh token before it expires.
+ * Rate limit: 3 requests per second.
+ */
+class CjDropshippingApiService
+{
+    private const TOKEN_CACHE_KEY = 'cjdropshipping:token:v1';
+
+    private string $baseUrl;
+
+    private string $apiKey;
+
+    public function __construct()
+    {
+        $this->baseUrl = rtrim((string) (config('services.cjdropshipping.base_url') ?: 'https://developers.cjdropshipping.com/api2.0/v1'), '/');
+        $this->apiKey = trim((string) (config('services.cjdropshipping.api_key') ?? ''));
+    }
+
+    public function isConfigured(): bool
+    {
+        return $this->apiKey !== '';
+    }
+
+    /**
+     * One page of the orders of the connected CJ account (newest first).
+     *
+     * @return array{total: int, list: list<array<string, mixed>>}
+     */
+    public function listOrders(int $page = 1, int $pageSize = 200, ?string $status = null): array
+    {
+        $query = ['pageNum' => max(1, $page), 'pageSize' => min(200, max(1, $pageSize))];
+        if ($status !== null && $status !== '') {
+            $query['status'] = $status;
+        }
+
+        $data = $this->get('/shopping/order/list', $query);
+
+        return [
+            'total' => (int) ($data['total'] ?? 0),
+            'list' => is_array($data['list'] ?? null) ? array_values($data['list']) : [],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function orderDetail(string $orderId): array
+    {
+        return $this->get('/shopping/order/getOrderDetail', ['orderId' => $orderId]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $query
+     * @return array<string, mixed>
+     */
+    public function get(string $path, array $query = []): array
+    {
+        return $this->request('GET', $path, $query);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function request(string $method, string $path, array $payload, bool $retriedAuth = false, int $attempt = 1): array
+    {
+        $token = $this->accessToken();
+
+        $http = Http::withHeaders(['CJ-Access-Token' => $token])->acceptJson()->timeout(40);
+        $url = $this->baseUrl.$path;
+        $response = $method === 'GET' ? $http->get($url, $payload) : $http->post($url, $payload);
+
+        $json = $response->json();
+        $code = is_array($json) ? (int) ($json['code'] ?? 0) : 0;
+
+        // Token rejected: drop it once and retry with a fresh one.
+        if (($response->status() === 401 || $code === 1600001 || $code === 1600003) && ! $retriedAuth) {
+            Cache::forget(self::TOKEN_CACHE_KEY);
+
+            return $this->request($method, $path, $payload, true, $attempt);
+        }
+
+        // Rate limit (3 requests per second): wait and retry a few times.
+        if (($response->status() === 429 || $code === 1600200) && $attempt < 4) {
+            usleep(1200000 * $attempt);
+
+            return $this->request($method, $path, $payload, $retriedAuth, $attempt + 1);
+        }
+
+        if (! $response->successful() || ! is_array($json) || empty($json['result'])) {
+            $message = is_array($json) ? (string) ($json['message'] ?? '') : '';
+            throw new \RuntimeException('CJ Dropshipping API '.$path.' failed: '.($message !== '' ? $message : 'HTTP '.$response->status()));
+        }
+
+        $data = $json['data'] ?? [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    private function accessToken(): string
+    {
+        if (! $this->isConfigured()) {
+            throw new \RuntimeException(
+                'CJ Dropshipping API key is not configured. Add CJDROPSHIPPING_API_KEY=<key> to .env, then run `php artisan config:clear`.'
+            );
+        }
+
+        $cached = Cache::get(self::TOKEN_CACHE_KEY);
+        if (is_array($cached) && ! empty($cached['access_token']) && ($cached['access_expires'] ?? 0) > time() + 86400) {
+            return (string) $cached['access_token'];
+        }
+
+        // Expired or near expiry: refresh with the refresh token when it is still valid.
+        if (is_array($cached) && ! empty($cached['refresh_token']) && ($cached['refresh_expires'] ?? 0) > time() + 3600) {
+            $tokens = $this->tokenCall('/authentication/refreshAccessToken', ['refreshToken' => $cached['refresh_token']], false);
+            if ($tokens !== null) {
+                return $this->storeTokens($tokens);
+            }
+        }
+
+        $tokens = $this->tokenCall('/authentication/getAccessToken', ['apiKey' => $this->apiKey], true);
+
+        return $this->storeTokens($tokens);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>|null
+     */
+    private function tokenCall(string $path, array $payload, bool $throw): ?array
+    {
+        $response = Http::acceptJson()->timeout(30)->post($this->baseUrl.$path, $payload);
+        $json = $response->json();
+        if ($response->successful() && is_array($json) && ! empty($json['result']) && ! empty($json['data']['accessToken'])) {
+            return $json['data'];
+        }
+
+        $message = is_array($json) ? (string) ($json['message'] ?? '') : 'HTTP '.$response->status();
+        Log::warning('CJ Dropshipping token call failed', ['path' => $path, 'message' => $message]);
+        if ($throw) {
+            throw new \RuntimeException('CJ Dropshipping login failed: '.$message);
+        }
+
+        return null;
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function storeTokens(array $data): string
+    {
+        $access = (string) $data['accessToken'];
+        $accessExpires = strtotime((string) ($data['accessTokenExpiryDate'] ?? '')) ?: (time() + 14 * 86400);
+        $refreshExpires = strtotime((string) ($data['refreshTokenExpiryDate'] ?? '')) ?: (time() + 170 * 86400);
+
+        Cache::forever(self::TOKEN_CACHE_KEY, [
+            'access_token' => $access,
+            'access_expires' => $accessExpires,
+            'refresh_token' => (string) ($data['refreshToken'] ?? ''),
+            'refresh_expires' => $refreshExpires,
+        ]);
+
+        return $access;
+    }
+}

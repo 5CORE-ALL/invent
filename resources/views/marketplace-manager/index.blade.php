@@ -51,6 +51,9 @@
                 <a href="{{ route('marketplace.manager.shopify.active') }}" class="btn btn-sm btn-outline-dark">
                     View Shopify SKUs
                 </a>
+                <a href="{{ route('marketplace.manager.cjdropshipping.orders') }}" class="btn btn-sm btn-outline-primary" title="Orders of the CJ Dropshipping supplier account">
+                    CJ Orders
+                </a>
             </div>
         </div>
 
