@@ -24,6 +24,7 @@ class Ebay2DataController extends Ebay1DataController
             'dataView' => EbayTwoDataView::class,
             'service' => Ebay2ApiService::class,
             'main' => false,
+            'heads_from' => 'ebay1',
         ];
     }
 }

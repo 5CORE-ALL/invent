@@ -787,7 +787,9 @@ class Amz1DataService
             }
             $given[$key] = $text;
             if ($key === 'externally_assigned_product_identifier') {
-                $attributes[$key] = [['type' => 'upc', 'value' => $text, 'marketplace_id' => $this->marketplaceId()]];
+                $barcode = self::normalizeBarcode($text);
+                $given[$key] = $barcode['value'];
+                $attributes[$key] = [['type' => $barcode['type'], 'value' => $barcode['value'], 'marketplace_id' => $this->marketplaceId()]];
             } elseif (isset($columnsByKey[$key])) {
                 $why = '';
                 $entries = $this->entriesFor($columnsByKey[$key], $text, $why);
@@ -973,6 +975,33 @@ class Amz1DataService
         }
 
         return $out;
+    }
+
+    /**
+     * A barcode in the form Amazon accepts for the product ID: 12 digits = UPC, 13 = EAN, 14 = GTIN. Amazon's messages show
+     * the 14-digit form ("00810099490565"); sent as a UPC that is invalid, so the leading zeros are dropped (810099490565).
+     *
+     * @return array{type: string, value: string}
+     */
+    public static function normalizeBarcode(string $text): array
+    {
+        $digits = preg_replace('/\D+/', '', $text) ?? '';
+        if ($digits === '') {
+            return ['type' => 'upc', 'value' => trim($text)];
+        }
+        if (strlen($digits) > 12 && str_starts_with($digits, str_repeat('0', strlen($digits) - 12))) {
+            $digits = substr($digits, strlen($digits) - 12);
+        } elseif (strlen($digits) === 14 && $digits[0] === '0') {
+            $digits = substr($digits, 1);
+        }
+        $type = match (strlen($digits)) {
+            12 => 'upc',
+            13 => 'ean',
+            14 => 'gtin',
+            default => 'upc',
+        };
+
+        return ['type' => $type, 'value' => $digits];
     }
 
     /** The barcode (UPC, else EAN) Amazon's catalog holds for an ASIN; '' when it cannot be read. */

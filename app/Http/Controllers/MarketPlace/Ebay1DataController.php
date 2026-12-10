@@ -240,7 +240,8 @@ class Ebay1DataController extends Controller
             $categories = $this->categoriesBySku($listing);
             $extras = $this->extraColumnsByCategory();
             $sources = $this->columnSourcesByCategory();
-            $techSpecs = ($extras === [] && $sources === []) ? [] : $this->technicalSpecValuesBySku();
+            $mainHeads = $this->mainHeads();
+            $techSpecs = ($extras === [] && $sources === [] && $mainHeads === null) ? [] : $this->technicalSpecValuesBySku();
             $masterTitles = $this->masterTitlesBySku();
             $masterRow = $this->masterRowValues($listing);
 
@@ -296,6 +297,48 @@ class Ebay1DataController extends Controller
                         $specifics[$target] = $value;
                     } elseif (! array_key_exists($target, $specifics)) {
                         $specifics[$target] = '';
+                    }
+                }
+
+                // eBay 2 / eBay 3: every column head of the eBay 1 page (its category) is a column here too.
+                if ($mainHeads !== null) {
+                    $headHashes = [$this->categoryHash($category)];
+                    if (isset($mainHeads['skuCat'][$key])) {
+                        $headHashes[] = $mainHeads['skuCat'][$key];
+                    }
+                    $headHashes = array_values(array_unique($headHashes));
+                    $haveKeys = [];
+                    foreach (array_keys($specifics) as $existingName) {
+                        $haveKeys[$this->aspectKey((string) $existingName)] = (string) $existingName;
+                    }
+                    $mainVals = $mainHeads['vals'][$key] ?? [];
+                    foreach ($headHashes as $headHash) {
+                        foreach ($mainHeads['byCat'][$headHash] ?? [] as $headKey => $headName) {
+                            if (! isset($haveKeys[$headKey])) {
+                                $specifics[$headName] = (string) ($techSpecs[$key][$headKey] ?? '') !== ''
+                                    ? (string) $techSpecs[$key][$headKey]
+                                    : (string) ($mainVals[$headKey] ?? '');
+                                $haveKeys[$headKey] = $headName;
+                            }
+                        }
+                        foreach ($mainHeads['sources'][$headHash] ?? [] as $headKey => $map) {
+                            $value = (string) ($techSpecs[$key][$map['source_key']] ?? '');
+                            if ($value !== '') {
+                                $specifics[$haveKeys[$headKey] ?? $map['column_name']] = $value;
+                            }
+                        }
+                    }
+                    // A cell still blank takes the value eBay 1 has for the same SKU (the same product), never over an own value.
+                    if ($mainVals !== []) {
+                        foreach ($specifics as $specName => $specValue) {
+                            if (str_starts_with((string) $specName, '__') || (is_scalar($specValue) && trim((string) $specValue) !== '') || ! is_scalar($specValue) && $specValue !== null) {
+                                continue;
+                            }
+                            $mk = $this->aspectKey((string) $specName);
+                            if (isset($mainVals[$mk])) {
+                                $specifics[$specName] = $mainVals[$mk];
+                            }
+                        }
                     }
                 }
 
@@ -488,7 +531,7 @@ class Ebay1DataController extends Controller
                 'data' => $data,
                 'auto_push' => $this->autoPushEnabled(),
                 'cell_styles' => (object) $this->cellStylesMap(),
-                'sources' => $this->columnSourceList(),
+                'sources' => array_values(array_merge($this->columnSourceList(), $mainHeads['list'] ?? [])),
                 'column_groups' => $this->columnGroups(),
             ], $this->rowsExtra()));
         } catch (\Throwable $e) {
@@ -1390,7 +1433,7 @@ class Ebay1DataController extends Controller
             'groups.*.columns' => 'nullable|array|max:2000',
             'groups.*.columns.*' => 'nullable|string|max:191',
         ]);
-        if (! Schema::hasTable($this->t('column_groups'))) {
+        if (! Schema::hasTable($this->groupsTable())) {
             return response()->json(['success' => false, 'message' => 'Run php artisan migrate first (table ebay1_column_groups is missing).'], 500);
         }
 
@@ -1411,10 +1454,10 @@ class Ebay1DataController extends Controller
         }
 
         DB::transaction(function () use ($groups, $request) {
-            DB::table($this->t('column_groups'))->delete();
+            DB::table($this->groupsTable())->delete();
             $order = 0;
             foreach ($groups as $group) {
-                DB::table($this->t('column_groups'))->insert([
+                DB::table($this->groupsTable())->insert([
                     'name' => $group['name'],
                     'columns' => json_encode($group['columns'], JSON_UNESCAPED_UNICODE),
                     'sort_order' => $order++,
@@ -1429,15 +1472,87 @@ class Ebay1DataController extends Controller
     }
 
     /**
+     * Table of the column headers (groups). eBay 2 and eBay 3 share the eBay 1 headers, so they always match.
+     */
+    protected function groupsTable(): string
+    {
+        $from = $this->cfg()['heads_from'] ?? null;
+
+        return ($from ?: $this->cfg()['prefix']).'_column_groups';
+    }
+
+    private ?array $mainHeadsMemo = null;
+
+    /**
+     * eBay 2 / eBay 3: the column heads (item specifics) eBay 1 has, so every head of the eBay 1 page is also a column here.
+     * Null on eBay 1 and on every other channel. Heads of a category = item specifics of its eBay 1 SKUs, the columns added by
+     * hand and the Source Data columns. A blank cell takes the value eBay 1 has for the same SKU ('vals'), then Technical
+     * Specifications; a value of this account is never replaced. App only, nothing is pushed to eBay.
+     *
+     * @return array{byCat: array<string, array<string, string>>, skuCat: array<string, string>, sources: array<string, array<string, array{column_name: string, source_key: string}>>, list: list<array{category: string, column: string, source: string}>}|null
+     */
+    protected function mainHeads(): ?array
+    {
+        $from = $this->cfg()['heads_from'] ?? null;
+        if (! $from || ! Schema::hasTable($from.'_item_specifics')) {
+            return null;
+        }
+        if ($this->mainHeadsMemo !== null) {
+            return $this->mainHeadsMemo;
+        }
+
+        $byCat = [];
+        $skuCat = [];
+        $vals = [];
+        $sources = [];
+        $list = [];
+        foreach (DB::table($from.'_item_specifics')->select(['sku', 'category_path', 'specifics'])->get() as $row) {
+            $path = trim((string) ($row->category_path ?? ''));
+            $hash = $path === '' ? null : $this->categoryHash($path);
+            if ($hash !== null) {
+                $skuCat[$this->skuKey((string) $row->sku)] = $hash;
+            }
+            $decoded = json_decode((string) $row->specifics, true);
+            foreach (is_array($decoded) ? $decoded : [] as $name => $value) {
+                $name = trim((string) $name);
+                $key = $this->aspectKey($name);
+                if ($name !== '' && $key !== '' && ! str_starts_with($name, '__') && strlen($name) <= 120) {
+                    if ($hash !== null && ! isset($byCat[$hash][$key])) {
+                        $byCat[$hash][$key] = $name;
+                    }
+                    if (is_scalar($value) && trim((string) $value) !== '') {
+                        $vals[$this->skuKey((string) $row->sku)][$key] = trim((string) $value);
+                    }
+                }
+            }
+        }
+        if (Schema::hasTable($from.'_extra_columns')) {
+            foreach (DB::table($from.'_extra_columns')->orderBy('id')->get(['category_hash', 'name', 'name_key']) as $row) {
+                $byCat[(string) $row->category_hash][(string) $row->name_key] ??= (string) $row->name;
+            }
+        }
+        if (Schema::hasTable($from.'_column_sources')) {
+            foreach (DB::table($from.'_column_sources')->get(['category', 'category_hash', 'column_key', 'column_name', 'source_name', 'source_key']) as $row) {
+                $hash = (string) $row->category_hash;
+                $sources[$hash][(string) $row->column_key] = ['column_name' => (string) $row->column_name, 'source_key' => (string) $row->source_key];
+                $byCat[$hash][(string) $row->column_key] ??= (string) $row->column_name;
+                $list[] = ['category' => (string) $row->category, 'column' => (string) $row->column_name, 'source' => (string) $row->source_name];
+            }
+        }
+
+        return $this->mainHeadsMemo = ['byCat' => $byCat, 'skuCat' => $skuCat, 'vals' => $vals, 'sources' => $sources, 'list' => $list];
+    }
+
+    /**
      * @return list<array{name: string, columns: list<string>}>
      */
     protected function columnGroups(): array
     {
-        if (! Schema::hasTable($this->t('column_groups'))) {
+        if (! Schema::hasTable($this->groupsTable())) {
             return [];
         }
         $out = [];
-        foreach (DB::table($this->t('column_groups'))->orderBy('sort_order')->orderBy('id')->get(['name', 'columns']) as $row) {
+        foreach (DB::table($this->groupsTable())->orderBy('sort_order')->orderBy('id')->get(['name', 'columns']) as $row) {
             $decoded = json_decode((string) $row->columns, true);
             $out[] = [
                 'name' => (string) $row->name,
