@@ -36,6 +36,15 @@ class TiktokGmvMaxCampaignsController extends Controller
         } catch (\Throwable) {
             $creativeTotals = [];
         }
+        // L30 spend per campaign for the "L30 Spend" column (same figure whichever range is shown)
+        $l30Spend = [];
+        try {
+            foreach (($range === 'L30' ? $rows : TikTokGmvMaxCampaignStore::rows('L30')) as $l30) {
+                $l30Spend[(string) ($l30['campaign_id'] ?? '')] = (float) ($l30['cost'] ?? 0);
+            }
+        } catch (\Throwable) {
+            $l30Spend = [];
+        }
         // Lifetime totals per campaign (range LT, pulled by the sync job) for the Lifetime columns
         $lifetime = [];
         try {
@@ -76,6 +85,7 @@ class TiktokGmvMaxCampaignsController extends Controller
                 }
             }
             $row['skus'] = implode(', ', array_keys($skus));
+            $row['l30_spend'] = $l30Spend[(string) ($row['campaign_id'] ?? '')] ?? null;
             $lt = $lifetime[(string) ($row['campaign_id'] ?? '')] ?? null;
             $row['lt_cost'] = $lt ? (float) $lt['cost'] : null;
             $row['lt_sku_orders'] = $lt ? (int) $lt['sku_orders'] : null;

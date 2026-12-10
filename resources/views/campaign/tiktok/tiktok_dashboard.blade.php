@@ -568,6 +568,7 @@
                       const dark = (col === '#facc15' || col === '#93c5fd') ? '#111' : '#fff';
                       return '<span style="display:inline-block;min-width:46px;padding:2px 6px;border-radius:4px;font-weight:700;background:' + col + ';color:' + dark + ';">' + (Number(v) <= 0 ? 'Pause' : '$' + Number(v)) + '</span>';
                   } },
+                Object.assign(numCol('L30 Spend', 'l30_spend', 100, moneyCell), { headerTooltip: 'Spend (cost) of the last 30 days, whichever range is selected' }),
                 numCol('SKU orders', 'sku_orders', 100, intCell),
                 numCol('Cost per order', 'cost_per_order', 120, wholeMoneyCell),
                 numCol('Gross revenue', 'gross_revenue', 120, wholeMoneyCell),
