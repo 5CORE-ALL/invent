@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 
@@ -141,7 +142,10 @@ class MovementAnalysisController extends Controller
         // MOQ = the same number /forecast.analysis shows (forecast approved qty, else product master).
         $forecastMoqBySku = \App\Services\ForecastMoqResolver::forSkus($skus);
 
-        $processedData = $filteredData->map(function ($item) use ($shopifyData, $movementBySku, $amzPriceBySku, $stdPriceBySku, $forecastMoqBySku) {
+        // Dil % as it really was DIL_HISTORY_DAYS days ago (exact Pacific date), from the daily SKU snapshots (30 Days History).
+        $dilHistory = $this->dilHistoryBySku(self::DIL_HISTORY_DAYS);
+
+        $processedData = $filteredData->map(function ($item) use ($shopifyData, $movementBySku, $amzPriceBySku, $stdPriceBySku, $forecastMoqBySku, $dilHistory) {
             $childSku = trim((string) ($item->sku ?? ''));
             $parent = trim((string) ($item->parent ?? ''));
             $item->sku = $childSku;
@@ -167,6 +171,13 @@ class MovementAnalysisController extends Controller
                 $item->std_value = null;
                 $item->image = null;
                 $item->lp = 0;
+                $item->dil_7d = null;
+                $item->dil_7d_date = $dilHistory['date'];
+                $item->dil_7d_status = null;
+                $item->inv_7d = null;
+                $item->l30_7d = null;
+                $item->proj_qty_7d = null;
+                $item->proj_sales_7d = null;
 
                 return $item;
             }
@@ -212,12 +223,92 @@ class MovementAnalysisController extends Controller
             $item->std_price = $stdPriceBySku[$skuKey] ?? $stdPriceBySku[str_replace(' ', '', $skuKey)] ?? 0;
             $item->std_value = (int) round($inv * (float) $item->std_price);
 
+            // Dil % 7 days ago (that day's own snapshot, never today's value) and the projection built on it:
+            //   P Qty    = current INV x Dil% 7 days ago / 100        (units the stock would sell in 30 days at that pace)
+            //   P Sales $ = Inv@SP x Dil% 7 days ago / 100            (same, valued at Std Prc)
+            // A missing snapshot gives null, so the projection is null too: it never falls back to the current Dil %.
+            $hist = $dilHistory['skus'][$skuKey] ?? $dilHistory['skus'][str_replace(' ', '', $skuKey)] ?? null;
+            $item->dil_7d_date = $dilHistory['date'];
+            $item->dil_7d_status = $hist['status'] ?? ($dilHistory['available'] ? 'no_snapshot' : 'unavailable');
+            $item->dil_7d = $hist['dil'] ?? null;
+            $item->inv_7d = $hist['inv'] ?? null;
+            $item->l30_7d = $hist['l30'] ?? null;
+            if ($item->dil_7d !== null) {
+                $item->proj_qty_7d = round($inv * $item->dil_7d / 100, 2);
+                $item->proj_sales_7d = round((float) $item->std_value * $item->dil_7d / 100, 2);
+            } else {
+                $item->proj_qty_7d = null;
+                $item->proj_sales_7d = null;
+            }
+
             return $item;
         })->values();
 
         $this->rememberMovementDilHistory($processedData);
 
         return response()->json($processedData);
+    }
+
+    /** How many days back the "Dil % 7D" column looks. */
+    public const DIL_HISTORY_DAYS = 7;
+
+    /**
+     * Dil % per SKU on one exact past day, read from pricing_master_daily_snapshots_sku (the daily per-SKU
+     * "30 Days History" the Master Analytics charts use). Read only.
+     *
+     * - The day is "today in America/Los_Angeles minus $daysAgo", the same calendar the snapshots are written in.
+     * - Only that exact date counts. A SKU with no row that day is simply absent (status no_snapshot): no nearest-day
+     *   guess and no use of today's live Dil %.
+     * - Dil % is the stored dil_percent; if that cell is null it is rebuilt from the SAME row's overall_l30 / inventory.
+     *   A day with no stock has no Dil % (status no_inv, dil null).
+     *
+     * @return array{date: string, available: bool, skus: array<string, array{dil: float|null, inv: int, l30: int, status: string}>}
+     */
+    private function dilHistoryBySku(int $daysAgo): array
+    {
+        $date = now('America/Los_Angeles')->subDays($daysAgo)->toDateString();
+        $out = ['date' => $date, 'available' => false, 'skus' => []];
+
+        try {
+            if (! Schema::hasTable('pricing_master_daily_snapshots_sku')) {
+                return $out;
+            }
+            $out['available'] = true;
+            $hasDil = Schema::hasColumn('pricing_master_daily_snapshots_sku', 'dil_percent');
+            $cols = ['sku', 'inventory', 'overall_l30'];
+            if ($hasDil) {
+                $cols[] = 'dil_percent';
+            }
+            foreach (DB::table('pricing_master_daily_snapshots_sku')->where('snapshot_date', $date)->get($cols) as $r) {
+                $key = strtoupper(preg_replace('/\s+/', ' ', trim((string) $r->sku)));
+                if ($key === '') {
+                    continue;
+                }
+                $inv = (int) ($r->inventory ?? 0);
+                $l30 = (int) ($r->overall_l30 ?? 0);
+                $dil = null;
+                $status = 'ok';
+                if ($inv <= 0) {
+                    $status = 'no_inv';
+                } elseif ($hasDil && $r->dil_percent !== null) {
+                    $dil = round((float) $r->dil_percent, 2);
+                } else {
+                    $dil = round($l30 / $inv * 100, 2);
+                }
+                $row = ['dil' => $dil, 'inv' => $inv, 'l30' => $l30, 'status' => $status];
+                $out['skus'][$key] = $row;
+                $compact = str_replace(' ', '', $key);
+                if ($compact !== $key && ! isset($out['skus'][$compact])) {
+                    $out['skus'][$compact] = $row;
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Movement Analysis: Dil history lookup failed: '.$e->getMessage());
+            $out['available'] = false;
+            $out['skus'] = [];
+        }
+
+        return $out;
     }
 
     public function movementDilHistory()

@@ -87,6 +87,16 @@
             // Full dollars (per SKU), e.g. $12,345.
             function usd(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('en-US'); }
             function pctText(v) { return v == null ? '—' : v.toFixed(2) + '%'; }
+            // Why a SKU has no Dil % for the history day (it is never replaced by today's Dil %).
+            function dil7Reason(r) {
+                const d = r.dil_7d_date || 'that day';
+                switch (r.dil_7d_status) {
+                    case 'no_snapshot': return 'No saved history for ' + d + ' (no snapshot for this SKU on that date)';
+                    case 'no_inv': return 'No stock on ' + d + ', so no Dil %';
+                    case 'unavailable': return 'History table is not available';
+                    default: return 'No Dil % for ' + d;
+                }
+            }
             function skuKey(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ''); }
             let salesLoaded = false, salesFailed = false;
 
@@ -104,6 +114,8 @@
                     r.today = s ? num(s.today) : null;
                     r.yesterday = s ? num(s.yesterday) : null;
                     r.l30_sales = s ? num(s.l30_sales) : null;
+                    // Units on real order lines, last 30 Pacific days. A SKU with no orders is 0 once sales have loaded.
+                    r.l30_qty = s ? num(s.l30_qty) : null;
                 });
                 rows.forEach(function (r) {
                     r.sp_pct = (num(r.INV) > 0 && totalSp > 0) ? r.inv_sp / totalSp * 100 : null;
@@ -225,12 +237,47 @@
                             return '<span style="color:' + slabColor(v) + ';font-weight:700;">' + v.toFixed(2) + '%</span>';
                         },
                     },
+                    {
+                        title: 'Dil % 7D', field: 'dil_7d', sorter: 'number',
+                        headerTooltip: 'Dil % exactly 7 days ago (Pacific date), from the daily SKU history. Blank = no history for that day.',
+                        formatter: function (cell) {
+                            const r = cell.getRow().getData();
+                            if (r.dil_7d == null) {
+                                return '<span class="text-muted" title="' + esc(dil7Reason(r)) + '">—</span>';
+                            }
+                            const v = num(r.dil_7d), diff = num(r.dil) - v;
+                            const tip = 'Dil % on ' + (r.dil_7d_date || '') + ': ' + v.toFixed(2) + '% (INV ' + num(r.inv_7d) + ', L30 ' + num(r.l30_7d) + '). Now: '
+                                + num(r.dil).toFixed(2) + '% (' + (diff >= 0 ? '+' : '') + diff.toFixed(2) + ' pts)';
+                            return '<span title="' + esc(tip) + '" style="color:' + slabColor(v) + ';font-weight:700;">' + v.toFixed(2) + '%</span>';
+                        },
+                    },
+                    {
+                        title: 'P Qty (7D Dil)', field: 'proj_qty_7d', sorter: 'number',
+                        headerTooltip: 'Projected 30-day units = current INV x Dil % 7 days ago / 100',
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            return v == null ? '<span class="text-muted">—</span>' : Math.round(num(v)).toLocaleString('en-US');
+                        },
+                    },
+                    {
+                        title: 'P Sales $ (7D Dil)', field: 'proj_sales_7d', sorter: 'number',
+                        headerTooltip: 'Projected 30-day sales $ = Inv@SP $ x Dil % 7 days ago / 100',
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            return v == null ? '<span class="text-muted">—</span>' : usd(v);
+                        },
+                    },
                     { title: 'Inv@SP $', field: 'inv_sp', sorter: 'number', headerTooltip: 'INV x Std Prc', formatter: function (c) { return usd(c.getValue()); } },
                     { title: 'Inv@LP $', field: 'inv_lp', sorter: 'number', headerTooltip: 'INV x LP', formatter: function (c) { return usd(c.getValue()); } },
                     { title: '% of total', field: 'sp_pct', sorter: 'number', headerTooltip: 'Share of total Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
                     { title: 'Today Sales', field: 'today', sorter: 'number', formatter: function (c) { return c.getValue() == null ? '' : usd(c.getValue()); } },
                     { title: 'Y Sales', field: 'yesterday', sorter: 'number', formatter: function (c) { return c.getValue() == null ? '' : usd(c.getValue()); } },
                     { title: 'L30 Sales', field: 'l30_sales', sorter: 'number', formatter: function (c) { return c.getValue() == null ? '' : usd(c.getValue()); } },
+                    {
+                        title: '30D Sold', field: 'l30_qty', sorter: 'number',
+                        headerTooltip: 'Units on actual order lines in the last 30 days (today and the 29 days before, Pacific time). Not inventory movement.',
+                        formatter: function (c) { return c.getValue() == null ? '' : Math.round(num(c.getValue())).toLocaleString('en-US'); },
+                    },
                     { title: 'Y Sales Inv %', field: 'y_pct', sorter: 'number', headerTooltip: 'Yesterday sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
                     { title: 'T Sales Inv %', field: 't_pct', sorter: 'number', headerTooltip: 'Today sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
                 ],

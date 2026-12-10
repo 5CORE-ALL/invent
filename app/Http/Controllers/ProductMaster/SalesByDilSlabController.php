@@ -115,6 +115,7 @@ class SalesByDilSlabController extends Controller
 
         $window = $sales->build($request->boolean('fresh'));
         $bySku = $window['skus'];
+        $unitsBySku = $window['units']['skus'] ?? [];
         $npftNroi = $this->npftNroiBySku();
 
         // Channel Ads % for Amazon (same source the Amazon pricing page uses).
@@ -175,6 +176,8 @@ class SalesByDilSlabController extends Controller
                 'today' => round((float) ($s['today'] ?? 0), 2),
                 'yesterday' => round((float) ($s['yesterday'] ?? 0), 2),
                 'l30_sales' => round((float) ($s['l30'] ?? 0), 2),
+                // Units on actual order lines in the last 30 Pacific days (today - 29 .. today); not inventory movement.
+                'l30_qty' => (int) ($unitsBySku[$key] ?? 0),
                 // Projected 30-day sales = last 7 days / 7 x 30 (same formula as All Marketplace Master).
                 'projected' => round(((float) ($s['l7'] ?? 0)) / 7 * 30, 2),
                 'npft' => $npft,
@@ -217,6 +220,7 @@ class SalesByDilSlabController extends Controller
             'today' => $window['today'],
             'yesterday' => $window['yesterday'],
             'l30_from' => $window['l30_from'],
+            'l30_qty_from' => $window['l30_qty_from'] ?? null,
         ]);
     }
 

@@ -47,6 +47,17 @@ class SkuSalesByWindowService
     /** @var array<string, array{today: float, yesterday: float, l7: float, l30: float}> */
     private array $channels = [];
 
+    /**
+     * Units on actual order lines in the strict 30-day window, per SKU key / channel. Kept apart from $skus on purpose:
+     * a pending order with a $0.00 price is still a sold unit, but must not create a sales row or change any $ figure.
+     *
+     * @var array<string, int>
+     */
+    private array $unitsBySku = [];
+
+    /** @var array<string, int> */
+    private array $unitsByChannel = [];
+
     /** @var list<string> */
     private array $errors = [];
 
@@ -58,6 +69,9 @@ class SkuSalesByWindowService
 
     private string $l7From;
 
+    /** First Pacific day of the strict 30-day unit window (today - 29 .. today = exactly 30 calendar days). */
+    private string $l30QtyFrom;
+
     private Carbon $start;
 
     private Carbon $end;
@@ -65,11 +79,11 @@ class SkuSalesByWindowService
     private string $storageTz;
 
     /**
-     * @return array{skus: array<string, array{today: float, yesterday: float, l7: float, l30: float}>, channels: array<string, array{today: float, yesterday: float, l7: float, l30: float}>, errors: list<string>, as_of: string, today: string, yesterday: string, l30_from: string}
+     * @return array{skus: array<string, array{today: float, yesterday: float, l7: float, l30: float}>, units: array{skus: array<string, int>, channels: array<string, int>}, channels: array<string, array{today: float, yesterday: float, l7: float, l30: float}>, errors: list<string>, as_of: string, today: string, yesterday: string, l30_from: string}
      */
     public function build(bool $fresh = false): array
     {
-        $key = 'sku_sales_by_window_v3_'.Carbon::now(self::TZ)->toDateString();
+        $key = 'sku_sales_by_window_v4_'.Carbon::now(self::TZ)->toDateString();
         if ($fresh) {
             Cache::forget($key);
         }
@@ -89,9 +103,14 @@ class SkuSalesByWindowService
         $this->l30From = $this->start->toDateString();
         // Last 7 Pacific days including today (used for the Projected column: L7 / 7 x 30).
         $this->l7From = $now->copy()->subDays(6)->toDateString();
+        // Units sold: exactly 30 Pacific calendar days including today. The $ window above reaches one day further back
+        // (OV L30 window), so units use their own, stricter start date.
+        $this->l30QtyFrom = $now->copy()->subDays(29)->toDateString();
         $this->storageTz = (string) (config('app.timezone') ?: self::TZ);
         $this->skus = [];
         $this->channels = [];
+        $this->unitsBySku = [];
+        $this->unitsByChannel = [];
         $this->errors = [];
 
         $this->run('Amazon', fn () => $this->amazon());
@@ -115,11 +134,13 @@ class SkuSalesByWindowService
         return [
             'skus' => $this->skus,
             'channels' => $this->channels,
+            'units' => ['skus' => $this->unitsBySku, 'channels' => $this->unitsByChannel],
             'errors' => $this->errors,
             'as_of' => $now->toDateTimeString(),
             'today' => $this->today,
             'yesterday' => $this->yesterday,
             'l30_from' => $this->l30From,
+            'l30_qty_from' => $this->l30QtyFrom,
         ];
     }
 
@@ -133,15 +154,24 @@ class SkuSalesByWindowService
         }
     }
 
-    /** One order line into Today / Yesterday / L30 buckets (Pacific date). */
-    private function add(string $channel, string $sku, string $ymd, float $sales): void
+    /**
+     * One order line into Today / Yesterday / L30 buckets (Pacific date).
+     * $qty is the units on that line (actual order quantity), counted only inside the strict 30-day window.
+     */
+    private function add(string $channel, string $sku, string $ymd, float $sales, int $qty = 0): void
     {
-        if ($sales <= 0 || $ymd < $this->l30From || $ymd > $this->today) {
-            return;
-        }
         $sku = preg_replace('/\s+\+\d+$/', '', trim($sku)) ?? $sku;
         $key = ShopifySku::compactSkuForLookup($sku);
         if ($key === '' || str_contains(strtoupper($sku), '__ORDER__') || str_contains(strtoupper($sku), 'PARENT')) {
+            return;
+        }
+        // Units: every real order line with a quantity inside exactly the last 30 Pacific days.
+        if ($qty > 0 && $ymd >= $this->l30QtyFrom && $ymd <= $this->today) {
+            $this->unitsBySku[$key] = ($this->unitsBySku[$key] ?? 0) + $qty;
+            $this->unitsByChannel[$channel] = ($this->unitsByChannel[$channel] ?? 0) + $qty;
+        }
+        // Sales $ (unchanged): lines with no price are not sales.
+        if ($sales <= 0 || $ymd < $this->l30From || $ymd > $this->today) {
             return;
         }
         $this->bump($this->skus, $key, $ymd, $sales);
@@ -222,7 +252,7 @@ class SkuSalesByWindowService
         foreach ($rows as $r) {
             $qty = (int) $r->quantity;
             $line = $qtyTimesPrice ? $qty * (float) $r->price : (float) $r->price;
-            $this->add('Amazon', (string) $r->sku, $this->pacificDate($r->order_date, 'utc'), $line);
+            $this->add('Amazon', (string) $r->sku, $this->pacificDate($r->order_date, 'utc'), $line, max(0, $qty));
         }
     }
 
@@ -247,7 +277,7 @@ class SkuSalesByWindowService
             $qty = max(1, (int) ($r->quantity ?? 1));
             $amount = (float) $r->amount;
             $line = $amountKind === 'unit' ? $amount * $qty : $amount;
-            $this->add($label, (string) $r->sku, $this->pacificDate($r->order_date, $tzKind), $line);
+            $this->add($label, (string) $r->sku, $this->pacificDate($r->order_date, $tzKind), $line, $qty);
         }
     }
 
@@ -266,7 +296,7 @@ class SkuSalesByWindowService
         $this->notCancelled($q, $table, 'order_status');
         foreach ($q->select(['order_created_at', 'seller_sku', 'quantity', 'sale_price'])->cursor() as $r) {
             $qty = max(1, (int) $r->quantity);
-            $this->add($label, (string) $r->seller_sku, $this->pacificDate($r->order_created_at, 'naive'), (float) $r->sale_price * $qty);
+            $this->add($label, (string) $r->seller_sku, $this->pacificDate($r->order_created_at, 'naive'), (float) $r->sale_price * $qty, $qty);
         }
     }
 
@@ -281,8 +311,8 @@ class SkuSalesByWindowService
             ->whereNotNull('sku')
             ->where('sku', '!=', '');
         $this->notCancelled($q, 'doba_daily_data', 'order_status');
-        foreach ($q->select(['order_time', 'sku', 'total_price'])->cursor() as $r) {
-            $this->add('Doba', (string) $r->sku, $this->pacificDate($r->order_time, 'naive'), (float) $r->total_price);
+        foreach ($q->select(['order_time', 'sku', 'total_price', 'quantity'])->cursor() as $r) {
+            $this->add('Doba', (string) $r->sku, $this->pacificDate($r->order_time, 'naive'), (float) $r->total_price, max(1, (int) $r->quantity));
         }
     }
 
@@ -299,7 +329,7 @@ class SkuSalesByWindowService
             ->select(['po_date', 'sku', 'quantity', 'unit_price'])
             ->cursor();
         foreach ($rows as $r) {
-            $this->add('Wayfair', (string) $r->sku, $this->pacificDate($r->po_date, 'naive'), (float) $r->unit_price * (int) $r->quantity);
+            $this->add('Wayfair', (string) $r->sku, $this->pacificDate($r->po_date, 'naive'), (float) $r->unit_price * (int) $r->quantity, (int) $r->quantity);
         }
     }
 
@@ -318,7 +348,7 @@ class SkuSalesByWindowService
             ->select(['order_created_at', 'sku', 'quantity', 'unit_price'])
             ->cursor();
         foreach ($rows as $r) {
-            $this->add($label, (string) $r->sku, $this->pacificDate($r->order_created_at, 'utc'), (float) $r->unit_price * (int) $r->quantity);
+            $this->add($label, (string) $r->sku, $this->pacificDate($r->order_created_at, 'utc'), (float) $r->unit_price * (int) $r->quantity, (int) $r->quantity);
         }
     }
 
@@ -335,7 +365,7 @@ class SkuSalesByWindowService
         foreach ($q->select(['date_created', 'offer_sku', 'quantity', 'unit_price', 'amount'])->cursor() as $r) {
             $qty = max(1, (int) $r->quantity);
             $line = (float) $r->unit_price > 0 ? (float) $r->unit_price * $qty : (float) $r->amount;
-            $this->add('Purchasing Power', (string) $r->offer_sku, $this->pacificDate($r->date_created, 'naive'), $line);
+            $this->add('Purchasing Power', (string) $r->offer_sku, $this->pacificDate($r->date_created, 'naive'), $line, $qty);
         }
     }
 
@@ -354,7 +384,7 @@ class SkuSalesByWindowService
             if ($qty <= 0) {
                 continue;
             }
-            $this->add('FB Marketplace', (string) $r->sku, $this->pacificDate($r->order_date, 'naive'), (float) $r->sold_price * $qty);
+            $this->add('FB Marketplace', (string) $r->sku, $this->pacificDate($r->order_date, 'naive'), (float) $r->sold_price * $qty, $qty);
         }
     }
 
@@ -380,7 +410,7 @@ class SkuSalesByWindowService
             $q->where('financial_status', '!=', 'refunded');
         }
         foreach ($q->select(['order_date', 'sku', 'price', 'quantity'])->cursor() as $r) {
-            $this->add($label, (string) $r->sku, $this->pacificDate($r->order_date, 'naive'), (float) $r->price * (float) $r->quantity);
+            $this->add($label, (string) $r->sku, $this->pacificDate($r->order_date, 'naive'), (float) $r->price * (float) $r->quantity, (int) round((float) $r->quantity));
         }
     }
 
@@ -401,7 +431,7 @@ class SkuSalesByWindowService
             if ($ymd === '') {
                 continue;
             }
-            $this->add($label, $sku, $ymd, $line);
+            $this->add($label, $sku, $ymd, $line, $qty);
         }
     }
 }
