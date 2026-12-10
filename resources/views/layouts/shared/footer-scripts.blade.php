@@ -222,6 +222,7 @@
         function ensureDot(badge) {
             if (!badge || badge.nodeType !== 1) return;
             if (SKIP_IDS[badge.id]) return;
+            if (badge.hasAttribute && badge.hasAttribute('data-no-dot')) return;
             if (badge.closest && badge.closest('#dashCardPlaybackStage')) return;
             const text = (badge.textContent || '').replace(/\s+/g, ' ').trim();
             if (/^complete (day|7 days)/i.test(text)) return;

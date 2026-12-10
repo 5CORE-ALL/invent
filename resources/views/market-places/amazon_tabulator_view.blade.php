@@ -1124,11 +1124,11 @@
                                 style="background-color:#6610f2;color:#fff;font-weight:700;cursor:pointer;"
                                 title="S PRC = LMP: SKUs where S PRC equals the landed LMP (L1). Click to filter. Click again to clear."
                                 aria-label="S PRC equals LMP">S PRC <i class="fas fa-equals"></i> LMP: 0</span>
-                            <!-- Manual bulk S PRC push (shown only while rows are selected): pushes the S PRC each selected SKU shows in the grid (background queue) -->
-                            <button type="button" class="badge fs-6 p-2 border-0" id="amz-manual-sprice-push-btn"
+                            <!-- Manual Push Prc: pushes the selected SKUs (or all in the current view when none selected) via the background queue. data-no-dot = no rolling-history dot -->
+                            <button type="button" class="badge fs-6 p-2 border-0" id="amz-manual-sprice-push-btn" data-no-dot="1"
                                 style="background-color:#d9480f;color:#fff;font-weight:700;cursor:pointer;"
                                 title="Manually push S PRC to Amazon: pushes the selected SKUs, or ALL SKUs in the current view when nothing is selected (runs in the background; skips only SKUs with no S PRC or INV = 0)">
-                                <i class="fas fa-paper-plane"></i> Push S PRC
+                                <i class="fas fa-paper-plane"></i> Push Prc
                                 <span class="bg-light text-dark rounded px-1 ms-1" id="amz-manual-sprice-push-count" style="font-size:0.85em;">All</span>
                             </button>
                         </div>
@@ -2659,7 +2659,7 @@
         }
         function ensureAmzKpiDots() {
             $('#summary-stats .amz-sum-row > .badge, #summary-stats .d-flex > .badge').each(function() {
-                if (this.id === 'rows-count-badge') return;
+                if (this.id === 'rows-count-badge' || this.hasAttribute('data-no-dot')) return;
                 const $b = $(this);
                 let $dot = $b.children('.summary-trend-dot').first();
                 if (!$dot.length) $dot = $b.find('.summary-trend-dot').first();
