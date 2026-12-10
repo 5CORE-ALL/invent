@@ -159,7 +159,7 @@ jobs:
           # 4) full pull for one range, one campaign at a time (<=50 product IDs per request), then upload.
           fetch_creatives() {
             local range="$1" start="$2" end="$3" cid gchunk gids page total http code up n
-            : > "cr_$range.ndjson"
+            : > "cr_$range.ndjson"; failed_pages=0
             for cid in $(cat active.txt); do
               [ -s "groups/$cid.txt" ] || continue
               rm -f gchunk_*; split -l 50 "groups/$cid.txt" gchunk_
@@ -167,17 +167,28 @@ jobs:
                 gids=$(jq -R . < "$gchunk" | jq -sc .)
                 page=1; total=1
                 while [ "$page" -le "$total" ] && [ "$page" -le 60 ]; do
-                  http=$(curl -sS -m 90 -o r.json -w '%{http_code}' -G "$B/gmv_max/report/get/" \
-                    -H "Access-Token: $TT_TOKEN" \
-                    --data-urlencode "advertiser_id=$TT_ADV" \
-                    --data-urlencode "store_ids=[\"$TT_STORE\"]" \
-                    --data-urlencode "dimensions=$DIMS" --data-urlencode "metrics=$METS" \
-                    --data-urlencode "start_date=$start" --data-urlencode "end_date=$end" \
-                    --data-urlencode "filtering={\"campaign_ids\":[\"$cid\"],\"item_group_ids\":$gids}" \
-                    --data-urlencode "page=$page" --data-urlencode 'page_size=100') || { echo "::warning title=creatives $range::curl failed for one campaign"; break; }
-                  code=$(jq -r '.code // -1' r.json 2>/dev/null || echo -1)
+                  # TikTok answers "Request too frequent" (40000) / "Internal error" (52404) now and then. A failed
+                  # page used to be dropped silently, so a campaign's videos (and their orders) went missing for
+                  # hours. Retry those with a growing pause before giving up on the page.
+                  attempt=0
+                  while :; do
+                    http=$(curl -sS -m 90 -o r.json -w '%{http_code}' -G "$B/gmv_max/report/get/" \
+                      -H "Access-Token: $TT_TOKEN" \
+                      --data-urlencode "advertiser_id=$TT_ADV" \
+                      --data-urlencode "store_ids=[\"$TT_STORE\"]" \
+                      --data-urlencode "dimensions=$DIMS" --data-urlencode "metrics=$METS" \
+                      --data-urlencode "start_date=$start" --data-urlencode "end_date=$end" \
+                      --data-urlencode "filtering={\"campaign_ids\":[\"$cid\"],\"item_group_ids\":$gids}" \
+                      --data-urlencode "page=$page" --data-urlencode 'page_size=100') || http=000
+                    code=$(jq -r '.code // -1' r.json 2>/dev/null || echo -1)
+                    [ "$http" = "200" ] && [ "$code" = "0" ] && break
+                    attempt=$((attempt+1))
+                    if [ "$attempt" -ge 6 ] || { [ "$code" != "40000" ] && [ "$code" != "52404" ] && [ "${http:0:1}" != "5" ] && [ "$http" != "000" ]; }; then break; fi
+                    sleep $((attempt * 5))
+                  done
                   if [ "$http" != "200" ] || [ "$code" != "0" ]; then
-                    echo "::warning title=creatives $range::http=$http tiktok_code=$code $(jq -r '.message // ""' r.json 2>/dev/null | head -c 160)"; break
+                    failed_pages=$((failed_pages+1))
+                    echo "::warning title=creatives $range::http=$http tiktok_code=$code after $attempt retries $(jq -r '.message // ""' r.json 2>/dev/null | head -c 160)"; break
                   fi
                   jq -c --arg cid "$cid" '(.data.list // [])[] | {dimensions: ({campaign_id: $cid} + (.dimensions // {})), metrics: (.metrics // {})}' r.json >> "cr_$range.ndjson"
                   total=$(jq -r '.data.page_info.total_page // 1' r.json)
@@ -185,6 +196,13 @@ jobs:
                 done
               done
             done
+            # Never replace a complete table with one that is missing campaigns: if any page still failed after the
+            # retries, keep the previous upload for this range and flag the run (it re-runs in a few hours).
+            if [ "$failed_pages" -gt 0 ]; then
+              echo "::error title=creatives $range::$failed_pages page(s) failed after retries - upload skipped, previous data kept"
+              summary="$summary | creatives $range SKIPPED failed_pages=$failed_pages"
+              return 1
+            fi
             jq -s --arg r "$range" --arg s "$start" --arg e "$end" '{range: $r, start_date: $s, end_date: $e, rows: .}' \
               "cr_$range.ndjson" > "crpayload_$range.json"
             n=$(jq '.rows | length' "crpayload_$range.json")
@@ -192,7 +210,7 @@ jobs:
                   -H "X-Ingest-Key: $INGEST_KEY" -H 'Content-Type: application/json' \
                   -H 'Accept: application/json' --data @"crpayload_$range.json" \
                   -w ' http=%{http_code}')
-            summary="$summary | creatives $range rows=$n upload: $(echo "$up" | head -c 160)"
+            summary="$summary | creatives $range rows=$n failed_pages=$failed_pages upload: $(echo "$up" | head -c 160)"
           }
 
           rc=0
