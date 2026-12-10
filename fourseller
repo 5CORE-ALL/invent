@@ -12,7 +12,7 @@ CJ SPU	SPU Item Number	Product name	SKU	SKU Item Number	option1	option1Value	opt
 2. Currency is $, note currency Limit 0.01-99999, max 2 decimal places"	"1. Required
 2. Currency is $, note currency Limit 0.01-99999, max 2 decimal places"	"1. Optional
 2. Filling enables wholesale pricing
-3. Integer between 1-100000 "	"1. Mandatory if Count1 is filled
+3. Integer between 1-100000"	"1. Mandatory if Count1 is filled
 2. Wholesale Price1 should be less than or equal to the Sale Price ($). Wholesale Price2 must be less than Wholesale Price1. Similarly, Wholesale Price3 must be less than Wholesale Price2.
 3. Price unit is USD, please note currency conversion.
 4. Limit: 0.01-99999, supports up to 2 decimal places"	"1. Optional
@@ -21,7 +21,7 @@ CJ SPU	SPU Item Number	Product name	SKU	SKU Item Number	option1	option1Value	opt
 2. Wholesale Price1 should be less than or equal to the Sale Price ($). Wholesale Price2 must be less than Wholesale Price1. Similarly, Wholesale Price3 must be less than Wholesale Price2.
 3. Price unit is USD, please note currency conversion.
 4. Limit: 0.01-99999, supports up to 2 decimal places"	"1. Optional
-2. Filling enables wholesale pricing
+2. Filling enables wholesale pricing.
 3. Integer between 1-100000 "	"1. Mandatory if Count3 is filled
 2. Wholesale Price1 should be less than or equal to the Sale Price ($). Wholesale Price2 must be less than Wholesale Price1. Similarly, Wholesale Price3 must be less than Wholesale Price2.
 3. Price unit is USD, please note currency conversion.
