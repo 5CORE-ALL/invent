@@ -1033,12 +1033,13 @@ class EbayController extends Controller
         $dayBeforeYesterday = date('Y-m-d', strtotime('-2 days'));
         $yesterday = date('Y-m-d', strtotime('-1 day'));
 
+        // Only the columns used below (not select *), and ONE query for sbid_m + apprSbid (they were two identical queries).
         $lastSbidReports = EbayPriorityReport::where('report_range', $dayBeforeYesterday)
             ->where('campaignStatus', 'RUNNING')
             ->where('campaign_name', 'NOT LIKE', 'Campaign %')
             ->where('campaign_name', 'NOT LIKE', 'General - %')
             ->where('campaign_name', 'NOT LIKE', 'Default%')
-            ->get();
+            ->get(['campaign_id', 'last_sbid']);
 
         $lastSbidMap = [];
         foreach ($lastSbidReports as $report) {
@@ -1047,8 +1048,8 @@ class EbayController extends Controller
             }
         }
 
-        // Fetch sbid_m from yesterday's records first, then L1 as fallback
-        $sbidMReports = EbayPriorityReport::where(function($q) use ($yesterday) {
+        // Fetch sbid_m and apprSbid from yesterday's records first, then L1 as fallback
+        $sbidReportsByCampaign = EbayPriorityReport::where(function($q) use ($yesterday) {
                 $q->where('report_range', $yesterday)
                   ->orWhere('report_range', 'L1');
             })
@@ -1056,38 +1057,19 @@ class EbayController extends Controller
             ->where('campaign_name', 'NOT LIKE', 'Campaign %')
             ->where('campaign_name', 'NOT LIKE', 'General - %')
             ->where('campaign_name', 'NOT LIKE', 'Default%')
-            ->get()
+            ->get(['campaign_id', 'report_range', 'sbid_m', 'apprSbid'])
             ->sortBy(function($report) use ($yesterday) {
                 return $report->report_range === $yesterday ? 0 : 1;
             })
             ->groupBy('campaign_id');
 
         $sbidMMap = [];
-        foreach ($sbidMReports as $campaignId => $reports) {
+        $apprSbidMap = [];
+        foreach ($sbidReportsByCampaign as $campaignId => $reports) {
             $report = $reports->first();
             if (!empty($report->campaign_id) && !empty($report->sbid_m)) {
                 $sbidMMap[$report->campaign_id] = $report->sbid_m;
             }
-        }
-
-        // Fetch apprSbid from yesterday's records first, then L1 as fallback
-        $apprSbidReports = EbayPriorityReport::where(function($q) use ($yesterday) {
-                $q->where('report_range', $yesterday)
-                  ->orWhere('report_range', 'L1');
-            })
-            ->where('campaignStatus', 'RUNNING')
-            ->where('campaign_name', 'NOT LIKE', 'Campaign %')
-            ->where('campaign_name', 'NOT LIKE', 'General - %')
-            ->where('campaign_name', 'NOT LIKE', 'Default%')
-            ->get()
-            ->sortBy(function($report) use ($yesterday) {
-                return $report->report_range === $yesterday ? 0 : 1;
-            })
-            ->groupBy('campaign_id');
-
-        $apprSbidMap = [];
-        foreach ($apprSbidReports as $campaignId => $reports) {
-            $report = $reports->first();
             if (!empty($report->campaign_id) && !empty($report->apprSbid)) {
                 $apprSbidMap[$report->campaign_id] = $report->apprSbid;
             }
