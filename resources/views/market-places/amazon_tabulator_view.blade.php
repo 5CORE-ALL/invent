@@ -1125,11 +1125,11 @@
                                 title="S PRC = LMP: SKUs where S PRC equals the landed LMP (L1). Click to filter. Click again to clear."
                                 aria-label="S PRC equals LMP">S PRC <i class="fas fa-equals"></i> LMP: 0</span>
                             <!-- Manual bulk S PRC push (shown only while rows are selected): pushes the S PRC each selected SKU shows in the grid (background queue) -->
-                            <button type="button" class="btn fs-6 p-2 lh-sm" id="amz-manual-sprice-push-btn"
-                                style="background-color:#d9480f;border-color:#d9480f;color:#fff;font-weight:700;"
+                            <button type="button" class="badge fs-6 p-2 border-0" id="amz-manual-sprice-push-btn"
+                                style="background-color:#d9480f;color:#fff;font-weight:700;cursor:pointer;"
                                 title="Select SKUs in the grid, then click to manually push their S PRC to Amazon (runs in the background; skips INV = 0, no S PRC, and Price already = S PRC)">
                                 <i class="fas fa-paper-plane"></i> Push S PRC
-                                <span class="badge bg-light text-dark ms-1" id="amz-manual-sprice-push-count">0</span>
+                                <span class="bg-light text-dark rounded px-1 ms-1" id="amz-manual-sprice-push-count" style="font-size:0.85em;">0</span>
                             </button>
                         </div>
                     </div>
