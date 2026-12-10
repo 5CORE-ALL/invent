@@ -13,7 +13,8 @@ use Illuminate\Console\Command;
  *
  *  1. Meetings whose Google Calendar sync failed or is still waiting for the Meet link are retried
  *     (idempotently: the same Calendar event is updated, never duplicated). Gives up after MAX_SYNC_ATTEMPTS.
- *  2. Scheduled / live meetings that are long over are closed (status ended).
+ *  2. Scheduled / live meetings that are long over are closed (status ended), unless an invited member
+ *     has still not replied (those stay active so the request is not archived while "waiting for reply").
  *  3. Recently ended meetings are checked for real Google Meet recordings and the real call times,
  *     when the recording scopes are authorised.
  */
@@ -72,6 +73,11 @@ class MeetingsGoogleSync extends Command
             ->whereIn('status', [Meeting::STATUS_SCHEDULED, Meeting::STATUS_LIVE])
             ->whereNotNull('scheduled_end_at')
             ->where('scheduled_end_at', '<', now()->subMinutes(self::CLOSE_AFTER_MINUTES))
+            // A request somebody has not answered yet is never archived behind the host's back: it stays in
+            // "Active" until the invitee replies or the host reschedules / completes / cancels it.
+            ->whereDoesntHave('participants', fn ($p) => $p->where('is_invited', true)
+                ->whereNull('first_joined_at')
+                ->where(fn ($r) => $r->whereNull('rsvp')->orWhereNotIn('rsvp', ['accepted', 'declined', 'completed'])))
             ->get()
             ->each(function (Meeting $m) {
                 // Actual times are NOT invented: they stay empty until someone enters them or Google reports them.
