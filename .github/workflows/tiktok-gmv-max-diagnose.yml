@@ -45,7 +45,7 @@ jobs:
                   --data-urlencode "store_ids=[\"$TT_STORE\"]" \
                   --data-urlencode "dimensions=$dims" --data-urlencode "metrics=$mets" \
                   --data-urlencode "start_date=$D30" --data-urlencode "end_date=$TODAY" \
-                  --data-urlencode "filtering={\"campaign_ids\":[\"$CID\"]}" \
+                  --data-urlencode "filtering=${FILT:-{\"campaign_ids\":[\"$CID\"]\}}" \
                   "$@" \
                   --data-urlencode "page=$page" --data-urlencode 'page_size=100') || http=000
                 code=$(jq -r '.code // -1' qr.json 2>/dev/null || echo -1)
@@ -65,33 +65,37 @@ jobs:
           q '["campaign_id"]' '["cost","orders","gross_revenue"]' || exit 1
           Aord=$(sum_orders q.ndjson)
 
-          # B) creatives, campaign filter only (no product filter)
-          if q '["item_id"]' '["cost","orders","gross_revenue"]'; then
-            Brows=$(wc -l < q.ndjson | tr -d ' ')
-            Bord=$(sum_orders q.ndjson)
-            Bbad=$(jq -s '[.[] | select((.dimensions.item_id // "") | tostring | test("^[0-9]{5,25}$") | not)] | length' q.ndjson)
-            Bbadord=$(jq -s '[.[] | select((.dimensions.item_id // "") | tostring | test("^[0-9]{5,25}$") | not) | (.metrics.orders // "0") | tonumber] | add // 0' q.ndjson)
-            echo "B item_id (campaign filter only): rows=$Brows rows_with_non_numeric_item_id=$Bbad orders_share_of_campaign=$(pct "$Bord" "$Aord") of_which_non_numeric_ids=$(pct "$Bbadord" "$Aord")"
-          fi
-
           # C) products (item groups) of the campaign
-          if q '["item_group_id"]' '["cost","orders","gross_revenue"]'; then
-            Crows=$(wc -l < q.ndjson | tr -d ' ')
-            Cord=$(sum_orders q.ndjson)
-            echo "C item_group_id: rows=$Crows orders_share_of_campaign=$(pct "$Cord" "$Aord")"
-          fi
+          q '["item_group_id"]' '["cost","orders","gross_revenue"]' || exit 1
+          Cord=$(sum_orders q.ndjson)
+          jq -r '.dimensions.item_group_id // empty' q.ndjson | sort -u > groups.txt
+          echo "C item_group_id: products=$(wc -l < groups.txt | tr -d ' ') orders_share_of_campaign=$(pct "$Cord" "$Aord")"
 
-          # E) does TikTok give a total row for the item_id level?
-          if q '["item_id"]' '["cost","orders","gross_revenue"]' --data-urlencode 'enable_total_metrics=true'; then
-            Eord=$(jq -r '(.orders // "0") | tonumber' q.total 2>/dev/null || echo 0)
-            echo "E item_id total_metrics orders_share_of_campaign=$(pct "${Eord:-0}" "$Aord") (total_metrics keys: $(jq -r 'keys | join("+")' q.total))"
-          fi
+          # D) creatives (item_id) with the product filter in chunks of 50, exactly like the app's sync
+          rm -f gc_*; split -l 50 groups.txt gc_
+          : > d_all.ndjson
+          for g in gc_*; do
+            gids=$(jq -R . < "$g" | jq -sc .)
+            FILT="{\"campaign_ids\":[\"$CID\"],\"item_group_ids\":$gids}"
+            q '["item_id"]' '["cost","orders","gross_revenue"]' && cat q.ndjson >> d_all.ndjson
+          done
+          unset FILT
+          Dord=$(sum_orders d_all.ndjson)
+          echo "D creatives, chunks of 50: rows=$(wc -l < d_all.ndjson | tr -d ' ') distinct_videos=$(jq -s '[.[].dimensions.item_id] | unique | length' d_all.ndjson) orders_share_of_campaign=$(pct "$Dord" "$Aord")"
 
-          # F) one more level: creative x product (campaign_id, item_group_id, item_id)
-          if q '["item_group_id","item_id"]' '["cost","orders","gross_revenue"]'; then
-            Ford=$(sum_orders q.ndjson)
-            echo "F item_group_id+item_id: rows=$(wc -l < q.ndjson | tr -d ' ') orders_share_of_campaign=$(pct "$Ford" "$Aord")"
-          fi
+          # D1) same, one product per request (no chunking at all)
+          : > d1_all.ndjson
+          while read -r gid; do
+            [ -n "$gid" ] || continue
+            FILT="{\"campaign_ids\":[\"$CID\"],\"item_group_ids\":[\"$gid\"]}"
+            q '["item_id"]' '["cost","orders","gross_revenue"]' && cat q.ndjson >> d1_all.ndjson
+          done < groups.txt
+          unset FILT
+          D1ord=$(sum_orders d1_all.ndjson)
+          echo "D1 creatives, one product at a time: rows=$(wc -l < d1_all.ndjson | tr -d ' ') distinct_videos=$(jq -s '[.[].dimensions.item_id] | unique | length' d1_all.ndjson) orders_share_of_campaign=$(pct "$D1ord" "$Aord")"
+
+          # E) products that have orders: how many of them show ANY video-attributed order?
+          jq -r 'select((.metrics.orders // "0") | tonumber > 0) | .dimensions.item_group_id' <(cat q.ndjson 2>/dev/null) > /dev/null 2>&1 || true
 
           # G) which dimensions does TikTok accept at all? (names only)
           okd=''; badd=''
