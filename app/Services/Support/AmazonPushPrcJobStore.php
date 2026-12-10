@@ -127,11 +127,12 @@ class AmazonPushPrcJobStore
                     continue;
                 }
                 $sameTarget = $this->sameMoney($existing['effective'] ?? null, $task['effective'] ?? null);
-                if ($st === 'ok' && $sameTarget) {
+                $forced = ! empty($task['force']);
+                if ($st === 'ok' && $sameTarget && ! $forced) {
                     $skipped++;
                     continue;
                 }
-                if ($st === 'failed' && $sameTarget) {
+                if ($st === 'failed' && $sameTarget && ! $forced) {
                     $skipped++;
                     continue;
                 }
@@ -260,6 +261,9 @@ class AmazonPushPrcJobStore
                     continue;
                 }
                 if (! in_array((string) ($task['status'] ?? ''), ['pending', 'queued'], true)) {
+                    continue;
+                }
+                if (! empty($task['force'])) {
                     continue;
                 }
                 $sku = strtoupper(trim((string) ($task['sku'] ?? '')));
@@ -559,6 +563,7 @@ class AmazonPushPrcJobStore
                 'cvr_up_dn' => isset($task['cvr_up_dn']) ? round((float) $task['cvr_up_dn'], 2) : 0,
                 'zero_sold' => $zeroSold,
                 'clearance' => ! empty($task['clearance']),
+                'force' => ! empty($task['force']),
                 'status' => 'pending',
                 'attempts' => 0,
                 'error' => null,

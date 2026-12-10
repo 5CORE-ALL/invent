@@ -2045,6 +2045,8 @@ class OverallAmazonController extends Controller
                 'cpn' => $item['cpn'] ?? $item['cpn_pct'] ?? 0,
                 'cvr_disc' => $item['cvr_disc'] ?? $item['cvrDisc'] ?? 0,
                 'clearance' => ! empty($item['clearance']),
+                // Manual "Push S PRC" button: push even when Price already equals S PRC.
+                'force' => ! empty($item['force']),
             ];
         }
 
@@ -2229,7 +2231,7 @@ class OverallAmazonController extends Controller
             $sku = strtoupper(trim((string) ($task['sku'] ?? '')));
             $target = $task['effective'] ?? $task['sale'] ?? $task['std'] ?? 0;
             $live = $priceBySku[$sku] ?? 0.0;
-            if (AmazonSpApiService::listingPriceMatchesSprice($live, $target)) {
+            if (empty($task['force']) && AmazonSpApiService::listingPriceMatchesSprice($live, $target)) {
                 continue;
             }
             $out[] = $task;

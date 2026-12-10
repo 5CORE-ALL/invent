@@ -5880,26 +5880,30 @@
         }
 
         /**
-         * Manual bulk S PRC push (toolbar "Push S PRC", shown while rows are selected).
-         * Pushes the S PRC each selected SKU shows in the grid right now (CVR Price Rule included), not a Std Prc rule plan,
-         * through the same background Push Prc queue (one rate-limited worker, progress pill, safe to refresh).
+         * Manual S PRC push (toolbar "Push S PRC" button, always visible).
+         *  - SKUs selected  -> pushes the selected SKUs.
+         *  - nothing selected -> pushes ALL SKUs in the current view (respects the active filters/search), after a stronger confirm.
+         * Pushes the S PRC each SKU shows in the grid right now (CVR Price Rule included), not a Std Prc rule plan, through the same
+         * background Push Prc queue (one rate-limited worker, progress pill, safe to refresh).
          * Your Price = Std when it is above the S PRC, else the S PRC; Sale = S PRC; Min = Business = 95% of Sale; Max = 110%.
-         * Skipped: INV = 0, no S PRC (blank, or a clearance "C" with no price), Price already equals S PRC.
+         * Skipped: no S PRC (blank, or a clearance "C" with no price) and INV = 0. NOT skipped when Price already equals S PRC
+         * (items are queued with force=true so the server/worker push anyway). The worker still skips negative-SNROI rows (non-clearance).
          */
         function bulkPushAmzSpriceManual($btn) {
             if (!table) {
                 amzPefToast('error', 'Load data first');
                 return;
             }
-            const targets = collectAmzPefSelectedRows();
+            let targets = collectAmzPefSelectedRows();
+            const pushAll = !targets.length;
+            if (pushAll) targets = collectAmzPefVisibleRows();
             if (!targets.length) {
-                amzPefToast('error', 'Select one or more SKUs first');
+                amzPefToast('error', 'No SKUs to push');
                 return;
             }
             const ready = [];
             let noInv = 0;
             let noSprice = 0;
-            let unchanged = 0;
             targets.forEach(function(t) {
                 const d = t.row.getData();
                 if (!(amzPefInv(d) > 0)) {
@@ -5928,31 +5932,25 @@
                     cvrUpDn: 0,
                     zeroSold: false,
                 };
-                if (amzListingAlreadyAtPushTarget(d, plan)) {
-                    unchanged++;
-                    return;
-                }
                 ready.push({ row: t.row, d: d, plan: plan });
             });
+            const scope = pushAll ? 'all SKUs in the current view' : 'selected SKU(s)';
             if (!ready.length) {
                 const why = [];
                 if (noInv) why.push(noInv + ' with INV = 0');
                 if (noSprice) why.push(noSprice + ' with no S PRC');
-                if (unchanged) why.push(unchanged + ' already at S PRC');
-                amzPefToast(
-                    unchanged && !noInv && !noSprice ? 'success' : 'error',
-                    'Nothing to push (' + (why.join(', ') || 'no eligible SKUs') + ')'
-                );
+                amzPefToast('error', 'Nothing to push (' + (why.join(', ') || 'no eligible SKUs') + ')');
                 return;
             }
             const skippedLines = [];
-            if (noInv) skippedLines.push(noInv + ' skipped: INV = 0');
             if (noSprice) skippedLines.push(noSprice + ' skipped: no S PRC');
-            if (unchanged) skippedLines.push(unchanged + ' left unchanged: Price already = S PRC');
+            if (noInv) skippedLines.push(noInv + ' skipped: INV = 0');
             if (!confirm(
-                'Push S PRC to Amazon for ' + ready.length + ' selected SKU(s)?'
+                (pushAll
+                    ? ('Nothing is selected, so this will push ALL ' + ready.length + ' SKU(s) in the current view to Amazon.\n\nContinue?')
+                    : ('Push S PRC to Amazon for ' + ready.length + ' selected SKU(s)?'))
                 + (skippedLines.length ? ('\n\n' + skippedLines.join('\n')) : '')
-                + '\n\nPushes the S PRC shown in the grid: Sale = S PRC; Your Price = Std when Std is above the S PRC, else the S PRC.'
+                + '\n\nPushes the S PRC shown in the grid (even if Price already equals it): Sale = S PRC; Your Price = Std when Std is above the S PRC, else the S PRC.'
                 + '\nRuns in the background, so it is safe to refresh.'
             )) return;
 
@@ -5960,11 +5958,20 @@
             if ($btn && $btn.length) {
                 $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Queuing…');
             }
-            const items = ready.map(function(r) {
-                r.row.update({ PUSH_PRC_STATUS: 'processing' });
-                applyAmzPushPrcToSpriceRow(r.row, r.plan, null);
-                return planToAmzPushPrcQueueItem(r.d, r.plan);
-            });
+            const bigBatch = ready.length > 30;
+            if (bigBatch && typeof table.blockRedraw === 'function') table.blockRedraw();
+            let items;
+            try {
+                items = ready.map(function(r) {
+                    r.row.update({ PUSH_PRC_STATUS: 'processing' });
+                    applyAmzPushPrcToSpriceRow(r.row, r.plan, null);
+                    const item = planToAmzPushPrcQueueItem(r.d, r.plan);
+                    item.force = true;
+                    return item;
+                });
+            } finally {
+                if (bigBatch && typeof table.restoreRedraw === 'function') table.restoreRedraw();
+            }
             if (table) amzTableRedrawPreserveScroll(true);
             const done = function() {
                 if ($btn && $btn.length) $btn.prop('disabled', false).html(originalHtml);

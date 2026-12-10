@@ -1127,9 +1127,9 @@
                             <!-- Manual bulk S PRC push (shown only while rows are selected): pushes the S PRC each selected SKU shows in the grid (background queue) -->
                             <button type="button" class="badge fs-6 p-2 border-0" id="amz-manual-sprice-push-btn"
                                 style="background-color:#d9480f;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Select SKUs in the grid, then click to manually push their S PRC to Amazon (runs in the background; skips INV = 0, no S PRC, and Price already = S PRC)">
+                                title="Manually push S PRC to Amazon: pushes the selected SKUs, or ALL SKUs in the current view when nothing is selected (runs in the background; skips only SKUs with no S PRC or INV = 0)">
                                 <i class="fas fa-paper-plane"></i> Push S PRC
-                                <span class="bg-light text-dark rounded px-1 ms-1" id="amz-manual-sprice-push-count" style="font-size:0.85em;">0</span>
+                                <span class="bg-light text-dark rounded px-1 ms-1" id="amz-manual-sprice-push-count" style="font-size:0.85em;">All</span>
                             </button>
                         </div>
                     </div>
@@ -4270,9 +4270,8 @@
                     $('#clear-selection-btn').hide();
                     $('#bulk-actions-container').hide();
                 }
-                // Manual Push S PRC button is always visible; the badge shows how many SKUs are selected
-                $('#amz-manual-sprice-push-count').text(selectedCount);
-                $('#amz-manual-sprice-push-btn').toggleClass('opacity-75', selectedCount === 0);
+                // Manual Push S PRC button is always visible; the badge shows how many SKUs are selected ("All" = nothing selected -> pushes the whole current view)
+                $('#amz-manual-sprice-push-count').text(selectedCount > 0 ? selectedCount : 'All');
                 if (decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) {
                     $('#discount-input-container').show();
                 }

@@ -141,7 +141,8 @@ class AmazonPushPrcRunner
                         'sku' => $sku,
                         'price' => $target,
                     ]);
-                } elseif (AmazonSpApiService::listingPriceMatchesSprice($livePrice, $target)) {
+                } elseif (empty($task['force']) && AmazonSpApiService::listingPriceMatchesSprice($livePrice, $target)) {
+                    // (force = manual "Push S PRC" button: push even when Price already equals S PRC)
                     $ok = true;
                     $skipMsg = 'skipped — Price already = S PRC';
                     $logger->info('Amazon Push Prc: skipped — Price already = S PRC', [
