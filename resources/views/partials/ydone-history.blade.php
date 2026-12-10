@@ -1,86 +1,77 @@
 {{--
-    Y Done history modal (Task Summary).
+    Y Done rolling history (Task Summary).
 
-    Opened from the small green dot beside each member's Y Done badge. Shows tasks completed per day
-    (Pacific calendar days, live + deleted Done tasks - the same rule as the Y Done number).
-    ApexCharts is loaded by task-summary.blade.php; this script only uses it on click.
+    Opened from the dot beside each member's Y Done badge. Same layout as the marketplace "Rolling History"
+    graphs (eBay / channel badges): full-width blue header, range select, line chart with trend-coloured
+    points, value labels, day-on-day change, dashed median line and a Highest / Median / Lowest side panel.
+
+    Data: tasks completed per Pacific day (live + deleted Done tasks - the same rule as the Y Done number),
+    from route tasks.yesterdayDoneHistory.
 --}}
+@include('partials.lazy-chart-js')
 <style>
-    /* Size, shape, colour and hover come from the shared .summary-trend-dot style (layouts/shared/head-css). */
     .ts-ydone-hist-dot {
         cursor: pointer;
         vertical-align: middle;
     }
     .ts-ydone-hist-dot:focus-visible { outline: 2px solid #64748b; outline-offset: 2px; }
-    #taskSummaryYDoneHistoryModal .modal-content {
-        border-radius: 16px;
-        border: none;
-        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+    #taskSummaryYDoneHistoryModal.modal {
+        --tz-modal-width: 100%;
+        --tz-modal-margin: 0.5rem 0;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        z-index: 10800;
     }
-    #taskSummaryYDoneHistoryModal .modal-header {
-        background: linear-gradient(135deg, #166534, #22c55e);
-        color: #fff;
-        border-bottom: 0;
-        border-top-left-radius: 16px;
-        border-top-right-radius: 16px;
-    }
-    #taskSummaryYDoneHistoryModal .modal-header .btn-close { filter: brightness(0) invert(1); }
-    #taskSummaryYDoneHistoryModal .yd-meta { font-size: 0.8rem; opacity: 0.92; }
-    #taskSummaryYDoneHistoryModal .yd-current {
-        background: rgba(255, 255, 255, 0.18);
-        border: 2px solid rgba(255, 255, 255, 0.55);
-        border-radius: 999px;
-        padding: 0.15em 0.7em;
-        font-weight: 800;
-        font-size: 0.95rem;
-        font-variant-numeric: tabular-nums;
-    }
-    #ts-yd-chart { min-height: 320px; }
-    #ts-yd-loading, #ts-yd-empty { text-align: center; padding: 1.5rem; color: #64748b; }
+    #taskSummaryYDoneHistoryModal .modal-dialog { width: 100% !important; max-width: none !important; margin: 0.5rem 0 0 0 !important; }
+    #taskSummaryYDoneHistoryModal .modal-content { border-radius: 0; width: 100%; max-width: 100%; }
 </style>
 
-<div class="modal fade" id="taskSummaryYDoneHistoryModal" tabindex="-1" aria-labelledby="taskSummaryYDoneHistoryModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
-        <div class="modal-content">
-            <div class="modal-header flex-column align-items-stretch">
-                <div class="d-flex align-items-start w-100">
-                    <div class="flex-grow-1 min-w-0">
-                        <h5 class="modal-title mb-1" id="taskSummaryYDoneHistoryModalLabel">
-                            <i class="ri-line-chart-line me-2" aria-hidden="true"></i>
-                            <span id="ts-yd-user">Y Done history</span>
-                        </h5>
-                        <div class="yd-meta">Tasks completed per day (PT), ending yesterday</div>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 ms-2">
-                        <select id="ts-yd-days" class="form-select form-select-sm" style="width: 92px;" aria-label="Days">
-                            <option value="7">7 days</option>
-                            <option value="14">14 days</option>
-                            <option value="30" selected>30 days</option>
-                            <option value="60">60 days</option>
-                            <option value="90">90 days</option>
-                        </select>
-                        <span class="yd-current" id="ts-yd-current" title="Done yesterday">—</span>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
+<div class="modal fade p-0" id="taskSummaryYDoneHistoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog shadow-none m-0 mx-0">
+        <div class="modal-content" style="overflow: hidden;">
+            <div class="modal-header bg-info text-white py-1 px-3">
+                <h6 class="modal-title mb-0" style="font-size: 13px;">
+                    <i class="fas fa-chart-area me-1"></i>
+                    <span id="ts-yd-title">Y Done — Rolling History</span>
+                </h6>
+                <div class="d-flex align-items-center gap-2">
+                    <select id="ts-yd-days" class="form-select form-select-sm bg-white" style="width: 110px; height: 26px; font-size: 11px; padding: 1px 8px;">
+                        <option value="7">7 Days</option>
+                        <option value="30" selected>30 Days</option>
+                        <option value="60">60 Days</option>
+                        <option value="90">90 Days</option>
+                    </select>
+                    <button type="button" class="btn-close btn-close-white" style="font-size: 10px;" data-bs-dismiss="modal"></button>
                 </div>
             </div>
-            <div class="modal-body">
-                <div id="ts-yd-loading" class="d-none">
-                    <div class="spinner-border text-success" role="status"><span class="visually-hidden">Loading…</span></div>
-                    <p class="text-muted small mt-2 mb-0">Loading Y Done history…</p>
+            <div class="modal-body p-2">
+                <div id="ts-yd-wrap" style="height: 38vh; display: none; align-items: stretch;">
+                    <div style="flex: 1; min-width: 0; position: relative;">
+                        <canvas id="ts-yd-canvas"></canvas>
+                    </div>
+                    <div style="width: 100px; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 6px 8px; border-left: 1px solid #e9ecef; background: #f8f9fa; border-radius: 0 4px 4px 0;">
+                        <div style="text-align: center;">
+                            <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #dc3545; margin-bottom: 1px;">Highest</div>
+                            <div id="ts-yd-highest" style="font-size: 13px; font-weight: 700; color: #dc3545;">-</div>
+                        </div>
+                        <div style="text-align: center; border-top: 1px dashed #adb5bd; border-bottom: 1px dashed #adb5bd; padding: 4px 0;">
+                            <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #6c757d; margin-bottom: 1px;">Median</div>
+                            <div id="ts-yd-median" style="font-size: 13px; font-weight: 700; color: #6c757d;">-</div>
+                        </div>
+                        <div style="text-align: center;">
+                            <div style="font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #198754; margin-bottom: 1px;">Lowest</div>
+                            <div id="ts-yd-lowest" style="font-size: 13px; font-weight: 700; color: #198754;">-</div>
+                        </div>
+                    </div>
                 </div>
-                <div id="ts-yd-error" class="alert alert-danger d-none" role="alert"></div>
-                <div id="ts-yd-content" class="d-none">
-                    <div id="ts-yd-total" class="small text-muted mb-1"></div>
-                    <div id="ts-yd-chart"></div>
+                <div id="ts-yd-loading" class="text-center py-3" style="display: none;">
+                    <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                    <p class="mt-1 text-muted small mb-0">Loading history…</p>
                 </div>
-                <div id="ts-yd-empty" class="d-none">
-                    <i class="ri-line-chart-line d-block mb-2" style="font-size:2rem;color:#94a3b8;"></i>
-                    <div class="fw-semibold mb-1">No completed tasks in this period</div>
+                <div id="ts-yd-nodata" class="text-center py-3" style="display: none;">
+                    <i class="fas fa-exclamation-circle text-warning fa-2x mb-2"></i>
+                    <p class="text-muted small mb-0" id="ts-yd-nodata-text">No completed tasks in this period.</p>
                 </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -90,61 +81,206 @@
     (function () {
         var endpoint = @json(route('tasks.yesterdayDoneHistory'));
         var chart = null;
+        var req = 0;
         var current = { userId: 0, userName: '' };
 
         function el(id) { return document.getElementById(id); }
+        function fmt(v) { return Math.round(Number(v) || 0).toLocaleString('en-US'); }
+        function show(id, on, flex) { var e = el(id); if (e) e.style.display = on ? (flex ? 'flex' : 'block') : 'none'; }
+
+        // Same rule and colours as the shared .summary-trend-dot: up green, down red, same grey.
+        function trendColor(curr, prev) {
+            if (prev === null || prev === undefined) return '#9ca3af';
+            if (curr - prev > 0.05) return '#22c55e';
+            if (curr - prev < -0.05) return '#ef4444';
+            return '#9ca3af';
+        }
 
         function destroyChart() {
             if (chart) { chart.destroy(); chart = null; }
-            var mount = el('ts-yd-chart');
-            if (mount) mount.innerHTML = '';
-        }
-
-        function showModal() {
-            var m = el('taskSummaryYDoneHistoryModal');
-            if (m && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-                bootstrap.Modal.getOrCreateInstance(m).show();
-            }
         }
 
         function renderChart(data) {
-            var mount = el('ts-yd-chart');
-            if (!mount) return;
-            if (typeof ApexCharts === 'undefined') {
-                mount.innerHTML = '<div class="text-muted text-center p-3">Chart library not loaded</div>';
+            if (typeof Chart === 'undefined') {
+                if (typeof loadChartJs === 'function') loadChartJs().then(function () { renderChart(data); });
                 return;
             }
             destroyChart();
-            chart = new ApexCharts(mount, {
-                chart: { type: 'bar', height: 340, toolbar: { show: true }, fontFamily: 'inherit', animations: { enabled: true, speed: 500 } },
-                series: [{ name: 'Done', data: data.values }],
-                colors: ['#16a34a'],
-                plotOptions: { bar: { columnWidth: '70%', borderRadius: 2 } },
-                dataLabels: { enabled: data.values.length <= 14, style: { fontSize: '11px' } },
-                xaxis: {
-                    categories: data.labels,
-                    tickAmount: Math.min(data.labels.length - 1, 12),
-                    labels: { rotate: -45, rotateAlways: false, hideOverlappingLabels: true, style: { fontSize: '10px' } }
+            var labels = data.labels;
+            var values = data.values.map(Number);
+
+            var dataMin = Math.min.apply(null, values);
+            var dataMax = Math.max.apply(null, values);
+            var sorted = values.slice().sort(function (a, b) { return a - b; });
+            var mid = Math.floor(sorted.length / 2);
+            var median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+            var medianTxt = Number.isInteger(median) ? fmt(median) : median.toFixed(1);
+            el('ts-yd-highest').textContent = fmt(dataMax);
+            el('ts-yd-median').textContent = medianTxt;
+            el('ts-yd-lowest').textContent = fmt(dataMin);
+
+            var range = dataMax - dataMin;
+            var yMin, yMax;
+            if (range < 1e-9) {
+                var pad = Math.max(Math.abs(dataMax) * 0.2, 0.5);
+                yMin = Math.max(0, dataMin - pad);
+                yMax = dataMax + pad;
+            } else {
+                yMin = Math.max(0, dataMin - range * 0.12);
+                yMax = dataMax + Math.max(range * 0.28, Math.abs(dataMax) * 0.08, range * 0.1);
+            }
+
+            var colors = values.map(function (v, i) { return i === 0 ? '#9ca3af' : trendColor(v, values[i - 1]); });
+
+            var medianLine = {
+                id: 'tsYdMedianLine',
+                afterDraw: function (c) {
+                    var y = c.scales.y.getPixelForValue(median);
+                    var x = c.scales.x;
+                    var g = c.ctx;
+                    g.save();
+                    g.setLineDash([6, 4]);
+                    g.strokeStyle = '#6c757d';
+                    g.lineWidth = 1.2;
+                    g.beginPath(); g.moveTo(x.left, y); g.lineTo(x.right, y); g.stroke();
+                    g.restore();
+                }
+            };
+
+            var valueLabels = {
+                id: 'tsYdValueLabels',
+                afterDraw: function (c) {
+                    var ds = c.data.datasets[0];
+                    var meta = c.getDatasetMeta(0);
+                    var g = c.ctx;
+                    if (!ds || !meta || !meta.data) return;
+                    var lastIdx = meta.data.length - 1;
+                    var anchors = [];
+                    meta.data.forEach(function (pt, i) {
+                        if (!pt || pt.skip) return;
+                        var offsetY = (i % 2 === 0) ? -14 : -32;
+                        if (i === lastIdx) offsetY = (lastIdx % 2 === 0) ? -32 : -14;
+                        if (i > 0 && anchors.length) {
+                            var p = anchors[anchors.length - 1];
+                            if (Math.abs(pt.x - p.x) < 42 && Math.abs((pt.y + offsetY) - p.y) < 16) {
+                                offsetY = (offsetY === -14) ? -34 : -14;
+                            }
+                        }
+                        anchors.push({ x: pt.x, y: pt.y + offsetY });
+                        g.save();
+                        g.font = 'bold 13px Inter, system-ui, sans-serif';
+                        g.textAlign = 'left';
+                        g.textBaseline = 'middle';
+                        g.lineJoin = 'round';
+                        g.lineWidth = 3;
+                        g.strokeStyle = 'rgba(255,255,255,0.95)';
+                        g.fillStyle = colors[i];
+                        g.translate(pt.x + 3, pt.y + offsetY);
+                        g.rotate(-35 * Math.PI / 180);
+                        var txt = fmt(ds.data[i]);
+                        g.strokeText(txt, 0, 0);
+                        g.fillText(txt, 0, 0);
+                        g.restore();
+                    });
+                }
+            };
+
+            // Small day-on-day change under each point (e.g. "▲ +3" / "▼ -2").
+            var deltaLabels = {
+                id: 'tsYdDeltaLabels',
+                afterDraw: function (c) {
+                    var ds = c.data.datasets[0];
+                    var meta = c.getDatasetMeta(0);
+                    var g = c.ctx;
+                    if (!ds || !meta || !meta.data) return;
+                    meta.data.forEach(function (pt, i) {
+                        if (!pt || pt.skip || i === 0) return;
+                        var diff = values[i] - values[i - 1];
+                        if (Math.abs(diff) < 0.05) return;
+                        var up = diff > 0;
+                        g.save();
+                        g.font = 'bold 9px Inter, system-ui, sans-serif';
+                        g.textAlign = 'right';
+                        g.textBaseline = 'middle';
+                        g.fillStyle = up ? '#16a34a' : '#dc2626';
+                        g.translate(pt.x, pt.y + 8);
+                        g.rotate(-90 * Math.PI / 180);
+                        g.fillText((up ? '▲ +' : '▼ -') + fmt(Math.abs(diff)), 0, 0);
+                        g.restore();
+                    });
+                }
+            };
+
+            chart = new Chart(el('ts-yd-canvas').getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Y Done',
+                        data: values,
+                        backgroundColor: 'rgba(32, 201, 151, 0.08)',
+                        borderColor: '#20c997',
+                        borderWidth: 1.5,
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: colors,
+                        pointBorderColor: colors,
+                        pointBorderWidth: 1.5
+                    }]
                 },
-                yaxis: { min: 0, forceNiceScale: true, decimalsInFloat: 0, labels: { style: { fontSize: '12px' } } },
-                grid: { borderColor: '#e2e8f0', strokeDashArray: 4 },
-                tooltip: { theme: 'light' }
+                plugins: [medianLine, valueLabels, deltaLabels],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    clip: false,
+                    layout: { padding: { top: 44, left: 8, right: 22, bottom: 28 } },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            titleFont: { size: 13 },
+                            bodyFont: { size: 13 },
+                            padding: 8,
+                            callbacks: {
+                                label: function (ctx) {
+                                    var i = ctx.dataIndex;
+                                    var parts = ['Done: ' + fmt(ctx.raw)];
+                                    if (i > 0) {
+                                        var diff = ctx.raw - values[i - 1];
+                                        parts.push('vs prior: ' + (diff < 0 ? '▼' : diff > 0 ? '▲' : '▬') + ' ' + fmt(Math.abs(diff)));
+                                    }
+                                    return parts;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            min: yMin,
+                            max: yMax,
+                            ticks: { font: { size: 13, weight: '600' }, precision: 0, callback: function (v) { return fmt(v); } }
+                        },
+                        x: {
+                            offset: true,
+                            ticks: {
+                                maxRotation: 90,
+                                minRotation: 90,
+                                autoSkip: false,
+                                font: { size: labels.length > 45 ? 9 : 10, weight: '600' }
+                            }
+                        }
+                    }
+                }
             });
-            chart.render();
         }
 
         function load() {
-            var loading = el('ts-yd-loading');
-            var content = el('ts-yd-content');
-            var emptyEl = el('ts-yd-empty');
-            var errEl = el('ts-yd-error');
-            var curEl = el('ts-yd-current');
+            var token = ++req;
             var days = el('ts-yd-days') ? el('ts-yd-days').value : '30';
-
-            if (errEl) { errEl.classList.add('d-none'); errEl.textContent = ''; }
-            if (loading) loading.classList.remove('d-none');
-            if (content) content.classList.add('d-none');
-            if (emptyEl) emptyEl.classList.add('d-none');
+            show('ts-yd-wrap', false);
+            show('ts-yd-nodata', false);
+            show('ts-yd-loading', true);
             destroyChart();
 
             var url = endpoint + '?days=' + encodeURIComponent(days)
@@ -163,37 +299,32 @@
                     });
                 })
                 .then(function (data) {
-                    if (loading) loading.classList.add('d-none');
-                    if (curEl) curEl.textContent = String(data.yesterday || 0);
+                    if (token !== req) return;
+                    show('ts-yd-loading', false);
                     if (!data.total) {
-                        if (emptyEl) emptyEl.classList.remove('d-none');
+                        el('ts-yd-nodata-text').textContent = 'No completed tasks in the last ' + data.days + ' days.';
+                        show('ts-yd-nodata', true);
                         return;
                     }
-                    if (content) content.classList.remove('d-none');
-                    var totalEl = el('ts-yd-total');
-                    if (totalEl) {
-                        totalEl.textContent = 'Total ' + data.total + ' done in the last ' + data.days + ' days · avg '
-                            + (data.total / data.days).toFixed(1) + '/day';
-                    }
+                    show('ts-yd-wrap', true, true);
                     renderChart(data);
                 })
                 .catch(function (err) {
-                    if (loading) loading.classList.add('d-none');
-                    if (errEl) {
-                        errEl.textContent = err && err.message ? err.message : 'Failed to load history.';
-                        errEl.classList.remove('d-none');
-                    }
+                    if (token !== req) return;
+                    show('ts-yd-loading', false);
+                    el('ts-yd-nodata-text').textContent = err && err.message ? err.message : 'Failed to load history.';
+                    show('ts-yd-nodata', true);
                 });
         }
 
         function open(dot) {
             current.userId = parseInt(dot.getAttribute('data-user-id'), 10) || 0;
             current.userName = dot.getAttribute('data-user-name') || '';
-            var nameEl = el('ts-yd-user');
-            if (nameEl) nameEl.textContent = (current.userName || 'Team') + ' — Y Done history';
-            var curEl = el('ts-yd-current');
-            if (curEl) curEl.textContent = dot.getAttribute('data-current') || '…';
-            showModal();
+            el('ts-yd-title').textContent = (current.userName || 'Team') + ' — Y Done Rolling History';
+            el('ts-yd-days').value = '30';
+            var m = el('taskSummaryYDoneHistoryModal');
+            if (m.parentElement !== document.body) document.body.appendChild(m);
+            if (window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(m).show();
             load();
         }
 
@@ -217,6 +348,6 @@
         if (daysSel) daysSel.addEventListener('change', load);
 
         var modalEl = el('taskSummaryYDoneHistoryModal');
-        if (modalEl) modalEl.addEventListener('hidden.bs.modal', destroyChart);
+        if (modalEl) modalEl.addEventListener('hidden.bs.modal', function () { req++; destroyChart(); });
     })();
 </script>
