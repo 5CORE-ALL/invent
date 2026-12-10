@@ -39,11 +39,25 @@
             padding: 6px 8px !important;
             border-right: 1px solid #f1f5f9;
         }
-        #summary-stats .badge {
-            font-size: 1rem;
+        /* One compact, wrapping toolbar: badges + filters + buttons share the same rows (2 rows on a normal screen). */
+        #cj-toolbar { row-gap: 4px !important; column-gap: 4px !important; }
+        #cj-toolbar .badge {
+            font-size: .72rem;
             white-space: nowrap;
-            font-weight: bold;
+            font-weight: 700;
+            padding: .3rem .5rem !important;
         }
+        #cj-toolbar .form-select,
+        #cj-toolbar .form-control {
+            font-size: .78rem;
+            height: 28px;
+            padding-top: .1rem;
+            padding-bottom: .1rem;
+            width: auto !important;
+        }
+        #cj-toolbar .form-select { padding-left: .4rem; padding-right: 1.5rem; }
+        #cj-toolbar .form-control { width: 105px !important; }
+        #cj-toolbar .btn { font-size: .78rem; padding: .22rem .5rem; line-height: 1.3; }
         .card-loader-overlay {
             position: absolute;
             inset: 0;
@@ -70,23 +84,18 @@
                     <div class="spinner-border text-primary" role="status"></div>
                 </div>
                 <div class="card-body">
-                    <div id="summary-stats" class="mb-2 p-3 bg-light rounded">
-                        <div class="d-flex flex-wrap gap-2">
-                            <span class="badge bg-dark fs-6 p-2" id="cj-rows-badge">Row: 0</span>
-                            <span class="badge fs-6 p-2" style="background:#0d9488;color:#fff;" id="cj-inv-badge">INV: 0</span>
-                            <span class="badge fs-6 p-2" style="background:#0369a1;color:#fff;" id="cj-ovl30-badge">OV L30: 0</span>
-                            <span class="badge fs-6 p-2" style="background:#dc3545;color:#fff;cursor:pointer;" id="cj-missing-badge"
-                                title="Click to show only SKUs with inventory but no price on the uploaded CJ sheet"><i class="fas fa-exclamation-triangle"></i> Missing: 0</span>
-                            @include('partials.analytics-dil-badge', ['dilChannel' => 'cjdropshipping'])
-                            <span class="badge fs-6 p-2" style="background:#dc3545;color:#fff;" id="cj-gpft-badge"
-                                title="GPFT = total gross profit ÷ total Price of the visible SKUs (one unit each)">GPFT: 0%</span>
-                            <span class="badge fs-6 p-2" style="background:#6f42c1;color:#fff;" id="cj-roi-badge"
-                                title="ROI = total gross profit ÷ total LP of the visible SKUs (one unit each)">ROI: 0%</span>
-                        </div>
-                    </div>
-
-                    <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-                        <select id="cj-inventory-filter" class="form-select form-select-sm" style="width:110px;">
+                    <div id="cj-toolbar" class="d-flex align-items-center flex-wrap mb-2">
+                        <span class="badge bg-dark" id="cj-rows-badge">Row: 0</span>
+                        <span class="badge" style="background:#0d9488;color:#fff;" id="cj-inv-badge">INV: 0</span>
+                        <span class="badge" style="background:#0369a1;color:#fff;" id="cj-ovl30-badge">OV L30: 0</span>
+                        <span class="badge" style="background:#dc3545;color:#fff;cursor:pointer;" id="cj-missing-badge"
+                            title="Click to show only SKUs with inventory but no price on the uploaded CJ sheet"><i class="fas fa-exclamation-triangle"></i> Missing: 0</span>
+                        @include('partials.analytics-dil-badge', ['dilChannel' => 'cjdropshipping'])
+                        <span class="badge" style="background:#dc3545;color:#fff;" id="cj-gpft-badge"
+                            title="GPFT = total gross profit ÷ total Price of the visible SKUs (one unit each)">GPFT: 0%</span>
+                        <span class="badge" style="background:#6f42c1;color:#fff;" id="cj-roi-badge"
+                            title="ROI = total gross profit ÷ total LP of the visible SKUs (one unit each)">ROI: 0%</span>
+                        <select id="cj-inventory-filter" class="form-select form-select-sm">
                             <option value="all">All INV</option>
                             <option value="zero">INV = 0</option>
                             <option value="more" selected>INV &gt; 0</option>
