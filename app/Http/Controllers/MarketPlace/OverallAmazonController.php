@@ -182,10 +182,14 @@ class OverallAmazonController extends Controller
 
         // A L30 = real Amazon order units in the same Pacific L30 window as /amazon/daily-sales.
         $amazonL30UnitsBySku = [];
+        $amazonL7UnitsBySku = [];
         $amazonPushedMissingByCompact = [];
         try {
             [$dailySalesStart, $dailySalesEnd] = AmazonOrder::dailySalesL30Window(AmazonSalesController::DAILY_SALES_WINDOW_DAYS);
             $amazonL30UnitsBySku = AmazonOrder::unitsSoldBySkuForWindow($dailySalesStart, $dailySalesEnd);
+            // A L7 = same real-order source, last 7 Pacific days ending yesterday (feeds AL7 Sold / PAL30).
+            [$l7Start, $l7End] = AmazonOrder::dailySalesL30Window(7);
+            $amazonL7UnitsBySku = AmazonOrder::unitsSoldBySkuForWindow($l7Start, $l7End);
             $amazonPushedMissingByCompact = AmazonOrder::unitsPushedMissingFromShopifyRaw($dailySalesStart, $dailySalesEnd);
         } catch (\Throwable $e) {
             Log::warning('Amazon tabulator: failed loading daily-sales L30 units', [
@@ -422,6 +426,11 @@ class OverallAmazonController extends Controller
             $row['A_L30'] = AmazonOrder::unitsSoldForProductSku(
                 (string) $pm->sku,
                 $amazonL30UnitsBySku,
+                $amazonSheet->sku ?? null
+            );
+            $row['A_L7_sold'] = AmazonOrder::unitsSoldForProductSku(
+                (string) $pm->sku,
+                $amazonL7UnitsBySku,
                 $amazonSheet->sku ?? null
             );
 
@@ -881,6 +890,7 @@ class OverallAmazonController extends Controller
                 'price_lmpa' => '',
                 'A_L30' => $rows->sum('A_L30'),
                 'A_L7' => $rows->sum('A_L7'),
+                'A_L7_sold' => $rows->sum('A_L7_sold'),
                 'units_ordered_l60' => $rows->sum('units_ordered_l60'),
                 'Sess30' => $rows->sum('Sess30'),
                 'Sess7' => $rows->sum('Sess7'),

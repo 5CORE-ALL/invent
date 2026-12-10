@@ -1460,10 +1460,11 @@ class Kernel extends ConsoleKernel
             ->appendOutputTo($log);
 
         // Measured Today margins (T GPFT% / T GROI% / T NPFT% / T NROI%) from today's real orders.
+        // Every 5 min (was 15) so the Today Nprft% / Groi% / NROI% badges never sit on "—" for long.
         // 24/7 like the Today Sales overlay (which is live around the clock); only saves a small
         // cache entry keyed by the Eastern date, so it never touches the saved badge history.
         $schedule->command('channel:refresh-today-profit')
-            ->everyFifteenMinutes()
+            ->everyFiveMinutes()
             ->timezone('America/Los_Angeles')
             ->name('channel-refresh-today-profit')
             ->withoutOverlapping(self::HF_MUTEX_EVERY_FIVE)

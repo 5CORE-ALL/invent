@@ -836,6 +836,24 @@
                         <option value="gt100">&gt; 100%</option>
                     </select>
 
+                    <select id="al30-trend-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;"
+                        title="A L30 arrow: Up = A L30 &gt; AL60 Sold, Down = A L30 &lt; AL60 Sold, Equal = same">
+                        <option value="all" selected>A L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
+
+                    <select id="pal30-trend-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;"
+                        title="PAL30 arrow: Up = PAL30 &gt; A L30, Down = PAL30 &lt; A L30, Equal = same">
+                        <option value="all" selected>PAL30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
+
                     <select id="cvr-trend-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;"
                         title="CVR L30 vs prior period L31–L60 (CVR L60)">
@@ -5428,12 +5446,23 @@
                         width: 50
                     },
                     {
+                        title: "AL60 Sold",
+                        field: "units_ordered_l60",
+                        hozAlign: "center",
+                        width: 60,
+                        sorter: "number", sorterParams: { alignEmptyValues: "bottom" },
+                        headerTooltip: "Amazon units sold in the prior 30 days (L31\u2013L60), from the Amazon datasheet.",
+                        formatter: function(cell) {
+                            return Math.round(parseFloat(cell.getValue()) || 0);
+                        }
+                    },
+                    {
                         title: "A L30",
                         field: "A_L30",
                         hozAlign: "center",
-                        width: 50,
+                        width: 75,
                         sorter: "number", sorterParams: { alignEmptyValues: "bottom" },
-                        headerTooltip: "Amazon units sold L30 from real orders — same source and window as /amazon/daily-sales (Pacific, through yesterday, exclude canceled).",
+                        headerTooltip: "Amazon units sold L30 from real orders — same source and window as /amazon/daily-sales (Pacific, through yesterday, exclude canceled). Arrow compares A L30 vs AL60 Sold: green up = L30 is higher, red down = L30 is lower, grey = equal.",
                         formatter: function(cell) {
                             const row = cell.getRow().getData();
                             const sku = row['(Child) sku'] || '';
@@ -5441,7 +5470,48 @@
                             const value = cell.getValue();
                             const num = Math.round(value || 0);
                             const dotBtn = (sku && isListed) ? `<button type="button" class="btn btn-sm p-0 view-sku-chart align-middle" data-sku="${escAttr(sku)}" data-metric="al30" title="View A L30 chart" style="border: none; background: none; cursor: pointer; padding: 0 2px; line-height: 1; vertical-align: middle;"><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #e83e8c;"></span></button>` : '';
-                            return `${num} ${dotBtn}`.trim();
+                            const l60 = Math.round(parseFloat(row['units_ordered_l60']) || 0);
+                            let tColor = '#6c757d', tIcon = 'fa-minus', tLabel = 'equal';
+                            if (num > l60) { tColor = '#28a745'; tIcon = 'fa-arrow-up'; tLabel = 'up'; }
+                            else if (num < l60) { tColor = '#dc3545'; tIcon = 'fa-arrow-down'; tLabel = 'down'; }
+                            const tPct = l60 > 0 ? Math.round(((num - l60) / l60) * 100) : (num > 0 ? 100 : 0);
+                            const tTip = 'A L30 ' + num + ' vs AL60 ' + l60 + ' (' + (tPct > 0 ? '+' : '') + tPct + '%) \u2013 ' + tLabel;
+                            const arrow = `<i class="fas ${tIcon}" style="color:${tColor};font-size:11px;margin-left:2px;" title="${tTip}"></i>`;
+                            return `<span style="white-space:nowrap;">${num} ${arrow} ${dotBtn}</span>`;
+                        }
+                    },
+                    {
+                        title: "AL7 Sold",
+                        field: "A_L7_sold",
+                        hozAlign: "center",
+                        width: 60,
+                        sorter: "number", sorterParams: { alignEmptyValues: "bottom" },
+                        headerTooltip: "Amazon units sold in the last 7 Pacific days (through yesterday, exclude canceled) from real orders \u2014 same source as A L30.",
+                        formatter: function(cell) {
+                            return Math.round(parseFloat(cell.getValue()) || 0);
+                        }
+                    },
+                    {
+                        title: "PAL30",
+                        field: "p_al30",
+                        hozAlign: "center",
+                        width: 75,
+                        sorter: "number", sorterParams: { alignEmptyValues: "bottom" },
+                        headerTooltip: "Projected Amazon units sold (30-day pace) = AL7 Sold \u00f7 7 \u00d7 30. Arrow compares PAL30 vs A L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                        mutator: function(value, data) {
+                            return ((parseFloat(data.A_L7_sold) || 0) / 7) * 30;
+                        },
+                        formatter: function(cell) {
+                            const row = cell.getRow().getData() || {};
+                            const p = Math.round(parseFloat(cell.getValue()) || 0);
+                            const l30 = Math.round(parseFloat(row['A_L30']) || 0);
+                            let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                            if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                            else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                            const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                            const tip = 'PAL30 ' + p + ' vs A L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                            return '<span style="white-space:nowrap;">' + p +
+                                ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
                         }
                     },
                     {
@@ -6722,6 +6792,8 @@
                 const diffFilter = $('#diff-filter').val();
                 const cvrFilter = $('#cvr-filter').val();
                 const cvrTrendFilter = $('#cvr-trend-filter').val();
+                const al30TrendFilter = $('#al30-trend-filter').val();
+                const pal30TrendFilter = $('#pal30-trend-filter').val();
                 const cvrDeltaFilter = $('#cvr-delta-filter').val();
                 const dilFilter = $('#dil-filter').val();
                 const ratingFilter = $('#rating-filter').val();
@@ -6922,6 +6994,32 @@
                     });
                 }
 
+                // A L30 arrow filter: rounded A L30 vs AL60 Sold (same rule as the column arrow)
+                if (al30TrendFilter && al30TrendFilter !== 'all') {
+                    amzAddFilter(function(data) {
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
+                        const l30 = Math.round(parseFloat(data.A_L30) || 0);
+                        const l60 = Math.round(parseFloat(data.units_ordered_l60) || 0);
+                        if (al30TrendFilter === 'up') return l30 > l60;
+                        if (al30TrendFilter === 'down') return l30 < l60;
+                        if (al30TrendFilter === 'equal') return l30 === l60;
+                        return true;
+                    });
+                }
+
+                // PAL30 arrow filter: rounded PAL30 vs A L30 (same rule as the column arrow)
+                if (pal30TrendFilter && pal30TrendFilter !== 'all') {
+                    amzAddFilter(function(data) {
+                        if (data.is_parent_summary && parentRowsBypassDataFilters) return true;
+                        const p = Math.round(((parseFloat(data.A_L7_sold) || 0) / 7) * 30);
+                        const l30 = Math.round(parseFloat(data.A_L30) || 0);
+                        if (pal30TrendFilter === 'up') return p > l30;
+                        if (pal30TrendFilter === 'down') return p < l30;
+                        if (pal30TrendFilter === 'equal') return p === l30;
+                        return true;
+                    });
+                }
+
                 // CVR trend filter: CVR L30 vs prior L31–L60 (CVR L60)
                 if (cvrTrendFilter !== 'all') {
                     const cvrTrendTol = 0.1; // Same within ±0.1%
@@ -7101,7 +7199,7 @@
                 }, 100);
             }
 
-            $('#inventory-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #diff-filter, #cvr-filter, #cvr-trend-filter, #cvr-delta-filter, #dil-filter, #rating-filter, #parent-filter, #status-filter, #sold-filter, #sprice-filter').on('change', function() {
+            $('#inventory-filter, #gpft-filter, #roi-filter, #nroi-filter, #npft-filter, #diff-filter, #cvr-filter, #cvr-trend-filter, #al30-trend-filter, #pal30-trend-filter, #cvr-delta-filter, #dil-filter, #rating-filter, #parent-filter, #status-filter, #sold-filter, #sprice-filter').on('change', function() {
                 applyFilters();
             });
 

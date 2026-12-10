@@ -1084,6 +1084,7 @@ class NewTemuoneController extends Controller
             $t30 = 0;
             $t45 = 0;
             $t60 = 0;
+            $t7 = 0;
             $viewsByGoods = [];
             $viewsNoGoods = 0;
             foreach ($kids as $k) {
@@ -1092,6 +1093,7 @@ class NewTemuoneController extends Controller
                 $t30 += (int) ($k['temu_l30'] ?? 0);
                 $t45 += (int) ($k['temu_l45'] ?? 0);
                 $t60 += (int) ($k['temu_l60'] ?? 0);
+                $t7 += (int) ($k['temu_l7'] ?? 0);
                 $v = (int) ($k['views'] ?? 0);
                 $gid = trim((string) ($k['temu_goods_id'] ?? ''));
                 if ($gid === '') {
@@ -1114,6 +1116,7 @@ class NewTemuoneController extends Controller
                 'temu_l30' => $t30,
                 'temu_l45' => $t45,
                 'temu_l60' => $t60,
+                'temu_l7' => $t7,
                 'views' => $views,
                 'cvr_percent' => $views > 0 ? round(($t30 / $views) * 100, 2) : 0.0,
                 'cvr_30' => $views > 0 ? round(($t30 / $views) * 100, 2) : 0.0,
@@ -1226,6 +1229,7 @@ class NewTemuoneController extends Controller
             }
 
             $l60ByNormalizedSku = $l30ByNormalizedSku;
+            $l7ByNormalizedSku = $l30ByNormalizedSku;
 
             $tallyOrders = function (array $window, array &$bucket) use ($normalizeSku, $noSpaceToNormalized): void {
                 foreach ($this->temuOrderQtyBySku($window[0], $window[1]) as $raw => $qty) {
@@ -1245,6 +1249,8 @@ class NewTemuoneController extends Controller
             // Prior 30 complete Pacific days (31–60). Feeds CVR 45 / CVR 60, which is what
             // the CVR up/down arrow and the Sprc Dil CVR overlay compare against.
             $tallyOrders(TemuShopifySalesService::channelMasterL60Window(), $l60ByNormalizedSku);
+            // L7: 7 complete Pacific days ending yesterday. Feeds the Temu L7 / PTL30 columns.
+            $tallyOrders(TemuShopifySalesService::channelMasterL7Window(), $l7ByNormalizedSku);
 
             $lookupStdPrc = $this->buildStdPriceLookup($skus, $normalizeSku);
             $amazonPriceBySku = [];
@@ -1336,6 +1342,7 @@ class NewTemuoneController extends Controller
                 // L45 units being the midpoint of the current and prior 30-day windows.
                 $temuL60 = (int) ($l60ByNormalizedSku[$normalizeSku($sku)] ?? 0);
                 $temuL45 = round(($temuL30 + $temuL60) / 2, 2);
+                $temuL7 = (int) ($l7ByNormalizedSku[$normalizeSku($sku)] ?? 0);
                 $cvr45 = $views > 0 ? round(($temuL45 / $views) * 100, 2) : 0.0;
                 $cvr60 = $views > 0 ? round(($temuL60 / $views) * 100, 2) : 0.0;
 
@@ -1459,6 +1466,7 @@ class NewTemuoneController extends Controller
                     'image_path' => TemuShopifySalesService::cpMasterImageUrl($pm, $values),
                     'temu_l45' => $temuL45,
                     'temu_l60' => $temuL60,
+                    'temu_l7' => $temuL7,
                     'views' => $views,
                     'cvr_percent' => $cvrPercent,
                     'cvr_30' => $cvrPercent,
