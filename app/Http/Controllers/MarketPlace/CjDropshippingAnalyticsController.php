@@ -98,6 +98,8 @@ class CjDropshippingAnalyticsController extends Controller
                     'npft' => $now['npft'],
                     'nroi' => $now['nroi'],
                     'sprice' => $sprice > 0 ? $sprice : null,
+                    // S Pick Price = SPRICE − Ship (never below 0), same as /doba-tabulator.
+                    's_self_pick' => $sprice > 0 ? round(max(0.0, $sprice - $ship), 2) : null,
                     'sgpft' => $sNow['gpft'],
                     'sgroi' => $sNow['groi'],
                     'snpft' => $sNow['npft'],

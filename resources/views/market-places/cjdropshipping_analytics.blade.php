@@ -331,8 +331,10 @@
             const sp = price > 0 ? Math.round(price * 100) / 100 : null;
             const m = cjMetrics(sp, row.getData()) || {};
             const r2 = function (x) { return x == null || !isFinite(x) ? null : Math.round(x * 100) / 100; };
+            const ship = parseFloat(row.getData().Ship_productmaster) || 0;
             row.update({
                 sprice: sp,
+                s_self_pick: sp ? Math.round(Math.max(0, sp - ship) * 100) / 100 : null,
                 sgpft: r2(m.gpft), sgroi: r2(m.groi), snpft: r2(m.npft), snroi: r2(m.nroi)
             });
             row.reformat();
@@ -784,6 +786,25 @@
                                     const v = parseFloat(cell.getValue());
                                     cjSetSprice(row, v > 0 ? v : null);
                                     cjSaveSprice(row);
+                                }
+                            },
+                            {
+                                title: 'S Pick Price',
+                                field: 's_self_pick',
+                                hozAlign: 'center',
+                                width: 90,
+                                sorter: 'number',
+                                headerTooltip: 'S Pick Price = SPRICE − Ship (never below $0), same as /doba-tabulator.',
+                                accessorDownload: function (value, data) {
+                                    return value > 0 ? Number(value).toFixed(2) : '';
+                                },
+                                formatter: function (cell) {
+                                    const d = cell.getRow().getData();
+                                    if (cjIsParent(d)) return '';
+                                    const sprice = parseFloat(d.sprice) || 0;
+                                    const ship = parseFloat(d.Ship_productmaster) || 0;
+                                    const v = sprice > 0 ? Math.max(0, sprice - ship) : 0;
+                                    return v > 0 ? '$' + v.toFixed(2) : '';
                                 }
                             },
                             { title: 'SGPFT%', field: 'sgpft', hozAlign: 'center', width: 70, sorter: cjPctSorter('gpft', 'sprice'), headerTooltip: 'SGPFT% = (SPRICE × margin − Ship − LP) ÷ SPRICE', formatter: cjPctFormatter('gpft', 'sprice') },
