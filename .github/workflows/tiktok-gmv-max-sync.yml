@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: '15 */3 * * *'
   workflow_dispatch:
+    inputs:
+      lifetime_start:
+        description: 'First day of the lifetime window (YYYY-MM-DD)'
+        required: false
+        default: '2023-01-01'
 
 concurrency:
   group: tiktok-gmv-max-sync
@@ -23,6 +28,7 @@ jobs:
       TT_STORE: ${{ secrets.TIKTOK_SHOP_ID }}
       INGEST_KEY: ${{ secrets.TIKTOK_GMV_INGEST_KEY }}
       INGEST_URL: https://inventory.5coremanagement.com/api/tiktok-gmv-max/ingest
+      LT_START_INPUT: ${{ github.event.inputs.lifetime_start }}
     steps:
       - name: Check secrets
         run: |
@@ -148,9 +154,9 @@ jobs:
           }
 
           # 3) campaign-level totals (same columns as the Ads Manager export), <=100 campaigns per request.
-          fetch_campaigns() {
-            local range="$1" start="$2" end="$3" chunk ids page total http code up n
-            : > "crows_$range.ndjson"
+          # pull_campaign_rows FILE START END: appends one {id,cost,orders,revenue,roi} line per campaign to FILE.
+          pull_campaign_rows() {
+            local out="$1" start="$2" end="$3" range="$4" chunk ids page total http code
             for chunk in chunk_*; do
               ids=$(jq -R . < "$chunk" | jq -sc .)
               page=1; total=1
@@ -173,11 +179,16 @@ jobs:
                   {id: ((.dimensions.campaign_id // "") | tostring),
                    cost: ((.metrics.cost // 0) | num), orders: ((.metrics.orders // 0) | num),
                    revenue: ((.metrics.gross_revenue // 0) | num), roi: ((.metrics.roi // null) | if . == null then null else num end)}' \
-                  cresp.json >> "crows_$range.ndjson"
+                  cresp.json >> "$out"
                 total=$(jq -r '.data.page_info.total_page // 1' cresp.json)
                 page=$((page+1))
               done
             done
+          }
+
+          # post_campaigns RANGE START END: uploads crows_RANGE.ndjson (campaign totals) to the app.
+          post_campaigns() {
+            local range="$1" start="$2" end="$3" up n
             [ -f cprod.json ] || build_cprod "crows_$range.ndjson"
             jq -s --slurpfile meta meta.json --slurpfile cprod cprod.json --slurpfile cbud cbudget.json --arg r "$range" --arg s "$start" --arg e "$end" \
               '{range: $r, start_date: $s, end_date: $e,
@@ -193,10 +204,41 @@ jobs:
             summary="$summary | campaigns $range n=$n upload: $(echo "$up" | head -c 160)"
           }
 
+          fetch_campaigns() {
+            local range="$1" start="$2" end="$3"
+            : > "crows_$range.ndjson"
+            pull_campaign_rows "crows_$range.ndjson" "$start" "$end" "$range" || return 1
+            post_campaigns "$range" "$start" "$end"
+          }
+
+          # Lifetime (LT): TikTok's report API only takes a bounded date window, so walk the whole history in
+          # 30-day windows (oldest -> yesterday) and add every campaign's windows together.
+          # LT_START = the day before the first GMV Max campaign; override with the workflow_dispatch input.
+          fetch_campaigns_lifetime() {
+            local from="$1" to="$2" ws we out="crows_LT.ndjson" raw="crows_LT_raw.ndjson"
+            : > "$raw"
+            ws="$from"
+            while [ "$(date -d "$ws" +%s)" -le "$(date -d "$to" +%s)" ]; do
+              we=$(date -d "$ws + 29 days" +%F)
+              [ "$(date -d "$we" +%s)" -gt "$(date -d "$to" +%s)" ] && we="$to"
+              pull_campaign_rows "$raw" "$ws" "$we" LT || return 1
+              ws=$(date -d "$we + 1 day" +%F)
+            done
+            jq -s -c 'group_by(.id)[] | {id: .[0].id, cost: (map(.cost) | add), orders: (map(.orders) | add),
+                       revenue: (map(.revenue) | add)} | .roi = (if .cost > 0 then ((.revenue / .cost * 100 | round) / 100) else null end)' \
+              "$raw" > "$out"
+            post_campaigns LT "$from" "$to"
+          }
+
           rc=0
           fetch_campaigns L30 "$D30" "$TODAY" || rc=1
           fetch_campaigns L7 "$D7" "$TODAY" || rc=1
           fetch_campaigns L1 "$YESTERDAY" "$YESTERDAY" || rc=1
+          # Lifetime is heavy (one report call per 30-day window), so it runs once a day (03:15 UTC run)
+          # and on manual runs, not on every 3-hour run.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(date -u +%H)" = "03" ]; then
+            fetch_campaigns_lifetime "${LT_START_INPUT:-2023-01-01}" "$YESTERDAY" || rc=1
+          fi
           fetch_range L30 "$D30" "$TODAY" || rc=1
           fetch_range L1 "$YESTERDAY" "$YESTERDAY" || rc=1
           echo "::notice title=GMV Max sync::campaigns=$ncamp campaigns_with_budget=$(jq '[.[] | select(. != null)] | length' cbudget.json 2>/dev/null || echo 0) campaigns_with_products=$(jq '[.[] | select(length > 0)] | length' cprod.json 2>/dev/null || echo 0) meta_keys=$metakeys window $D30..$TODAY $summary"

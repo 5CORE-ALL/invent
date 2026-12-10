@@ -36,6 +36,15 @@ class TiktokGmvMaxCampaignsController extends Controller
         } catch (\Throwable) {
             $creativeTotals = [];
         }
+        // Lifetime totals per campaign (range LT, pulled by the sync job) for the Lifetime columns
+        $lifetime = [];
+        try {
+            foreach (TikTokGmvMaxCampaignStore::rows('LT') as $lt) {
+                $lifetime[(string) ($lt['campaign_id'] ?? '')] = $lt;
+            }
+        } catch (\Throwable) {
+            $lifetime = [];
+        }
         // Suggested budget (Sbgt): the rule always runs on the campaign's L30 spend + ACOS, whatever range is shown
         $sbgtEnabled = TikTokSbgtRule::enabled();
         $sbgtByCampaign = [];
@@ -67,6 +76,12 @@ class TiktokGmvMaxCampaignsController extends Controller
                 }
             }
             $row['skus'] = implode(', ', array_keys($skus));
+            $lt = $lifetime[(string) ($row['campaign_id'] ?? '')] ?? null;
+            $row['lt_cost'] = $lt ? (float) $lt['cost'] : null;
+            $row['lt_sku_orders'] = $lt ? (int) $lt['sku_orders'] : null;
+            $row['lt_gross_revenue'] = $lt ? (float) $lt['gross_revenue'] : null;
+            $row['lt_roi'] = ($lt && (float) $lt['cost'] > 0) ? round((float) $lt['gross_revenue'] / (float) $lt['cost'], 2) : null;
+            $row['lt_acos'] = ($lt && (float) $lt['gross_revenue'] > 0) ? round((float) $lt['cost'] / (float) $lt['gross_revenue'] * 100, 2) : null;
             $row['acos'] = (float) $row['gross_revenue'] > 0 ? round((float) $row['cost'] / (float) $row['gross_revenue'] * 100, 2) : null;
             $row['products'] = is_array($ids) ? count($ids) : 0;
             unset($row['item_group_ids']);

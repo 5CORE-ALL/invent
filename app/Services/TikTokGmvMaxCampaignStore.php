@@ -14,7 +14,8 @@ class TikTokGmvMaxCampaignStore
 {
     public const TABLE = 'tiktok_gmv_max_campaigns';
 
-    public const RANGES = ['L30', 'L7', 'L1'];
+    /** LT = lifetime (every day since the first campaign), shown as the "Lifetime" columns on /tiktok-dashboard. */
+    public const RANGES = ['L30', 'L7', 'L1', 'LT'];
 
     public static function ensureTable(): void
     {

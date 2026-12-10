@@ -558,7 +558,7 @@
                       return id ? '<button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none border-0 shadow-none tt-copy" data-copy="' + id + '" title="Copy campaign ID ' + id + '"><i class="far fa-copy"></i></button>' : '';
                   } },
                 { title: 'Campaign name', field: 'campaign_name', width: 270, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
-                numCol('Current budget', 'budget', 125, wholeMoneyCell),
+                numCol('Cp Bgt', 'budget', 125, wholeMoneyCell),
                 { title: 'Sbgt', field: 'sbgt', width: 80, visible: false, sorter: 'number', hozAlign: 'center', headerHozAlign: 'center', headerSortStartingDir: 'desc',
                   headerTooltip: 'Suggested daily budget from the Sbgt rule (L30 ACOS + spend). Click "Sbgt Rule" to edit it.',
                   formatter: function(c) {
@@ -577,6 +577,14 @@
                 numCol('Clicks', 'clicks', 75, intCell),
                 Object.assign(numCol('CVR %', 'cvr', 85, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(2) + '%'; }),
                     { headerTooltip: 'Creative orders ÷ creative clicks (video-level data)' }),
+                // Lifetime = every day since the campaign started (range LT, pulled by the sync job), whatever range button is active
+                Object.assign(numCol('LT Cost', 'lt_cost', 100, wholeMoneyCell), { headerTooltip: 'Lifetime cost (all days since the campaign started)' }),
+                Object.assign(numCol('LT SKU orders', 'lt_sku_orders', 115, intCell), { headerTooltip: 'Lifetime SKU orders' }),
+                Object.assign(numCol('LT Gross revenue', 'lt_gross_revenue', 130, wholeMoneyCell), { headerTooltip: 'Lifetime gross revenue' }),
+                Object.assign(numCol('LT ROI', 'lt_roi', 80, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Number(v).toFixed(1); }),
+                    { headerTooltip: 'Lifetime gross revenue ÷ lifetime cost' }),
+                Object.assign(numCol('LT ACOS', 'lt_acos', 85, function(c) { const v = c.getValue(); return (v == null || v === '') ? '' : Math.round(Number(v)) + '%'; }),
+                    { headerTooltip: 'Lifetime cost ÷ lifetime gross revenue' }),
                 { title: 'Status', field: 'status', width: 65, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
                   formatter: function(c) {
                       const v = c.getValue();
