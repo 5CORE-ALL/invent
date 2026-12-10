@@ -311,10 +311,13 @@ class Ebay1DataController extends Controller
                     foreach (array_keys($specifics) as $existingName) {
                         $haveKeys[$this->aspectKey((string) $existingName)] = (string) $existingName;
                     }
+                    $mainVals = $mainHeads['vals'][$key] ?? [];
                     foreach ($headHashes as $headHash) {
                         foreach ($mainHeads['byCat'][$headHash] ?? [] as $headKey => $headName) {
                             if (! isset($haveKeys[$headKey])) {
-                                $specifics[$headName] = (string) ($techSpecs[$key][$headKey] ?? '');
+                                $specifics[$headName] = (string) ($techSpecs[$key][$headKey] ?? '') !== ''
+                                    ? (string) $techSpecs[$key][$headKey]
+                                    : (string) ($mainVals[$headKey] ?? '');
                                 $haveKeys[$headKey] = $headName;
                             }
                         }
@@ -322,6 +325,18 @@ class Ebay1DataController extends Controller
                             $value = (string) ($techSpecs[$key][$map['source_key']] ?? '');
                             if ($value !== '') {
                                 $specifics[$haveKeys[$headKey] ?? $map['column_name']] = $value;
+                            }
+                        }
+                    }
+                    // A cell still blank takes the value eBay 1 has for the same SKU (the same product), never over an own value.
+                    if ($mainVals !== []) {
+                        foreach ($specifics as $specName => $specValue) {
+                            if (str_starts_with((string) $specName, '__') || (is_scalar($specValue) && trim((string) $specValue) !== '') || ! is_scalar($specValue) && $specValue !== null) {
+                                continue;
+                            }
+                            $mk = $this->aspectKey((string) $specName);
+                            if (isset($mainVals[$mk])) {
+                                $specifics[$specName] = $mainVals[$mk];
                             }
                         }
                     }
@@ -1471,7 +1486,8 @@ class Ebay1DataController extends Controller
     /**
      * eBay 2 / eBay 3: the column heads (item specifics) eBay 1 has, so every head of the eBay 1 page is also a column here.
      * Null on eBay 1 and on every other channel. Heads of a category = item specifics of its eBay 1 SKUs, the columns added by
-     * hand and the Source Data columns. The values are NOT copied: they come from Technical Specifications / this account.
+     * hand and the Source Data columns. A blank cell takes the value eBay 1 has for the same SKU ('vals'), then Technical
+     * Specifications; a value of this account is never replaced. App only, nothing is pushed to eBay.
      *
      * @return array{byCat: array<string, array<string, string>>, skuCat: array<string, string>, sources: array<string, array<string, array{column_name: string, source_key: string}>>, list: list<array{category: string, column: string, source: string}>}|null
      */
@@ -1487,21 +1503,26 @@ class Ebay1DataController extends Controller
 
         $byCat = [];
         $skuCat = [];
+        $vals = [];
         $sources = [];
         $list = [];
         foreach (DB::table($from.'_item_specifics')->select(['sku', 'category_path', 'specifics'])->get() as $row) {
             $path = trim((string) ($row->category_path ?? ''));
-            if ($path === '') {
-                continue;
+            $hash = $path === '' ? null : $this->categoryHash($path);
+            if ($hash !== null) {
+                $skuCat[$this->skuKey((string) $row->sku)] = $hash;
             }
-            $hash = $this->categoryHash($path);
-            $skuCat[$this->skuKey((string) $row->sku)] = $hash;
             $decoded = json_decode((string) $row->specifics, true);
-            foreach (is_array($decoded) ? array_keys($decoded) : [] as $name) {
+            foreach (is_array($decoded) ? $decoded : [] as $name => $value) {
                 $name = trim((string) $name);
                 $key = $this->aspectKey($name);
-                if ($name !== '' && $key !== '' && ! str_starts_with($name, '__') && strlen($name) <= 120 && ! isset($byCat[$hash][$key])) {
-                    $byCat[$hash][$key] = $name;
+                if ($name !== '' && $key !== '' && ! str_starts_with($name, '__') && strlen($name) <= 120) {
+                    if ($hash !== null && ! isset($byCat[$hash][$key])) {
+                        $byCat[$hash][$key] = $name;
+                    }
+                    if (is_scalar($value) && trim((string) $value) !== '') {
+                        $vals[$this->skuKey((string) $row->sku)][$key] = trim((string) $value);
+                    }
                 }
             }
         }
@@ -1519,7 +1540,7 @@ class Ebay1DataController extends Controller
             }
         }
 
-        return $this->mainHeadsMemo = ['byCat' => $byCat, 'skuCat' => $skuCat, 'sources' => $sources, 'list' => $list];
+        return $this->mainHeadsMemo = ['byCat' => $byCat, 'skuCat' => $skuCat, 'vals' => $vals, 'sources' => $sources, 'list' => $list];
     }
 
     /**
