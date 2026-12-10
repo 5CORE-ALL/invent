@@ -31,6 +31,7 @@ jobs:
           TODAY=$(TZ=$ADV_TZ date +%F)
           D30=$(TZ=$ADV_TZ date -d '29 days ago' +%F)
 
+          DEFAULT_FILT="{\"campaign_ids\":[\"$CID\"]}"
           # q DIMS METRICS EXTRA_PARAMS... -> pages merged into q.ndjson (list rows), q.total (total_metrics when asked)
           q() {
             local dims="$1" mets="$2"; shift 2
@@ -45,7 +46,7 @@ jobs:
                   --data-urlencode "store_ids=[\"$TT_STORE\"]" \
                   --data-urlencode "dimensions=$dims" --data-urlencode "metrics=$mets" \
                   --data-urlencode "start_date=$D30" --data-urlencode "end_date=$TODAY" \
-                  --data-urlencode "filtering=${FILT:-{\"campaign_ids\":[\"$CID\"]\}}" \
+                  --data-urlencode "filtering=${FILT:-$DEFAULT_FILT}" \
                   "$@" \
                   --data-urlencode "page=$page" --data-urlencode 'page_size=100') || http=000
                 code=$(jq -r '.code // -1' qr.json 2>/dev/null || echo -1)
