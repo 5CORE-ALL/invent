@@ -932,13 +932,6 @@
                         </ul>
                     </div>
 
-                    <!-- Manual bulk S PRC push: pushes the S PRC each selected SKU shows in the grid (background queue) -->
-                    <button type="button" class="btn btn-sm btn-primary" id="amz-manual-sprice-push-btn" style="display: none;"
-                        title="Manually push the S PRC shown in the grid for the selected SKUs to Amazon (runs in the background; skips INV = 0, no S PRC, and Price already = S PRC)">
-                        <i class="fas fa-paper-plane"></i> Push S PRC
-                        <span class="badge bg-light text-dark ms-1" id="amz-manual-sprice-push-count">0</span>
-                    </button>
-
                     <!-- Column Visibility Dropdown -->
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button"
@@ -1131,6 +1124,13 @@
                                 style="background-color:#6610f2;color:#fff;font-weight:700;cursor:pointer;"
                                 title="S PRC = LMP: SKUs where S PRC equals the landed LMP (L1). Click to filter. Click again to clear."
                                 aria-label="S PRC equals LMP">S PRC <i class="fas fa-equals"></i> LMP: 0</span>
+                            <!-- Manual bulk S PRC push (shown only while rows are selected): pushes the S PRC each selected SKU shows in the grid (background queue) -->
+                            <button type="button" class="btn fs-6 p-2 lh-sm" id="amz-manual-sprice-push-btn"
+                                style="display: none; background-color:#d9480f;border-color:#d9480f;color:#fff;font-weight:700;"
+                                title="Manually push the S PRC shown in the grid for the selected SKUs to Amazon (runs in the background; skips INV = 0, no S PRC, and Price already = S PRC)">
+                                <i class="fas fa-paper-plane"></i> Push S PRC
+                                <span class="badge bg-light text-dark ms-1" id="amz-manual-sprice-push-count">0</span>
+                            </button>
                         </div>
                     </div>
                 </div>
