@@ -114,6 +114,13 @@ jobs:
           done
           echo "A campaign: orders=$Aord"
 
+          # R) shape of the creative rows: which ids do they carry?
+          echo "R dimension keys: $(jq -s '[.[] | (.dimensions | keys | join("+"))] | unique | join(" | ")' d_all.ndjson)"
+          echo "R rows with numeric item_id: $(jq -s '[.[] | select((.dimensions.item_id // "") | test("^[0-9]{1,25}$"))] | length' d_all.ndjson), other: $(jq -s '[.[] | select(((.dimensions.item_id // "") | test("^[0-9]{1,25}$")) | not)] | length' d_all.ndjson)"
+          echo "R other rows orders=$(jq -s '[.[] | select(((.dimensions.item_id // "") | test("^[0-9]{1,25}$")) | not) | (.metrics.orders // "0") | tonumber] | add // 0' d_all.ndjson) cost=$(jq -s '[.[] | select(((.dimensions.item_id // "") | test("^[0-9]{1,25}$")) | not) | (.metrics.cost // "0") | tonumber] | add // 0' d_all.ndjson)"
+          echo "R other item_id values (shape only): $(jq -s '[.[] | select(((.dimensions.item_id // "") | test("^[0-9]{1,25}$")) | not) | (.dimensions.item_id // "null") | tostring | gsub("[0-9]";"9") | .[0:20]] | group_by(.) | map("\(.[0])x\(length)") | join(",")' d_all.ndjson)"
+          echo "R rows with orders>0: $(jq -s '[.[] | select((.metrics.orders // "0") | tonumber > 0)] | length' d_all.ndjson), distinct item_id among them: $(jq -s '[.[] | select((.metrics.orders // "0") | tonumber > 0) | .dimensions.item_id] | unique | length' d_all.ndjson)"
+
           # E) products that have orders: how many of them show ANY video-attributed order?
           jq -r 'select((.metrics.orders // "0") | tonumber > 0) | .dimensions.item_group_id' <(cat q.ndjson 2>/dev/null) > /dev/null 2>&1 || true
 
