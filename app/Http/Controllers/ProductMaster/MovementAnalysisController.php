@@ -311,6 +311,85 @@ class MovementAnalysisController extends Controller
         return $out;
     }
 
+    /**
+     * 30-day Dil % line for ONE SKU (the history dot on the Dil % 7D column). Read only.
+     *
+     * One point per Pacific day, today - (days - 1) .. today, from pricing_master_daily_snapshots_sku.
+     * A day with no snapshot is returned as dil = null (source "missing"): never forward-filled or guessed.
+     * A day with no stock has no Dil % (source "no_inv"). Today is the live Dil % passed by the page (source "live")
+     * when given, otherwise today's snapshot if one exists.
+     */
+    public function skuDilHistory(Request $request)
+    {
+        $sku = preg_replace('/\s+/', ' ', trim((string) $request->query('sku', '')));
+        if ($sku === '') {
+            return response()->json(['success' => false, 'message' => 'SKU is required.'], 422);
+        }
+        $days = max(8, min(90, (int) $request->query('days', 30)));
+        $tz = 'America/Los_Angeles';
+        $today = now($tz)->startOfDay();
+        $start = $today->copy()->subDays($days - 1);
+        $marker = $today->copy()->subDays(self::DIL_HISTORY_DAYS)->toDateString();
+
+        $snap = [];
+        try {
+            if (Schema::hasTable('pricing_master_daily_snapshots_sku')) {
+                $hasDil = Schema::hasColumn('pricing_master_daily_snapshots_sku', 'dil_percent');
+                $cols = ['snapshot_date', 'inventory', 'overall_l30'];
+                if ($hasDil) {
+                    $cols[] = 'dil_percent';
+                }
+                $rows = DB::table('pricing_master_daily_snapshots_sku')
+                    ->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper($sku)])
+                    ->where('snapshot_date', '>=', $start->toDateString())
+                    ->where('snapshot_date', '<=', $today->toDateString())
+                    ->get($cols);
+                foreach ($rows as $r) {
+                    $snap[substr((string) $r->snapshot_date, 0, 10)] = $r;
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Movement Analysis: SKU Dil history failed: '.$e->getMessage());
+        }
+
+        $live = $request->query('current');
+        $live = ($live !== null && $live !== '' && is_numeric($live)) ? round((float) $live, 2) : null;
+
+        $out = [];
+        for ($d = $start->copy(); $d->lte($today); $d->addDay()) {
+            $date = $d->toDateString();
+            $row = ['date' => $date, 'label' => $d->format('M j'), 'dil' => null, 'inv' => null, 'l30' => null, 'source' => 'missing'];
+            $r = $snap[$date] ?? null;
+            if ($r !== null) {
+                $inv = (int) ($r->inventory ?? 0);
+                $l30 = (int) ($r->overall_l30 ?? 0);
+                $row['inv'] = $inv;
+                $row['l30'] = $l30;
+                if ($inv <= 0) {
+                    $row['source'] = 'no_inv';
+                } else {
+                    $row['dil'] = (isset($r->dil_percent) && $r->dil_percent !== null)
+                        ? round((float) $r->dil_percent, 2)
+                        : round($l30 / $inv * 100, 2);
+                    $row['source'] = 'snapshot';
+                }
+            }
+            if ($date === $today->toDateString() && $live !== null) {
+                $row['dil'] = $live;
+                $row['source'] = 'live';
+            }
+            $out[] = $row;
+        }
+
+        return response()->json([
+            'success' => true,
+            'sku' => $sku,
+            'days' => $days,
+            'marker_date' => $marker,
+            'data' => $out,
+        ]);
+    }
+
     public function movementDilHistory()
     {
         return response()->json([

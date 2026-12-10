@@ -25,6 +25,13 @@
         .mat-sname { flex: 1 1 auto; min-width: 110px; font-weight: 600; color: #334155; }
         .mat-snum { min-width: 92px; text-align: right; font-weight: 700; }
         .mat-scnt { min-width: 50px; text-align: right; color: #64748b; }
+        /* History dot next to Dil % 7D: click opens the 30-day Dil % line for that SKU. */
+        .mat-hist-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: none; padding: 0; margin-left: 5px; vertical-align: middle; cursor: pointer; background: #9ca3af; box-shadow: 0 0 0 1px rgba(15, 23, 42, .12); }
+        .mat-hist-dot:hover { transform: scale(1.4); }
+        .mat-hist-dot--green { background: #22c55e; }
+        .mat-hist-dot--red { background: #ef4444; }
+        .mat-hist-dot--gray { background: #9ca3af; }
+        #matHistModal .mat-hist-canvas-wrap { height: 280px; }
         .mat-sdot { display: inline-block; width: 14px; height: 14px; flex: 0 0 14px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12); }
     </style>
 @endsection
@@ -57,11 +64,28 @@
             </div>
         </div>
     </div>
+    <div class="modal fade" id="matHistModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title" id="mat-hist-title">Dil % history</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-1" id="mat-hist-sub"></div>
+                    <div class="mat-hist-canvas-wrap"><canvas id="mat-hist-canvas"></canvas></div>
+                    <div class="small text-muted mt-2">Days with no saved history are gaps in the line (never filled in). The orange ring is the day used for Dil % 7D; the last point is today's live Dil %.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
 @include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('script')
     <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script>
         (function () {
             const SLABS = [
@@ -87,6 +111,86 @@
             // Full dollars (per SKU), e.g. $12,345.
             function usd(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('en-US'); }
             function pctText(v) { return v == null ? '—' : v.toFixed(2) + '%'; }
+            // Dot colour: Dil % now vs 7 days ago. Green up, red down, gray when equal or there is no 7D value.
+            function dilDotClass(r) {
+                if (r.dil_7d == null) return 'mat-hist-dot--gray';
+                const d = Math.round((num(r.dil) - num(r.dil_7d)) * 100) / 100;
+                return d > 0 ? 'mat-hist-dot--green' : (d < 0 ? 'mat-hist-dot--red' : 'mat-hist-dot--gray');
+            }
+            let histChart = null, histReq = 0;
+            function openDilHistory(sku) {
+                const row = allRows.filter(function (r) { return r.sku === sku; })[0] || {};
+                const reqId = ++histReq;
+                document.getElementById('mat-hist-title').textContent = 'Dil % history · ' + sku;
+                document.getElementById('mat-hist-sub').textContent = 'Loading…';
+                if (histChart) { histChart.destroy(); histChart = null; }
+                const modalEl = document.getElementById('matHistModal');
+                if (typeof bootstrap !== 'undefined' && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                const url = '/movement-analysis-sku-dil-history?days=30&sku=' + encodeURIComponent(sku)
+                    + (isFinite(parseFloat(row.dil)) ? '&current=' + encodeURIComponent(row.dil) : '');
+                fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+                    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                    .then(function (res) {
+                        if (reqId !== histReq) return;
+                        drawDilHistory(res.data || [], res.marker_date, row);
+                    })
+                    .catch(function () {
+                        if (reqId === histReq) document.getElementById('mat-hist-sub').textContent = 'Could not load history.';
+                    });
+            }
+            function drawDilHistory(points, markerDate, row) {
+                const have = points.filter(function (p) { return p.dil != null; }).length;
+                document.getElementById('mat-hist-sub').textContent = have + ' of ' + points.length + ' days have history'
+                    + (markerDate ? ' · Dil % 7D day: ' + markerDate : '');
+                const canvas = document.getElementById('mat-hist-canvas');
+                if (!canvas || typeof Chart === 'undefined') return;
+                const color = '#4e73df';
+                const markIdx = points.findIndex(function (p) { return p.date === markerDate; });
+                const lastIdx = points.length - 1;
+                if (histChart) histChart.destroy();
+                histChart = new Chart(canvas.getContext('2d'), {
+                    type: 'line',
+                    data: {
+                        labels: points.map(function (p) { return p.label; }),
+                        datasets: [{
+                            data: points.map(function (p) { return p.dil; }),
+                            borderColor: color, backgroundColor: color + '22', fill: true, tension: 0.25, borderWidth: 1.5, spanGaps: false,
+                            pointRadius: points.map(function (p, i) { return i === markIdx ? 6 : (i === lastIdx ? 5 : 3); }),
+                            pointBackgroundColor: points.map(function (p, i) { return i === lastIdx ? '#22c55e' : color; }),
+                            pointBorderColor: points.map(function (p, i) { return i === markIdx ? '#fd7e14' : (i === lastIdx ? '#22c55e' : color); }),
+                            pointBorderWidth: points.map(function (p, i) { return i === markIdx ? 3 : 1; }),
+                        }],
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: { callbacks: {
+                                label: function (ctx) {
+                                    const p = points[ctx.dataIndex];
+                                    if (p.dil == null) return ' No history for this day';
+                                    return ' Dil ' + p.dil.toFixed(2) + '%' + (p.source === 'live' ? ' (live)' : '');
+                                },
+                                afterLabel: function (ctx) {
+                                    const p = points[ctx.dataIndex];
+                                    return p.inv == null ? '' : 'INV ' + p.inv + ' · L30 ' + p.l30;
+                                },
+                            } },
+                        },
+                        scales: {
+                            y: { beginAtZero: true, ticks: { font: { size: 10 }, callback: function (v) { return v + '%'; } } },
+                            x: { ticks: { maxRotation: 90, minRotation: 90, autoSkip: false, font: { size: 9 } } },
+                        },
+                    },
+                });
+            }
+            document.getElementById('matHistModal').addEventListener('hidden.bs.modal', function () {
+                if (histChart) { histChart.destroy(); histChart = null; }
+            });
+            document.getElementById('movement-analysis-table').addEventListener('click', function (e) {
+                const dot = e.target.closest('.mat-hist-dot');
+                if (dot) { e.stopPropagation(); openDilHistory(dot.getAttribute('data-sku')); }
+            });
             // Why a SKU has no Dil % for the history day (it is never replaced by today's Dil %).
             function dil7Reason(r) {
                 const d = r.dil_7d_date || 'that day';
@@ -242,13 +346,14 @@
                         headerTooltip: 'Dil % exactly 7 days ago (Pacific date), from the daily SKU history. Blank = no history for that day.',
                         formatter: function (cell) {
                             const r = cell.getRow().getData();
+                            const dot = '<button type="button" class="mat-hist-dot ' + dilDotClass(r) + '" data-sku="' + esc(r.sku) + '" title="Dil % history (last 30 days)"></button>';
                             if (r.dil_7d == null) {
-                                return '<span class="text-muted" title="' + esc(dil7Reason(r)) + '">—</span>';
+                                return '<span class="text-muted" title="' + esc(dil7Reason(r)) + '">—</span>' + dot;
                             }
                             const v = num(r.dil_7d), diff = num(r.dil) - v;
                             const tip = 'Dil % on ' + (r.dil_7d_date || '') + ': ' + v.toFixed(2) + '% (INV ' + num(r.inv_7d) + ', L30 ' + num(r.l30_7d) + '). Now: '
                                 + num(r.dil).toFixed(2) + '% (' + (diff >= 0 ? '+' : '') + diff.toFixed(2) + ' pts)';
-                            return '<span title="' + esc(tip) + '" style="color:' + slabColor(v) + ';font-weight:700;">' + v.toFixed(2) + '%</span>';
+                            return '<span title="' + esc(tip) + '" style="color:' + slabColor(v) + ';font-weight:700;">' + v.toFixed(2) + '%</span>' + dot;
                         },
                     },
                     {

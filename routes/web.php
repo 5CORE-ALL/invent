@@ -659,6 +659,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/costprice-analysis-data-view', [CostpriceAnalysisController::class, 'getViewCostpriceAnalysisData']);
     Route::get('/movement-analysis-data-view', [MovementAnalysisController::class, 'getViewMovementAnalysisData']);
     Route::get('/movement-analysis-dil-history', [MovementAnalysisController::class, 'movementDilHistory']);
+    Route::get('/movement-analysis-sku-dil-history', [MovementAnalysisController::class, 'skuDilHistory']);
     Route::get('/forecast-analysis-data-view', [ForecastAnalysisController::class, 'getViewForecastAnalysisData']);
     Route::get('/forecast-analysis/row-categories', [ForecastAnalysisController::class, 'rowCategories'])->name('forecast.analysis.row.categories');
     Route::post('/updateForcastSheet', [ForecastAnalysisController::class, 'updateForcastSheet']);
