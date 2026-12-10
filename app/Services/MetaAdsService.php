@@ -527,9 +527,35 @@ class MetaAdsService
 
             $response = \Illuminate\Support\Facades\Http::post($url, $params);
             
-            $requestPayload = $params;
+            // Never persist the access token in the audit log.
+            $requestPayload = $budgetData;
             $responsePayload = $response->json();
-            $success = $response->successful();
+            $success = $response->successful()
+                && (($responsePayload['success'] ?? false) === true || isset($responsePayload['id']));
+
+            // Mirror the new budget locally so the UI shows it right away
+            // instead of the stale value until the next daily Meta sync.
+            // Meta takes minor units (cents); local tables store dollars.
+            if ($success) {
+                try {
+                    $local = [];
+                    if (isset($budgetData['daily_budget'])) {
+                        $local['daily_budget'] = $budgetData['daily_budget'] / 100;
+                    }
+                    if (isset($budgetData['lifetime_budget'])) {
+                        $local['lifetime_budget'] = $budgetData['lifetime_budget'] / 100;
+                    }
+                    if ($local) {
+                        $model = $entityType === 'adset' ? MetaAdSet::class : MetaCampaign::class;
+                        $model::where('meta_id', $entityMetaId)->update($local);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('MetaAdsService: budget updated on Meta but local mirror failed', [
+                        'entity_meta_id' => $entityMetaId,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
 
             // Log the action
             try {

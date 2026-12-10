@@ -510,8 +510,9 @@ class MetaAdsManagerController extends Controller
 
         try {
             $budgetData = array_filter([
-                'daily_budget' => $request->daily_budget ? (int)($request->daily_budget * 100) : null, // Convert to cents
-                'lifetime_budget' => $request->lifetime_budget ? (int)($request->lifetime_budget * 100) : null,
+                // Convert to cents. round() — (int)(19.99 * 100) truncates to 1998.
+                'daily_budget' => $request->daily_budget ? (int) round($request->daily_budget * 100) : null,
+                'lifetime_budget' => $request->lifetime_budget ? (int) round($request->lifetime_budget * 100) : null,
             ]);
 
             if (empty($budgetData)) {

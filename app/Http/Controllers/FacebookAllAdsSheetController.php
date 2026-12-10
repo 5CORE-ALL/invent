@@ -2225,6 +2225,19 @@ class FacebookAllAdsSheetController extends Controller
                 ];
                 continue;
             }
+            // Archived / deleted campaigns can be neither paused nor given a budget — Meta
+            // answers "This campaign has been deleted". Retrying them on every page load
+            // burned thousands of API calls and tripped Meta's rate limit, which then
+            // blocked the real budget pushes. Don't call Meta for them at all.
+            if ($this->facebookCampaignIsGone($cid)) {
+                $skipped++;
+                $results[] = [
+                    'campaign_id' => $cid,
+                    'status'      => 'skipped',
+                    'reason'      => 'Campaign is archived/deleted on Meta',
+                ];
+                continue;
+            }
             if ($pause) {
                 if ($auto && $this->facebookCampaignAlreadyPaused($cid)) {
                     $skipped++;
@@ -2439,6 +2452,17 @@ class FacebookAllAdsSheetController extends Controller
      * or when this sheet paused it in the last 12 hours and we have no
      * newer "active" status locally.
      */
+    private function facebookCampaignIsGone(string $cid): bool
+    {
+        if (! Schema::hasTable('meta_campaigns')) {
+            return false;
+        }
+        $status = strtoupper((string) DB::table('meta_campaigns')
+            ->where('meta_id', $cid)->orderByDesc('synced_at')->value('status'));
+
+        return in_array($status, ['ARCHIVED', 'DELETED'], true);
+    }
+
     private function facebookCampaignAlreadyPaused(string $cid): bool
     {
         if (Schema::hasTable('meta_campaigns')) {

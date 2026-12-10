@@ -5666,7 +5666,7 @@
                 const raw = r['Sbgt'];
                 const blank = raw === null || raw === undefined || String(raw).trim() === '';
                 if (!cid || !/^\d{6,}$/.test(cid) || faasAutoPausedIds.has(cid)) return;
-                if (/paus/i.test(String(r.Status || ''))) return;
+                if (/paus|archiv|delet/i.test(String(r.Status || ''))) return;
                 if (!(r._pause || (!blank && toNumber(raw) === 0))) return;
                 faasAutoPausedIds.add(cid);
                 targets.push({ campaign_id: cid, sbgt: 0, pause: true, auto: true });
