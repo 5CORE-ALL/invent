@@ -307,16 +307,23 @@
             loadCreatives(function(all) {
                 const rows = all.filter(function(r) { return String(r.campaign_id) === cid; });
                 const sum = function(f) { return rows.reduce(function(a, r) { return a + Number(r[f] || 0); }, 0); };
-                const cost = sum('cost'), rev = sum('gross_revenue');
+                const cost = sum('cost'), rev = sum('gross_revenue'), cOrders = sum('sku_orders');
+                // Badges 1-6 are the CAMPAIGN totals, the same numbers as this campaign's row in the table.
+                // The "CREATIVES ..." badges are sums of the video rows below: TikTok attributes only part of a
+                // campaign's cost / orders / revenue to individual videos, so those are always lower.
+                const campCost = Number(camp.cost || 0), campRev = Number(camp.gross_revenue || 0), campOrders = Number(camp.sku_orders || 0);
+                const tipC = 'Campaign total (same as the table row)', tipV = 'Sum of the creative (video) rows below - TikTok attributes only part of the campaign to videos';
                 $('#tt-camp-badges').html(
                     '<span class="badge bg-primary">CREATIVES: ' + rows.length + '</span>' +
-                    '<span class="badge bg-success" title="Campaign total from the campaigns table">CAMPAIGN COST: ' + money(camp.cost) + '</span>' +
-                    '<span class="badge bg-info" title="Sum of the creative rows below">CREATIVES COST: ' + money(cost) + '</span>' +
-                    '<span class="badge bg-light text-dark border" title="Spend TikTok does not attribute to a specific video">NOT ATTRIBUTED: ' + money(Math.max(0, Number(camp.cost || 0) - cost)) + '</span>' +
-                    '<span class="badge bg-secondary">SKU ORDERS: ' + sum('sku_orders').toLocaleString('en-US') + '</span>' +
-                    '<span class="badge bg-dark">GROSS REVENUE: ' + money(rev) + '</span>' +
-                    '<span class="badge bg-danger">ACOS: ' + (rev > 0 ? (cost / rev * 100).toFixed(2) + '%' : '-') + '</span>' +
-                    '<span class="badge bg-warning text-dark">ROI: ' + (cost > 0 ? (rev / cost).toFixed(2) : '-') + '</span>' +
+                    '<span class="badge bg-success" title="' + tipC + '">CAMPAIGN COST: ' + money(campCost) + '</span>' +
+                    '<span class="badge bg-secondary" title="' + tipC + '">CAMPAIGN ORDERS: ' + campOrders.toLocaleString('en-US') + '</span>' +
+                    '<span class="badge bg-dark" title="' + tipC + '">CAMPAIGN REVENUE: ' + money(campRev) + '</span>' +
+                    '<span class="badge bg-danger" title="' + tipC + ': cost ÷ gross revenue">ACOS: ' + (campRev > 0 ? (campCost / campRev * 100).toFixed(2) + '%' : '-') + '</span>' +
+                    '<span class="badge bg-warning text-dark" title="' + tipC + ': gross revenue ÷ cost">ROI: ' + (campCost > 0 ? (campRev / campCost).toFixed(2) : '-') + '</span>' +
+                    '<span class="badge bg-info" title="' + tipV + '">CREATIVES COST: ' + money(cost) + '</span>' +
+                    '<span class="badge bg-light text-dark border" title="Campaign cost TikTok does not assign to a specific video">NOT ATTRIBUTED: ' + money(Math.max(0, campCost - cost)) + '</span>' +
+                    '<span class="badge bg-info" title="' + tipV + '">CREATIVES ORDERS: ' + cOrders.toLocaleString('en-US') + '</span>' +
+                    '<span class="badge bg-info" title="' + tipV + '">CREATIVES REVENUE: ' + money(rev) + '</span>' +
                     '<span class="badge bg-light text-dark border">Campaign budget: ' + (camp.budget == null ? '-' : money(camp.budget)) + '</span>'
                 );
                 const build = function() {
