@@ -8979,6 +8979,9 @@
                 new bootstrap.Toast(toast).show();
                 toast.addEventListener('hidden.bs.toast', function() { toast.remove(); });
             }
+            // Expose for the global-scope Amz push logic (partials/amazon-pef-promo): its amzPefToast() looks for a global showToast,
+            // otherwise messages ("Select SKUs first", "Queued N SKU(s)", ...) are only console.logged and the user sees nothing.
+            window.showToast = showToast;
 
             // Load Competitors Modal Function
             // Pass options.refresh = true to live-fetch price + delivery (ship) via SerpApi
