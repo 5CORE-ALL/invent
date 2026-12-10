@@ -673,8 +673,8 @@
 
                     <select id="pel7-trend-filter" class="form-select form-select-sm pricing-filter-item"
                         style="width: auto; display: inline-block;"
-                        title="PEL7 arrow: Up = PEL7 &gt; E L30, Down = PEL7 &lt; E L30, Equal = same">
-                        <option value="all" selected>PEL7 ↑↓</option>
+                        title="PEL30 arrow: Up = PEL30 &gt; E L30, Down = PEL30 &lt; E L30, Equal = same">
+                        <option value="all" selected>PEL30 ↑↓</option>
                         <option value="up">↑ Up</option>
                         <option value="down">↓ Down</option>
                         <option value="equal">– Equal</option>
@@ -5445,12 +5445,12 @@
                         }
                     },
                     {
-                        title: "PEL7",
+                        title: "PEL30",
                         field: "p_el7",
                         hozAlign: "center",
                         width: 72,
                         sorter: "number",
-                        headerTooltip: "Projected eBay units sold (30-day pace) = EL7 Sold ÷ 7 × 30. Per-SKU version of the P Qty badge. Arrow compares PEL7 vs E L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                        headerTooltip: "Projected eBay units sold (30-day pace) = EL7 Sold ÷ 7 × 30. Per-SKU version of the P Qty badge. Arrow compares PEL30 vs E L30: green up = projected is higher, red down = projected is lower, grey = equal.",
                         mutator: function(value, data) {
                             return ((parseFloat(data['eBay L7']) || 0) / 7) * 30;
                         },
@@ -5462,7 +5462,7 @@
                             if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
                             else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
                             const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
-                            const tip = 'PEL7 ' + p + ' vs E L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) – ' + label;
+                            const tip = 'PEL30 ' + p + ' vs E L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) – ' + label;
                             return '<span style="white-space:nowrap;">' + p +
                                 ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
                         }
@@ -6911,7 +6911,7 @@
                     });
                 }
 
-                // PEL7 arrow filter — same rule as the arrow on the PEL7 column (rounded PEL7 vs E L30)
+                // PEL30 arrow filter — same rule as the arrow on the PEL30 column (rounded PEL30 vs E L30)
                 const pel7Trend = $('#pel7-trend-filter').val();
                 if (pel7Trend && pel7Trend !== 'all') {
                     table.addFilter(function(data) {
@@ -7765,7 +7765,7 @@
                 'E Dil%': 'Dil%',
                 'eBay L30': 'eBay L30',
                 'eBay L7': 'EL7 Sold',
-                'p_el7': 'PEL7',
+                'p_el7': 'PEL30',
                 'eBay L45': 'eBay L45',
                 'eBay L60': 'eBay L60',
                 'growth_percent': 'Growth',
