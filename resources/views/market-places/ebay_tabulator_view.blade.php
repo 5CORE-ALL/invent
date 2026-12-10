@@ -5419,6 +5419,20 @@
                         }
                     },
                     {
+                        title: "PEL7",
+                        field: "p_el7",
+                        hozAlign: "center",
+                        width: 55,
+                        sorter: "number",
+                        headerTooltip: "Projected eBay units sold (30-day pace) = EL7 Sold ÷ 7 × 30. Per-SKU version of the P Qty badge.",
+                        mutator: function(value, data) {
+                            return ((parseFloat(data['eBay L7']) || 0) / 7) * 30;
+                        },
+                        formatter: function(cell) {
+                            return Math.round(parseFloat(cell.getValue()) || 0);
+                        }
+                    },
+                    {
                         title: "Coupon",
                         field: "zero_sold_coupon_code",
                         hozAlign: "center",
@@ -7690,6 +7704,7 @@
                 'E Dil%': 'Dil%',
                 'eBay L30': 'eBay L30',
                 'eBay L7': 'EL7 Sold',
+                'p_el7': 'PEL7',
                 'eBay L45': 'eBay L45',
                 'eBay L60': 'eBay L60',
                 'growth_percent': 'Growth',
