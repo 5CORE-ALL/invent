@@ -93,7 +93,12 @@
 </div>
 
 <script>
+    // The button is rendered by the shared .fab-dock, which comes AFTER this script in the page, so wait for it.
     (function () {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+        else init();
+
+        function init() {
         var fab = document.getElementById('sopFab');
         if (!fab) return;
         // never inside an embedded iframe
@@ -168,6 +173,7 @@
 
         // red triangle / green dot on the icon without opening the modal
         load().catch(function () {});
+        }
     })();
 </script>
 @endunless
