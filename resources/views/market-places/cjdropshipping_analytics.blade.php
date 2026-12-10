@@ -757,7 +757,7 @@
                                 }
                             },
                             { title: 'Price', field: 'cj_commodity_price', hozAlign: 'center', width: 80, sorter: 'number', headerTooltip: 'CJ Commodity price (with shipping)', formatter: cjMoneyFormatter },
-                            { title: 'Pickup Price', field: 'cj_self_pickup_price', hozAlign: 'center', width: 80, sorter: 'number', headerTooltip: 'CJ Self-pickup price (without shipping); falls back to Declaration price when Self-pickup is blank', formatter: cjMoneyFormatter },
+                            { title: 'Pickup Price', field: 'cj_self_pickup_price', hozAlign: 'center', width: 80, sorter: 'number', headerTooltip: 'CJ "Self-pickup Price ($)" column of the uploaded sheet (without shipping). Blank in the sheet = blank here.', formatter: cjMoneyFormatter },
                             { title: 'LP', field: 'LP_productmaster', hozAlign: 'center', width: 70, sorter: 'number', headerTooltip: 'Landed price (Product Master)', formatter: cjMoneyFormatter },
                             { title: 'Ship', field: 'Ship_productmaster', hozAlign: 'center', width: 70, sorter: 'number', headerTooltip: 'Shipping cost (Product Master)', formatter: cjMoneyFormatter },
                             { title: 'GPFT%', field: 'gpft', hozAlign: 'center', width: 70, sorter: cjPctSorter('gpft', 'price'), headerTooltip: 'GPFT% = (Price × margin − Ship − LP) ÷ Price. Margin = Marketplace % page (CJ row, else Doba).', formatter: cjPctFormatter('gpft', 'price') },

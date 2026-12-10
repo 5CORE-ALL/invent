@@ -106,12 +106,8 @@ class CjDropshippingAnalyticsController extends Controller
                     'cj_sku' => $cj->sku ?? null,
                     'cj_option' => $cjOption !== '' ? $cjOption : null,
                     'cj_commodity_price' => $cj && (float) $cj->commodity_price > 0 ? (float) $cj->commodity_price : null,
-                    // Pickup price: Self-pickup price if filled, otherwise the Declaration price.
-                    'cj_self_pickup_price' => $cj
-                        ? ((float) $cj->self_pickup_price > 0
-                            ? (float) $cj->self_pickup_price
-                            : ((float) $cj->declaration_price > 0 ? (float) $cj->declaration_price : null))
-                        : null,
+                    // Pickup price: the sheet's "Self-pickup Price ($)" column only (blank stays blank).
+                    'cj_self_pickup_price' => $cj && (float) $cj->self_pickup_price > 0 ? (float) $cj->self_pickup_price : null,
                     'cj_declaration_price' => $cj && (float) $cj->declaration_price > 0 ? (float) $cj->declaration_price : null,
                     'id' => $pm->id,
                     'Parent' => $parent,
