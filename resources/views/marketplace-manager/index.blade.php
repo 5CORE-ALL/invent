@@ -51,9 +51,6 @@
                 <a href="{{ route('marketplace.manager.shopify.active') }}" class="btn btn-sm btn-outline-dark">
                     View Shopify SKUs
                 </a>
-                <a href="{{ route('marketplace.manager.cjdropshipping.orders') }}" class="btn btn-sm btn-outline-primary" title="Orders of the CJ Dropshipping supplier account">
-                    CJ Orders
-                </a>
             </div>
         </div>
 
@@ -133,7 +130,7 @@
                                             <span class="mm-mp-missing">—</span>
                                         @endif
                                     </td>
-                                    <td>{{ $hasManager ? number_format((int) ($ch['listings_count'] ?? 0)) : '—' }}</td>
+                                    <td>{{ ($hasManager && ($ch['listings_count'] ?? null) !== null) ? number_format((int) $ch['listings_count']) : '—' }}</td>
                                     <td>
                                         @if(! $hasManager)
                                             <span class="mm-mp-missing">—</span>
@@ -162,7 +159,7 @@
                                     </td>
                                     <td class="text-end">
                                         @if($hasManager)
-                                            <a href="{{ route('marketplace.manager.show', $ch['slug']) }}" class="btn btn-sm btn-outline-primary">Manage</a>
+                                            <a href="{{ $ch['manage_url'] ?? route('marketplace.manager.show', $ch['slug']) }}" class="btn btn-sm btn-outline-primary">Manage</a>
                                         @else
                                             <span class="mm-mp-missing">—</span>
                                         @endif

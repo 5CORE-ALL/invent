@@ -46,6 +46,7 @@ class MarketplaceManagerController extends Controller
     public function index(): View
     {
         $channels = $this->buildIndexRows();
+        $channels[] = $this->cjDropshippingRow();
         $catalog = app(ShopifyLiveVerifiedCatalogService::class);
 
         return view('marketplace-manager.index', [
@@ -102,6 +103,41 @@ class MarketplaceManagerController extends Controller
         }
 
         return $rows;
+    }
+
+    /**
+     * CJ Dropshipping row: its own entry like the other marketplaces, but order fetch only (no Shopify import,
+     * inventory or listing sync), so it is not part of MarketplaceManagerRegistry.
+     *
+     * @return array<string, mixed>
+     */
+    protected function cjDropshippingRow(): array
+    {
+        $mp = $this->resolveMpChannel(
+            ['CJdropshipping', 'CJ Dropshipping', 'CJDropshipping', 'cjdropshipping'],
+            $this->channelMasterIndexFromRows($this->allChannelMasterRows())
+        );
+
+        return [
+            'slug' => 'cjdropshipping',
+            'label' => 'CJ Dropshipping',
+            'short' => 'CJ',
+            'source_shop' => 'Shopify B2C',
+            'logo' => null,
+            'enabled' => true,
+            'has_manager' => true,
+            'connected' => app(\App\Services\CjDropshippingApiService::class)->isConfigured(),
+            'listings_count' => null,
+            'sync_settings' => [
+                'inventory' => ['inventory_sync' => false],
+                'order' => ['fetch_orders' => true, 'auto_import_to_shopify' => false],
+            ],
+            'manage_url' => route('marketplace.manager.cjdropshipping.orders'),
+            'mp_channel' => $mp['channel'] ?? null,
+            'mp_alias' => $mp['alias'] ?? null,
+            'mp_missing_link' => $mp['missing_link'] ?? null,
+            'mp_is_active' => (bool) ($mp['is_active'] ?? false),
+        ];
     }
 
     /**
