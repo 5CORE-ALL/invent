@@ -671,6 +671,15 @@
                         <option value="equal">– Equal</option>
                     </select>
 
+                    <select id="pel7-trend-filter" class="form-select form-select-sm pricing-filter-item"
+                        style="width: auto; display: inline-block;"
+                        title="PEL7 arrow: Up = PEL7 &gt; E L30, Down = PEL7 &lt; E L30, Equal = same">
+                        <option value="all" selected>PEL7 ↑↓</option>
+                        <option value="up">↑ Up</option>
+                        <option value="down">↓ Down</option>
+                        <option value="equal">– Equal</option>
+                    </select>
+
                     <select id="nrl-filter" class="form-select form-select-sm pricing-filter-item"
                         style="width: auto; display: inline-block;">
                         <option value="all">Status</option>
@@ -5439,14 +5448,23 @@
                         title: "PEL7",
                         field: "p_el7",
                         hozAlign: "center",
-                        width: 55,
+                        width: 72,
                         sorter: "number",
-                        headerTooltip: "Projected eBay units sold (30-day pace) = EL7 Sold ÷ 7 × 30. Per-SKU version of the P Qty badge.",
+                        headerTooltip: "Projected eBay units sold (30-day pace) = EL7 Sold ÷ 7 × 30. Per-SKU version of the P Qty badge. Arrow compares PEL7 vs E L30: green up = projected is higher, red down = projected is lower, grey = equal.",
                         mutator: function(value, data) {
                             return ((parseFloat(data['eBay L7']) || 0) / 7) * 30;
                         },
                         formatter: function(cell) {
-                            return Math.round(parseFloat(cell.getValue()) || 0);
+                            const rowData = cell.getRow().getData() || {};
+                            const p = Math.round(parseFloat(cell.getValue()) || 0);
+                            const l30 = Math.round(parseFloat(rowData['eBay L30']) || 0);
+                            let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                            if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                            else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                            const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                            const tip = 'PEL7 ' + p + ' vs E L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) – ' + label;
+                            return '<span style="white-space:nowrap;">' + p +
+                                ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
                         }
                     },
                     {
@@ -6893,6 +6911,19 @@
                     });
                 }
 
+                // PEL7 arrow filter — same rule as the arrow on the PEL7 column (rounded PEL7 vs E L30)
+                const pel7Trend = $('#pel7-trend-filter').val();
+                if (pel7Trend && pel7Trend !== 'all') {
+                    table.addFilter(function(data) {
+                        const p = Math.round((((parseFloat(data['eBay L7']) || 0) / 7) * 30));
+                        const l30 = Math.round(parseFloat(data['eBay L30']) || 0);
+                        if (pel7Trend === 'up') return p > l30;
+                        if (pel7Trend === 'down') return p < l30;
+                        if (pel7Trend === 'equal') return p === l30;
+                        return true;
+                    });
+                }
+
                 const growthSign = $('#growth-sign-filter').val();
                 if (growthSign && growthSign !== 'all') {
                     table.addFilter(function(data) {
@@ -7194,7 +7225,7 @@
                     applyFilters();
                 });
 
-            $('#growth-sign-filter, #el30-trend-filter').on('change', function() {
+            $('#growth-sign-filter, #el30-trend-filter, #pel7-trend-filter').on('change', function() {
                 applyFilters();
             });
 
