@@ -1126,8 +1126,8 @@
                                 aria-label="S PRC equals LMP">S PRC <i class="fas fa-equals"></i> LMP: 0</span>
                             <!-- Manual bulk S PRC push (shown only while rows are selected): pushes the S PRC each selected SKU shows in the grid (background queue) -->
                             <button type="button" class="btn fs-6 p-2 lh-sm" id="amz-manual-sprice-push-btn"
-                                style="display: none; background-color:#d9480f;border-color:#d9480f;color:#fff;font-weight:700;"
-                                title="Manually push the S PRC shown in the grid for the selected SKUs to Amazon (runs in the background; skips INV = 0, no S PRC, and Price already = S PRC)">
+                                style="background-color:#d9480f;border-color:#d9480f;color:#fff;font-weight:700;"
+                                title="Select SKUs in the grid, then click to manually push their S PRC to Amazon (runs in the background; skips INV = 0, no S PRC, and Price already = S PRC)">
                                 <i class="fas fa-paper-plane"></i> Push S PRC
                                 <span class="badge bg-light text-dark ms-1" id="amz-manual-sprice-push-count">0</span>
                             </button>
@@ -4265,14 +4265,14 @@
                     $('#selected-rows-count').text(selectedCount + ' selected').show();
                     $('#clear-selection-btn').show();
                     $('#bulk-actions-container').show();
-                    $('#amz-manual-sprice-push-count').text(selectedCount);
-                    $('#amz-manual-sprice-push-btn').show();
                 } else {
                     $('#selected-rows-count').hide();
                     $('#clear-selection-btn').hide();
                     $('#bulk-actions-container').hide();
-                    $('#amz-manual-sprice-push-btn').hide();
                 }
+                // Manual Push S PRC button is always visible; the badge shows how many SKUs are selected
+                $('#amz-manual-sprice-push-count').text(selectedCount);
+                $('#amz-manual-sprice-push-btn').toggleClass('opacity-75', selectedCount === 0);
                 if (decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive) {
                     $('#discount-input-container').show();
                 }
