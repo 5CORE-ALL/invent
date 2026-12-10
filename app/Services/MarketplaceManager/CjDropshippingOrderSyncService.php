@@ -85,9 +85,14 @@ class CjDropshippingOrderSyncService
      *
      * @return array{source: string, ref: ?string, native: bool}
      */
-    public static function classify(?string $remark): array
+    public static function classify(?string $remark, ?string $orderNum = null): array
     {
         $remark = trim((string) $remark);
+
+        // TikTok copies on Shopify are named #TT-{id} / #TT2-{id}.
+        if (preg_match('/^#?TT(2)?-(\S+)/i', trim((string) $orderNum), $m)) {
+            return ['source' => $m[1] === '2' ? 'tiktok2' : 'tiktok', 'ref' => $m[2], 'native' => false];
+        }
 
         if (preg_match('/^Imported from\s+(.+?)\s+Order\b\s*#?\s*([^\s]+)?/i', $remark, $m)) {
             return ['source' => self::slug($m[1]), 'ref' => isset($m[2]) ? trim($m[2]) : null, 'native' => false];
@@ -124,7 +129,7 @@ class CjDropshippingOrderSyncService
         }
 
         $remark = (string) ($row['remark'] ?? '');
-        $class = self::classify($remark);
+        $class = self::classify($remark, (string) ($row['orderNum'] ?? ''));
         if (! $class['native']) {
             return 'skipped'; // an order of another marketplace, not a CJdropshipping order
         }
