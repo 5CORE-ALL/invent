@@ -18,8 +18,8 @@
             <div>
                 <h4 class="mb-1">CJ Dropshipping Orders</h4>
                 <p class="text-muted mb-0">
-                    CJdropshipping orders: <strong>{{ number_format($nativeCount) }}</strong>
-                    · all orders on the CJ account (every marketplace): <strong>{{ number_format($allCount) }}</strong>
+                    CJdropshipping orders saved: <strong>{{ number_format($allCount) }}</strong>
+                    <span class="text-muted">(orders of other marketplaces and repeated order numbers are not kept)</span>
                     @if(!empty($syncedAt))
                         · last synced {{ \Illuminate\Support\Carbon::parse($syncedAt)->diffForHumans() }}
                     @else
@@ -83,23 +83,6 @@
                         @endif
                     </div>
                 </form>
-                <div class="d-flex flex-wrap gap-2 mt-2">
-                    <a href="{{ route('marketplace.manager.cjdropshipping.orders', array_filter(['scope' => 'cj', 'status' => $status ?: null, 'q' => $search ?: null])) }}"
-                       class="btn btn-sm {{ $scope === 'cj' ? 'btn-dark' : 'btn-outline-secondary' }}">
-                        CJdropshipping only <span class="ms-1">{{ number_format($nativeCount) }}</span>
-                    </a>
-                    <a href="{{ route('marketplace.manager.cjdropshipping.orders', array_filter(['scope' => 'all', 'status' => $status ?: null, 'q' => $search ?: null])) }}"
-                       class="btn btn-sm {{ $scope === 'all' ? 'btn-dark' : 'btn-outline-secondary' }}">
-                        All orders <span class="ms-1">{{ number_format($allCount) }}</span>
-                    </a>
-                    @foreach($bySource as $src => $count)
-                        @continue($src === 'cjdropshipping')
-                        <a href="{{ route('marketplace.manager.cjdropshipping.orders', array_filter(['scope' => $src, 'status' => $status ?: null, 'q' => $search ?: null])) }}"
-                           class="btn btn-sm {{ $scope === $src ? 'btn-dark' : 'btn-outline-secondary' }}">
-                            {{ $src }} <span class="ms-1">{{ number_format($count) }}</span>
-                        </a>
-                    @endforeach
-                </div>
             </div>
         </div>
 

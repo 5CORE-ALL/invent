@@ -25,9 +25,13 @@ class CjDropshippingOrderSyncService
      */
     public function sync(?int $maxPages = 5, ?callable $progress = null): array
     {
-        $fetched = $created = $updated = 0;
+        $fetched = $created = $updated = $skipped = 0;
         $total = 0;
         $page = 1;
+
+        // Only CJdropshipping orders are kept: drop the other marketplaces' orders and repeated order numbers
+        // that an earlier sync saved.
+        $this->prune();
 
         try {
             do {
@@ -35,9 +39,15 @@ class CjDropshippingOrderSyncService
                 $total = $result['total'];
                 $list = $result['list'];
                 foreach ($list as $row) {
-                    $wasNew = $this->upsert($row);
                     $fetched++;
-                    $wasNew ? $created++ : $updated++;
+                    $outcome = $this->upsert($row);
+                    if ($outcome === 'created') {
+                        $created++;
+                    } elseif ($outcome === 'updated') {
+                        $updated++;
+                    } else {
+                        $skipped++;
+                    }
                 }
                 if ($progress) {
                     $progress($page, $fetched, $total);
@@ -62,7 +72,7 @@ class CjDropshippingOrderSyncService
 
         return [
             'success' => true,
-            'message' => "CJ orders synced: {$fetched} read ({$created} new, {$updated} updated) of {$total} on CJ.",
+            'message' => "CJ orders synced: {$fetched} read of {$total} on CJ — {$created} new CJdropshipping, {$updated} updated, {$skipped} skipped (other marketplaces or duplicates).",
             'fetched' => $fetched,
             'created' => $created,
             'updated' => $updated,
@@ -104,17 +114,20 @@ class CjDropshippingOrderSyncService
 
     /**
      * @param  array<string, mixed>  $row
-     * @return bool true when the order was new
+     * @return 'created'|'updated'|'skipped'
      */
-    private function upsert(array $row): bool
+    private function upsert(array $row): string
     {
         $orderId = trim((string) ($row['orderId'] ?? ''));
         if ($orderId === '') {
-            return false;
+            return 'skipped';
         }
 
         $remark = (string) ($row['remark'] ?? '');
         $class = self::classify($remark);
+        if (! $class['native']) {
+            return 'skipped'; // an order of another marketplace, not a CJdropshipping order
+        }
         $products = is_array($row['products'] ?? null) ? $row['products'] : [];
         $sku = '';
         foreach ($products as $p) {
@@ -125,6 +138,14 @@ class CjDropshippingOrderSyncService
         }
 
         $existing = CjOrder::query()->where('order_id', $orderId)->first();
+
+        // The same store order number saved under another CJ order id is a duplicate: keep the first one.
+        $orderNum = trim((string) ($row['orderNum'] ?? ''));
+        if ($existing === null && $orderNum !== ''
+            && CjOrder::query()->where('order_num', $orderNum)->exists()) {
+            return 'skipped';
+        }
+
         $model = $existing ?? new CjOrder(['order_id' => $orderId]);
         $model->fill([
             'cj_order_id' => $this->str($row['cjOrderId'] ?? null, 60),
@@ -157,7 +178,23 @@ class CjDropshippingOrderSyncService
         ]);
         $model->save();
 
-        return $existing === null;
+        return $existing === null ? 'created' : 'updated';
+    }
+
+    /** Removes saved orders of other marketplaces and repeated store order numbers (the first one stays). */
+    private function prune(): void
+    {
+        CjOrder::query()->where('is_cj_native', false)->delete();
+
+        $dupNums = CjOrder::query()
+            ->whereNotNull('order_num')
+            ->groupBy('order_num')
+            ->havingRaw('COUNT(*) > 1')
+            ->pluck('order_num');
+        foreach ($dupNums as $num) {
+            $keep = CjOrder::query()->where('order_num', $num)->orderBy('id')->value('id');
+            CjOrder::query()->where('order_num', $num)->where('id', '!=', $keep)->delete();
+        }
     }
 
     private function str(mixed $v, int $max): ?string
