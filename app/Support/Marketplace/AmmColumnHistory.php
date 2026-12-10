@@ -45,12 +45,17 @@ class AmmColumnHistory
 
     /**
      * Channels whose yesterday ad spend comes from a real per-day campaign report
-     * (see YesterdayMarketplaceMetricsService: Amazon, eBay 1/2/3, Temu 1/2, Shopify Google Ads).
+     * (see YesterdayMarketplaceMetricsService: Amazon, eBay 1/2/3, Temu 1/2).
      * Every other channel reports 0 spend there, which is "no source", not "no ads".
+     *
+     * Shopify / Shopify B2C are deliberately NOT here: their L30 Ads% is the full /shopify-ads-master
+     * rollup (Google Shopping + SERP + YouTube + TikTok + Meta), but the only one-day figure available
+     * is Google Shopping/Search, so Y / T Ads% read ~4% against a ~32% Ads%. They use the L30 Ads%
+     * until a one-day spend for every ad source exists.
      */
     private const YESTERDAY_ADS_SOURCES = [
         'amazon', 'ebay', 'ebay2', 'ebaytwo', 'ebay3', 'ebaythree',
-        'temu', 'temu2', 'shopify', 'shopifyb2c',
+        'temu', 'temu2',
     ];
 
     public static function hasYesterdayAdsSource(string $channel): bool
