@@ -84,7 +84,7 @@
                     <div class="spinner-border text-primary" role="status"></div>
                 </div>
                 <div class="card-body">
-                    <div id="cj-toolbar" class="d-flex align-items-center flex-wrap mb-2">
+                    <div id="cj-toolbar" data-tcb-toolbar class="d-flex align-items-center flex-wrap mb-2">
                         <span class="badge bg-dark" id="cj-rows-badge">Row: 0</span>
                         <span class="badge" style="background:#0d9488;color:#fff;" id="cj-inv-badge">INV: 0</span>
                         <span class="badge" style="background:#0369a1;color:#fff;" id="cj-ovl30-badge">OV L30: 0</span>
