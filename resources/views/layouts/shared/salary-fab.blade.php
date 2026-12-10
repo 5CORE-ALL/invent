@@ -122,6 +122,10 @@
     #salaryFabModal .sal-badge-num.inc { font-size: 1.7rem; background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #fff; box-shadow: 0 6px 14px rgba(245, 158, 11, .35); }
     #salaryFabModal .sal-badge-num.kpi { font-size: 1.7rem; background: linear-gradient(135deg, #38bdf8, #6366f1); color: #fff; box-shadow: 0 6px 14px rgba(99, 102, 241, .35); }
     #salaryFabModal .sal-badge-num.kpi.none { background: #f1f5f9; color: #94a3b8; box-shadow: none; }
+    /* Team Monitoring tile: current-month working hours, opens the user's own Team Monitoring page */
+    #salaryFabModal .sal-badge-num.mon { font-size: 1.6rem; background: linear-gradient(135deg, #14b8a6, #0ea5e9); color: #fff; box-shadow: 0 6px 14px rgba(14, 165, 233, .35); }
+    #salaryFabModal .sal-badge-num.mon.none { background: #f1f5f9; color: #94a3b8; box-shadow: none; }
+    #salaryFabModal .sal-tile-go { margin-left: auto; align-self: flex-start; font-size: 1.1rem; color: #8b8aa8; }
     #salaryFabModal .sal-kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
     #salaryFabModal .sal-kpi-card { border: 1px solid #ece9f8; border-radius: 16px; padding: 10px 12px; }
     #salaryFabModal .sal-kpi-page { font-size: .62rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: #8b8aa8; }
@@ -585,7 +589,24 @@
                 + '<div class="sal-badge-num kpi' + (kpis.length ? '' : ' none') + '">' + kpis.length + '</div>'
                 + '<div><div class="sal-tile-label">KPI badges</div>'
                 + '<div class="sal-tile-main">' + (kpis.length ? (kpis.length === 1 ? '1 badge' : kpis.length + ' badges') : 'No badges yet') + '</div>'
-                + '<div class="sal-tile-sub">' + (kpis.length ? esc(kpis[0].field_label) + ': <b>' + esc(kpis[0].value_display) + '</b>' + (kpis.length > 1 ? ' · +' + (kpis.length - 1) + ' more' : '') : 'Tap to pick the KPIs you track') + '</div></div></button>';
+                + '<div class="sal-tile-sub">' + (kpis.length ? esc(kpis[0].field_label) + ': <b>' + esc(kpis[0].value_display) + '</b>' + (kpis.length > 1 ? ' · +' + (kpis.length - 1) + ' more' : '') : 'Tap to pick the KPIs you track') + '</div></div></button>'
+                + monitorTile(p.monitor);
+        }
+
+        // Team Monitoring box: this month's working hours, opens the employee's own Team Monitoring page.
+        function monitorTile(mon) {
+            if (!mon || !mon.url) return '';
+            var secs = Number(mon.worked_seconds) || 0;
+            var days = Number(mon.days_worked) || 0;
+            var hasData = secs > 0;
+            return '<a class="sal-tile" id="salMonTile" href="' + esc(mon.url) + '" title="Open Team Monitoring to track your working hours this month">'
+                + '<div class="sal-badge-num mon' + (hasData ? '' : ' none') + '"><i class="ri-time-line" aria-hidden="true"></i></div>'
+                + '<div><div class="sal-tile-label">Team monitoring · ' + esc(mon.month_label || 'this month') + '</div>'
+                + '<div class="sal-tile-main">' + (hasData ? esc(mon.worked_label) : 'No hours yet') + '</div>'
+                + '<div class="sal-tile-sub">' + (hasData
+                    ? days + (days === 1 ? ' day' : ' days') + ' worked · ' + (Number(mon.active_percent) || 0) + '% active · tap to track'
+                    : 'Tap to track your working hours') + '</div></div>'
+                + '<i class="ri-arrow-right-up-line sal-tile-go" aria-hidden="true"></i></a>';
         }
 
         // ---------- TAT history graph (line graph, opened from the red dot on the TAT badge) ----------

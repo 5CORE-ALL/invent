@@ -11,7 +11,9 @@ use App\Models\TeamMemberKpi;
 use App\Models\User;
 use App\Models\UserIncentive;
 use App\Models\UserSalary;
+use App\Services\Attendance\AttendanceTimelineService;
 use App\Services\PayrollService;
+use App\Support\AttendanceAccess;
 use App\Support\Badges\BadgeDataCatalog;
 use App\Support\DarL30Metrics;
 use App\Support\TaskBusinessTime;
@@ -212,7 +214,16 @@ class SalaryFabController extends Controller
             'incentive_count' => 0,
             'incentive_days_left' => null,
             'kpis' => [],
+            'monitor' => null,
         ];
+
+        // Team Monitoring box: this user's own working hours for the current month (same figures as the
+        // "This month" view of their Team Monitoring employee page), plus the link to open that page.
+        try {
+            $out['monitor'] = $this->monitorMonth($user);
+        } catch (\Throwable $e) {
+            // never break the Salary window because of a monitoring problem
+        }
 
         // The user's own KPI badges (same ones as the My KPI window), with their live values.
         try {
@@ -300,6 +311,48 @@ class SalaryFabController extends Controller
             $out['overdue_avg'] = $this->overdueAverageL30($user, (int) $out['overdue']);
         } catch (\Throwable $e) {
         }
+
+        return $out;
+    }
+
+    /**
+     * Current-month working hours of one user from Team Monitoring (attendance), plus the link to their
+     * own Team Monitoring page for this month. Each user only ever gets their own numbers here.
+     *
+     * @return array<string, mixed>
+     */
+    protected function monitorMonth(User $user): array
+    {
+        $timezone = AttendanceTimelineService::defaultTimezone();
+        $dayReset = AttendanceTimelineService::defaultDayReset($timezone);
+        $today = AttendanceTimelineService::currentDate($timezone, $dayReset);
+        $from = now()->timezone($timezone)->startOfMonth()->toDateString();
+
+        $out = [
+            'url' => route('attendance.employee', ['user' => $user->id, 'period' => 'month']),
+            'month_label' => now()->timezone($timezone)->format('F Y'),
+            'worked_label' => null,
+            'worked_seconds' => 0,
+            'days_worked' => 0,
+            'active_percent' => 0,
+        ];
+
+        if (! AttendanceAccess::canViewUser((int) $user->id, $user)) {
+            $out['url'] = null;
+
+            return $out;
+        }
+
+        // Short cache: the stats scan every session of the month and the panel is opened often.
+        $stats = Cache::remember('salary_fab:monitor_month:'.$user->id.':'.$from, 120, function () use ($user, $from, $today, $timezone, $dayReset) {
+            return app(AttendanceTimelineService::class)
+                ->employeePeriodStats($user, $from, $today, $timezone, $dayReset, false);
+        });
+
+        $out['worked_seconds'] = (int) ($stats['active_seconds'] ?? 0);
+        $out['worked_label'] = intdiv($out['worked_seconds'], 3600).'h '.intdiv($out['worked_seconds'] % 3600, 60).'m';
+        $out['days_worked'] = (int) ($stats['days_worked'] ?? 0);
+        $out['active_percent'] = (int) ($stats['active_percent'] ?? 0);
 
         return $out;
     }

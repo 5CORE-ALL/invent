@@ -146,7 +146,11 @@
             <div class="act-card p-3">
                 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
                     <div>
+                        @if(\App\Support\AttendanceAccess::canViewSummary())
                         <a href="{{ route('attendance.summary', array_filter(['team' => request('team'), 'executive' => request('executive'), 'range' => $period_key ?? 'custom', 'from' => $from, 'to' => $to, 'timezone' => $timezone, 'day_reset' => $day_reset])) }}" class="small text-muted">← Team Monitoring</a>
+                        @else
+                        <span class="small text-muted">Team Monitoring · My working hours</span>
+                        @endif
                         <h4 class="mb-0 mt-1">
                             @if($day['is_live'])
                                 <span class="act-live-dot"></span>
