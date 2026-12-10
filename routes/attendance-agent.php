@@ -41,6 +41,9 @@ Route::prefix('attendance/desktop-api')->name('attendance.desktop-api.')->group(
         Route::get('/status', [AttendanceAgentController::class, 'status'])->name('status');
         Route::post('/clock-in', [AttendanceAgentController::class, 'clockIn'])->name('clock-in');
         Route::post('/clock-out', [AttendanceAgentController::class, 'clockOut'])->name('clock-out');
+        Route::get('/dar/status', [AttendanceAgentController::class, 'darStatus'])->name('dar.status');
+        Route::post('/dar', [AttendanceAgentController::class, 'darSubmit'])->name('dar.submit');
+        Route::post('/dar/skip', [AttendanceAgentController::class, 'darSkip'])->name('dar.skip');
         Route::post('/pause', [AttendanceAgentController::class, 'pause'])->name('pause');
         Route::post('/resume', [AttendanceAgentController::class, 'resume'])->name('resume');
         Route::post('/screenshot', [AttendanceAgentController::class, 'screenshot'])->name('screenshot');

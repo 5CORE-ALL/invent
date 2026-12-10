@@ -132,6 +132,17 @@ return [
     'live_recording_max_kb' => (int) env('ATTENDANCE_LIVE_RECORDING_MAX_KB', 204800),
 
     /*
+    | DAR (Daily Activity Report) before clock-out. The desktop app asks for the day's DAR when the
+    | employee clicks Clock Out; they must file it or press "Skip for Today". Only enforced for agent
+    | builds that have the DAR screen (older ones could not show it). Auto clock-out for inactivity
+    | is never blocked.
+    */
+    'dar' => [
+        'required' => (bool) env('ATTENDANCE_DAR_REQUIRED', true),
+        'min_agent_version' => env('ATTENDANCE_DAR_MIN_AGENT_VERSION', '1.5.0'),
+    ],
+
+    /*
     | Employee webcam (President-only live view). Never stored: only the latest JPEG lives in the
     | cache for a few seconds. 'required' makes the camera mandatory for the timer (see below).
     */

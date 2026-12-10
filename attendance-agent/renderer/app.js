@@ -21,6 +21,7 @@ function showView(name) {
     views[name]?.classList.add('active');
     if (name !== 'dash') {
         setLoginPill(false, 'Logged off');
+        closeDarDialog(); // signed out / forced out while the DAR dialog was open
     }
 }
 
@@ -363,6 +364,8 @@ async function refresh(opts = {}) {
     $('userName').textContent = res.user?.name || opts.user?.name || 'Employee';
     $('userEmail').textContent = res.user?.email || opts.user?.email || '';
     syncFromServer({ session: res.session, today: res.today, live: res.live || {} });
+    // Clocked out in the meantime (auto clock-out, another device): the DAR dialog has nothing to finish.
+    if (dar.open && !dar.busy && !isClockedIn()) closeDarDialog();
     renderDailyDom();
     showView('dash');
     showError($('loginError'), '');
@@ -403,6 +406,230 @@ function showUpdateOverlay(payload) {
         overlay?.classList.add('hidden');
         overlay?.setAttribute('aria-hidden', 'true');
     }
+}
+
+// ---------------------------------------------------------------------------
+// Clock Out flow: DAR (Daily Activity Report) first.
+//   DAR already filed / skipped today -> plain confirm, then clock out
+//   otherwise -> DAR dialog: Submit & Clock Out | Skip for Today | Cancel (stays clocked in)
+// The server enforces the same rule, so there is no way to clock out without one of the two.
+// ---------------------------------------------------------------------------
+let clockOutFlowBusy = false;
+let darDraft = [{ task: '', minutes: '' }]; // survives Cancel so nothing typed is lost
+const dar = { open: false, busy: false, saved: false };
+
+function isClockedIn() {
+    return !!state.session && (state.session.status === 'active' || state.session.status === 'paused');
+}
+
+function readDarRows() {
+    return Array.from($('darRows').querySelectorAll('.dar-row')).map((row) => ({
+        task: row.querySelector('textarea').value,
+        minutes: row.querySelector('input').value,
+    }));
+}
+
+function updateDarTotal() {
+    darDraft = readDarRows();
+    $('darTotal').textContent = `Total: ${window.DarForm.formatTotalMinutes(darDraft)}`;
+}
+
+function refreshDarRowControls() {
+    const rows = $('darRows').querySelectorAll('.dar-row');
+    rows.forEach((row) => {
+        row.querySelector('.dar-row-remove').disabled = dar.busy || dar.saved || rows.length <= 1;
+    });
+}
+
+function addDarRow(data = {}) {
+    const row = document.createElement('div');
+    row.className = 'dar-row';
+
+    const task = document.createElement('textarea');
+    task.rows = 2;
+    task.maxLength = 2000;
+    task.placeholder = 'What did you work on?';
+    task.value = data.task || '';
+
+    const minutes = document.createElement('input');
+    minutes.type = 'number';
+    minutes.min = '0';
+    minutes.max = String(window.DarForm.MAX_MINUTES);
+    minutes.step = '1';
+    minutes.placeholder = 'Min';
+    minutes.title = 'Time taken, in minutes';
+    minutes.value = data.minutes ?? '';
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'dar-row-remove';
+    remove.title = 'Remove this task';
+    remove.textContent = '×';
+    remove.onclick = () => {
+        row.remove();
+        refreshDarRowControls();
+        updateDarTotal();
+    };
+
+    row.append(task, minutes, remove);
+    row.addEventListener('input', updateDarTotal);
+    $('darRows').appendChild(row);
+    refreshDarRowControls();
+    return task;
+}
+
+function setDarBusy(busy) {
+    dar.busy = busy;
+    const locked = busy || dar.saved;
+    $('darRows').querySelectorAll('textarea, input').forEach((el) => { el.disabled = locked; });
+    $('btnDarAdd').disabled = locked;
+    $('btnDarSubmit').disabled = busy;
+    $('btnDarSkip').disabled = busy || dar.saved;
+    $('btnDarCancel').disabled = busy;
+    $('btnDarSkipConfirm').disabled = busy;
+    $('btnDarSkipBack').disabled = busy;
+    refreshDarRowControls();
+}
+
+function showDarStep(step) {
+    $('darFormStep').hidden = step !== 'form';
+    $('darSkipStep').hidden = step !== 'skip';
+}
+
+function openDarDialog(notice) {
+    dar.open = true;
+    dar.saved = false;
+    $('darRows').textContent = '';
+    (darDraft.length ? darDraft : [{}]).forEach((d) => addDarRow(d));
+    updateDarTotal();
+    $('btnDarSubmit').textContent = 'Submit & Clock Out';
+    $('darMessage').textContent = "What did you work on today? Submit your DAR and we'll clock you out.";
+    showError($('darError'), notice || '');
+    showError($('darSkipError'), '');
+    showDarStep('form');
+    setDarBusy(false);
+    $('darOverlay').classList.remove('hidden');
+    $('darOverlay').setAttribute('aria-hidden', 'false');
+    const firstEmpty = Array.from($('darRows').querySelectorAll('textarea')).find((t) => !t.value) || $('darRows').querySelector('textarea');
+    firstEmpty?.focus();
+}
+
+function closeDarDialog() {
+    dar.open = false;
+    dar.busy = false;
+    $('darOverlay').classList.add('hidden');
+    $('darOverlay').setAttribute('aria-hidden', 'true');
+}
+
+// Ends the session. Returns the agent's result; the dashboard is refreshed either way.
+async function performClockOut() {
+    let r;
+    try {
+        r = await window.agent.clockOut();
+    } catch (err) {
+        r = { ok: false, message: err?.message || 'Clock out failed.' };
+    }
+    await refresh().catch(() => {});
+    return r || { ok: false, message: 'Clock out failed.' };
+}
+
+async function startClockOutFlow() {
+    if (clockOutFlowBusy || dar.open || !isClockedIn()) return;
+    clockOutFlowBusy = true;
+    const btn = $('btnClockOut');
+    btn.disabled = true;
+    try {
+        const st = await window.agent.darStatus();
+        if (st?.ok && st.satisfied) {
+            // DAR already handled today: nothing more to ask.
+            if (!confirm('Clock out and stop tracking?')) return;
+            const r = await performClockOut();
+            if (r.ok) return;
+            if (r.dar_required) { openDarDialog(r.message); return; }
+            alert(r.message || 'Clock out failed.');
+            return;
+        }
+        // Not filed / skipped yet (or the status could not be read: the server decides at clock-out).
+        openDarDialog(st?.ok ? '' : (st?.message || ''));
+    } finally {
+        btn.disabled = false;
+        clockOutFlowBusy = false;
+    }
+}
+
+// After a successful DAR save / skip: clock out, or explain what is left to do.
+async function finishDarAndClockOut({ errorEl, retryLabel }) {
+    const r = await performClockOut();
+    if (r.ok) {
+        darDraft = [{ task: '', minutes: '' }];
+        closeDarDialog();
+        return;
+    }
+    setDarBusy(false);
+    showError(errorEl, r.message || 'Clock out failed. Please try again.');
+    if (retryLabel) $('btnDarSubmit').textContent = retryLabel;
+}
+
+async function onDarSubmit() {
+    if (dar.busy) return;
+    showError($('darError'), '');
+
+    if (!dar.saved) {
+        const built = window.DarForm.buildDarTasks(readDarRows());
+        if (!built.ok) { showError($('darError'), built.message); return; }
+        setDarBusy(true);
+        $('btnDarSubmit').textContent = 'Saving DAR…';
+        const saved = await window.agent.darSubmit({ tasks: built.tasks });
+        if (!saved?.ok) {
+            setDarBusy(false);
+            $('btnDarSubmit').textContent = 'Submit & Clock Out';
+            showError($('darError'), saved?.message || 'Could not save your DAR. Please try again.');
+            return;
+        }
+        dar.saved = true; // never submit the same DAR twice if clock out has to be retried
+        $('darMessage').textContent = 'Your DAR is saved.';
+    } else {
+        setDarBusy(true);
+    }
+
+    $('btnDarSubmit').textContent = 'Clocking out…';
+    await finishDarAndClockOut({ errorEl: $('darError'), retryLabel: 'Retry Clock Out' });
+}
+
+async function onDarSkipConfirm() {
+    if (dar.busy) return;
+    showError($('darSkipError'), '');
+    setDarBusy(true);
+    $('btnDarSkipConfirm').textContent = 'Skipping…';
+    const r = await window.agent.darSkip();
+    if (!r?.ok) {
+        $('btnDarSkipConfirm').textContent = 'Skip & Clock Out';
+        setDarBusy(false);
+        showError($('darSkipError'), r?.message || 'Could not skip the DAR. Please try again.');
+        return;
+    }
+    $('btnDarSkipConfirm').textContent = 'Clocking out…';
+    await finishDarAndClockOut({ errorEl: $('darSkipError') });
+    $('btnDarSkipConfirm').textContent = 'Skip & Clock Out';
+}
+
+function initDarDialog() {
+    $('btnDarAdd').onclick = () => { addDarRow({}).focus(); updateDarTotal(); };
+    $('btnDarSubmit').onclick = onDarSubmit;
+    $('btnDarSkip').onclick = () => { showError($('darError'), ''); showDarStep('skip'); };
+    $('btnDarSkipBack').onclick = () => { showError($('darSkipError'), ''); showDarStep('form'); };
+    $('btnDarSkipConfirm').onclick = onDarSkipConfirm;
+    $('btnDarCancel').onclick = () => { if (!dar.busy) closeDarDialog(); };
+
+    document.addEventListener('keydown', (e) => {
+        if (!dar.open || dar.busy) return;
+        if (e.key === 'Escape') {
+            if (!$('darSkipStep').hidden) showDarStep('form');
+            else closeDarDialog();
+        } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !$('darFormStep').hidden) {
+            onDarSubmit();
+        }
+    });
 }
 
 async function paintAgentVersion() {
@@ -564,11 +791,15 @@ async function init() {
         await refresh();
     };
 
-    $('btnClockOut').onclick = async () => {
-        if (!confirm('Clock out and stop tracking?')) return;
-        await window.agent.clockOut();
-        await refresh();
-    };
+    initDarDialog();
+    $('btnClockOut').onclick = () => startClockOutFlow();
+    if (typeof window.agent.onRequestClockOut === 'function') {
+        // Tray menu "Clock Out": same DAR-first flow as the button.
+        window.agent.onRequestClockOut(async () => {
+            await refresh().catch(() => {});
+            startClockOutFlow();
+        });
+    }
 
     $('btnPause').onclick = async () => {
         await window.agent.pause();

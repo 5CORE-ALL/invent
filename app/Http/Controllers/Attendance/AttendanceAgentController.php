@@ -7,6 +7,7 @@ use App\Models\AttendanceDevice;
 use App\Models\AttendanceScreenshot;
 use App\Models\User;
 use App\Services\Attendance\AttendanceCameraAccess;
+use App\Services\Attendance\AttendanceDarService;
 use App\Services\Attendance\AttendanceDeviceService;
 use App\Services\Attendance\AttendanceLiveWatchService;
 use App\Services\Attendance\AttendanceScreenshotService;
@@ -33,6 +34,7 @@ class AttendanceAgentController extends Controller
         private readonly AttendanceDeviceService $deviceService,
         private readonly AttendanceScreenshotService $screenshotService,
         private readonly AttendanceLiveWatchService $liveWatchService,
+        private readonly AttendanceDarService $darService,
     ) {}
 
     public function login(Request $request): JsonResponse
@@ -385,8 +387,57 @@ class AttendanceAgentController extends Controller
         ]);
     }
 
+    /**
+     * Today's DAR state for the desktop app's Clock Out flow.
+     */
+    public function darStatus(Request $request): JsonResponse
+    {
+        return response()->json(['ok' => true] + $this->darService->status($request->user()));
+    }
+
+    /**
+     * File today's DAR (one row per task) from the desktop app.
+     */
+    public function darSubmit(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'tasks' => 'required|array|min:1|max:50',
+            'tasks.*.task' => 'required|string|max:2000',
+            'tasks.*.time_taken' => 'nullable|numeric|min:0|max:1440',
+        ], [
+            'tasks.required' => 'Add at least one task to your DAR.',
+            'tasks.*.task.required' => 'Describe each task in your DAR.',
+        ]);
+
+        $created = $this->darService->submit($request->user(), $validated['tasks']);
+        if ($created === 0) {
+            return response()->json(['ok' => false, 'message' => 'Add at least one task to your DAR.'], 422);
+        }
+
+        return response()->json(['ok' => true, 'created' => $created] + $this->darService->status($request->user()));
+    }
+
+    /**
+     * "Skip for Today": lets the person clock out today without filing a DAR.
+     */
+    public function darSkip(Request $request): JsonResponse
+    {
+        $this->darService->skip($request->user());
+
+        return response()->json(['ok' => true] + $this->darService->status($request->user()));
+    }
+
     public function clockOut(Request $request): JsonResponse
     {
+        if ($this->darService->enforcedForAgent($request->header('X-Agent-Version'))
+            && ! $this->darService->status($request->user())['satisfied']) {
+            return response()->json([
+                'ok' => false,
+                'dar_required' => true,
+                'message' => 'Please fill your DAR (or choose Skip for Today) before clocking out.',
+            ], 422);
+        }
+
         $session = $this->attendanceService->clockOut($request->user(), $this->reportedTotals($request));
         $this->liveWatchService->cameraStop($request->user()->id);
 

@@ -14,7 +14,7 @@ const Store = require('electron-store');
 
 const execFileAsync = promisify(execFile);
 const store = new Store();
-const AGENT_VERSION = '1.4.9';
+const AGENT_VERSION = '1.5.0';
 const UPDATE_SNOOZE_MS = 4 * 60 * 60 * 1000;
 let updateCheckTimer = null;
 let lastUpdatePayload = null;
@@ -144,6 +144,7 @@ function jsonApi(timeoutMs = 15000) {
         headers: {
             Authorization: token ? `Bearer ${token}` : undefined,
             'X-Machine-Id': MACHINE_ID,
+            'X-Agent-Version': AGENT_VERSION,
             Accept: 'application/json',
             'Content-Type': 'application/json',
         },
@@ -1435,12 +1436,14 @@ function buildTrayMenu() {
         },
         {
             label: 'Clock Out',
-            click: async () => {
-                await api().post('/clock-out', sessionTotals());
-                lastSessionMeta = null;
-                store.delete(SAVED_TOTALS_KEY);
-                stopTracking();
-                updateTray();
+            // Same flow as the dashboard button: the window asks for the DAR first, then clocks out.
+            click: () => {
+                showWindow();
+                const ask = () => {
+                    if (win && !win.isDestroyed()) win.webContents.send('request-clock-out');
+                };
+                if (win.webContents.isLoading()) win.webContents.once('did-finish-load', ask);
+                else ask();
             },
         },
         { label: 'Take a Break', click: async () => { await api().post('/pause', sessionTotals()); activityState = 'break'; stopTracking(); updateTray(); } },
@@ -1865,7 +1868,49 @@ ipcMain.handle('clockOut', async () => {
         pushStatsToUi();
         return { ok: true, today: todayPayload() };
     } catch (err) {
-        return { ok: false, message: err.message || 'Clock out failed' };
+        // The server refuses to clock out until today's DAR is filed or skipped.
+        if (err.response?.data?.dar_required) {
+            return { ok: false, dar_required: true, message: err.response.data.message };
+        }
+        return { ok: false, message: err.response?.data?.message || err.message || 'Clock out failed' };
+    }
+});
+
+// ---- DAR (Daily Activity Report) step of the Clock Out flow ----
+function darErrorMessage(err, fallback) {
+    if (isAuthFailure(err)) {
+        forceRemoteSignOut(err.response?.data?.message);
+    }
+    const data = err.response?.data;
+    const firstValidation = data?.errors ? Object.values(data.errors).flat()[0] : null;
+    if (err.response) return firstValidation || data?.message || fallback;
+    return 'Could not reach the server. Check your internet connection and try again.';
+}
+
+ipcMain.handle('darStatus', async () => {
+    try {
+        const { data } = await controlApi(() => jsonApi(15000).get('/dar/status'));
+        return { ok: true, filed: !!data.filed, skipped: !!data.skipped, satisfied: !!data.satisfied };
+    } catch (err) {
+        return { ok: false, message: darErrorMessage(err, 'Could not check your DAR.') };
+    }
+});
+
+ipcMain.handle('darSubmit', async (_e, { tasks } = {}) => {
+    try {
+        await controlApi(() => jsonApi(20000).post('/dar', { tasks: Array.isArray(tasks) ? tasks : [] }));
+        return { ok: true };
+    } catch (err) {
+        return { ok: false, message: darErrorMessage(err, 'Could not save your DAR.') };
+    }
+});
+
+ipcMain.handle('darSkip', async () => {
+    try {
+        await controlApi(() => jsonApi(15000).post('/dar/skip', {}));
+        return { ok: true };
+    } catch (err) {
+        return { ok: false, message: darErrorMessage(err, 'Could not skip the DAR.') };
     }
 });
 

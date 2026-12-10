@@ -177,7 +177,40 @@
     </div>
 </div>
 
+<div id="darOverlay" class="update-overlay dar-overlay hidden no-drag" aria-hidden="true">
+    <div class="dar-card" role="dialog" aria-modal="true" aria-labelledby="darTitle">
+        <div id="darFormStep">
+            <div class="dar-badge">Before you clock out</div>
+            <h2 id="darTitle">Daily Activity Report</h2>
+            <p class="dar-msg" id="darMessage">What did you work on today? Submit your DAR and we'll clock you out.</p>
+            <div class="dar-rows" id="darRows"></div>
+            <div class="dar-add-row">
+                <button type="button" class="link-btn" id="btnDarAdd">+ Add another task</button>
+                <span class="dar-total" id="darTotal">Total: 0h 0m</span>
+            </div>
+            <div class="alert alert-error" id="darError" role="alert"></div>
+            <div class="dar-actions">
+                <button type="button" class="btn btn-primary" id="btnDarSubmit">Submit &amp; Clock Out</button>
+                <button type="button" class="btn btn-ghost" id="btnDarSkip">Skip for Today</button>
+                <button type="button" class="dar-cancel" id="btnDarCancel">Cancel — stay clocked in</button>
+            </div>
+        </div>
+
+        <div id="darSkipStep" hidden>
+            <div class="dar-badge dar-badge-warn">Skip DAR</div>
+            <h2>Skip the DAR for today?</h2>
+            <p class="dar-msg">You'll clock out without filing a Daily Activity Report. This only applies to today.</p>
+            <div class="alert alert-error" id="darSkipError" role="alert"></div>
+            <div class="dar-actions">
+                <button type="button" class="btn btn-danger" id="btnDarSkipConfirm">Skip &amp; Clock Out</button>
+                <button type="button" class="btn btn-ghost" id="btnDarSkipBack">Back to DAR</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script src="camera.js"></script>
+<script src="dar.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -9,6 +9,12 @@ contextBridge.exposeInMainWorld('agent', {
     getState: () => ipcRenderer.invoke('getState'),
     clockIn: (payload) => ipcRenderer.invoke('clockIn', payload),
     clockOut: () => ipcRenderer.invoke('clockOut'),
+    darStatus: () => ipcRenderer.invoke('darStatus'),
+    darSubmit: (payload) => ipcRenderer.invoke('darSubmit', payload),
+    darSkip: () => ipcRenderer.invoke('darSkip'),
+    onRequestClockOut: (cb) => {
+        ipcRenderer.on('request-clock-out', () => cb());
+    },
     pause: () => ipcRenderer.invoke('pause'),
     resume: () => ipcRenderer.invoke('resume'),
     minimizeToTray: () => ipcRenderer.invoke('minimizeToTray'),
