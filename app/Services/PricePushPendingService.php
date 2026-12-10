@@ -25,10 +25,6 @@ class PricePushPendingService
     public const MANUAL_ONLY_MARKETPLACES = ['temu', 'temu2'];
     private const EXTRA_KEYS = ['self_pick_price', 'goods_id', 'sku_id', 'product_id'];
 
-    public const TASK_ASSIGNEE_NAME = 'Sneha';
-    public const TASK_ASSIGNOR_EMAIL = 'president@5core.com';
-    public const TASK_GROUP = 'Listing Not Found';
-
     /**
      * Rows that count for the red alert on /price-increase, its Hist-column counters and the alert e-mail.
      * AliExpress is left out, and so is every row whose SKU is "not listed" on the channel (that one goes to
@@ -108,143 +104,18 @@ class PricePushPendingService
         );
     }
 
-    /** The listing-task assignee (active user "Sneha"). */
-    private function listingTaskUser(): ?User
-    {
-        $key = strtolower(self::TASK_ASSIGNEE_NAME);
-        $matches = User::active()
-            ->where(function ($q) use ($key) {
-                $q->whereRaw('LOWER(name) LIKE ?', [$key . '%'])->orWhereRaw('LOWER(email) LIKE ?', [$key . '%']);
-            })
-            ->orderBy('id')
-            ->get();
-        if ($matches->isEmpty()) {
-            return null;
-        }
-
-        return $matches->first(fn ($u) => strtolower(trim((string) $u->name)) === $key) ?? $matches->first();
-    }
-
     /**
-     * One task per SKU + channel (not repeated for 7 days, even after it is closed — the hourly retry keeps failing
-     * the same way until the listing exists). Assigned to Sneha; assignor = president@5core.com.
-     */
-    private function createListingTask(PricePushPending $row, string $message, ?string $by): void
-    {
-        try {
-            if (! Schema::hasTable('tasks')) {
-                return;
-            }
-            $marker = 'listing-nf-' . md5(strtoupper($row->sku) . '|' . $row->marketplace);
-            $exists = Task::withTrashed()
-                ->where('link8', $marker)
-                ->where('created_at', '>=', now()->subDays(7))
-                ->exists();
-            if ($exists) {
-                return;
-            }
-            // Same SKU is already on /missing-listing and a Missing Listing task already covers it.
-            if (\App\Support\BotTasks::coveredByMissingListingTask((string) $row->sku, (string) ($row->channel ?: $row->marketplace))) {
-                return;
-            }
-
-            $assignee = $this->listingTaskUser();
-            if (! $assignee) {
-                Log::warning('Listing-not-found task: user ' . self::TASK_ASSIGNEE_NAME . ' not found', ['sku' => $row->sku, 'channel' => $row->channel]);
-
-                return;
-            }
-            $assignorEmail = self::TASK_ASSIGNOR_EMAIL;
-            $channel = $row->channel ?: $row->marketplace;
-
-            $start = now();
-            $due = $start->copy()->addDays(2);
-            $data = [
-                'title' => 'Listing not found: ' . $row->sku . ' on ' . $channel,
-                'description' => "The price push for SKU {$row->sku} on {$channel} (\${$row->price}) failed because the listing was not found.\n\n"
-                    . 'Marketplace said: ' . mb_substr(trim($message), 0, 500) . "\n\n"
-                    . "Please create / link the listing for this SKU on {$channel} (or sync the channel products), then push the price again from "
-                    . url('/price-increase') . '. The push is retried automatically every hour until the listing exists.',
-                'group' => self::TASK_GROUP,
-                'priority' => 'normal',
-                'assignor' => $assignorEmail,
-                'assign_to' => $assignee->email ?: $assignee->name,
-                'status' => 'Todo',
-                'eta_time' => 30,
-                'start_date' => $start,
-                'completion_date' => $due,
-                'due_date' => $due,
-                'completion_day' => 0,
-                'etc_done' => 0,
-                'is_missed' => 0,
-                'is_missed_track' => 0,
-                'workspace' => 0,
-                'order' => 0,
-                'task_id' => '',
-                'link1' => url('/price-increase'),
-                'link2' => '', 'link3' => '', 'link4' => '', 'link5' => '', 'link6' => '', 'link7' => '',
-                'link8' => $marker,
-                'link9' => '',
-                'is_data_from' => 0,
-                'is_automate_task' => 0,
-                'task_type' => 'manual',
-                'rework_reason' => '',
-                'delete_rating' => 0,
-                'delete_feedback' => '',
-                'split_tasks' => 0,
-            ];
-            if (Schema::hasColumn('tasks', 'is_corrective_action')) {
-                $data['is_corrective_action'] = 0;
-            }
-            $task = Task::create($data);
-
-            try {
-                app(TaskWhatsAppNotificationService::class)->notifyNewTaskAssigned($task);
-            } catch (\Throwable $e) {
-                Log::warning('Listing-not-found task WhatsApp failed', ['task_id' => $task->id, 'error' => $e->getMessage()]);
-            }
-        } catch (\Throwable $e) {
-            Log::warning('Listing-not-found task could not be created: ' . $e->getMessage(), ['sku' => $row->sku, 'channel' => $row->channel]);
-        }
-    }
-
-    /**
-     * "Action" column of the not-updated list: id => ['action' => 'done'|'awaited', 'note' => ...].
-     * Listing not found → the task for Sneha (create / link the listing): Done once that task is Done / Archived, else Awaited.
-     * Every other failure (API limit, not listed on a channel, timeout …) → Awaited: the hourly automatic retry is the action.
+     * "Action" column of the not-updated list: id => ['action' => 'awaited', 'note' => ...].
+     * Every failure (API limit, not listed on a channel, timeout …) → Awaited: the hourly automatic retry is the action.
      */
     public function actionsFor($rows): array
     {
         $out = [];
-        $markers = [];
         foreach ($rows as $r) {
             $manualOnly = in_array($r->marketplace, self::MANUAL_ONLY_MARKETPLACES, true);
             $out[$r->id] = ['action' => 'awaited', 'note' => $manualOnly
                 ? 'Temu is pushed manually only — push it again by hand'
                 : ($r->status === 'failed' ? 'Gave up — push it manually' : 'Automatic retry every hour')];
-            if (self::isListingNotFound((string) $r->last_error)) {
-                $markers[$r->id] = 'listing-nf-' . md5(strtoupper($r->sku) . '|' . $r->marketplace);
-                $out[$r->id]['note'] = 'Waiting for the listing task (' . self::TASK_ASSIGNEE_NAME . ')';
-            }
-        }
-        if ($markers) {
-            try {
-                if (Schema::hasTable('tasks')) {
-                    $tasks = Task::withTrashed()->whereIn('link8', array_values($markers))->orderBy('created_at')->get(['link8', 'status', 'deleted_at']);
-                    $byMarker = [];
-                    foreach ($tasks as $t) {
-                        $byMarker[$t->link8] = $t; // latest task wins
-                    }
-                    foreach ($markers as $id => $marker) {
-                        $t = $byMarker[$marker] ?? null;
-                        if ($t && in_array((string) $t->status, ['Done', 'Archived'], true)) {
-                            $out[$id] = ['action' => 'done', 'note' => 'Listing task ' . $t->status . ' (' . self::TASK_ASSIGNEE_NAME . ') — the next retry will push it'];
-                        }
-                    }
-                }
-            } catch (\Throwable $e) {
-                Log::warning('PricePushPending actionsFor failed: ' . $e->getMessage());
-            }
         }
 
         return $out;
@@ -331,10 +202,7 @@ class PricePushPendingService
             }
             $row->save();
 
-            // The channel has no listing for this SKU: nothing a retry can fix → hand it to Sneha as a task
-            if (! $ok && self::isListingNotFound($message)) {
-                $this->createListingTask($row, $message, $by);
-            }
+            // "Listing not found" tasks for Sneha are no longer generated (removed on request).
 
             return $row;
         } catch (\Throwable $e) {
