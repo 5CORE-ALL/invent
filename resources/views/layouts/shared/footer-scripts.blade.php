@@ -124,7 +124,21 @@
                 matchesQuery(linkSearchText(a), queryWords)
             );
 
+            // The same page can be linked from several menu sections: show each URL once in the results.
+            const seenUrls = new Set();
             matchedLinks.forEach((a) => {
+                const raw = (a.getAttribute('href') || '').trim();
+                const isPage = raw !== '' && raw.charAt(0) !== '#' && !/^javascript:/i.test(raw) && !a.matches('[data-bs-toggle="collapse"]');
+                if (isPage) {
+                    let key = a.href;
+                    try {
+                        const u = new URL(a.href, window.location.origin);
+                        u.hash = '';
+                        key = (u.origin + u.pathname.replace(/\/+$/, '') + u.search).toLowerCase();
+                    } catch (e) { /* keep the raw href */ }
+                    if (seenUrls.has(key)) return;
+                    seenUrls.add(key);
+                }
                 revealMatchingPage(a, queryWords);
             });
         };
