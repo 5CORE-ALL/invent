@@ -136,12 +136,53 @@
                         <button type="button" id="cj-export-btn" class="btn btn-sm btn-success" title="Export CSV" aria-label="Export CSV">
                             <i class="fas fa-download"></i>
                         </button>
+                        <div class="btn-group">
+                            <button type="button" id="cj-prc-mode-btn" class="btn btn-sm dropdown-toggle text-white" style="background:#5bb6b9;"
+                                data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode — set SPRICE for the ticked SKUs" aria-label="Prc Mode">
+                                <i class="fas fa-percent"></i>
+                            </button>
+                            <ul class="dropdown-menu" id="cj-prc-mode-menu">
+                                <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set SPRICE so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set SPRICE so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
+                            </ul>
+                        </div>
+                        <button type="button" class="btn btn-sm cj-rule-btn text-white" style="background:#6f42c1;" data-rule="Sprc Dil"
+                            title="Dil-slab pricing rule — not on the CJ page yet"><i class="fas fa-sliders-h me-1"></i> Sprc Dil</button>
+                        <button type="button" class="btn btn-sm cj-rule-btn fw-bold" style="background:#f0692b;color:#111;" data-rule="Std prc vs dil"
+                            title="Std Prc vs Dil rule — not on the CJ page yet"><i class="fas fa-tag me-1"></i> Std prc vs dil</button>
+                        <button type="button" class="btn btn-sm cj-rule-btn text-white" style="background:#2f7468;" data-rule="Ship"
+                            title="Ship slabs rule — not on the CJ page yet"><i class="fas fa-truck me-1"></i> Ship</button>
                         <input type="text" id="cj-parent-search" class="form-control form-control-sm" style="max-width:160px;" placeholder="Parent" autocomplete="off">
                         <input type="text" id="cj-sku-search" class="form-control form-control-sm" style="max-width:160px;" placeholder="SKU" autocomplete="off">
                         <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#cjUploadModal"
                             title="Upload CJ Dropshipping sheet (replaces previous upload)">
                             <i class="fa fa-upload"></i> Upload
                         </button>
+                    </div>
+
+                    {{-- Prc Mode bar (shown after a mode is picked). Applies to the ticked SKUs. --}}
+                    <div id="cj-prc-bar" class="p-2 bg-light border rounded mb-2" style="display:none;">
+                        <div class="d-flex align-items-center flex-wrap gap-2">
+                            <span id="cj-prc-type-block" class="d-flex align-items-center gap-2">
+                                <label class="mb-0 fw-bold">Type:</label>
+                                <select id="cj-prc-type" class="form-select form-select-sm" style="width:130px;">
+                                    <option value="percentage">Percentage</option>
+                                    <option value="value">Value ($)</option>
+                                </select>
+                            </span>
+                            <label class="mb-0 fw-bold" id="cj-prc-label">Value:</label>
+                            <input type="number" id="cj-prc-input" class="form-control form-control-sm" step="0.01" style="width:150px;" placeholder="Enter value">
+                            <button type="button" id="cj-prc-apply" class="btn btn-sm btn-primary"><i class="fas fa-check"></i> Apply</button>
+                            <button type="button" id="cj-prc-clear" class="btn btn-sm btn-danger"><i class="fa fa-eraser"></i> Clear SPRICE</button>
+                            <button type="button" id="cj-prc-cancel" class="btn btn-sm btn-outline-secondary">Cancel</button>
+                            <span id="cj-prc-selected" class="text-muted ms-2"></span>
+                            <span id="cj-prc-msg" class="small ms-2"></span>
+                        </div>
                     </div>
 
                     <div id="cjdropshipping-analytics-wrap">
@@ -273,6 +314,150 @@
                 };
                 return val(aRow) - val(bRow);
             };
+        }
+
+        // Put a new S PRC (or null to clear) on a row and refresh its SGPFT / SGROI / SNPFT / SNROI.
+        function cjSetSprice(row, price) {
+            const sp = price > 0 ? Math.round(price * 100) / 100 : null;
+            const m = cjMetrics(sp, row.getData()) || {};
+            const r2 = function (x) { return x == null || !isFinite(x) ? null : Math.round(x * 100) / 100; };
+            row.update({
+                sprice: sp,
+                sgpft: r2(m.gpft), sgroi: r2(m.groi), snpft: r2(m.npft), snroi: r2(m.nroi)
+            });
+            row.reformat();
+            return sp;
+        }
+
+        // ── Prc Mode (same modes and math as /doba-tabulator) ────────────
+        let cjPrcMode = null;
+
+        function cjPrcMsg(text, kind) {
+            const el = document.getElementById('cj-prc-msg');
+            el.className = 'small ms-2 text-' + (kind || 'muted');
+            el.textContent = text || '';
+        }
+
+        function cjSelectedRows() {
+            return (cjTable ? cjTable.getSelectedRows() : []).filter(function (r) { return !cjIsParent(r.getData()); });
+        }
+
+        function cjUpdatePrcSelected() {
+            document.getElementById('cj-prc-selected').textContent = cjSelectedRows().length + ' SKU(s) ticked';
+        }
+
+        function cjSetPrcMode(mode) {
+            const bar = document.getElementById('cj-prc-bar');
+            if (!mode || mode === 'cancel') {
+                cjPrcMode = null;
+                bar.style.display = 'none';
+                cjPrcMsg('');
+                return;
+            }
+            cjPrcMode = mode;
+            const label = document.getElementById('cj-prc-label');
+            const input = document.getElementById('cj-prc-input');
+            const typeBlock = document.getElementById('cj-prc-type-block');
+            const labels = {
+                decrease: ['Decrease by:', 'Enter amount to decrease'],
+                increase: ['Increase by:', 'Enter amount to increase'],
+                same: ['Price ($):', 'Enter price for all ticked SKUs'],
+                target_snroi: ['Target SNROI (%):', 'Enter target SNROI %'],
+                target_sgroi: ['Target SGROI (%):', 'Enter target SGROI %']
+            };
+            label.textContent = labels[mode][0];
+            input.placeholder = labels[mode][1];
+            input.value = '';
+            typeBlock.style.display = (mode === 'decrease' || mode === 'increase') ? '' : 'none';
+            bar.style.display = '';
+            cjPrcMsg('Tick the SKUs, enter the value, then press Apply.');
+            cjUpdatePrcSelected();
+        }
+
+        // Exact S PRC (to the cent) that makes SGROI% or SNROI% equal the target.
+        //   SGROI% = (S × margin − Ship − LP) ÷ LP,   SNROI% = SGROI% − Ads% × S ÷ LP
+        function cjPriceForTarget(d, targetPct, net) {
+            const lp = parseFloat(d.LP_productmaster) || 0;
+            if (!(lp > 0) || !isFinite(targetPct)) return 0;
+            const ship = parseFloat(d.Ship_productmaster) || 0;
+            const margin = parseFloat(d.cj_margin) || 0.95;
+            const ads = net ? (parseFloat(d.cj_ads_pct) || 0) / 100 : 0;
+            const denom = margin - ads;
+            if (!(denom > 0)) return 0;
+            const price = (lp * (1 + targetPct / 100) + ship) / denom;
+            return isFinite(price) && price > 0 ? Math.round(price * 100) / 100 : 0;
+        }
+
+        function cjSavePrices(items) {
+            return fetch("{{ route('cjdropshipping.analytics.save-sprice') }}", {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                },
+                body: JSON.stringify({ updates: items })
+            }).then(function (r) { return r.json(); }).then(function (j) {
+                if (!j || !j.success) throw new Error((j && j.message) || 'Save failed');
+                return j;
+            });
+        }
+
+        function cjApplyPrcMode() {
+            const rows = cjSelectedRows();
+            if (!rows.length) { cjPrcMsg('Please tick at least one SKU.', 'danger'); return; }
+            if (!cjPrcMode) { cjPrcMsg('Pick a Prc Mode first.', 'danger'); return; }
+            const val = parseFloat(document.getElementById('cj-prc-input').value);
+            if (!isFinite(val) || (cjPrcMode !== 'target_snroi' && cjPrcMode !== 'target_sgroi' && val < 0)) {
+                cjPrcMsg('Please enter a valid value.', 'danger');
+                return;
+            }
+            const type = document.getElementById('cj-prc-type').value;
+            const plan = [];
+            let skipped = 0;
+            rows.forEach(function (row) {
+                const d = row.getData();
+                let np = 0;
+                if (cjPrcMode === 'same') {
+                    np = val;
+                } else if (cjPrcMode === 'target_snroi' || cjPrcMode === 'target_sgroi') {
+                    np = cjPriceForTarget(d, val, cjPrcMode === 'target_snroi');
+                } else {
+                    // Increase / Decrease work from the current CJ Price, like Doba works from its Price.
+                    const base = parseFloat(d.cj_commodity_price) || 0;
+                    if (base > 0) {
+                        const delta = type === 'percentage' ? base * (val / 100) : val;
+                        np = Math.max(0, cjPrcMode === 'decrease' ? base - delta : base + delta);
+                    }
+                }
+                np = Math.round(np * 100) / 100;
+                if (np > 0) plan.push({ row: row, price: np }); else skipped++;
+            });
+            if (!plan.length) { cjPrcMsg('No SKU could be priced (needs a CJ Price' + (cjPrcMode.indexOf('target') === 0 ? ' and an LP' : '') + ').', 'danger'); return; }
+
+            const btn = document.getElementById('cj-prc-apply');
+            btn.disabled = true;
+            cjPrcMsg('Saving…');
+            cjSavePrices(plan.map(function (p) { return { sku: p.row.getData().sku, sprice: p.price }; }))
+                .then(function () {
+                    plan.forEach(function (p) { cjSetSprice(p.row, p.price); });
+                    updateSummary(visibleRows());
+                    cjPrcMsg('SPRICE set for ' + plan.length + ' SKU(s)' + (skipped ? ', ' + skipped + ' skipped (no price / LP)' : '') + '.', 'success');
+                })
+                .catch(function (e) { cjPrcMsg('Not saved: ' + e.message, 'danger'); })
+                .finally(function () { btn.disabled = false; });
+        }
+
+        function cjClearSelectedSprice() {
+            const rows = cjSelectedRows();
+            if (!rows.length) { cjPrcMsg('Please tick at least one SKU.', 'danger'); return; }
+            if (!confirm('Clear SPRICE for ' + rows.length + ' selected SKU(s)?')) return;
+            cjSavePrices(rows.map(function (r) { return { sku: r.getData().sku, sprice: '' }; }))
+                .then(function () {
+                    rows.forEach(function (r) { cjSetSprice(r, null); });
+                    cjPrcMsg('SPRICE cleared for ' + rows.length + ' SKU(s).', 'success');
+                })
+                .catch(function (e) { cjPrcMsg('Not cleared: ' + e.message, 'danger'); });
         }
 
         function cjSaveSprice(row) {
@@ -454,6 +639,15 @@
                         },
                         columns: [
                             {
+                                formatter: 'rowSelection',
+                                titleFormatter: 'rowSelection',
+                                hozAlign: 'center',
+                                headerSort: false,
+                                width: 40,
+                                frozen: true,
+                                cellClick: function (e, cell) { cell.getRow().toggleSelect(); }
+                            },
+                            {
                                 title: 'Image',
                                 field: 'image',
                                 headerSort: false,
@@ -560,14 +754,7 @@
                                 cellEdited: function (cell) {
                                     const row = cell.getRow();
                                     const v = parseFloat(cell.getValue());
-                                    const sp = v > 0 ? Math.round(v * 100) / 100 : null;
-                                    const m = cjMetrics(sp, row.getData()) || {};
-                                    const r2 = function (x) { return x == null || !isFinite(x) ? null : Math.round(x * 100) / 100; };
-                                    row.update({
-                                        sprice: sp,
-                                        sgpft: r2(m.gpft), sgroi: r2(m.groi), snpft: r2(m.npft), snroi: r2(m.nroi)
-                                    });
-                                    row.reformat();
+                                    cjSetSprice(row, v > 0 ? v : null);
                                     cjSaveSprice(row);
                                 }
                             },
@@ -578,6 +765,7 @@
                         ]
                     });
                     cjTable.on('tableBuilt', function () { applyFilters(); });
+                    cjTable.on('rowSelectionChanged', function () { cjUpdatePrcSelected(); });
                     if (window.ParentExpand) {
                         ParentExpand.configure({
                             parentField: 'parent',
@@ -612,6 +800,18 @@
             cjMissingOnly = !cjMissingOnly;
             this.style.outline = cjMissingOnly ? '3px solid #212529' : '';
             applyFilters();
+        });
+        document.querySelectorAll('#cj-prc-mode-menu [data-mode]').forEach(function (a) {
+            a.addEventListener('click', function (e) { e.preventDefault(); cjSetPrcMode(this.getAttribute('data-mode')); });
+        });
+        document.getElementById('cj-prc-apply').addEventListener('click', cjApplyPrcMode);
+        document.getElementById('cj-prc-clear').addEventListener('click', cjClearSelectedSprice);
+        document.getElementById('cj-prc-cancel').addEventListener('click', function () { cjSetPrcMode('cancel'); });
+        document.querySelectorAll('.cj-rule-btn').forEach(function (b) {
+            b.addEventListener('click', function () {
+                alert(this.getAttribute('data-rule') + ' is not available on the CJ Dropshipping page yet. '
+                    + 'Use Prc Mode (or edit SPRICE directly) to set prices for now.');
+            });
         });
         document.getElementById('cj-export-btn').addEventListener('click', function () {
             if (cjTable) cjTable.download('csv', 'cj_dropshipping_analytics.csv');
