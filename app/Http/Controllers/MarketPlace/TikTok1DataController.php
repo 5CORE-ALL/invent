@@ -201,6 +201,12 @@ class TikTok1DataController extends Ebay1DataController
         return false;
     }
 
+    /** Every SKU shows a UPC column with the code held in CP Master (TikTok keeps GTIN/UPC outside its attribute list). */
+    protected function showsUpcColumn(): bool
+    {
+        return true;
+    }
+
     protected function fillsFixedValues(): bool
     {
         // TikTok shows the values the pull saved. The eBay fixed values (Brand "5 Core", MPN = the SKU) must not replace them.

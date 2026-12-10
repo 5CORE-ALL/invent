@@ -328,6 +328,25 @@ class Ebay1DataController extends Controller
                             }
                         }
                     }
+                    // Same column heads as eBay 1: a column eBay 1 does not have for this category is not shown here
+                    // (eBay 2 / eBay 3 pulls bring many aspects eBay 1 never had). The stored value stays in the database.
+                    $allowed = [];
+                    foreach ($headHashes as $headHash) {
+                        foreach ($mainHeads['byCat'][$headHash] ?? [] as $headKey => $headName) {
+                            $allowed[$headKey] = true;
+                        }
+                    }
+                    if ($allowed !== []) {
+                        foreach ($specifics as $specName => $specValue) {
+                            if (str_starts_with((string) $specName, '__')) {
+                                continue;
+                            }
+                            $mk = $this->aspectKey((string) $specName);
+                            if (! isset($allowed[$mk]) && ! isset($mainVals[$mk]) && ! $this->keepsOwnColumn($mk)) {
+                                unset($specifics[$specName]);
+                            }
+                        }
+                    }
                     // A cell still blank takes the value eBay 1 has for the same SKU (the same product), never over an own value.
                     if ($mainVals !== []) {
                         foreach ($specifics as $specName => $specValue) {
@@ -1479,6 +1498,12 @@ class Ebay1DataController extends Controller
         $from = $this->cfg()['heads_from'] ?? null;
 
         return ($from ?: $this->cfg()['prefix']).'_column_groups';
+    }
+
+    /** Columns every eBay page always has (set by the autofill rules), so they are never dropped to match eBay 1. */
+    protected function keepsOwnColumn(string $aspectKey): bool
+    {
+        return in_array($aspectKey, ['mpn', 'model', 'upc'], true);
     }
 
     private ?array $mainHeadsMemo = null;
