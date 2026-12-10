@@ -1,0 +1,107 @@
+name: TikTok GMV Max diagnose (temporary)
+
+# One-off diagnostic: why do the video (creative) rows of a campaign add up to fewer orders than the
+# campaign itself? Prints ONLY row counts and rounded percentages (the repo is public) - no IDs, money or names.
+on:
+  workflow_dispatch:
+    inputs:
+      campaign_id:
+        description: 'GMV Max campaign ID to inspect'
+        required: true
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TT_TOKEN: ${{ secrets.TIKTOK_ADS_ACCESS_TOKEN }}
+      TT_ADV: ${{ secrets.TIKTOK_ADS_ADVERTISER_ID }}
+      TT_STORE: ${{ secrets.TIKTOK_SHOP_ID }}
+      CID: ${{ github.event.inputs.campaign_id }}
+    steps:
+      - name: Compare campaign vs creative vs product totals
+        run: |
+          set -uo pipefail
+          TT_TOKEN=$(printf '%s' "$TT_TOKEN" | tr -d '[:space:]')
+          TT_ADV=$(printf '%s' "$TT_ADV" | tr -d '[:space:]')
+          TT_STORE=$(printf '%s' "$TT_STORE" | tr -d '[:space:]')
+          CID=$(printf '%s' "$CID" | tr -d '[:space:]')
+          B=https://business-api.tiktok.com/open_api/v1.3
+          ADV_TZ='Etc/GMT+5'
+          TODAY=$(TZ=$ADV_TZ date +%F)
+          D30=$(TZ=$ADV_TZ date -d '29 days ago' +%F)
+
+          # q DIMS METRICS EXTRA_PARAMS... -> pages merged into q.ndjson (list rows), q.total (total_metrics when asked)
+          q() {
+            local dims="$1" mets="$2"; shift 2
+            : > q.ndjson; echo '{}' > q.total
+            local page=1 total=1 attempt http code
+            while [ "$page" -le "$total" ] && [ "$page" -le 40 ]; do
+              attempt=0
+              while :; do
+                http=$(curl -sS -m 90 -o qr.json -w '%{http_code}' -G "$B/gmv_max/report/get/" \
+                  -H "Access-Token: $TT_TOKEN" \
+                  --data-urlencode "advertiser_id=$TT_ADV" \
+                  --data-urlencode "store_ids=[\"$TT_STORE\"]" \
+                  --data-urlencode "dimensions=$dims" --data-urlencode "metrics=$mets" \
+                  --data-urlencode "start_date=$D30" --data-urlencode "end_date=$TODAY" \
+                  --data-urlencode "filtering={\"campaign_ids\":[\"$CID\"]}" \
+                  "$@" \
+                  --data-urlencode "page=$page" --data-urlencode 'page_size=100') || http=000
+                code=$(jq -r '.code // -1' qr.json 2>/dev/null || echo -1)
+                [ "$http" = "200" ] && [ "$code" = "0" ] && break
+                attempt=$((attempt+1)); [ "$attempt" -ge 5 ] && break; sleep $((attempt*5))
+              done
+              if [ "$http" != "200" ] || [ "$code" != "0" ]; then echo "request failed http=$http code=$code msg=$(jq -r '.message // ""' qr.json | head -c 120)"; return 1; fi
+              jq -c '(.data.list // [])[]' qr.json >> q.ndjson
+              jq -c '.data.total_metrics // .data.page_info.total_metrics // {}' qr.json > q.total
+              total=$(jq -r '.data.page_info.total_page // 1' qr.json); page=$((page+1))
+            done
+          }
+          pct() { awk -v a="$1" -v b="$2" 'BEGIN { if (b > 0) printf "%.0f%%", a / b * 100; else print "n/a" }'; }
+          sum_orders() { jq -s '[.[] | (.metrics.orders // "0") | tonumber] | add // 0' "$1"; }
+
+          # A) the campaign itself
+          q '["campaign_id"]' '["cost","orders","gross_revenue"]' || exit 1
+          Aord=$(sum_orders q.ndjson)
+
+          # B) creatives, campaign filter only (no product filter)
+          if q '["item_id"]' '["cost","orders","gross_revenue"]'; then
+            Brows=$(wc -l < q.ndjson | tr -d ' ')
+            Bord=$(sum_orders q.ndjson)
+            Bbad=$(jq -s '[.[] | select((.dimensions.item_id // "") | tostring | test("^[0-9]{5,25}$") | not)] | length' q.ndjson)
+            Bbadord=$(jq -s '[.[] | select((.dimensions.item_id // "") | tostring | test("^[0-9]{5,25}$") | not) | (.metrics.orders // "0") | tonumber] | add // 0' q.ndjson)
+            echo "B item_id (campaign filter only): rows=$Brows rows_with_non_numeric_item_id=$Bbad orders_share_of_campaign=$(pct "$Bord" "$Aord") of_which_non_numeric_ids=$(pct "$Bbadord" "$Aord")"
+          fi
+
+          # C) products (item groups) of the campaign
+          if q '["item_group_id"]' '["cost","orders","gross_revenue"]'; then
+            Crows=$(wc -l < q.ndjson | tr -d ' ')
+            Cord=$(sum_orders q.ndjson)
+            echo "C item_group_id: rows=$Crows orders_share_of_campaign=$(pct "$Cord" "$Aord")"
+          fi
+
+          # E) does TikTok give a total row for the item_id level?
+          if q '["item_id"]' '["cost","orders","gross_revenue"]' --data-urlencode 'enable_total_metrics=true'; then
+            Eord=$(jq -r '(.orders // "0") | tonumber' q.total 2>/dev/null || echo 0)
+            echo "E item_id total_metrics orders_share_of_campaign=$(pct "${Eord:-0}" "$Aord") (total_metrics keys: $(jq -r 'keys | join("+")' q.total))"
+          fi
+
+          # F) one more level: creative x product (campaign_id, item_group_id, item_id)
+          if q '["item_group_id","item_id"]' '["cost","orders","gross_revenue"]'; then
+            Ford=$(sum_orders q.ndjson)
+            echo "F item_group_id+item_id: rows=$(wc -l < q.ndjson | tr -d ' ') orders_share_of_campaign=$(pct "$Ford" "$Aord")"
+          fi
+
+          # G) which dimensions does TikTok accept at all? (names only)
+          okd=''; badd=''
+          for d in campaign_id item_group_id item_id stat_time_day ad_id creative_id store_id advertiser_id; do
+            http=$(curl -sS -m 60 -o g.json -w '%{http_code}' -G "$B/gmv_max/report/get/" -H "Access-Token: $TT_TOKEN" \
+              --data-urlencode "advertiser_id=$TT_ADV" --data-urlencode "store_ids=[\"$TT_STORE\"]" \
+              --data-urlencode "dimensions=[\"$d\"]" --data-urlencode 'metrics=["orders"]' \
+              --data-urlencode "start_date=$D30" --data-urlencode "end_date=$TODAY" \
+              --data-urlencode "filtering={\"campaign_ids\":[\"$CID\"]}" --data-urlencode 'page=1' --data-urlencode 'page_size=1') || continue
+            if [ "$http" = "200" ] && [ "$(jq -r '.code // -1' g.json)" = "0" ]; then okd="$okd $d"; else badd="$badd $d"; fi
+          done
+          echo "G dimensions accepted:${okd:-none} | rejected:${badd:-none}"
+          echo "campaign orders were $( [ "${Aord%.*}" -gt 0 ] 2>/dev/null && echo '>0' || echo '0')"
