@@ -95,6 +95,25 @@ jobs:
           D1ord=$(sum_orders d1_all.ndjson)
           echo "D1 creatives, one product at a time: rows=$(wc -l < d1_all.ndjson | tr -d ' ') distinct_videos=$(jq -s '[.[].dimensions.item_id] | unique | length' d1_all.ndjson) orders_share_of_campaign=$(pct "$D1ord" "$Aord")"
 
+          # M) does the metric set change the numbers? (same chunks as D, different metrics)
+          sum_cost() { jq -s '[.[] | (.metrics.cost // "0") | tonumber] | add // 0' "$1"; }
+          Dcost=$(sum_cost d_all.ndjson)
+          echo "D metrics=cost,orders,gross_revenue: rows=$(wc -l < d_all.ndjson | tr -d ' ') orders=$Dord cost=$Dcost"
+          M_STATS='["cost","orders","cost_per_order","gross_revenue","roi","product_impressions","product_clicks","product_click_rate","ad_conversion_rate"]'
+          M_FULL='["cost","orders","cost_per_order","gross_revenue","roi","product_impressions","product_clicks","product_click_rate","ad_conversion_rate","ad_video_view_rate_2s","ad_video_view_rate_6s","ad_video_view_rate_p25","ad_video_view_rate_p50","ad_video_view_rate_p75","ad_video_view_rate_p100","creative_delivery_status"]'
+          for name in STATS FULL; do
+            if [ "$name" = STATS ]; then mm="$M_STATS"; else mm="$M_FULL"; fi
+            : > m_all.ndjson
+            for g in gc_*; do
+              gids=$(jq -R . < "$g" | jq -sc .)
+              FILT="{\"campaign_ids\":[\"$CID\"],\"item_group_ids\":$gids}"
+              q '["item_id"]' "$mm" && cat q.ndjson >> m_all.ndjson
+            done
+            unset FILT
+            echo "M metrics=$name: rows=$(wc -l < m_all.ndjson | tr -d ' ') orders=$(sum_orders m_all.ndjson) cost=$(sum_cost m_all.ndjson)"
+          done
+          echo "A campaign: orders=$Aord"
+
           # E) products that have orders: how many of them show ANY video-attributed order?
           jq -r 'select((.metrics.orders // "0") | tonumber > 0) | .dimensions.item_group_id' <(cat q.ndjson 2>/dev/null) > /dev/null 2>&1 || true
 
