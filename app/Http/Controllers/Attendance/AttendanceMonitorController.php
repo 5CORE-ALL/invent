@@ -286,7 +286,9 @@ class AttendanceMonitorController extends Controller
         $agentStatus = $this->attendanceService->desktopAgentStatusForUser($request->user());
         $chinaInstaller = public_path('downloads/5core-attendance-setup-cn.exe');
         $agentOs = strtolower((string) ($agentStatus['os_name'] ?? ''));
-        $agentIsMac = $agentOs === 'darwin' || str_starts_with($agentOs, 'mac');
+        // A Mac browser also counts: someone opening this page on a Mac needs the DMG, not the Windows .exe.
+        $browserIsMac = str_contains(strtolower((string) $request->userAgent()), 'macintosh');
+        $agentIsMac = $agentOs === 'darwin' || str_starts_with($agentOs, 'mac') || $browserIsMac;
         $macDownloads = $this->macDownloadViewData();
         $macForUpdate = $agentIsMac && $macDownloads !== [] ? $macDownloads[0] : null;
 

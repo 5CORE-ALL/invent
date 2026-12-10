@@ -253,7 +253,15 @@
             </p>
         @endif
 
-        <div class="mt-3 position-relative" style="z-index:1">
+        @php
+            // Mac users see the Mac download first; the Windows .exe is pushed below and labelled.
+            $macFirst = !empty($agent_is_mac) && !empty($mac_downloads);
+        @endphp
+        <div class="mt-3 position-relative d-flex flex-column" style="z-index:1">
+          <div class="{{ $macFirst ? 'order-2 mt-4 pt-3 border-top' : '' }}">
+            @if($macFirst)
+                <div class="da-meta mb-2"><strong>Windows PC only</strong> — this is an .exe and will not run on a Mac.</div>
+            @endif
             @if($download_available)
                 @if($needsUpdate)
                     <a href="{{ $download_url }}" class="btn btn-warning da-download-btn">
@@ -303,7 +311,9 @@
                 </div>
             @endif
 
-            <div class="mt-3">
+          </div>
+
+            <div class="{{ $macFirst ? 'order-1 mt-3' : 'mt-3' }}">
                 @include('attendance.partials.mac-download-actions')
             </div>
         </div>
