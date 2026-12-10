@@ -37,6 +37,12 @@ class NewTemuoneSuggestedPriceStore
      */
     public const KEY_MANUAL = 'NTO_MANUAL_SPRICE';
 
+    /**
+     * The Clear S PRC button was used on this SKU: S PRC stays blank across reloads (the Dil / Std rules do not refill it)
+     * until a price is saved for the SKU again (hand-set, match, rule switch / Save and Apply).
+     */
+    public const KEY_CLEARED = 'NTO_CLEARED';
+
     /** S Promo Base Prc the page painted (Std − 12% − Disc − ship disc). The headless push sends this as the base. */
     public const KEY_S_PROMO_BASE = 'NTO_S_PROMO_BASE';
 
@@ -140,6 +146,20 @@ class NewTemuoneSuggestedPriceStore
             $manual['manual'] = true;
 
             return $this->withPushMeta($manual, $saved);
+        }
+        if (! empty($saved[self::KEY_CLEARED])) {
+            // Cleared by hand: stays blank, no rule recompute. The queued write is skipped on purpose.
+            return $this->withPushMeta([
+                'sgroi' => null,
+                'sprice' => 0.0,
+                's_base' => 0.0,
+                'sprc_dil' => 0.0,
+                'labels' => [],
+                'lmp_alert' => false,
+                'capped' => false,
+                'use_saved' => false,
+                'cleared' => true,
+            ], $saved);
         }
         if ($this->isReusable($saved, $fp)) {
             return $this->withPushMeta($this->hydrateSaved($saved), $saved);
@@ -310,12 +330,13 @@ class NewTemuoneSuggestedPriceStore
     /**
      * Wipe stored New Temu One S PRC so the next resolve() back-solves SNROI again.
      */
-    public function clearSprice(string $sku): void
+    public function clearSprice(string $sku, bool $hold = false): void
     {
         $sku = trim($sku);
         if ($sku === '') {
             return;
         }
+        // $hold = the Clear S PRC button: keep it blank across reloads (KEY_CLEARED). Without it the rules refill on the next load.
         $this->queueWrite($sku, [
             'sgroi' => null,
             'sprice' => 0.0,
@@ -325,6 +346,7 @@ class NewTemuoneSuggestedPriceStore
             'lmp_alert' => false,
             'capped' => false,
             'use_saved' => false,
+            'cleared' => $hold,
         ], '');
     }
 
@@ -619,6 +641,7 @@ class NewTemuoneSuggestedPriceStore
             self::KEY_LABELS => $computed['labels'] !== [] ? $computed['labels'] : null,
             self::KEY_LMP_ALERT => $computed['lmp_alert'] ? true : null,
             self::KEY_MANUAL => ! empty($computed['manual']) ? true : null,
+            self::KEY_CLEARED => ! empty($computed['cleared']) ? true : null,
         ];
         if ($this->samePersisted($saved, $patch, $fp)) {
             return;
@@ -636,6 +659,9 @@ class NewTemuoneSuggestedPriceStore
             return false;
         }
         if (! empty($saved[self::KEY_MANUAL]) !== ! empty($patch[self::KEY_MANUAL])) {
+            return false;
+        }
+        if (! empty($saved[self::KEY_CLEARED]) !== ! empty($patch[self::KEY_CLEARED])) {
             return false;
         }
         foreach ([self::KEY_SGROI, self::KEY_SPRICE, self::KEY_S_BASE, self::KEY_SPRICE_DIL] as $field) {

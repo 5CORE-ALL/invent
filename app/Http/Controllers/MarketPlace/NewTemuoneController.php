@@ -1506,6 +1506,7 @@ class NewTemuoneController extends Controller
                     'sgroi_percent' => $sgroiPercent,
                     'nto_use_saved' => (bool) ($suggested['use_saved'] ?? false),
                     'nto_manual_sprice' => (bool) ($suggested['manual'] ?? false),
+                    'nto_cleared' => (bool) ($suggested['cleared'] ?? false),
                     'nto_capped' => (bool) ($suggested['capped'] ?? false),
                     'nto_s_promo_base' => $suggested['s_promo_base'] ?? null,
                     'nto_pushed_base' => $suggested['pushed_base'] ?? null,
@@ -1626,7 +1627,9 @@ class NewTemuoneController extends Controller
                 );
                 $saved++;
             } else {
-                $store->clearSprice($sku);
+                // Only the Clear S PRC button sends cleared=true: those SKUs stay blank across reloads.
+                // Other zero saves (Price Alerts edit, Match) keep "the rule takes over again".
+                $store->clearSprice($sku, ! empty($row['cleared']));
                 $cleared++;
             }
         }

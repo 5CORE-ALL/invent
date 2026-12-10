@@ -1352,7 +1352,10 @@
     /** SKUs cleared with the Clear SPRICE button stay blank (no rule refill) until reload or a rule switch (the switch script empties the Set). Upper-case SKU keys. */
     window.amzSpriceClearedSkus = window.amzSpriceClearedSkus || new Set();
     function ntoSpriceIsCleared(row) {
-        if (!row || !window.amzSpriceClearedSkus || window.amzSpriceClearedSkus.size === 0) return false;
+        if (!row) return false;
+        // Saved on the server by the Clear S PRC button (survives reloads). A hand-set / matched S PRC wins over it.
+        if (row.nto_cleared && !row.nto_manual_sprice) return true;
+        if (!window.amzSpriceClearedSkus || window.amzSpriceClearedSkus.size === 0) return false;
         return window.amzSpriceClearedSkus.has(String(row['(Child) sku'] || row.sku || '').trim().toUpperCase());
     }
     function temuDiscountedPrice(row) {
@@ -1674,12 +1677,13 @@
             SPRICE: n,
             sprice: n,
             has_custom_sprice: n > 0,
-            nto_use_saved: n > 0
+            nto_use_saved: n > 0,
+            nto_cleared: false
         };
     }
-    function chPromoWipeSpriceRow(row) {
-        if (!row || typeof row.update !== 'function') return;
-        row.update({
+    function ntoWipeSpricePatch() {
+        return {
+            nto_cleared: false, // only the Clear S PRC button turns this on (below)
             SPRICE: 0,
             sprice: 0,
             sprc_dil: 0,
@@ -1692,7 +1696,11 @@
             sgroi_percent: null,
             snpft_percent: null,
             snroi_percent: null
-        });
+        };
+    }
+    function chPromoWipeSpriceRow(row) {
+        if (!row || typeof row.update !== 'function') return;
+        row.update(ntoWipeSpricePatch());
     }
     function chPromoFinalSpriceToSave(d, price) {
         const cap = temuSpriceCapCompute(d, price, { use_passed_as_discounted: true });
@@ -1805,21 +1813,17 @@
         });
         if (!updates.length) return 0;
         await ntoSaveSpriceChunks(updates);
-        const blocked = table && typeof table.blockRedraw === 'function';
-        if (blocked) table.blockRedraw();
-        try {
-            rows.forEach(function(item) {
-                if (item.row && typeof item.row.update === 'function') {
-                    item.row.update(Object.assign(chPromoSpricePatch(item.price), {
-                        sprc_dil: item.sprcDil > 0 ? item.sprcDil : item.price,
-                        sprice_labels: item.labels || []
-                    }));
-                }
-            });
-        } finally {
-            if (blocked) table.restoreRedraw();
-        }
-        temuClearCapMemo();
+        // row.update() is ~6 ms per row (a freeze after load when hundreds of SKUs differ): write the data objects, repaint once.
+        rows.forEach(function(item) {
+            const d = item.row && typeof item.row.getData === 'function' ? item.row.getData() : null;
+            if (d) {
+                Object.assign(d, chPromoSpricePatch(item.price), {
+                    sprc_dil: item.sprcDil > 0 ? item.sprcDil : item.price,
+                    sprice_labels: item.labels || []
+                });
+            }
+        });
+        ntoRepaintNow();
         if (typeof updateSummary === 'function') {
             try { updateSummary(); } catch (e) { /* ignore */ }
         }
@@ -1892,11 +1896,26 @@
      * 2) save the new S PRC and S Base Prc in the background (no push).
      */
     let ntoRuleSwitchSeq = 0;
+    /** A rule switch / Save and Apply lets the rules price the SKUs cleared by the Clear S PRC button again (the saves below drop the server flag). */
+    function ntoUnclearAllSprice() {
+        if (window.amzSpriceClearedSkus) window.amzSpriceClearedSkus.clear();
+        const release = [];
+        chPromoEachTableRow(function(row, d) {
+            if (!d.nto_cleared) return;
+            d.nto_cleared = false;
+            const sku = chPromoSku(d);
+            if (sku) release.push({ sku: sku, sprice: 0 }); // zero save without cleared=true drops the server flag
+        });
+        // The grid is free right away; the returned promise is awaited before the new prices are saved.
+        return release.length ? ntoSaveSpriceChunks(release).catch(function() {}) : Promise.resolve();
+    }
     window.spriceOnRuleSwitched = function(rule) {
         const seq = ++ntoRuleSwitchSeq;
+        const released = ntoUnclearAllSprice();
         ntoRepaintNow();
         (async function() {
             try {
+                await released;
                 await ntoPersistDisplayedSprice();
                 if (seq !== ntoRuleSwitchSeq) return; // flipped again meanwhile: the newer run saves
                 await ntoPersistPromoBase();
@@ -1908,7 +1927,9 @@
     async function chPromoClearThenApplyAllRules(opts) {
         opts = opts || {};
         if (opts.persist !== true) return 0;
+        const released = ntoUnclearAllSprice();
         ntoRepaintNow(); // new slabs / rules show in the grid first, saving follows
+        await released;
         const n = await ntoPersistDisplayedSprice();
         try { await ntoPersistPromoBase(); } catch (e) { /* ignore */ }
         if (opts.push === true) {
@@ -4554,7 +4575,7 @@
             const sku = chPromoSku(d);
             if (!sku) return;
             if (d.nto_manual_sprice) manual++;
-            wipe.push({ sku: sku, sprice: 0 });
+            wipe.push({ sku: sku, sprice: 0, cleared: true }); // cleared: stays blank across reloads
             wipeRows.push(row);
         };
         if (picked.length) {
@@ -4575,13 +4596,11 @@
         const clearedSet = window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
         wipe.forEach(function(w) { clearedSet.add(String(w.sku).trim().toUpperCase()); });
         // Same as Amazon: wipe the grid first so the clear is instant, then save to the server in the background.
-        const blocked = table && typeof table.blockRedraw === 'function';
-        if (blocked) table.blockRedraw();
-        try {
-            wipeRows.forEach(function(row) { chPromoWipeSpriceRow(row); row.update({ nto_manual_sprice: false }); });
-        } finally {
-            if (blocked) table.restoreRedraw();
-        }
+        // row.update() costs ~6 ms per row (1000+ SKUs = a 14 s freeze), so write the data objects directly and repaint once.
+        wipeRows.forEach(function(row) {
+            const d = row.getData();
+            if (d) Object.assign(d, ntoWipeSpricePatch(), { nto_manual_sprice: false, nto_cleared: true });
+        });
         ntoRepaintNow();
         if ($('#ntoPriceAlertModal').hasClass('show')) ntoPaRender();
         if ($('#ntoMatchPriceModal').hasClass('show')) ntoMpRender();
