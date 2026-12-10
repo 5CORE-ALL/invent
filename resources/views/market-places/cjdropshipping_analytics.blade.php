@@ -180,6 +180,19 @@
                 .replace(/"/g, '&quot;');
         }
 
+        function cjTextFormatter(cell) {
+            if (cjIsParent(cell.getRow().getData())) return '';
+            const v = cell.getValue();
+            return v ? cjEsc(v) : '<span style="color:#adb5bd;">–</span>';
+        }
+
+        function cjMoneyFormatter(cell) {
+            if (cjIsParent(cell.getRow().getData())) return '';
+            const v = cell.getValue();
+            if (v === null || v === undefined || v === '') return '<span style="color:#adb5bd;">–</span>';
+            return '$' + Number(v).toFixed(2);
+        }
+
         function cjRowMatches(data) {
             if (!data) return false;
             const parent = cjIsParent(data);
@@ -346,7 +359,13 @@
                                     else if (dil < 50) color = '#28a745';
                                     return '<span style="color:' + color + ';font-weight:600;">' + Math.round(dil) + '%</span>';
                                 }
-                            }
+                            },
+                            { title: 'CJ SPU', field: 'cj_spu', hozAlign: 'left', width: 120, formatter: cjTextFormatter },
+                            { title: 'CJ SKU', field: 'cj_sku', hozAlign: 'left', width: 140, formatter: cjTextFormatter },
+                            { title: 'CJ Option', field: 'cj_option', hozAlign: 'left', width: 160, formatter: cjTextFormatter },
+                            { title: 'Commodity $', field: 'cj_commodity_price', hozAlign: 'right', width: 90, sorter: 'number', formatter: cjMoneyFormatter },
+                            { title: 'Self-pickup $', field: 'cj_self_pickup_price', hozAlign: 'right', width: 90, sorter: 'number', formatter: cjMoneyFormatter },
+                            { title: 'Declaration $', field: 'cj_declaration_price', hozAlign: 'right', width: 90, sorter: 'number', formatter: cjMoneyFormatter }
                         ]
                     });
                     cjTable.on('tableBuilt', function () { applyFilters(); });

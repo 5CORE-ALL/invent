@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
@@ -34,6 +35,8 @@ class CjDropshippingAnalyticsController extends Controller
             $skus = $productMasters->pluck('sku')->filter()->unique()->values()->all();
             $shopifyBySku = $skus === [] ? collect() : ShopifySku::mapByProductSkus($skus);
 
+            $cjBySku = $this->uploadedCjRowsBySku();
+
             $children = [];
             foreach ($productMasters as $pm) {
                 $sku = trim((string) $pm->sku);
@@ -53,8 +56,20 @@ class CjDropshippingAnalyticsController extends Controller
                 $dil = $inv > 0 ? round(($ovL30 / $inv) * 100, 2) : 0.0;
                 $parent = trim((string) ($pm->parent ?? ''));
                 $image = $this->productImage($pm, $shopify);
+                $cj = $cjBySku[strtoupper($sku)] ?? null;
+                $cjOption = $cj ? trim(implode(' / ', array_filter([
+                    trim(($cj->option1 ?? '').': '.($cj->option1_value ?? ''), ': '),
+                    trim(($cj->option2 ?? '').': '.($cj->option2_value ?? ''), ': '),
+                    trim(($cj->option3 ?? '').': '.($cj->option3_value ?? ''), ': '),
+                ]))) : null;
 
                 $children[] = [
+                    'cj_spu' => $cj->cj_spu ?? null,
+                    'cj_sku' => $cj->sku ?? null,
+                    'cj_option' => $cjOption !== '' ? $cjOption : null,
+                    'cj_commodity_price' => $cj && $cj->commodity_price !== null ? (float) $cj->commodity_price : null,
+                    'cj_self_pickup_price' => $cj && $cj->self_pickup_price !== null ? (float) $cj->self_pickup_price : null,
+                    'cj_declaration_price' => $cj && $cj->declaration_price !== null ? (float) $cj->declaration_price : null,
                     'id' => $pm->id,
                     'Parent' => $parent,
                     'parent' => $parent,
@@ -317,6 +332,29 @@ class CjDropshippingAnalyticsController extends Controller
         }
 
         return $record;
+    }
+
+    /**
+     * Uploaded CJ sheet rows keyed by upper-cased "SKU Item Number" (= our SKU).
+     * If a SKU appears more than once, the first uploaded row wins.
+     *
+     * @return array<string, object>
+     */
+    private function uploadedCjRowsBySku(): array
+    {
+        if (! Schema::hasTable('cj_analytics_uploads')) {
+            return [];
+        }
+
+        $map = [];
+        foreach (DB::table('cj_analytics_uploads')->orderBy('id')->get() as $row) {
+            $key = strtoupper(trim((string) $row->sku_item_number));
+            if ($key !== '' && ! isset($map[$key])) {
+                $map[$key] = $row;
+            }
+        }
+
+        return $map;
     }
 
     /**
