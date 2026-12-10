@@ -147,6 +147,7 @@
                                 <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
                                 <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set SPRICE so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
                                 <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set SPRICE so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
+                                <li><a class="dropdown-item" href="#" data-mode="clear" title="Remove the saved SPRICE of the ticked SKUs"><i class="fas fa-eraser text-danger"></i> Clear SPRICE</a></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                             </ul>
@@ -354,10 +355,28 @@
                 cjPrcMsg('');
                 return;
             }
-            cjPrcMode = mode;
             const label = document.getElementById('cj-prc-label');
             const input = document.getElementById('cj-prc-input');
             const typeBlock = document.getElementById('cj-prc-type-block');
+            const valueUi = [label, input, document.getElementById('cj-prc-apply')];
+
+            if (mode === 'clear') {
+                // Clear SPRICE: no value to type — just the ticked SKUs. Ticked already → clear right away (after a confirm).
+                cjPrcMode = null;
+                valueUi.forEach(function (el) { el.style.display = 'none'; });
+                typeBlock.style.display = 'none';
+                bar.style.display = '';
+                cjUpdatePrcSelected();
+                if (cjSelectedRows().length) {
+                    cjClearSelectedSprice();
+                } else {
+                    cjPrcMsg('Tick the SKUs whose SPRICE you want to clear, then press Clear SPRICE.');
+                }
+                return;
+            }
+            valueUi.forEach(function (el) { el.style.display = ''; });
+
+            cjPrcMode = mode;
             const labels = {
                 decrease: ['Decrease by:', 'Enter amount to decrease'],
                 increase: ['Increase by:', 'Enter amount to increase'],
