@@ -181,7 +181,7 @@
                         <span class="arp-pause-icon"><i class="fas fa-pause"></i></span>
                         <div class="me-auto">
                             <div class="fw-bold">Conditions <span class="arp-muted" id="arp-pause-state"></span></div>
-                            <div class="arp-muted" style="font-size: 12px;">DIL, L30 and INV conditions. Rules: pause the ad, or bid from the category Highest / Lowest (Avg, Highest+1, Lowest-1). INV = 0 always pauses. Empty values are ignored. AND is checked before OR; the first matching group wins, and inside it the deepest matching row.</div>
+                            <div class="arp-muted" style="font-size: 12px;">DIL, L30 and INV conditions. Rules: pause the ad, or bid from the category Highest / Lowest (Avg, Highest+1, Lowest-1, -2, -3). INV = 0 always pauses. Empty values are ignored. AND is checked before OR; the first matching group wins, and inside it the deepest matching row.</div>
                         </div>
                         <div class="form-check form-switch mb-0" title="On: a {{ $pmtUnit }} that matches a group below gets that group's Rules value (pause, Highest or Lowest). Off: only INV = 0 pauses and the category Highest is used.">
                             <input class="form-check-input" type="checkbox" role="switch" id="arp-pause-enabled">
@@ -199,7 +199,7 @@
                                     <th>Condition</th>
                                     <th>Value</th>
                                     <th class="text-center" style="width: 80px;" title="How many {{ strtolower($pmtUnit) }}s match this condition on its own (empty values show a dash).">Count</th>
-                                    <th style="width: 140px;" title="Every row has its own Rules value. When this row and the rows above it in its AND group match, its Rules value applies: bid from the category Highest / Lowest in the table below (Avg, Highest+1, Lowest-1). Pause only fires when the whole IF / AND group matches. The deepest matching row wins; the first matching group wins.">Rules</th>
+                                    <th style="width: 140px;" title="Every row has its own Rules value. When this row and the rows above it in its AND group match, its Rules value applies: bid from the category Highest / Lowest in the table below (Avg, Highest+1, Lowest-1, -2, -3). Pause only fires when the whole IF / AND group matches. The deepest matching row wins; the first matching group wins.">Rules</th>
                                     <th style="width: 40px;"></th>
                                 </tr>
                             </thead>
@@ -584,7 +584,7 @@
                 const RULE_DEFS = [
                     { key: '1', label: 'INV = 0', bid: '0 &mdash; ads paused' },
                     { key: '2', label: 'eBay L30 sold = 0 <i>(always on)</i>', bid: 'Highest + 1' },
-                    { key: '3', label: 'Category has the value the Rules pick (match)', bid: 'Highest / Lowest / Avg / Highest+1 / Lowest-1' },
+                    { key: '3', label: 'Category has the value the Rules pick (match)', bid: 'Highest / Lowest / Avg / Highest+1 / Lowest-1 / Lowest-2 / Lowest-3' },
                     { key: '4', label: 'No match for the category', bid: PMT_SBID_FALLBACK ? 'Old rule: S BID' : 'no bid' }
                 ];
 
@@ -621,14 +621,16 @@
                 // ---- Pause conditions (dynamic): IF / AND / OR on DIL, L30, INV. A match = rule 1 (ad paused). ----
                 const PAUSE_COLS = { dil: 'DIL %', l30: 'L30', inv: 'INV' };
                 const PAUSE_OPS = { '<': '< less than', '<=': '<= less or equal', '=': '= equal to', '!=': '!= not equal to', '>=': '>= greater or equal', '>': '> greater than', 'between': 'Btw (between, inclusive)' };
-                const PAUSE_ACTIONS = { pause: 'Pause', highest: 'Highest', lowest: 'Lowest', avg: 'Avg', highest_plus1: 'Highest+1', lowest_minus1: 'Lowest-1' };
+                const PAUSE_ACTIONS = { pause: 'Pause', highest: 'Highest', lowest: 'Lowest', avg: 'Avg', highest_plus1: 'Highest+1', lowest_minus1: 'Lowest-1', lowest_minus2: 'Lowest-2', lowest_minus3: 'Lowest-3' };
                 /** The bid each pick builds from a category's Highest / Lowest (same maths as the push). */
-                const PICK_LABELS = { highest: 'Highest', lowest: 'Lowest', avg: 'Avg (Highest + Lowest) / 2', highest_plus1: 'Highest + 1', lowest_minus1: 'Lowest - 1' };
+                const PICK_LABELS = { highest: 'Highest', lowest: 'Lowest', avg: 'Avg (Highest + Lowest) / 2', highest_plus1: 'Highest + 1', lowest_minus1: 'Lowest - 1', lowest_minus2: 'Lowest - 2', lowest_minus3: 'Lowest - 3' };
                 function pickValue(use, hi, lo) {
                     if (use === 'lowest') return lo;
                     if (use === 'avg') return (hi !== null && lo !== null) ? (hi + lo) / 2 : null;
                     if (use === 'highest_plus1') return hi !== null ? hi + 1 : null;
                     if (use === 'lowest_minus1') return lo !== null ? lo - 1 : null;
+                    if (use === 'lowest_minus2') return lo !== null ? lo - 2 : null;
+                    if (use === 'lowest_minus3') return lo !== null ? lo - 3 : null;
                     return hi;
                 }
                 function defaultPauseConditions() {

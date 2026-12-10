@@ -129,7 +129,7 @@ final class PmtCategoryBidRule
     public const PAUSE_OPERATORS = ['<', '<=', '=', '!=', '>=', '>', 'between'];
 
     /** The Rules column of a condition group: pause the ad, or bid the category Highest / Lowest. */
-    public const PAUSE_ACTIONS = ['pause', 'highest', 'lowest', 'avg', 'highest_plus1', 'lowest_minus1'];
+    public const PAUSE_ACTIONS = ['pause', 'highest', 'lowest', 'avg', 'highest_plus1', 'lowest_minus1', 'lowest_minus2', 'lowest_minus3'];
 
     public static function keyPause(string $account = 'ebay1'): string
     {
@@ -343,7 +343,7 @@ final class PmtCategoryBidRule
     }
 
     /** What the Rules column can pick from the category Highest / Lowest. */
-    public const BID_PICKS = ['highest', 'lowest', 'avg', 'highest_plus1', 'lowest_minus1'];
+    public const BID_PICKS = ['highest', 'lowest', 'avg', 'highest_plus1', 'lowest_minus1', 'lowest_minus2', 'lowest_minus3'];
 
     public const PICK_LABELS = [
         'highest' => 'Highest',
@@ -351,6 +351,8 @@ final class PmtCategoryBidRule
         'avg' => 'Avg (Highest + Lowest) / 2',
         'highest_plus1' => 'Highest + 1',
         'lowest_minus1' => 'Lowest - 1',
+        'lowest_minus2' => 'Lowest - 2',
+        'lowest_minus3' => 'Lowest - 3',
     ];
 
     /** The bid % a pick gives for a category, or null when the value it needs is not set (Avg needs both). */
@@ -361,6 +363,8 @@ final class PmtCategoryBidRule
             'avg' => ($highest !== null && $lowest !== null) ? ($highest + $lowest) / 2 : null,
             'highest_plus1' => $highest !== null ? $highest + 1 : null,
             'lowest_minus1' => $lowest !== null ? $lowest - 1 : null,
+            'lowest_minus2' => $lowest !== null ? $lowest - 2 : null,
+            'lowest_minus3' => $lowest !== null ? $lowest - 3 : null,
             default => $highest,
         };
     }
