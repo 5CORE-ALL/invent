@@ -314,7 +314,7 @@
                 const campCost = Number(camp.cost || 0), campRev = Number(camp.gross_revenue || 0), campOrders = Number(camp.sku_orders || 0);
                 const tipC = 'Campaign total (same as the table row)', tipV = 'Sum of the creative (video) rows below - TikTok attributes only part of the campaign to videos';
                 $('#tt-camp-badges').html(
-                    '<span class="badge bg-primary">CREATIVES: ' + rows.length + '</span>' +
+                    '<span class="badge bg-primary" title="Videos plus product-card rows (orders not tied to a video)">CREATIVES: ' + rows.length + '</span>' +
                     '<span class="badge bg-success" title="' + tipC + '">CAMPAIGN COST: ' + money(campCost) + '</span>' +
                     '<span class="badge bg-secondary" title="' + tipC + '">CAMPAIGN ORDERS: ' + campOrders.toLocaleString('en-US') + '</span>' +
                     '<span class="badge bg-dark" title="' + tipC + '">CAMPAIGN REVENUE: ' + money(campRev) + '</span>' +
@@ -375,11 +375,13 @@
                       formatter: function(c) {
                           const id = String(c.getValue() || '');
                           if (!id) { return ''; }
+                          if (id.charAt(0) === '-') { return '<span class="badge bg-light text-dark border" title="Orders TikTok does not tie to a specific video (product card / shop tab)">Product card</span>'; }
                           const num = id.replace(/[^0-9]/g, '');
                           return '<button type="button" class="btn btn-sm btn-outline-primary tt-detail" data-id="' + num + '" title="Show this video\'s data"><i class="fas fa-eye"></i></button> ' +
                                  '<a class="btn btn-sm btn-outline-danger" href="https://www.tiktok.com/@/video/' + num + '" target="_blank" rel="noopener" title="Open video on tiktok.com (needs access to TikTok)"><i class="fas fa-play"></i></a>';
                       } },
-                    { title: 'Video ID', field: 'item_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
+                    { title: 'Video ID', field: 'item_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center',
+                      formatter: function(c) { const v = String(c.getValue() == null ? '' : c.getValue()); return v.charAt(0) === '-' ? '<span class="text-muted">No video (product card)</span>' : v; } },
                     { title: 'Campaign ID', field: 'campaign_id', width: 170, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Campaign name', field: 'campaign_name', minWidth: 200, sorter: 'string', tooltip: true, hozAlign: 'center', headerHozAlign: 'center' },
                     { title: 'Status', field: 'status', width: 80, sorter: 'string', hozAlign: 'center', headerHozAlign: 'center', formatter: statusDot },

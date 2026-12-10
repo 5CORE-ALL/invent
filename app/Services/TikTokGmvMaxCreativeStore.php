@@ -80,7 +80,9 @@ class TikTokGmvMaxCreativeStore
             $mets = is_array($row['metrics'] ?? null) ? $row['metrics'] : [];
 
             $itemId = trim((string) static::pick([$dims, $mets], ['item_id', 'video_id']));
-            if ($itemId === '' || ! preg_match('/^\d{1,25}$/', $itemId)) {
+            // TikTok reports orders that are not tied to a video (product card / shop tab) under a negative
+            // item_id, one per product. They are real campaign orders, so keep them (shown as "Product card").
+            if ($itemId === '' || ! preg_match('/^-?\d{1,25}$/', $itemId)) {
                 continue;
             }
             $campaignId = trim((string) static::pick([$dims, $mets], ['campaign_id']));
@@ -103,7 +105,9 @@ class TikTokGmvMaxCreativeStore
                 'item_group_id' => ($groupId !== '' && preg_match('/^\d{5,25}$/', $groupId)) ? $groupId : null,
                 'title' => static::str(static::pick([$mets, $dims], ['title', 'video_title', 'item_title']), 2000),
                 'tt_account' => static::str(static::pick([$mets, $dims], ['tt_account_name', 'tt_account', 'identity_name']), 120),
-                'content_type' => static::str(static::pick([$mets, $dims], ['shop_content_type', 'creative_type', 'content_type']), 40),
+                'content_type' => $itemId[0] === '-'
+                    ? 'Product card'
+                    : static::str(static::pick([$mets, $dims], ['shop_content_type', 'creative_type', 'content_type']), 40),
                 'status' => static::str(static::pick([$mets, $dims], ['creative_delivery_status', 'delivery_status', 'status']), 60),
                 'cost' => $cost,
                 'sku_orders' => $orders,

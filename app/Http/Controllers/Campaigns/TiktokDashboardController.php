@@ -92,6 +92,7 @@ class TiktokDashboardController extends Controller
                 }
             }
             // Creatives in GMV Max are videos; AUTHORIZATION_NEEDED is TikTok's own delivery status.
+            $row['is_product_card'] = str_starts_with((string) $row['item_id'], '-');
             $row['content_type'] = $row['content_type'] ?: 'Video';
             if (empty($row['authorization_type']) && ($row['status'] ?? '') === 'AUTHORIZATION_NEEDED') {
                 $row['authorization_type'] = 'Needed';
