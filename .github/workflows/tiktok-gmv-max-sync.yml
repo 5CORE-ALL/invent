@@ -212,7 +212,7 @@ jobs:
           }
 
           # Lifetime (LT): TikTok's report API only takes a bounded date window, so walk the whole history in
-          # 30-day windows (oldest -> yesterday) and add every campaign's windows together.
+          # 30-day windows (oldest -> today, same end day as L30 so LT is never below L30) and add every campaign's windows together.
           # LT_START = the day before the first GMV Max campaign; override with the workflow_dispatch input.
           fetch_campaigns_lifetime() {
             local from="$1" to="$2" ws we out="crows_LT.ndjson" raw="crows_LT_raw.ndjson"
@@ -237,7 +237,7 @@ jobs:
           # Lifetime is heavy (one report call per 30-day window), so it runs once a day (03:15 UTC run)
           # and on manual runs, not on every 3-hour run.
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(date -u +%H)" = "03" ]; then
-            fetch_campaigns_lifetime "${LT_START_INPUT:-2023-01-01}" "$YESTERDAY" || rc=1
+            fetch_campaigns_lifetime "${LT_START_INPUT:-2023-01-01}" "$TODAY" || rc=1
           fi
           fetch_range L30 "$D30" "$TODAY" || rc=1
           fetch_range L1 "$YESTERDAY" "$YESTERDAY" || rc=1
