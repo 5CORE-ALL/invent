@@ -2,6 +2,16 @@
 
 @section('content')
 <div class="container-fluid px-0 py-2">
+    <div class="page-title-box py-1 mb-1">
+        <div class="page-title-right">
+            <ol class="breadcrumb m-0">
+                <li class="breadcrumb-item"><a href="{{ url('/') }}">Home</a></li>
+                <li class="breadcrumb-item">{{ $crumb }}</li>
+                <li class="breadcrumb-item active">KW Promoted</li>
+            </ol>
+        </div>
+        <h4 class="page-title">{{ $pageTitle }}</h4>
+    </div>
     <div id="ekp-toolbar">
         <div class="ekp-row">
             <span class="badge bg-success" id="ekp-count">Loading…</span>
@@ -84,7 +94,7 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         return response.data || [];
     },
     layout: 'fitDataFill',
-    height: 'calc(100vh - 160px)',
+    height: 'calc(100vh - 210px)',
     columnDefaults: { hozAlign: 'center', headerHozAlign: 'center' },
     pagination: true,
     paginationSize: 100,
