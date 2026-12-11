@@ -45,7 +45,18 @@ class EbayAutoEnrollEligibleAds extends Command
         }
 
         $monitor->markApiConnected();
-        $monitor->setExpected((int) (($out['success'] ?? 0) + ($out['failed'] ?? 0) + ($out['skipped'] ?? 0)));
+        // Listings with no matching RUNNING campaign are skipped on purpose - they are not work that
+        // should have succeeded. Only enrolled + failed count as expected; otherwise a day with only
+        // skips (or nothing eligible) was reported as a 0% FAILED run.
+        $enrolled = (int) ($out['success'] ?? 0);
+        $failed = (int) ($out['failed'] ?? 0);
+        $skipped = (int) ($out['skipped'] ?? 0);
+        $monitor->setExpected($enrolled + $failed);
+        $monitor->setFetched($enrolled + $failed + $skipped);
+        $monitor->setProcessed($enrolled + $failed + $skipped);
+        $monitor->setUpdated($enrolled);
+        $monitor->setSkipped($skipped);
+        $monitor->setFailed($failed);
         $monitor->mergeMeta([
             'dry_run' => $dryRun,
             'enrolled' => $out['success'] ?? 0,
