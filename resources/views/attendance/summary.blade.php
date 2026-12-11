@@ -627,7 +627,12 @@
                                 <td class="es-shot-col">
                                     <div class="es-shot-row">
                                         @if(!empty($row['last_image_thumb']))
-                                        <a href="{{ $row['last_image_url'] }}" target="_blank" rel="noopener" class="es-shot-thumb" title="{{ $row['last_image_label'] }}">
+                                        <a href="{{ $row['last_image_url'] }}" target="_blank" rel="noopener" class="es-shot-thumb"
+                                           title="{{ $row['last_image_label'] }}"
+                                           data-shot-api="{{ $row['screenshots_api'] ?? '' }}"
+                                           data-shot-id="{{ $row['last_image_id'] ?? '' }}"
+                                           data-shot-name="{{ $row['name'] }}"
+                                           data-shot-label="{{ $row['last_image_label'] }}">
                                             <img src="{{ $row['last_image_thumb'] }}" alt="" loading="lazy">
                                         </a>
                                         @else
@@ -730,6 +735,48 @@
         </div>
     </div>
 </div>
+<div class="modal fade" id="shotModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h5 class="modal-title" id="shotModalTitle">Screenshot</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="shot-viewer">
+                    <button type="button" class="shot-nav shot-nav-prev" id="shotPrev" title="Previous (older) — ←" aria-label="Previous screenshot">&#8249;</button>
+                    <div class="shot-stage" id="shotStage"></div>
+                    <button type="button" class="shot-nav shot-nav-next" id="shotNext" title="Next (newer) — →" aria-label="Next screenshot">&#8250;</button>
+                </div>
+            </div>
+            <div class="modal-footer py-2 justify-content-between">
+                <div class="small text-muted" id="shotCaption"></div>
+                <div class="d-flex gap-2 align-items-center">
+                    <span class="small text-muted" id="shotCounter"></span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="shotPrevBtn">&larr; Previous</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="shotNextBtn">Next &rarr;</button>
+                    <a href="#" class="btn btn-sm btn-outline-primary" id="shotOpenLink" target="_blank" rel="noopener">Open image</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<style>
+    .shot-viewer { position: relative; background: #0f172a; min-height: 320px; display: flex; align-items: center; justify-content: center; }
+    .shot-stage { width: 100%; text-align: center; padding: .5rem 3.5rem; }
+    .shot-stage img { max-width: 100%; max-height: 72vh; object-fit: contain; border-radius: 4px; }
+    .shot-stage .shot-msg { color: #94a3b8; padding: 3rem 0; }
+    .shot-nav {
+        position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
+        width: 44px; height: 64px; border: 0; border-radius: 8px;
+        background: rgba(255,255,255,.14); color: #fff; font-size: 2.2rem; line-height: 1;
+        cursor: pointer; transition: background .15s ease;
+    }
+    .shot-nav:hover:not(:disabled) { background: rgba(255,255,255,.3); }
+    .shot-nav:disabled { opacity: .25; cursor: default; }
+    .shot-nav-prev { left: .5rem; }
+    .shot-nav-next { right: .5rem; }
+</style>
 <script>
 (function () {
     function initSearchSelect(root) {
@@ -1074,7 +1121,10 @@
     function lastImageCell(row) {
         const thumb = row.last_image_thumb
             ? '<a href="' + escapeAttr(row.last_image_url) + '" target="_blank" rel="noopener" class="es-shot-thumb" title="' +
-                escapeAttr(row.last_image_label) + '"><img src="' + escapeAttr(row.last_image_thumb) +
+                escapeAttr(row.last_image_label) + '" data-shot-api="' + escapeAttr(row.screenshots_api || '') +
+                '" data-shot-id="' + escapeAttr(row.last_image_id || '') +
+                '" data-shot-name="' + escapeAttr(row.name || '') +
+                '" data-shot-label="' + escapeAttr(row.last_image_label || '') + '"><img src="' + escapeAttr(row.last_image_thumb) +
                 '" alt="" loading="lazy"></a>'
             : '<span class="text-muted">—</span>';
         const dot = row.captures_url
@@ -1334,7 +1384,139 @@
         }
     }
 
+    // ---- Screenshot viewer with Previous / Next ----
+    const shotEl = document.getElementById('shotModal');
+    const shotState = { api: '', shots: [], idx: 0, page: 1, hasMore: false, loading: false, token: 0, name: '' };
+
+    function showShotModal() {
+        if (window.bootstrap && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(shotEl).show();
+        } else if (window.jQuery && window.jQuery.fn.modal) {
+            window.jQuery(shotEl).modal('show');
+        }
+    }
+
+    function renderShot() {
+        const s = shotState.shots[shotState.idx];
+        const stage = document.getElementById('shotStage');
+        document.getElementById('shotModalTitle').textContent = (shotState.name || 'Employee') + ' — Screenshot';
+        if (!s) {
+            stage.innerHTML = '<div class="shot-msg">No screenshots found.</div>';
+            document.getElementById('shotCaption').textContent = '';
+            document.getElementById('shotCounter').textContent = '';
+        } else {
+            stage.innerHTML = '<img src="' + escapeAttr(s.image_url || s.thumb_url) + '" alt="">';
+            const bits = [s.captured_label, s.app].filter(Boolean);
+            if (s.active_percent !== undefined && s.active_percent !== null) bits.push('Active ' + s.active_percent + '%');
+            document.getElementById('shotCaption').textContent = bits.join(' — ');
+            document.getElementById('shotCounter').textContent = (shotState.idx + 1) + ' / ' + shotState.shots.length + (shotState.hasMore ? '+' : '');
+            document.getElementById('shotOpenLink').href = s.image_url || s.thumb_url || '#';
+        }
+        const canOlder = shotState.idx + 1 < shotState.shots.length || shotState.hasMore;
+        const canNewer = shotState.idx > 0;
+        ['shotPrev', 'shotPrevBtn'].forEach(id => { document.getElementById(id).disabled = !canOlder || shotState.loading; });
+        ['shotNext', 'shotNextBtn'].forEach(id => { document.getElementById(id).disabled = !canNewer; });
+    }
+
+    async function fetchShotPage(page) {
+        const sep = shotState.api.indexOf('?') === -1 ? '?' : '&';
+        const r = await fetch(shotState.api + sep + 'page=' + page, { headers: { Accept: 'application/json' } });
+        if (!r.ok) throw new Error('Failed');
+        return r.json();
+    }
+
+    async function shotOlder() {
+        if (shotState.loading) return;
+        if (shotState.idx + 1 < shotState.shots.length) {
+            shotState.idx++;
+            renderShot();
+            return;
+        }
+        if (!shotState.hasMore) return;
+        const token = shotState.token;
+        shotState.loading = true;
+        renderShot();
+        try {
+            const data = await fetchShotPage(shotState.page + 1);
+            if (token !== shotState.token) return;
+            const known = new Set(shotState.shots.map(s => String(s.id)));
+            const more = (data.screenshots || []).filter(s => !known.has(String(s.id)));
+            shotState.page = data.page || shotState.page + 1;
+            shotState.hasMore = !!data.has_more && more.length > 0;
+            shotState.shots = shotState.shots.concat(more);
+            if (more.length) shotState.idx++;
+        } catch (_) {
+            shotState.hasMore = false;
+        } finally {
+            if (token === shotState.token) {
+                shotState.loading = false;
+                renderShot();
+            }
+        }
+    }
+
+    function shotNewer() {
+        if (shotState.loading || shotState.idx <= 0) return;
+        shotState.idx--;
+        renderShot();
+    }
+
+    async function openShotViewer(link) {
+        const thumbImg = link.querySelector('img');
+        const fallback = {
+            id: link.dataset.shotId || '',
+            image_url: link.getAttribute('href'),
+            thumb_url: thumbImg ? thumbImg.getAttribute('src') : '',
+            captured_label: link.dataset.shotLabel || '',
+            app: '',
+            active_percent: null,
+        };
+        shotState.token++;
+        const token = shotState.token;
+        Object.assign(shotState, {
+            api: link.dataset.shotApi || '', shots: [fallback], idx: 0, page: 1,
+            hasMore: false, loading: !!link.dataset.shotApi, name: link.dataset.shotName || '',
+        });
+        renderShot();
+        showShotModal();
+        if (!shotState.api) return;
+        try {
+            const data = await fetchShotPage(1);
+            if (token !== shotState.token) return;
+            const list = data.screenshots || [];
+            const lastId = String(fallback.id || '');
+            const at = lastId ? list.findIndex(s => String(s.id) === lastId) : -1;
+            if (list.length) {
+                if (at === -1 && fallback.id) {
+                    shotState.shots = [fallback].concat(list);
+                    shotState.idx = 0;
+                } else {
+                    shotState.shots = list;
+                    shotState.idx = Math.max(0, at);
+                }
+            }
+            shotState.page = data.page || 1;
+            shotState.hasMore = !!data.has_more;
+        } catch (_) { /* keep the single last image */ }
+        shotState.loading = false;
+        renderShot();
+    }
+
+    ['shotPrev', 'shotPrevBtn'].forEach(id => document.getElementById(id)?.addEventListener('click', shotOlder));
+    ['shotNext', 'shotNextBtn'].forEach(id => document.getElementById(id)?.addEventListener('click', shotNewer));
+    document.addEventListener('keydown', function (e) {
+        if (!shotEl || !shotEl.classList.contains('show')) return;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); shotOlder(); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); shotNewer(); }
+    });
+
     document.getElementById('summaryBody')?.addEventListener('click', function(e) {
+        const thumb = e.target.closest('.es-shot-thumb');
+        if (thumb && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) {
+            e.preventDefault();
+            openShotViewer(thumb);
+            return;
+        }
         const btn = e.target.closest('.es-live-btn');
         if (btn) {
             openLiveWatch(btn.dataset.liveUrl, btn.dataset.name || 'Employee');

@@ -187,6 +187,8 @@ class AttendanceSummaryService
                 'last_image_time' => $lastShot['time'],
                 'last_image_label' => $lastShot['label'],
                 'last_image_sort' => $lastShot['sort'],
+                'last_image_id' => $lastShot['id'],
+                'screenshots_api' => url('/attendance/employee/'.$employee->id.'/screenshots').'?date='.$to.'&timezone='.$timezone,
                 'clock_source' => $userSessions->last()?->clock_source ?? 'desktop',
                 'activity_span' => $activitySpan['label'],
                 'activity_updated' => $activitySpan['updated_label'],
@@ -473,17 +475,18 @@ class AttendanceSummaryService
     }
 
     /**
-     * @return array{url: string|null, thumb: string|null, time: string, label: string, sort: int}
+     * @return array{id: int|null, url: string|null, thumb: string|null, time: string, label: string, sort: int}
      */
     private function lastScreenshotPayload(?AttendanceScreenshot $shot, string $timezone): array
     {
         if (! $shot?->captured_at) {
-            return ['url' => null, 'thumb' => null, 'time' => '—', 'label' => 'No screenshot', 'sort' => 0];
+            return ['id' => null, 'url' => null, 'thumb' => null, 'time' => '—', 'label' => 'No screenshot', 'sort' => 0];
         }
 
         $at = $shot->captured_at->timezone($timezone);
 
         return [
+            'id' => $shot->id,
             'url' => $shot->imageUrl(),
             'thumb' => $shot->thumbnailUrl() ?: $shot->imageUrl(),
             'time' => $at->format('H:i'),
