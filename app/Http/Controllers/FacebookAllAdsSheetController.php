@@ -976,11 +976,15 @@ class FacebookAllAdsSheetController extends Controller
             // blank when there are no lifetime purchases to divide by.
             $row['LT CPS']          = $lt ? $this->cpsValue($lt->spend, $lt->sold, 0) : null;
 
-            // Sbgt (rule) vs the budget really set on Meta. Pause rows are excluded —
-            // for them the status is what matters, not the budget.
+            // Sbgt (rule) vs the budget really set on Meta. Only ACTIVE campaigns count: a
+            // paused / archived campaign spends nothing, and its parked $1 budget is on
+            // purpose (Auto Push must never "fix" it, or re-enabling it in Ads Manager
+            // would suddenly spend the full Sbgt). Pause rows are excluded too — for them
+            // the status is what matters, not the budget.
             $sbgtNow = isset($row['Sbgt']) ? (float) $row['Sbgt'] : null;
             $metaNow = $this->parseNumeric($row['Meta Bgt'] ?? null);
             $row['_bgt_diff'] = empty($row['_unattributed'])
+                && strtolower(trim((string) ($row['Status'] ?? ''))) === 'active'
                 && empty($row['_pause'])
                 && $sbgtNow !== null && $sbgtNow > 0
                 && $metaNow !== null
