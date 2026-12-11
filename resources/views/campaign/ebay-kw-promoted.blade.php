@@ -15,9 +15,7 @@
                 <i class="fas fa-download"></i>
             </button>
         </div>
-        <div class="ekp-row">
-            <input type="text" id="ekp-search" class="form-control form-control-sm" placeholder="Search campaign…">
-        </div>
+        <input type="text" id="ekp-search" class="form-control form-control-sm" placeholder="Search campaign…">
     </div>
     <div class="card border-0 shadow-sm">
         <div class="card-body p-0">
@@ -31,10 +29,10 @@
 @section('css')
 <link rel="stylesheet" href="https://unpkg.com/tabulator-tables@6.2.1/dist/css/tabulator_bootstrap5.min.css">
 <style>
-    #ekp-toolbar { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .35rem; }
-    #ekp-toolbar .ekp-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+    #ekp-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; margin-bottom: .35rem; }
+    #ekp-toolbar .ekp-row { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; flex: 0 0 auto; }
     #ekp-toolbar .btn { height: 31px; display: inline-flex; align-items: center; gap: .25rem; }
-    #ekp-toolbar #ekp-search { flex: 1 1 220px; height: 31px; font-size: 12px; }
+    #ekp-toolbar #ekp-search { flex: 1 1 auto; min-width: 140px; height: 31px; font-size: 12px; }
     #ekp-count { font-size: 12px; }
     #ebay-kw-promoted-table .tabulator-col-title { font-size: 11px; }
     .ekp-run { background: #198754; color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 700; }
@@ -95,7 +93,7 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         return response.data || [];
     },
     layout: 'fitDataFill',
-    height: 'calc(100vh - 160px)',
+    height: 'calc(100vh - 124px)',
     columnDefaults: { hozAlign: 'center', headerHozAlign: 'center' },
     pagination: true,
     paginationSize: 100,
