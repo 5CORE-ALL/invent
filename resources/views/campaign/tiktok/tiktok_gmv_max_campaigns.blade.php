@@ -1,3 +1,11 @@
+@php
+    $dataUrl = $dataUrl ?? route('tiktok.gmv.max.campaigns.data');
+    $pushUrl = $pushUrl ?? route('tiktok.gmv.max.campaigns.push.budget');
+    $bulkUrl = $bulkUrl ?? route('tiktok.gmv.max.campaigns.push.budgets');
+    $pushLogUrl = $pushLogUrl ?? route('tiktok.gmv.max.campaigns.push.log');
+    $pushEnabled = $pushEnabled ?? true;
+    $emptyMessage = $emptyMessage ?? 'No GMV Max campaign data yet — it is uploaded by the daily GitHub job.';
+@endphp
 @extends('layouts.vertical', ['title' => ($accountLabel ?? 'TikTok') . ' GMV Max Campaigns', 'sidenav' => 'condensed'])
 
 @section('css')
@@ -37,13 +45,15 @@
                     <span class="badge gmvmax-badge" style="background:#f8d7da" id="b-acos">ACOS -</span>
                     <span class="badge gmvmax-badge" style="background:#ffe69c" id="b-roi">ROI -</span>
                     <span class="text-muted small ms-2" id="gmvmax-period"></span>
+                    @if($pushEnabled)
                     <button type="button" class="btn btn-sm btn-primary ms-auto" id="gmvmax-bulk-open">
                         <i class="fas fa-upload me-1"></i>Push budgets
                     </button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="gmvmax-push-toggle">
                         <i class="fas fa-list me-1"></i>Push log
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="gmvmax-csv">
+                    @endif
+                    <button type="button" class="btn btn-sm btn-outline-secondary {{ $pushEnabled ? '' : 'ms-auto' }}" id="gmvmax-csv">
                         <i class="fas fa-download me-1"></i>CSV
                     </button>
                 </div>
@@ -132,15 +142,15 @@
                  headerSortStartingDir: 'desc', formatter: fmt };
     }
 
-    const PUSH_URL = "{{ route('tiktok.gmv.max.campaigns.push.budget') }}";
+    const PUSH_URL = @json($pushUrl);
     const ACCOUNT = @json($account ?? 'tt1');
-    const PUSH_LOG_URL = "{{ route('tiktok.gmv.max.campaigns.push.log') }}?account=" + ACCOUNT;
+    const PUSH_LOG_URL = @json($pushLogUrl) + "?account=" + ACCOUNT;
     const CSRF = "{{ csrf_token() }}";
     let pushPollTimer = null;
 
     function esc(v) { return $('<div>').text(v == null ? '' : String(v)).html(); }
 
-    const BULK_URL = "{{ route('tiktok.gmv.max.campaigns.push.budgets') }}";
+    const BULK_URL = @json($bulkUrl);
 
     function openBulkModal() {
         const rows = window.gmvTable.getData('active');   // respects the current filters
@@ -232,7 +242,7 @@
     $(document).ready(function() {
         let range = 'L30';
         const table = window.gmvTable = new Tabulator('#gmvmax-table', {
-            ajaxURL: "{{ route('tiktok.gmv.max.campaigns.data') }}",
+            ajaxURL: @json($dataUrl),
             ajaxParams: function() { return { range: range, account: ACCOUNT }; },
             ajaxResponse: function(_u, _p, resp) {
                 const s = (resp && resp.sums) || {};
@@ -252,7 +262,7 @@
             paginationSize: 50,
             paginationSizeSelector: [25, 50, 100, 250],
             initialSort: [{ column: 'cost', dir: 'desc' }],
-            placeholder: 'No GMV Max campaign data yet — it is uploaded by the daily GitHub job.',
+            placeholder: @json($emptyMessage),
             columns: [
                 { title: 'Campaign ID', field: 'campaign_id', width: 170, sorter: 'string' },
                 { title: 'Campaign name', field: 'campaign_name', minWidth: 240, sorter: 'string' },
@@ -276,7 +286,7 @@
             range = $(this).data('range');
             $('#gmvmax-range button').removeClass('btn-primary').addClass('btn-outline-primary');
             $(this).removeClass('btn-outline-primary').addClass('btn-primary');
-            table.setData("{{ route('tiktok.gmv.max.campaigns.data') }}", { range: range, account: ACCOUNT });
+            table.setData(@json($dataUrl), { range: range, account: ACCOUNT });
         });
 
         function applyFilters() {

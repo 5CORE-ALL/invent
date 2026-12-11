@@ -1,4 +1,9 @@
-@extends('layouts.vertical', ['title' => 'GMV Tiktok Ads Raw Data', 'sidenav' => 'condensed'])
+@php
+    $pageTitle = $pageTitle ?? 'GMV Tiktok Ads Raw Data';
+    $tableName = $tableName ?? 'tiktok_gmv_ads';
+    $dataUrl = $dataUrl ?? route('tiktok.gmv.ads.raw.data');
+@endphp
+@extends('layouts.vertical', ['title' => $pageTitle, 'sidenav' => 'condensed'])
 
 @section('css')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -28,8 +33,8 @@
 
 @section('content')
     @include('layouts.shared.page-title', [
-        'page_title' => 'GMV Tiktok Ads Raw Data',
-        'sub_title'  => 'All rows saved to tiktok_gmv_ads — no filters',
+        'page_title' => $pageTitle,
+        'sub_title'  => 'All rows saved to ' . $tableName . ' — no filters',
     ])
 
     <div class="row">
@@ -160,7 +165,7 @@
             applyGmvSums(serverSums);
         }
         const table = new Tabulator('#tt-gmv-ads-raw-table', {
-            ajaxURL: "{{ route('tiktok.gmv.ads.raw.data') }}",
+            ajaxURL: @json($dataUrl),
             ajaxResponse: function(_url, _params, response) {
                 const data = (response && response.data) ? response.data : [];
                 serverSums = response && response.sums ? response.sums : sumsFromRows(data);
@@ -173,7 +178,7 @@
             paginationSizeSelector: [25, 50, 100, 200, 500],
             columnDefaults: { headerSort: true },
             initialSort: [{ column: 'ad_sold', dir: 'desc' }, { column: 'ad_sales', dir: 'desc' }],
-            placeholder: 'No rows in tiktok_gmv_ads.',
+            placeholder: @json('No rows in ' . $tableName . '.'),
             columns: [
                 numCol('ID', 'id', 80),
                 textCol('SKU', 'sku', { minWidth: 180 }),
@@ -224,7 +229,7 @@
         });
 
         $('#tt-gmv-ads-raw-csv').on('click', function() {
-            table.download('csv', 'tiktok_gmv_ads_raw_data.csv');
+            table.download('csv', @json($tableName . '_raw_data.csv'));
         });
     });
 </script>

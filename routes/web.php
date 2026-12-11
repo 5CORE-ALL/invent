@@ -61,9 +61,9 @@ use App\Http\Controllers\Campaigns\TiktokAdsController;
 use App\Http\Controllers\Campaigns\PinterestAdsController;
 use App\Http\Controllers\Campaigns\ChatGptAdsController;
 use App\Http\Controllers\Campaigns\RedditAdsController;
-use App\Http\Controllers\Campaigns\Tiktok1AdsRawDataController;
 use App\Http\Controllers\Campaigns\Tiktok1MissingAdsController;
 use App\Http\Controllers\Campaigns\Tiktok2MissingAdsController;
+use App\Http\Controllers\Campaigns\Tiktok2GmvAdsRawDataController;
 use App\Http\Controllers\Campaigns\TiktokVideoQualityController;
 use App\Http\Controllers\Campaigns\TiktokGmvAdsRawDataController;
 use App\Http\Controllers\Campaigns\WalmartMissingAdsController;
@@ -8296,12 +8296,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/reddit-ads/data', 'data')->name('reddit.ads.data');
     });
 
-    Route::controller(Tiktok1AdsRawDataController::class)->group(function () {
-        Route::get('/tiktok-1-ads-raw-data', 'index')->name('tiktok1.ads.raw');
-        Route::get('/tt1-ads', 'index')->name('tt1.ads');
-        Route::get('/tiktok-1-ads-raw-data/data', 'getData')->name('tiktok1.ads.raw.data');
-    });
-
     Route::controller(Tiktok1MissingAdsController::class)->group(function () {
         Route::get('/tiktok-1/ads/missing', 'index')->name('tiktok1.ads.missing');
         Route::get('/tiktok-1/ads/missing/data', 'data')->name('tiktok1.ads.missing.data');
@@ -8317,12 +8311,25 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/tiktok-gmv-ads-raw-data/data', 'getData')->name('tiktok.gmv.ads.raw.data');
     });
 
+    Route::controller(Tiktok2GmvAdsRawDataController::class)->group(function () {
+        Route::get('/tiktok2-gmv-ads-raw-data', 'index')->name('tiktok2.gmv.ads.raw');
+        Route::get('/tiktok2-gmv-ads-raw-data/data', 'getData')->name('tiktok2.gmv.ads.raw.data');
+    });
+
     Route::controller(\App\Http\Controllers\Campaigns\TiktokGmvMaxCampaignsController::class)->group(function () {
         Route::get('/tiktok-gmv-max-campaigns', 'index')->name('tiktok.gmv.max.campaigns');
         Route::get('/tiktok-gmv-max-campaigns/data', 'data')->name('tiktok.gmv.max.campaigns.data');
         Route::post('/tiktok-gmv-max-campaigns/push-budget', 'pushBudget')->name('tiktok.gmv.max.campaigns.push.budget');
         Route::post('/tiktok-gmv-max-campaigns/push-budgets', 'pushBudgets')->name('tiktok.gmv.max.campaigns.push.budgets');
         Route::get('/tiktok-gmv-max-campaigns/push-log', 'pushLog')->name('tiktok.gmv.max.campaigns.push.log');
+    });
+
+    Route::controller(\App\Http\Controllers\Campaigns\Tiktok2GmvMaxCampaignsController::class)->group(function () {
+        Route::get('/tiktok2-gmv-max-campaigns', 'index')->name('tiktok2.gmv.max.campaigns');
+        Route::get('/tiktok2-gmv-max-campaigns/data', 'data')->name('tiktok2.gmv.max.campaigns.data');
+        Route::post('/tiktok2-gmv-max-campaigns/push-budget', 'pushBudget')->name('tiktok2.gmv.max.campaigns.push.budget');
+        Route::post('/tiktok2-gmv-max-campaigns/push-budgets', 'pushBudgets')->name('tiktok2.gmv.max.campaigns.push.budgets');
+        Route::get('/tiktok2-gmv-max-campaigns/push-log', 'pushLog')->name('tiktok2.gmv.max.campaigns.push.log');
     });
 
     Route::controller(\App\Http\Controllers\Campaigns\TiktokDashboardController::class)->group(function () {

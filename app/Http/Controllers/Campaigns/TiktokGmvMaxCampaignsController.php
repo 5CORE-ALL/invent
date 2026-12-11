@@ -16,30 +16,64 @@ use Illuminate\Http\Request;
  */
 class TiktokGmvMaxCampaignsController extends Controller
 {
+    /** @return class-string<TikTokGmvMaxCampaignStore> */
+    protected function campaignStore(): string
+    {
+        return TikTokGmvMaxCampaignStore::class;
+    }
+
+    /** @return array<string, string> product_id/sku_id => sku */
+    protected function skuMap(): array
+    {
+        return TikTokAdsSkuResolver::productIdToSkuMap();
+    }
+
+    /** @return array<string, array{impressions: mixed, clicks: mixed, orders: mixed}> */
+    protected function creativeTotals(string $range): array
+    {
+        return TikTokGmvMaxCreativeStore::totalsByCampaign($range);
+    }
+
+    /** @return array<string, mixed> variables for the page view */
+    protected function viewData(): array
+    {
+        return [
+            'account' => 'tt1',
+            'accountLabel' => 'TikTok',
+            'dataUrl' => route('tiktok.gmv.max.campaigns.data'),
+            'pushUrl' => route('tiktok.gmv.max.campaigns.push.budget'),
+            'bulkUrl' => route('tiktok.gmv.max.campaigns.push.budgets'),
+            'pushLogUrl' => route('tiktok.gmv.max.campaigns.push.log'),
+            'pushEnabled' => true,
+            'emptyMessage' => 'No GMV Max campaign data yet — it is uploaded by the daily GitHub job.',
+        ];
+    }
+
     public function index()
     {
-        return view('campaign.tiktok.tiktok_gmv_max_campaigns');
+        return view('campaign.tiktok.tiktok_gmv_max_campaigns', $this->viewData());
     }
 
     public function data(Request $request): JsonResponse
     {
         $range = strtoupper((string) $request->query('range', 'L30'));
-        if (! in_array($range, TikTokGmvMaxCampaignStore::RANGES, true)) {
+        $store = $this->campaignStore();
+        if (! in_array($range, $store::RANGES, true)) {
             $range = 'L30';
         }
 
-        $rows = TikTokGmvMaxCampaignStore::rows($range);
-        $skuMap = TikTokAdsSkuResolver::productIdToSkuMap();
+        $rows = $store::rows($range);
+        $skuMap = $this->skuMap();
         // impressions / clicks only exist per video: sum them up to the campaign
         try {
-            $creativeTotals = TikTokGmvMaxCreativeStore::totalsByCampaign($range);
+            $creativeTotals = $this->creativeTotals($range);
         } catch (\Throwable) {
             $creativeTotals = [];
         }
         // L30 spend per campaign for the "L30 Spend" column (same figure whichever range is shown)
         $l30Spend = [];
         try {
-            foreach (($range === 'L30' ? $rows : TikTokGmvMaxCampaignStore::rows('L30')) as $l30) {
+            foreach (($range === 'L30' ? $rows : $store::rows('L30')) as $l30) {
                 $l30Spend[(string) ($l30['campaign_id'] ?? '')] = (float) ($l30['cost'] ?? 0);
             }
         } catch (\Throwable) {
@@ -48,7 +82,7 @@ class TiktokGmvMaxCampaignsController extends Controller
         // Lifetime totals per campaign (range LT, pulled by the sync job) for the Lifetime columns
         $lifetime = [];
         try {
-            foreach (TikTokGmvMaxCampaignStore::rows('LT') as $lt) {
+            foreach ($store::rows('LT') as $lt) {
                 $lifetime[(string) ($lt['campaign_id'] ?? '')] = $lt;
             }
         } catch (\Throwable) {
@@ -59,7 +93,7 @@ class TiktokGmvMaxCampaignsController extends Controller
         $sbgtByCampaign = [];
         try {
             $bands = TikTokSbgtRule::bands();
-            foreach (! $sbgtEnabled ? [] : ($range === 'L30' ? $rows : TikTokGmvMaxCampaignStore::rows('L30')) as $c) {
+            foreach (! $sbgtEnabled ? [] : ($range === 'L30' ? $rows : $store::rows('L30')) as $c) {
                 $sbgtByCampaign[(string) ($c['campaign_id'] ?? '')] = TikTokSbgtRule::match((float) ($c['cost'] ?? 0), (float) ($c['gross_revenue'] ?? 0), $bands);
             }
         } catch (\Throwable) {

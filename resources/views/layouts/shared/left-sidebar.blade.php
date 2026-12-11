@@ -1349,8 +1349,9 @@
                                 ]],
                                 'TiktokAds' => ['TikTok / Video Ads', [
                                     'tiktokshop.ads' => 'TikTok Shop Ads',
-                                    'tiktok1.ads.raw' => 'Tiktok 1 Sheet Ads',
                                     'tiktok.gmv.ads.raw' => 'GMV Tiktok Ads Raw Data',
+                                    'tiktok2.gmv.ads.raw' => 'GMV Tiktok 2 Ads Raw Data',
+                                    'tiktok2.gmv.max.campaigns' => 'GMV Max Campaigns (TikTok 2)',
                                     'tiktok.gmv.max.campaigns' => 'GMV Max Campaigns',
                                     'tiktok.video.quality' => 'TikTok Video Quality',
                                     'tiktok.video.ads' => 'TikTok Video Ads',
@@ -2801,8 +2802,6 @@
                         </li>
                         <li><a href="{{ route('tiktok.pricing') }}">TikTok 1 Shop - Analytics</a>
                         </li>
-                        <li><a href="{{ route('tiktok1.ads.raw') }}">Tiktok 1 Sheet Ads</a>
-                        </li>
                         <li>
                             <a href="{{ route('tiktok1.ads.missing') }}">TikTok 1 Missing Ads
                                 @php $tiktok1AdsMissingCount = \App\Http\Controllers\Campaigns\Tiktok1MissingAdsController::missingTotalCount(); @endphp
@@ -2842,6 +2841,10 @@
                         <li><a href="{{ route('tiktok2.dashboard') }}">Tiktok 2 shop GMV</a>
                         </li>
                         <li><a href="{{ route('tiktok2.pricing') }}">TikTok 2 Shop - Analytics</a>
+                        </li>
+                        <li><a href="{{ route('tiktok2.gmv.ads.raw') }}">GMV Tiktok 2 Ads Raw Data</a>
+                        </li>
+                        <li><a href="{{ route('tiktok2.gmv.max.campaigns') }}">GMV Max Campaigns (TikTok 2)</a>
                         </li>
                         <li>
                             <a href="{{ route('tiktok2.ads.missing') }}">TikTok 2 Missing Ads

@@ -1104,15 +1104,15 @@
                 'Shopify · Instagram · G Carousal': "{{ route('instagram.ads.channel.group.carousal') }}",
                 'Shopify · Instagram · P Video': "{{ route('instagram.ads.channel.parent.video') }}",
                 'Shopify · Instagram · P Carousal': "{{ route('instagram.ads.channel.parent.carousal') }}",
-                'TikTok Total': "{{ route('tiktok1.ads.raw') }}",
-                'TikTok 1': "{{ route('tiktok1.ads.raw') }}",
+                'TikTok Total': "{{ route('tiktok.gmv.max.campaigns') }}",
+                'TikTok 1': "{{ route('tiktok.gmv.max.campaigns') }}",
                 'Shopify · TikTok Video Ads': "{{ Route::has('tiktok.ads.master') ? route('tiktok.ads.master') : route('tiktok.video.ads') }}",
                 'Temu': "{{ Route::has('temu.ads') ? route('temu.ads') : url('/new-temuone') }}",
                 'Temu Total': "{{ Route::has('temu.ads') ? route('temu.ads') : url('/new-temuone') }}",
                 'Temu 2': "{{ Route::has('temu2.ads') ? route('temu2.ads') : url('/new-temu2') }}",
                 'Temu 2 Total': "{{ Route::has('temu2.ads') ? route('temu2.ads') : url('/new-temu2') }}",
-                'TikTok 2': "{{ Route::has('tiktok.gmv.ads.raw') ? route('tiktok.gmv.ads.raw') : route('tiktok2.pricing') }}",
-                'TikTok 2 Total': "{{ Route::has('tiktok.gmv.ads.raw') ? route('tiktok.gmv.ads.raw') : route('tiktok2.pricing') }}",
+                'TikTok 2': "{{ Route::has('tiktok2.gmv.ads.raw') ? route('tiktok2.gmv.ads.raw') : route('tiktok2.pricing') }}",
+                'TikTok 2 Total': "{{ Route::has('tiktok2.gmv.ads.raw') ? route('tiktok2.gmv.ads.raw') : route('tiktok2.pricing') }}",
             };
 
             function admChannelGroup(row, inherited) {

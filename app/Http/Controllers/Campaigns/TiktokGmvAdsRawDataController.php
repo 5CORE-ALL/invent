@@ -12,17 +12,48 @@ use Illuminate\Support\Facades\Schema;
  */
 class TiktokGmvAdsRawDataController extends Controller
 {
+    /** @return class-string<\Illuminate\Database\Eloquent\Model> */
+    protected function modelClass(): string
+    {
+        return TiktokGmvAd::class;
+    }
+
+    protected function tableName(): string
+    {
+        return 'tiktok_gmv_ads';
+    }
+
+    protected function dataRouteName(): string
+    {
+        return 'tiktok.gmv.ads.raw.data';
+    }
+
+    protected function pageTitle(): string
+    {
+        return 'GMV Tiktok Ads Raw Data';
+    }
+
+    protected function prepareTable(): void
+    {
+    }
+
     public function index()
     {
+        $this->prepareTable();
+
         return view('campaign.tiktok.tiktok_gmv_ads_raw_data', [
             'sums' => $this->currentGmvSums(),
+            'pageTitle' => $this->pageTitle(),
+            'tableName' => $this->tableName(),
+            'dataUrl' => route($this->dataRouteName()),
         ]);
     }
 
     public function getData()
     {
         try {
-            if (! Schema::hasTable('tiktok_gmv_ads')) {
+            $this->prepareTable();
+            if (! Schema::hasTable($this->tableName())) {
                 return response()->json([
                     'success' => true,
                     'data' => [],
@@ -31,12 +62,12 @@ class TiktokGmvAdsRawDataController extends Controller
                 ]);
             }
 
-            $data = TiktokGmvAd::query()
+            $data = $this->modelClass()::query()
                 ->orderByDesc('ad_sold')
                 ->orderByDesc('ad_sales')
                 ->orderByDesc('id')
                 ->get()
-                ->map(function (TiktokGmvAd $row) {
+                ->map(function ($row) {
                     $arr = $row->toArray();
                     $arr['created_at'] = optional($row->created_at)->format('Y-m-d H:i:s');
                     $arr['updated_at'] = optional($row->updated_at)->format('Y-m-d H:i:s');
@@ -69,14 +100,14 @@ class TiktokGmvAdsRawDataController extends Controller
      */
     private function currentGmvSums(): array
     {
-        if (! Schema::hasTable('tiktok_gmv_ads')) {
+        if (! Schema::hasTable($this->tableName())) {
             return $this->emptyGmvSums();
         }
 
         try {
-            $rows = TiktokGmvAd::query()
+            $rows = $this->modelClass()::query()
                 ->get(['report_range', 'ad_sold', 'ad_sales', 'spend', 'budget'])
-                ->map(fn (TiktokGmvAd $row) => $row->toArray())
+                ->map(fn ($row) => $row->toArray())
                 ->values();
 
             return $this->sumGmvRows($rows);

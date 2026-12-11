@@ -30,12 +30,12 @@ class Tiktok1MissingAdsController extends ListingMissingAdsController
 
     protected function adsUrl(): string
     {
-        return route('tiktok1.ads.raw');
+        return route('tiktok.gmv.max.campaigns');
     }
 
     protected function adsLabel(): string
     {
-        return 'TikTok 1 Sheet Ads';
+        return 'GMV Max Campaigns';
     }
 
     protected function idField(): string

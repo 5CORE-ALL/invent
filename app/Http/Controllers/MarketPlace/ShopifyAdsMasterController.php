@@ -1389,7 +1389,7 @@ class ShopifyAdsMasterController extends Controller
             $instagram['_children'][] = $this->metaChannelMetrics('Instagram'.$sep.$suffix, 'Insta', $adTypes, true);
         }
 
-        return array_merge($this->googleMetricRows(), $this->tiktokRows(), $this->tiktok2Rows(), [
+        return array_merge($this->googleMetricRows(), $this->tiktokRows(), $this->tiktok2Rows(), $this->pinterestRows(), [
             $facebook,
             $instagram,
         ]);
@@ -2475,6 +2475,18 @@ class ShopifyAdsMasterController extends Controller
     private function tiktokRows(): array
     {
         return $this->showsTiktok() ? [$this->tiktokVideoAdsMetrics()] : [];
+    }
+
+    /**
+     * Pinterest row, linked to the /pinterest-ads page. The Pinterest Ads page has no spend / clicks /
+     * sales source yet, so every figure reads 0 until Pinterest ad data is connected; fill $row
+     * (spend, clicks, sold, sales, active) from that source and the row follows.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function pinterestRows(): array
+    {
+        return [$this->metricRow('Pinterest Ads')];
     }
 
     /** @return array<int, array<string, mixed>> the TikTok 2 row (empty when this page hides it) */

@@ -299,6 +299,7 @@
                         <select id="sam-trend-channel" class="form-select form-select-sm" style="width:auto;">
                             <option value="__total__">All channels</option>
                             <option value="Youtube ads">Youtube ads</option>
+                            <option value="Pinterest Ads">Pinterest Ads</option>
                             <option value="TikTok Video Ads">Tiktok 1 shop GMV</option>
                             <option value="Facebook">Facebook</option>
                             <option value="Facebook · G Video">Facebook · G Video</option>
@@ -432,6 +433,7 @@
 
             const channelLinks = {
                 'Youtube ads':     "{{ Route::has('google.youtube.ads.campaigns') ? route('google.youtube.ads.campaigns') : url('/google/shopping/youtube-ads') }}",
+                'Pinterest Ads':   "{{ route('pinterest.ads') }}",
                 'TikTok Video Ads': "{{ route('tiktok.dashboard') }}",
                 'Facebook':        "{{ route('facebook.ads.channel') }}",
                 'Facebook · G Video':    "{{ route('facebook.ads.channel.group.video') }}",

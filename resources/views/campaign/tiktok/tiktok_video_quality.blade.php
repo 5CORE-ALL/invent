@@ -30,9 +30,6 @@
                     <span class="badge badge-tt-video-quality bg-primary" id="stat-tt-video-quality">
                         Rows <span id="total-tt-video-quality">0</span>
                     </span>
-                    <a href="{{ route('tiktok1.ads.raw') }}" class="btn btn-sm btn-outline-primary">
-                        Tiktok 1 Ads Raw Data
-                    </a>
                     <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="tt-video-quality-csv">
                         <i class="fas fa-download me-1"></i>CSV
                     </button>
