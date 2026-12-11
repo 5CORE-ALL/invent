@@ -40,7 +40,8 @@ class WarmAdsMissingCounts extends Command
         $failed = 0;
         foreach ($controllers as $class) {
             try {
-                $class::missingTotalCount();
+                // Amazon / Google Shopping / Google SERP only compute when asked to (true); the others ignore the flag.
+                $class::missingTotalCount(true);
             } catch (\Throwable $e) {
                 $failed++;
                 Log::warning('ads:warm-missing-counts: '.$class.' failed: '.$e->getMessage());
