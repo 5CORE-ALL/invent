@@ -1028,7 +1028,10 @@ class ShopifyAdsMasterController extends Controller
                     if ($series[$i] === null) {
                         continue;
                     }
-                    $channels[$channel][$metric][$i] = round((float) ($row[$metric] ?? 0), $precision);
+                    // Channels with per-day ratio overrides keep one decimal on ACOS
+                    // so the last point matches the earlier ones (65.7, not 66).
+                    $digits = ($metric === 'acos' && isset($this->ratioOverrides[$channel])) ? 1 : $precision;
+                    $channels[$channel][$metric][$i] = round((float) ($row[$metric] ?? 0), $digits);
                     break;
                 }
             }
@@ -1574,6 +1577,15 @@ class ShopifyAdsMasterController extends Controller
         ] as $channel => $scope) {
             if (! $this->showsGoogle($channel)) {
                 continue;
+            }
+            if ($scope === 'shopping') {
+                try {
+                    $this->writeL30AllShoppingHistory($labels, $byChannel, $refreshedSold);
+
+                    continue;
+                } catch (\Throwable $e) {
+                    \Log::warning('ShopifyAdsMaster Google Shopping L30 All history failed, using fallback: ' . $e->getMessage());
+                }
             }
             $daily = $this->googleScopeDaily($scope, $start, $end);
             $active = $this->googleActiveByDate($scope, $start, $end);
@@ -2650,6 +2662,14 @@ class ShopifyAdsMasterController extends Controller
      */
     private function googleAdsChannelMetrics(string $label, string $scope): array
     {
+        if ($scope === 'shopping') {
+            try {
+                return $this->googleShoppingL30AllMetrics($label);
+            } catch (\Throwable $e) {
+                \Log::warning('ShopifyAdsMaster Google Shopping L30 All failed, using fallback: ' . $e->getMessage());
+            }
+        }
+
         try {
             $bounds = $this->googleShoppingDateBoundaries();
 
@@ -2733,6 +2753,78 @@ class ShopifyAdsMasterController extends Controller
             return $metrics;
         } catch (\Throwable) {
             return $this->metricRow($label);
+        }
+    }
+
+    /**
+     * Google Shopping row = the "L30 ALL" block on /google/shopping/google-shopping: the last 30 completed
+     * US days of ENABLED + PAUSED campaigns. The totals and the CVR% / ACOS% come from that page's own
+     * controller, so this cell and its chart cannot drift from the tiles on the page.
+     */
+    private function googleShoppingL30AllMetrics(string $label): array
+    {
+        $page = app(\App\Http\Controllers\Campaigns\GoogleShoppingCampaignsController::class);
+        $end = $page->badgeChartCompletedEndDate();
+        $w = $page->l30AllWindow($page->l30AllDaily($end->copy()->subDays(29), $end), $end);
+
+        $row = (object) [
+            'spend' => $w['spend'],
+            'clicks' => $w['clicks'],
+            'sold' => $w['sold'],
+            'sales' => $w['sales'],
+            'active' => $this->googleAdsActiveCount('shopping', $this->googleShoppingDateBoundaries()),
+        ];
+
+        $metrics = $this->metricRow($label, $row);
+        $metrics['cvr'] = $w['cvr'];
+        $metrics['acos'] = $w['acos'];
+
+        return $metrics;
+    }
+
+    /**
+     * Chart history for Google Shopping: one rolling L30 All window per day (enabled + paused campaigns),
+     * the same series the L30 ALL tiles show on the Google Shopping page.
+     *
+     * @param  array<int, string>  $labels
+     * @param  array<string, array<string, array<string, float>>>  $byChannel
+     * @param  array<string, bool>  $refreshedSold
+     */
+    private function writeL30AllShoppingHistory(array $labels, array &$byChannel, array &$refreshedSold): void
+    {
+        $channel = 'Google Shopping';
+        $page = app(\App\Http\Controllers\Campaigns\GoogleShoppingCampaignsController::class);
+        $googleEnd = $this->completedCaliforniaChartEnd()->toDateString();
+        $lastDay = min($labels[array_key_last($labels)], $googleEnd);
+        $from = Carbon::parse($labels[0], self::SNAPSHOT_TIMEZONE)->subDays(29)->startOfDay();
+        $to = Carbon::parse($lastDay, self::SNAPSHOT_TIMEZONE)->startOfDay();
+        if ($to->lt($from)) {
+            return;
+        }
+
+        $daily = $page->l30AllDaily($from, $to);
+        $active = $this->googleActiveByDate('shopping', $from->toDateString(), $lastDay);
+
+        foreach ($labels as $day) {
+            if ($day > $googleEnd) {
+                continue;
+            }
+            $w = $page->l30AllWindow($daily, Carbon::parse($day, self::SNAPSHOT_TIMEZONE)->startOfDay());
+            if ($w['days'] === 0) {
+                continue;
+            }
+            $measures = [
+                'spend' => $w['spend'],
+                'clicks' => $w['clicks'],
+                'sold' => $w['sold'],
+                'sales' => $w['sales'],
+                'active' => $this->activeOnOrBefore($active, $day),
+            ];
+            $this->ratioOverrides[$channel][$day] = ['cvr' => $w['cvr'], 'acos' => $w['acos']];
+            if ($this->refreshSoldSales($byChannel, $channel, $day, $measures, $refreshedSold, true)) {
+                continue;
+            }
+            $this->putHistoryDay($byChannel, $channel, $day, $measures);
         }
     }
 

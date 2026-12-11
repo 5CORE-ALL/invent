@@ -3103,6 +3103,41 @@ class GoogleShoppingCampaignsController extends Controller
     }
 
     /**
+     * "L30 All" block numbers for other pages (the Shopify Ads Dashboard uses these so its Google Shopping
+     * row and chart are exactly this page's L30 ALL tiles): per-day totals of the ENABLED + PAUSED campaigns,
+     * the same data badgeKpis() / badgeHistoryKpi() sum for the l30a_* tiles.
+     *
+     * @return array<string, array{spend: float, sales: float, clicks: float, sold: float, bgt: float}>
+     */
+    public function l30AllDaily(Carbon $from, Carbon $to): array
+    {
+        $ids = $this->enabledOrPausedCampaignIds();
+
+        return $ids === [] ? [] : $this->dailyKpiTotals($from, $to, $ids);
+    }
+
+    /**
+     * The 30 days ending $end summed from {@see l30AllDaily()} output, with the tile values
+     * (DAILY BGT, UTIL, AVG BID, CVR%, ACOS%, TOTAL BGT) worked out by the page's own formulas.
+     *
+     * @param  array<string, array{spend: float, sales: float, clicks: float, sold: float, bgt: float}>  $daily
+     * @return array{spend: float, sales: float, clicks: float, sold: float, bgt: float, days: int, daily_bgt: float, util: float, bid: float, cvr: float, acos: float, bgt_total: float}
+     */
+    public function l30AllWindow(array $daily, Carbon $end): array
+    {
+        $w = $this->sumKpiWindow($daily, $end, 30);
+
+        return $w + [
+            'daily_bgt' => $this->kpiValueFromWindow('l30a_bgt', $w),
+            'util' => $this->kpiValueFromWindow('l30a_util', $w),
+            'bid' => $this->kpiValueFromWindow('l30a_bid', $w),
+            'cvr' => $this->kpiValueFromWindow('l30a_cvr', $w),
+            'acos' => $this->kpiValueFromWindow('l30a_acos', $w),
+            'bgt_total' => $this->kpiValueFromWindow('l30a_bgt_total', $w),
+        ];
+    }
+
+    /**
      * Toolbar KPI badges: the value as of the last completed US day and as of the day before
      * (the dot compares them). Optional ?campaign_ids=1,2 limits it to the visible grid rows.
      */
