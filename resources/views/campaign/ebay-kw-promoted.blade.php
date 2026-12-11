@@ -49,6 +49,16 @@ const money = (cell) => '$' + Number(cell.getValue() || 0).toLocaleString(undefi
 const num = (cell) => Number(cell.getValue() || 0).toLocaleString();
 const pct = (cell) => Number(cell.getValue() || 0).toFixed(1) + '%';
 const dec = (cell) => Number(cell.getValue() || 0).toFixed(2);
+function cvrColor(v) {
+    if (v <= 4) return '#a00211';
+    if (v <= 7) return '#ffc107';
+    if (v <= 13) return '#28a745';
+    return '#e83e8c';
+}
+const cvrFmt = (cell) => {
+    const v = Number(cell.getValue() || 0);
+    return '<span style="color:' + cvrColor(v) + ';font-weight:600;">' + v.toFixed(1) + '%</span>';
+};
 
 function metricCols(prefix) {
     return [
@@ -61,7 +71,7 @@ function metricCols(prefix) {
         { title: 'ROAS', field: prefix + '.roas', formatter: dec, sorter: 'number', width: 80 },
         { title: 'CPC', field: prefix + '.cpc', formatter: money, sorter: 'number', width: 80 },
         { title: 'CTR', field: prefix + '.ctr', formatter: pct, sorter: 'number', width: 75 },
-        { title: 'CVR', field: prefix + '.cvr', formatter: pct, sorter: 'number', width: 75 },
+        { title: 'CVR', field: prefix + '.cvr', formatter: cvrFmt, sorter: 'number', width: 75 },
     ];
 }
 
