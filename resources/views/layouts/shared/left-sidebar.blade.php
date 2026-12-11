@@ -1388,20 +1388,73 @@
                                 ]],
                             ];
                         @endphp
+                        @php
+                            // "Missing ads" counts (each is cached ~5 min by its own controller). A failure never breaks the menu.
+                            $adsMissingCountSources = [
+                                'amazon.ads.missing' => fn () => \App\Http\Controllers\AmazonAdsMissingController::missingTotalCount(),
+                                'ebay.ads.missing' => fn () => \App\Http\Controllers\Campaigns\EbayMissingAdsController::missingTotalCount(),
+                                'ebay2.ads.missing' => fn () => \App\Http\Controllers\Campaigns\Ebay2MissingAdsController::missingTotalCount(),
+                                'ebay3.ads.missing' => fn () => \App\Http\Controllers\Campaigns\Ebay3MissingAdsController::missingTotalCount(),
+                                'temu.ads.missing' => fn () => \App\Http\Controllers\Campaigns\Temu1MissingAdsController::missingTotalCount(),
+                                'temu2.ads.missing' => fn () => \App\Http\Controllers\Campaigns\Temu2MissingAdsController::missingTotalCount(),
+                                'walmart.missing.ads' => fn () => \App\Http\Controllers\Campaigns\WalmartMissingAdsController::missingTotalCount(),
+                                'google.shopping.ads.missing' => fn () => \App\Http\Controllers\Campaigns\GoogleShoppingAdsMissingController::missingTotalCount(),
+                                'google.serp.ads.missing' => fn () => \App\Http\Controllers\Campaigns\GoogleSerpAdsMissingController::missingTotalCount(),
+                                'google.youtube.ads.missing' => fn () => \App\Http\Controllers\Campaigns\GoogleYoutubeAdsMissingController::missingTotalCount(),
+                                'tiktok.ads.missing' => fn () => \App\Http\Controllers\Campaigns\TiktokAdsMissingController::missingTotalCount(),
+                                'tiktok1.ads.missing' => fn () => \App\Http\Controllers\Campaigns\Tiktok1MissingAdsController::missingTotalCount(),
+                                'tiktok2.ads.missing' => fn () => \App\Http\Controllers\Campaigns\Tiktok2MissingAdsController::missingTotalCount(),
+                            ];
+                            $adsChannelMissingCounts = null;
+                        @endphp
                         @foreach ($adsMasterGroups as $adsGroupKey => [$adsGroupLabel, $adsGroupLinks])
+                            @php
+                                $adsGroupItems = [];
+                                $adsGroupTotal = 0;
+                                foreach ($adsGroupLinks as $adsRouteKey => $adsLabel) {
+                                    [$adsRoute, $adsParam] = array_pad(explode('|', $adsRouteKey, 2), 2, null);
+                                    if (! Route::has($adsRoute)) {
+                                        continue;
+                                    }
+                                    $adsCount = null;
+                                    try {
+                                        if ($adsParam && $adsRoute === 'channel.ads.missing') {
+                                            $adsChannelMissingCounts ??= \App\Support\Ads\ChannelListingMissingAds::countsBySlug();
+                                            $adsCount = $adsChannelMissingCounts[$adsParam] ?? null;
+                                        } elseif (isset($adsMissingCountSources[$adsRoute])) {
+                                            $adsCount = $adsMissingCountSources[$adsRoute]();
+                                        }
+                                    } catch (\Throwable $e) {
+                                        $adsCount = null;
+                                    }
+                                    $adsCount = $adsCount === null ? null : (int) $adsCount;
+                                    $adsGroupTotal += (int) $adsCount;
+                                    $adsGroupItems[] = [
+                                        'url' => $adsParam ? route($adsRoute, ['channel' => $adsParam]) : route($adsRoute),
+                                        'label' => $adsLabel,
+                                        'count' => $adsCount,
+                                    ];
+                                }
+                            @endphp
                             <li class="side-nav-item">
                                 <a data-bs-toggle="collapse" href="#sidebarAdsMaster{{ $adsGroupKey }}" aria-expanded="false"
                                     aria-controls="sidebarAdsMaster{{ $adsGroupKey }}">
                                     <span>{{ $adsGroupLabel }}</span>
+                                    @if ($adsGroupTotal > 0)
+                                        <span class="badge bg-danger rounded-pill" title="Total missing ads in this group">{{ number_format($adsGroupTotal) }}</span>
+                                    @endif
                                     <span class="menu-arrow"></span>
                                 </a>
                                 <div class="collapse" id="sidebarAdsMaster{{ $adsGroupKey }}">
                                     <ul class="side-nav-third-level">
-                                        @foreach ($adsGroupLinks as $adsRouteKey => $adsLabel)
-                                            @php [$adsRoute, $adsParam] = array_pad(explode('|', $adsRouteKey, 2), 2, null); @endphp
-                                            @if (Route::has($adsRoute))
-                                                <li><a href="{{ $adsParam ? route($adsRoute, ['channel' => $adsParam]) : route($adsRoute) }}">{{ $adsLabel }}</a></li>
-                                            @endif
+                                        @foreach ($adsGroupItems as $adsItem)
+                                            <li>
+                                                <a href="{{ $adsItem['url'] }}">{{ $adsItem['label'] }}
+                                                    @if (($adsItem['count'] ?? 0) > 0)
+                                                        <span class="badge bg-danger rounded-pill">{{ number_format($adsItem['count']) }}</span>
+                                                    @endif
+                                                </a>
+                                            </li>
                                         @endforeach
                                     </ul>
                                 </div>
