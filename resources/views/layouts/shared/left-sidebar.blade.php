@@ -1244,7 +1244,7 @@
                             <a href="{{ route('shopify.ads.master') }}">Shopify Ads Dashboard</a>
                         </li>
                         <li>
-                            <a href="{{ route('shopify.ads.master.duplicate') }}">Sales Ads Master</a>
+                            <a href="{{ route('shopify.ads.master.duplicate') }}">Social Media Ads Manager</a>
                         </li>
                         <li>
                             <a href="{{ route('advertisement.variations.ads') }}">Variations Ads</a>

@@ -2459,7 +2459,7 @@ class ShopifyAdsMasterController extends Controller
         return $this->googleAdsChannelMetrics('Youtube ads', 'youtube');
     }
 
-    /** The TikTok (Tiktok 1 shop GMV) row is hidden on the Shopify Ads Dashboard; the Sales Ads Master copy shows it. */
+    /** The TikTok (Tiktok 1 shop GMV) row is hidden on the Shopify Ads Dashboard; the Social Media Ads Manager copy shows it. */
     protected function showsTiktok(): bool
     {
         return false;

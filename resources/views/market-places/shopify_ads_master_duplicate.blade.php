@@ -1,5 +1,5 @@
 @php
-    $pageTitle = 'Sales Ads Master';
+    $pageTitle = 'Social Media Ads Manager';
     $pageSubtitle = 'Shopify B2C';
 @endphp
 
