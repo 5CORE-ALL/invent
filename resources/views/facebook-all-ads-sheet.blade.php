@@ -2983,8 +2983,15 @@
                         const safe = v.replace(/&/g, '&amp;')
                                       .replace(/</g, '&lt;')
                                       .replace(/"/g, '&quot;');
-                        return `<span class="faas-name-dot faas-id-dot is-active" data-kind="id"`
-                             + ` role="button" tabindex="0" data-name="${safe}" data-active="1"`
+                        // Same rule as the campaign-name dot: green = active, red = anything else
+                        // (paused, archived, …) — a fixed green dot used to look like "running"
+                        // on campaigns that are off.
+                        const status = ((cell.getRow().getData() || {})['Status'] ?? '').toString()
+                            .trim().toLowerCase().replace(/[\s_-]+/g, '_');
+                        const isActive = status === 'active';
+                        return `<span class="faas-name-dot faas-id-dot ${isActive ? 'is-active' : 'is-inactive'}" data-kind="id"`
+                             + ` title="${isActive ? 'Active' : (status ? status.replace(/_/g, ' ') : 'Not active')} — click to copy the campaign ID"`
+                             + ` role="button" tabindex="0" data-name="${safe}" data-active="${isActive ? 1 : 0}"`
                              + ` aria-label="Copy campaign ID ${safe}"></span>`;
                     }
                     // Distinct Status values present in this dataset →
@@ -5712,7 +5719,7 @@
                         const set = new Set(pausedIds);
                         tabulator.getRows().forEach(row => {
                             const id = (row.getData()['CAMPAIGN ID'] ?? '').toString();
-                            if (set.has(id)) row.update({ Status: 'Paused' });
+                            if (set.has(id)) { row.update({ Status: 'Paused' }); row.reformat(); }
                         });
                     }
                     if ((payload.paused || 0) > 0 || (payload.failed || 0) > 0) {
