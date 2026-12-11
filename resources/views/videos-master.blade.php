@@ -194,6 +194,28 @@
                                     BS: <span id="brandStoryMissingCount" class="text-danger fw-bold">0</span> | 
                                     PB: <span id="productBenefitsMissingCount" class="text-danger fw-bold">0</span>
                                 </small>
+                                <button type="button" id="videoCatToggle" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-2" style="font-size:12px;">
+                                    <i class="fas fa-layer-group"></i> By category
+                                </button>
+                            </div>
+                            <div id="videoCatPanel" class="mt-2" style="display:none; max-height:320px; overflow:auto;">
+                                <table class="table table-sm table-bordered mb-0" style="font-size:12px;">
+                                    <thead class="table-light" style="position:sticky; top:0;">
+                                        <tr>
+                                            <th>Category</th>
+                                            <th class="text-end">SKUs</th>
+                                            <th class="text-end">PO</th>
+                                            <th class="text-end">Shop</th>
+                                            <th class="text-end">HowTo</th>
+                                            <th class="text-end">Setup</th>
+                                            <th class="text-end">TS</th>
+                                            <th class="text-end">BS</th>
+                                            <th class="text-end">PB</th>
+                                            <th class="text-end">Total missing</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="videoCatBody"></tbody>
+                                </table>
                             </div>
                         </div>
                         
@@ -1276,9 +1298,23 @@
             let brandStoryMissingCount = 0;
             let productBenefitsMissingCount = 0;
 
+            // Missing videos per product category (parent SKUs are left out, as in the totals above).
+            const videoFields = [
+                ['po', 'video_product_overview'], ['shop', 'video_unboxing'], ['howto', 'video_how_to'], ['setup', 'video_setup'],
+                ['ts', 'video_troubleshooting'], ['bs', 'video_brand_story'], ['pb', 'video_product_benefits'],
+            ];
+            const byCategory = new Map();
+
             tableData.forEach(item => {
                 if (item.Parent) parentSet.add(item.Parent);
                 if (item.SKU && !String(item.SKU).toUpperCase().includes('PARENT')) {
+                    const catName = String(item.video_category || '').trim() || 'Uncategorized';
+                    if (!byCategory.has(catName)) {
+                        byCategory.set(catName, { skus: 0, po: 0, shop: 0, howto: 0, setup: 0, ts: 0, bs: 0, pb: 0 });
+                    }
+                    const cat = byCategory.get(catName);
+                    cat.skus++;
+                    videoFields.forEach(([key, field]) => { if (isMissing(item[field])) cat[key]++; });
                     skuCount++;
 
                     // Count missing data for each video column
@@ -1304,7 +1340,37 @@
             document.getElementById('troubleshootingMissingCount').textContent = troubleshootingMissingCount;
             document.getElementById('brandStoryMissingCount').textContent = brandStoryMissingCount;
             document.getElementById('productBenefitsMissingCount').textContent = productBenefitsMissingCount;
+
+            // Per-category table: most missing first, with a totals row.
+            const catBody = document.getElementById('videoCatBody');
+            if (catBody) {
+                const keys = ['po', 'shop', 'howto', 'setup', 'ts', 'bs', 'pb'];
+                const totalOf = c => keys.reduce((n, k) => n + c[k], 0);
+                const rows = Array.from(byCategory.entries()).sort((a, b) => totalOf(b[1]) - totalOf(a[1]) || a[0].localeCompare(b[0]));
+                const sum = { skus: 0, po: 0, shop: 0, howto: 0, setup: 0, ts: 0, bs: 0, pb: 0 };
+                const cell = n => '<td class="text-end' + (n > 0 ? ' text-danger fw-bold' : ' text-muted') + '">' + n + '</td>';
+                let html = '';
+                rows.forEach(([name, c]) => {
+                    sum.skus += c.skus;
+                    keys.forEach(k => { sum[k] += c[k]; });
+                    html += '<tr><td>' + escapeHtml(name) + '</td><td class="text-end">' + c.skus + '</td>'
+                        + keys.map(k => cell(c[k])).join('') + cell(totalOf(c)) + '</tr>';
+                });
+                html += '<tr class="table-light fw-bold"><td>All categories</td><td class="text-end">' + sum.skus + '</td>'
+                    + keys.map(k => '<td class="text-end">' + sum[k] + '</td>').join('') + '<td class="text-end">' + totalOf(sum) + '</td></tr>';
+                catBody.innerHTML = html;
+            }
         }
+
+        (function () {
+            const toggle = document.getElementById('videoCatToggle');
+            const panel = document.getElementById('videoCatPanel');
+            if (toggle && panel) {
+                toggle.addEventListener('click', function () {
+                    panel.style.display = panel.style.display === 'none' ? '' : 'none';
+                });
+            }
+        })();
 
         function escapeHtml(text) {
             if (!text) return '';
