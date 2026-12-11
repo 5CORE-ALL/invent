@@ -282,6 +282,14 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->name('veeqo-sync-billing')
             ->appendOutputTo($log);
+
+        // Dim Wt CTN carton quantity -> business5core.com product page and admin.
+        $schedule->command('b5c:sync-carton-qty')
+            ->everyFifteenMinutes()
+            ->withoutOverlapping(30)
+            ->runInBackground()
+            ->name('b5c-sync-carton-qty')
+            ->appendOutputTo($log);
         // Channel prices pushed from the /price-increase modals that did not go through: re-pushed every hour,
         // and software5@5core.com is e-mailed while any is still pending (red alert on the pricing page).
         // Background pushes whose web request died are finished within minutes (never abandoned)

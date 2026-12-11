@@ -317,6 +317,15 @@ class ProductMaster extends Model
             unset(self::$pendingDcArchive[$key]);
             $product->archiveBecauseDc();
         });
+
+        static::saved(function (self $product) {
+            $old = \App\Services\StoreCartonQtySync::qtyFromValues($product->getOriginal('Values'));
+            $new = \App\Services\StoreCartonQtySync::qtyFromValues($product->Values);
+            if ($old === $new) {
+                return;
+            }
+            \App\Services\StoreCartonQtySync::record((string) $product->sku, $new);
+        });
     }
 
     /** @var array<int, bool> */
