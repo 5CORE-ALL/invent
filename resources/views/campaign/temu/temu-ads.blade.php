@@ -948,10 +948,26 @@
                 return Number(v).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
             };
             const targetRoasFmt = (cell) => {
-                const v = cell.getValue();
-                if (v === null || v === undefined || v === '') return '';
-                const n = Number(v);
+                const row = cell.getRow().getData() || {};
+                const el = cell.getElement();
+                if (el) {
+                    el.style.color = '';
+                    el.style.fontWeight = '';
+                    el.title = '';
+                }
+                const rule = row.rule_roas;
+                if (rule === null || rule === undefined || rule === '') return '';
+                const n = Number(rule);
                 if (!isFinite(n)) return '';
+                const temuN = Number(row.target_roas);
+                const temuSet = row.target_roas !== null && row.target_roas !== undefined && row.target_roas !== '' && isFinite(temuN);
+                if (el && temuSet && Math.abs(temuN - n) > 0.001) {
+                    el.style.color = '#dc3545';
+                    el.style.fontWeight = '700';
+                    el.title = 'Ads Rules pushes ' + n.toFixed(2) + '. Temu still has ' + temuN.toFixed(2) + '.';
+                } else if (el) {
+                    el.title = 'Ads Rules target for this parent';
+                }
                 return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             };
             const fetchedFmt = (cell) => {
@@ -2248,8 +2264,8 @@
                     { title: 'Spend 30', field: 'ad_spend', width: 76, minWidth: 68, hozAlign: 'center', formatter: moneyFmt, sorter: 'number' },
                     { title: 'Y Spend', field: 'spend_l1', width: 70, minWidth: 62, hozAlign: 'center', formatter: moneyFmt, sorter: 'number',
                       headerTooltip: 'Y Spend = last 1 day ad spend.' },
-                    { title: 'Target ROAS', field: 'target_roas', width: 96, minWidth: 84, hozAlign: 'center', formatter: targetRoasFmt, sorter: 'number',
-                      headerTooltip: 'Target ROAS set on the Temu ad (ad detail roas). Blank until ad status has been refreshed.' },
+                    { title: 'Target ROAS', field: 'rule_roas', width: 96, minWidth: 84, hozAlign: 'center', formatter: targetRoasFmt, sorter: 'number',
+                      headerTooltip: 'Target ROAS from Ads Rules for this parent. Red when the target saved on Temu is different. Blank when no slab matches (single-SKU goods are never in the rules).' },
                     { title: 'ROAS', field: 'roas', width: 58, minWidth: 52, hozAlign: 'center', formatter: decFmt, sorter: 'number',
                       headerTooltip: 'Actual ROAS.' },
                     { title: 'ACOS', field: 'acos', width: 58, minWidth: 52, hozAlign: 'center', formatter: pctFmt, sorter: 'number',

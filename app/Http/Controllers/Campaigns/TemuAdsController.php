@@ -217,6 +217,7 @@ class TemuAdsController extends Controller
         $rows = $this->unifyParentPerGoods($rows);
         $rows = $this->layoutAdsRowsLikeTemu($rows);
         $rows = $this->attachSkuVsParent($rows);
+        $rows = $this->attachRuleTargetRoas($rows);
 
         $tacosPeriod = in_array($period, ['L7', 'L30', 'L60'], true) ? $period : 'L30';
         $channelSales = $this->temuChannelSalesForPeriod($tacosPeriod);
@@ -1292,6 +1293,45 @@ class TemuAdsController extends Controller
         Cache::put($cacheKey, $out, 180);
 
         return $out;
+    }
+
+    /**
+     * Ads Rules target for each row (the slab for that parent's sold window).
+     * Single-SKU goods and parents outside every slab stay blank.
+     *
+     * @param  \Illuminate\Support\Collection<int, array<string, mixed>>  $rows
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     */
+    private function attachRuleTargetRoas($rows)
+    {
+        $rows = collect($rows);
+        try {
+            $rules = app(TemuSoldRoasRuleService::class);
+            $slabs = $rules->slabs();
+            $byGoods = [];
+            foreach ($rules->parents() as $gid => $parent) {
+                $i = TemuSoldRoasRuleService::slabIndexFor((int) ($parent['sold_l7'] ?? 0), $slabs);
+                if ($i === null) {
+                    continue;
+                }
+                $roas = $slabs[$i]['target_roas'] ?? null;
+                if ($roas === null || $roas === '') {
+                    continue;
+                }
+                $byGoods[(string) $gid] = round((float) $roas, 2);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Temu ads rule target ROAS lookup failed', ['error' => $e->getMessage()]);
+
+            return $rows;
+        }
+
+        return $rows->map(function (array $row) use ($byGoods) {
+            $gid = (string) ($row['goods_id'] ?? '');
+            $row['rule_roas'] = $byGoods[$gid] ?? null;
+
+            return $row;
+        });
     }
 
     /**
