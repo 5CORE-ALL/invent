@@ -162,7 +162,7 @@
     #ekp-toolbar #ekp-search { flex: 1 1 auto; min-width: 140px; height: 31px; font-size: 12px; }
     #ekp-count { font-size: 12px; }
     #ebay-kw-promoted-table .tabulator-col-title { font-size: 11px; }
-    #ebay-kw-promoted-table .tabulator-header .tabulator-col[tabulator-field^="bgt_util"] .tabulator-col-title {
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col[tabulator-field^="bgt_util_"] .tabulator-col-title {
         white-space: normal;
         overflow: visible;
         text-overflow: unset;
@@ -247,7 +247,20 @@ function metricCols(prefix) {
 }
 
 function metricGroup(prefix, label, cls) {
-    return { title: label, cssClass: cls, columns: metricCols(prefix) };
+    const cols = metricCols(prefix);
+    const util = { l1: [1, 'L1 spend ÷ daily budget'], l2: [1, 'L2 spend ÷ daily budget'], l7: [7, '(L7 spend ÷ daily budget) × 7'] };
+    if (util[prefix]) {
+        cols.push({
+            title: 'Bgt Util',
+            field: 'bgt_util_' + prefix,
+            headerTooltip: 'Bgt Utilization ' + label + ': ' + util[prefix][1],
+            formatter: bgtUtilFmt(prefix, util[prefix][0]),
+            sorter: bgtUtilSort(prefix, util[prefix][0]),
+            width: 90,
+            headerWordWrap: true,
+        });
+    }
+    return { title: label, cssClass: cls, columns: cols };
 }
 
 function ekpN(v) { const x = Number(v); return isFinite(x) ? x : 0; }
@@ -406,9 +419,6 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         { title: 'INV', field: 'inv', formatter: invFmt, sorter: 'number', width: 70, headerTooltip: 'Shopify INV of the parent, summed across its child SKUs.' },
         { title: 'Dil', field: 'dil', formatter: dilFmt, sorter: 'number', width: 70, headerTooltip: 'Dil = OV L30 ÷ Shopify INV. Red under 25% · Green 25–50% · Pink 50%+.' },
         { title: 'Bgt', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
-        { title: 'Bgt Util 1', field: 'bgt_util_1', headerTooltip: 'Bgt Utilization 1: L1 spend ÷ daily budget', formatter: bgtUtilFmt('l1', 1), sorter: bgtUtilSort('l1', 1), width: 140, headerWordWrap: true },
-        { title: 'Bgt Util 2', field: 'bgt_util_2', headerTooltip: 'Bgt Utilization 2: L2 spend ÷ daily budget', formatter: bgtUtilFmt('l2', 1), sorter: bgtUtilSort('l2', 1), width: 140, headerWordWrap: true },
-        { title: 'Bgt Util 7', field: 'bgt_util_7', headerTooltip: 'Bgt Utilization 7: (L7 spend ÷ daily budget) × 7', formatter: bgtUtilFmt('l7', 7), sorter: bgtUtilSort('l7', 7), width: 140, headerWordWrap: true },
         metricGroup('l30', 'L30', 'ekp-h-l30'),
         metricGroup('l7', 'L7', 'ekp-h-l7'),
         metricGroup('l2', 'L2', 'ekp-h-l2'),
