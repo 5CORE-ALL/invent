@@ -3147,6 +3147,22 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // Rolling history of the /tiktok-dashboard badges: one saved value per badge per day.
+        $schedule->command('tiktok:snapshot-dashboard-badges')
+            ->dailyAt('20:20')
+            ->timezone('Asia/Kolkata')
+            ->name('tiktok-snapshot-dashboard-badges-ist')
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->appendOutputTo($log);
+        $schedule->command('tiktok:snapshot-dashboard-badges')
+            ->dailyAt('23:55')
+            ->timezone('America/Los_Angeles')
+            ->name('tiktok-snapshot-dashboard-badges-pt')
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // Auto Push switch of /facebook-all-ads-sheet (like Amazon / eBay ads): while it is ON, force the
         // Meta daily budget of every ACTIVE campaign to its Sbgt whenever they differ (budget only, never
         // changes status). The command does nothing while the switch is OFF, so this is always scheduled.

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Campaigns;
 
 use App\Http\Controllers\Controller;
+use App\Services\TikTokDashboardBadges;
 use App\Services\TikTokGmvMaxCampaignStore;
 use App\Services\TikTokGmvMaxCreativeStore;
 use App\Services\TikTokSbgtRule;
@@ -43,6 +44,44 @@ class TiktokDashboardController extends Controller
         }
 
         return response()->json(['success' => true, 'rule' => ['bands' => $bands, 'enabled' => TikTokSbgtRule::enabled()]]);
+    }
+
+    /**
+     * Page load: saves today's value of every badge (rolling history) and returns the previous day's
+     * values + today's, so the page can paint a green / red / yellow / grey dot on each badge.
+     */
+    public function badgeTones(): JsonResponse
+    {
+        try {
+            $current = TikTokDashboardBadges::snapshot();
+            $prev = TikTokDashboardBadges::previous();
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
+        }
+
+        return response()->json([
+            'success' => true,
+            'today' => now()->toDateString(),
+            'current' => $current,
+            'prev_date' => $prev['date'],
+            'prev' => $prev['values'],
+        ]);
+    }
+
+    /** Daily history of one badge (card y|e|a|p, metric key, days — 0 = everything saved). */
+    public function badgeHistory(Request $request): JsonResponse
+    {
+        $card = (string) $request->query('card', '');
+        $metric = (string) $request->query('metric', '');
+        $days = max(0, min(3650, (int) $request->query('days', 30)));
+        if (! isset(TikTokDashboardBadges::CARDS[$card]) || ! in_array($metric, TikTokDashboardBadges::CARDS[$card], true)) {
+            return response()->json(['success' => false, 'error' => 'Unknown badge'], 422);
+        }
+
+        return response()->json([
+            'success' => true, 'card' => $card, 'metric' => $metric, 'days' => $days,
+            'data' => TikTokDashboardBadges::series($card, $metric, $days),
+        ]);
     }
 
     public function creatives(Request $request): JsonResponse

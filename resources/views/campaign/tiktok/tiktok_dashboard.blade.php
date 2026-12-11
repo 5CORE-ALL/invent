@@ -33,6 +33,9 @@
         .ttc-tile--active { background: #16a34a; color: #fff; border-color: #15803d; }
         .ttc-tile.ttc-cmp-better { background: #22c55e; color: #052e16; border-color: #16a34a; }
         .ttc-tile.ttc-cmp-worse  { background: #ef4444; color: #fff; border-color: #dc2626; }
+        .ttc-tile.ttc-hist { cursor: pointer; }
+        .ttc-tile.ttc-hist:hover { box-shadow: 0 2px 6px rgba(15, 23, 42, .2); }
+        .ttc-tile .summary-trend-dot.same-updated { background: #eab308 !important; }
         @media (max-width: 1399.98px) { .ttc-card { grid-column: span 6; } }
         @media (max-width: 991.98px)  { .ttc-card { grid-column: span 12; } }
         @media (max-width: 575.98px)  { .ttc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -101,6 +104,39 @@
             </div>
         </div>
     </div>
+    {{-- Rolling history of one summary badge (click a badge) --}}
+    <div class="modal fade" id="tt-hist-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-xl">
+            <div class="modal-content">
+                <div class="modal-header py-2" style="background:#0d6efd;color:#fff;">
+                    <h6 class="modal-title" id="tt-hist-title">History</h6>
+                    <select id="tt-hist-range" class="form-select form-select-sm ms-auto me-2" style="width:130px;">
+                        <option value="30" selected>30 Days</option>
+                        <option value="60">60 Days</option>
+                        <option value="90">90 Days</option>
+                        <option value="180">180 Days</option>
+                        <option value="365">1 Year</option>
+                        <option value="0">Lifetime</option>
+                    </select>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex gap-3">
+                        <div class="flex-grow-1 position-relative" style="height:340px;">
+                            <div id="tt-hist-empty" class="text-muted small text-center">Loading…</div>
+                            <canvas id="tt-hist-canvas" style="display:none;"></canvas>
+                        </div>
+                        <div style="width:110px;" class="text-center small">
+                            <div class="fw-bold text-danger">HIGHEST</div><div id="tt-hist-hi" class="mb-3">—</div>
+                            <div class="fw-bold text-secondary">MEDIAN</div><div id="tt-hist-med" class="mb-3">—</div>
+                            <div class="fw-bold text-success">LOWEST</div><div id="tt-hist-lo">—</div>
+                        </div>
+                    </div>
+                    <div class="small text-muted mt-2">One value is saved per day (when this page is opened and by a scheduled job), so the chart grows daily.</div>
+                </div>
+            </div>
+        </div>
+    </div>
     <div class="modal fade" id="tt-video-modal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
             <div class="modal-content">
@@ -164,12 +200,15 @@
 
 @section('script-bottom')
 <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>
     // Campaigns come straight from the /tiktok-gmv-max-campaigns page's data endpoint.
     const DATA_URL = "{{ route('tiktok.gmv.max.campaigns.data') }}";
     const CREATIVES_URL = "{{ route('tiktok.dashboard.creatives') }}";
     const RULE_URL = "{{ route('tiktok.dashboard.rule.get') }}";
     const RULE_SAVE_URL = "{{ route('tiktok.dashboard.rule.save') }}";
+    const TONES_URL = "{{ route('tiktok.dashboard.badge.tones') }}";
+    const HIST_URL = "{{ route('tiktok.dashboard.badge.history') }}";
     const CSRF = "{{ csrf_token() }}";
 
     function money(n) { return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -427,7 +466,7 @@
             }
             // Higher is better for everything except ACOS and CPS (same rule as the Meta page).
             const higherBetter = { bgt: true, cvr: true, acos: false, ctr: true, impr: true, clicks: true, sold: true, sales: true, spend: true, cps: false };
-            function tile(key, label, value, cls, title, base) {
+            function tile(key, label, value, cls, title, base, card) {
                 const f = fmt[key] || String;
                 const shown = (value == null || isNaN(value)) ? '—' : f(value);
                 // green = better than the L30 reference, red = worse (Yesterday vs L30 per-day pace, Projected vs L30)
@@ -435,11 +474,96 @@
                 if (base != null && value != null && isFinite(base) && isFinite(value) && Math.abs(value - base) > 1e-9 && key in higherBetter) {
                     cmp = (higherBetter[key] ? value > base : value < base) ? ' ttc-cmp-better' : ' ttc-cmp-worse';
                 }
-                return '<span class="ttc-tile ' + (cls || '') + cmp + '" title="' + esc((title || tips[key] || '') + (cmp ? (cmp.indexOf('better') > -1 ? ' · better than L30' : ' · worse than L30') : '')) + '">' + esc(label) + ':<span class="ttc-val">' + esc(shown) + '</span></span>';
+                const hist = card ? ' data-card="' + card + '" data-metric="' + key + '" data-label="' + esc(label) + '" data-val="' + ((value == null || isNaN(value)) ? '' : value) + '"' : '';
+                const dot = card ? '<span class="summary-trend-dot none"></span>' : '';
+                return '<span class="ttc-tile ' + (card ? 'ttc-hist ' : '') + (cls || '') + cmp + '"' + hist + ' title="' + esc((title || tips[key] || '') + (cmp ? (cmp.indexOf('better') > -1 ? ' · better than L30' : ' · worse than L30') : '')) + '">' + dot + esc(label) + ':<span class="ttc-val">' + esc(shown) + '</span></span>';
             }
             function card(title, tileHtml, cls, tip) {
                 return '<div class="ttc-card ' + (cls || '') + '"><div class="ttc-card-title" title="' + esc(tip || '') + '">' + esc(title) + '</div><div class="ttc-tiles">' + tileHtml + '</div></div>';
             }
+            // ── Rolling-history dot on every badge ───────────────────────────────────────
+            // The server saves each badge's value once a day (page load + scheduled command). The dot compares
+            // the live value with the previous saved day: green = better, red = worse, yellow = same value but
+            // the card's data was refreshed, grey = nothing changed / no earlier snapshot. Click a badge for
+            // its rolling-history chart. ACOS and CPS are "lower is better".
+            const lowerBetter = { acos: true, cps: true };
+            const cardNames = { y: 'Yesterday (L1)', e: 'L30 Enabled', a: 'L30 All', p: 'Projected' };
+            function epsFor(key) { return (key === 'cvr' || key === 'acos' || key === 'ctr') ? 0.05 : (key === 'cps' ? 0.005 : 0.5); }
+            let tones = null;
+            function paintDots() {
+                if (!tones) { return; }
+                $('#tt-cards .ttc-hist').each(function() {
+                    const $t = $(this), card = $t.data('card'), key = $t.data('metric'), raw = $t.attr('data-val');
+                    const $dot = $t.children('.summary-trend-dot').first();
+                    const prev = (tones.prev[card] || {})[key];
+                    const cur = raw === '' ? null : Number(raw);
+                    if (prev == null || cur == null || !isFinite(cur)) {
+                        $dot.attr('class', 'summary-trend-dot none').attr('title', tones.prev_date ? 'No comparable value on ' + tones.prev_date + '. Click for rolling history.' : 'No earlier snapshot yet — history starts with the next daily snapshot. Click for rolling history.');
+                        return;
+                    }
+                    const diff = cur - prev, eps = epsFor(key);
+                    let cls = diff > eps ? 'up' : (diff < -eps ? 'down' : 'same');
+                    if (lowerBetter[key] && cls !== 'same') { cls = cls === 'up' ? 'down' : 'up'; }
+                    if (cls === 'same') {
+                        const moved = Object.keys((tones.current[card] || {})).some(function(k) {
+                            const a = tones.current[card][k], b = (tones.prev[card] || {})[k];
+                            return a != null && b != null && Math.abs(a - b) > 0.5;
+                        });
+                        cls = moved ? 'same-updated' : 'flat';
+                    }
+                    const f = fmt[key] || String;
+                    const word = { up: 'Better', down: 'Worse', 'same-updated': 'Same value, data refreshed', flat: 'No change' }[cls];
+                    $dot.attr('class', 'summary-trend-dot ' + cls)
+                        .attr('title', word + ' vs ' + tones.prev_date + ' (' + f(prev) + ' → ' + f(cur) + '). Click for rolling history.');
+                });
+            }
+            function loadBadgeTones() {
+                $.getJSON(TONES_URL).done(function(r) {
+                    if (r && r.success) { tones = r; paintDots(); }
+                });
+            }
+            // chart
+            let histChart = null, histReq = 0, histCur = null;
+            const histModalEl = document.getElementById('tt-hist-modal');
+            $(histModalEl).appendTo('body');
+            function histStat(id, v, key) { $('#' + id).text(v == null ? '—' : (fmt[key] || String)(v)); }
+            function loadHist() {
+                if (!histCur) { return; }
+                const days = parseInt($('#tt-hist-range').val(), 10);
+                const req = ++histReq;
+                $('#tt-hist-title').text(cardNames[histCur.card] + ' · ' + histCur.label + ' (' + (days > 0 ? 'Rolling L' + days : 'Lifetime') + ')');
+                $('#tt-hist-empty').text('Loading…').removeClass('d-none');
+                $('#tt-hist-canvas').hide();
+                if (histChart) { histChart.destroy(); histChart = null; }
+                ['tt-hist-hi', 'tt-hist-med', 'tt-hist-lo'].forEach(function(id) { $('#' + id).text('—'); });
+                $.getJSON(HIST_URL, { card: histCur.card, metric: histCur.key, days: days }).done(function(r) {
+                    if (req !== histReq) { return; }
+                    const data = (r && r.data) || [];
+                    if (!data.length) { $('#tt-hist-empty').text('No history saved yet — the first point appears with today\'s snapshot.'); return; }
+                    $('#tt-hist-empty').addClass('d-none');
+                    $('#tt-hist-canvas').show();
+                    const vals = data.map(function(d) { return d.value; });
+                    const sorted = vals.slice().sort(function(a, b) { return a - b; }), m = Math.floor(sorted.length / 2);
+                    histStat('tt-hist-hi', sorted[sorted.length - 1], histCur.key);
+                    histStat('tt-hist-med', sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2, histCur.key);
+                    histStat('tt-hist-lo', sorted[0], histCur.key);
+                    const f = fmt[histCur.key] || String;
+                    histChart = new Chart(document.getElementById('tt-hist-canvas'), {
+                        type: 'line',
+                        data: { labels: data.map(function(d) { return d.date; }),
+                                datasets: [{ data: vals, borderColor: '#0d6efd', backgroundColor: 'rgba(13,110,253,.12)', fill: true, tension: .25, pointRadius: 3 }] },
+                        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false },
+                                   tooltip: { callbacks: { label: function(c) { return f(c.parsed.y); } } } },
+                                   scales: { y: { ticks: { callback: function(v) { return f(v); } } } } }
+                    });
+                }).fail(function() { if (req === histReq) { $('#tt-hist-empty').text('Could not load history — please retry.'); } });
+            }
+            $(document).on('click', '#tt-cards .ttc-hist', function() {
+                histCur = { card: String($(this).data('card')), key: String($(this).data('metric')), label: String($(this).data('label')) };
+                loadHist();
+                bootstrap.Modal.getOrCreateInstance(histModalEl).show();
+            });
+            $('#tt-hist-range').on('change', loadHist);
             const period = [['bgt', 'BGT'], ['cvr', 'CVR%'], ['acos', 'ACOS%'], ['ctr', 'CTR%'], ['impr', 'IMPR'],
                             ['clicks', 'CLICKS'], ['sold', 'SOLD'], ['sales', 'SALES'], ['spend', 'SPEND'], ['cps', 'CPS']];
             const l30 = [['impr', 'Impr'], ['clicks', 'Clicks'], ['spend', 'Spend'], ['sales', 'Sales'], ['sold', 'Sold'],
@@ -452,15 +576,16 @@
                 const perDay = Object.assign({}, a, { spend: a.spend / 30, sales: a.sales / 30, sold: a.sold / 30, impr: a.impr / 30, clicks: a.clicks / 30 });
                 const month = Object.assign({}, a, { bgt: a.bgt * 30 });
                 let html = '';
-                html += card('Yesterday (L1)', period.map(function(t) { return tile(t[0], 'Y ' + t[1], y[t[0]], '', 'Yesterday · ' + tips[t[0]], perDay[t[0]]); }).join(''), '', 'Yesterday = the L1 report · colours compare with the L30 per-day pace');
-                html += card('L30 Enabled', tile('active', 'Count', e.n, 'ttc-tile--active', 'Enabled campaigns with spend in the last 30 days')
-                    + tile('bgt', 'BGT', e.bgt) + l30.map(function(t) { return tile(t[0], t[1], e[t[0]]); }).join(''), 'ttc-card--enabled', 'Only the enabled campaigns');
-                html += card('L30 All', tile('n', 'Count', a.n, 'ttc-tile--count') + tile('active', 'Active', a.active, 'ttc-tile--active')
-                    + l30.map(function(t) { return tile(t[0], t[1], a[t[0]]); }).join('') + tile('bgt', 'BGT', a.bgt), '', 'All campaigns with spend in the last 30 days');
+                html += card('Yesterday (L1)', period.map(function(t) { return tile(t[0], 'Y ' + t[1], y[t[0]], '', 'Yesterday · ' + tips[t[0]], perDay[t[0]], 'y'); }).join(''), '', 'Yesterday = the L1 report · colours compare with the L30 per-day pace');
+                html += card('L30 Enabled', tile('active', 'Count', e.n, 'ttc-tile--active', 'Enabled campaigns with spend in the last 30 days', null, 'e')
+                    + tile('bgt', 'BGT', e.bgt, '', '', null, 'e') + l30.map(function(t) { return tile(t[0], t[1], e[t[0]], '', '', null, 'e'); }).join(''), 'ttc-card--enabled', 'Only the enabled campaigns');
+                html += card('L30 All', tile('n', 'Count', a.n, 'ttc-tile--count', '', null, 'a') + tile('active', 'Active', a.active, 'ttc-tile--active', '', null, 'a')
+                    + l30.map(function(t) { return tile(t[0], t[1], a[t[0]], '', '', null, 'a'); }).join('') + tile('bgt', 'BGT', a.bgt, '', '', null, 'a'), '', 'All campaigns with spend in the last 30 days');
                 html += card('Projected · L7 ÷ 7 × 30', period.map(function(t) {
-                    return tile(t[0], t[1], p[t[0]], '', t[0] === 'bgt' ? 'Enabled daily budgets × 30' : (tips[t[0]] + ' · projected = L7 ÷ 7 × 30'), month[t[0]]);
+                    return tile(t[0], t[1], p[t[0]], '', t[0] === 'bgt' ? 'Enabled daily budgets × 30' : (tips[t[0]] + ' · projected = L7 ÷ 7 × 30'), month[t[0]], 'p');
                 }).join(''), '', 'Projected = last 7 days ÷ 7 × 30 · colours compare with L30');
                 $('#tt-cards').html(html);
+                loadBadgeTones();
             }
             const got = {};
             ['L1', 'L7', 'L30'].forEach(function(rg) {
