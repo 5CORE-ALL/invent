@@ -35,8 +35,6 @@
     #ekp-toolbar #ekp-search { flex: 1 1 auto; min-width: 140px; height: 31px; font-size: 12px; }
     #ekp-count { font-size: 12px; }
     #ebay-kw-promoted-table .tabulator-col-title { font-size: 11px; }
-    .ekp-run { background: #198754; color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 700; }
-    .ekp-other { background: #6c757d; color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 700; }
 </style>
 @endsection
 
@@ -110,7 +108,12 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         { title: 'Campaign', field: 'campaign_name', hozAlign: 'left', headerHozAlign: 'left', frozen: true, minWidth: 220 },
         { title: 'Status', field: 'status', width: 100, formatter: (cell) => {
             const v = cell.getValue() || '';
-            return '<span class="' + (v === 'RUNNING' ? 'ekp-run' : 'ekp-other') + '">' + v + '</span>';
+            const el = cell.getElement();
+            const on = v === 'RUNNING';
+            el.style.backgroundColor = on ? '#28a745' : '#6c757d';
+            el.style.color = '#fff';
+            el.style.fontWeight = '700';
+            return v;
         } },
         { title: 'INV', field: 'inv', formatter: invFmt, sorter: 'number', width: 70, headerTooltip: 'Shopify INV of the parent, summed across its child SKUs.' },
         { title: 'Dil', field: 'dil', formatter: dilFmt, sorter: 'number', width: 70, headerTooltip: 'Dil = OV L30 ÷ Shopify INV. Red under 25% · Green 25–50% · Pink 50%+.' },
