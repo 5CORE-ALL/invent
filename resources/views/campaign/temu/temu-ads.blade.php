@@ -947,6 +947,13 @@
                 }
                 return Number(v).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
             };
+            const targetRoasFmt = (cell) => {
+                const v = cell.getValue();
+                if (v === null || v === undefined || v === '') return '';
+                const n = Number(v);
+                if (!isFinite(n)) return '';
+                return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            };
             const fetchedFmt = (cell) => {
                 const v = cell.getValue();
                 if (v === null || v === undefined || v === '') return '';
@@ -2241,6 +2248,8 @@
                     { title: 'Spend 30', field: 'ad_spend', width: 76, minWidth: 68, hozAlign: 'center', formatter: moneyFmt, sorter: 'number' },
                     { title: 'Y Spend', field: 'spend_l1', width: 70, minWidth: 62, hozAlign: 'center', formatter: moneyFmt, sorter: 'number',
                       headerTooltip: 'Y Spend = last 1 day ad spend.' },
+                    { title: 'Target ROAS', field: 'target_roas', width: 96, minWidth: 84, hozAlign: 'center', formatter: targetRoasFmt, sorter: 'number',
+                      headerTooltip: 'Target ROAS set on the Temu ad (ad detail roas). Blank until ad status has been refreshed.' },
                     { title: 'ROAS', field: 'roas', width: 58, minWidth: 52, hozAlign: 'center', formatter: decFmt, sorter: 'number',
                       headerTooltip: 'Actual ROAS.' },
                     { title: 'ACOS', field: 'acos', width: 58, minWidth: 52, hozAlign: 'center', formatter: pctFmt, sorter: 'number',

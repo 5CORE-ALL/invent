@@ -61,6 +61,7 @@ class TemuAdsController extends Controller
             $listColumns[] = 'ad_create_reject';
         }
         $records = $this->applyTemuSkuNames($this->dropGoodsNotOnTemu($query->get($listColumns)));
+        $targetRoasById = $this->targetRoasByReportId($records->pluck('id')->all());
         $windowPeriod = in_array($period, ['L7', 'L30', 'L60'], true) ? $period : 'L30';
         $spendWindow = TemuAdsApiReport::latestWindow($windowPeriod);
         $inSpendWindow = function (TemuAdsApiReport $r) use ($period, $spendWindow): bool {
@@ -138,7 +139,7 @@ class TemuAdsController extends Controller
                 });
         }
 
-        $rows = $records->map(function (TemuAdsApiReport $r) use ($listingByGoods, $soldL7BySku, $soldL30BySku, $l7ClicksByGoods, $l30ClicksByGoods, $spendL1ByGoods, $shopifyByNorm, $productMasterByNorm, $hasCreateReject, $inSpendWindow) {
+        $rows = $records->map(function (TemuAdsApiReport $r) use ($listingByGoods, $soldL7BySku, $soldL30BySku, $l7ClicksByGoods, $l30ClicksByGoods, $spendL1ByGoods, $shopifyByNorm, $productMasterByNorm, $hasCreateReject, $inSpendWindow, $targetRoasById) {
             $clicks = (int) ($r->clicks ?? 0);
             $orders = (int) ($r->order_pay_cnt ?? 0);
             $gid = (string) $r->goods_id;
@@ -194,6 +195,7 @@ class TemuAdsController extends Controller
                 'ad_spend' => $r->ad_spend,
                 'spend_l1' => $spendL1,
                 'roas' => $r->roas,
+                'target_roas' => $targetRoasById[$r->id] ?? null,
                 'acos' => $r->acos,
                 'ad_status' => $r->displayAdStatus(),
                 'listing_status' => $listingByGoods[$gid] ?? '',
@@ -1288,6 +1290,46 @@ class TemuAdsController extends Controller
         }
 
         Cache::put($cacheKey, $out, 180);
+
+        return $out;
+    }
+
+    /**
+     * Target ROAS from the stored Temu ad detail, keyed by report id.
+     * Temu stores it as the 0.1–12 multiple × 10000.
+     *
+     * @param  list<int|string|null>  $ids
+     * @return array<int|string, float>
+     */
+    private function targetRoasByReportId(array $ids): array
+    {
+        $ids = array_values(array_filter($ids, fn ($id) => $id !== null && $id !== ''));
+        if ($ids === []) {
+            return [];
+        }
+
+        try {
+            $expr = Schema::getConnection()->getDriverName() === 'mysql'
+                ? "JSON_UNQUOTE(JSON_EXTRACT(raw_response, '$.adDetail.roas'))"
+                : "json_extract(raw_response, '$.adDetail.roas')";
+            $raw = TemuAdsApiReport::query()
+                ->whereIn('id', $ids)
+                ->select('id')
+                ->selectRaw($expr.' as target_roas_api')
+                ->pluck('target_roas_api', 'id');
+        } catch (\Throwable $e) {
+            Log::warning('Temu ads target ROAS lookup failed', ['error' => $e->getMessage()]);
+
+            return [];
+        }
+
+        $out = [];
+        foreach ($raw as $id => $value) {
+            $roas = TemuApiService::targetRoasFromStored($value);
+            if ($roas !== null) {
+                $out[$id] = $roas;
+            }
+        }
 
         return $out;
     }

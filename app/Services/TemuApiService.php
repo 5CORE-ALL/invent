@@ -876,6 +876,32 @@ public function fetchAllAdsData(array $goodsIds, $period = 'L30')
     }
 
     /**
+     * Temu ad-detail `roas` back to the 0.1–12 target (80000 → 8.00).
+     */
+    public static function targetRoasFromStored(mixed $raw): ?float
+    {
+        if ($raw === null || $raw === '' || ! is_numeric($raw)) {
+            return null;
+        }
+        $n = (float) $raw;
+        if ($n <= 0) {
+            return null;
+        }
+        if ($n > 1200 && $n <= 120000) {
+            $n = round($n / 10000, 2);
+        } elseif ($n > 12 && $n <= 1200) {
+            $n = round($n / 100, 2);
+        } else {
+            $n = round($n, 2);
+        }
+        if ($n < 0.1 || $n > 12) {
+            return null;
+        }
+
+        return $n;
+    }
+
+    /**
      * Temu stores target ROAS as the 0.1–12 multiple × 10000 (8.00 → 80000).
      */
     protected function temuRoasApiValue(float $roas): int

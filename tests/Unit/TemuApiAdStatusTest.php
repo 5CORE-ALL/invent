@@ -7,6 +7,14 @@ use PHPUnit\Framework\TestCase;
 
 class TemuApiAdStatusTest extends TestCase
 {
+    public function test_stored_ad_roas_is_the_target_multiple(): void
+    {
+        $this->assertSame(4.0, TemuApiService::targetRoasFromStored(40000));
+        $this->assertSame(8.0, TemuApiService::targetRoasFromStored(8));
+        $this->assertNull(TemuApiService::targetRoasFromStored(null));
+        $this->assertNull(TemuApiService::targetRoasFromStored(0));
+    }
+
     public function test_ad_show_status_7_is_paused_not_active(): void
     {
         $this->assertSame('Inactive', TemuApiService::normalizeAdStatus(7));
