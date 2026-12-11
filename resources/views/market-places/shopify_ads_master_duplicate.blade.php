@@ -92,6 +92,15 @@
         #sam-panels .sam-pbadge.sam-up   { background: #198754 !important; color: #fff; }
         #sam-panels .sam-pbadge.sam-down { background: #dc3545 !important; color: #fff; }
         #sam-panels .sam-pbadge .sam-vs { font-size: 0.7rem; margin-left: 0.2rem; }
+        #sam-panels .sam-pdot {
+            display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+            margin-right: 0.22rem; flex-shrink: 0; background: #9ca3af;
+            box-shadow: 0 0 0 1px rgba(255,255,255,0.9);
+        }
+        #sam-panels .sam-pdot.up { background: #22c55e; }
+        #sam-panels .sam-pdot.down { background: #ef4444; }
+        #sam-panels .sam-pdot.flat { background: #facc15; }
+        #sam-panels .sam-pdot.none { background: #9ca3af; }
 
         #shopify-ads-master-wrap {
             overflow-x: auto;
@@ -992,12 +1001,23 @@
                 ] },
             ];
 
+            // Same metric keys the history dots use on /all-marketplace-master.
+            const PANEL_DOT = {
+                today: { sales: 'today_sales', orders: 't_orders', ads: 't_ads_pct', views: 't_views', cvr: 't_cvr' },
+                yest:  { sales: 'y_sales', orders: 'y_orders', ads: 'y_ads_pct', views: 'y_views', cvr: 'y_cvr' },
+                l30:   { sales: 'l30_sales', orders: 'l30_orders', spend: 'ad_spend', ads: 'ads_pct', views: 'total_views', cvr: 'cvr' },
+                proj:  { sales: 'p_sales', orders: 'p_orders', ads: 'p_ads_pct', views: 'p_views', cvr: 'p_cvr' },
+            };
+
             host.innerHTML = PANELS.map(function (p) {
                 return '<div class="sam-panel sam-panel--' + p.key + '"><div class="sam-panel-title">' + p.title + '</div>'
                     + '<div class="sam-panel-row">'
                     + p.badges.map(function (b) {
+                        const hist = (PANEL_DOT[p.key] || {})[b[0]] || '';
                         return '<span class="sam-pbadge' + (b[3] ? ' sam-dark-text' : '') + '" id="sam-p-' + p.key + '-' + b[0]
-                            + '" style="background:' + b[2] + ';">' + b[1] + ': <span class="sam-pval">—</span></span>';
+                            + '" style="background:' + b[2] + ';">'
+                            + '<span class="sam-pdot none" data-hist="' + hist + '" title="No previous day yet"></span>'
+                            + b[1] + ': <span class="sam-pval">—</span></span>';
                     }).join('')
                     + '</div></div>';
             }).join('');
@@ -1218,8 +1238,43 @@
                     .catch(function () { host.title = 'Could not load Shopify Active Channel summary.'; });
             }
 
+            // History dot: Shopify B2C's last two saved days, the same pair
+            // /all-marketplace-master uses. Ads% is inverted (lower is better).
+            const DOT_INVERT = { ads_pct: 1, y_ads_pct: 1, t_ads_pct: 1, p_ads_pct: 1 };
+            function panelDotClass(v1, v2, metric) {
+                const a = Number(v1), b = Number(v2);
+                if (!Number.isFinite(a) || !Number.isFinite(b)) return 'none';
+                const eps = /cvr|ads|pct/.test(metric) ? 0.005 : 0.01;
+                if (Math.abs(b - a) <= eps) return 'flat';
+                return (DOT_INVERT[metric] ? b < a : b > a) ? 'up' : 'down';
+            }
+            function paintPanelDots(channels) {
+                const ch = (channels && (channels.shopifyb2c || channels.shopify)) || {};
+                document.querySelectorAll('#sam-panels .sam-pdot').forEach(function (dot) {
+                    const metric = dot.dataset.hist;
+                    const pair = ch[metric];
+                    const cls = pair ? panelDotClass(pair[0], pair[1], metric) : 'none';
+                    dot.classList.remove('up', 'down', 'flat', 'none');
+                    dot.classList.add(cls);
+                    dot.title = (pair && pair[0] != null && pair[1] != null) ? 'vs previous day' : 'No previous day yet';
+                });
+            }
+            function loadPanelDots() {
+                fetch("{{ url('channel-metric-dot-trends') }}?channels=Shopify%20B2C", {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                })
+                    .then(function (r) { return r.json(); })
+                    .then(function (res) { paintPanelDots(res && res.channels); })
+                    .catch(function () {});
+            }
+
             load();
-            document.getElementById('sam-refresh')?.addEventListener('click', load);
+            loadPanelDots();
+            document.getElementById('sam-refresh')?.addEventListener('click', function () {
+                load();
+                loadPanelDots();
+            });
         });
     </script>
 @endsection
