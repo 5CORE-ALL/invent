@@ -3130,20 +3130,16 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log));
 
-        // Keep the daily budget on Meta equal to the Sbgt column (active campaigns only, budget only,
-        // never changes status). Opt-in: set META_SBGT_AUTO_PUSH=true in .env. Runs right after the
-        // 10:00 / 15:00 refreshes below have brought the sheet's numbers up to date.
-        if (config('services.meta.sbgt_auto_push')) {
-            foreach (['10:30', '15:30'] as $pushTime) {
-                $ist($schedule->command('facebook:push-sbgt-budgets')
-                    ->dailyAt($pushTime)
-                    ->timezone('Asia/Kolkata')
-                    ->name('facebook-push-sbgt-budgets-' . str_replace(':', '', $pushTime))
-                    ->withoutOverlapping(60)
-                    ->runInBackground()
-                    ->appendOutputTo($log));
-            }
-        }
+        // Auto Push switch of /facebook-all-ads-sheet (like Amazon / eBay ads): while it is ON, force the
+        // Meta daily budget of every ACTIVE campaign to its Sbgt whenever they differ (budget only, never
+        // changes status). The command does nothing while the switch is OFF, so this is always scheduled.
+        $ist($schedule->command('facebook:push-sbgt-budgets --respect-switch')
+            ->everyThirtyMinutes()
+            ->timezone('Asia/Kolkata')
+            ->name('facebook-push-sbgt-budgets')
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->appendOutputTo($log));
 
         // Intraday refresh of /facebook-all-ads-sheet: re-sync campaigns + last 30 days of
         // insights + lifetime stats from Meta, then verify. Keeps the sheet from drifting

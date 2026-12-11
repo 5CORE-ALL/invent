@@ -1065,6 +1065,7 @@ class FacebookAllAdsSheetController extends Controller
 
         return array_merge([
             'success' => true,
+            'budget_push_on' => self::budgetPushIsOn(),
             'columns' => $columnList,
             'data'    => $projected,
             'batch'   => [
@@ -1298,6 +1299,37 @@ class FacebookAllAdsSheetController extends Controller
     }
 
     private const META_BUDGET_CACHE_KEY = 'faas_meta_daily_budgets';
+
+    private const BUDGET_PUSH_SWITCH_KEY = 'facebook_all_budget_push';
+
+    /**
+     * "Auto Push" switch (like Amazon / eBay ads): while ON, any ACTIVE campaign whose
+     * Meta daily budget differs from Sbgt is forced to Sbgt — on page load and by the
+     * scheduled facebook:push-sbgt-budgets. While OFF the sheet only flags the
+     * difference with a red triangle on the Meta Bgt cell.
+     */
+    public static function budgetPushIsOn(): bool
+    {
+        try {
+            $row = DB::table('facebook_sbgt_rules')->where('key', self::BUDGET_PUSH_SWITCH_KEY)->first();
+            $decoded = $row ? json_decode((string) $row->rule, true) : null;
+
+            return (bool) (is_array($decoded) ? ($decoded['enabled'] ?? false) : false);
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    public function saveBudgetPushSwitch(Request $request)
+    {
+        $on = $request->boolean('enabled');
+        DB::table('facebook_sbgt_rules')->updateOrInsert(
+            ['key' => self::BUDGET_PUSH_SWITCH_KEY],
+            ['rule' => json_encode(['enabled' => $on]), 'updated_at' => now(), 'created_at' => now()]
+        );
+
+        return response()->json(['success' => true, 'enabled' => $on]);
+    }
 
     /**
      * Daily budget (USD) that is set on each campaign in Meta right now.
@@ -2334,6 +2366,8 @@ class FacebookAllAdsSheetController extends Controller
             $sbgtNum = $this->parseNumeric($sbgt);
             $pause = filter_var($row['pause'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $auto = filter_var($row['auto'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            // Auto Push (budget match): write the budget only — never switch a campaign on.
+            $budgetOnly = filter_var($row['budget_only'] ?? false, FILTER_VALIDATE_BOOLEAN);
             // A displayed Sbgt of 0 is a pause, even if the client omitted
             // the pause flag. Blank Sbgt is not zero and must not pause.
             $explicitZero = $sbgtNum !== null && $sbgtNum <= 0
@@ -2416,7 +2450,7 @@ class FacebookAllAdsSheetController extends Controller
             // campaigns can't be switched on, so leave their status alone.
             $localStatus = strtoupper((string) DB::table('meta_campaigns')
                 ->where('meta_id', $cid)->orderByDesc('synced_at')->value('status'));
-            $turnOn      = ! in_array($localStatus, ['ARCHIVED', 'DELETED'], true);
+            $turnOn      = ! $budgetOnly && ! in_array($localStatus, ['ARCHIVED', 'DELETED'], true);
             $wasPaused   = $localStatus === 'PAUSED';
             $payload     = ['access_token' => $accessToken, 'daily_budget' => $minorUnits];
             if ($turnOn) {
@@ -2438,7 +2472,8 @@ class FacebookAllAdsSheetController extends Controller
                     'entity_meta_id'     => $cid,
                     'status'             => $ok ? 'success' : 'failed',
                     'request_payload'    => json_encode(['daily_budget' => $minorUnits, 'sbgt' => $sbgtNum]
-                        + ($turnOn ? ['status' => 'ACTIVE'] : [])),
+                        + ($turnOn ? ['status' => 'ACTIVE'] : [])
+                        + ($budgetOnly ? ['source' => 'sbgt_auto_push'] : [])),
                     'response_payload'   => json_encode($body),
                     'error_message'      => $ok ? null : ($body['error']['message'] ?? null),
                     'meta_error_code'    => $ok ? null : (string) ($body['error']['code'] ?? ''),

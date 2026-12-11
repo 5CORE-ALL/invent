@@ -28,6 +28,7 @@ class PushFacebookSbgtBudgets extends Command
 {
     protected $signature = 'facebook:push-sbgt-budgets
                             {--dry-run : Only list what would change}
+                            {--respect-switch : Do nothing unless the Auto Push switch on /facebook-all-ads-sheet is ON}
                             {--limit=0 : Stop after this many changes (0 = no limit)}
                             {--user= : User id to record in meta_action_logs (default 0 = system)}';
 
@@ -45,6 +46,12 @@ class PushFacebookSbgtBudgets extends Command
             $this->error('META_ACCESS_TOKEN is not set.');
 
             return 1;
+        }
+
+        if ($this->option('respect-switch') && ! FacebookAllAdsSheetController::budgetPushIsOn()) {
+            $this->line('Auto Push switch is OFF — nothing pushed.');
+
+            return 0;
         }
 
         $dry    = (bool) $this->option('dry-run');

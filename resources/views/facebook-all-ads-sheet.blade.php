@@ -844,6 +844,13 @@
                                 title="Update each campaign's daily budget on Meta to its Sbgt value">
                             <i class="fas fa-cloud-upload-alt me-1"></i>Push
                         </button>
+                        <button type="button"
+                                id="faasAutoPushBtn"
+                                class="btn btn-sm btn-outline-secondary"
+                                aria-pressed="false"
+                                title="When ON, every ACTIVE campaign whose Meta budget differs from Sbgt is forced to Sbgt (on page load and every 30 min). When OFF the difference is only flagged with a red triangle in Meta Bgt.">
+                            Auto Push: OFF
+                        </button>
                         <div class="dropdown">
                             <button class="btn btn-sm btn-success dropdown-toggle"
                                     type="button"
@@ -2316,7 +2323,7 @@
             if (data._bgt_diff) {
                 const want = '$' + (Math.round(toNumber(data['Sbgt']) * 100) / 100);
                 return '<span style="color:#dc2626;font-weight:700;" title="Meta has ' + text
-                     + ' but the Sbgt rule says ' + want + ' — click Push SBGT to apply it">' + text + ' &#9888;</span>';
+                     + ' but the Sbgt rule says ' + want + ' — turn Auto Push ON (or click Push) to match it">' + text + ' &#9888;</span>';
             }
             return text;
         }
@@ -3483,6 +3490,9 @@
                     bindFaasTableResize();
                     if (resp.batch && resp.batch.upload_type === 'merged') {
                         autoPauseZeroSbgt(resp.data || []);
+                        faasAutoPushOn = !!resp.budget_push_on;
+                        paintAutoPushBtn();
+                        autoPushBudgets(resp.data || []);
                     }
                 });
         }
@@ -5714,6 +5724,98 @@
                     alert('Auto-pause for Sbgt 0 failed: ' + err.message);
                 });
         }
+
+        // ── Auto Push (budget match) ─────────────────────────────────────
+        // Same idea as Auto Push on the Amazon / eBay ads pages: while the switch is ON,
+        // an ACTIVE campaign whose Meta daily budget differs from its Sbgt is forced to
+        // Sbgt (budget only — never switches a campaign on). While OFF the Meta Bgt cell
+        // just shows a red triangle. The switch is stored on the server, and the
+        // scheduler (facebook:push-sbgt-budgets --respect-switch) does the same every
+        // 30 minutes even when nobody has the page open.
+        const BUDGET_PUSH_SWITCH_URL = '/facebook-all-ads-sheet/budget-push-switch';
+        let faasAutoPushOn = false;
+        let faasAutoPushBusy = false;
+        const faasAutoPushedKeys = new Set();
+
+        function paintAutoPushBtn() {
+            const btn = document.getElementById('faasAutoPushBtn');
+            if (!btn) return;
+            btn.textContent = 'Auto Push: ' + (faasAutoPushOn ? 'ON' : 'OFF');
+            btn.setAttribute('aria-pressed', faasAutoPushOn ? 'true' : 'false');
+            btn.classList.toggle('btn-success', faasAutoPushOn);
+            btn.classList.toggle('btn-outline-secondary', !faasAutoPushOn);
+        }
+
+        function autoPushBudgets(rows) {
+            if (!faasAutoPushOn || faasAutoPushBusy) return;
+            const targets = [];
+            (rows || []).forEach(r => {
+                const cid  = (r['CAMPAIGN ID'] ?? '').toString().trim();
+                const sbgt = toNumber(r['Sbgt']);
+                if (!r._bgt_diff || r._pause || !(sbgt > 0)) return;
+                if (!cid || !/^\d{6,}$/.test(cid)) return;
+                if (String(r.Status || '').toLowerCase() !== 'active') return;
+                const key = cid + ':' + sbgt;
+                if (faasAutoPushedKeys.has(key)) return;   // one attempt per value until reload / re-toggle
+                faasAutoPushedKeys.add(key);
+                targets.push({ campaign_id: cid, sbgt: sbgt, auto: true, budget_only: true });
+            });
+            if (!targets.length) return;
+
+            faasAutoPushBusy = true;
+            pushSbgtInChunks(targets, null)
+                .then(payload => {
+                    const done = new Map();
+                    (payload.results || []).forEach(r => { if (r.status === 'pushed') done.set(r.campaign_id, r.sbgt); });
+                    if (tabulator && done.size) {
+                        tabulator.getRows().forEach(row => {
+                            const id = (row.getData()['CAMPAIGN ID'] ?? '').toString();
+                            if (done.has(id)) {
+                                row.update({ 'Meta Bgt': '$' + Number(done.get(id)).toFixed(2), _bgt_diff: false });
+                                row.reformat();
+                            }
+                        });
+                    }
+                    if ((payload.failed || 0) > 0) renderSbgtResult(payload);
+                })
+                .catch(err => {
+                    targets.forEach(t => faasAutoPushedKeys.delete(t.campaign_id + ':' + t.sbgt));
+                    alert('Auto Push (budget) failed: ' + err.message);
+                })
+                .finally(() => { faasAutoPushBusy = false; });
+        }
+
+        document.getElementById('faasAutoPushBtn')?.addEventListener('click', function () {
+            const next = !faasAutoPushOn;
+            if (next && !confirm('Turn Auto Push ON?\n\nEvery ACTIVE campaign whose Meta daily budget differs from its Sbgt '
+                + 'will be changed on Meta to match Sbgt, now, on every page load and every 30 minutes.')) {
+                return;
+            }
+            const btn = this;
+            btn.disabled = true;
+            fetch(BUDGET_PUSH_SWITCH_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'Accept':       'application/json',
+                },
+                body: JSON.stringify({ enabled: next }),
+            })
+                .then(r => r.json().then(j => ({ ok: r.ok, body: j })))
+                .then(({ ok, body }) => {
+                    if (!ok || body.success === false) throw new Error(body.error || body.message || 'save failed');
+                    faasAutoPushOn = !!body.enabled;
+                    paintAutoPushBtn();
+                    if (faasAutoPushOn) {
+                        faasAutoPushedKeys.clear();
+                        autoPushBudgets(tabulator ? tabulator.getData() : []);
+                    }
+                })
+                .catch(err => alert('Could not change Auto Push: ' + err.message))
+                .finally(() => { btn.disabled = false; });
+        });
 
         document.getElementById('faasPushSbgtBtn')?.addEventListener('click', function () {
             const rows = collectSbgtRowsToPush();

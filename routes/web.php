@@ -5152,6 +5152,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/facebook-all-ads-sheet/rule',            [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'saveRule'])->name('facebook.all.ads.sheet.rule.save');
     // Pushes per-campaign Sbgt as the new daily_budget on Meta.
     Route::post('/facebook-all-ads-sheet/push-sbgt',       [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'pushSbgt'])->name('facebook.all.ads.sheet.push.sbgt');
+    // Auto Push switch: force the Meta daily budget to Sbgt whenever they differ.
+    Route::post('/facebook-all-ads-sheet/budget-push-switch', [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'saveBudgetPushSwitch'])->name('facebook.all.ads.sheet.budget.push.switch');
     // Daily history series for the toolbar badges (impr/clk/spend/…).
     Route::get('/facebook-all-ads-sheet/badge-history',    [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'badgeHistory'])->name('facebook.all.ads.sheet.badge.history');
     // Yesterday / L7 totals for the Yesterday + Projected summary cards.
