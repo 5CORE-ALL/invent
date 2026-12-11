@@ -248,13 +248,35 @@
                         <option value="gte-33">≥ 33%</option>
                     </select>
 
-                    <select id="dil-filter" class="form-select form-select-sm"
-                        style="width: 90px; display: inline-block;">
-                        <option value="all">DIL%</option>
-                        <option value="red">Red (&lt;25%)</option>
-                        <option value="green">Green (25-50%)</option>
-                        <option value="pink">Pink (50%+)</option>
-                    </select>
+                    {{-- DIL% multi-select: tick one or more bands (OR logic). None ticked = all. --}}
+                    <div class="dropdown d-inline-block" id="dil-filter">
+                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle bg-white text-dark" type="button"
+                            id="dil-filter-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside"
+                            aria-expanded="false" style="min-width: 90px;" title="Filter by DIL% (multiple selection)">
+                            <span id="dil-filter-label">DIL%</span>
+                        </button>
+                        <ul class="dropdown-menu p-2" aria-labelledby="dil-filter-btn" style="min-width: 190px; white-space: nowrap;">
+                            <li>
+                                <label class="dropdown-item d-flex align-items-center gap-2 mb-0">
+                                    <input type="checkbox" class="form-check-input mt-0 dil-filter-cb" value="red"> Red (&lt;25%)
+                                </label>
+                            </li>
+                            <li>
+                                <label class="dropdown-item d-flex align-items-center gap-2 mb-0">
+                                    <input type="checkbox" class="form-check-input mt-0 dil-filter-cb" value="green"> Green (25-50%)
+                                </label>
+                            </li>
+                            <li>
+                                <label class="dropdown-item d-flex align-items-center gap-2 mb-0">
+                                    <input type="checkbox" class="form-check-input mt-0 dil-filter-cb" value="pink"> Pink (50%+)
+                                </label>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <button type="button" class="btn btn-sm btn-link w-100 text-decoration-none" id="dil-filter-clear">Clear</button>
+                            </li>
+                        </ul>
+                    </div>
 
                     <!-- Column Visibility Dropdown -->
                     <div class="dropdown d-inline-block">
@@ -2849,7 +2871,7 @@
             const roiFilter = $('#roi-filter').val();
             const nroiFilter = $('#nroi-filter').val();
             const npftFilter = $('#npft-filter').val();
-            const dilFilter = $('#dil-filter').val();
+            const dilSelected = $('.dil-filter-cb:checked').map(function() { return this.value; }).get();
 
             // Clear all filters first
             table.clearFilter();
@@ -2932,16 +2954,23 @@
             }
 
             // DIL filter (calculated as L30 / INV * 100)
-            if (dilFilter !== 'all') {
+            // Multi-select: a row passes if it matches ANY ticked band
+            $('#dil-filter-label').text(
+                dilSelected.length === 0 ? 'DIL%' :
+                (dilSelected.length === 1
+                    ? ({red: 'Red', green: 'Green', pink: 'Pink'}[dilSelected[0]])
+                    : dilSelected.length + ' selected')
+            );
+            if (dilSelected.length > 0) {
                 table.addFilter(function(data) {
                     const inv = parseFloat(data['INV']) || 0;
                     const l30 = parseFloat(data['L30']) || 0;
                     const dil = inv === 0 ? 0 : (l30 / inv) * 100;
-                    
-                    if (dilFilter === 'red') return dil < 25;
-                    if (dilFilter === 'green') return dil >= 25 && dil < 50;
-                    if (dilFilter === 'pink') return dil >= 50;
-                    return true;
+
+                    if (dilSelected.indexOf('red') !== -1 && dil < 25) return true;
+                    if (dilSelected.indexOf('green') !== -1 && dil >= 25 && dil < 50) return true;
+                    if (dilSelected.indexOf('pink') !== -1 && dil >= 50) return true;
+                    return false;
                 });
             }
 
@@ -3090,7 +3119,15 @@
             });
         }
 
-        $('#inventory-filter, #nrl-filter, #gpft-filter, #cvr-filter, #roi-filter, #nroi-filter, #npft-filter, #dil-filter, #sold-filter, #l30-trend-filter, #pl30-trend-filter').on('change', function() {
+        $('#inventory-filter, #nrl-filter, #gpft-filter, #cvr-filter, #roi-filter, #nroi-filter, #npft-filter, #sold-filter, #l30-trend-filter, #pl30-trend-filter').on('change', function() {
+            applyFilters();
+        });
+
+        $(document).on('change', '.dil-filter-cb', function() {
+            applyFilters();
+        });
+        $('#dil-filter-clear').on('click', function() {
+            $('.dil-filter-cb').prop('checked', false);
             applyFilters();
         });
 
