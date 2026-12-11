@@ -299,7 +299,7 @@
                         <select id="sam-trend-channel" class="form-select form-select-sm" style="width:auto;">
                             <option value="__total__">All channels</option>
                             <option value="Youtube ads">Youtube ads</option>
-                            <option value="TikTok Video Ads">Tiktok shop GMV</option>
+                            <option value="TikTok Video Ads">Tiktok 1 shop GMV</option>
                             <option value="Facebook">Facebook</option>
                             <option value="Facebook · G Video">Facebook · G Video</option>
                             <option value="Facebook · G Carousal">Facebook · G Carousal</option>
@@ -447,7 +447,7 @@
 
             // Display-only names. The stored channel key stays the same so the
             // saved trend history keeps working.
-            const SAM_DISPLAY_NAMES = { 'TikTok Video Ads': 'Tiktok shop GMV' };
+            const SAM_DISPLAY_NAMES = { 'TikTok Video Ads': 'Tiktok 1 shop GMV' };
 
             function channelFormatter(cell) {
                 const name = cell.getValue() || '';

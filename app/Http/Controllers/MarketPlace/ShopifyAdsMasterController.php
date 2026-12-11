@@ -2459,7 +2459,7 @@ class ShopifyAdsMasterController extends Controller
         return $this->googleAdsChannelMetrics('Youtube ads', 'youtube');
     }
 
-    /** The TikTok (Tiktok shop GMV) row is hidden on the Shopify Ads Dashboard; the Sales Ads Master copy shows it. */
+    /** The TikTok (Tiktok 1 shop GMV) row is hidden on the Shopify Ads Dashboard; the Sales Ads Master copy shows it. */
     protected function showsTiktok(): bool
     {
         return false;
@@ -2520,7 +2520,7 @@ class ShopifyAdsMasterController extends Controller
      */
     private function tiktokVideoAdsMetrics(): array
     {
-        // Primary source: the /tiktok-dashboard (Tiktok shop GMV) L30 campaign
+        // Primary source: the /tiktok-dashboard (Tiktok 1 shop GMV) L30 campaign
         // table, so this row matches that page. Campaign rows carry cost,
         // orders and gross revenue but no clicks, so Clicks is the sum of the
         // per-video (creative) clicks the dashboard syncs. That covers only

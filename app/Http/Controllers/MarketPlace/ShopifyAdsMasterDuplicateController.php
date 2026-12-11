@@ -15,7 +15,7 @@ class ShopifyAdsMasterDuplicateController extends ShopifyAdsMasterController
         return ['Youtube ads'];
     }
 
-    /** Sales Ads Master keeps the Tiktok shop GMV row (the Shopify Ads Dashboard hides it). */
+    /** Sales Ads Master keeps the Tiktok 1 shop GMV row (the Shopify Ads Dashboard hides it). */
     protected function showsTiktok(): bool
     {
         return true;
