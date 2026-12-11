@@ -2968,6 +2968,7 @@
 
                         <li><a href="{{ route('listing.fbshop') }}">Listing FB Shop</a></li>
 <li><a href="{{ route('channel.ads.missing', ['channel' => 'fbshop']) }}">Missing Ads</a></li>
+                        <li><a href="{{ route('facebook.all.ads.sheet') }}">FB Shop In Channel</a></li>
                     </ul>
                 </div>
             </li>
