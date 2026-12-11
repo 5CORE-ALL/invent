@@ -77,6 +77,7 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            cursor: pointer;
             min-width: 0;
             min-height: 31px;
             padding: 0.1rem 0.25rem;
@@ -573,6 +574,7 @@
             let samTrendCacheDays = 0;
             let samHistoryReq  = 0;
             let samTrendMetric = 'spend';
+            let samPanelMetric = null;
             let samTrendLabel  = 'Spend';
 
             // ── History dots on the top badges ──
@@ -621,12 +623,14 @@
 
             // Format a number per metric so chart labels and the side panel
             // match the badges (currency for $, % for ratios, plain ints).
+            const SAM_PANEL_MONEY = { today_sales: 1, y_sales: 1, l30_sales: 1, p_sales: 1, ad_spend: 1 };
+            const SAM_PANEL_PCT = { t_ads_pct: 1, y_ads_pct: 1, ads_pct: 1, p_ads_pct: 1, t_cvr: 1, y_cvr: 1, cvr: 1, p_cvr: 1 };
             function fmtSamValue(metric, v) {
                 if (v === null || v === undefined || isNaN(v)) return '—';
-                if (metric === 'spend' || metric === 'sales' || metric === 'ssales') {
+                if (metric === 'spend' || metric === 'sales' || metric === 'ssales' || SAM_PANEL_MONEY[metric]) {
                     return '$' + Math.round(v).toLocaleString('en-US');
                 }
-                if (metric === 'acos' || metric === 'cvr' || metric === 'tcos') {
+                if (metric === 'acos' || metric === 'cvr' || metric === 'tcos' || SAM_PANEL_PCT[metric]) {
                     return Number(v).toFixed(1) + '%';
                 }
                 return Math.round(v).toLocaleString('en-US');
@@ -703,12 +707,18 @@
             });
 
             function openSamChart(metric, label, channel) {
+                if (samPanelMetric) {
+                    samTrendCache = null;
+                    samTrendCacheDays = 0;
+                }
+                samPanelMetric = null;
                 samTrendMetric = metric;
                 samTrendLabel  = label;
                 // Point the channel selector at the requested channel (or the
                 // rolled-up total when opened from a badge / the Trends button).
                 const chSel = document.getElementById('sam-trend-channel');
                 if (chSel) {
+                    chSel.style.display = '';
                     const wanted = channel || '__total__';
                     chSel.value = [...chSel.options].some(o => o.value === wanted) ? wanted : '__total__';
                 }
@@ -717,6 +727,60 @@
                 samShowModal();
                 loadSamHistory();
             }
+
+            // Today / Yesterday / L30 / Projected dots open the same modal,
+            // fed by Shopify B2C's saved history on /all-marketplace-master.
+            function openPanelChart(metric, label) {
+                samPanelMetric = metric;
+                samTrendMetric = metric;
+                samTrendLabel = label;
+                samTrendCache = null;
+                samTrendCacheDays = 0;
+                const chSel = document.getElementById('sam-trend-channel');
+                if (chSel) {
+                    chSel.value = '__total__';
+                    chSel.style.display = 'none';
+                }
+                samSetTrendTitle();
+                samShowModal();
+                loadPanelChart();
+            }
+            function loadPanelChart() {
+                const metric = samPanelMetric;
+                if (!metric) return;
+                const days = parseInt(document.getElementById('sam-trend-days').value || '30', 10);
+                samSetTrendTitle();
+                const req = ++samHistoryReq;
+                samClearChart('Loading…');
+                const url = '/channel-metric-chart-data?channel=shopifyb2c&metric='
+                    + encodeURIComponent(metric) + '&days=' + encodeURIComponent(days);
+                fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+                    .then(r => r.json())
+                    .then(res => {
+                        if (req !== samHistoryReq || samPanelMetric !== metric) return;
+                        const rows = (res && res.success && res.data) || [];
+                        const series = {};
+                        series[metric] = rows.map(d => d.value);
+                        samTrendCache = { labels: rows.map(d => d.date), metrics: series, channels: {} };
+                        samTrendCacheDays = days;
+                        renderSamChart();
+                    })
+                    .catch(() => {
+                        if (req !== samHistoryReq) return;
+                        samTrendCache = { labels: [], metrics: {}, channels: {} };
+                        samTrendCacheDays = days;
+                        renderSamChart();
+                    });
+            }
+            document.getElementById('sam-panels')?.addEventListener('click', function (e) {
+                const badge = e.target.closest('.sam-pbadge');
+                if (!badge) return;
+                const metric = badge.querySelector('.sam-pdot')?.dataset.hist;
+                if (!metric) return;
+                const panel = badge.closest('.sam-panel')?.querySelector('.sam-panel-title')?.textContent || '';
+                const field = (badge.textContent.split(':')[0] || '').replace(/\s+/g, ' ').trim();
+                openPanelChart(metric, (panel ? panel + ' ' : '') + field);
+            });
 
             function samSetTrendTitle() {
                 const days = parseInt(document.getElementById('sam-trend-days').value || '30', 10);
@@ -745,6 +809,7 @@
             }
 
             function loadSamHistory() {
+                if (samPanelMetric) { loadPanelChart(); return; }
                 const days = parseInt(document.getElementById('sam-trend-days').value || '30', 10);
                 samSetTrendTitle();
                 const req = ++samHistoryReq;
@@ -777,7 +842,7 @@
                 const emptyEl = document.getElementById('sam-trend-empty');
                 if (!canvas) return;
                 const metric  = samTrendMetric;
-                const channel = document.getElementById('sam-trend-channel').value;
+                const channel = samPanelMetric ? '__total__' : document.getElementById('sam-trend-channel').value;
                 const days = parseInt(document.getElementById('sam-trend-days').value || '30', 10);
                 let labels  = (samTrendCache && samTrendCache.labels) || [];
                 // Each point is the value stored for that day. Missing days
