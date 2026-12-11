@@ -76,12 +76,12 @@ class ChunkedProcessor
                 $allChunks = array_chunk($items, $chunkSize);
                 $monitor->mergeMeta(['chunk_resumed_from' => $resumeFrom]);
             } elseif ($resumeFrom >= $total && $total > 0 && ! $failedOnly) {
-                $monitor->mergeMeta(['already_complete' => true]);
-                if ($monitor->processedRecords === 0) {
-                    $monitor->incrementProcessed($total);
-                }
-
-                return $this->emptyStats($total, $resumeFrom);
+                // The checkpoint points past the end of today's list: it is a leftover of an earlier,
+                // finished run, not a half-done one. Skipping everything here is what made the eBay Under
+                // bids job update nothing for months — start again from item 0 instead.
+                $monitor->mergeMeta(['stale_checkpoint_discarded' => $resumeFrom]);
+                $resumeFrom = 0;
+                app(CheckpointService::class)->clear($monitor->jobName);
             }
 
             $work = [];
@@ -254,6 +254,11 @@ class ChunkedProcessor
                 ], $absoluteOffset);
                 app(CronMonitorService::class)->sync();
             }
+        }
+
+        // Whole list walked: nothing left to resume, so the next run must not "resume" at the end of it.
+        if (! $failedOnly && $absoluteOffset >= $total && $monitor->jobName !== '') {
+            app(CheckpointService::class)->clear($monitor->jobName);
         }
 
         $monitor->mergeMeta([
