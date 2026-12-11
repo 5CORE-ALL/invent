@@ -81,6 +81,10 @@
                     <button type="button" class="btn btn-sm btn-outline-primary" id="tt-rule-btn" title="Sbgt rule: L30 ACOS % + spend → suggested budget">
                         <i class="fas fa-sliders-h me-1"></i>Sbgt Rule
                     </button>
+                    {{-- Visible only while the Sbgt rule is ON. Queues Sbgt as the TikTok daily budget of every campaign where it differs. --}}
+                    <button type="button" class="btn btn-sm btn-success d-none" id="tt-push-all" title="Push Sbgt to TikTok as the daily budget of every listed campaign where it differs">
+                        <i class="fas fa-upload me-1"></i>Push Sbgt <span class="badge bg-light text-dark ms-1" id="tt-push-all-n">0</span>
+                    </button>
                 </div>
             </div>
             <div class="card-body py-1 border-top">
@@ -165,7 +169,7 @@
         </div>
     </div>
     {{-- Sbgt rule editor (same layout as /facebook-all-ads-sheet). Stored in the TikTok table `tiktok_sbgt_rules`
-         (key "tiktok_dashboard"); it only computes the suggested budget shown in the Sbgt column - nothing is pushed to TikTok. --}}
+         (key "tiktok_dashboard"); it computes the suggested budget shown in the Sbgt column; budgets are pushed only via the Push buttons. --}}
     <div class="modal fade" id="tt-rule-modal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-centered">
             <div class="modal-content">
@@ -185,7 +189,7 @@
                         comparisons all match the campaign gets its Sbgt. <strong>ACOS</strong> = L30 cost ÷ L30 gross revenue and
                         <strong>Spend</strong> = L30 cost (TikTok has no lifetime numbers). <strong>Sbgt 0</strong> means "pause".
                         Use <code>9999</code> with <code>&lt;=</code> on ACOS <em>To</em> for a catch-all.
-                        This rule only <strong>suggests</strong> a budget — nothing is pushed to TikTok.
+                        This rule only <strong>suggests</strong> a budget. Nothing is pushed automatically: use the <em>Push</em> column button (one campaign) or <em>Push Sbgt</em> (all listed) to queue Sbgt as the TikTok daily budget.
                     </p>
                     <table class="table table-sm table-bordered align-middle mb-0">
                         <thead class="table-light">
@@ -225,6 +229,9 @@
     const RULE_SAVE_URL = "{{ route('tiktok.dashboard.rule.save') }}";
     const TONES_URL = "{{ route('tiktok.dashboard.badge.tones') }}";
     const HIST_URL = "{{ route('tiktok.dashboard.badge.history') }}";
+    // Budget pushes go through the GMV Max push queue (TikTok blocks the server IP, so a GitHub job applies them within ~5 min).
+    const PUSH_BUDGETS_URL = "{{ route('tiktok.gmv.max.campaigns.push.budgets') }}";
+    const PUSH_LOG_URL = "{{ route('tiktok.gmv.max.campaigns.push.log') }}";
     const CSRF = "{{ csrf_token() }}";
 
     function money(n) { return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -721,6 +728,59 @@
         })();
 
         let sbgtOn = false;   // the Sbgt rule is OFF until it is switched on in the rule modal
+
+        // A campaign can be pushed when it has a Sbgt of at least $1 (TikTok's minimum), differs from the current budget and is not disabled/deleted.
+        function sbgtPushable(d) {
+            if (!d || d.sbgt == null || d.sbgt === '' || !/^\d{5,25}$/.test(String(d.campaign_id || ''))) { return false; }
+            if (Number(d.sbgt) < 1) { return false; }
+            if (/DISABLE|DELETE|PAUSE/i.test(String(d.status || ''))) { return false; }
+            return Math.abs(Number(d.sbgt) - Number(d.budget || 0)) >= 0.005;
+        }
+        function pushToast(msg, ok) {
+            const el = $('<div class="alert alert-' + (ok ? 'success' : 'danger') + ' shadow" role="alert" style="position:fixed;top:70px;right:20px;z-index:2000;max-width:420px;"></div>').text(msg);
+            $('body').append(el);
+            setTimeout(function() { el.fadeOut(300, function() { el.remove(); }); }, ok ? 6000 : 10000);
+        }
+        function queueBudgets(items, done) {
+            $.ajax({ url: PUSH_BUDGETS_URL, method: 'POST', contentType: 'application/json', headers: { 'X-CSRF-TOKEN': CSRF },
+                     data: JSON.stringify({ items: items }) })
+                .done(function(r) { done(r); })
+                .fail(function(x) { done(x.responseJSON || { success: false, queued: 0, refused: items.length, results: [], message: 'Request failed (' + x.status + ')' }); });
+        }
+        function refreshPushAll() {
+            const n = sbgtOn ? table.getData('active').filter(sbgtPushable).length : 0;
+            $('#tt-push-all-n').text(n);
+            $('#tt-push-all').toggleClass('d-none', !sbgtOn).prop('disabled', n === 0);
+        }
+        function reportPush(r, total) {
+            const refused = (r.results || []).filter(function(x) { return !x.ok; });
+            let msg = (r.queued || 0) + ' of ' + total + ' budget(s) queued for TikTok (applied within ~5 minutes; Cp Bgt updates after the next campaign sync).';
+            if (refused.length) { msg += ' Refused ' + refused.length + ': ' + refused.slice(0, 3).map(function(x) { return x.campaign_id + ' - ' + (x.message || 'refused'); }).join('; '); }
+            if (!r.queued && r.message) { msg = r.message; }
+            pushToast(msg, (r.queued || 0) > 0 && !refused.length);
+        }
+        $(document).on('click', '.tt-push-one', function() {
+            const btn = $(this), id = String(btn.data('id')), bgt = Number(btn.data('bgt'));
+            if (!confirm('Push $' + bgt + ' as the TikTok daily budget of campaign ' + id + '?')) { return; }
+            btn.prop('disabled', true);
+            queueBudgets([{ campaign_id: id, budget: bgt }], function(r) {
+                reportPush(r, 1);
+                if (r.queued) { btn.removeClass('btn-success').addClass('btn-secondary').attr('title', 'Queued - TikTok applies it within ~5 minutes').html('<i class="fas fa-check"></i>'); }
+                else { btn.prop('disabled', false); }
+            });
+        });
+        $('#tt-push-all').on('click', function() {
+            const rows = table.getData('active').filter(sbgtPushable);
+            if (!rows.length) { return; }
+            if (!confirm('Push Sbgt as the TikTok daily budget of ' + rows.length + ' campaign(s)? (Sbgt 0 / disabled campaigns / campaigns already at Sbgt are skipped.)')) { return; }
+            const btn = $(this).prop('disabled', true);
+            queueBudgets(rows.map(function(d) { return { campaign_id: String(d.campaign_id), budget: Number(d.sbgt) }; }), function(r) {
+                reportPush(r, rows.length);
+                refreshPushAll();
+                btn.prop('disabled', false);
+            });
+        });
+
         const table = new Tabulator('#tt-table', {
             ajaxURL: DATA_URL,
             ajaxParams: function() { return { range: range }; },
@@ -762,6 +822,13 @@
                       const dark = (col === '#facc15' || col === '#93c5fd') ? '#111' : '#fff';
                       return '<span style="display:inline-block;min-width:46px;padding:2px 6px;border-radius:4px;font-weight:700;background:' + col + ';color:' + dark + ';">' + (Number(v) <= 0 ? 'Pause' : '$' + Number(v)) + '</span>';
                   } },
+                { title: 'Push', field: 'sbgt_push', width: 70, visible: false, headerSort: false, hozAlign: 'center', headerHozAlign: 'center',
+                  headerTooltip: 'Queue Sbgt as this campaign\'s TikTok daily budget',
+                  formatter: function(c) {
+                      const d = c.getRow().getData();
+                      if (!sbgtPushable(d)) { return Number(d.sbgt) === 0 && d.sbgt != null && d.sbgt !== '' ? '<span class="text-muted small" title="Sbgt 0 = pause; TikTok budgets must be at least $1, so it is not pushed">—</span>' : ''; }
+                      return '<button type="button" class="btn btn-sm btn-success tt-push-one" data-id="' + String(d.campaign_id).replace(/[^0-9]/g, '') + '" data-bgt="' + Number(d.sbgt) + '" title="Push $' + Number(d.sbgt) + ' as the daily budget (now $' + Number(d.budget || 0) + ')"><i class="fas fa-upload"></i></button>';
+                  } },
                 Object.assign(numCol('L30 Spend', 'l30_spend', 100, moneyCell), { headerTooltip: 'Spend (cost) of the last 30 days, whichever range is selected' }),
                 numCol('SKU orders', 'sku_orders', 100, intCell),
                 numCol('Cost per order', 'cost_per_order', 120, wholeMoneyCell),
@@ -798,7 +865,8 @@
 
         // show the Sbgt column only while the rule is ON
         table.on('dataLoaded', function() {
-            try { sbgtOn ? table.showColumn('sbgt') : table.hideColumn('sbgt'); } catch (e) { /* column not ready yet */ }
+            try { if (sbgtOn) { table.showColumn('sbgt'); table.showColumn('sbgt_push'); } else { table.hideColumn('sbgt'); table.hideColumn('sbgt_push'); } } catch (e) { /* column not ready yet */ }
+            refreshPushAll();
         });
 
         $('#tt-range button').on('click', function() {

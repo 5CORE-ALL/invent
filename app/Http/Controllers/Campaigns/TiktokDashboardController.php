@@ -30,8 +30,8 @@ class TiktokDashboardController extends Controller
     }
 
     /**
-     * Save the Sbgt rule. This only stores the bands - the suggested budgets are shown on the page and are
-     * NOT pushed to TikTok (no job is dispatched, no TikTok API call is made).
+     * Save the Sbgt rule. This only stores the bands - saving never pushes anything. Budgets are queued
+     * only when someone clicks a Push button on the page (POST tiktok.gmv.max.campaigns.push.budgets).
      */
     public function saveRule(Request $request): JsonResponse
     {
