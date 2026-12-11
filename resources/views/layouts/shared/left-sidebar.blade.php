@@ -1273,6 +1273,79 @@
                         <li>
                             <a href="{{ route('tiktok1.website') }}">TikTok 1 Website</a>
                         </li>
+                        {{-- Ads Masters: channel ads groups (links only show when their route exists) --}}
+                        @php
+                            $adsMasterGroups = [
+                                'AmazonAds' => ['Amazon Ads', [
+                                    'amazon.ads.all' => 'Ads All Amz',
+                                    'amazon.ads.audit' => 'Ads Audit Amz',
+                                    'amazon.ads.missing' => 'Amz Missing Ads',
+                                    'amazon.ads.categories' => 'Ads Categories Amz',
+                                    'amazon.ads.fbm-targeting' => 'Keyword Targeting',
+                                    'amazon.ads.campaign-link.index' => 'Campaign Link Amz',
+                                    'amazon.ads.negative-link.index' => 'Negative Link Amz',
+                                    'amazon.pink.dil.kw.ads' => 'Amz Pink Dil KW Ads',
+                                    'amazon.pink.dil.pt.ads' => 'Amz Pink Dil PT Ads',
+                                    'amazon-sp.amz-utilized-bgt-kw' => 'Amz KW Over Utilized',
+                                    'amazon-sp.amz-under-utilized-bgt-kw' => 'Amz KW Under Utilized',
+                                    'amazon.amz-correctly-utilized-bgt-kw' => 'Amz KW Correctly Utilized',
+                                    'amazon-sp.amz-utilized-bgt-pt' => 'Amz PT Over Utilized',
+                                    'amazon-sp.amz-under-utilized-bgt-pt' => 'Amz PT Under Utilized',
+                                    'amazon.amz-correctly-utilized-bgt-pt' => 'Amz PT Correctly Utilized',
+                                    'amazon-sb.amz-utilized-bgt-hl' => 'Amz HL Over Utilized',
+                                    'amazon-sb.amz-under-utilized-bgt-hl' => 'Amz HL Under Utilized',
+                                    'amazon.amz-correctly-utilized-bgt-hl' => 'Amz HL Correctly Utilized',
+                                    'amazon.kw.cpc.zero.list' => 'KW CPC Zero',
+                                    'amazon.pt.cpc.zero.list' => 'PT CPC Zero',
+                                ]],
+                                'EbayAds' => ['eBay Ads', [
+                                    'ebay.campaign.ads' => 'eBay Campaign Ads (Raw)',
+                                    'ebay.ads.missing' => 'eBay Missing Ads',
+                                    'ebay.keywords.ads' => 'eBay Keywords Ads',
+                                    'ebay.running.ads' => 'eBay Running Ads',
+                                    'ebay.pink.dil.ads' => 'eBay Pink Dil Ads',
+                                    'ebay2.campaign.ads' => 'eBay 2 Campaign Ads (Raw)',
+                                    'ebay2.ads.missing' => 'eBay 2 Missing Ads',
+                                    'ebay3.campaign.ads' => 'eBay 3 Campaign Ads (Raw)',
+                                    'ebay3.ads.missing' => 'eBay 3 Missing Ads',
+                                    'ebay3.keywords.ads' => 'eBay 3 Keywords Ads',
+                                    'ebay3.running.ads' => 'eBay 3 Running Ads',
+                                    'ebay3.pink.dil.ads' => 'eBay 3 Pink Dil Ads',
+                                    'ebay3.over.utilized' => 'eBay 3 Over Util.',
+                                    'ebay3.under.utilized' => 'eBay 3 Under Util.',
+                                    'ebay3.correctly.utilized' => 'eBay 3 Correctly Util.',
+                                ]],
+                                'GoogleAds' => ['Google Ads', [
+                                    'google.shopping.campaigns' => 'Google Shopping',
+                                    'google.shopping.ads.missing' => 'Google Shopping Missing Ads',
+                                    'google.shopping.campaigns.revised' => 'Revised (Neg KW)',
+                                    'google.serp.campaigns' => 'Google SERP Campaigns',
+                                    'google.serp.ads.missing' => 'Google SERP Missing Ads',
+                                    'google.serp.audit' => 'Google SERP Audit',
+                                    'google.youtube.ads.campaigns' => 'YouTube Ads',
+                                    'google.youtube.ads.missing' => 'YouTube Missing Ads',
+                                    'google.youtube.ads.audit' => 'YouTube Ads Audit',
+                                ]],
+                            ];
+                        @endphp
+                        @foreach ($adsMasterGroups as $adsGroupKey => [$adsGroupLabel, $adsGroupLinks])
+                            <li class="side-nav-item">
+                                <a data-bs-toggle="collapse" href="#sidebarAdsMaster{{ $adsGroupKey }}" aria-expanded="false"
+                                    aria-controls="sidebarAdsMaster{{ $adsGroupKey }}">
+                                    <span>{{ $adsGroupLabel }}</span>
+                                    <span class="menu-arrow"></span>
+                                </a>
+                                <div class="collapse" id="sidebarAdsMaster{{ $adsGroupKey }}">
+                                    <ul class="side-nav-third-level">
+                                        @foreach ($adsGroupLinks as $adsRoute => $adsLabel)
+                                            @if (Route::has($adsRoute))
+                                                <li><a href="{{ route($adsRoute) }}">{{ $adsLabel }}</a></li>
+                                            @endif
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            </li>
+                        @endforeach
                     </ul>
                 </div>
             </li>
