@@ -1,0 +1,297 @@
+<?php
+
+namespace App\Http\Controllers\Campaigns;
+
+use App\Http\Controllers\Controller;
+use App\Models\EbayPriorityReport;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+class EbayKwPromotedController extends Controller
+{
+    public function index()
+    {
+        return view('campaign.ebay-kw-promoted');
+    }
+
+    /**
+     * Running Promoted Listings Priority (COST_PER_CLICK) campaigns from the
+     * eBay Marketing API, with L30 / L7 / L1 results from the Priority report.
+     */
+    public function data(): JsonResponse
+    {
+        $token = $this->accessToken();
+        if ($token === null) {
+            return response()->json([
+                'data' => [],
+                'count' => 0,
+                'error' => 'eBay token failed. Check the eBay app credentials.',
+            ], 502);
+        }
+
+        try {
+            $campaigns = $this->runningPriorityCampaigns($token);
+        } catch (\Throwable $e) {
+            Log::warning('ebay KW promoted campaign fetch failed: '.$e->getMessage());
+
+            return response()->json([
+                'data' => [],
+                'count' => 0,
+                'error' => 'eBay campaign API failed: '.$e->getMessage(),
+            ], 502);
+        }
+
+        $metrics = $this->metricsByCampaign(array_column($campaigns, 'campaign_id'));
+        $rows = [];
+        foreach ($campaigns as $campaign) {
+            $byRange = $metrics[$campaign['campaign_id']] ?? [];
+            $rows[] = array_merge($campaign, [
+                'l30' => $this->window($byRange['L30'] ?? null),
+                'l7' => $this->window($byRange['L7'] ?? null),
+                'l1' => $this->window($byRange['L1'] ?? null),
+            ]);
+        }
+
+        usort($rows, static fn ($a, $b) => strcasecmp($a['campaign_name'], $b['campaign_name']));
+
+        return response()->json([
+            'data' => $rows,
+            'count' => count($rows),
+            'fetched_at' => now()->format('Y-m-d H:i'),
+            'results_pulled_at' => $this->latestReportAt($metrics),
+        ]);
+    }
+
+    public function pull(): JsonResponse
+    {
+        if ($this->pullRunning()) {
+            return response()->json(['running' => true, 'message' => 'A Priority results pull is already running.']);
+        }
+
+        $php = PHP_BINARY ?: 'php';
+        if (stripos($php, 'fpm') !== false || stripos($php, 'cgi') !== false) {
+            $cli = trim((string) shell_exec('command -v php 2>/dev/null'));
+            if ($cli !== '') {
+                $php = $cli;
+            }
+        }
+
+        $flag = $this->pullFlag();
+        @file_put_contents($flag, (string) time());
+        $log = storage_path('logs/ebay_kw_promoted_pull.log');
+        $cmd = escapeshellarg($php).' '.escapeshellarg(base_path('artisan')).' app:ebay-campaign-reports';
+        exec('nohup sh -c '.escapeshellarg($cmd.'; rm -f '.escapeshellarg($flag)).' >> '.escapeshellarg($log).' 2>&1 &');
+
+        return response()->json([
+            'running' => true,
+            'message' => 'Pulling Promoted Listings Priority results from eBay.',
+        ]);
+    }
+
+    public function pullStatus(): JsonResponse
+    {
+        return response()->json([
+            'running' => $this->pullRunning(),
+        ]);
+    }
+
+    private function accessToken(): ?string
+    {
+        $cached = Cache::get('ebay1_kw_promoted_token');
+        if (is_string($cached) && $cached !== '') {
+            return $cached;
+        }
+
+        $clientId = config('services.ebay.app_id');
+        $clientSecret = config('services.ebay.cert_id');
+        $refresh = config('services.ebay.refresh_token');
+        if (!$clientId || !$clientSecret || !$refresh) {
+            return null;
+        }
+
+        try {
+            $response = Http::asForm()
+                ->withBasicAuth($clientId, $clientSecret)
+                ->timeout(30)
+                ->post('https://api.ebay.com/identity/v1/oauth2/token', [
+                    'grant_type' => 'refresh_token',
+                    'refresh_token' => $refresh,
+                    'scope' => 'https://api.ebay.com/oauth/api_scope/sell.marketing',
+                ]);
+        } catch (\Throwable $e) {
+            Log::warning('ebay KW promoted token failed: '.$e->getMessage());
+
+            return null;
+        }
+
+        if (!$response->successful()) {
+            Log::warning('ebay KW promoted token refresh: '.$response->body());
+
+            return null;
+        }
+
+        $token = $response->json('access_token');
+        if (!is_string($token) || $token === '') {
+            return null;
+        }
+
+        Cache::put('ebay1_kw_promoted_token', $token, now()->addMinutes(50));
+
+        return $token;
+    }
+
+    /**
+     * @return list<array{campaign_id:string,campaign_name:string,status:string,daily_budget:float,funding:string}>
+     */
+    private function runningPriorityCampaigns(string $token): array
+    {
+        $rows = [];
+        $limit = 200;
+        $offset = 0;
+
+        do {
+            $response = Http::withToken($token)
+                ->timeout(120)
+                ->get('https://api.ebay.com/sell/marketing/v1/ad_campaign', [
+                    'campaign_status' => 'RUNNING',
+                    'limit' => $limit,
+                    'offset' => $offset,
+                ]);
+
+            if ($response->status() === 400 && $offset === 0) {
+                $response = Http::withToken($token)
+                    ->timeout(120)
+                    ->get('https://api.ebay.com/sell/marketing/v1/ad_campaign', [
+                        'limit' => $limit,
+                        'offset' => $offset,
+                    ]);
+            }
+
+            if (!$response->ok()) {
+                throw new \RuntimeException('campaign list HTTP '.$response->status());
+            }
+
+            $data = $response->json();
+            $batch = $data['campaigns'] ?? [];
+            $total = (int) ($data['total'] ?? 0);
+
+            foreach ($batch as $campaign) {
+                $status = strtoupper((string) ($campaign['campaignStatus'] ?? ''));
+                $funding = strtoupper((string) ($campaign['fundingStrategy']['fundingModel'] ?? ''));
+                $id = (string) ($campaign['campaignId'] ?? '');
+                if ($id === '' || $status !== 'RUNNING' || $funding !== 'COST_PER_CLICK') {
+                    continue;
+                }
+
+                $rows[] = [
+                    'campaign_id' => $id,
+                    'campaign_name' => (string) ($campaign['campaignName'] ?? ''),
+                    'status' => $status,
+                    'daily_budget' => (float) ($campaign['budget']['daily']['amount']['value'] ?? 0),
+                    'funding' => 'COST_PER_CLICK',
+                ];
+            }
+
+            $offset += $limit;
+            $more = $batch !== [] && ($total === 0 ? count($batch) === $limit : $offset < $total);
+        } while ($more);
+
+        return $rows;
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return array<string, array<string, EbayPriorityReport>>
+     */
+    private function metricsByCampaign(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $out = [];
+        EbayPriorityReport::query()
+            ->whereIn('campaign_id', $ids)
+            ->whereIn('report_range', ['L30', 'L7', 'L1'])
+            ->orderBy('updated_at')
+            ->get()
+            ->each(function (EbayPriorityReport $row) use (&$out) {
+                $out[(string) $row->campaign_id][(string) $row->report_range] = $row;
+            });
+
+        return $out;
+    }
+
+    /** @param  array<string, array<string, EbayPriorityReport>>  $metrics */
+    private function latestReportAt(array $metrics): ?string
+    {
+        $latest = null;
+        foreach ($metrics as $ranges) {
+            foreach ($ranges as $row) {
+                $at = $row->updated_at;
+                if ($at && ($latest === null || $at->gt($latest))) {
+                    $latest = $at;
+                }
+            }
+        }
+
+        return $latest?->format('Y-m-d H:i');
+    }
+
+    /** @return array<string, float|int> */
+    private function window(?EbayPriorityReport $row): array
+    {
+        if ($row === null) {
+            return [
+                'impressions' => 0,
+                'clicks' => 0,
+                'sold' => 0,
+                'sales' => 0.0,
+                'spend' => 0.0,
+                'acos' => 0.0,
+                'roas' => 0.0,
+                'cpc' => 0.0,
+                'ctr' => 0.0,
+                'cvr' => 0.0,
+            ];
+        }
+
+        $spend = $this->money($row->cpc_ad_fees_payout_currency ?: $row->cpc_ad_fees_listingsite_currency);
+        $sales = $this->money($row->cpc_sale_amount_payout_currency ?: $row->cpc_sale_amount_listingsite_currency);
+        $clicks = (int) ($row->cpc_clicks ?? 0);
+        $sold = (int) ($row->cpc_attributed_sales ?? 0);
+        $impr = (int) ($row->cpc_impressions ?? 0);
+
+        return [
+            'impressions' => $impr,
+            'clicks' => $clicks,
+            'sold' => $sold,
+            'sales' => round($sales, 2),
+            'spend' => round($spend, 2),
+            'acos' => $sales > 0 ? round($spend / $sales * 100, 1) : ($spend > 0 ? 100.0 : 0.0),
+            'roas' => $spend > 0 ? round($sales / $spend, 2) : 0.0,
+            'cpc' => $clicks > 0 ? round($spend / $clicks, 2) : round($this->money($row->cost_per_click), 2),
+            'ctr' => $impr > 0 ? round($clicks / $impr * 100, 2) : round((float) ($row->cpc_ctr ?? 0), 2),
+            'cvr' => $clicks > 0 ? round($sold / $clicks * 100, 2) : round((float) ($row->cpc_conversion_rate ?? 0), 2),
+        ];
+    }
+
+    private function money(mixed $value): float
+    {
+        return (float) str_replace(['USD ', 'USD', ','], '', (string) ($value ?? '0'));
+    }
+
+    private function pullFlag(): string
+    {
+        return storage_path('app/ebay_kw_promoted.pull');
+    }
+
+    private function pullRunning(): bool
+    {
+        $flag = $this->pullFlag();
+
+        return is_file($flag) && (time() - (int) filemtime($flag)) < 10800;
+    }
+}

@@ -34,6 +34,7 @@ use App\Http\Controllers\Campaigns\EbayMissingAdsController;
 use App\Http\Controllers\Campaigns\EbayOverUtilizedBgtController;
 use App\Http\Controllers\Campaigns\EbayPMPAdsController;
 use App\Http\Controllers\Campaigns\EbayCampaignAdsController;
+use App\Http\Controllers\Campaigns\EbayKwPromotedController;
 use App\Http\Controllers\Campaigns\Ebay2CampaignAdsController;
 use App\Http\Controllers\Campaigns\Temu1MissingAdsController;
 use App\Http\Controllers\Campaigns\Temu2MissingAdsController;
@@ -7892,6 +7893,13 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/ebay/campaign-ads/campaigns', 'getCampaignList')->name('ebay.campaign.ads.campaigns');
         Route::post('/ebay/campaign-ads/enroll', 'enrollInCampaign')->name('ebay.campaign.ads.enroll');
         Route::post('/ebay/campaign-ads/auto-enroll-eligible', 'autoEnrollEligibleHttp')->name('ebay.campaign.ads.auto.enroll');
+    });
+
+    Route::controller(EbayKwPromotedController::class)->group(function () {
+        Route::get('/ebay/kw-promoted', 'index')->name('ebay.kw.promoted');
+        Route::get('/ebay/kw-promoted/data', 'data')->name('ebay.kw.promoted.data');
+        Route::post('/ebay/kw-promoted/pull', 'pull')->name('ebay.kw.promoted.pull');
+        Route::get('/ebay/kw-promoted/pull-status', 'pullStatus')->name('ebay.kw.promoted.pull.status');
     });
 
     Route::controller(Ebay2CampaignAdsController::class)->group(function () {

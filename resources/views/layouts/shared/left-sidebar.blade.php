@@ -1303,6 +1303,7 @@
                                 ]],
                                 'EbayAds' => ['eBay Ads', [
                                     'ebay.campaign.ads' => 'eBay Campaign Ads (Raw)',
+                                    'ebay.kw.promoted' => 'eBay KW Promoted',
                                     'ebay.ads.missing' => 'eBay Missing Ads',
                                     'ebay2.campaign.ads' => 'eBay 2 Campaign Ads (Raw)',
                                     'ebay2.ads.missing' => 'eBay 2 Missing Ads',
@@ -2071,6 +2072,9 @@
                                     </li> --}}
                                     <li>
                                         <a href="{{ route('ebay.campaign.ads') }}">eBay Campaign Ads (Raw)</a>
+                                    </li>
+                                    <li>
+                                        <a href="{{ route('ebay.kw.promoted') }}">eBay KW Promoted</a>
                                     </li>
                                     <li>
                                         <a href="{{ route('ebay.ads.missing') }}">eBay Missing Ads
