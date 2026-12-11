@@ -609,6 +609,12 @@ final class EbayTradingReviseItem
             if ($retry !== null) {
                 $result = $retry;
             }
+            // Still a mixture: say exactly which pictures of the listing are not on eBay's host, so it can be fixed.
+            if (! ($result['success'] ?? false) && self::isMixedPictureHostError((string) ($result['message'] ?? ''))) {
+                $report = self::describePictureHosts($endpoint, $compatLevel, $devId, $appId, $certId, $siteId, $authToken, $itemId, $epsUrls);
+                Log::warning('eBay pictures: mixture of self-hosted and EPS persists', ['item_id' => $itemId, 'report' => $report, 'sent' => $epsUrls]);
+                $result['message'] = rtrim((string) ($result['message'] ?? '')).' | '.$report;
+            }
         }
 
         // Append any partial EPS failures to the success message
@@ -732,6 +738,50 @@ final class EbayTradingReviseItem
             $itemId,
             $images
         );
+    }
+
+    /**
+     * One line that says where the pictures of a listing live (used when eBay keeps answering error 20004).
+     *
+     * @param  list<string>  $sentUrls
+     */
+    private static function describePictureHosts(string $endpoint, string $compatLevel, string $devId, string $appId, string $certId, string $siteId, string $authToken, string $itemId, array $sentUrls): string
+    {
+        $hostOf = static function (string $url): string {
+            $host = strtolower((string) (parse_url(trim($url), PHP_URL_HOST) ?? ''));
+
+            return $host !== '' ? $host : 'unknown';
+        };
+        $sentBad = array_values(array_filter($sentUrls, static fn ($u) => ! self::isEbayHostedPicture((string) $u)));
+        $parts = ['Sent '.count($sentUrls).' picture(s)'.($sentBad !== [] ? ', not on eBay host: '.implode(', ', array_slice(array_map($hostOf, $sentBad), 0, 3)) : ', all on eBay host')];
+
+        $getItem = self::fetchItemForPictures($endpoint, $compatLevel, $devId, $appId, $certId, $siteId, $authToken, $itemId);
+        if ($getItem === null) {
+            return implode('. ', $parts).'. The listing could not be read back.';
+        }
+        $gallery = self::extractPictureUrlsFromGetItem($getItem);
+        $galleryBad = array_values(array_filter($gallery, static fn ($u) => ! self::isEbayHostedPicture((string) $u)));
+        $parts[] = 'Listing gallery now: '.count($gallery).' picture(s)'.($galleryBad !== [] ? ', not on eBay host: '.implode(' ; ', array_slice($galleryBad, 0, 3)) : ', all on eBay host');
+
+        if (self::listingHasVariations($getItem)) {
+            $state = self::extractVariationPictureState($getItem);
+            $bad = [];
+            $total = 0;
+            foreach ($state['sets'] as $set) {
+                foreach ((array) ($set['urls'] ?? []) as $url) {
+                    $total++;
+                    if (! self::isEbayHostedPicture((string) $url)) {
+                        $bad[] = (string) $set['value'].': '.trim((string) $url);
+                    }
+                }
+            }
+            $parts[] = 'Variation pictures ('.$state['name'].'): '.count($state['sets']).' set(s), '.$total.' picture(s)'
+                .($bad !== [] ? ', not on eBay host: '.implode(' ; ', array_slice($bad, 0, 3)) : ', all on eBay host');
+        } else {
+            $parts[] = 'Not a variation listing';
+        }
+
+        return implode('. ', $parts).'.';
     }
 
     private static function isEbayHostedPicture(string $url): bool
