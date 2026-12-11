@@ -8284,6 +8284,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/chatgpt-ads/summary', 'summary')->name('chatgpt.ads.summary');
     });
 
+    Route::get('/fb-shop-ads', [\App\Http\Controllers\Campaigns\FbShopAdsController::class, 'index'])->name('fb.shop.ads');
+    Route::get('/topdawg-ads', [\App\Http\Controllers\Campaigns\TopdawgAdsController::class, 'index'])->name('topdawg.ads');
+    Route::get('/tiktok-1-website', [\App\Http\Controllers\Campaigns\Tiktok1WebsiteController::class, 'index'])->name('tiktok1.website');
+
     Route::controller(RedditAdsController::class)->group(function () {
         Route::get('/reddit-ads', 'index')->name('reddit.ads');
         Route::get('/reddit-ads/data', 'data')->name('reddit.ads.data');

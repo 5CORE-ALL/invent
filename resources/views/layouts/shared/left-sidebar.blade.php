@@ -2491,6 +2491,15 @@
                             <a href="{{ route('reddit.ads') }}">Reddit Ads</a>
                         </li>
                         <li>
+                            <a href="{{ route('fb.shop.ads') }}">FB Shop Ads</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('topdawg.ads') }}">TopDawg Ads</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('tiktok1.website') }}">TikTok 1 Website</a>
+                        </li>
+                        <li>
                             <a href="{{ route('google.youtube.ads.audit') }}">Youtube Ads Audit</a>
                         </li>
 
