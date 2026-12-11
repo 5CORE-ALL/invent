@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Campaigns;
 
 use App\Http\Controllers\Controller;
+use App\Models\Ebay2PriorityReport;
 use App\Models\EbayPriorityReport;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -13,7 +15,15 @@ class EbayKwPromotedController extends Controller
 {
     public function index()
     {
-        return view('campaign.ebay-kw-promoted');
+        $cfg = $this->cfg();
+
+        return view('campaign.ebay-kw-promoted', [
+            'pageTitle' => $cfg['title'],
+            'csvName' => $cfg['csv'],
+            'dataRoute' => $cfg['data_route'],
+            'pullRoute' => $cfg['pull_route'],
+            'statusRoute' => $cfg['status_route'],
+        ]);
     }
 
     /**
@@ -27,7 +37,7 @@ class EbayKwPromotedController extends Controller
             return response()->json([
                 'data' => [],
                 'count' => 0,
-                'error' => 'eBay token failed. Check the eBay app credentials.',
+                'error' => $this->cfg()['title'].' token failed. Check the eBay app credentials.',
             ], 502);
         }
 
@@ -84,8 +94,8 @@ class EbayKwPromotedController extends Controller
 
         $flag = $this->pullFlag();
         @file_put_contents($flag, (string) time());
-        $log = storage_path('logs/ebay_kw_promoted_pull.log');
-        $cmd = escapeshellarg($php).' '.escapeshellarg(base_path('artisan')).' app:ebay-campaign-reports';
+        $log = storage_path('logs/'.$this->cfg()['log']);
+        $cmd = escapeshellarg($php).' '.escapeshellarg(base_path('artisan')).' '.$this->cfg()['command'];
         exec('nohup sh -c '.escapeshellarg($cmd.'; rm -f '.escapeshellarg($flag)).' >> '.escapeshellarg($log).' 2>&1 &');
 
         return response()->json([
@@ -103,14 +113,15 @@ class EbayKwPromotedController extends Controller
 
     private function accessToken(): ?string
     {
-        $cached = Cache::get('ebay1_kw_promoted_token');
+        $cfg = $this->cfg();
+        $cached = Cache::get($cfg['token_cache']);
         if (is_string($cached) && $cached !== '') {
             return $cached;
         }
 
-        $clientId = config('services.ebay.app_id');
-        $clientSecret = config('services.ebay.cert_id');
-        $refresh = config('services.ebay.refresh_token');
+        $clientId = config($cfg['services'].'.app_id');
+        $clientSecret = config($cfg['services'].'.cert_id');
+        $refresh = config($cfg['services'].'.refresh_token');
         if (!$clientId || !$clientSecret || !$refresh) {
             return null;
         }
@@ -141,7 +152,7 @@ class EbayKwPromotedController extends Controller
             return null;
         }
 
-        Cache::put('ebay1_kw_promoted_token', $token, now()->addMinutes(50));
+        Cache::put($this->cfg()['token_cache'], $token, now()->addMinutes(50));
 
         return $token;
     }
@@ -217,16 +228,23 @@ class EbayKwPromotedController extends Controller
         $have = array_flip($already);
         $out = [];
 
-        EbayPriorityReport::query()
+        $query = $this->reports()
             ->whereIn('report_range', ['L30', 'L7', 'L1'])
             ->where(function ($query) {
                 $query->where('cpc_clicks', '>', 0)
                     ->orWhere('cpc_impressions', '>', 0)
                     ->orWhere('cpc_attributed_sales', '>', 0);
-            })
-            ->orderByRaw("FIELD(report_range, 'L30', 'L7', 'L1')")
+            });
+        if ($this->cfg()['filter_funding']) {
+            $query->where(function ($query) {
+                $query->where('funding_model', 'COST_PER_CLICK')
+                    ->orWhereNull('funding_model')
+                    ->orWhere('funding_model', '');
+            });
+        }
+        $query->orderByRaw("FIELD(report_range, 'L30', 'L7', 'L1')")
             ->get()
-            ->each(function (EbayPriorityReport $row) use (&$out, $have) {
+            ->each(function (Model $row) use (&$out, $have) {
                 $id = (string) $row->campaign_id;
                 if ($id === '' || isset($have[$id]) || isset($out[$id])) {
                     return;
@@ -254,12 +272,12 @@ class EbayKwPromotedController extends Controller
         }
 
         $out = [];
-        EbayPriorityReport::query()
+        $this->reports()
             ->whereIn('campaign_id', $ids)
             ->whereIn('report_range', ['L30', 'L7', 'L1'])
             ->orderBy('updated_at')
             ->get()
-            ->each(function (EbayPriorityReport $row) use (&$out) {
+            ->each(function (Model $row) use (&$out) {
                 $out[(string) $row->campaign_id][(string) $row->report_range] = $row;
             });
 
@@ -283,7 +301,7 @@ class EbayKwPromotedController extends Controller
     }
 
     /** @return array<string, float|int> */
-    private function window(?EbayPriorityReport $row): array
+    private function window(?Model $row): array
     {
         if ($row === null) {
             return [
@@ -325,9 +343,58 @@ class EbayKwPromotedController extends Controller
         return (float) str_replace(['USD ', 'USD', ','], '', (string) ($value ?? '0'));
     }
 
+    private function account(): string
+    {
+        return request()->route('account') === 'ebay2' ? 'ebay2' : 'ebay1';
+    }
+
+    /** @return array{title:string,csv:string,services:string,model:class-string<Model>,command:string,token_cache:string,log:string,flag:string,data_route:string,pull_route:string,status_route:string,filter_funding:bool} */
+    private function cfg(): array
+    {
+        if ($this->account() === 'ebay2') {
+            return [
+                'title' => 'eBay 2 KW Promoted',
+                'csv' => 'ebay2-kw-promoted.csv',
+                'services' => 'services.ebay2',
+                'model' => Ebay2PriorityReport::class,
+                'command' => 'app:ebay2-campaign-reports',
+                'token_cache' => 'ebay2_kw_promoted_token',
+                'log' => 'ebay2_kw_promoted_pull.log',
+                'flag' => 'ebay2_kw_promoted.pull',
+                'data_route' => 'ebay2.kw.promoted.data',
+                'pull_route' => 'ebay2.kw.promoted.pull',
+                'status_route' => 'ebay2.kw.promoted.pull.status',
+                'filter_funding' => true,
+            ];
+        }
+
+        return [
+            'title' => 'eBay KW Promoted',
+            'csv' => 'ebay-kw-promoted.csv',
+            'services' => 'services.ebay',
+            'model' => EbayPriorityReport::class,
+            'command' => 'app:ebay-campaign-reports',
+            'token_cache' => 'ebay1_kw_promoted_token',
+            'log' => 'ebay_kw_promoted_pull.log',
+            'flag' => 'ebay_kw_promoted.pull',
+            'data_route' => 'ebay.kw.promoted.data',
+            'pull_route' => 'ebay.kw.promoted.pull',
+            'status_route' => 'ebay.kw.promoted.pull.status',
+            'filter_funding' => false,
+        ];
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Builder<Model> */
+    private function reports()
+    {
+        $model = $this->cfg()['model'];
+
+        return $model::query();
+    }
+
     private function pullFlag(): string
     {
-        return storage_path('app/ebay_kw_promoted.pull');
+        return storage_path('app/'.$this->cfg()['flag']);
     }
 
     private function pullRunning(): bool

@@ -1,4 +1,4 @@
-@extends('layouts.vertical', ['title' => 'eBay KW Promoted', 'mode' => '', 'demo' => ''])
+@extends('layouts.vertical', ['title' => $pageTitle, 'mode' => '', 'demo' => ''])
 
 @section('content')
 <div class="container-fluid px-0 py-2">
@@ -12,7 +12,7 @@
             <button type="button" class="btn btn-sm btn-outline-secondary" id="ekp-reload" title="Reload campaigns">
                 <i class="fas fa-sync-alt"></i>
             </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" title="CSV" onclick="table.download('csv','ebay-kw-promoted.csv')">
+            <button type="button" class="btn btn-sm btn-outline-secondary" title="CSV" onclick="table.download('csv', @json($csvName))">
                 <i class="fas fa-download"></i>
             </button>
         </div>
@@ -66,7 +66,7 @@ function metricCols(prefix, label) {
 }
 
 let table = new Tabulator('#ebay-kw-promoted-table', {
-    ajaxURL: @json(route('ebay.kw.promoted.data')),
+    ajaxURL: @json(route($dataRoute)),
     ajaxResponse: function (url, params, response) {
         const count = document.getElementById('ekp-count');
         const meta = document.getElementById('ekp-meta');
@@ -120,7 +120,7 @@ let pullTimer = null;
 document.getElementById('ekp-fetch').addEventListener('click', function () {
     const btn = this;
     btn.disabled = true;
-    fetch(@json(route('ebay.kw.promoted.pull')), {
+    fetch(@json(route($pullRoute)), {
         method: 'POST',
         headers: {
             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
@@ -129,7 +129,7 @@ document.getElementById('ekp-fetch').addEventListener('click', function () {
     }).then(r => r.json()).then(() => {
         if (pullTimer) clearInterval(pullTimer);
         pullTimer = setInterval(() => {
-            fetch(@json(route('ebay.kw.promoted.pull.status')), { headers: { 'Accept': 'application/json' } })
+            fetch(@json(route($statusRoute)), { headers: { 'Accept': 'application/json' } })
                 .then(r => r.json())
                 .then(body => {
                     if (!body.running) {

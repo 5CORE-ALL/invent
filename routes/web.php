@@ -7902,6 +7902,15 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/ebay/kw-promoted/pull-status', 'pullStatus')->name('ebay.kw.promoted.pull.status');
     });
 
+    Route::group(['defaults' => ['account' => 'ebay2']], function () {
+        Route::controller(EbayKwPromotedController::class)->group(function () {
+            Route::get('/ebay2/kw-promoted', 'index')->name('ebay2.kw.promoted');
+            Route::get('/ebay2/kw-promoted/data', 'data')->name('ebay2.kw.promoted.data');
+            Route::post('/ebay2/kw-promoted/pull', 'pull')->name('ebay2.kw.promoted.pull');
+            Route::get('/ebay2/kw-promoted/pull-status', 'pullStatus')->name('ebay2.kw.promoted.pull.status');
+        });
+    });
+
     Route::controller(Ebay2CampaignAdsController::class)->group(function () {
         Route::get('/ebay2/campaign-ads', 'index')->name('ebay2.campaign.ads');
         Route::get('/ebay2/campaign-ads/badges', 'getBadgeSummary')->name('ebay2.campaign.ads.badges');
