@@ -190,7 +190,7 @@ class FetchEbay2Metrics extends Command
                     $skus = $itemIdToSku[$itemId] ?? [];
                     if (!empty($skus)) {
                         foreach ($skus as $sku) {
-                            Ebay2Metric::where('item_id', $itemId)
+                            Ebay2Metric::where('item_id', (string) $itemId)
                                 ->where('sku', $sku)
                                 ->update([
                                     'ebay_l7' => $l7[$itemId] ?? 0,
@@ -716,7 +716,7 @@ class FetchEbay2Metrics extends Command
             
             if (!empty($skus)) {
                 foreach ($skus as $sku) {
-                    Ebay2Metric::where('item_id', $itemId)
+                    Ebay2Metric::where('item_id', (string) $itemId)
                         ->where('sku', $sku)
                         ->update([
                             'ebay_title' => $title,
@@ -807,7 +807,7 @@ class FetchEbay2Metrics extends Command
                 $skus = $map[$id] ?? [];
                 if (!empty($skus)) {
                     foreach ($skus as $sku) {
-                        $updated = Ebay2Metric::where('item_id', $id)
+                        $updated = Ebay2Metric::where('item_id', (string) $id)
                             ->where('sku', $sku)
                             ->update(['views' => $v]);
                         
@@ -894,7 +894,7 @@ class FetchEbay2Metrics extends Command
                 $skus = $map[$id] ?? [];
                 if (!empty($skus)) {
                     foreach ($skus as $sku) {
-                        Ebay2Metric::where('item_id', $id)
+                        Ebay2Metric::where('item_id', (string) $id)
                             ->where('sku', $sku)
                             ->update(['l7_views' => $v]);
                     }
