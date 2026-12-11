@@ -30,7 +30,7 @@ class EbayKwPromotedController extends Controller
 
     /**
      * Running Promoted Listings Priority (COST_PER_CLICK) campaigns from the
-     * eBay Marketing API, with L30 / L7 / L1 results from the Priority report.
+     * eBay Marketing API, with L30 / L7 / L2 / L1 results from the Priority report.
      */
     public function data(): JsonResponse
     {
@@ -63,6 +63,7 @@ class EbayKwPromotedController extends Controller
             $rows[] = array_merge($campaign, [
                 'l30' => $this->window($byRange['L30'] ?? null),
                 'l7' => $this->window($byRange['L7'] ?? null),
+                'l2' => $this->window($byRange['L2'] ?? null),
                 'l1' => $this->window($byRange['L1'] ?? null),
             ]);
         }
@@ -232,7 +233,7 @@ class EbayKwPromotedController extends Controller
         $out = [];
 
         $query = $this->reports()
-            ->whereIn('report_range', ['L30', 'L7', 'L1'])
+            ->whereIn('report_range', ['L30', 'L7', 'L2', 'L1'])
             ->where(function ($query) {
                 $query->where('cpc_clicks', '>', 0)
                     ->orWhere('cpc_impressions', '>', 0)
@@ -245,7 +246,7 @@ class EbayKwPromotedController extends Controller
                     ->orWhere('funding_model', '');
             });
         }
-        $query->orderByRaw("FIELD(report_range, 'L30', 'L7', 'L1')")
+        $query->orderByRaw("FIELD(report_range, 'L30', 'L7', 'L2', 'L1')")
             ->get()
             ->each(function (Model $row) use (&$out, $have) {
                 $id = (string) $row->campaign_id;
@@ -277,7 +278,7 @@ class EbayKwPromotedController extends Controller
         $out = [];
         $this->reports()
             ->whereIn('campaign_id', $ids)
-            ->whereIn('report_range', ['L30', 'L7', 'L1'])
+            ->whereIn('report_range', ['L30', 'L7', 'L2', 'L1'])
             ->orderBy('updated_at')
             ->get()
             ->each(function (Model $row) use (&$out) {

@@ -87,6 +87,7 @@ class EbayCampaignReports extends Command
             'L30' => [Carbon::today()->subDays(31), Carbon::today()->subDay()->endOfDay()],
             'L15' => [Carbon::today()->subDays(14), Carbon::today()->subDay()->endOfDay()],
             'L7' => [Carbon::today()->subDays(6), Carbon::today()->subDay()->endOfDay()],
+            'L2' => [Carbon::today()->subDays(2)->startOfDay(), Carbon::today()->subDay()->endOfDay()],
             'L1' => [Carbon::yesterday()->startOfDay(), Carbon::yesterday()->endOfDay()]
         ];
 

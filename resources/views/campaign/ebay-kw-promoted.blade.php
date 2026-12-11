@@ -168,6 +168,9 @@
     #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l7,
     #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l7 > .tabulator-col-content,
     #ebay-kw-promoted-table .tabulator-header .tabulator-col.ekp-h-l7 .tabulator-col-group-cols > .tabulator-col { background: #dcfce7 !important; color: #15803d; }
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l2,
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l2 > .tabulator-col-content,
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.ekp-h-l2 .tabulator-col-group-cols > .tabulator-col { background: #ede9fe !important; color: #6d28d9; }
     #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l1,
     #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l1 > .tabulator-col-content,
     #ebay-kw-promoted-table .tabulator-header .tabulator-col.ekp-h-l1 .tabulator-col-group-cols > .tabulator-col { background: #ffedd5 !important; color: #c2410c; }
@@ -388,6 +391,7 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         { title: 'Bgt', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
         metricGroup('l30', 'L30', 'ekp-h-l30'),
         metricGroup('l7', 'L7', 'ekp-h-l7'),
+        metricGroup('l2', 'L2', 'ekp-h-l2'),
         metricGroup('l1', 'L1', 'ekp-h-l1'),
     ],
 });
