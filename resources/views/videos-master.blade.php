@@ -433,6 +433,10 @@
                 <div class="modal-body">
                     <div id="vpBulkList" class="small text-muted border rounded p-2 mb-3" style="display:none; max-height:90px; overflow:auto;"></div>
 
+                    <div id="vpNoVideos" class="alert alert-warning py-2 small" style="display:none;">
+                        No video is saved for this SKU yet, so there is nothing to push. Close this window, click <strong>Edit</strong> on the row, upload a video or paste its link, save, then push.
+                    </div>
+
                     <div class="fw-semibold small mb-1">1. Videos to push <span class="text-muted fw-normal">(checked ones are sent, in this order)</span></div>
                     <div id="vpVideos" class="d-flex flex-wrap gap-2 mb-3"></div>
 
@@ -1725,6 +1729,12 @@
                 el('vpBulkList').style.display = bulk ? 'block' : 'none';
                 el('vpBulkList').textContent = bulk ? currentSkus.join(', ') : '';
                 el('vpProgress').style.display = 'none';
+                const anyVideo = currentSkus.some(function (s) {
+                    const r = rowOf(s) || {};
+                    return VP_FIELDS.some(function (f) { return String(r[f[0]] || '').trim() !== ''; });
+                });
+                el('vpNoVideos').style.display = anyVideo ? 'none' : 'block';
+                el('vpPushBtn').disabled = !anyVideo;
                 renderMarketplaces();
                 el('vpVideos').innerHTML = VP_FIELDS.map(function (f) {
                     const have = currentSkus.filter(function (s) { return String((rowOf(s) || {})[f[0]] || '').trim() !== ''; }).length;
