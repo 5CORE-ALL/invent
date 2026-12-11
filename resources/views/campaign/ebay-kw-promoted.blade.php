@@ -213,6 +213,18 @@ const dilFmt = (cell) => {
     const color = dil < 25 ? '#a00211' : (dil < 50 ? '#28a745' : '#e83e8c');
     return '<span style="color:' + color + ';font-weight:600;" title="OV L30 ÷ Shopify INV">' + Math.round(dil) + '%</span>';
 };
+function bgtUtil(row, prefix, times) {
+    const bgt = Number(row.daily_budget || 0);
+    const spend = Number((row[prefix] && row[prefix].spend) || 0);
+    if (!(bgt > 0)) return 0;
+    return (spend / bgt) * times * 100;
+}
+function bgtUtilFmt(prefix, times) {
+    return (cell) => bgtUtil(cell.getRow().getData(), prefix, times).toFixed(1) + '%';
+}
+function bgtUtilSort(prefix, times) {
+    return (a, b, aRow, bRow) => bgtUtil(aRow.getData(), prefix, times) - bgtUtil(bRow.getData(), prefix, times);
+}
 
 function metricCols(prefix) {
     return [
@@ -389,6 +401,9 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         { title: 'INV', field: 'inv', formatter: invFmt, sorter: 'number', width: 70, headerTooltip: 'Shopify INV of the parent, summed across its child SKUs.' },
         { title: 'Dil', field: 'dil', formatter: dilFmt, sorter: 'number', width: 70, headerTooltip: 'Dil = OV L30 ÷ Shopify INV. Red under 25% · Green 25–50% · Pink 50%+.' },
         { title: 'Bgt', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
+        { title: 'Bgt Util 1', field: 'bgt_util_1', headerTooltip: 'L1 spend ÷ daily budget', formatter: bgtUtilFmt('l1', 1), sorter: bgtUtilSort('l1', 1), width: 90 },
+        { title: 'Bgt Util 2', field: 'bgt_util_2', headerTooltip: 'L2 spend ÷ daily budget', formatter: bgtUtilFmt('l2', 1), sorter: bgtUtilSort('l2', 1), width: 90 },
+        { title: 'Bgt Util 7', field: 'bgt_util_7', headerTooltip: '(L7 spend ÷ daily budget) × 7', formatter: bgtUtilFmt('l7', 7), sorter: bgtUtilSort('l7', 7), width: 90 },
         metricGroup('l30', 'L30', 'ekp-h-l30'),
         metricGroup('l7', 'L7', 'ekp-h-l7'),
         metricGroup('l2', 'L2', 'ekp-h-l2'),
