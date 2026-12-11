@@ -248,36 +248,69 @@ class EbayOverUtilizedBgtController extends Controller
         $results = [];
         $hasError = false;
 
-        foreach ($campaignIds as $index => $campaignId) {
-            $bidPct = number_format(floatval($newBids[$index] ?? 0), 2, '.', '');
+        $headers = ['Authorization' => "Bearer {$accessToken}", 'Content-Type' => 'application/json'];
 
-            $endpoint = "https://api.ebay.com/sell/marketing/v1/ad_campaign/{$campaignId}";
+        foreach ($campaignIds as $index => $campaignId) {
+            // eBay: one decimal, 2.0 – 100.0
+            $bidPct = number_format(min(100, max(2, floatval($newBids[$index] ?? 0))), 1, '.', '');
 
             try {
-                $response = Http::timeout(60)
-                    ->withHeaders([
-                        'Authorization' => "Bearer {$accessToken}",
-                        'Content-Type'  => 'application/json',
-                    ])->put($endpoint, [
-                        'defaultBidPercentage' => $bidPct,
-                    ]);
+                // A fixed-rate CPS campaign has NO editable campaign-level rate (PUT /ad_campaign/{id} is
+                // rejected with "Invalid request" / 2004). The rate lives on each ad, so set it ad by ad.
+                $listingIds = [];
+                $offset = 0;
+                do {
+                    $adsResp = Http::timeout(60)->withHeaders($headers)
+                        ->get("https://api.ebay.com/sell/marketing/v1/ad_campaign/{$campaignId}/ad", ['limit' => 500, 'offset' => $offset]);
+                    if (! $adsResp->successful()) {
+                        throw new \RuntimeException('Could not read ads: ' . ($adsResp->json()['errors'][0]['message'] ?? ('HTTP ' . $adsResp->status())));
+                    }
+                    $batch = $adsResp->json()['ads'] ?? [];
+                    foreach ($batch as $ad) {
+                        $status = strtoupper((string) ($ad['adStatus'] ?? 'ACTIVE'));
+                        if (! empty($ad['listingId']) && ! in_array($status, ['ARCHIVED', 'ENDED'], true)) {
+                            $listingIds[(string) $ad['listingId']] = true;
+                        }
+                    }
+                    $offset += 500;
+                    $total = (int) ($adsResp->json()['total'] ?? 0);
+                } while (count($batch) >= 500 && ($total === 0 || $offset < $total));
 
-                if ($response->successful()) {
-                    $results[] = [
-                        'campaign_id' => $campaignId,
-                        'status'      => 'success',
-                        'message'     => "Bid percentage set to {$bidPct}%",
-                    ];
+                $listingIds = array_keys($listingIds);
+                if ($listingIds === []) {
+                    $results[] = ['campaign_id' => $campaignId, 'status' => 'success', 'message' => 'No active ads in this campaign — nothing to update'];
+                    continue;
+                }
+
+                $ok = 0;
+                $failed = 0;
+                $firstError = null;
+                foreach (array_chunk($listingIds, 500) as $chunk) {
+                    $requests = array_map(fn ($lid) => ['listingId' => (string) $lid, 'bidPercentage' => $bidPct], $chunk);
+                    $resp = Http::timeout(120)->withHeaders($headers)
+                        ->post("https://api.ebay.com/sell/marketing/v1/ad_campaign/{$campaignId}/bulk_update_ads_bid_by_listing_id", ['requests' => $requests]);
+                    if (! $resp->successful()) {
+                        $failed += count($chunk);
+                        $firstError ??= $resp->json()['errors'][0]['message'] ?? ('HTTP ' . $resp->status());
+                        continue;
+                    }
+                    foreach ($resp->json()['responses'] ?? [] as $row) {
+                        $code = (int) ($row['statusCode'] ?? 200);
+                        if ($code >= 200 && $code < 300 && empty($row['errors'])) {
+                            $ok++;
+                        } else {
+                            $failed++;
+                            $firstError ??= $row['errors'][0]['message'] ?? ('statusCode ' . $code);
+                        }
+                    }
+                }
+
+                if ($ok > 0) {
+                    $results[] = ['campaign_id' => $campaignId, 'status' => 'success',
+                                  'message' => "Bid percentage set to {$bidPct}% on {$ok} ad(s)" . ($failed ? ", {$failed} ad(s) rejected ({$firstError})" : '')];
                 } else {
                     $hasError = true;
-                    $err = $response->json();
-                    $results[] = [
-                        'campaign_id' => $campaignId,
-                        'status'      => 'error',
-                        'message'     => $err['errors'][0]['message'] ?? $err['message'] ?? 'Unknown error',
-                        'http_code'   => $response->status(),
-                        'response'    => $err,
-                    ];
+                    $results[] = ['campaign_id' => $campaignId, 'status' => 'error', 'message' => $firstError ?? 'No ad accepted the new bid', 'http_code' => 400];
                 }
             } catch (\Exception $e) {
                 $hasError = true;
