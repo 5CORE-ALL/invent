@@ -820,7 +820,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const SHOPIFY_MARKETPLACES = ['shopify_main', 'shopify_pls'];
     const PM_MAX_IMAGES = 20;
     const MP_IMAGE_LIMITS = {
-        ebay: 12, ebay2: 12, ebay3: 12, amazon: 9, temu: 12, temu2: 12, wayfair: 12, bestbuy: 12, macy: 12, reverb: 25,
+        ebay: 24, ebay2: 24, ebay3: 24, amazon: 9, temu: 12, temu2: 12, wayfair: 12, bestbuy: 12, macy: 12, reverb: 25,
         doba: 20, b5cb2b: 10, walmart: 12, faire: 12, shein: 12, aliexpress: 12,
         shopify_main: 20, shopify_pls: 20,
     };

@@ -2544,10 +2544,10 @@ class RawImagesController extends Controller
     {
         $mainUrl = trim($mainUrl);
         if ($mainUrl === '') {
-            return array_slice(array_values(array_filter(array_map('trim', $existing))), 0, 12);
+            return array_slice(array_values(array_filter(array_map('trim', $existing))), 0, \App\Services\Support\EbayTradingReviseItem::GALLERY_MAX);
         }
 
-        return array_slice($this->appendUniqueUrls([$mainUrl], $existing), 0, 12);
+        return array_slice($this->appendUniqueUrls([$mainUrl], $existing), 0, \App\Services\Support\EbayTradingReviseItem::GALLERY_MAX);
     }
 
     /**
