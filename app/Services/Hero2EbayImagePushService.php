@@ -378,7 +378,7 @@ class Hero2EbayImagePushService
             $out[] = $url;
         }
 
-        return array_slice($out, 0, 12);
+        return array_slice($out, 0, \App\Services\Support\EbayTradingReviseItem::GALLERY_MAX);
     }
 
     private function absoluteImageUrl(string $url): string

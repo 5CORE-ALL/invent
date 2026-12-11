@@ -1442,7 +1442,7 @@ class EbayThreeApiService
     }
 
     /**
-     * Image Master: push up to 12 image URLs and persist image_urls in ebay_3_metrics on success.
+     * Image Master: push up to 24 image URLs and persist image_urls in ebay_3_metrics on success.
      *
      * @param  list<string>  $images
      * @return array{success: bool, message: string}
@@ -1453,7 +1453,7 @@ class EbayThreeApiService
             return ['success' => false, 'message' => 'SKU (or item_id) is required.'];
         }
 
-        $images = array_slice(array_values(array_unique(array_filter(array_map('trim', $images), fn ($v) => $v !== ''))), 0, 12);
+        $images = array_slice(array_values(array_unique(array_filter(array_map('trim', $images), fn ($v) => $v !== ''))), 0, \App\Services\Support\EbayTradingReviseItem::GALLERY_MAX);
         if ($images === []) {
             return ['success' => false, 'message' => 'At least one image URL is required.'];
         }

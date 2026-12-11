@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\Log;
  */
 final class EbayTradingReviseItem
 {
+    /** eBay lets a listing carry up to 24 gallery pictures (PictureDetails); one variation picture set holds up to 12. */
+    public const GALLERY_MAX = 24;
+
     /**
      * @return array{success: bool, message: string}
      */
@@ -550,7 +553,7 @@ final class EbayTradingReviseItem
                 $urls[] = $t;
             }
         }
-        $urls = array_slice(array_values(array_unique($urls)), 0, 12);
+        $urls = array_slice(array_values(array_unique($urls)), 0, self::GALLERY_MAX);
         if ($urls === []) {
             return ['success' => false, 'message' => 'At least one image URL is required.'];
         }
@@ -1078,7 +1081,7 @@ final class EbayTradingReviseItem
             }
         }
 
-        return array_slice(array_values(array_unique($out)), 0, 12);
+        return array_slice(array_values(array_unique($out)), 0, self::GALLERY_MAX);
     }
 
     /**
@@ -1463,7 +1466,7 @@ final class EbayTradingReviseItem
             $pd = $itemNode->addChild('PictureDetails');
             $pd->addChild('GalleryType', 'Gallery');
             $pd->addChild('GalleryURL', self::escapeXmlElementText($galleryUrls[0]));
-            foreach (array_slice($galleryUrls, 0, 12) as $galleryPicture) {
+            foreach (array_slice($galleryUrls, 0, self::GALLERY_MAX) as $galleryPicture) {
                 $pd->addChild('PictureURL', self::escapeXmlElementText($galleryPicture));
             }
         }

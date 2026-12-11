@@ -2189,6 +2189,8 @@ class ImageMasterController extends Controller
             'shopify_main', 'shopify_pls', 'shopify_b5c' => 20,
             // Doba API docs (Add New Products): SKU "images" = no more than 20 image ids.
             'doba' => 20,
+            // eBay allows up to 24 gallery pictures per listing (PictureDetails).
+            'ebay', 'ebay2', 'ebay3' => 24,
             // B2B store listings are published with at most 10 pictures (DirectStoreListingPublishService).
             'b5cb2b' => 10,
             default => 12,
