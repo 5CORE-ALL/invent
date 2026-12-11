@@ -5156,6 +5156,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/facebook-all-ads-sheet/budget-push-switch', [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'saveBudgetPushSwitch'])->name('facebook.all.ads.sheet.budget.push.switch');
     // Daily history series for the toolbar badges (impr/clk/spend/…).
     Route::get('/facebook-all-ads-sheet/badge-history',    [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'badgeHistory'])->name('facebook.all.ads.sheet.badge.history');
+    // POST twin: the visible-campaign id list is too long for a GET query string.
+    Route::post('/facebook-all-ads-sheet/badge-history',   [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'badgeHistory'])->name('facebook.all.ads.sheet.badge.history.post');
     // Yesterday / L7 totals for the Yesterday + Projected summary cards.
     Route::post('/facebook-all-ads-sheet/period-stats',    [\App\Http\Controllers\FacebookAllAdsSheetController::class, 'periodStats'])->name('facebook.all.ads.sheet.period.stats');
     // Campaign audit (checklist + history).

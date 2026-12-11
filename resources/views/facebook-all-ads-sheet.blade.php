@@ -3881,7 +3881,12 @@
                 const req = ++faasDotReq;
                 const params = new URLSearchParams({ metric: 'tones' });
                 if (cids.length) params.set('campaign_ids', cids.join(','));
-                fetch('/facebook-all-ads-sheet/badge-history?' + params.toString(), { credentials: 'same-origin' })
+                // POST: the campaign-id list is too long for a GET query string (HTTP 414).
+                fetch('/facebook-all-ads-sheet/badge-history', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                    body: params,
+                })
                     .then(r => r.json())
                     .then(resp => {
                         if (req !== faasDotReq || !resp || !resp.success) return;
@@ -6196,8 +6201,16 @@
             if (activeBadgeScope === 'enabled' && activeBadgeSource !== 'daily') params.set('scope', 'enabled');
             if (cids.length) params.set('campaign_ids', cids.join(','));
 
-            fetch(`${BADGE_HISTORY_URL}?${params.toString()}`, { credentials: 'same-origin' })
-                .then(r => r.json())
+            // POST: the campaign-id list is too long for a GET query string (HTTP 414).
+            fetch(BADGE_HISTORY_URL, {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                body: params,
+            })
+                .then(r => {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                })
                 .then(resp => {
                     if (req !== badgeChartReq) return;
                     const data = (resp && resp.data) || [];
@@ -6206,6 +6219,7 @@
                 .catch(err => {
                     if (req !== badgeChartReq) return;
                     console.error('badge-history fetch failed:', err);
+                    clearBadgeChart('Could not load history (' + (err && err.message ? err.message : 'error') + ') — please retry.');
                 });
         }
 
