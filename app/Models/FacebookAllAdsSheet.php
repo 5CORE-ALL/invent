@@ -139,6 +139,7 @@ class FacebookAllAdsSheet extends Model
     public const CH_OPTIONS = [
         'FB',
         'Insta',
+        'FB Shop', // shown as "FB Shop In Channel" in the dropdown (ch column is varchar(16))
     ];
 
     /** Creator dropdown values (who made the ad). */
