@@ -301,6 +301,7 @@
                             <option value="Youtube ads">Youtube ads</option>
                             <option value="Pinterest Ads">Pinterest Ads</option>
                             <option value="ChatGPT Ads">ChatGPT Ads</option>
+                            <option value="TikTok 1 Website">TikTok 1 Website</option>
                             <option value="TikTok Video Ads">Tiktok 1 shop GMV</option>
                             <option value="TikTok 2 Video Ads">Tiktok 2 shop GMV</option>
                             <option value="Facebook">Facebook</option>
@@ -437,6 +438,7 @@
                 'Youtube ads':     "{{ Route::has('google.youtube.ads.campaigns') ? route('google.youtube.ads.campaigns') : url('/google/shopping/youtube-ads') }}",
                 'Pinterest Ads':   "{{ route('pinterest.ads') }}",
                 'ChatGPT Ads':     "{{ route('chatgpt.ads') }}",
+                'TikTok 1 Website': "{{ route('tiktok1.website') }}",
                 'TikTok Video Ads': "{{ route('tiktok.dashboard') }}",
                 'TikTok 2 Video Ads': "{{ route('tiktok2.dashboard') }}",
                 'Facebook':        "{{ route('facebook.ads.channel') }}",
