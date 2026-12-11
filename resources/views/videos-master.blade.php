@@ -131,6 +131,58 @@
         .video-link-icon i {
             vertical-align: middle;
         }
+
+        /* Video thumbnails in the table */
+        .vm-thumb-wrap {
+            position: relative;
+            display: inline-block;
+            line-height: 0;
+        }
+
+        .vm-thumb {
+            display: block;
+            width: 76px;
+            height: 46px;
+            object-fit: cover;
+            border-radius: 4px;
+            background: #1f2937;
+            border: 1px solid #d1d5db;
+        }
+
+        .vm-thumb-empty {
+            background: linear-gradient(135deg, #374151 0%, #111827 100%);
+        }
+
+        .vm-play {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            color: rgba(255, 255, 255, 0.92);
+            font-size: 20px;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+            pointer-events: none;
+        }
+
+        .vm-dl {
+            position: absolute;
+            right: 2px;
+            bottom: 2px;
+            width: 18px;
+            height: 18px;
+            line-height: 18px;
+            text-align: center;
+            font-size: 10px;
+            color: #fff;
+            background: rgba(0, 0, 0, 0.6);
+            border-radius: 3px;
+            text-decoration: none;
+        }
+
+        .vm-dl:hover {
+            background: rgba(37, 99, 235, 0.9);
+            color: #fff;
+        }
     </style>
 @endsection
 
@@ -193,7 +245,7 @@
                                     TS: <span id="troubleshootingMissingCount" class="text-danger fw-bold">0</span> | 
                                     BS: <span id="brandStoryMissingCount" class="text-danger fw-bold">0</span> | 
                                     PB: <span id="productBenefitsMissingCount" class="text-danger fw-bold">0</span> | 
-                                    WH: <span id="warehouseMissingCount" class="text-danger fw-bold">0</span>
+                                    PWV: <span id="warehouseMissingCount" class="text-danger fw-bold">0</span>
                                 </small>
                                 <button type="button" id="videoCatToggle" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-2" style="font-size:12px;">
                                     <i class="fas fa-layer-group"></i> By category
@@ -212,7 +264,7 @@
                                             <th class="text-end">TS</th>
                                             <th class="text-end">BS</th>
                                             <th class="text-end">PB</th>
-                                            <th class="text-end">WH</th>
+                                            <th class="text-end">PWV</th>
                                             <th class="text-end">Total missing</th>
                                         </tr>
                                     </thead>
@@ -336,7 +388,7 @@
                         </div>
 
                         <div class="mb-3">
-                            <label for="video_warehouse" class="form-label">Warehouse Video</label>
+                            <label for="video_warehouse" class="form-label">PWV</label>
                             <input type="url" class="form-control" id="video_warehouse" name="video_warehouse" placeholder="https://">
                             <select class="form-select form-select-sm mt-1" id="video_warehouse_status" name="video_warehouse_status">
                                 <option value="">-- Status --</option>
@@ -406,7 +458,7 @@
             video_troubleshooting: 'Troubleshooting',
             video_brand_story: 'Brand Story',
             video_product_benefits: 'Product Benefits',
-            video_warehouse: 'Warehouse'
+            video_warehouse: 'PWV'
         };
         const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'avi', 'mkv', 'wmv', 'mpg', 'mpeg'];
         let videoUploadRunning = false;
@@ -658,16 +710,25 @@
                 const item = cell.getData();
                 
                 if (item[fieldName]) {
-                    let html = `<a href="${escapeHtml(item[fieldName])}" target="_blank" class="video-link-icon" title="Click to watch video">
-                        <i class="fas fa-play-circle"></i>
-                    </a>`;
-                    // A video uploaded here can be downloaded; links to other sites cannot.
-                    if (isUploadedVideo(item[fieldName])) {
-                        html += ` <a href="${videoDownloadUrl(item.SKU, fieldName)}" class="video-link-icon" style="font-size:16px;" title="Download video">
-                            <i class="fas fa-download"></i>
-                        </a>`;
+                    const url = String(item[fieldName]).trim();
+                    // Thumbnail: a video uploaded here shows its first frame, a YouTube link shows its cover,
+                    // any other link (Dropbox, Drive...) cannot be previewed and shows a plain play tile.
+                    let thumb;
+                    const youtube = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+                    if (isUploadedVideo(url)) {
+                        thumb = `<video class="vm-thumb" src="${escapeHtml(url)}#t=0.5" preload="metadata" muted playsinline></video>`;
+                    } else if (youtube) {
+                        thumb = `<img class="vm-thumb" loading="lazy" src="https://img.youtube.com/vi/${youtube[1]}/mqdefault.jpg" alt="">`;
+                    } else {
+                        thumb = `<span class="vm-thumb vm-thumb-empty"></span>`;
                     }
-                    return html;
+                    let html = `<div class="vm-thumb-wrap">
+                        <a href="${escapeHtml(url)}" target="_blank" rel="noopener" title="Click to watch video">${thumb}<i class="fas fa-play-circle vm-play"></i></a>`;
+                    // A video uploaded here can be downloaded; links to other sites cannot.
+                    if (isUploadedVideo(url)) {
+                        html += `<a href="${videoDownloadUrl(item.SKU, fieldName)}" class="vm-dl" title="Download video"><i class="fas fa-download"></i></a>`;
+                    }
+                    return html + '</div>';
                 } else {
                     return '<span class="text-muted" style="font-size: 18px;">—</span>';
                 }
@@ -864,7 +925,7 @@
                     {
                         title: "PO",
                         field: "video_product_overview",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_product_overview');
@@ -873,7 +934,7 @@
                     {
                         title: "Shop",
                         field: "video_unboxing",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_unboxing');
@@ -882,7 +943,7 @@
                     {
                         title: "HowTo",
                         field: "video_how_to",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_how_to');
@@ -891,7 +952,7 @@
                     {
                         title: "Setup",
                         field: "video_setup",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_setup');
@@ -900,7 +961,7 @@
                     {
                         title: "TS",
                         field: "video_troubleshooting",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_troubleshooting');
@@ -909,7 +970,7 @@
                     {
                         title: "BS",
                         field: "video_brand_story",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_brand_story');
@@ -918,16 +979,16 @@
                     {
                         title: "PB",
                         field: "video_product_benefits",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_product_benefits');
                         }
                     },
                     {
-                        title: "WH",
+                        title: "PWV",
                         field: "video_warehouse",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_warehouse');
@@ -1134,8 +1195,8 @@
                     'Brand Story Status': item.video_brand_story_status || '',
                     'Product Benefits': item.video_product_benefits || '',
                     'Product Benefits Status': item.video_product_benefits_status || '',
-                    'Warehouse': item.video_warehouse || '',
-                    'Warehouse Status': item.video_warehouse_status || ''
+                    'PWV': item.video_warehouse || '',
+                    'PWV Status': item.video_warehouse_status || ''
                 }));
 
             const ws = XLSX.utils.json_to_sheet(exportData);
@@ -1198,10 +1259,10 @@
                     video_product_benefits: row['Product Benefits'] || '',
                     video_product_benefits_status: row['Product Benefits Status'] || ''
                 };
-                // Sheets exported before the Warehouse video existed must not clear it.
-                if ('Warehouse' in row || 'Warehouse Status' in row) {
-                    videoData.video_warehouse = row['Warehouse'] || '';
-                    videoData.video_warehouse_status = row['Warehouse Status'] || '';
+                // Sheets exported before the PWV video existed must not clear it.
+                if ('PWV' in row || 'PWV Status' in row || 'Warehouse' in row || 'Warehouse Status' in row) {
+                    videoData.video_warehouse = row['PWV'] || row['Warehouse'] || '';
+                    videoData.video_warehouse_status = row['PWV Status'] || row['Warehouse Status'] || '';
                 }
 
                 return fetch('/videos-master/save', {

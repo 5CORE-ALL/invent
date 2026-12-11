@@ -131,7 +131,7 @@ class BadgeDataCatalog
                 'missing_ts' => 'Missing TS',
                 'missing_bs' => 'Missing BS',
                 'missing_pb' => 'Missing PB',
-                'missing_wh' => 'Missing WH',
+                'missing_wh' => 'Missing PWV',
             ],
             'raw-images' => [
                 'sku_count' => 'SKUs',

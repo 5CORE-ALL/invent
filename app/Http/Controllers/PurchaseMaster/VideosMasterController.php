@@ -21,7 +21,7 @@ class VideosMasterController extends Controller
         'video_troubleshooting' => 'Troubleshooting',
         'video_brand_story' => 'Brand Story',
         'video_product_benefits' => 'Product Benefits',
-        'video_warehouse' => 'Warehouse',
+        'video_warehouse' => 'PWV',
     ];
 
     private const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'avi', 'mkv', 'wmv', 'mpg', 'mpeg'];
