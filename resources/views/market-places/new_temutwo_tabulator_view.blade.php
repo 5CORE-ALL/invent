@@ -590,6 +590,22 @@
                         <option value="20-33">20–33%</option>
                         <option value="gte-33">≥ 33%</option>
                     </select>
+                    <select id="tl30-trend-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;"
+                        title="Temu L30 arrow: Up = Temu L30 &gt; TL60 Sold, Down = Temu L30 &lt; TL60 Sold, Equal = same">
+                        <option value="all" selected>Temu L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
+                    <select id="ptl30-trend-filter" class="form-select form-select-sm"
+                        style="width: auto; display: inline-block;"
+                        title="PTL30 arrow: Up = PTL30 &gt; Temu L30, Down = PTL30 &lt; Temu L30, Equal = same">
+                        <option value="all" selected>PTL30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
                     <select id="cvr-trend-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;"
                         title="Compare CVR 30 (Temu L30 / Views) with CVR 60. ±0.1pp is treated as equal.">
@@ -3424,6 +3440,32 @@
             });
         }
 
+        // Temu L30 arrow filter - same rule as the arrow on the Temu L30 column (rounded L30 vs TL60 Sold)
+        const tl30Trend = $('#tl30-trend-filter').val();
+        if (tl30Trend && tl30Trend !== 'all') {
+            table.addFilter(function(data) {
+                const l30 = Math.round(parseFloat(data.temu_l30) || 0);
+                const l60 = Math.round(parseFloat(data.temu_l60) || 0);
+                if (tl30Trend === 'up') return l30 > l60;
+                if (tl30Trend === 'down') return l30 < l60;
+                if (tl30Trend === 'equal') return l30 === l60;
+                return true;
+            });
+        }
+
+        // PTL30 arrow filter - same rule as the arrow on the PTL30 column (rounded PTL30 vs Temu L30)
+        const ptl30Trend = $('#ptl30-trend-filter').val();
+        if (ptl30Trend && ptl30Trend !== 'all') {
+            table.addFilter(function(data) {
+                const p = Math.round(((parseFloat(data.temu_l7) || 0) / 7) * 30);
+                const l30 = Math.round(parseFloat(data.temu_l30) || 0);
+                if (ptl30Trend === 'up') return p > l30;
+                if (ptl30Trend === 'down') return p < l30;
+                if (ptl30Trend === 'equal') return p === l30;
+                return true;
+            });
+        }
+
         if (inventoryFilter === 'zero') {
             table.addFilter('INV', '=', 0);
         } else if (inventoryFilter === 'more') {
@@ -3612,7 +3654,7 @@
             return 'advertisement';
         }
         if (
-            /^(_select|image_path|parent|\(child\) sku|links_column|inv|inventory|temu_stock|l30|temu_l30|views|dil%)$/i.test(f) || /_(pid|link)$/i.test(f) ||
+            /^(_select|image_path|parent|\(child\) sku|links_column|inv|inventory|temu_stock|l30|temu_l30|temu_l60|temu_l7|p_tl30|views|dil%)$/i.test(f) || /_(pid|link)$/i.test(f) ||
             /\b(sku|links|inv|stock|ovl|dil|temu\s*l\d+|views|parent)\b/i.test(tl)
         ) {
             return 'basics';
@@ -4787,12 +4829,69 @@
                     }
                 },
                 {
+                    title: 'TL60 Sold',
+                    field: 'temu_l60',
+                    hozAlign: 'center',
+                    width: 70,
+                    sorter: 'number',
+                    headerTooltip: 'Temu units sold in the prior 30 days (days 31-60), from temu_orders.',
+                    formatter: function(cell) {
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
                     title: 'Temu L30',
                     field: 'temu_l30',
                     hozAlign: 'center',
+                    width: 90,
+                    sorter: 'number',
+                    headerTooltip: 'Temu L30 qty from temu_orders — same sales table and Pacific L30 window as /temu-tabulator Qty Purchased. Arrow compares Temu L30 vs TL60 Sold: green up = L30 is higher, red down = L30 is lower, grey = equal.',
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        const l30 = Math.round(parseFloat(cell.getValue()) || 0);
+                        const l60 = Math.round(parseFloat(rowData.temu_l60) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (l30 > l60) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (l30 < l60) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l60 > 0 ? Math.round(((l30 - l60) / l60) * 100) : (l30 > 0 ? 100 : 0);
+                        const tip = 'Temu L30 ' + l30 + ' vs TL60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + l30 +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
+                {
+                    title: 'TL7 Sold',
+                    field: 'temu_l7',
+                    hozAlign: 'center',
+                    width: 70,
+                    sorter: 'number',
+                    headerTooltip: 'Temu units sold in the last 7 complete Pacific days (ending yesterday), from temu_orders.',
+                    formatter: function(cell) {
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
+                    title: 'PTL30',
+                    field: 'p_tl30',
+                    hozAlign: 'center',
                     width: 80,
                     sorter: 'number',
-                    headerTooltip: 'Temu L30 qty from temu2_orders — same sales table, Pacific L30 window, and SKU match (normalize + no-space) as /temu2-tabulator'
+                    headerTooltip: 'Projected Temu units sold (30-day pace) = TL7 Sold \u00f7 7 \u00d7 30. Arrow compares PTL30 vs Temu L30: green up = projected is higher, red down = projected is lower, grey = equal.',
+                    mutator: function(value, data) {
+                        return ((parseFloat(data.temu_l7) || 0) / 7) * 30;
+                    },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        const p = Math.round(parseFloat(cell.getValue()) || 0);
+                        const l30 = Math.round(parseFloat(rowData.temu_l30) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                        const tip = 'PTL30 ' + p + ' vs Temu L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + p +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
                 },
                 {
                     title: 'Views',
@@ -5326,7 +5425,7 @@
         });
 
         $('#sku-search, #parent-search').on('input', applyFiltersDebounced);
-        $('#view-type-filter, #inventory-filter, #dil-filter, #cvr-filter, #gpft-filter, #groi-filter, #nroi-filter, #npft-filter, #cvr-trend-filter').on('change', applyFilters);
+        $('#view-type-filter, #inventory-filter, #dil-filter, #cvr-filter, #gpft-filter, #groi-filter, #nroi-filter, #npft-filter, #cvr-trend-filter, #tl30-trend-filter, #ptl30-trend-filter').on('change', applyFilters);
 
         temuLoadCvrCpnRules();
 

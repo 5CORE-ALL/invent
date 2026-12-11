@@ -299,6 +299,10 @@ class PurchasingPowerController extends Controller
         // PP L30 + Sales L30 = same L30 MCM OR11 lines as /purchasing-power-sales.
         $soldRollup = self::rollupL30SoldFromLines($this->fetchL30OrderLines(true));
 
+        // PP L60 (prior 30 days) / PP L7 from Mirakl order lines — feeds PP L60 Sold, PP L7 Sold and PPP L30.
+        $ppL60Map = \App\Support\Marketplace\SoldWindows::miraklBySku('Purchasing Power', 30, 30);
+        $ppL7Map = \App\Support\Marketplace\SoldWindows::miraklBySku('Purchasing Power', 7, 0);
+
         $marketplaceData = MarketplacePercentage::where('marketplace', 'Purchase')->first();
         $percentage = $marketplaceData ? ($marketplaceData->percentage / 100) : 0.65;
 
@@ -332,6 +336,8 @@ class PurchasingPowerController extends Controller
 
             $sold = self::lookupL30Sold($soldRollup, (string) $pm->sku);
             $row['PP L30']   = (int) ($sold['qty'] ?? 0);
+            $row['PP L60']   = \App\Support\Marketplace\SoldWindows::lookup($ppL60Map, (string) $pm->sku);
+            $row['PP L7']    = \App\Support\Marketplace\SoldWindows::lookup($ppL7Map, (string) $pm->sku);
 
             // Listed price is only a live PP MCM offer. Leftover product rows and
             // macys_price_data (Macy sheet) are not listed — show 0.

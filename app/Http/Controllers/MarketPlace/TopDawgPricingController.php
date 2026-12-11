@@ -127,6 +127,9 @@ class TopDawgPricingController extends Controller
         $hasOrderMetrics = Schema::hasTable('topdawg_order_metrics');
         $orderL30BySku = $hasOrderMetrics ? $this->fetchL30OrderAggregatesBySku() : [];
 
+        // Prior-30-day (L60) and last-7-day (L7) units from the same order table as TD L30.
+        [$tdL60Map, $tdL7Map] = $hasOrderMetrics ? $this->fetchOrderWindowUnitsBySku() : [[], []];
+
         $dataViews = Schema::hasTable('topdawg_data_views')
             ? TopDawgDataView::whereIn('sku', $skus)->get(['sku', 'value'])->keyBy('sku')
             : collect();
@@ -176,6 +179,8 @@ class TopDawgPricingController extends Controller
                 'TD Stock' => $tdStock,
                 'TD L30' => $tdL30,
                 'TD L60' => $tdL60,
+                'TD L60 Sold' => \App\Support\Marketplace\SoldWindows::lookup($tdL60Map, $sku),
+                'TD L7' => \App\Support\Marketplace\SoldWindows::lookup($tdL7Map, $sku),
                 'Sales' => round($salesL30, 2),
                 'TDID' => $td ? ($td->tdid ?? $td->topdawg_listing_id ?? null) : null,
                 'listing_state' => $td ? ($td->listing_state ?? null) : null,
@@ -551,6 +556,36 @@ class TopDawgPricingController extends Controller
      *
      * @return array<string, array{qty: int, sales: float}>
      */
+    /**
+     * Units per SKU for the prior 30 days (days 31-60) and the last 7 days, from topdawg_order_metrics.
+     *
+     * @return array{0: array<string,int>, 1: array<string,int>}
+     */
+    private function fetchOrderWindowUnitsBySku(): array
+    {
+        $excluded = ['returned', 'refunded', 'cancelled', 'canceled', 'declined', 'failed'];
+        $build = function (int $days, int $offset) use ($excluded): array {
+            [$from, $to] = \App\Support\Marketplace\SoldWindows::localBounds($days, $offset);
+
+            return \App\Support\Marketplace\SoldWindows::sumBySku(
+                \Illuminate\Support\Facades\DB::table('topdawg_order_metrics')
+                    ->whereBetween('order_date', [$from, $to])
+                    ->whereNotIn(\Illuminate\Support\Facades\DB::raw('LOWER(COALESCE(status, \'\'))'), $excluded)
+                    ->whereNotNull('sku')->where('sku', '!=', ''),
+                'sku',
+                'quantity'
+            );
+        };
+
+        try {
+            return [$build(30, 30), $build(7, 0)];
+        } catch (\Throwable $e) {
+            Log::warning('TopDawg fetchOrderWindowUnitsBySku: ' . $e->getMessage());
+
+            return [[], []];
+        }
+    }
+
     private function fetchL30OrderAggregatesBySku(): array
     {
         if (! Schema::hasTable('topdawg_order_metrics')) {

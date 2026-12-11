@@ -255,6 +255,10 @@ class BestBuyPricingController extends Controller
         $marketplaceData = MarketplacePercentage::where('marketplace', 'BestbuyUSA')->first();
         $percentage = $marketplaceData ? ($marketplaceData->percentage / 100) : 0.80;
 
+        // BB L60 (prior 30 days) / BB L7 from order lines — feeds BB L60 Sold, BB L7 Sold and PBB L30.
+        $bbL60Map = \App\Support\Marketplace\SoldWindows::miraklBySku('Best Buy USA', 30, 30);
+        $bbL7Map = \App\Support\Marketplace\SoldWindows::miraklBySku('Best Buy USA', 7, 0);
+
         // 5. Build Result
         $result = [];
 
@@ -284,6 +288,8 @@ class BestBuyPricingController extends Controller
                 $listingInactive
             );
             $row["BB L30"] = $bestbuyMetric ? ($bestbuyMetric->m_l30 ?? 0) : 0;
+            $row["BB L60"] = \App\Support\Marketplace\SoldWindows::lookup($bbL60Map, (string) $pm->sku);
+            $row["BB L7"] = \App\Support\Marketplace\SoldWindows::lookup($bbL7Map, (string) $pm->sku);
             $row["BB Price"] = $resolvedPrice['price'];
             // Live MCM price, kept even when BB Price below is replaced by the last pushed value.
             $row["BB Price MCM"] = $resolvedPrice['price'];

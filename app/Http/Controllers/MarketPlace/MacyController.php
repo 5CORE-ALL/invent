@@ -186,6 +186,10 @@ class MacyController extends Controller
             ->groupBy('sku_lower')
             ->pluck('total_qty', 'sku_lower');
 
+        // MC L60 (prior 30 days) / MC L7 from order lines — feeds MC L60 Sold, MC L7 Sold and PMC L30.
+        $mcL60Map = \App\Support\Marketplace\SoldWindows::miraklBySku("Macy's, Inc.", 30, 30);
+        $mcL7Map = \App\Support\Marketplace\SoldWindows::miraklBySku("Macy's, Inc.", 7, 0);
+
         // 4. Marketplace percentage (80% for Macys)
         $marketplaceData = MarketplacePercentage::where('marketplace', 'Macys')->first();
         $percentage = $marketplaceData ? ($marketplaceData->percentage / 100) : 0.80;
@@ -235,6 +239,8 @@ class MacyController extends Controller
             }
             $resolvedPrice = self::resolveListedPrice($macysMetric);
             $row["MC L30"] = $macysMetric->m_l30 ?? 0;
+            $row["MC L60"] = \App\Support\Marketplace\SoldWindows::lookup($mcL60Map, (string) $pm->sku);
+            $row["MC L7"] = \App\Support\Marketplace\SoldWindows::lookup($mcL7Map, (string) $pm->sku);
             $row["MC Price"] = $resolvedPrice['price'];
             $row["MC INV"] = $macysMetric ? (int) ($macysMetric->stock ?? 0) : 0;
             $row["Price Source"] = $resolvedPrice['source'];

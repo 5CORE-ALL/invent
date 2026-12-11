@@ -137,6 +137,20 @@
                             <option value="75-125">75–125%</option>
                             <option value="125plus">125%+</option>
                         </select>
+                        <select id="l30-trend-filter" class="form-select form-select-sm" style="width:100px;"
+                            title="TD L30 arrow: Up = TD L30 &gt; TD L60 Sold, Down = TD L30 &lt; TD L60 Sold, Equal = same">
+                            <option value="all" selected>TD L30 &#8593;&#8595;</option>
+                            <option value="up">&#8593; Up</option>
+                            <option value="down">&#8595; Down</option>
+                            <option value="equal">&ndash; Equal</option>
+                        </select>
+                        <select id="pl30-trend-filter" class="form-select form-select-sm" style="width:100px;"
+                            title="PTD L30 arrow: Up = PTD L30 &gt; TD L30, Down = PTD L30 &lt; TD L30, Equal = same">
+                            <option value="all" selected>PTD L30 &#8593;&#8595;</option>
+                            <option value="up">&#8593; Up</option>
+                            <option value="down">&#8595; Down</option>
+                            <option value="equal">&ndash; Equal</option>
+                        </select>
                         {{-- NROI% / NPFT% band filters (TopDawg has no Ads% — NROI% = GROI%, NPFT% = GPFT%). --}}
                         <select id="nroi-filter" class="form-select form-select-sm" style="width:90px;"
                                 title="NROI% — same bands as the NROI% colours">
@@ -1037,6 +1051,32 @@
             });
         }
 
+        // L30 / P-L30 arrow filters (same rounded rule as the column arrows)
+        const l30TrendFilter = $('#l30-trend-filter').val();
+        if (l30TrendFilter && l30TrendFilter !== 'all') {
+            table.addFilter(function(data) {
+                if (false) return true;
+                const l30 = Math.round(parseFloat(data["TD L30"]) || 0);
+                const l60 = Math.round(parseFloat(data["TD L60 Sold"]) || 0);
+                if (l30TrendFilter === 'up') return l30 > l60;
+                if (l30TrendFilter === 'down') return l30 < l60;
+                if (l30TrendFilter === 'equal') return l30 === l60;
+                return true;
+            });
+        }
+        const pl30TrendFilter = $('#pl30-trend-filter').val();
+        if (pl30TrendFilter && pl30TrendFilter !== 'all') {
+            table.addFilter(function(data) {
+                if (false) return true;
+                const p = Math.round(((parseFloat(data["TD L7"]) || 0) / 7) * 30);
+                const l30 = Math.round(parseFloat(data["TD L30"]) || 0);
+                if (pl30TrendFilter === 'up') return p > l30;
+                if (pl30TrendFilter === 'down') return p < l30;
+                if (pl30TrendFilter === 'equal') return p === l30;
+                return true;
+            });
+        }
+
         // Sold filter — driven by the #sold-filter dropdown (single source of truth).
         const soldFilter = $('#sold-filter').val();
         if (soldFilter === 'zero') {
@@ -1179,7 +1219,77 @@
                         else color = '#e83e8c';
                         return `<span style="color:${color};font-weight:600;">${Math.round(dil)}%</span>`;
                     }},
-                { title: 'TD L30', field: 'TD L30', hozAlign: 'center', width: 50, sorter: 'number' },
+                {
+                    title: "TD L60 Sold",
+                    field: "TD L60 Sold",
+                    hozAlign: "center",
+                    width: 60,
+                    sorter: "number",
+                    headerTooltip: "Units sold in the prior 30 days (days 31-60), from marketplace order lines.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (false) return '<span style="color:#6c757d;">-</span>';
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
+                    title: "TD L30",
+                    field: "TD L30",
+                    hozAlign: "center",
+                    width: 70,
+                    sorter: "number",
+                    headerTooltip: "Arrow compares TD L30 vs TD L60 Sold: green up = L30 is higher, red down = L30 is lower, grey = equal.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        const num = Math.round(parseFloat(cell.getValue()) || 0);
+                        if (false) return '<span style="font-weight:600;">' + num + '</span>';
+                        const l60 = Math.round(parseFloat(rowData["TD L60 Sold"]) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (num > l60) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (num < l60) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l60 > 0 ? Math.round(((num - l60) / l60) * 100) : (num > 0 ? 100 : 0);
+                        const tip = 'TD L30 ' + num + ' vs TD L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + num +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
+                {
+                    title: "TD L7 Sold",
+                    field: "TD L7",
+                    hozAlign: "center",
+                    width: 60,
+                    sorter: "number",
+                    headerTooltip: "Units sold in the last 7 Pacific days (through today), from marketplace order lines.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (false) return '<span style="color:#6c757d;">-</span>';
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
+                    title: "PTD L30",
+                    field: "p_td_l30",
+                    hozAlign: "center",
+                    width: 70,
+                    sorter: "number",
+                    headerTooltip: "Projected units sold (30-day pace) = TD L7 Sold \u00f7 7 \u00d7 30. Arrow compares PTD L30 vs TD L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                    mutator: function(value, data) {
+                        return ((parseFloat(data["TD L7"]) || 0) / 7) * 30;
+                    },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (false) return '<span style="color:#6c757d;">-</span>';
+                        const p = Math.round(parseFloat(cell.getValue()) || 0);
+                        const l30 = Math.round(parseFloat(rowData["TD L30"]) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                        const tip = 'PTD L30 ' + p + ' vs TD L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + p +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
                 { title: 'TD L60', field: 'TD L60', hozAlign: 'center', width: 50, sorter: 'number', visible: false },
                 { title: 'TD Stock', field: 'TD Stock', hozAlign: 'center', width: 60, sorter: 'number',
                     formatter: c => {
@@ -1696,7 +1806,7 @@
             // SPRICE is not editable — auto-saved from Sprc Dil (same as TikTok).
         });
 
-        $('#inventory-filter, #nrl-filter, #gpft-filter, #groi-filter, #nroi-filter, #npft-filter, #dil-filter, #sold-filter').on('change', function() {
+        $('#inventory-filter, #nrl-filter, #gpft-filter, #groi-filter, #nroi-filter, #npft-filter, #dil-filter, #sold-filter, #l30-trend-filter, #pl30-trend-filter').on('change', function() {
             // Keep badge "active-filter" styling in sync when the Sold dropdown changes
             // directly (not via badge click). Other handlers call setActiveBadges() themselves.
             setActiveBadges();

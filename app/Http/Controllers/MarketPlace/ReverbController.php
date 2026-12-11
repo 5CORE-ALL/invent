@@ -1156,6 +1156,25 @@ class ReverbController extends Controller
 
         // Normalized lookups (spacing / case / PCS suffix — same rules as TopDawg / Shopify)
         $reverbData = ReverbProduct::buildLookupByNormalizedSku($skus);
+
+        // RV L7 = units sold in the last 7 Pacific days (reverb_order_metrics) — feeds RV L7 Sold and PRV L30.
+        // RV L60 (prior 30 days) is the stored reverb_products.r_l60, same source as RV L30.
+        $rvL7Map = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('reverb_order_metrics')) {
+                [$l7From, $l7To] = \App\Support\Marketplace\SoldWindows::localBounds(7, 0);
+                $rvL7Map = \App\Support\Marketplace\SoldWindows::sumBySku(
+                    \Illuminate\Support\Facades\DB::table('reverb_order_metrics')
+                        ->whereBetween('order_date', [$l7From, $l7To])
+                        ->whereNotIn(\Illuminate\Support\Facades\DB::raw('LOWER(COALESCE(status, \'\'))'), ['cancelled', 'canceled', 'refunded'])
+                        ->whereNotNull('sku')->where('sku', '!=', ''),
+                    'sku',
+                    'quantity'
+                );
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Reverb RV L7 lookup failed: ' . $e->getMessage());
+        }
         $reverbViewData = ReverbProduct::buildModelLookupByNormalizedSku(ReverbViewData::class, $skus);
         $reverbListingStatus = [];
         foreach (ReverbListingStatus::whereNotNull('sku')->where('sku', '!=', '')->orderBy('updated_at', 'desc')->get() as $statusRow) {
@@ -1228,6 +1247,7 @@ class ReverbController extends Controller
                 $processedItem["Views"] = ReverbPricingViews::scale((int) ($reverbItem->views ?? 0));
                 $processedItem["RV L30"] = $reverbItem->r_l30 ?? 0;
                 $processedItem["RV L60"] = $reverbItem->r_l60 ?? 0;
+                $processedItem["RV L7"] = \App\Support\Marketplace\SoldWindows::lookup($rvL7Map, $sku);
                 $processedItem["R Stock"] = $reverbItem->remaining_inventory ?? 0;
                 $processedItem["Bump"] = $reverbItem->bump_bid ?? null; // Bump bid % only from API
                 $processedItem["RE_BID"] = $reverbItem->recommended_bid ?? null; // Seller-editable S Bump%
@@ -1240,6 +1260,7 @@ class ReverbController extends Controller
                 $processedItem["Views"] = 0;
                 $processedItem["RV L30"] = 0;
                 $processedItem["RV L60"] = 0;
+                $processedItem["RV L7"] = \App\Support\Marketplace\SoldWindows::lookup($rvL7Map, $sku);
                 $processedItem["R Stock"] = 0;
                 $processedItem["Bump"] = null;
                 $processedItem["RE_BID"] = null;

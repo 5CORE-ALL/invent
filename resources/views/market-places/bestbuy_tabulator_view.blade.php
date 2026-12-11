@@ -216,6 +216,20 @@
                         <option value="gt125">125%+</option>
                     </select>
 
+                    <select id="l30-trend-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;"
+                        title="BB L30 arrow: Up = BB L30 &gt; BB L60 Sold, Down = BB L30 &lt; BB L60 Sold, Equal = same">
+                        <option value="all" selected>BB L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
+                    <select id="pl30-trend-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;"
+                        title="PBB L30 arrow: Up = PBB L30 &gt; BB L30, Down = PBB L30 &lt; BB L30, Equal = same">
+                        <option value="all" selected>PBB L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
                     <select id="nroi-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;" title="Filter by NROI% band">
                         <option value="all">NROI%</option>
@@ -2103,11 +2117,75 @@
                     width: 50
                 },
                 {
+                    title: "BB L60 Sold",
+                    field: "BB L60",
+                    hozAlign: "center",
+                    width: 60,
+                    sorter: "number",
+                    headerTooltip: "Units sold in the prior 30 days (days 31-60), from marketplace order lines.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (false) return '<span style="color:#6c757d;">-</span>';
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
                     title: "BB L30",
                     field: "BB L30",
                     hozAlign: "center",
-                    width: 50,
-                    sorter: "number"
+                    width: 70,
+                    sorter: "number",
+                    headerTooltip: "Arrow compares BB L30 vs BB L60 Sold: green up = L30 is higher, red down = L30 is lower, grey = equal.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        const num = Math.round(parseFloat(cell.getValue()) || 0);
+                        if (false) return '<span style="font-weight:600;">' + num + '</span>';
+                        const l60 = Math.round(parseFloat(rowData["BB L60"]) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (num > l60) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (num < l60) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l60 > 0 ? Math.round(((num - l60) / l60) * 100) : (num > 0 ? 100 : 0);
+                        const tip = 'BB L30 ' + num + ' vs BB L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + num +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
+                {
+                    title: "BB L7 Sold",
+                    field: "BB L7",
+                    hozAlign: "center",
+                    width: 60,
+                    sorter: "number",
+                    headerTooltip: "Units sold in the last 7 Pacific days (through today), from marketplace order lines.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (false) return '<span style="color:#6c757d;">-</span>';
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
+                    title: "PBB L30",
+                    field: "p_bb_l30",
+                    hozAlign: "center",
+                    width: 70,
+                    sorter: "number",
+                    headerTooltip: "Projected units sold (30-day pace) = BB L7 Sold \u00f7 7 \u00d7 30. Arrow compares PBB L30 vs BB L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                    mutator: function(value, data) {
+                        return ((parseFloat(data["BB L7"]) || 0) / 7) * 30;
+                    },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (false) return '<span style="color:#6c757d;">-</span>';
+                        const p = Math.round(parseFloat(cell.getValue()) || 0);
+                        const l30 = Math.round(parseFloat(rowData["BB L30"]) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                        const tip = 'PBB L30 ' + p + ' vs BB L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + p +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
                 },
                 {
                     title: "BB Stock",
@@ -2867,6 +2945,32 @@
                 });
             }
 
+            // L30 / P-L30 arrow filters (same rounded rule as the column arrows)
+            const l30TrendFilter = $('#l30-trend-filter').val();
+            if (l30TrendFilter && l30TrendFilter !== 'all') {
+                table.addFilter(function(data) {
+                    if (false) return true;
+                    const l30 = Math.round(parseFloat(data["BB L30"]) || 0);
+                    const l60 = Math.round(parseFloat(data["BB L60"]) || 0);
+                    if (l30TrendFilter === 'up') return l30 > l60;
+                    if (l30TrendFilter === 'down') return l30 < l60;
+                    if (l30TrendFilter === 'equal') return l30 === l60;
+                    return true;
+                });
+            }
+            const pl30TrendFilter = $('#pl30-trend-filter').val();
+            if (pl30TrendFilter && pl30TrendFilter !== 'all') {
+                table.addFilter(function(data) {
+                    if (false) return true;
+                    const p = Math.round(((parseFloat(data["BB L7"]) || 0) / 7) * 30);
+                    const l30 = Math.round(parseFloat(data["BB L30"]) || 0);
+                    if (pl30TrendFilter === 'up') return p > l30;
+                    if (pl30TrendFilter === 'down') return p < l30;
+                    if (pl30TrendFilter === 'equal') return p === l30;
+                    return true;
+                });
+            }
+
             // Sold filter (based on BB L30) — driven by the #sold-filter dropdown.
             // The legacy 0 Sold / > 0 Sold badges just toggle this dropdown value so
             // there is exactly one source of truth (mirrors Amazon tabulator behavior).
@@ -2986,7 +3090,7 @@
             });
         }
 
-        $('#inventory-filter, #nrl-filter, #gpft-filter, #cvr-filter, #roi-filter, #nroi-filter, #npft-filter, #dil-filter, #sold-filter').on('change', function() {
+        $('#inventory-filter, #nrl-filter, #gpft-filter, #cvr-filter, #roi-filter, #nroi-filter, #npft-filter, #dil-filter, #sold-filter, #l30-trend-filter, #pl30-trend-filter').on('change', function() {
             applyFilters();
         });
 

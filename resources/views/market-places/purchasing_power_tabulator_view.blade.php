@@ -102,6 +102,20 @@
                         <option value="gt125">125%+</option>
                     </select>
 
+                    <select id="l30-trend-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;"
+                        title="PP L30 arrow: Up = PP L30 &gt; PP L60 Sold, Down = PP L30 &lt; PP L60 Sold, Equal = same">
+                        <option value="all" selected>PP L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
+                    <select id="pl30-trend-filter" class="form-select form-select-sm" style="width: auto; display: inline-block;"
+                        title="PPP L30 arrow: Up = PPP L30 &gt; PP L30, Down = PPP L30 &lt; PP L30, Equal = same">
+                        <option value="all" selected>PPP L30 &#8593;&#8595;</option>
+                        <option value="up">&#8593; Up</option>
+                        <option value="down">&#8595; Down</option>
+                        <option value="equal">&ndash; Equal</option>
+                    </select>
                     <select id="nroi-filter" class="form-select form-select-sm" title="NROI% — same bands as the NROI% colours">
                         <option value="all">NROI%</option>
                         <option value="lt-40">&lt; 40%</option>
@@ -982,7 +996,77 @@
                         return `<span style="color:${color};font-weight:600;">${Math.round(dil)}%</span>`;
                     }
                 },
-                { title: 'PP L30',   field: 'PP L30',  hozAlign: 'center', width: 50, sorter: 'number' },
+                {
+                    title: "PP L60 Sold",
+                    field: "PP L60",
+                    hozAlign: "center",
+                    width: 60,
+                    sorter: "number",
+                    headerTooltip: "Units sold in the prior 30 days (days 31-60), from marketplace order lines.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (false) return '<span style="color:#6c757d;">-</span>';
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
+                    title: "PP L30",
+                    field: "PP L30",
+                    hozAlign: "center",
+                    width: 70,
+                    sorter: "number",
+                    headerTooltip: "Arrow compares PP L30 vs PP L60 Sold: green up = L30 is higher, red down = L30 is lower, grey = equal.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        const num = Math.round(parseFloat(cell.getValue()) || 0);
+                        if (false) return '<span style="font-weight:600;">' + num + '</span>';
+                        const l60 = Math.round(parseFloat(rowData["PP L60"]) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (num > l60) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (num < l60) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l60 > 0 ? Math.round(((num - l60) / l60) * 100) : (num > 0 ? 100 : 0);
+                        const tip = 'PP L30 ' + num + ' vs PP L60 ' + l60 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + num +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
+                {
+                    title: "PP L7 Sold",
+                    field: "PP L7",
+                    hozAlign: "center",
+                    width: 60,
+                    sorter: "number",
+                    headerTooltip: "Units sold in the last 7 Pacific days (through today), from marketplace order lines.",
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (false) return '<span style="color:#6c757d;">-</span>';
+                        return Math.round(parseFloat(cell.getValue()) || 0);
+                    }
+                },
+                {
+                    title: "PPP L30",
+                    field: "p_pp_l30",
+                    hozAlign: "center",
+                    width: 70,
+                    sorter: "number",
+                    headerTooltip: "Projected units sold (30-day pace) = PP L7 Sold \u00f7 7 \u00d7 30. Arrow compares PPP L30 vs PP L30: green up = projected is higher, red down = projected is lower, grey = equal.",
+                    mutator: function(value, data) {
+                        return ((parseFloat(data["PP L7"]) || 0) / 7) * 30;
+                    },
+                    formatter: function(cell) {
+                        const rowData = cell.getRow().getData() || {};
+                        if (false) return '<span style="color:#6c757d;">-</span>';
+                        const p = Math.round(parseFloat(cell.getValue()) || 0);
+                        const l30 = Math.round(parseFloat(rowData["PP L30"]) || 0);
+                        let color = '#6c757d', icon = 'fa-minus', label = 'equal';
+                        if (p > l30) { color = '#28a745'; icon = 'fa-arrow-up'; label = 'up'; }
+                        else if (p < l30) { color = '#dc3545'; icon = 'fa-arrow-down'; label = 'down'; }
+                        const pct = l30 > 0 ? Math.round(((p - l30) / l30) * 100) : (p > 0 ? 100 : 0);
+                        const tip = 'PPP L30 ' + p + ' vs PP L30 ' + l30 + ' (' + (pct > 0 ? '+' : '') + pct + '%) \u2013 ' + label;
+                        return '<span style="white-space:nowrap;">' + p +
+                            ' <i class="fas ' + icon + '" style="color:' + color + ';font-size:11px;margin-left:3px;" title="' + tip + '"></i></span>';
+                    }
+                },
                 { title: 'PP Stock', field: 'PP INV',  hozAlign: 'center', width: 60, sorter: 'number',
                     headerTooltip: 'Purchasing Power stock from MCM OF21 (purchasing_power_products.stock). Hover a cell for its source.',
                     formatter: function(cell) {
@@ -1381,6 +1465,32 @@
                 });
             }
 
+            // L30 / P-L30 arrow filters (same rounded rule as the column arrows)
+            const l30TrendFilter = $('#l30-trend-filter').val();
+            if (l30TrendFilter && l30TrendFilter !== 'all') {
+                table.addFilter(function(data) {
+                    if (false) return true;
+                    const l30 = Math.round(parseFloat(data["PP L30"]) || 0);
+                    const l60 = Math.round(parseFloat(data["PP L60"]) || 0);
+                    if (l30TrendFilter === 'up') return l30 > l60;
+                    if (l30TrendFilter === 'down') return l30 < l60;
+                    if (l30TrendFilter === 'equal') return l30 === l60;
+                    return true;
+                });
+            }
+            const pl30TrendFilter = $('#pl30-trend-filter').val();
+            if (pl30TrendFilter && pl30TrendFilter !== 'all') {
+                table.addFilter(function(data) {
+                    if (false) return true;
+                    const p = Math.round(((parseFloat(data["PP L7"]) || 0) / 7) * 30);
+                    const l30 = Math.round(parseFloat(data["PP L30"]) || 0);
+                    if (pl30TrendFilter === 'up') return p > l30;
+                    if (pl30TrendFilter === 'down') return p < l30;
+                    if (pl30TrendFilter === 'equal') return p === l30;
+                    return true;
+                });
+            }
+
             if (soldFilter === 'zero') table.addFilter('PP L30', '=', 0);
             else if (soldFilter === 'sold') table.addFilter('PP L30', '>', 0);
             if (lessAmzFilterActive) table.addFilter(d => { const mc = parseFloat(d['PP Price']) || 0, amz = parseFloat(d['A Price']) || 0; return amz > 0 && mc > 0 && mc < amz; });
@@ -1499,7 +1609,7 @@
             applyFilters();
         });
 
-        $('#inventory-filter, #gpft-filter, #cvr-filter, #dil-filter, #roi-filter, #nroi-filter, #npft-filter').on('change', function() { applyFilters(); });
+        $('#inventory-filter, #gpft-filter, #cvr-filter, #dil-filter, #roi-filter, #nroi-filter, #npft-filter, #l30-trend-filter, #pl30-trend-filter').on('change', function() { applyFilters(); });
 
         function updateSummary() {
             const data = table.getData('active').filter(r => !(r.Parent && r.Parent.startsWith('PARENT')));
