@@ -3130,6 +3130,23 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log));
 
+        // Rolling badge history of /facebook-all-ads-sheet: save a snapshot even on days nobody opens the page.
+        // 20:15 IST = after the nightly Meta / Shopify syncs; 23:50 Pacific = last value of the Pacific day.
+        $schedule->command('facebook:snapshot-badges')
+            ->dailyAt('20:15')
+            ->timezone('Asia/Kolkata')
+            ->name('facebook-snapshot-badges-ist')
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->appendOutputTo($log);
+        $schedule->command('facebook:snapshot-badges')
+            ->dailyAt('23:50')
+            ->timezone('America/Los_Angeles')
+            ->name('facebook-snapshot-badges-pt')
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // Auto Push switch of /facebook-all-ads-sheet (like Amazon / eBay ads): while it is ON, force the
         // Meta daily budget of every ACTIVE campaign to its Sbgt whenever they differ (budget only, never
         // changes status). The command does nothing while the switch is OFF, so this is always scheduled.

@@ -2011,6 +2011,22 @@ class FacebookAllAdsSheetController extends Controller
         ];
     }
 
+    /** True once the badge-history columns exist on the snapshot table (memoised per request). */
+    private function snapshotHasBadgeColumns(): bool
+    {
+        static $has = null;
+        if ($has === null) {
+            try {
+                $has = Schema::hasColumn('facebook_campaign_metric_snapshots', 'is_active')
+                    && Schema::hasColumn('facebook_campaign_metric_snapshots', 'lt_spend');
+            } catch (\Throwable $e) {
+                $has = false;
+            }
+        }
+
+        return $has;
+    }
+
     /**
      * Upsert today's per-campaign metric snapshot for every row in
      * the projected merged view. One row per (campaign_id, today)
@@ -2024,13 +2040,16 @@ class FacebookAllAdsSheetController extends Controller
         if (empty($rows)) return;
 
         $today = now()->toDateString();
+        // Badge history columns (enabled flag + lifetime totals). Written only once the
+        // migration has run, so deploying the code first can never break the page.
+        $withBadgeCols = $this->snapshotHasBadgeColumns();
         $payloads = [];
         foreach ($rows as $r) {
             $cid = (string) ($r['CAMPAIGN ID'] ?? '');
             // Sanity: Meta campaign ids are long numeric strings; skip
             // anything else so we don't pollute the snapshot table.
             if ($cid === '' || ! preg_match('/^\d{6,}$/', $cid)) continue;
-            $payloads[] = [
+            $p = [
                 'campaign_id'   => $cid,
                 'snapshot_date' => $today,
                 'impr'  => $this->parseNumeric($r['IMPR']  ?? null) ?? 0,
@@ -2040,6 +2059,15 @@ class FacebookAllAdsSheetController extends Controller
                 'sold'  => $this->parseNumeric($r['SOLD']  ?? null) ?? 0,
                 'sbgt'  => $this->parseNumeric($r['Sbgt']  ?? null) ?? 0,
             ];
+            if ($withBadgeCols) {
+                $p['is_active'] = strtolower(trim((string) ($r['Status'] ?? ''))) === 'active' ? 1 : 0;
+                $p['lt_spend']  = (float) ($r['_lt_spend'] ?? 0);
+                $p['lt_sales']  = (float) ($r['_lt_sales'] ?? 0);
+                $p['lt_impr']   = (float) ($r['_lt_impr'] ?? 0);
+                $p['lt_clk']    = (float) ($r['_lt_clk'] ?? 0);
+                $p['lt_sold']   = (float) ($r['_lt_sold'] ?? 0);
+            }
+            $payloads[] = $p;
         }
         if (empty($payloads)) return;
 
@@ -2646,6 +2674,82 @@ class FacebookAllAdsSheetController extends Controller
         return Cache::has('faas_sbgt_paused:'.$cid);
     }
 
+    /** Raw badge sums as stored per day: SUMs over the snapshot rows of one (scope, date). */
+    private const BADGE_SUM_SQL = 'COUNT(*) AS n, SUM(is_active) AS active, SUM(impr) AS impr, SUM(clk) AS clk,
+        SUM(spend) AS spend, SUM(sales) AS sales, SUM(sold) AS sold, SUM(sbgt) AS sbgt,
+        SUM(lt_spend) AS lt_spend, SUM(lt_sales) AS lt_sales, SUM(lt_impr) AS lt_impr,
+        SUM(lt_clk) AS lt_clk, SUM(lt_sold) AS lt_sold';
+
+    /**
+     * Latest snapshot day before $today, summed over the (optionally filtered) campaigns.
+     * $enabled = only the campaigns that were ACTIVE that day (the "L30 Enabled" card).
+     *
+     * @param  list<string>  $cids
+     * @return array<string, mixed>|null
+     */
+    private function badgePrevTotals(array $cids, string $today, bool $enabled): ?array
+    {
+        $q = DB::table('facebook_campaign_metric_snapshots')
+            ->where('snapshot_date', '<', $today)
+            ->whereNotNull('is_active');
+        if ($cids) {
+            $q->whereIn('campaign_id', $cids);
+        }
+        if ($enabled) {
+            $q->where('is_active', 1);
+        }
+        $date = (clone $q)->max('snapshot_date');
+        if (! $date) {
+            return null;
+        }
+        $r = (clone $q)->where('snapshot_date', $date)->selectRaw(self::BADGE_SUM_SQL)->first();
+        if (! $r) {
+            return null;
+        }
+        $out = ['date' => substr((string) $date, 0, 10)];
+        foreach (['n', 'active', 'impr', 'clk', 'spend', 'sales', 'sold', 'sbgt', 'lt_spend', 'lt_sales', 'lt_impr', 'lt_clk', 'lt_sold'] as $k) {
+            $out[$k] = (float) ($r->{$k} ?? 0);
+        }
+
+        return $out;
+    }
+
+    /**
+     * One badge value from the raw sums of a day. Same formulas (and edge rules) the
+     * page uses for the live badges, so a history point equals what the badge showed.
+     *
+     * @param  array<string, float>  $s
+     */
+    private function badgeValueFromSums(string $metric, array $s): ?float
+    {
+        $impr = $s['impr']; $clk = $s['clk']; $spend = $s['spend']; $sales = $s['sales']; $sold = $s['sold'];
+        $ltS = $s['lt_spend']; $ltR = $s['lt_sales']; $ltI = $s['lt_impr']; $ltC = $s['lt_clk']; $ltO = $s['lt_sold'];
+
+        return match ($metric) {
+            'n'       => $s['n'],
+            'active'  => $s['active'],
+            'impr'    => $impr,
+            'clk'     => $clk,
+            'spend'   => round($spend, 2),
+            'sales'   => round($sales, 2),
+            'sold'    => $sold,
+            'sbgt'    => round($s['sbgt'], 2),
+            'bid'     => $clk > 0 ? round($spend / $clk, 2) : 0.0,
+            'acos'    => $spend == 0.0 ? 0.0 : ($sales == 0.0 ? 100.0 : round(($spend / $sales) * 100, 1)),
+            'ctr'     => $impr > 0 ? round(($clk / $impr) * 100, 1) : 0.0,
+            'cvr'     => $clk > 0 ? round(($sold / $clk) * 100, 1) : 0.0,
+            'cps'     => $spend <= 0 ? 0.0 : ($sold > 0 ? round($spend / $sold, 2) : null),
+            'ltspend' => round($ltS, 2),
+            'ltsales' => round($ltR, 2),
+            'ltacos'  => $ltS <= 0 ? 0.0 : ($ltR > 0 ? round(($ltS / $ltR) * 100, 1) : 100.0),
+            'ltctr'   => $ltI > 0 ? round(($ltC / $ltI) * 100, 1) : 0.0,
+            'ltsold'  => $ltO,
+            'ltcvr'   => $ltC > 0 ? round(($ltO / $ltC) * 100, 1) : 0.0,
+            'ltcps'   => $ltS <= 0 ? 0.0 : ($ltO > 0 ? round($ltS / $ltO, 2) : null),
+            default   => null,
+        };
+    }
+
     /**
      * Returns a daily history series for one of the toolbar badges,
      * sourced from `meta_insights_daily` (which already accumulates a
@@ -2698,7 +2802,19 @@ class FacebookAllAdsSheetController extends Controller
                     'sold'  => (float) ($r->sold ?? 0),
                 ];
             }
-            return response()->json(['success' => true, 'today' => $today, 'prev' => $prev]);
+            // Previous-day totals for the badges that need the newer snapshot columns
+            // (Count / Active / BGT / Lifetime …), for all campaigns and for the enabled
+            // ones only. Null until the first snapshot after the migration exists.
+            $prevAll = null;
+            $prevEnabled = null;
+            if ($this->snapshotHasBadgeColumns()) {
+                $prevAll     = $this->badgePrevTotals($cids, $today, false);
+                $prevEnabled = $this->badgePrevTotals($cids, $today, true);
+            }
+            return response()->json([
+                'success' => true, 'today' => $today, 'prev' => $prev,
+                'prev_all' => $prevAll, 'prev_enabled' => $prevEnabled,
+            ]);
         }
 
         // source=daily → one value PER DAY (what the Yesterday tiles are made of),
@@ -2771,6 +2887,50 @@ class FacebookAllAdsSheetController extends Controller
             }
             return response()->json(['success' => true, 'metric' => $metric, 'source' => 'daily',
                                      'days' => $days, 'data' => $out]);
+        }
+
+        // Rolling history of the L30 Enabled / L30 All badges that the original series
+        // can't express: the enabled-only scope and Count / Active / Avg bid / CPS /
+        // Lifetime badges. Built from the same per-campaign daily snapshots (rows saved
+        // from the migration on carry is_active + lifetime totals).
+        $scope = $request->input('scope') === 'enabled' ? 'enabled' : 'all';
+        $badgeOnly = ['n', 'active', 'bid', 'cps', 'ltspend', 'ltsales', 'ltacos', 'ltctr', 'ltsold', 'ltcvr', 'ltcps'];
+        if ($scope === 'enabled' || in_array($metric, $badgeOnly, true)) {
+            $valid = array_merge(['impr', 'clk', 'spend', 'sales', 'sold', 'sbgt', 'acos', 'ctr', 'cvr'], $badgeOnly);
+            if (! in_array($metric, $valid, true)) {
+                return response()->json([
+                    'success' => false,
+                    'error'   => "Unknown metric '$metric'. Valid: " . implode(',', $valid),
+                ], 422);
+            }
+            if (! $this->snapshotHasBadgeColumns()) {
+                return response()->json(['success' => true, 'metric' => $metric, 'scope' => $scope, 'days' => $days, 'data' => []]);
+            }
+            $bq = DB::table('facebook_campaign_metric_snapshots')
+                ->where('snapshot_date', '>=', now()->subDays($days)->toDateString())
+                ->whereNotNull('is_active');
+            if (! empty($cids)) {
+                $bq->whereIn('campaign_id', $cids);
+            }
+            if ($scope === 'enabled') {
+                $bq->where('is_active', 1);
+            }
+            $out = [];
+            foreach ($bq->groupBy('snapshot_date')->orderBy('snapshot_date')
+                ->selectRaw('snapshot_date, ' . self::BADGE_SUM_SQL)->get() as $r) {
+                $sums = [];
+                foreach (['n', 'active', 'impr', 'clk', 'spend', 'sales', 'sold', 'sbgt', 'lt_spend', 'lt_sales', 'lt_impr', 'lt_clk', 'lt_sold'] as $k) {
+                    $sums[$k] = (float) ($r->{$k} ?? 0);
+                }
+                $v = $this->badgeValueFromSums($metric, $sums);
+                if ($v === null) {
+                    continue; // e.g. CPS on a day with spend but no sale — no value to plot
+                }
+                $d = substr((string) $r->snapshot_date, 0, 10);
+                $out[] = ['date' => date('M d', strtotime($d)), 'full_date' => $d, 'value' => $v];
+            }
+
+            return response()->json(['success' => true, 'metric' => $metric, 'scope' => $scope, 'days' => $days, 'data' => $out]);
         }
 
         $allowed = ['impr', 'clk', 'spend', 'sales', 'sold', 'sbgt', 'acos', 'ctr', 'cvr'];

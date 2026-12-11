@@ -204,6 +204,8 @@
         .faas-kpi-tile.faas-y-hist:hover { transform: translateY(-1px); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15); }
         /* Trend dot: yellow = data updated but same as previous day (grey = not updated; green/red come from the layout). */
         .faas-kpi-tile .summary-trend-dot.same-updated { background: #eab308; }
+        .faas-kpi-tile.faas-hist-tile { cursor: pointer; }
+        .faas-kpi-tile.faas-hist-tile:hover { transform: translateY(-1px); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15); }
         .faas-kpi-tile.badge-chart-link:hover { transform: translateY(-1px); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15); }
         .faas-kpi-tile > .faas-kpi-val { font-size: 1.08em; font-weight: 800; white-space: nowrap; }
         .faas-kpi-tile--count  { background: #475569; color: #fff; border-color: #334155; }
@@ -3551,6 +3553,7 @@
         // green / red against the L30 card (daily pace for yesterday).
         const PERIOD_STATS_URL = '/facebook-all-ads-sheet/period-stats';
         let faasL30Totals = null;
+        let faasEnTotals = null;         // raw sums of the active campaigns (L30 Enabled card)
         let faasPeriodData = null;       // last response from period-stats
         let faasCardTimer = null;
         let faasCardReq = 0;
@@ -3741,8 +3744,135 @@
             });
         }
 
+        // ── Rolling-history dot on EVERY badge ──────────────────────────
+        // L30 Enabled (all tiles) and the L30 All tiles that had no dot (Count, Active,
+        // Avg bid, CPS, BGT, Lifetime …). The dot compares the live badge with the previous
+        // day's saved snapshot (green improved / red worse / yellow same but data refreshed /
+        // grey nothing to compare) and clicking the badge opens its rolling history chart.
+        // History comes from the per-campaign daily snapshots (facebook:snapshot-badges +
+        // every sheet load), restricted to the visible campaigns — and to the ACTIVE ones
+        // for the Enabled card.
+        const FAAS_HIST_TILES = [];
+        [['n', 'n', 'Count'], ['bgt', 'sbgt', 'BGT'], ['avgbid', 'bid', 'AVG BID'], ['impr', 'impr', 'Impr'],
+         ['clicks', 'clk', 'Clicks'], ['spend', 'spend', 'Spend'], ['sales', 'sales', 'Sales'], ['sold', 'sold', 'Sold'],
+         ['acos', 'acos', 'Acos%'], ['ctr', 'ctr', 'CTR'], ['cvr', 'cvr', 'CVR%'], ['cps', 'cps', 'CPS'],
+         ['ltspend', 'ltspend', 'LT Spend'], ['ltsales', 'ltsales', 'LT Sales'], ['ltacos', 'ltacos', 'LT Acos%'],
+         ['ltctr', 'ltctr', 'LT CTR'], ['ltsold', 'ltsold', 'LT Sold'], ['ltcvr', 'ltcvr', 'LT CVR'], ['ltcps', 'ltcps', 'LT CPS']]
+            .forEach(([k, metric, label]) => FAAS_HIST_TILES.push(
+                { id: 'faasEnBadge_' + k, scope: 'enabled', metric: metric, label: 'Enabled ' + label }));
+        // L30 All tiles that don't already have the older dot / chart (impr, clicks, spend,
+        // sales, sold, acos, ctr, cvr keep theirs).
+        [['faasCountBadge', 'n', 'All Count'], ['faasActiveBadge', 'active', 'All Active'],
+         ['faasAvgBidBadge', 'bid', 'All AVG BID'], ['faasCpsBadge', 'cps', 'All CPS'], ['faasBgtBadge', 'sbgt', 'All BGT'],
+         ['faasLtSpendBadge', 'ltspend', 'All LT Spend'], ['faasLtSalesBadge', 'ltsales', 'All LT Sales'],
+         ['faasLtAcosBadge', 'ltacos', 'All LT Acos%'], ['faasLtCtrBadge', 'ltctr', 'All LT CTR'],
+         ['faasLtSoldBadge', 'ltsold', 'All LT Sold'], ['faasLtCvrBadge', 'ltcvr', 'All LT CVR'],
+         ['faasLtCpsBadge', 'ltcps', 'All LT CPS']]
+            .forEach(([id, metric, label]) => FAAS_HIST_TILES.push({ id: id, scope: 'all', metric: metric, label: label }));
+
+        // true = lower is better (colours flip), same standard as the other dots.
+        const FAAS_HIST_LOWER_BETTER = new Set(['acos', 'bid', 'cps', 'ltacos', 'ltcps']);
+        const FAAS_HIST_EPS = { bid: 0.005, ctr: 0.05, cvr: 0.05, acos: 0.05, ltacos: 0.05, ltctr: 0.05, ltcvr: 0.05,
+                                cps: 0.5, ltcps: 0.5 };
+        let faasDotPrevAll = null;       // previous-day raw sums, all visible campaigns
+        let faasDotPrevEnabled = null;   // previous-day raw sums, active campaigns only
+
+        // One badge value from raw sums — same formulas as updateMetricBadges() / the server.
+        function faasHistValue(metric, s) {
+            switch (metric) {
+                case 'n': return s.n;
+                case 'active': return s.active;
+                case 'impr': return s.impr;
+                case 'clk': return s.clk;
+                case 'spend': return s.spend;
+                case 'sales': return s.sales;
+                case 'sold': return s.sold;
+                case 'sbgt': return s.sbgt;
+                case 'bid': return s.clk > 0 ? s.spend / s.clk : 0;
+                case 'acos': return s.spend <= 0 ? 0 : (s.sales > 0 ? (s.spend / s.sales) * 100 : 100);
+                case 'ctr': return s.impr > 0 ? (s.clk / s.impr) * 100 : 0;
+                case 'cvr': return s.clk > 0 ? (s.sold / s.clk) * 100 : 0;
+                case 'cps': return s.spend <= 0 ? 0 : (s.sold > 0 ? s.spend / s.sold : NaN);
+                case 'ltspend': return s.lt_spend;
+                case 'ltsales': return s.lt_sales;
+                case 'ltacos': return s.lt_spend <= 0 ? 0 : (s.lt_sales > 0 ? (s.lt_spend / s.lt_sales) * 100 : 100);
+                case 'ltctr': return s.lt_impr > 0 ? (s.lt_clk / s.lt_impr) * 100 : 0;
+                case 'ltsold': return s.lt_sold;
+                case 'ltcvr': return s.lt_clk > 0 ? (s.lt_sold / s.lt_clk) * 100 : 0;
+                case 'ltcps': return s.lt_spend <= 0 ? 0 : (s.lt_sold > 0 ? s.lt_spend / s.lt_sold : NaN);
+            }
+            return NaN;
+        }
+
+        // Live raw sums of a scope, in the shape the server stores them.
+        function faasLiveSums(scope) {
+            if (scope === 'enabled') {
+                const e = faasEnTotals;
+                if (!e) return null;
+                return { n: e.n, active: e.n, impr: e.impr, clk: e.clk, spend: e.spend, sales: e.sales, sold: e.sold,
+                         sbgt: e.bgt, lt_spend: e.ltSpend, lt_sales: e.ltSales, lt_impr: e.ltImpr, lt_clk: e.ltClk, lt_sold: e.ltSold };
+            }
+            const t = faasL30Totals;
+            if (!t) return null;
+            return { n: t.n, active: t.active, impr: t.impr, clk: t.clicks, spend: t.spend, sales: t.sales, sold: t.sold,
+                     sbgt: t.bgt, lt_spend: t.ltSpend, lt_sales: t.ltSales, lt_impr: t.ltImpr, lt_clk: t.ltClk, lt_sold: t.ltSold };
+        }
+
+        function faasHistFmt(metric, v) {
+            return (typeof fmtBadgeValue === 'function') ? fmtBadgeValue(metric, v) : String(v);
+        }
+
+        function faasPaintScopeDots() {
+            FAAS_HIST_TILES.forEach(t => {
+                const badge = document.getElementById(t.id);
+                if (!badge) return;
+                let dot = badge.querySelector('.summary-trend-dot');
+                if (!dot) {
+                    dot = document.createElement('span');
+                    dot.className = 'summary-trend-dot none';
+                    badge.insertBefore(dot, badge.firstChild);
+                }
+                const live = faasLiveSums(t.scope);
+                const prev = t.scope === 'enabled' ? faasDotPrevEnabled : faasDotPrevAll;
+                const c = live ? faasHistValue(t.metric, live) : NaN;
+                const p = prev ? faasHistValue(t.metric, prev) : NaN;
+                if (!isFinite(c) || !isFinite(p)) {
+                    dot.className = 'summary-trend-dot none';
+                    dot.title = 'No prior-day snapshot yet — history starts with the next daily snapshot. Click for rolling history.';
+                    return;
+                }
+                // "Data refreshed" = some raw number behind the badge moved since the snapshot.
+                const moved = ['n', 'impr', 'clk', 'spend', 'sales', 'sold', 'sbgt', 'lt_spend', 'lt_sales']
+                    .some(k => Math.abs((live[k] || 0) - (prev[k] || 0)) > 0.5);
+                const eps = FAAS_HIST_EPS[t.metric] ?? 0.5;
+                const diff = c - p;
+                let cls = diff > eps ? 'up' : (diff < -eps ? 'down' : 'same');
+                if (FAAS_HIST_LOWER_BETTER.has(t.metric)) {
+                    if (cls === 'up') cls = 'down'; else if (cls === 'down') cls = 'up';
+                }
+                dot.className = 'summary-trend-dot ' + (cls === 'same' ? (moved ? 'same-updated' : 'flat') : cls);
+                const word = diff > eps ? 'Up' : (diff < -eps ? 'Down' : 'Same');
+                const when = prev.date || 'prior day';
+                dot.title = (cls === 'same'
+                    ? (moved ? 'Data updated, but same as ' + when : 'Data not updated since ' + when)
+                    : word + ' vs ' + when) + ' (' + faasHistFmt(t.metric, p) + ' → ' + faasHistFmt(t.metric, c)
+                    + '). Click for rolling history.';
+            });
+        }
+
+        // Click a badge → its rolling-history chart (bound once).
+        FAAS_HIST_TILES.forEach(t => {
+            const el = document.getElementById(t.id);
+            if (!el || el.dataset.histBound) return;
+            el.dataset.histBound = '1';
+            el.classList.add('faas-hist-tile');
+            el.title = (el.title ? el.title + ' · ' : '') + 'Click for rolling history';
+            el.addEventListener('click', function () { openBadgeChart(t.metric, t.label, 'l30', t.scope); });
+        });
+
         function faasScheduleTrendDots() {
             faasPaintTrendDots();   // repaint right away from the cached previous day
+            faasPaintScopeDots();
             clearTimeout(faasDotTimer);
             faasDotTimer = setTimeout(function () {
                 const cids = faasVisibleCids();
@@ -3756,8 +3886,11 @@
                     .then(resp => {
                         if (req !== faasDotReq || !resp || !resp.success) return;
                         faasDotPrev = resp.prev || null;
+                        faasDotPrevAll = resp.prev_all || null;
+                        faasDotPrevEnabled = resp.prev_enabled || null;
                         faasDotPrevKey = key;
                         faasPaintTrendDots();
+                        faasPaintScopeDots();
                     })
                     .catch(err => console.error('badge tones fetch failed:', err));
             }, 300);
@@ -3982,7 +4115,10 @@
 
             // Totals the Yesterday / Projected cards compare themselves against.
             faasL30Totals = { impr: imprSum, clicks: clkSum, spend: spendSum, sales: salesSum,
-                              sold: soldSum, bgt: bgtSum };
+                              sold: soldSum, bgt: bgtSum,
+                              n: visibleCount, active: activeCount,
+                              ltSpend: ltSpendSum, ltSales: ltSalesSum, ltImpr: ltImprSum, ltClk: ltClkSum, ltSold: ltSoldSum };
+            faasEnTotals = en;   // raw sums of the ACTIVE campaigns (L30 Enabled card)
             faasScheduleCardRefresh();
             faasScheduleTrendDots();
 
@@ -5967,11 +6103,13 @@
         // ratio metrics, plain integers otherwise).
         function fmtBadgeValue(metric, v) {
             if (v === null || v === undefined || isNaN(v)) return '—';
-            if (metric === 'spend' || metric === 'sales' || metric === 'sbgt' || metric === 'cps') {
+            if (metric === 'spend' || metric === 'sales' || metric === 'sbgt' || metric === 'cps'
+                || metric === 'ltspend' || metric === 'ltsales' || metric === 'ltcps') {
                 return '$' + Math.round(v).toLocaleString('en-US');
             }
             if (metric === 'bid') return '$' + Number(v).toFixed(2);
-            if (metric === 'acos' || metric === 'ctr' || metric === 'cvr') {
+            if (metric === 'acos' || metric === 'ctr' || metric === 'cvr'
+                || metric === 'ltacos' || metric === 'ltctr' || metric === 'ltcvr') {
                 return Number(v).toFixed(1) + '%';
             }
             return Math.round(v).toLocaleString('en-US');
@@ -6002,10 +6140,14 @@
             if (activeBadgeMetric) loadBadgeChart(activeBadgeMetric, activeBadgeLabel);
         });
 
-        function openBadgeChart(metric, label, source) {
+        // 'all' = every visible campaign; 'enabled' = only the ACTIVE ones (L30 Enabled card).
+        let activeBadgeScope = 'all';
+
+        function openBadgeChart(metric, label, source, scope) {
             activeBadgeMetric = metric;
             activeBadgeLabel  = label;
             activeBadgeSource = source || 'l30';
+            activeBadgeScope  = scope === 'enabled' ? 'enabled' : 'all';
             const titleEl = document.getElementById('badgeChartTitle');
             const days    = parseInt(document.getElementById('badgeChartRange').value || '30', 10);
             if (titleEl) titleEl.textContent = `${label} (${faasRangeLabel(days)})`;
@@ -6051,6 +6193,7 @@
             }
             const params = new URLSearchParams({ metric, days: String(days) });
             if (activeBadgeSource === 'daily') params.set('source', 'daily');
+            if (activeBadgeScope === 'enabled' && activeBadgeSource !== 'daily') params.set('scope', 'enabled');
             if (cids.length) params.set('campaign_ids', cids.join(','));
 
             fetch(`${BADGE_HISTORY_URL}?${params.toString()}`, { credentials: 'same-origin' })
@@ -6120,7 +6263,7 @@
             // Per-day dot colours: green = improved vs prev day,
             // red = worse, grey = flat. Inverted for "lower is better"
             // metrics (Acos — same standard as /amazon-ads/all and the badge dots).
-            const invertedMetrics = ['acos', 'bid', 'cps'];
+            const invertedMetrics = ['acos', 'bid', 'cps', 'ltacos', 'ltcps'];
             const isInverted = invertedMetrics.includes(metric);
             const dotColors = values.map((v, i) => {
                 if (i === 0) return refGray;
