@@ -1265,6 +1265,9 @@
                             <a href="{{ route('topdawg.ads') }}">TopDawg Ads</a>
                         </li>
                         <li>
+                            <a href="{{ route('depop.ads') }}">Depop Ads</a>
+                        </li>
+                        <li>
                             <a href="{{ route('tiktok.dashboard') }}">Tiktok 1 shop GMV</a>
                         </li>
                         <li>

@@ -8286,6 +8286,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
 
     Route::get('/fb-shop-ads', [\App\Http\Controllers\Campaigns\FbShopAdsController::class, 'index'])->name('fb.shop.ads');
     Route::get('/topdawg-ads', [\App\Http\Controllers\Campaigns\TopdawgAdsController::class, 'index'])->name('topdawg.ads');
+    Route::get('/depop-ads', [\App\Http\Controllers\Campaigns\DepopAdsController::class, 'index'])->name('depop.ads');
+    Route::get('/depop-ads/data', [\App\Http\Controllers\Campaigns\DepopAdsController::class, 'data'])->name('depop.ads.data');
+    Route::post('/depop-ads/upload', [\App\Http\Controllers\Campaigns\DepopAdsController::class, 'upload'])->name('depop.ads.upload');
     Route::get('/tiktok-1-website', [\App\Http\Controllers\Campaigns\Tiktok1WebsiteController::class, 'index'])->name('tiktok1.website');
 
     Route::controller(RedditAdsController::class)->group(function () {
