@@ -1715,7 +1715,11 @@
                                 '<input type="checkbox" class="form-check-input vp-mp-chk mt-0" value="' + esc(mp) + '"' + (ok ? '' : ' disabled') + '> ' + esc(LABELS[mp] || mp) + (ok ? '' : ' <em>(no API)</em>') + '</label></div>';
                         }).join('') + '</div>';
                 };
-                box.innerHTML = section('Marketplaces', GROUPS.gChannels) + section('Shopify', GROUPS.gShopify) ||
+                // Business 5Core is its own marketplace, not one of the Shopify stores.
+                const notShopify = ['shopify_b5c'];
+                const marketplaceKeys = (GROUPS.gChannels || []).concat((GROUPS.gShopify || []).filter(function (mp) { return notShopify.indexOf(mp) !== -1; }));
+                const shopifyKeys = (GROUPS.gShopify || []).filter(function (mp) { return notShopify.indexOf(mp) === -1; });
+                box.innerHTML = section('Marketplaces', marketplaceKeys) + section('Shopify', shopifyKeys) ||
                     '<span class="text-muted small">No marketplace is set up for video push.</span>';
                 box.setAttribute('data-ready', '1');
                 box.addEventListener('change', refreshCounts);
