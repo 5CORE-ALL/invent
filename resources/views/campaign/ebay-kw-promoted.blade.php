@@ -162,6 +162,9 @@
     #ekp-toolbar #ekp-search { flex: 1 1 auto; min-width: 140px; height: 31px; font-size: 12px; }
     #ekp-count { font-size: 12px; }
     #ebay-kw-promoted-table .tabulator-col-title { font-size: 11px; }
+    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l30 > .tabulator-col-content { background: #0d6efd; color: #fff; }
+    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l7 > .tabulator-col-content { background: #198754; color: #fff; }
+    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l1 > .tabulator-col-content { background: #fd7e14; color: #fff; }
 </style>
 @endsection
 
@@ -205,8 +208,8 @@ function metricCols(prefix) {
     ];
 }
 
-function metricGroup(prefix, label) {
-    return { title: label, columns: metricCols(prefix) };
+function metricGroup(prefix, label, cls) {
+    return { title: label, cssClass: cls, columns: metricCols(prefix) };
 }
 
 function ekpN(v) { const x = Number(v); return isFinite(x) ? x : 0; }
@@ -365,9 +368,9 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         { title: 'INV', field: 'inv', formatter: invFmt, sorter: 'number', width: 70, headerTooltip: 'Shopify INV of the parent, summed across its child SKUs.' },
         { title: 'Dil', field: 'dil', formatter: dilFmt, sorter: 'number', width: 70, headerTooltip: 'Dil = OV L30 ÷ Shopify INV. Red under 25% · Green 25–50% · Pink 50%+.' },
         { title: 'Bgt', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
-        metricGroup('l30', 'L30'),
-        metricGroup('l7', 'L7'),
-        metricGroup('l1', 'L1'),
+        metricGroup('l30', 'L30', 'ekp-h-l30'),
+        metricGroup('l7', 'L7', 'ekp-h-l7'),
+        metricGroup('l1', 'L1', 'ekp-h-l1'),
     ],
 });
 
