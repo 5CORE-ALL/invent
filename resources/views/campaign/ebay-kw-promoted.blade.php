@@ -57,6 +57,13 @@ const cvrFmt = (cell) => {
     const v = Number(cell.getValue() || 0);
     return '<span style="color:' + cvrColor(v) + ';font-weight:600;">' + v.toFixed(1) + '%</span>';
 };
+const invFmt = (cell) => String(Math.round(Number(cell.getValue() || 0)));
+const dilFmt = (cell) => {
+    const dil = Number(cell.getValue() || 0);
+    if (!(dil > 0)) return '<span style="color:#6c757d;">0%</span>';
+    const color = dil < 25 ? '#a00211' : (dil < 50 ? '#28a745' : '#e83e8c');
+    return '<span style="color:' + color + ';font-weight:600;" title="OV L30 ÷ Shopify INV">' + Math.round(dil) + '%</span>';
+};
 
 function metricCols(prefix) {
     return [
@@ -105,6 +112,8 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
             const v = cell.getValue() || '';
             return '<span class="' + (v === 'RUNNING' ? 'ekp-run' : 'ekp-other') + '">' + v + '</span>';
         } },
+        { title: 'INV', field: 'inv', formatter: invFmt, sorter: 'number', width: 70, headerTooltip: 'Shopify INV of the parent, summed across its child SKUs.' },
+        { title: 'Dil', field: 'dil', formatter: dilFmt, sorter: 'number', width: 70, headerTooltip: 'Dil = OV L30 ÷ Shopify INV. Red under 25% · Green 25–50% · Pink 50%+.' },
         { title: 'Budget', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
         metricGroup('l30', 'L30'),
         metricGroup('l7', 'L7'),

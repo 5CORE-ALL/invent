@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Campaigns;
 use App\Http\Controllers\Controller;
 use App\Models\Ebay2PriorityReport;
 use App\Models\EbayPriorityReport;
+use App\Models\ProductMaster;
+use App\Models\ShopifySku;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -65,6 +67,7 @@ class EbayKwPromotedController extends Controller
             ]);
         }
 
+        $rows = $this->attachInventory($rows);
         usort($rows, static fn ($a, $b) => strcasecmp($a['campaign_name'], $b['campaign_name']));
 
         $running = count(array_filter($rows, static fn ($row) => $row['status'] === 'RUNNING'));
@@ -298,6 +301,104 @@ class EbayKwPromotedController extends Controller
         }
 
         return $latest?->format('Y-m-d H:i');
+    }
+
+    /**
+     * Parent Shopify INV and Dil (OV L30 ÷ INV), same totals as the eBay analytics parent row.
+     * Campaign "PARENT {name} KW" maps to product_master.parent "{name}".
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function attachInventory(array $rows): array
+    {
+        $keys = [];
+        foreach ($rows as $row) {
+            $key = $this->parentKey((string) ($row['campaign_name'] ?? ''));
+            if ($key !== null) {
+                $keys[$key] = true;
+            }
+        }
+
+        $totals = $this->parentInventory(array_keys($keys));
+        foreach ($rows as &$row) {
+            $key = $this->parentKey((string) ($row['campaign_name'] ?? ''));
+            $hit = $key !== null ? ($totals[$key] ?? null) : null;
+            $inv = (int) round((float) ($hit['inv'] ?? 0));
+            $l30 = (float) ($hit['l30'] ?? 0);
+            $row['inv'] = $inv;
+            $row['dil'] = $inv > 0 ? round(($l30 / $inv) * 100, 2) : 0.0;
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    private function parentKey(string $name): ?string
+    {
+        $name = strtoupper(trim((string) preg_replace('/\s+/u', ' ', $name)));
+        if (str_ends_with($name, ' KW')) {
+            $name = trim(substr($name, 0, -3));
+        }
+        if (! str_starts_with($name, 'PARENT ')) {
+            return null;
+        }
+        $key = trim(substr($name, 7));
+
+        return $key !== '' ? $key : null;
+    }
+
+    /**
+     * @param  list<string>  $keys  UPPER parent names
+     * @return array<string, array{inv: float, l30: float}>
+     */
+    private function parentInventory(array $keys): array
+    {
+        if ($keys === []) {
+            return [];
+        }
+
+        $wanted = array_fill_keys($keys, true);
+        $lookup = [];
+        foreach ($keys as $key) {
+            $lookup[] = $key;
+            $lookup[] = 'PARENT '.$key;
+        }
+        $placeholders = implode(',', array_fill(0, count($lookup), '?'));
+        $children = ProductMaster::query()
+            ->whereRaw('UPPER(TRIM(parent)) IN ('.$placeholders.')', $lookup)
+            ->whereRaw("UPPER(TRIM(sku)) NOT LIKE 'PARENT%'")
+            ->get(['sku', 'parent']);
+
+        $skusByParent = [];
+        foreach ($children as $pm) {
+            $key = strtoupper(trim((string) preg_replace('/\s+/u', ' ', (string) $pm->parent)));
+            if (str_starts_with($key, 'PARENT ')) {
+                $key = trim(substr($key, 7));
+            }
+            if (! isset($wanted[$key]) || $pm->sku === null || $pm->sku === '') {
+                continue;
+            }
+            $skusByParent[$key][] = (string) $pm->sku;
+        }
+
+        $shopify = ShopifySku::mapByProductSkus(array_merge(...array_values($skusByParent ?: [[]])));
+        $out = [];
+        foreach ($skusByParent as $key => $skus) {
+            $inv = 0.0;
+            $l30 = 0.0;
+            foreach ($skus as $sku) {
+                $hit = $shopify->get($sku);
+                if ($hit === null) {
+                    continue;
+                }
+                $inv += (float) ($hit->inv ?? 0);
+                $l30 += (float) ($hit->quantity ?? 0);
+            }
+            $out[$key] = ['inv' => $inv, 'l30' => $l30];
+        }
+
+        return $out;
     }
 
     /** @return array<string, float|int> */
