@@ -1304,7 +1304,6 @@
                                 'EbayAds' => ['eBay Ads', [
                                     'ebay.campaign.ads' => 'eBay Campaign Ads (Raw)',
                                     'ebay.ads.missing' => 'eBay Missing Ads',
-                                    'ebay.keywords.ads' => 'eBay Keywords Ads',
                                     'ebay.running.ads' => 'eBay Running Ads',
                                     'ebay.pink.dil.ads' => 'eBay Pink Dil Ads',
                                     'ebay2.campaign.ads' => 'eBay 2 Campaign Ads (Raw)',
@@ -2090,9 +2089,6 @@
                                         </a>
                                     </li>
                                     {{-- <li>
-                                        <a href="{{ route('ebay.keywords.ads') }}">Ebay Keywords Ads</a>
-                                    </li>
-                                    <li>
                                         <a href="{{ route('ebay.running.ads') }}">Ebay Running Ads</a>
                                     </li> --}}
                                     {{-- <li>
