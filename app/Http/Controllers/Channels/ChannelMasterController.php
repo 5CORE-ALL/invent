@@ -18823,10 +18823,29 @@ class ChannelMasterController extends Controller
     /**
      * Yesterday-only GPFT / GROI / NROI / NPFT / orders per active channel (Pacific calendar day).
      */
+    /**
+     * Feeds the Y Orders / Y Views / Y CVR badges and columns on /all-marketplace-master.
+     *
+     * build() recomputes every active channel live (orders, views, profit), so on a cold page load
+     * it could time out or fail; the page has no error handler and left the badges at their
+     * defaults (Orders 0, Views 0, CVR "-"). The payload is now cached for a few minutes (per
+     * Pacific "yesterday"), shared with calculate-data, and the last good payload is served when a
+     * fresh build fails.
+     */
     public function getYesterdayMarketplaceMetrics()
     {
+        $tz = 'America/Los_Angeles';
+        $ymd = Carbon::yesterday($tz)->toDateString();
+        $cacheKey = self::YESTERDAY_MP_CACHE_PREFIX.$ymd;
+        $lastGoodKey = self::YESTERDAY_MP_LAST_GOOD_KEY;
+
         try {
-            $payload = app(YesterdayMarketplaceMetricsService::class)->build();
+            $payload = \Illuminate\Support\Facades\Cache::get($cacheKey);
+            if (! is_array($payload) || empty($payload['rows'])) {
+                @set_time_limit(120);
+                $payload = app(YesterdayMarketplaceMetricsService::class)->build();
+                self::storeYesterdayMarketplacePayload($payload);
+            }
 
             return response()->json([
                 'status' => 200,
@@ -18835,11 +18854,52 @@ class ChannelMasterController extends Controller
         } catch (\Throwable $e) {
             Log::error('Yesterday marketplace metrics failed: '.$e->getMessage());
 
+            // Serve the last good payload (flagged stale) instead of blank badges.
+            $last = \Illuminate\Support\Facades\Cache::get($lastGoodKey);
+            if (is_array($last) && ! empty($last['rows'])) {
+                $last['stale'] = true;
+
+                return response()->json([
+                    'status' => 200,
+                    'data' => $last,
+                ]);
+            }
+
             return response()->json([
                 'status' => 500,
                 'message' => 'Failed to load yesterday metrics',
             ], 500);
         }
+    }
+
+    public const YESTERDAY_MP_CACHE_PREFIX = 'amm_yesterday_mp_metrics_v1_';
+
+    public const YESTERDAY_MP_LAST_GOOD_KEY = 'amm_yesterday_mp_metrics_last_good_v1';
+
+    /**
+     * Save a freshly built yesterday payload: 5 min fresh copy for the page, 3 day "last good" copy.
+     * Rows with no data at all (every channel empty) are not stored.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function storeYesterdayMarketplacePayload(array $payload): void
+    {
+        if (empty($payload['rows']) || ! is_array($payload['rows'])) {
+            return;
+        }
+        $hasData = false;
+        foreach ($payload['rows'] as $r) {
+            if (is_array($r) && ((float) ($r['orders'] ?? 0) > 0 || (float) ($r['sales'] ?? 0) > 0)) {
+                $hasData = true;
+                break;
+            }
+        }
+        if (! $hasData) {
+            return;
+        }
+        $date = (string) ($payload['date'] ?? Carbon::yesterday('America/Los_Angeles')->toDateString());
+        \Illuminate\Support\Facades\Cache::put(self::YESTERDAY_MP_CACHE_PREFIX.$date, $payload, now()->addMinutes(5));
+        \Illuminate\Support\Facades\Cache::put(self::YESTERDAY_MP_LAST_GOOD_KEY, $payload, now()->addDays(3));
     }
 
     /**

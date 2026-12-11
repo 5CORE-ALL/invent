@@ -10526,11 +10526,25 @@
                 openYesterdayMarketplaceModal();
             });
 
-            $.get('/yesterday-marketplace-metrics').done(function(res) {
-                const rows = (res && res.data && res.data.rows) ? res.data.rows : [];
-                applyYViewsBadge(rows);
-                applyYOrdersBadge(rows);
-            });
+            // Y Orders / Y Views / Y CVR badges. The feed can be slow or fail on a cold load, which
+            // used to leave the badges on Orders 0 / Views 0 / CVR "-": retry a few times.
+            (function loadYesterdayMpBadges(attempt) {
+                $.get('/yesterday-marketplace-metrics').done(function(res) {
+                    const rows = (res && res.data && res.data.rows) ? res.data.rows : [];
+                    if (!rows.length && attempt < 3) {
+                        setTimeout(function() { loadYesterdayMpBadges(attempt + 1); }, 4000 * attempt);
+                        return;
+                    }
+                    applyYViewsBadge(rows);
+                    applyYOrdersBadge(rows);
+                }).fail(function() {
+                    if (attempt < 3) {
+                        setTimeout(function() { loadYesterdayMpBadges(attempt + 1); }, 4000 * attempt);
+                    } else if (window.console) {
+                        console.warn('Y Orders / Views / CVR feed (/yesterday-marketplace-metrics) failed after 3 tries');
+                    }
+                });
+            })(1);
 
             $.get('/active-channel-npft-nroi').done(function(res) {
                 if (!res || !res.success) return;

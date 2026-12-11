@@ -193,6 +193,8 @@ class CalculateChannelMasterData extends Command
                     // (not from the channel rows), so read the same source and save it under
                     // the day it measured.
                     $yPayload = app(YesterdayMarketplaceMetricsService::class)->build();
+                    // Warm the page's /yesterday-marketplace-metrics feed (Y Orders / Views / CVR badges).
+                    \App\Http\Controllers\Channels\ChannelMasterController::storeYesterdayMarketplacePayload($yPayload);
                     $yWritten = \App\Support\Marketplace\AmmColumnHistory::recordYesterday(
                         $yPayload['rows'] ?? [],
                         Carbon::parse((string) ($yPayload['date'] ?? now('America/Los_Angeles')->subDay()->toDateString()), 'America/Los_Angeles')->startOfDay()
