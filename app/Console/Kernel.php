@@ -3182,6 +3182,16 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log));
 
+        // Auto Push switch of /tiktok-dashboard: while it is ON, queue Sbgt as the TikTok daily budget of every
+        // campaign where they differ (the GitHub relay applies the queue within ~5 min). Does nothing while OFF.
+        $ist($schedule->command('tiktok:push-sbgt-budgets --respect-switch')
+            ->everyThirtyMinutes()
+            ->timezone('Asia/Kolkata')
+            ->name('tiktok-push-sbgt-budgets')
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->appendOutputTo($log));
+
         // Intraday refresh of /facebook-all-ads-sheet: re-sync campaigns + last 30 days of
         // insights + lifetime stats from Meta, then verify. Keeps the sheet from drifting
         // between the daily 19:00–19:55 IST syncs (Meta keeps revising spend / impr / clicks).

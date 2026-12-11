@@ -42,6 +42,37 @@ class TikTokSbgtRule
         ];
     }
 
+    /** Key of the Auto Push switch on /tiktok-dashboard (same table, separate row from the rule itself). */
+    public const AUTO_PUSH_KEY = 'tiktok_dashboard_auto_push';
+
+    /** Auto Push switch: while ON the scheduler queues Sbgt as the TikTok daily budget. OFF by default. */
+    public static function autoPushEnabled(): bool
+    {
+        try {
+            if (Schema::hasTable('tiktok_sbgt_rules')) {
+                $row = DB::table('tiktok_sbgt_rules')->where('key', self::AUTO_PUSH_KEY)->first();
+                $rule = $row ? json_decode((string) $row->rule, true) : null;
+
+                return is_array($rule) && ! empty($rule['enabled']);
+            }
+        } catch (\Throwable) {
+            // treat as off
+        }
+
+        return false;
+    }
+
+    public static function setAutoPush(bool $on): void
+    {
+        if (! Schema::hasTable('tiktok_sbgt_rules')) {
+            throw new \RuntimeException('The rules table does not exist yet.');
+        }
+        DB::table('tiktok_sbgt_rules')->updateOrInsert(
+            ['key' => self::AUTO_PUSH_KEY],
+            ['rule' => json_encode(['enabled' => $on]), 'updated_at' => now(), 'created_at' => now()]
+        );
+    }
+
     /** Is the rule switched on? Off by default: until it is turned on, no Sbgt is suggested. */
     public static function enabled(): bool
     {

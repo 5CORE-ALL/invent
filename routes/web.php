@@ -8329,6 +8329,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/tiktok-dashboard/badge-history', 'badgeHistory')->name('tiktok.dashboard.badge.history');
         Route::get('/tiktok-dashboard/rule', 'getRule')->name('tiktok.dashboard.rule.get');
         Route::post('/tiktok-dashboard/rule', 'saveRule')->name('tiktok.dashboard.rule.save');
+        Route::post('/tiktok-dashboard/auto-push', 'saveAutoPush')->name('tiktok.dashboard.auto.push');
     });
 
     Route::controller(\App\Http\Controllers\Campaigns\Tiktok2DashboardController::class)->group(function () {

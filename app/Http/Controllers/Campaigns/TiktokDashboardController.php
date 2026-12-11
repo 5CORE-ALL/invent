@@ -20,7 +20,23 @@ class TiktokDashboardController extends Controller
 {
     public function index()
     {
-        return view('campaign.tiktok.tiktok_dashboard');
+        return view('campaign.tiktok.tiktok_dashboard', ['autoPushOn' => TikTokSbgtRule::autoPushEnabled()]);
+    }
+
+    /** Auto Push switch. Turning it ON needs the Sbgt rule to be ON (otherwise there is nothing to push). */
+    public function saveAutoPush(Request $request): JsonResponse
+    {
+        $on = $request->boolean('enabled');
+        if ($on && ! TikTokSbgtRule::enabled()) {
+            return response()->json(['success' => false, 'error' => 'Switch the Sbgt rule ON (Sbgt Rule button) before turning Auto Push on.'], 422);
+        }
+        try {
+            TikTokSbgtRule::setAutoPush($on);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
+        }
+
+        return response()->json(['success' => true, 'enabled' => TikTokSbgtRule::autoPushEnabled()]);
     }
 
     /** Current Sbgt rule bands (defaults when nothing is saved yet). */

@@ -85,6 +85,13 @@
                     <button type="button" class="btn btn-sm btn-success d-none" id="tt-push-all" title="Push Sbgt to TikTok as the daily budget of every listed campaign where it differs">
                         <i class="fas fa-upload me-1"></i>Push Sbgt <span class="badge bg-light text-dark ms-1" id="tt-push-all-n">0</span>
                     </button>
+                    {{-- Auto Push: while ON, every 30 min the server queues Sbgt as the TikTok daily budget (needs the Sbgt rule ON). Default OFF. --}}
+                    <div class="form-check form-switch mb-0 ms-1 d-flex align-items-center gap-2" title="While ON, Sbgt is pushed to TikTok as the daily budget automatically (every 30 min). Needs the Sbgt rule ON.">
+                        <input class="form-check-input" type="checkbox" role="switch" id="tt-auto-push" @checked($autoPushOn ?? false)>
+                        <label class="form-check-label fw-bold small mb-0" for="tt-auto-push">Auto Push
+                            <span id="tt-auto-push-txt" class="badge {{ ($autoPushOn ?? false) ? 'bg-success' : 'bg-secondary' }}">{{ ($autoPushOn ?? false) ? 'ON' : 'OFF' }}</span>
+                        </label>
+                    </div>
                 </div>
             </div>
             <div class="card-body py-1 border-top">
@@ -232,6 +239,7 @@
     // Budget pushes go through the GMV Max push queue (TikTok blocks the server IP, so a GitHub job applies them within ~5 min).
     const PUSH_BUDGETS_URL = "{{ route('tiktok.gmv.max.campaigns.push.budgets') }}";
     const PUSH_LOG_URL = "{{ route('tiktok.gmv.max.campaigns.push.log') }}";
+    const AUTO_PUSH_URL = "{{ route('tiktok.dashboard.auto.push') }}";
     const CSRF = "{{ csrf_token() }}";
 
     function money(n) { return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -779,6 +787,28 @@
                 refreshPushAll();
                 btn.prop('disabled', false);
             });
+        });
+
+        // Auto Push switch (default OFF). Server refuses ON while the Sbgt rule is OFF; the checkbox then flips back.
+        $('#tt-auto-push').on('change', function() {
+            const box = $(this), on = box.prop('checked');
+            if (on && !confirm('Turn Auto Push ON?\n\nEvery 30 minutes the server will set the TikTok daily budget of each campaign to its Sbgt (campaigns at Sbgt, disabled ones and Sbgt 0 are skipped). Budgets are applied by TikTok within ~5 minutes of being queued.')) {
+                box.prop('checked', false);
+                return;
+            }
+            box.prop('disabled', true);
+            $.ajax({ url: AUTO_PUSH_URL, method: 'POST', contentType: 'application/json', headers: { 'X-CSRF-TOKEN': CSRF }, data: JSON.stringify({ enabled: on }) })
+                .done(function(r) {
+                    const now = !!(r && r.enabled);
+                    box.prop('checked', now);
+                    $('#tt-auto-push-txt').text(now ? 'ON' : 'OFF').toggleClass('bg-success', now).toggleClass('bg-secondary', !now);
+                    pushToast('Auto Push is ' + (now ? 'ON - Sbgt will be pushed to TikTok every 30 minutes.' : 'OFF.'), true);
+                })
+                .fail(function(x) {
+                    box.prop('checked', !on);
+                    pushToast((x.responseJSON && (x.responseJSON.error || x.responseJSON.message)) || 'Could not change the switch.', false);
+                })
+                .always(function() { box.prop('disabled', false); });
         });
 
         const table = new Tabulator('#tt-table', {
