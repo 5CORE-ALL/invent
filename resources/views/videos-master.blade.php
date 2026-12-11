@@ -192,7 +192,8 @@
                                     Setup: <span id="setupMissingCount" class="text-danger fw-bold">0</span> | 
                                     TS: <span id="troubleshootingMissingCount" class="text-danger fw-bold">0</span> | 
                                     BS: <span id="brandStoryMissingCount" class="text-danger fw-bold">0</span> | 
-                                    PB: <span id="productBenefitsMissingCount" class="text-danger fw-bold">0</span>
+                                    PB: <span id="productBenefitsMissingCount" class="text-danger fw-bold">0</span> | 
+                                    WH: <span id="warehouseMissingCount" class="text-danger fw-bold">0</span>
                                 </small>
                                 <button type="button" id="videoCatToggle" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-2" style="font-size:12px;">
                                     <i class="fas fa-layer-group"></i> By category
@@ -211,6 +212,7 @@
                                             <th class="text-end">TS</th>
                                             <th class="text-end">BS</th>
                                             <th class="text-end">PB</th>
+                                            <th class="text-end">WH</th>
                                             <th class="text-end">Total missing</th>
                                         </tr>
                                     </thead>
@@ -332,6 +334,17 @@
                                 <option value="Assigned">Assigned</option>
                             </select>
                         </div>
+
+                        <div class="mb-3">
+                            <label for="video_warehouse" class="form-label">Warehouse Video</label>
+                            <input type="url" class="form-control" id="video_warehouse" name="video_warehouse" placeholder="https://">
+                            <select class="form-select form-select-sm mt-1" id="video_warehouse_status" name="video_warehouse_status">
+                                <option value="">-- Status --</option>
+                                <option value="N/R">N/R</option>
+                                <option value="Done/Uploaded">Done/Uploaded</option>
+                                <option value="Assigned">Assigned</option>
+                            </select>
+                        </div>
                     </form>
                 </div>
                 <div class="modal-footer">
@@ -392,7 +405,8 @@
             video_setup: 'Setup',
             video_troubleshooting: 'Troubleshooting',
             video_brand_story: 'Brand Story',
-            video_product_benefits: 'Product Benefits'
+            video_product_benefits: 'Product Benefits',
+            video_warehouse: 'Warehouse'
         };
         const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'avi', 'mkv', 'wmv', 'mpg', 'mpeg'];
         let videoUploadRunning = false;
@@ -614,7 +628,9 @@
                     video_brand_story: item.video_brand_story || '',
                     video_brand_story_status: item.video_brand_story_status || '',
                     video_product_benefits: item.video_product_benefits || '',
-                    video_product_benefits_status: item.video_product_benefits_status || ''
+                    video_product_benefits_status: item.video_product_benefits_status || '',
+                    video_warehouse: item.video_warehouse || '',
+                    video_warehouse_status: item.video_warehouse_status || ''
                 };
                 fetch('/videos-master/save', {
                     method: 'POST',
@@ -909,6 +925,15 @@
                         }
                     },
                     {
+                        title: "WH",
+                        field: "video_warehouse",
+                        width: 70,
+                        hozAlign: "center",
+                        formatter: function(cell) {
+                            return videoColumnFormatter(cell, 'video_warehouse');
+                        }
+                    },
+                    {
                         title: "Action",
                         field: "action",
                         width: 100,
@@ -996,7 +1021,8 @@
                         'video_setup',
                         'video_troubleshooting',
                         'video_brand_story',
-                        'video_product_benefits'
+                        'video_product_benefits',
+                        'video_warehouse'
                     ];
                     videoFields.forEach(field => {
                         const input = document.getElementById(field);
@@ -1050,7 +1076,9 @@
                 video_brand_story: document.getElementById('video_brand_story').value,
                 video_brand_story_status: document.getElementById('video_brand_story_status').value,
                 video_product_benefits: document.getElementById('video_product_benefits').value,
-                video_product_benefits_status: document.getElementById('video_product_benefits_status').value
+                video_product_benefits_status: document.getElementById('video_product_benefits_status').value,
+                video_warehouse: document.getElementById('video_warehouse').value,
+                video_warehouse_status: document.getElementById('video_warehouse_status').value
             };
 
             const saveBtn = document.getElementById('saveVideoBtn');
@@ -1105,7 +1133,9 @@
                     'Brand Story': item.video_brand_story || '',
                     'Brand Story Status': item.video_brand_story_status || '',
                     'Product Benefits': item.video_product_benefits || '',
-                    'Product Benefits Status': item.video_product_benefits_status || ''
+                    'Product Benefits Status': item.video_product_benefits_status || '',
+                    'Warehouse': item.video_warehouse || '',
+                    'Warehouse Status': item.video_warehouse_status || ''
                 }));
 
             const ws = XLSX.utils.json_to_sheet(exportData);
@@ -1168,6 +1198,11 @@
                     video_product_benefits: row['Product Benefits'] || '',
                     video_product_benefits_status: row['Product Benefits Status'] || ''
                 };
+                // Sheets exported before the Warehouse video existed must not clear it.
+                if ('Warehouse' in row || 'Warehouse Status' in row) {
+                    videoData.video_warehouse = row['Warehouse'] || '';
+                    videoData.video_warehouse_status = row['Warehouse Status'] || '';
+                }
 
                 return fetch('/videos-master/save', {
                     method: 'POST',
@@ -1233,7 +1268,8 @@
                            (data.video_setup && data.video_setup.toLowerCase().includes(searchStr)) ||
                            (data.video_troubleshooting && data.video_troubleshooting.toLowerCase().includes(searchStr)) ||
                            (data.video_brand_story && data.video_brand_story.toLowerCase().includes(searchStr)) ||
-                           (data.video_product_benefits && data.video_product_benefits.toLowerCase().includes(searchStr));
+                           (data.video_product_benefits && data.video_product_benefits.toLowerCase().includes(searchStr)) ||
+                           (data.video_warehouse && data.video_warehouse.toLowerCase().includes(searchStr));
                 });
             }
 
@@ -1256,7 +1292,8 @@
                            isMissing(data.video_setup) || 
                            isMissing(data.video_troubleshooting) || 
                            isMissing(data.video_brand_story) || 
-                           isMissing(data.video_product_benefits);
+                           isMissing(data.video_product_benefits) ||
+                           isMissing(data.video_warehouse);
                 });
             }
 
@@ -1297,11 +1334,13 @@
             let troubleshootingMissingCount = 0;
             let brandStoryMissingCount = 0;
             let productBenefitsMissingCount = 0;
+            let warehouseMissingCount = 0;
 
             // Missing videos per product category (parent SKUs are left out, as in the totals above).
             const videoFields = [
                 ['po', 'video_product_overview'], ['shop', 'video_unboxing'], ['howto', 'video_how_to'], ['setup', 'video_setup'],
                 ['ts', 'video_troubleshooting'], ['bs', 'video_brand_story'], ['pb', 'video_product_benefits'],
+                ['wh', 'video_warehouse'],
             ];
             const byCategory = new Map();
 
@@ -1310,7 +1349,7 @@
                 if (item.SKU && !String(item.SKU).toUpperCase().includes('PARENT')) {
                     const catName = String(item.video_category || '').trim() || 'Uncategorized';
                     if (!byCategory.has(catName)) {
-                        byCategory.set(catName, { skus: 0, po: 0, shop: 0, howto: 0, setup: 0, ts: 0, bs: 0, pb: 0 });
+                        byCategory.set(catName, { skus: 0, po: 0, shop: 0, howto: 0, setup: 0, ts: 0, bs: 0, pb: 0, wh: 0 });
                     }
                     const cat = byCategory.get(catName);
                     cat.skus++;
@@ -1325,6 +1364,7 @@
                     if (isMissing(item.video_troubleshooting)) troubleshootingMissingCount++;
                     if (isMissing(item.video_brand_story)) brandStoryMissingCount++;
                     if (isMissing(item.video_product_benefits)) productBenefitsMissingCount++;
+                    if (isMissing(item.video_warehouse)) warehouseMissingCount++;
                 }
             });
 
@@ -1340,14 +1380,15 @@
             document.getElementById('troubleshootingMissingCount').textContent = troubleshootingMissingCount;
             document.getElementById('brandStoryMissingCount').textContent = brandStoryMissingCount;
             document.getElementById('productBenefitsMissingCount').textContent = productBenefitsMissingCount;
+            document.getElementById('warehouseMissingCount').textContent = warehouseMissingCount;
 
             // Per-category table: most missing first, with a totals row.
             const catBody = document.getElementById('videoCatBody');
             if (catBody) {
-                const keys = ['po', 'shop', 'howto', 'setup', 'ts', 'bs', 'pb'];
+                const keys = ['po', 'shop', 'howto', 'setup', 'ts', 'bs', 'pb', 'wh'];
                 const totalOf = c => keys.reduce((n, k) => n + c[k], 0);
                 const rows = Array.from(byCategory.entries()).sort((a, b) => totalOf(b[1]) - totalOf(a[1]) || a[0].localeCompare(b[0]));
-                const sum = { skus: 0, po: 0, shop: 0, howto: 0, setup: 0, ts: 0, bs: 0, pb: 0 };
+                const sum = { skus: 0, po: 0, shop: 0, howto: 0, setup: 0, ts: 0, bs: 0, pb: 0, wh: 0 };
                 const cell = n => '<td class="text-end' + (n > 0 ? ' text-danger fw-bold' : ' text-muted') + '">' + n + '</td>';
                 let html = '';
                 rows.forEach(([name, c]) => {

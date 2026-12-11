@@ -4115,6 +4115,8 @@ PROMPT;
                 'video_brand_story_status' => 'nullable|string|in:N/R,Done/Uploaded,Assigned',
                 'video_product_benefits' => 'nullable|string|max:500',
                 'video_product_benefits_status' => 'nullable|string|in:N/R,Done/Uploaded,Assigned',
+                'video_warehouse' => 'nullable|string|max:500',
+                'video_warehouse_status' => 'nullable|string|in:N/R,Done/Uploaded,Assigned',
             ]);
 
             // Try both uppercase SKU and lowercase sku columns
@@ -4144,6 +4146,13 @@ PROMPT;
             $product->video_brand_story_status = $validated['video_brand_story_status'] ?? null;
             $product->video_product_benefits = $validated['video_product_benefits'] ?? null;
             $product->video_product_benefits_status = $validated['video_product_benefits_status'] ?? null;
+            // Warehouse is only changed when the page sends it (an old cached page does not).
+            if (array_key_exists('video_warehouse', $validated)) {
+                $product->video_warehouse = $validated['video_warehouse'] ?? null;
+            }
+            if (array_key_exists('video_warehouse_status', $validated)) {
+                $product->video_warehouse_status = $validated['video_warehouse_status'] ?? null;
+            }
             $product->save();
 
             return response()->json([

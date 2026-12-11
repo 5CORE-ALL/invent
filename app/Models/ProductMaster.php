@@ -111,6 +111,8 @@ class ProductMaster extends Model
         'video_brand_story_status',
         'video_product_benefits',
         'video_product_benefits_status',
+        'video_warehouse',
+        'video_warehouse_status',
     ];
 
     public function setTemuShipAttribute($value)

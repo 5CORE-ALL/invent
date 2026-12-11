@@ -21,6 +21,7 @@ class VideosMasterController extends Controller
         'video_troubleshooting' => 'Troubleshooting',
         'video_brand_story' => 'Brand Story',
         'video_product_benefits' => 'Product Benefits',
+        'video_warehouse' => 'Warehouse',
     ];
 
     private const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'avi', 'mkv', 'wmv', 'mpg', 'mpeg'];
@@ -279,6 +280,8 @@ class VideosMasterController extends Controller
                 'video_brand_story_status' => $product->video_brand_story_status,
                 'video_product_benefits' => $product->video_product_benefits,
                 'video_product_benefits_status' => $product->video_product_benefits_status,
+                'video_warehouse' => $product->video_warehouse,
+                'video_warehouse_status' => $product->video_warehouse_status,
             ];
 
             // Merge the Values array (if not null)
