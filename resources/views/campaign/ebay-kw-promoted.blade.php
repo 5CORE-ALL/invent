@@ -364,7 +364,7 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         } },
         { title: 'INV', field: 'inv', formatter: invFmt, sorter: 'number', width: 70, headerTooltip: 'Shopify INV of the parent, summed across its child SKUs.' },
         { title: 'Dil', field: 'dil', formatter: dilFmt, sorter: 'number', width: 70, headerTooltip: 'Dil = OV L30 ÷ Shopify INV. Red under 25% · Green 25–50% · Pink 50%+.' },
-        { title: 'Budget', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
+        { title: 'Bgt', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
         metricGroup('l30', 'L30'),
         metricGroup('l7', 'L7'),
         metricGroup('l1', 'L1'),
