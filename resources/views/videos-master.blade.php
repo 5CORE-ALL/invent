@@ -5,7 +5,7 @@
 
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
     <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
 
@@ -150,7 +150,16 @@
         }
 
         .vm-thumb-empty {
-            background: linear-gradient(135deg, #374151 0%, #111827 100%);
+            background: linear-gradient(135deg, #64748b 0%, #334155 100%);
+            color: #e2e8f0;
+            font-size: 10px;
+            line-height: 46px;
+            text-align: center;
+            text-transform: capitalize;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            padding: 0 4px;
         }
 
         .vm-play {
@@ -158,9 +167,6 @@
             left: 50%;
             top: 50%;
             transform: translate(-50%, -50%);
-            color: rgba(255, 255, 255, 0.92);
-            font-size: 20px;
-            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
             pointer-events: none;
         }
 
@@ -177,6 +183,9 @@
             background: rgba(0, 0, 0, 0.6);
             border-radius: 3px;
             text-decoration: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
 
         .vm-dl:hover {
@@ -469,6 +478,41 @@
             return /^\/?storage\/videos_master\//.test(path);
         }
 
+        // Icons of the thumbnails are inline SVG so they do not depend on an icon font.
+        const VM_PLAY_SVG = '<svg class="vm-play" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="rgba(0,0,0,.45)"/><path d="M9.5 7.5v9l7.5-4.5z" fill="#fff"/></svg>';
+        const VM_DOWNLOAD_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 3v11m0 0l-4-4m4 4l4-4M5 19h14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+        // Thumbnail of a video link. Where the browser can read a picture from the link (an uploaded file,
+        // a direct video file, Dropbox, YouTube, Google Drive) it is shown; otherwise a tile with the site name.
+        function videoThumbHtml(url) {
+            const safe = escapeHtml(url);
+            const frame = function (src) {
+                return '<video class="vm-thumb" src="' + escapeHtml(src) + '#t=0.5" preload="metadata" muted playsinline></video>';
+            };
+            if (isUploadedVideo(url)) return frame(url);
+
+            const youtube = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+            if (youtube) {
+                return '<img class="vm-thumb" loading="lazy" src="https://img.youtube.com/vi/' + youtube[1] + '/mqdefault.jpg" alt="">';
+            }
+
+            const drive = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:.*&)?id=)([A-Za-z0-9_-]{10,})/i);
+            if (drive) {
+                return '<img class="vm-thumb" loading="lazy" referrerpolicy="no-referrer" src="https://drive.google.com/thumbnail?id=' + drive[1] + '&sz=w200" alt="">';
+            }
+
+            if (/dropbox\.com/i.test(url)) {
+                const raw = url.replace(/^https?:\/\/(?:www\.)?dropbox\.com/i, 'https://dl.dropboxusercontent.com').replace(/([?&])dl=\d/, '$1raw=1');
+                return frame(raw + (/[?&]raw=1/.test(raw) ? '' : (raw.indexOf('?') === -1 ? '?raw=1' : '&raw=1')));
+            }
+
+            if (/\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(url)) return frame(url);
+
+            let host = '';
+            try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { host = ''; }
+            return '<span class="vm-thumb vm-thumb-empty" title="' + safe + '">' + escapeHtml(host.split('.').slice(-2, -1)[0] || 'video') + '</span>';
+        }
+
         function videoDownloadUrl(sku, field) {
             return '/videos-master/download?sku=' + encodeURIComponent(sku) + '&field=' + encodeURIComponent(field);
         }
@@ -713,20 +757,12 @@
                     const url = String(item[fieldName]).trim();
                     // Thumbnail: a video uploaded here shows its first frame, a YouTube link shows its cover,
                     // any other link (Dropbox, Drive...) cannot be previewed and shows a plain play tile.
-                    let thumb;
-                    const youtube = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
-                    if (isUploadedVideo(url)) {
-                        thumb = `<video class="vm-thumb" src="${escapeHtml(url)}#t=0.5" preload="metadata" muted playsinline></video>`;
-                    } else if (youtube) {
-                        thumb = `<img class="vm-thumb" loading="lazy" src="https://img.youtube.com/vi/${youtube[1]}/mqdefault.jpg" alt="">`;
-                    } else {
-                        thumb = `<span class="vm-thumb vm-thumb-empty"></span>`;
-                    }
+                    const thumb = videoThumbHtml(url);
                     let html = `<div class="vm-thumb-wrap">
-                        <a href="${escapeHtml(url)}" target="_blank" rel="noopener" title="Click to watch video">${thumb}<i class="fas fa-play-circle vm-play"></i></a>`;
+                        <a href="${escapeHtml(url)}" target="_blank" rel="noopener" title="Click to watch video">${thumb}${VM_PLAY_SVG}</a>`;
                     // A video uploaded here can be downloaded; links to other sites cannot.
                     if (isUploadedVideo(url)) {
-                        html += `<a href="${videoDownloadUrl(item.SKU, fieldName)}" class="vm-dl" title="Download video"><i class="fas fa-download"></i></a>`;
+                        html += `<a href="${videoDownloadUrl(item.SKU, fieldName)}" class="vm-dl" title="Download video">${VM_DOWNLOAD_SVG}</a>`;
                     }
                     return html + '</div>';
                 } else {
