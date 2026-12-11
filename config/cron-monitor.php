@@ -179,6 +179,11 @@ return [
     'chunks' => [
         'size' => (int) env('CRON_MONITOR_CHUNK_SIZE', 50),
         'checkpoint_every' => (int) env('CRON_MONITOR_CHECKPOINT_EVERY', 1),
+        // A resume checkpoint only makes sense for the SAME run (a crash a few minutes/hours ago). Older than this
+        // it belongs to a different day's list, so it is ignored and the job starts from item 0. Without this a
+        // checkpoint left by one failed run (e.g. eBay Under bids, offset 200, Sept 22) made every later run
+        // "resume" past the end of the list and update nothing.
+        'checkpoint_max_age_hours' => (int) env('CRON_MONITOR_CHECKPOINT_MAX_AGE_HOURS', 6),
         // Per-chunk DB::transaction for processQueryById (API path stays false)
         'use_db_transaction' => (bool) env('CRON_MONITOR_CHUNK_DB_TX', true),
     ],

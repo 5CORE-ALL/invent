@@ -44,10 +44,18 @@ class CheckpointService
 
     public function load(string $jobName): ?CronExecutionCheckpoint
     {
-        return CronExecutionCheckpoint::query()
+        $checkpoint = CronExecutionCheckpoint::query()
             ->where('job_name', $jobName)
             ->orderByDesc('updated_at')
             ->first();
+
+        // A stale checkpoint is never a valid resume point (the item list changes every day).
+        $maxAge = (int) config('cron-monitor.chunks.checkpoint_max_age_hours', 6);
+        if ($checkpoint && $maxAge > 0 && $checkpoint->updated_at && $checkpoint->updated_at->lt(now()->subHours($maxAge))) {
+            return null;
+        }
+
+        return $checkpoint;
     }
 
     public function clear(string $jobName): void
