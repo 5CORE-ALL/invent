@@ -38,6 +38,7 @@
     #ekp-count { font-size: 12px; }
     #ebay-kw-promoted-table .tabulator-col-title { font-size: 11px; }
     .ekp-run { background: #198754; color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 700; }
+    .ekp-other { background: #6c757d; color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 700; }
 </style>
 @endsection
 
@@ -75,11 +76,11 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
             meta.textContent = response.error;
             return [];
         }
-        count.textContent = (response.count || 0) + ' running';
+        count.textContent = (response.running || 0) + ' running · ' + (response.count || 0) + ' with results';
         count.className = 'badge bg-success';
         const fetched = response.fetched_at ? 'Campaigns fetched ' + response.fetched_at : '';
         const results = response.results_pulled_at ? ' · Priority results ' + response.results_pulled_at : ' · Priority results not pulled yet';
-        meta.textContent = 'Promoted Listings Priority · RUNNING · ' + fetched + results;
+        meta.textContent = 'Promoted Listings Priority · ' + fetched + results;
         return response.data || [];
     },
     layout: 'fitDataFill',
@@ -91,7 +92,10 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
     placeholder: 'No running Promoted Listings Priority campaigns.',
     columns: [
         { title: 'Campaign', field: 'campaign_name', hozAlign: 'left', headerHozAlign: 'left', frozen: true, minWidth: 220 },
-        { title: 'Status', field: 'status', width: 100, formatter: (cell) => '<span class="ekp-run">' + (cell.getValue() || '') + '</span>' },
+        { title: 'Status', field: 'status', width: 100, formatter: (cell) => {
+            const v = cell.getValue() || '';
+            return '<span class="' + (v === 'RUNNING' ? 'ekp-run' : 'ekp-other') + '">' + v + '</span>';
+        } },
         { title: 'Budget', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
         ...metricCols('l30', 'L30'),
         ...metricCols('l7', 'L7'),

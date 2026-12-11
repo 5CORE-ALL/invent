@@ -43,6 +43,7 @@ class EbayKwPromotedController extends Controller
             ], 502);
         }
 
+        $campaigns = array_merge($campaigns, $this->priorityResultCampaigns(array_column($campaigns, 'campaign_id')));
         $metrics = $this->metricsByCampaign(array_column($campaigns, 'campaign_id'));
         $rows = [];
         foreach ($campaigns as $campaign) {
@@ -56,9 +57,12 @@ class EbayKwPromotedController extends Controller
 
         usort($rows, static fn ($a, $b) => strcasecmp($a['campaign_name'], $b['campaign_name']));
 
+        $running = count(array_filter($rows, static fn ($row) => $row['status'] === 'RUNNING'));
+
         return response()->json([
             'data' => $rows,
             'count' => count($rows),
+            'running' => $running,
             'fetched_at' => now()->format('Y-m-d H:i'),
             'results_pulled_at' => $this->latestReportAt($metrics),
         ]);
@@ -199,6 +203,44 @@ class EbayKwPromotedController extends Controller
         } while ($more);
 
         return $rows;
+    }
+
+    /**
+     * Priority report campaigns that have clicks, impressions, or sales,
+     * including ones eBay no longer has as RUNNING.
+     *
+     * @param  list<string>  $already
+     * @return list<array{campaign_id:string,campaign_name:string,status:string,daily_budget:float,funding:string}>
+     */
+    private function priorityResultCampaigns(array $already): array
+    {
+        $have = array_flip($already);
+        $out = [];
+
+        EbayPriorityReport::query()
+            ->whereIn('report_range', ['L30', 'L7', 'L1'])
+            ->where(function ($query) {
+                $query->where('cpc_clicks', '>', 0)
+                    ->orWhere('cpc_impressions', '>', 0)
+                    ->orWhere('cpc_attributed_sales', '>', 0);
+            })
+            ->orderByRaw("FIELD(report_range, 'L30', 'L7', 'L1')")
+            ->get()
+            ->each(function (EbayPriorityReport $row) use (&$out, $have) {
+                $id = (string) $row->campaign_id;
+                if ($id === '' || isset($have[$id]) || isset($out[$id])) {
+                    return;
+                }
+                $out[$id] = [
+                    'campaign_id' => $id,
+                    'campaign_name' => (string) $row->campaign_name,
+                    'status' => strtoupper((string) ($row->campaignStatus ?: '')),
+                    'daily_budget' => (float) ($row->campaignBudgetAmount ?? 0),
+                    'funding' => 'COST_PER_CLICK',
+                ];
+            });
+
+        return array_values($out);
     }
 
     /**
