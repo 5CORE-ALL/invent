@@ -19,7 +19,7 @@ class AlibabaInventoryUpdateTest extends TestCase
         ]);
     }
 
-    public function test_inventory_push_sends_a_plus_delta_for_the_warehouse_on_the_sku_id(): void
+    public function test_inventory_push_sets_the_exact_stock_on_the_sku_id(): void
     {
         Http::fake(function ($request) {
             $method = (string) ($request['method'] ?? '');
@@ -36,7 +36,7 @@ class AlibabaInventoryUpdateTest extends TestCase
                     ],
                 ]);
             }
-            if ($method === '/icbu/product/inventory/update') {
+            if ($method === '/icbu/product/edit-inventory') {
                 return Http::response(['success' => true]);
             }
 
@@ -53,19 +53,20 @@ class AlibabaInventoryUpdateTest extends TestCase
         $this->assertTrue($result['success'], $result['message'] ?? '');
         $this->assertSame(1, $result['updated']);
         Http::assertSent(function ($request) {
-            if (($request['method'] ?? '') !== '/icbu/product/inventory/update') {
+            if (($request['method'] ?? '') !== '/icbu/product/edit-inventory') {
                 return false;
             }
-            $list = json_decode((string) $request['inventory_list'], true);
+            $list = json_decode((string) $request['sku_inventory'], true);
             $row = $list[0] ?? [];
 
             return str_contains($request->url(), 'https://openapi-api.alibaba.com/rest')
                 && ($request['product_id'] ?? '') === '160000043250883'
-                && ! isset($request['inventory_update_request'])
+                && ! isset($request['inventory_list'])
+                && ! isset($request['inventory'])
                 && ($row['sku_id'] ?? null) === 10001889397471
-                && ($row['inventory_code'] ?? '') === 'US_LOCAL_01'
-                && ($row['inventory'] ?? null) === 67
-                && ($row['operate'] ?? '') === 'plus';
+                && ($row['inventory'] ?? null) === 77
+                && ! isset($row['operate'])
+                && ! isset($row['inventory_code']);
         });
     }
 
@@ -86,7 +87,7 @@ class AlibabaInventoryUpdateTest extends TestCase
                     ],
                 ]);
             }
-            if ($method === '/icbu/product/inventory/update') {
+            if ($method === '/icbu/product/edit-inventory') {
                 return Http::response(['success' => true]);
             }
 
@@ -102,17 +103,16 @@ class AlibabaInventoryUpdateTest extends TestCase
 
         $this->assertTrue($result['success'], $result['message'] ?? '');
         Http::assertSent(function ($request) {
-            if (($request['method'] ?? '') !== '/icbu/product/inventory/update') {
+            if (($request['method'] ?? '') !== '/icbu/product/edit-inventory') {
                 return false;
             }
-            $list = json_decode((string) $request['inventory_list'], true);
+            $list = json_decode((string) $request['sku_inventory'], true);
 
-            return ($list[0]['inventory'] ?? null) === 13
-                && ($list[0]['operate'] ?? '') === 'sub';
+            return ($list[0]['inventory'] ?? null) === 77;
         });
     }
 
-    public function test_inventory_push_subtracts_when_alibaba_holds_more_and_skips_when_equal(): void
+    public function test_inventory_push_sets_a_lower_quantity_when_alibaba_holds_more(): void
     {
         Http::fake(function ($request) {
             $method = (string) ($request['method'] ?? '');
@@ -129,7 +129,7 @@ class AlibabaInventoryUpdateTest extends TestCase
                     ],
                 ]);
             }
-            if ($method === '/icbu/product/inventory/update') {
+            if ($method === '/icbu/product/edit-inventory') {
                 return Http::response(['success' => true]);
             }
 
@@ -145,11 +145,10 @@ class AlibabaInventoryUpdateTest extends TestCase
 
         $this->assertTrue($result['success'], $result['message'] ?? '');
         Http::assertSent(function ($request) {
-            $list = json_decode((string) ($request['inventory_list'] ?? '[]'), true);
+            $list = json_decode((string) ($request['sku_inventory'] ?? '[]'), true);
 
-            return ($request['method'] ?? '') === '/icbu/product/inventory/update'
-                && ($list[0]['inventory'] ?? null) === 13
-                && ($list[0]['operate'] ?? '') === 'sub';
+            return ($request['method'] ?? '') === '/icbu/product/edit-inventory'
+                && ($list[0]['inventory'] ?? null) === 77;
         });
     }
 
@@ -171,7 +170,7 @@ class AlibabaInventoryUpdateTest extends TestCase
                     ],
                 ]);
             }
-            if ($method === '/icbu/product/inventory/update') {
+            if ($method === '/icbu/product/edit-inventory') {
                 return Http::response(['success' => true]);
             }
 
@@ -191,14 +190,13 @@ class AlibabaInventoryUpdateTest extends TestCase
                 return ($request['product_id'] ?? '') === '160000043250883'
                     && ($request['language'] ?? '') === 'ENGLISH';
             }
-            if (($request['method'] ?? '') !== '/icbu/product/inventory/update') {
+            if (($request['method'] ?? '') !== '/icbu/product/edit-inventory') {
                 return false;
             }
-            $list = json_decode((string) $request['inventory_list'], true);
+            $list = json_decode((string) $request['sku_inventory'], true);
 
             return ($list[0]['sku_id'] ?? null) === 58224724203874
-                && ($list[0]['inventory'] ?? null) === 2
-                && ($list[0]['operate'] ?? '') === 'sub';
+                && ($list[0]['inventory'] ?? null) === 77;
         });
     }
 
@@ -212,7 +210,7 @@ class AlibabaInventoryUpdateTest extends TestCase
             if ($method === '/icbu/product/inventory/get') {
                 return Http::response(['result' => ['data_list' => [], 'success' => true], 'code' => '0']);
             }
-            if ($method === '/icbu/product/inventory/update') {
+            if ($method === '/icbu/product/edit-inventory') {
                 return Http::response(['result' => ['data' => true, 'success' => true], 'code' => '0']);
             }
 
@@ -229,15 +227,13 @@ class AlibabaInventoryUpdateTest extends TestCase
         $this->assertTrue($result['success'], $result['message'] ?? '');
         $this->assertSame(1, $result['updated']);
         Http::assertSent(function ($request) {
-            if (($request['method'] ?? '') !== '/icbu/product/inventory/update') {
+            if (($request['method'] ?? '') !== '/icbu/product/edit-inventory') {
                 return false;
             }
-            $list = json_decode((string) $request['inventory_list'], true);
-
-            return ($list[0]['sku_id'] ?? null) === -1
-                && ($list[0]['inventory'] ?? null) === 145
-                && ($list[0]['operate'] ?? '') === 'plus'
-                && ($list[0]['inventory_code'] ?? '') === 'US_LOCAL_01';
+            // No variation id: the stock goes on the product itself.
+            return ! isset($request['sku_inventory'])
+                && ($request['product_id'] ?? '') === '10000043407354'
+                && (int) ($request['inventory'] ?? -1) === 145;
         });
     }
 
@@ -276,5 +272,38 @@ class AlibabaInventoryUpdateTest extends TestCase
         $this->assertSame(0, $result['updated']);
         $this->assertStringContainsString('skuId is invalid', $result['message']);
         $this->assertSame(['14B LED'], $result['failed_skus']);
+    }
+
+    public function test_inventory_push_skips_a_sku_that_already_has_the_right_stock(): void
+    {
+        Http::fake(function ($request) {
+            $method = (string) ($request['method'] ?? '');
+            if ($method === '/icbu/product/get') {
+                return Http::response([
+                    'product' => [
+                        'productSku' => [
+                            'skus' => [[
+                                'skuCode' => '14B LED',
+                                'skuId' => 10001889397471,
+                                'inventoryDTOList' => [['inventory' => 77, 'storeCode' => 'US_LOCAL_01']],
+                            ]],
+                        ],
+                    ],
+                ]);
+            }
+
+            return Http::response(['message' => 'unexpected '.$method], 400);
+        });
+
+        $result = app(AlibabaApiService::class)->batchUpdateInventory([[
+            'product_id' => '160000043250883',
+            'sku_code' => '14B LED',
+            'inventory' => 77,
+            'shopify_qty' => 77,
+        ]]);
+
+        $this->assertTrue($result['success'], $result['message'] ?? '');
+        $this->assertSame(1, $result['updated']);
+        Http::assertNotSent(fn ($request) => ($request['method'] ?? '') === '/icbu/product/edit-inventory');
     }
 }
