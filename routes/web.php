@@ -29,17 +29,9 @@ use App\Http\Controllers\Campaigns\CampaignImportController;
 use App\Http\Controllers\Campaigns\Ebay2MissingAdsController;
 use App\Http\Controllers\Campaigns\Ebay3MissingAdsController;
 use App\Http\Controllers\Campaigns\Ebay2PMTAdController;
-use App\Http\Controllers\Campaigns\Ebay2RunningAdsController;
-use App\Http\Controllers\Campaigns\Ebay2UtilizedAdsController;
-use App\Http\Controllers\Campaigns\Ebay3AcosController;
-use App\Http\Controllers\Campaigns\Ebay3KeywordAdsController;
-use App\Http\Controllers\Campaigns\Ebay3PinkDilAdController;
-use App\Http\Controllers\Campaigns\Ebay3RunningAdsController;
 use App\Http\Controllers\Campaigns\Ebay3UtilizedAdsController;
-use App\Http\Controllers\Campaigns\EbayKwAdsController;
 use App\Http\Controllers\Campaigns\EbayMissingAdsController;
 use App\Http\Controllers\Campaigns\EbayOverUtilizedBgtController;
-use App\Http\Controllers\Campaigns\EbayPinkDilAdController;
 use App\Http\Controllers\Campaigns\EbayPMPAdsController;
 use App\Http\Controllers\Campaigns\EbayCampaignAdsController;
 use App\Http\Controllers\Campaigns\Ebay2CampaignAdsController;
@@ -48,7 +40,6 @@ use App\Http\Controllers\Campaigns\Temu2MissingAdsController;
 use App\Http\Controllers\Campaigns\Temu2AdsController;
 use App\Http\Controllers\Campaigns\TemuAdsController;
 use App\Http\Controllers\Campaigns\Ebay3CampaignAdsController;
-use App\Http\Controllers\Campaigns\EbayRunningAdsController;
 use App\Http\Controllers\Campaigns\GoogleSerpCampaignsController;
 use App\Http\Controllers\Campaigns\GoogleYoutubeAdsCampaignsController;
 use App\Http\Controllers\Campaigns\GoogleShoppingCampaignsController;
@@ -125,7 +116,6 @@ use App\Http\Controllers\MarketingMaster\VideoAdsMasterController;
 use App\Http\Controllers\MarketingMaster\VideoPostedController;
 use App\Http\Controllers\MarketingMaster\YoutubeAdsManagerController;
 use App\Http\Controllers\MarketPlace\ACOSControl\AmazonACOSController;
-use App\Http\Controllers\MarketPlace\ACOSControl\EbayACOSController;
 use App\Http\Controllers\MarketPlace\AlibabaAnalyticsController;
 use App\Http\Controllers\MarketPlace\OfferUpAnalyticsController;
 use App\Http\Controllers\MarketPlace\CjDropshippingAnalyticsController;
@@ -5852,11 +5842,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/ebay-refresh-metrics/{channel}/status', [\App\Http\Controllers\MarketPlace\EbayMetricsRefreshController::class, 'status'])
         ->whereIn('channel', ['ebay1', 'ebay2', 'ebay3'])->name('ebay.refresh.metrics.status');
     Route::post('/ebay2/save-links', [EbayTwoController::class, 'saveLinks'])->name('ebay2.save.links');
-    Route::get('/ebay2-kw-ads-view', fn () => view('market-places.ebay2_kw_ads_view'))->name('ebay2.kw.ads.view');
-    Route::post('/ebay2-kw-ads-view/pull', [EbayTwoController::class, 'pullKwAdsReports'])->name('ebay2.kw.ads.pull');
-    Route::get('/ebay2-kw-ads-view/pull-status', [EbayTwoController::class, 'kwPullStatus'])->name('ebay2.kw.ads.pull.status');
-    Route::get('/ebay2-kw-ads-view/campaigns', [EbayTwoController::class, 'kwCampaigns'])->name('ebay2.kw.ads.campaigns');
-    Route::get('/ebay2-kw-ads-view/total-sales', [EbayTwoController::class, 'kwTotalSales'])->name('ebay2.kw.ads.total.sales');
     Route::get('/ebay2op-tabulator-view', [EbayTwoController::class, 'ebay2opTabulatorView'])->name('ebay2op.tabulator.view');
     Route::get('/ebay2-data', [EbayTwoController::class, 'getViewEbayData'])->name('ebay2.data');
     Route::get('/ebay2-data-json', [EbayTwoController::class, 'ebay2DataJson'])->name('ebay2.data.json');
@@ -7871,44 +7856,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         ]);
     })->withoutMiddleware([\App\Http\Middleware\Authenticate::class]);
 
-    // ebay ads section
+    // ebay ads section — utilization / ACOS / pink-dil pages removed.
+    // NR save stays because the live eBay page still posts to it.
     Route::controller(EbayOverUtilizedBgtController::class)->group(function () {
-        Route::get('/ebay-over-uti', 'ebayOverUtilisation')->name('ebay-over-uti');
-        Route::get('/ebay/under/utilized', 'ebayUnderUtilized')->name('ebay-under-utilize');
-        Route::get('/ebay/correctly/utlized', 'ebayCorrectlyUtilized')->name('ebay-correctly-utilize');
-        Route::get('/ebay/make-new/campaign/kw', 'ebayMakeCampaignKw')->name('ebay-make-new-campaign-kw');
-        Route::get('/ebay/make-new/campaign/kw/data', 'getEbayMakeNewCampaignKw');
-
-        Route::get('/ebay-over-uti/data', 'getEbayOverUtiData')->name('ebay-over-uti-data');
-        Route::get('/ebay-over-uti/filter', 'filterOverUtilizedAds')->name('ebay-over-uti.filter');
-        Route::get('/ebay-over-uti/campaign-chart', 'getCampaignChartData')->name('ebay-over-uti.campaign-chart');
-        Route::get('/ebay/get-utilization-counts', 'getEbayUtilizationCounts');
-        Route::get('/ebay/get-utilization-chart-data', 'getEbayUtilizationChartData');
-        Route::post('/ebay/store-statistics', 'storeEbayStatistics');
         Route::post('/update-ebay-nr-data', 'updateNrData');
-        Route::put('/update-ebay-keywords-bid-price', 'updateKeywordsBidDynamic');
-        Route::post('/save-ebay-sbid-m', 'saveEbaySbidM');
-        Route::post('/save-ebay-sbid-m-bulk', 'saveEbaySbidMBulk');
-        Route::post('/clear-ebay-sbid-m-bulk', 'clearEbaySbidMBulk');
-        Route::post('/toggle-ebay-campaign-status', 'toggleCampaignStatus');
-    });
-    Route::controller(EbayACOSController::class)->group(function () {
-        Route::get('/ebay-over-uti-acos-pink', 'ebayOverUtiAcosPink')->name('ebay-over-uti-acos-pink');
-        Route::get('/ebay-over-uti-acos-green', 'ebayOverUtiAcosGreen')->name('ebay-over-uti-acos-green');
-        Route::get('/ebay-over-uti-acos-red', 'ebayOverUtiAcosRed')->name('ebay-over-uti-acos-red');
-
-        Route::get('/ebay-under-uti-acos-pink', 'ebayUnderUtiAcosPink')->name('ebay-under-uti-acos-pink');
-        Route::get('/ebay-under-uti-acos-green', 'ebayUnderUtiAcosGreen')->name('ebay-under-uti-acos-green');
-        Route::get('/ebay-under-uti-acos-red', 'ebayUnderUtiAcosRed')->name('ebay-under-uti-acos-red');
-
-        Route::get('/ebay-uti-acos/data', 'getEbayUtilisationAcosData');
-        Route::get('/ebay-under-uti/campaign-chart', 'getCampaignChartData')->name('ebay-under-uti.campaign-chart');
-        Route::get('/ebay-under-uti/filter', 'filterUnderUtilizedAds')->name('ebay-under-uti.filter');
-    });
-
-    Route::controller(EbayPinkDilAdController::class)->group(function () {
-        Route::get('/ebay/pink-dil/ads', 'index')->name('ebay.pink.dil.ads');
-        Route::get('/ebay/pink-dil/ads/data', 'getEbayPinkDilAdsData');
     });
 
     // Ads Rule PMT + Multi Buy: each eBay account has its own ranges, On/Off switch and discounts.
@@ -7973,20 +7924,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post('/update-ebay-pmt-sprice', 'saveEbayPMTSpriceToDatabase');
     });
 
-    Route::controller(EbayKwAdsController::class)->group(function () {
-        Route::get('/ebay/keywords/ads/less-than-twenty', 'ebayPriceLessThanTwentyAdsView')->name('ebay.keywords.ads.less-than-twenty');
-        Route::get('/ebay/keywords/ads/less-than-twenty/data', 'ebayPriceLessThanTwentyAdsData');
-        Route::get('/ebay/keywords/ads/less-than-twenty/campaign-chart', 'getCampaignChartData')->name('ebay.keywords.ads.less-than-twenty.campaign-chart');
-        Route::get('/ebay/keywords/ads/less-than-twenty/filter', 'filterEbayKwAds')->name('ebay.keywords.ads.less-than-twenty.filter');
-    });
-
-    Route::controller(EbayRunningAdsController::class)->group(function () {
-        Route::get('/ebay/ad-running/list', 'index')->name('ebay.running.ads');
-        Route::get('/ebay/ad-running/data', 'getEbayRunningAdsData');
-        Route::get('/ebay/ad-running/filter', 'filterRunningAds')->name('ebay.running.ads.filter');
-        Route::get('/ebay/ad-running/campaign-chart', 'getCampaignChartData')->name('ebay.running.ads.campaign-chart');
-    });
-
     Route::controller(EbayMissingAdsController::class)->group(function () {
         Route::get('/ebay/ads/missing', 'index')->name('ebay.ads.missing');
         Route::get('/ebay/ads/missing/data', 'data')->name('ebay.ads.missing.data');
@@ -8017,61 +7954,11 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post('/update-ebay2-nr-data', 'updateEbay2NrData');
     });
 
-    // ebay 3 ads section
-    Route::controller(Ebay3AcosController::class)->group(function () {
-        Route::get('/ebay-3/over-acos-pink', 'ebay3OverAcosPinkView')->name('ebay3-over-uti-acos-pink');
-        Route::get('/ebay-3/over-acos-green', 'ebay3OverAcosGreenView')->name('ebay3-over-uti-acos-green');
-        Route::get('/ebay-3/over-acos-red', 'ebay3OverAcosRedView')->name('ebay3-over-uti-acos-red');
-        Route::get('/ebay-3/under-acos-pink', 'ebay3UnderAcosPinkView')->name('ebay3-under-uti-acos-pink');
-        Route::get('/ebay-3/under-acos-green', 'ebay3UnderAcosGreenView')->name('ebay3-under-uti-acos-green');
-        Route::get('/ebay-3/under-acos-red', 'ebay3UnderAcosRedView')->name('ebay3-under-uti-acos-red');
-
-        Route::get('/ebay-3/acos/control/data', 'getEbay3AcosControlData');
-    });
-
-    Route::controller(Ebay3PinkDilAdController::class)->group(function () {
-        Route::get('/ebay-3/pink-dil/ads', 'index')->name('ebay3.pink.dil.ads');
-        Route::get('/ebay-3/pink-dil/ads/data', 'getEbay3PinkDilAdsData');
-    });
-
-    // Ebay3PmtAdsController routes removed (page /ebay-3/pmt/ads deleted)
-
+    // ebay 3 ads section — utilization / ACOS / pink-dil / keywords / running pages removed.
+    // NR save stays because the live eBay 3 page still posts to it.
     Route::controller(Ebay3UtilizedAdsController::class)->group(function () {
-        Route::get('/ebay-3/over-utilized', 'ebay3OverUtilizedAdsView')->name('ebay3.over.utilized');
-        Route::get('/ebay-3/under-utilized', 'ebay3UnderUtilizedAdsView')->name('ebay3.under.utilized');
-        Route::get('/ebay-3/correctly-utilized', 'ebay3CorrectlyUtilizedAdsView')->name('ebay3.correctly.utilized');
-        // /ebay-3/utilized route removed (page deleted); shared endpoints below still serve over/under/correctly utilized pages.
-        Route::get('/ebay-3/get-utilization-counts', 'getEbay3UtilizationCounts');
-        Route::get('/ebay-3/get-utilization-chart-data', 'getEbay3UtilizationChartData');
-        Route::get('/ebay-3/utilized/ads/data', 'getEbay3UtilizedAdsData');
-        Route::post('/ebay-3/store-statistics', 'storeEbay3Statistics');
-        Route::get('/ebay-3/over-utilized/filter', 'filterOverUtilizedAds')->name('ebay3.over.utilized.filter');
-        Route::get('/ebay-3/over-utilized/campaign-chart', 'getCampaignChartData')->name('ebay3.over.utilized.campaign-chart');
-        Route::put('/update-ebay3-keywords-bid-price', 'updateKeywordsBidDynamic');
         Route::post('/update-ebay3-nr-data', 'updateEbay3NrData');
-        Route::post('/save-ebay3-sbid-m', 'saveEbay3SbidM');
-        Route::post('/save-ebay3-sbid-m-bulk', 'saveEbay3SbidMBulk');
-        Route::post('/clear-ebay3-sbid-m-bulk', 'clearEbay3SbidMBulk');
-        Route::post('/toggle-ebay3-campaign-status', 'toggleCampaignStatus');
     });
-
-    Route::controller(Ebay3KeywordAdsController::class)->group(function () {
-        Route::get('/ebay-3/keywords/ads', 'ebay3KeywordAdsView')->name('ebay3.keywords.ads');
-        Route::get('/ebay-3/keywords/ads/data', 'getEbay3KeywordAdsData');
-
-        Route::get('/ebay-3/keywords/ads/less-than-thirty', 'ebay3PriceLessThanThirtyAdsView')->name('ebay3.keywords.ads.less-than-thirty');
-        Route::get('/ebay-3/keywords/ads/less-than-thirty/data', 'ebay3PriceLessThanThirtyAdsData');
-
-        Route::get('/ebay-3/make-new/kw-ads', 'ebay3MakeNewKwAdsView')->name('ebay3.make.new.kw.ads');
-        Route::get('/ebay-3/make-new/kw-ads/data', 'getEbay3MMakeNewKwAdsData');
-    });
-
-    Route::controller(Ebay3RunningAdsController::class)->group(function () {
-        Route::get('/ebay-3/ad-running/list', 'index')->name('ebay3.running.ads');
-        Route::get('/ebay-3/ad-running/data', 'getEbay3RunningAdsData');
-    });
-
-    // Ebay3MissingAdsController routes removed (page /ebay-3/ad-missing/list deleted)
 
     Route::controller(WalmartUtilisationController::class)->group(function () {
         Route::get('/walmart/utilized/kw', 'index')->name('walmart.utilized.kw');

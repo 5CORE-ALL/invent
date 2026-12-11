@@ -1304,18 +1304,10 @@
                                 'EbayAds' => ['eBay Ads', [
                                     'ebay.campaign.ads' => 'eBay Campaign Ads (Raw)',
                                     'ebay.ads.missing' => 'eBay Missing Ads',
-                                    'ebay.running.ads' => 'eBay Running Ads',
-                                    'ebay.pink.dil.ads' => 'eBay Pink Dil Ads',
                                     'ebay2.campaign.ads' => 'eBay 2 Campaign Ads (Raw)',
                                     'ebay2.ads.missing' => 'eBay 2 Missing Ads',
                                     'ebay3.campaign.ads' => 'eBay 3 Campaign Ads (Raw)',
                                     'ebay3.ads.missing' => 'eBay 3 Missing Ads',
-                                    'ebay3.keywords.ads' => 'eBay 3 Keywords Ads',
-                                    'ebay3.running.ads' => 'eBay 3 Running Ads',
-                                    'ebay3.pink.dil.ads' => 'eBay 3 Pink Dil Ads',
-                                    'ebay3.over.utilized' => 'eBay 3 Over Util.',
-                                    'ebay3.under.utilized' => 'eBay 3 Under Util.',
-                                    'ebay3.correctly.utilized' => 'eBay 3 Correctly Util.',
                                 ]],
                                 'GoogleAds' => ['Google Ads', [
                                     'google.shopping.campaigns' => 'Google Shopping',

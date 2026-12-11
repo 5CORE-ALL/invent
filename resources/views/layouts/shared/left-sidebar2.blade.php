@@ -1025,34 +1025,6 @@
                                             <a href="{{ url('ebay-pricing-increase') }}">Ebay Pricing Increase</a>
                                         </li>
 
-                                        <li>
-                                            <a href="{{ route('ebay.acos.index') }}">Ebay ACOS Control</a>
-                                        </li>
-
-                                        <li>
-                                            <a href="{{ route('ebay-over-uti-acos-pink') }}">EBAY > UTI ACOS PINK</a>
-                                        </li>
-
-                                        <li>
-                                            <a href="{{ route('ebay-over-uti-acos-green') }}">EBAY > UTI ACOS GREEN</a>
-                                        </li>
-
-                                        <li>
-                                            <a href="{{ route('ebay-over-uti-acos-red') }}">EBAY > UTI ACOS RED</a>
-                                        </li>
-
-                                        <li>
-                                            <a href="{{ route('ebay-under-uti-acos-pink') }}">EBAY < UTI ACOS PINK</a>
-                                        </li>
-
-                                        <li>
-                                            <a href="{{ route('ebay-under-uti-acos-green') }}">EBAY < UTI ACOS GREEN</a>
-                                        </li>
-
-                                        <li>
-                                            <a href="{{ route('ebay-under-uti-acos-red') }}">EBAY < UTI ACOS RED</a>
-                                        </li>
-
                                     </ul>
                                 </div>
                             </li>
