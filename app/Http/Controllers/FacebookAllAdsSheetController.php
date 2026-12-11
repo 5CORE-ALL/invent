@@ -809,6 +809,25 @@ class FacebookAllAdsSheetController extends Controller
             unset($mRow);
         }
 
+        // Live Meta DAILY BUDGET per campaign — exactly what Ads Manager shows. The
+        // Sbgt column is only a rule-based recommendation (it moves whenever spend /
+        // sales / lifetime ACOS move) while the budget on Meta changes only when it is
+        // pushed or edited in Ads Manager, so the two drift apart. Showing the real
+        // budget next to Sbgt (highlighted when they differ) keeps that visible.
+        $liveBudgets = $this->liveMetaDailyBudgets(
+            array_values(array_filter(array_map(
+                fn ($r) => (string) ($r['_campaign_id'] ?? ''),
+                $merged
+            ), fn ($c) => preg_match('/^\d{6,}$/', $c) === 1))
+        );
+        foreach ($merged as $cid => &$mRow) {
+            $key = (string) ($mRow['_campaign_id'] ?? $cid);
+            if (array_key_exists($key, $liveBudgets) && $liveBudgets[$key] !== null) {
+                $mRow['Meta daily budget'] = (string) $liveBudgets[$key];
+            }
+        }
+        unset($mRow);
+
         // Project each merged row to the curated MERGED_COLUMNS set in two
         // passes: pass 1 resolves columns with `sources`, pass 2 computes
         // columns with `formula = [num, den, decimals]` using the values
@@ -956,6 +975,16 @@ class FacebookAllAdsSheetController extends Controller
             // LT CPS = lifetime spend ÷ lifetime purchases (whole dollars, like the CPS column);
             // blank when there are no lifetime purchases to divide by.
             $row['LT CPS']          = $lt ? $this->cpsValue($lt->spend, $lt->sold, 0) : null;
+
+            // Sbgt (rule) vs the budget really set on Meta. Pause rows are excluded —
+            // for them the status is what matters, not the budget.
+            $sbgtNow = isset($row['Sbgt']) ? (float) $row['Sbgt'] : null;
+            $metaNow = $this->parseNumeric($row['Meta Bgt'] ?? null);
+            $row['_bgt_diff'] = empty($row['_unattributed'])
+                && empty($row['_pause'])
+                && $sbgtNow !== null && $sbgtNow > 0
+                && $metaNow !== null
+                && abs($metaNow - $sbgtNow) >= 0.01;
         }
         unset($row);
 
@@ -1265,6 +1294,107 @@ class FacebookAllAdsSheetController extends Controller
         } catch (\Throwable $e) {
             Log::warning('FAAS live Meta stats failed: ' . $e->getMessage());
             return null;
+        }
+    }
+
+    private const META_BUDGET_CACHE_KEY = 'faas_meta_daily_budgets';
+
+    /**
+     * Daily budget (USD) that is set on each campaign in Meta right now.
+     *
+     * The sheet's account is read live from the Marketing API (one paged call, cached
+     * for 5 minutes) so a budget changed in Ads Manager shows up here without waiting
+     * for the nightly sync. If the API can't be reached the last synced
+     * meta_campaigns.daily_budget is used instead.
+     *
+     * A campaign whose budget lives on its ad sets has no campaign-level daily budget:
+     * its value is null (key present). A campaign Meta doesn't list is absent.
+     *
+     * @param  list<string>  $cids  limit the result to these campaign ids (empty = all)
+     * @return array<string, float|null>  campaign id => dollars
+     */
+    public function liveMetaDailyBudgets(array $cids = []): array
+    {
+        $map = Cache::get(self::META_BUDGET_CACHE_KEY);
+        if (! is_array($map)) {
+            $map = $this->fetchMetaDailyBudgetsFromApi();
+            if ($map !== null) {
+                Cache::put(self::META_BUDGET_CACHE_KEY, $map, 300);
+            } else {
+                $map = $this->metaDailyBudgetsFromDb();
+            }
+        }
+
+        return $cids ? array_intersect_key($map, array_flip(array_map('strval', $cids))) : $map;
+    }
+
+    /** Forget the cached live budgets (after a push, or before a verification run). */
+    public static function forgetLiveMetaDailyBudgets(): void
+    {
+        Cache::forget(self::META_BUDGET_CACHE_KEY);
+    }
+
+    /** @return array<string, float|null>|null  null when the API can't be used */
+    private function fetchMetaDailyBudgetsFromApi(): ?array
+    {
+        $acct  = trim((string) config('services.meta.sheet_ad_account_id'));
+        $token = config('services.meta.access_token');
+        if ($acct === '' || ! $token) {
+            return null;
+        }
+        if (! str_starts_with($acct, 'act_')) {
+            $acct = 'act_' . $acct;
+        }
+        $baseUrl = config('services.meta.base_url', 'https://graph.facebook.com/v21.0');
+
+        try {
+            $out   = [];
+            $after = null;
+            $pages = 0;
+            do {
+                $params = ['access_token' => $token, 'fields' => 'id,daily_budget', 'limit' => 500];
+                if ($after) {
+                    $params['after'] = $after;
+                }
+                $r = \Illuminate\Support\Facades\Http::timeout(15)->get("{$baseUrl}/{$acct}/campaigns", $params);
+                if (! $r->successful()) {
+                    Log::warning('FAAS live Meta budgets failed: ' . ($r->json('error.message') ?? $r->status()));
+
+                    return null;
+                }
+                foreach ($r->json('data') ?? [] as $c) {
+                    // Meta returns minor units (cents) as a string; absent = no campaign-level budget.
+                    $out[(string) $c['id']] = isset($c['daily_budget']) && $c['daily_budget'] !== ''
+                        ? round((float) $c['daily_budget'] / 100, 2)
+                        : null;
+                }
+                $after = $r->json('paging.next') ? $r->json('paging.cursors.after') : null;
+            } while ($after && ++$pages < 50);
+
+            return $out;
+        } catch (\Throwable $e) {
+            Log::warning('FAAS live Meta budgets failed: ' . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    /** @return array<string, float|null> */
+    private function metaDailyBudgetsFromDb(): array
+    {
+        try {
+            if (! Schema::hasTable('meta_campaigns')) {
+                return [];
+            }
+            $out = [];
+            // Oldest first so the newest synced copy of a campaign id wins.
+            foreach (DB::table('meta_campaigns')->orderBy('synced_at')->get(['meta_id', 'daily_budget']) as $c) {
+                $out[(string) $c->meta_id] = $c->daily_budget !== null ? (float) $c->daily_budget : null;
+            }
+
+            return $out;
+        } catch (\Throwable $e) {
+            return [];
         }
     }
 
@@ -2331,6 +2461,8 @@ class FacebookAllAdsSheetController extends Controller
                     if ($turnOn) {
                         Cache::forget('faas_sbgt_paused:' . $cid);
                     }
+                    // The "Meta Bgt" column reads a 5-minute cache of live budgets.
+                    Cache::forget(self::META_BUDGET_CACHE_KEY);
                     // Mirror the new budget (and status) locally so subsequent reads
                     // of meta_campaigns reflect what we just wrote.
                     DB::table('meta_campaigns')
@@ -4141,6 +4273,11 @@ class FacebookAllAdsSheetController extends Controller
         // acosBudgetRule(). Placed at the end so the row reads as
         // "metrics → recommendation".
         ['title' => 'Sbgt',          'rule'    => 'acos_budget'],
+        // Meta Bgt = the daily budget that is ACTUALLY set on the campaign in Meta
+        // (live from the Marketing API, see liveMetaDailyBudgets()). Sbgt above is
+        // only the suggestion; this is what Ads Manager shows. Blank for campaigns
+        // whose budget lives on the ad sets (no campaign-level daily budget).
+        ['title' => 'Meta Bgt',      'sources' => ['Meta daily budget'], 'formatter' => 'usd_2'],
         // Audit Req + History — placeholder columns. The cell value
         // comes from facebook_campaign_audits (latest row per campaign
         // id); the projection writes `_audit_score`, `_audit_at`,

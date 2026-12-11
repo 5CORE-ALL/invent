@@ -65,7 +65,7 @@ class VerifyFacebookSheetMatchesMeta extends Command
         do {
             $p = [
                 'access_token'     => $token,
-                'fields'           => 'id,name,effective_status',
+                'fields'           => 'id,name,effective_status,daily_budget',
                 'limit'            => 500,
                 'effective_status' => json_encode(['ACTIVE', 'PAUSED', 'ARCHIVED', 'IN_PROCESS', 'WITH_ISSUES', 'CAMPAIGN_PAUSED']),
             ];
@@ -79,7 +79,13 @@ class VerifyFacebookSheetMatchesMeta extends Command
                 return 1;
             }
             foreach ($r->json('data') ?? [] as $c) {
-                $live[(string) $c['id']] = ['name' => trim((string) $c['name']), 'status' => strtoupper((string) $c['effective_status']), 's' => 0.0, 'i' => 0, 'k' => 0];
+                $live[(string) $c['id']] = [
+                    'name'   => trim((string) $c['name']),
+                    'status' => strtoupper((string) $c['effective_status']),
+                    // Meta sends minor units (cents); absent = budget is on the ad sets.
+                    'b'      => isset($c['daily_budget']) && $c['daily_budget'] !== '' ? round((float) $c['daily_budget'] / 100, 2) : null,
+                    's' => 0.0, 'i' => 0, 'k' => 0,
+                ];
             }
             $after = $r->json('paging.next') ? $r->json('paging.cursors.after') : null;
         } while ($after && ++$pages < 50);
@@ -115,7 +121,9 @@ class VerifyFacebookSheetMatchesMeta extends Command
             $after = $r->json('paging.next') ? $r->json('paging.cursors.after') : null;
         } while ($after && ++$pages < 50);
 
-        // 3) the sheet as the page shows it
+        // 3) the sheet as the page shows it (drop the 5-minute live-budget cache first so
+        // the "Meta Bgt" column is compared against Meta as of now)
+        FacebookAllAdsSheetController::forgetLiveMetaDailyBudgets();
         $merged = app(FacebookAllAdsSheetController::class)->getMergedView(null);
         $rows = $merged['data'] ?? [];
         $num = fn ($v) => (float) preg_replace('/[^0-9.\-]/', '', (string) $v);
@@ -129,6 +137,9 @@ class VerifyFacebookSheetMatchesMeta extends Command
         $checked = 0;
         $notInMeta = 0;
         $bad = [];
+        // Sbgt (suggestion) vs the budget on Meta. Not a sheet/Meta mismatch — the sheet
+        // shows both numbers — but a "not pushed yet" backlog worth reporting.
+        $unpushed = [];
         foreach ($rows as $row) {
             $id = (string) ($row['CAMPAIGN ID'] ?? '');
             if (! preg_match('/^\d{6,}$/', $id)) {
@@ -157,9 +168,31 @@ class VerifyFacebookSheetMatchesMeta extends Command
             if ((int) $num($row['CLK'] ?? 0) !== $m['k']) {
                 $diff[] = 'clk: sheet ' . ($row['CLK'] ?? '') . ' vs meta ' . $m['k'];
             }
+            // "Meta Bgt" column = daily budget on Meta (blank when it lives on the ad sets).
+            // (Archived campaigns are left out of the sheet's budget lookup — Meta's default
+            // campaign listing omits them — so they are not compared.)
+            $sheetBgt = trim((string) ($row['Meta Bgt'] ?? ''));
+            if ($m['status'] === 'ARCHIVED') {
+                // nothing to compare
+            } elseif ($m['b'] === null) {
+                if ($sheetBgt !== '') {
+                    $diff[] = 'budget: sheet ' . $sheetBgt . ' vs meta (none at campaign level)';
+                }
+            } elseif ($sheetBgt === '' || abs($num($sheetBgt) - $m['b']) > 0.011) {
+                $diff[] = 'budget: sheet ' . ($sheetBgt === '' ? '(blank)' : $sheetBgt) . ' vs meta ' . number_format($m['b'], 2);
+            }
+            if (! empty($row['_bgt_diff']) && $word === 'active') {
+                $unpushed[$id] = 'Sbgt $' . ($row['Sbgt'] ?? '?') . ' vs Meta $' . number_format((float) $m['b'], 2);
+            }
             if ($diff) {
                 $bad[$id] = $diff;
             }
+        }
+
+        $this->line('Active campaigns whose Meta budget differs from Sbgt (not pushed yet): ' . count($unpushed)
+            . ($unpushed ? ' — run `php artisan facebook:push-sbgt-budgets --dry-run` to review' : ''));
+        if ($unpushed) {
+            Log::info('facebook:verify-meta-match budgets not pushed', ['count' => count($unpushed), 'sample' => array_slice($unpushed, 0, 10, true)]);
         }
 
         $this->line("Window {$since} to {$until} | sheet rows: " . count($rows) . " | compared with Meta: {$checked} | not in Meta account: {$notInMeta}");

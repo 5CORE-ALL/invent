@@ -1161,6 +1161,10 @@ return [
         // The ONE ad account /facebook-all-ads-sheet reads from ("5 CORE USA").
         // Set to an empty string to stop filtering and use every synced account.
         'sheet_ad_account_id' => env('META_SHEET_AD_ACCOUNT_ID', 'act_1136206930246469'),
+        // When true the scheduler runs facebook:push-sbgt-budgets (twice a day) so the daily budget
+        // on Meta follows the Sbgt column of /facebook-all-ads-sheet without anyone pressing
+        // "Push SBGT". Changes live ad budgets, so it is OFF unless META_SBGT_AUTO_PUSH=true.
+        'sbgt_auto_push' => (bool) env('META_SBGT_AUTO_PUSH', false),
         'api_version' => env('META_API_VERSION', 'v21.0'),
     ],
 

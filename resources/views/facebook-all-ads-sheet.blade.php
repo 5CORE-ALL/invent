@@ -2302,6 +2302,25 @@
             return (value === null || value === undefined || value === '') ? '' : String(value);
         }
 
+        // "Meta Bgt" = the daily budget really set on the campaign in Meta (live API).
+        // Sbgt is only the rule's suggestion, so when the two differ the cell turns red
+        // and the tooltip says what "Push SBGT" would set — no more guessing which
+        // number is right.
+        function formatMetaBgtCell(cell) {
+            const v = cell.getValue();
+            const data = cell.getRow().getData() || {};
+            if (v === null || v === undefined || String(v).trim() === '') {
+                return '<span style="color:#9ca3af;" title="No campaign-level daily budget on Meta (budget is on the ad sets, or the campaign is not on this ad account)">—</span>';
+            }
+            const text = String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+            if (data._bgt_diff) {
+                const want = '$' + (Math.round(toNumber(data['Sbgt']) * 100) / 100);
+                return '<span style="color:#dc2626;font-weight:700;" title="Meta has ' + text
+                     + ' but the Sbgt rule says ' + want + ' — click Push SBGT to apply it">' + text + ' &#9888;</span>';
+            }
+            return text;
+        }
+
         function parseAcosPct(value) {
             if (value === null || value === undefined || String(value).trim() === '') {
                 return null;
@@ -2744,7 +2763,7 @@
                     // it eats vertical space under the header.
                     const NO_HEADER_FILTER = new Set([
                         'Campaign name',
-                        'Acos', 'Sbgt', 'IMPR', 'CLK', 'CTR',
+                        'Acos', 'Sbgt', 'Meta Bgt', 'IMPR', 'CLK', 'CTR',
                         'SPEND', 'SALES', 'SOLD', 'CVR', 'CPS',
                         'Sessions', 'Shopify Sales', 'Shopify Sold',
                         'Lifetime Acos', 'Lifetime CTR', 'Lifetime Sales', 'Lifetime Spend',
@@ -3020,6 +3039,7 @@
                         else if (c.field === 'Lifetime Sales') formatter = formatLifetimeSalesCell;
                         else if (c.field === 'Lifetime Spend') formatter = formatLifetimeSpendCell;
                         else if (COLOR_BY_BAND.has(c.field))   formatter = formatBandColoredCell;
+                        else if (c.field === 'Meta Bgt')       formatter = formatMetaBgtCell;
                         else if (c.field === 'SPEND')        formatter = formatSpendCell;
                         else if (c.field === 'IMPR' || c.field === 'CLK') {
                             formatter = function (cell) {
@@ -3045,7 +3065,7 @@
                         // strip everything except digits, sign and
                         // decimal, then sort numerically.
                         const NUMERIC = new Set([
-                            'Acos','Sbgt','IMPR','CLK','CTR',
+                            'Acos','Sbgt','Meta Bgt','IMPR','CLK','CTR',
                             'SPEND','SALES','SOLD','CVR','CPS',
                             'Sessions','Shopify Sales','Shopify Sold',
                             'Lifetime Acos','Lifetime CTR','Lifetime Sales','Lifetime Spend',
@@ -3081,7 +3101,7 @@
                         // without wrapping. Tabulator's fitDataStretch
                         // layout fills any leftover horizontal space.
                         const NARROW = new Set([
-                            'Acos','Sbgt','IMPR','CLK','CTR','SPEND','SALES','SOLD','CVR','CPS',
+                            'Acos','Sbgt','Meta Bgt','IMPR','CLK','CTR','SPEND','SALES','SOLD','CVR','CPS',
                             'Sessions','Shopify Sales','Shopify Sold',
                             'Lifetime Acos','Lifetime CTR','Lifetime Sales','Lifetime Spend',
                             'LT Sold','LT CVR','LT CPS',
@@ -4018,7 +4038,7 @@
         const FAAS_COLVIS_GROUPS = {
             basic: new Set(['ch', 'ad_type', 'b2b_b2c', 'creator', 'tags', 'Campaign name', 'landing_page', 'media', 'CAMPAIGN ID', 'Link', 'Status',
                             '_action', 'Audit Req', 'History']),
-            advertisement: new Set(['Acos', 'Sbgt', 'IMPR', 'CLK', 'CTR', 'SPEND', 'SALES', 'SOLD', 'CVR',
+            advertisement: new Set(['Acos', 'Sbgt', 'Meta Bgt', 'IMPR', 'CLK', 'CTR', 'SPEND', 'SALES', 'SOLD', 'CVR',
                                     'CPS', 'Sessions', 'Shopify Sales', 'Shopify Sold']),
             pricing: new Set(['Price', 'GPFT$', 'GPFT%', 'LMP']),
         };
