@@ -162,9 +162,27 @@
     #ekp-toolbar #ekp-search { flex: 1 1 auto; min-width: 140px; height: 31px; font-size: 12px; }
     #ekp-count { font-size: 12px; }
     #ebay-kw-promoted-table .tabulator-col-title { font-size: 11px; }
-    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l30 > .tabulator-col-content { background: #dbeafe; color: #1d4ed8; }
-    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l7 > .tabulator-col-content { background: #dcfce7; color: #15803d; }
-    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l1 > .tabulator-col-content { background: #ffedd5; color: #c2410c; }
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l30,
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l30 > .tabulator-col-content,
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.ekp-h-l30 .tabulator-col-group-cols > .tabulator-col { background: #dbeafe !important; color: #1d4ed8; }
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l7,
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l7 > .tabulator-col-content,
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.ekp-h-l7 .tabulator-col-group-cols > .tabulator-col { background: #dcfce7 !important; color: #15803d; }
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l1,
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group.ekp-h-l1 > .tabulator-col-content,
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.ekp-h-l1 .tabulator-col-group-cols > .tabulator-col { background: #ffedd5 !important; color: #c2410c; }
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group > .tabulator-col-content {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+    }
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group > .tabulator-col-content .tabulator-col-title-holder,
+    #ebay-kw-promoted-table .tabulator-header .tabulator-col.tabulator-col-group > .tabulator-col-content .tabulator-col-title {
+        width: 100%;
+        text-align: center !important;
+    }
 </style>
 @endsection
 
