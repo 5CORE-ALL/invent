@@ -21,6 +21,12 @@ class ShopifyAdsMasterDuplicateController extends ShopifyAdsMasterController
         return true;
     }
 
+    /** ...and the Tiktok 2 shop GMV row next to it (hidden on the Shopify Ads Dashboard, which feeds Shopify Ads% elsewhere). */
+    protected function showsTiktok2(): bool
+    {
+        return true;
+    }
+
     protected function viewName(): string
     {
         return 'market-places.shopify_ads_master_duplicate';

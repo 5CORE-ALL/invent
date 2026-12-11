@@ -105,6 +105,9 @@ class ShopifyAdsMasterController extends Controller
             foreach ($this->tiktok2Rows() as $tt2) {
                 $rows[] = $tt2;
             }
+            foreach (array_merge($this->pinterestRows(), $this->chatgptRows()) as $social) {
+                $rows[] = $social;
+            }
             $rows[] = $this->metaAllChannelsMetrics('Facebook');
         } catch (\Throwable $e) {
             \Log::warning('ShopifyAdsMaster::getRolledUpSpend rows failed: ' . $e->getMessage());
@@ -1389,7 +1392,7 @@ class ShopifyAdsMasterController extends Controller
             $instagram['_children'][] = $this->metaChannelMetrics('Instagram'.$sep.$suffix, 'Insta', $adTypes, true);
         }
 
-        return array_merge($this->googleMetricRows(), $this->tiktokRows(), $this->tiktok2Rows(), $this->pinterestRows(), [
+        return array_merge($this->googleMetricRows(), $this->tiktokRows(), $this->tiktok2Rows(), $this->pinterestRows(), $this->chatgptRows(), [
             $facebook,
             $instagram,
         ]);
@@ -2487,6 +2490,44 @@ class ShopifyAdsMasterController extends Controller
     private function pinterestRows(): array
     {
         return [$this->metricRow('Pinterest Ads')];
+    }
+
+    /**
+     * ChatGPT Ads row, linked to /chatgpt-ads: last-30-day spend and clicks from the OpenAI Advertiser API
+     * (same call as the page header). The API reports no orders or sales, so Sold / Sales stay 0.
+     * Cached 10 minutes so the dashboard doesn't hit the API on every refresh; any failure reads as 0.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function chatgptRows(): array
+    {
+        try {
+            $ads = app(\App\Services\OpenAiAdsService::class);
+            if (! $ads->isConfigured()) {
+                return [$this->metricRow('ChatGPT Ads')];
+            }
+
+            $totals = \Illuminate\Support\Facades\Cache::remember('chatgpt_ads:dashboard_l30', now()->addMinutes(10), function () use ($ads) {
+                $spend = 0.0;
+                $clicks = 0;
+                $active = 0;
+                foreach ($ads->campaignInsights(30) as $r) {
+                    $spend += (float) ($r['campaign_spend'] ?? $r['spend'] ?? 0);
+                    $clicks += (int) ($r['campaign_clicks'] ?? $r['clicks'] ?? 0);
+                    if (stripos((string) ($r['campaign_status'] ?? $r['status'] ?? ''), 'ACTIVE') !== false) {
+                        $active++;
+                    }
+                }
+
+                return ['spend' => $spend, 'clicks' => $clicks, 'active' => $active];
+            });
+
+            return [$this->metricRow('ChatGPT Ads', (object) $totals)];
+        } catch (\Throwable $e) {
+            \Log::warning('ShopifyAdsMaster ChatGPT Ads metrics failed: ' . $e->getMessage());
+
+            return [$this->metricRow('ChatGPT Ads')];
+        }
     }
 
     /** @return array<int, array<string, mixed>> the TikTok 2 row (empty when this page hides it) */
