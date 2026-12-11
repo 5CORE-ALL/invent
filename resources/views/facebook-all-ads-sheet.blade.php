@@ -1467,7 +1467,7 @@
                     <select id="bulkChValue" class="form-select">
                         <option value="">— Clear (remove CH) —</option>
                         @foreach (($chOptions ?? ['FB', 'Insta']) as $opt)
-                            <option value="{{ $opt }}">{{ $opt === 'FB Shop' ? 'FB Shop In Channel' : $opt }}</option>
+                            <option value="{{ $opt }}">{{ $opt }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -2111,10 +2111,8 @@
         const CH_COLORS = {
             'FB':    { bg: '#e0e7ff', fg: '#3730a3' },  // indigo  → Facebook
             'Insta': { bg: '#fce7f3', fg: '#9d174d' },  // pink    → Instagram
-            'FB Shop': { bg: '#dcfce7', fg: '#166534' }, // green   → FB Shop In Channel
+            'FB Shop': { bg: '#dcfce7', fg: '#166534' }, // green   → FB Shop
         };
-        // Stored value → label shown in the dropdown (the ch column is varchar(16))
-        const CH_LABELS = { 'FB Shop': 'FB Shop In Channel' };
         // Frontend-only short labels for the Ad-Type column. The DB
         // and the rest of the code keep using the full strings — only
         // what the user sees is shortened.
@@ -2265,7 +2263,7 @@
                 return '<span class="text-muted small">— Select —</span>';
             }
             const c = CH_COLORS[v] || { bg: '#e5e7eb', fg: '#374151' };
-            return `<span title="${CH_LABELS[v] || v}" style="display:inline-block;padding:2px 10px;border-radius:999px;white-space:nowrap;`
+            return `<span style="display:inline-block;padding:2px 10px;border-radius:999px;white-space:nowrap;`
                  + `background:${c.bg};color:${c.fg};font-size:0.75rem;font-weight:600;">${v}</span>`;
         }
 
@@ -3200,7 +3198,7 @@
                             editorParams: {
                                 values: {
                                     '': '— Select —',
-                                    ...Object.fromEntries(CH_OPTIONS.map(v => [v, CH_LABELS[v] || v])),
+                                    ...Object.fromEntries(CH_OPTIONS.map(v => [v, v])),
                                 },
                                 clearable:        true,
                                 autocomplete:     true,
