@@ -2,20 +2,9 @@
 
 @section('content')
 <div class="container-fluid px-0 py-2">
-    <div class="page-title-box py-1 mb-1">
-        <div class="page-title-right">
-            <ol class="breadcrumb m-0">
-                <li class="breadcrumb-item"><a href="{{ url('/') }}">Home</a></li>
-                <li class="breadcrumb-item">{{ $crumb }}</li>
-                <li class="breadcrumb-item active">KW Promoted</li>
-            </ol>
-        </div>
-        <h4 class="page-title">{{ $pageTitle }}</h4>
-    </div>
     <div id="ekp-toolbar">
-        <div class="ekp-row">
+        <div class="ekp-row" data-tcb-toolbar>
             <span class="badge bg-success" id="ekp-count">Loading…</span>
-            <span class="text-muted small" id="ekp-meta">Running Promoted Listings Priority from the eBay API</span>
             <button type="button" class="btn btn-sm btn-primary" id="ekp-fetch" title="Pull Priority results from eBay">
                 <i class="fas fa-cloud-download-alt"></i> Fetch results
             </button>
@@ -36,6 +25,7 @@
         </div>
     </div>
 </div>
+@include('partials.tabulator-column-box-auto')
 @endsection
 
 @section('css')
@@ -60,41 +50,42 @@ const num = (cell) => Number(cell.getValue() || 0).toLocaleString();
 const pct = (cell) => Number(cell.getValue() || 0).toFixed(1) + '%';
 const dec = (cell) => Number(cell.getValue() || 0).toFixed(2);
 
-function metricCols(prefix, label) {
+function metricCols(prefix) {
     return [
-        { title: label + ' Impr', field: prefix + '.impressions', formatter: num, sorter: 'number', width: 90 },
-        { title: label + ' Clicks', field: prefix + '.clicks', formatter: num, sorter: 'number', width: 90 },
-        { title: label + ' Sold', field: prefix + '.sold', formatter: num, sorter: 'number', width: 80 },
-        { title: label + ' Sales', field: prefix + '.sales', formatter: money, sorter: 'number', width: 100 },
-        { title: label + ' Spend', field: prefix + '.spend', formatter: money, sorter: 'number', width: 100 },
-        { title: label + ' ACOS', field: prefix + '.acos', formatter: pct, sorter: 'number', width: 80 },
-        { title: label + ' ROAS', field: prefix + '.roas', formatter: dec, sorter: 'number', width: 80 },
-        { title: label + ' CPC', field: prefix + '.cpc', formatter: money, sorter: 'number', width: 80 },
-        { title: label + ' CTR', field: prefix + '.ctr', formatter: pct, sorter: 'number', width: 75 },
-        { title: label + ' CVR', field: prefix + '.cvr', formatter: pct, sorter: 'number', width: 75 },
+        { title: 'Impr', field: prefix + '.impressions', formatter: num, sorter: 'number', width: 90 },
+        { title: 'Clicks', field: prefix + '.clicks', formatter: num, sorter: 'number', width: 90 },
+        { title: 'Sold', field: prefix + '.sold', formatter: num, sorter: 'number', width: 80 },
+        { title: 'Sales', field: prefix + '.sales', formatter: money, sorter: 'number', width: 100 },
+        { title: 'Spend', field: prefix + '.spend', formatter: money, sorter: 'number', width: 100 },
+        { title: 'ACOS', field: prefix + '.acos', formatter: pct, sorter: 'number', width: 80 },
+        { title: 'ROAS', field: prefix + '.roas', formatter: dec, sorter: 'number', width: 80 },
+        { title: 'CPC', field: prefix + '.cpc', formatter: money, sorter: 'number', width: 80 },
+        { title: 'CTR', field: prefix + '.ctr', formatter: pct, sorter: 'number', width: 75 },
+        { title: 'CVR', field: prefix + '.cvr', formatter: pct, sorter: 'number', width: 75 },
     ];
+}
+
+function metricGroup(prefix, label) {
+    return { title: label, columns: metricCols(prefix) };
 }
 
 let table = new Tabulator('#ebay-kw-promoted-table', {
     ajaxURL: @json(route($dataRoute)),
     ajaxResponse: function (url, params, response) {
         const count = document.getElementById('ekp-count');
-        const meta = document.getElementById('ekp-meta');
         if (response.error) {
             count.textContent = 'Error';
             count.className = 'badge bg-danger';
-            meta.textContent = response.error;
+            count.title = response.error;
             return [];
         }
         count.textContent = (response.running || 0) + ' running · ' + (response.count || 0) + ' with results';
         count.className = 'badge bg-success';
-        const fetched = response.fetched_at ? 'Campaigns fetched ' + response.fetched_at : '';
-        const results = response.results_pulled_at ? ' · Priority results ' + response.results_pulled_at : ' · Priority results not pulled yet';
-        meta.textContent = 'Promoted Listings Priority · ' + fetched + results;
+        count.title = '';
         return response.data || [];
     },
     layout: 'fitDataFill',
-    height: 'calc(100vh - 210px)',
+    height: 'calc(100vh - 160px)',
     columnDefaults: { hozAlign: 'center', headerHozAlign: 'center' },
     pagination: true,
     paginationSize: 100,
@@ -107,9 +98,9 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
             return '<span class="' + (v === 'RUNNING' ? 'ekp-run' : 'ekp-other') + '">' + v + '</span>';
         } },
         { title: 'Budget', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
-        ...metricCols('l30', 'L30'),
-        ...metricCols('l7', 'L7'),
-        ...metricCols('l1', 'L1'),
+        metricGroup('l30', 'L30'),
+        metricGroup('l7', 'L7'),
+        metricGroup('l1', 'L1'),
     ],
 });
 

@@ -23,7 +23,6 @@ class EbayKwPromotedController extends Controller
             'dataRoute' => $cfg['data_route'],
             'pullRoute' => $cfg['pull_route'],
             'statusRoute' => $cfg['status_route'],
-            'crumb' => $cfg['crumb'],
         ]);
     }
 
@@ -349,7 +348,7 @@ class EbayKwPromotedController extends Controller
         return request()->route('account') === 'ebay2' ? 'ebay2' : 'ebay1';
     }
 
-    /** @return array{title:string,csv:string,services:string,model:class-string<Model>,command:string,token_cache:string,log:string,flag:string,data_route:string,pull_route:string,status_route:string,filter_funding:bool,crumb:string} */
+    /** @return array{title:string,csv:string,services:string,model:class-string<Model>,command:string,token_cache:string,log:string,flag:string,data_route:string,pull_route:string,status_route:string,filter_funding:bool} */
     private function cfg(): array
     {
         if ($this->account() === 'ebay2') {
@@ -366,7 +365,6 @@ class EbayKwPromotedController extends Controller
                 'pull_route' => 'ebay2.kw.promoted.pull',
                 'status_route' => 'ebay2.kw.promoted.pull.status',
                 'filter_funding' => true,
-                'crumb' => 'eBay 2',
             ];
         }
 
@@ -383,7 +381,6 @@ class EbayKwPromotedController extends Controller
             'pull_route' => 'ebay.kw.promoted.pull',
             'status_route' => 'ebay.kw.promoted.pull.status',
             'filter_funding' => false,
-            'crumb' => 'eBay',
         ];
     }
 
