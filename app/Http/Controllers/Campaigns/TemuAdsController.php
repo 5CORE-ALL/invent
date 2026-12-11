@@ -217,7 +217,6 @@ class TemuAdsController extends Controller
         $rows = $this->unifyParentPerGoods($rows);
         $rows = $this->layoutAdsRowsLikeTemu($rows);
         $rows = $this->attachSkuVsParent($rows);
-        $rows = $this->attachRuleTargetRoas($rows);
 
         $tacosPeriod = in_array($period, ['L7', 'L30', 'L60'], true) ? $period : 'L30';
         $channelSales = $this->temuChannelSalesForPeriod($tacosPeriod);
@@ -435,7 +434,13 @@ class TemuAdsController extends Controller
 
         $goodsId = trim((string) $request->input('goods_id'));
         $budget = (float) $request->input('budget');
-        $roas = (float) $request->input('roas');
+        $roas = app(TemuSoldRoasRuleService::class)->slabTargetForGoods($goodsId);
+        if ($roas === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No Ads Rules Target ROAS for this goods. Only a saved slab is pushed.',
+            ], 422);
+        }
 
         $result = $temuApi->createAd($goodsId, $budget, $roas);
         $rejectInfo = ['rejected' => false, 'task_id' => null, 'title' => null];
@@ -501,8 +506,6 @@ class TemuAdsController extends Controller
         @set_time_limit(180);
 
         $budget = (float) $request->input('budget');
-        $roas = (float) $request->input('roas');
-        $roasByGoods = $request->input('roas_by_goods', []);
         // Per-goods budget (e.g. the minimum Temu asked for after a "daily budget must be between X and Y" reject).
         $budgetByGoods = $request->input('budget_by_goods', []);
         $ids = [];
@@ -512,16 +515,30 @@ class TemuAdsController extends Controller
                 $ids[] = $gid;
             }
         }
+        $ruleRoas = app(TemuSoldRoasRuleService::class)->slabTargetsForGoods($ids);
 
         $skuByGoods = $this->skusForGoodsIds($ids);
 
         $created = [];
         $failed = [];
-        foreach ($ids as $i => $goodsId) {
-            if ($i > 0) {
+        $apiCalls = 0;
+        foreach ($ids as $goodsId) {
+            if (! isset($ruleRoas[$goodsId])) {
+                $failed[] = [
+                    'goods_id' => $goodsId,
+                    'message' => 'No Ads Rules Target ROAS for this goods. Only a saved slab is pushed.',
+                    'rejected' => false,
+                    'task_id' => null,
+                    'task_title' => null,
+                ];
+
+                continue;
+            }
+            if ($apiCalls > 0) {
                 usleep(250000);
             }
-            $rowRoas = isset($roasByGoods[$goodsId]) ? (float) $roasByGoods[$goodsId] : $roas;
+            $apiCalls++;
+            $rowRoas = $ruleRoas[$goodsId];
             $rowBudget = isset($budgetByGoods[$goodsId]) ? (float) $budgetByGoods[$goodsId] : $budget;
             $result = $temuApi->createAd($goodsId, $rowBudget, $rowRoas);
             if ($result['ok'] ?? false) {
@@ -555,7 +572,7 @@ class TemuAdsController extends Controller
 
         Log::info('TemuAdsController::createAdsBulk', [
             'budget' => $budget,
-            'roas' => $roas,
+            'roas' => 'ads-rules-slab',
             'requested' => count($ids),
             'created' => count($created),
             'failed' => count($failed),
@@ -572,13 +589,13 @@ class TemuAdsController extends Controller
             'created' => $created,
             'failed' => $failed,
             'budget' => $budget,
-            'roas' => $roas,
+            'roas' => null,
         ], $success ? 200 : 422);
     }
 
     /**
-     * What the + / Create queue will actually use for each goods ID, worked out from our data (not fixed defaults):
-     * - ROAS: the Ads Rules slab Target ROAS for the parent's L7 sold (Temu 1 orders); default only when no slab applies.
+     * What the + / Create queue will actually use for each goods ID:
+     * - ROAS: only the Ads Rules slab Target ROAS. No slab means nothing is pushed.
      * - Budget: the minimum Temu asked for in the goods' last "daily budget must be between X and Y" reject; default otherwise.
      */
     public function createPlan(Request $request, TemuSoldRoasRuleService $rules)
@@ -591,7 +608,6 @@ class TemuAdsController extends Controller
         ]);
 
         $defaultBudget = (float) $request->input('default_budget', 10);
-        $defaultRoas = (float) $request->input('default_roas', 4);
         $ids = collect($request->input('goods_ids', []))
             ->map(fn ($id) => trim((string) $id))
             ->filter()
@@ -623,18 +639,18 @@ class TemuAdsController extends Controller
 
         $plan = [];
         foreach ($ids as $gid) {
-            $roas = $defaultRoas;
-            $roasNote = 'default ROAS (no Ads Rules slab for this goods)';
+            $roas = null;
+            $roasNote = 'no Ads Rules slab — Target ROAS is not pushed';
             $soldL7 = null;
             if (isset($parents[$gid])) {
                 $soldL7 = (int) $parents[$gid]['sold_l7'];
                 $i = TemuSoldRoasRuleService::slabIndexFor($soldL7, $slabs);
-                $slabRoas = $i === null ? null : $slabs[$i]['target_roas'];
-                if ($i !== null && $slabRoas !== null && (float) $slabRoas > 0) {
-                    $roas = min(TemuSoldRoasRuleService::MAX_ROAS, max(0.1, round((float) $slabRoas, 2)));
+                $roas = $rules->slabTargetForSold($soldL7, $slabs);
+                if ($roas !== null && $i !== null) {
                     $roasNote = 'Ads Rules slab '.TemuSoldRoasRuleService::slabLabel($slabs[$i]).' (L'.TemuSoldRoasRuleService::windowDays().' sold '.$soldL7.')';
                 } else {
-                    $roasNote = 'default ROAS (Ads Rules slab has no Target ROAS; L'.TemuSoldRoasRuleService::windowDays().' sold '.$soldL7.')';
+                    $roas = null;
+                    $roasNote = 'Ads Rules has no Target ROAS for this sold — not pushed';
                 }
             }
 
@@ -1293,45 +1309,6 @@ class TemuAdsController extends Controller
         Cache::put($cacheKey, $out, 180);
 
         return $out;
-    }
-
-    /**
-     * Ads Rules target for each row (the slab for that parent's sold window).
-     * Single-SKU goods and parents outside every slab stay blank.
-     *
-     * @param  \Illuminate\Support\Collection<int, array<string, mixed>>  $rows
-     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
-     */
-    private function attachRuleTargetRoas($rows)
-    {
-        $rows = collect($rows);
-        try {
-            $rules = app(TemuSoldRoasRuleService::class);
-            $slabs = $rules->slabs();
-            $byGoods = [];
-            foreach ($rules->parents() as $gid => $parent) {
-                $i = TemuSoldRoasRuleService::slabIndexFor((int) ($parent['sold_l7'] ?? 0), $slabs);
-                if ($i === null) {
-                    continue;
-                }
-                $roas = $slabs[$i]['target_roas'] ?? null;
-                if ($roas === null || $roas === '') {
-                    continue;
-                }
-                $byGoods[(string) $gid] = round((float) $roas, 2);
-            }
-        } catch (\Throwable $e) {
-            Log::warning('Temu ads rule target ROAS lookup failed', ['error' => $e->getMessage()]);
-
-            return $rows;
-        }
-
-        return $rows->map(function (array $row) use ($byGoods) {
-            $gid = (string) ($row['goods_id'] ?? '');
-            $row['rule_roas'] = $byGoods[$gid] ?? null;
-
-            return $row;
-        });
     }
 
     /**

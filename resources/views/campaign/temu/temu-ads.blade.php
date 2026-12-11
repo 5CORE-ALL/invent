@@ -948,26 +948,10 @@
                 return Number(v).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
             };
             const targetRoasFmt = (cell) => {
-                const row = cell.getRow().getData() || {};
-                const el = cell.getElement();
-                if (el) {
-                    el.style.color = '';
-                    el.style.fontWeight = '';
-                    el.title = '';
-                }
-                const rule = row.rule_roas;
-                if (rule === null || rule === undefined || rule === '') return '';
-                const n = Number(rule);
+                const v = cell.getValue();
+                if (v === null || v === undefined || v === '') return '';
+                const n = Number(v);
                 if (!isFinite(n)) return '';
-                const temuN = Number(row.target_roas);
-                const temuSet = row.target_roas !== null && row.target_roas !== undefined && row.target_roas !== '' && isFinite(temuN);
-                if (el && temuSet && Math.abs(temuN - n) > 0.001) {
-                    el.style.color = '#dc3545';
-                    el.style.fontWeight = '700';
-                    el.title = 'Ads Rules pushes ' + n.toFixed(2) + '. Temu still has ' + temuN.toFixed(2) + '.';
-                } else if (el) {
-                    el.title = 'Ads Rules target for this parent';
-                }
                 return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             };
             const fetchedFmt = (cell) => {
@@ -2264,8 +2248,8 @@
                     { title: 'Spend 30', field: 'ad_spend', width: 76, minWidth: 68, hozAlign: 'center', formatter: moneyFmt, sorter: 'number' },
                     { title: 'Y Spend', field: 'spend_l1', width: 70, minWidth: 62, hozAlign: 'center', formatter: moneyFmt, sorter: 'number',
                       headerTooltip: 'Y Spend = last 1 day ad spend.' },
-                    { title: 'Target ROAS', field: 'rule_roas', width: 96, minWidth: 84, hozAlign: 'center', formatter: targetRoasFmt, sorter: 'number',
-                      headerTooltip: 'Target ROAS from Ads Rules for this parent. Red when the target saved on Temu is different. Blank when no slab matches (single-SKU goods are never in the rules).' },
+                    { title: 'Target ROAS', field: 'target_roas', width: 96, minWidth: 84, hozAlign: 'center', formatter: targetRoasFmt, sorter: 'number',
+                      headerTooltip: 'Target ROAS stored on the Temu ad. Ads Rules pushes only the saved slab target, and only when this value is different.' },
                     { title: 'ROAS', field: 'roas', width: 58, minWidth: 52, hozAlign: 'center', formatter: decFmt, sorter: 'number',
                       headerTooltip: 'Actual ROAS.' },
                     { title: 'ACOS', field: 'acos', width: 58, minWidth: 52, hozAlign: 'center', formatter: pctFmt, sorter: 'number',
@@ -3333,34 +3317,30 @@
 
             // Budget / ROAS the + queue will really use per goods, from our data (Ads Rules slab, Temu budget alert).
             async function fetchCreatePlan(ids, defaults) {
-                let fromServer = {};
-                try {
-                    const res = await fetch(@json(route('temu.ads.create-plan')), {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                        },
-                        body: JSON.stringify({ goods_ids: ids, default_budget: defaults.budget, default_roas: defaults.roas }),
-                    });
-                    const data = await res.json();
-                    if (data && data.plan) fromServer = data.plan;
-                } catch (err) { /* fall back to defaults below */ }
+                const res = await fetch(@json(route('temu.ads.create-plan')), {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    },
+                    body: JSON.stringify({ goods_ids: ids, default_budget: defaults.budget }),
+                });
+                const data = await res.json();
+                if (!res.ok || !data || !data.plan) {
+                    throw new Error((data && data.message) || 'Could not read Ads Rules targets');
+                }
                 const plan = {};
                 ids.forEach(function (gid) {
-                    const p = fromServer[gid];
-                    if (p && isFinite(Number(p.budget)) && isFinite(Number(p.roas))) {
-                        plan[gid] = {
-                            budget: Number(p.budget), roas: Number(p.roas),
-                            budget_note: String(p.budget_note || ''), roas_note: String(p.roas_note || ''),
-                        };
-                    } else {
-                        plan[gid] = {
-                            budget: createBudgetForGoods(gid, defaults.budget), roas: defaults.roas,
-                            budget_note: 'default budget', roas_note: 'default ROAS (plan unavailable)',
-                        };
-                    }
+                    const p = data.plan[gid] || {};
+                    const roas = Number(p.roas);
+                    const hasRule = p.roas !== null && p.roas !== undefined && p.roas !== '' && isFinite(roas) && roas >= 0.1;
+                    plan[gid] = {
+                        budget: isFinite(Number(p.budget)) ? Number(p.budget) : createBudgetForGoods(gid, defaults.budget),
+                        roas: hasRule ? roas : null,
+                        budget_note: String(p.budget_note || 'default budget'),
+                        roas_note: String(p.roas_note || 'no Ads Rules slab — Target ROAS is not pushed'),
+                    };
                 });
                 return plan;
             }
@@ -3396,10 +3376,24 @@
                 }
                 const defaults = createAdDefaults();
                 status.style.display = 'block';
-                status.innerHTML = '<div class="alert alert-info py-2 mb-0"><i class="fas fa-spinner fa-spin me-1"></i> Working out budget and ROAS from your data…</div>';
-                const plan = await fetchCreatePlan(ids, defaults);
+                status.innerHTML = '<div class="alert alert-info py-2 mb-0"><i class="fas fa-spinner fa-spin me-1"></i> Working out budget and ROAS from Ads Rules…</div>';
+                let plan;
+                try {
+                    plan = await fetchCreatePlan(ids, defaults);
+                } catch (err) {
+                    status.innerHTML = '<div class="alert alert-danger py-2 mb-0">' + escapeAttr(err && err.message ? err.message : 'Could not read Ads Rules targets') + '</div>';
+                    scheduleFetchStatusHide(8000);
+                    return;
+                }
+                const ready = ids.filter(function (gid) { return plan[gid] && plan[gid].roas !== null; });
+                const skipped = ids.length - ready.length;
+                if (!ready.length) {
+                    status.innerHTML = '<div class="alert alert-warning py-2 mb-0">No Ads Rules Target ROAS for these goods. Nothing was pushed.</div>';
+                    scheduleFetchStatusHide(8000);
+                    return;
+                }
                 hideFetchStatus();
-                const planGroups = groupCreatePlan(ids, plan);
+                const planGroups = groupCreatePlan(ready, plan);
                 const planSummary = planGroups.map(function (g) {
                     return g.count + ' × $' + g.budget + ' / ROAS ' + g.roas;
                 }).join(', ');
@@ -3412,7 +3406,10 @@
                     return (ids.length === 1 ? '' : g.count + ' goods: ')
                         + 'Daily budget $' + g.budget + ' (' + g.budget_note + '), Target ROAS ' + g.roas + ' (' + g.roas_note + ')';
                 });
-                if (!confirm(confirmLead + '\n' + planLines.join('\n'))) {
+                const skipLine = skipped > 0
+                    ? ('\n' + skipped + ' goods have no Ads Rules slab and will not be created.')
+                    : '';
+                if (!confirm(confirmLead + '\n' + planLines.join('\n') + skipLine)) {
                     return;
                 }
                 if (badge) badge.style.pointerEvents = 'none';
@@ -3423,10 +3420,10 @@
                 let rejectedN = 0;
                 const failNotes = [];
                 const chunkSize = 5;
-                for (let i = 0; i < ids.length; i += chunkSize) {
-                    const chunk = ids.slice(i, i + chunkSize);
+                for (let i = 0; i < ready.length; i += chunkSize) {
+                    const chunk = ready.slice(i, i + chunkSize);
                     status.innerHTML = '<div class="alert alert-info py-2 mb-0"><i class="fas fa-spinner fa-spin me-1"></i> Creating ads ' +
-                        Math.min(i + chunk.length, ids.length) + '/' + ids.length +
+                        Math.min(i + chunk.length, ready.length) + '/' + ready.length +
                         ' (' + planSummary + ')…</div>';
                     try {
                         const res = await fetch(@json(route('temu.ads.create-bulk')), {
@@ -3443,7 +3440,7 @@
                                     map[gid] = plan[gid].budget;
                                     return map;
                                 }, {}),
-                                roas: defaults.roas,
+                                roas: plan[chunk[0]].roas,
                                 roas_by_goods: chunk.reduce(function (map, gid) {
                                     map[gid] = plan[gid].roas;
                                     return map;
@@ -3471,7 +3468,7 @@
                     }
                 }
                 let cls = failed === 0 ? 'alert-success' : (created > 0 ? 'alert-warning' : 'alert-danger');
-                let msg = 'Created ' + created + '/' + ids.length + ' ads (' + planSummary + ')';
+                let msg = 'Created ' + created + '/' + ready.length + ' ads (' + planSummary + ')';
                 if (failed > 0) msg += '. Failed ' + failed;
                 if (rejectedN > 0) msg += '. ' + rejectedN + ' listing reject(s)';
                 const full = failNotes.join('\n\n');

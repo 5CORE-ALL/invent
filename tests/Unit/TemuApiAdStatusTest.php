@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\TemuApiService;
+use App\Services\TemuSoldRoasRuleService;
 use PHPUnit\Framework\TestCase;
 
 class TemuApiAdStatusTest extends TestCase
@@ -13,6 +14,14 @@ class TemuApiAdStatusTest extends TestCase
         $this->assertSame(8.0, TemuApiService::targetRoasFromStored(8));
         $this->assertNull(TemuApiService::targetRoasFromStored(null));
         $this->assertNull(TemuApiService::targetRoasFromStored(0));
+    }
+
+    public function test_ads_rules_push_only_when_temu_target_is_not_the_slab(): void
+    {
+        $this->assertTrue(TemuSoldRoasRuleService::storedTargetDiffers(2.0, 6.0));
+        $this->assertTrue(TemuSoldRoasRuleService::storedTargetDiffers(5.0, 6.0));
+        $this->assertTrue(TemuSoldRoasRuleService::storedTargetDiffers(null, 6.0));
+        $this->assertFalse(TemuSoldRoasRuleService::storedTargetDiffers(6.0, 6.0));
     }
 
     public function test_ad_show_status_7_is_paused_not_active(): void

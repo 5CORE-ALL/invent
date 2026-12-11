@@ -650,6 +650,164 @@ class TemuSoldRoasRuleService
     }
 
     /**
+     * Target ROAS the saved slabs say to push for this sold count. Null when no slab applies or the slab is blank/0.
+     *
+     * @param  array<int, array{sold_min: int, sold_max: int|null, target_roas: float|null}>|null  $slabs
+     */
+    public function slabTargetForSold(int $sold, ?array $slabs = null): ?float
+    {
+        $slabs ??= $this->slabs();
+        $i = self::slabIndexFor($sold, $slabs);
+        if ($i === null) {
+            return null;
+        }
+        $roas = $slabs[$i]['target_roas'] ?? null;
+        if ($roas === null || $roas === '' || (float) $roas <= 0) {
+            return null;
+        }
+
+        return min(self::MAX_ROAS, max(0.1, round((float) $roas, 2)));
+    }
+
+    public function slabTargetForGoods(string $goodsId): ?float
+    {
+        $parent = $this->parents()[$goodsId] ?? null;
+        if ($parent === null) {
+            return null;
+        }
+
+        return $this->slabTargetForSold((int) ($parent['sold_l7'] ?? 0));
+    }
+
+    /**
+     * @param  list<int|string>  $goodsIds
+     * @return array<string, float>
+     */
+    public function slabTargetsForGoods(array $goodsIds): array
+    {
+        $want = [];
+        foreach ($goodsIds as $id) {
+            $id = trim((string) $id);
+            if ($id !== '') {
+                $want[$id] = true;
+            }
+        }
+        if ($want === []) {
+            return [];
+        }
+
+        $slabs = $this->slabs();
+        $out = [];
+        foreach ($this->parents() as $gid => $parent) {
+            $gid = (string) $gid;
+            if (! isset($want[$gid])) {
+                continue;
+            }
+            $target = $this->slabTargetForSold((int) ($parent['sold_l7'] ?? 0), $slabs);
+            if ($target !== null) {
+                $out[$gid] = $target;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Push the slab again when the target stored on the Temu ad is missing or different.
+     * A local "already pushed" note is not the ad's target.
+     */
+    public static function storedTargetDiffers(?float $stored, float $rule): bool
+    {
+        if ($stored === null) {
+            return true;
+        }
+
+        return abs($stored - $rule) > 0.001;
+    }
+
+    /**
+     * Latest stored Temu ad-detail target, keyed by goods id. Missing detail is null.
+     *
+     * @param  list<string>  $goodsIds
+     * @return array<string, float|null>
+     */
+    private function storedTargetRoasByGoods(array $goodsIds): array
+    {
+        $goodsIds = array_values(array_unique(array_filter(array_map(
+            fn ($id) => trim((string) $id),
+            $goodsIds
+        ))));
+        if ($goodsIds === []) {
+            return [];
+        }
+
+        $out = [];
+        try {
+            $expr = Schema::getConnection()->getDriverName() === 'mysql'
+                ? "JSON_UNQUOTE(JSON_EXTRACT(raw_response, '$.adDetail.roas'))"
+                : "json_extract(raw_response, '$.adDetail.roas')";
+            foreach (array_chunk($goodsIds, 500) as $chunk) {
+                $rows = TemuAdsApiReport::query()
+                    ->whereIn('goods_id', $chunk)
+                    ->select('goods_id')
+                    ->selectRaw($expr.' as target_roas_api')
+                    ->orderByDesc('id')
+                    ->get();
+                foreach ($rows as $row) {
+                    $gid = (string) $row->goods_id;
+                    if (array_key_exists($gid, $out) && $out[$gid] !== null) {
+                        continue;
+                    }
+                    $parsed = TemuApiService::targetRoasFromStored($row->target_roas_api);
+                    if ($parsed !== null) {
+                        $out[$gid] = $parsed;
+                    } elseif (! array_key_exists($gid, $out)) {
+                        $out[$gid] = null;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Temu ads stored target ROAS lookup failed', ['error' => $e->getMessage()]);
+
+            return [];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Keep the column in step with a target we just pushed, until the next status refresh.
+     *
+     * @param  array<string, float>  $byGoods
+     */
+    private function rememberPushedTargetRoas(array $byGoods): void
+    {
+        if ($byGoods === []) {
+            return;
+        }
+
+        foreach (array_chunk(array_keys($byGoods), 200) as $chunk) {
+            $rows = TemuAdsApiReport::query()
+                ->whereIn('goods_id', $chunk)
+                ->get(['id', 'goods_id', 'raw_response']);
+            foreach ($rows as $row) {
+                $target = $byGoods[(string) $row->goods_id] ?? null;
+                if ($target === null) {
+                    continue;
+                }
+                $base = json_decode((string) $row->raw_response, true);
+                $base = is_array($base) ? $base : [];
+                $detail = is_array($base['adDetail'] ?? null) ? $base['adDetail'] : [];
+                $detail['roas'] = (int) round(((float) $target) * 10000);
+                $base['adDetail'] = $detail;
+                TemuAdsApiReport::query()->whereKey($row->id)->update([
+                    'raw_response' => json_encode($base, JSON_UNESCAPED_UNICODE),
+                ]);
+            }
+        }
+    }
+
+    /**
      * Daily Auto run: check each parent's L7 sold, find its slab and push run/pause/ROAS to Temu.
      *
      * @param  callable(int,int):void|null  $onEach
@@ -732,7 +890,12 @@ class TemuSoldRoasRuleService
             $work = $verified;
         }
 
+        $storedTargets = $this->storedTargetRoasByGoods(array_map(
+            fn ($w) => (string) $w[0]['goods_id'],
+            $work
+        ));
         $touched = [];
+        $roasWritten = [];
         $total = count($work);
         $done = 0;
         foreach ($work as [$p, $i, $roas]) {
@@ -751,7 +914,10 @@ class TemuSoldRoasRuleService
                 if (! $isActive) {
                     $action[] = 'resume';
                 }
-                if (! isset($pushedMap[$gid]) || abs((float) $pushedMap[$gid] - $target) > 0.0001) {
+                // The slab is the only target that may be pushed. Compare it to the
+                // target stored on the ad, not to the local note of a previous push.
+                $current = array_key_exists($gid, $storedTargets) ? $storedTargets[$gid] : null;
+                if (self::storedTargetDiffers($current, $target)) {
                     $action[] = 'roas:'.$target;
                 }
             }
@@ -783,7 +949,9 @@ class TemuSoldRoasRuleService
                         $touched[$gid] = true;
                     } else {
                         $stats['roas_set']++;
-                        $pushedMap[$gid] = (float) substr($a, 5);
+                        $pushed = (float) substr($a, 5);
+                        $pushedMap[$gid] = $pushed;
+                        $roasWritten[$gid] = $pushed;
                     }
                 }
                 $stats['actions'][] = ['goods_id' => $gid, 'sold_l7' => $p['sold_l7'], 'slab' => $label, 'action' => implode('+', $action), 'ok' => $ok];
@@ -793,6 +961,10 @@ class TemuSoldRoasRuleService
             if ($onEach) {
                 $onEach($done, $total);
             }
+        }
+
+        if (! $dryRun && $roasWritten !== []) {
+            $this->rememberPushedTargetRoas($roasWritten);
         }
 
         if (! $dryRun && $touched !== []) {
