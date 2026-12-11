@@ -513,6 +513,19 @@
             return '<span class="vm-thumb vm-thumb-empty" title="' + safe + '">' + escapeHtml(host.split('.').slice(-2, -1)[0] || 'video') + '</span>';
         }
 
+        // Column heads of the video columns show how many SKUs are still missing that video, in red.
+        let videoMissingTotals = {};
+        function videoHeadHtml(label, key) {
+            const n = videoMissingTotals[key];
+            return escapeHtml(label) + ' <span class="vm-miss" data-miss="' + key + '" style="color:#dc2626;font-weight:700;">' + (n === undefined ? '' : '(' + n + ')') + '</span>';
+        }
+        function refreshVideoHeadCounts() {
+            document.querySelectorAll('#videos-master-table .vm-miss').forEach(function (el) {
+                const n = videoMissingTotals[el.getAttribute('data-miss')];
+                el.textContent = n === undefined ? '' : '(' + n + ')';
+            });
+        }
+
         function videoDownloadUrl(sku, field) {
             return '/videos-master/download?sku=' + encodeURIComponent(sku) + '&field=' + encodeURIComponent(field);
         }
@@ -959,7 +972,7 @@
                         }
                     },
                     {
-                        title: "PO",
+                        title: "PO", titleFormatter: function(cell) { return videoHeadHtml("PO", "po"); },
                         field: "video_product_overview",
                         width: 96,
                         hozAlign: "center",
@@ -968,7 +981,7 @@
                         }
                     },
                     {
-                        title: "Shop",
+                        title: "Shop", titleFormatter: function(cell) { return videoHeadHtml("Shop", "shop"); },
                         field: "video_unboxing",
                         width: 96,
                         hozAlign: "center",
@@ -977,7 +990,7 @@
                         }
                     },
                     {
-                        title: "HowTo",
+                        title: "HowTo", titleFormatter: function(cell) { return videoHeadHtml("HowTo", "howto"); },
                         field: "video_how_to",
                         width: 96,
                         hozAlign: "center",
@@ -986,7 +999,7 @@
                         }
                     },
                     {
-                        title: "Setup",
+                        title: "Setup", titleFormatter: function(cell) { return videoHeadHtml("Setup", "setup"); },
                         field: "video_setup",
                         width: 96,
                         hozAlign: "center",
@@ -995,7 +1008,7 @@
                         }
                     },
                     {
-                        title: "TS",
+                        title: "TS", titleFormatter: function(cell) { return videoHeadHtml("TS", "ts"); },
                         field: "video_troubleshooting",
                         width: 96,
                         hozAlign: "center",
@@ -1004,7 +1017,7 @@
                         }
                     },
                     {
-                        title: "BS",
+                        title: "BS", titleFormatter: function(cell) { return videoHeadHtml("BS", "bs"); },
                         field: "video_brand_story",
                         width: 96,
                         hozAlign: "center",
@@ -1013,7 +1026,7 @@
                         }
                     },
                     {
-                        title: "PB",
+                        title: "PB", titleFormatter: function(cell) { return videoHeadHtml("PB", "pb"); },
                         field: "video_product_benefits",
                         width: 96,
                         hozAlign: "center",
@@ -1022,7 +1035,7 @@
                         }
                     },
                     {
-                        title: "PWV",
+                        title: "PWV", titleFormatter: function(cell) { return videoHeadHtml("PWV", "wh"); },
                         field: "video_warehouse",
                         width: 96,
                         hozAlign: "center",
@@ -1478,6 +1491,12 @@
             document.getElementById('brandStoryMissingCount').textContent = brandStoryMissingCount;
             document.getElementById('productBenefitsMissingCount').textContent = productBenefitsMissingCount;
             document.getElementById('warehouseMissingCount').textContent = warehouseMissingCount;
+            videoMissingTotals = {
+                po: productOverviewMissingCount, shop: unboxingMissingCount, howto: howToMissingCount,
+                setup: setupMissingCount, ts: troubleshootingMissingCount, bs: brandStoryMissingCount,
+                pb: productBenefitsMissingCount, wh: warehouseMissingCount
+            };
+            refreshVideoHeadCounts();
 
             // Per-category table: most missing first, with a totals row.
             const catBody = document.getElementById('videoCatBody');
