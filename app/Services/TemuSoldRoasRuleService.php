@@ -726,6 +726,49 @@ class TemuSoldRoasRuleService
     }
 
     /**
+     * Positive Target ROAS values saved on the slabs.
+     *
+     * @param  array<int, array{sold_min: int, sold_max: int|null, target_roas: float|null}>  $slabs
+     * @return list<float>
+     */
+    public static function configuredTargets(array $slabs): array
+    {
+        $out = [];
+        foreach ($slabs as $slab) {
+            $roas = $slab['target_roas'] ?? null;
+            if ($roas === null || $roas === '' || (float) $roas <= 0) {
+                continue;
+            }
+            $n = min(self::MAX_ROAS, max(0.1, round((float) $roas, 2)));
+            $key = number_format($n, 2, '.', '');
+            $out[$key] = $n;
+        }
+
+        return array_values($out);
+    }
+
+    /**
+     * A target such as 5 stays on the ad only when a saved slab still lists it.
+     * With a single saved target, an old number is replaced by that target.
+     * Several slabs and no match: do not guess. No stored target: do not invent one.
+     *
+     * @param  list<float>  $configured
+     */
+    public static function shouldReplaceForeignTarget(?float $stored, array $configured): bool
+    {
+        if ($stored === null || count($configured) !== 1) {
+            return false;
+        }
+        foreach ($configured as $target) {
+            if (abs($stored - (float) $target) <= 0.001) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Latest stored Temu ad-detail target, keyed by goods id. Missing detail is null.
      *
      * @param  list<string>  $goodsIds
@@ -841,21 +884,45 @@ class TemuSoldRoasRuleService
         $pushedMap = is_array($pushedRow->visibility) ? $pushedRow->visibility : [];
         $api = $dryRun ? null : app(TemuApiService::class);
 
-        $work = [];
+        $configured = self::configuredTargets($slabs);
+        $onlyTarget = count($configured) === 1 ? $configured[0] : null;
+        $active = [];
         foreach ($parents as $p) {
             if (! in_array($p['status'], ['Active', 'Inactive', 'Paused'], true)) {
                 $stats['skipped']++;
 
                 continue;
             }
+            $active[] = $p;
+        }
+        $storedBefore = $this->storedTargetRoasByGoods(array_map(
+            fn ($p) => (string) $p['goods_id'],
+            $active
+        ));
+        $work = [];
+        foreach ($active as $p) {
+            $gid = (string) $p['goods_id'];
             $i = self::slabIndexFor((int) $p['sold_l7'], $slabs);
             $roas = $i === null ? null : $slabs[$i]['target_roas'];
-            if ($i === null || $roas === null) {
+            if ($i !== null && $roas !== null) {
+                $work[] = [$p, $i, (float) $roas, false];
+
+                continue;
+            }
+            if ($i !== null) {
+                // This sold count has a slab with a blank target: leave the ad as it is.
                 $stats['skipped']++;
 
                 continue;
             }
-            $work[] = [$p, $i, (float) $roas];
+            $current = array_key_exists($gid, $storedBefore) ? $storedBefore[$gid] : null;
+            if ($onlyTarget !== null && self::shouldReplaceForeignTarget($current, $configured)) {
+                // Sold count has no slab, and the target on the ad (5, 2, …) is not in the rules.
+                $work[] = [$p, null, $onlyTarget, true];
+
+                continue;
+            }
+            $stats['skipped']++;
         }
 
         // Never trust the stored status: ask Temu which of these goods really have an ad right now.
@@ -863,7 +930,7 @@ class TemuSoldRoasRuleService
         if ($work !== []) {
             $liveQuery = app(TemuApiService::class)->queryAdStatuses(array_map(fn ($w) => $w[0]['goods_id'], $work));
             $verified = [];
-            foreach ($work as [$p, $i, $roas]) {
+            foreach ($work as [$p, $i, $roas, $foreignOnly]) {
                 $gid = $p['goods_id'];
                 $ls = $liveQuery['statuses'][$gid] ?? null;
                 if ($ls === null) {
@@ -885,7 +952,7 @@ class TemuSoldRoasRuleService
                     TemuAdsApiReport::query()->where('goods_id', $gid)->update(['ad_status' => $ls]);
                 }
                 $p['status'] = $ls;
-                $verified[] = [$p, $i, $roas];
+                $verified[] = [$p, $i, $roas, $foreignOnly];
             }
             $work = $verified;
         }
@@ -898,14 +965,21 @@ class TemuSoldRoasRuleService
         $roasWritten = [];
         $total = count($work);
         $done = 0;
-        foreach ($work as [$p, $i, $roas]) {
+        foreach ($work as [$p, $i, $roas, $foreignOnly]) {
             $stats['matched']++;
             $gid = $p['goods_id'];
             $isActive = $p['status'] === 'Active';
-            $label = self::slabLabel($slabs[$i]);
+            $label = $i === null ? 'no slab' : self::slabLabel($slabs[$i]);
             $action = [];
 
-            if ($roas <= 0) {
+            if ($foreignOnly) {
+                // Do not resume or pause. Only replace a target the rules no longer contain.
+                $current = array_key_exists($gid, $storedTargets) ? $storedTargets[$gid] : null;
+                $target = min(self::MAX_ROAS, max(0.1, round((float) $roas, 2)));
+                if (self::shouldReplaceForeignTarget($current, $configured)) {
+                    $action[] = 'roas:'.$target;
+                }
+            } elseif ($roas <= 0) {
                 if ($isActive) {
                     $action[] = 'pause';
                 }

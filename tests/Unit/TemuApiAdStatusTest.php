@@ -24,6 +24,15 @@ class TemuApiAdStatusTest extends TestCase
         $this->assertFalse(TemuSoldRoasRuleService::storedTargetDiffers(6.0, 6.0));
     }
 
+    public function test_a_target_missing_from_the_rules_is_replaced_only_when_one_target_is_saved(): void
+    {
+        $this->assertTrue(TemuSoldRoasRuleService::shouldReplaceForeignTarget(5.0, [6.0]));
+        $this->assertTrue(TemuSoldRoasRuleService::shouldReplaceForeignTarget(2.0, [6.0]));
+        $this->assertFalse(TemuSoldRoasRuleService::shouldReplaceForeignTarget(6.0, [6.0]));
+        $this->assertFalse(TemuSoldRoasRuleService::shouldReplaceForeignTarget(null, [6.0]));
+        $this->assertFalse(TemuSoldRoasRuleService::shouldReplaceForeignTarget(5.0, [5.0, 6.0]));
+    }
+
     public function test_ad_show_status_7_is_paused_not_active(): void
     {
         $this->assertSame('Inactive', TemuApiService::normalizeAdStatus(7));
