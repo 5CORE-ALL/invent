@@ -33,6 +33,9 @@
         .ttc-tile--active { background: #16a34a; color: #fff; border-color: #15803d; }
         .ttc-tile.ttc-cmp-better { background: #22c55e; color: #052e16; border-color: #16a34a; }
         .ttc-tile.ttc-cmp-worse  { background: #ef4444; color: #fff; border-color: #dc2626; }
+        #tt-hist-modal.modal { --tz-modal-width: 100%; --tz-modal-margin: 0.5rem 0; padding-left: 0 !important; padding-right: 0 !important; }
+        #tt-hist-modal .modal-dialog { width: 100% !important; max-width: none !important; margin: 0.5rem 0 0 0 !important; }
+        #tt-hist-modal .modal-content { border-radius: 0; width: 100%; max-width: 100%; }
         .ttc-tile.ttc-hist { cursor: pointer; }
         .ttc-tile.ttc-hist:hover { box-shadow: 0 2px 6px rgba(15, 23, 42, .2); }
         .ttc-tile .summary-trend-dot.same-updated { background: #eab308 !important; }
@@ -104,35 +107,48 @@
             </div>
         </div>
     </div>
-    {{-- Rolling history of one summary badge (click a badge) --}}
-    <div class="modal fade" id="tt-hist-modal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-xl">
+    {{-- Rolling history of one summary badge (click a badge) — same modal as /facebook-all-ads-sheet --}}
+    <div class="modal fade p-0" id="tt-hist-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog shadow-none m-0 mx-0">
             <div class="modal-content">
                 <div class="modal-header py-2" style="background:#0d6efd;color:#fff;">
-                    <h6 class="modal-title" id="tt-hist-title">History</h6>
-                    <select id="tt-hist-range" class="form-select form-select-sm ms-auto me-2" style="width:130px;">
-                        <option value="30" selected>30 Days</option>
-                        <option value="60">60 Days</option>
-                        <option value="90">90 Days</option>
-                        <option value="180">180 Days</option>
-                        <option value="365">1 Year</option>
-                        <option value="0">Lifetime</option>
-                    </select>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    <h6 class="modal-title fw-bold">
+                        <i class="fas fa-chart-line me-1"></i>
+                        <span id="tt-hist-title">Trend</span>
+                    </h6>
+                    <div class="ms-auto d-flex align-items-center gap-2">
+                        <select id="tt-hist-range" class="form-select form-select-sm" style="width:120px;">
+                            <option value="7">7 Days</option>
+                            <option value="30" selected>30 Days</option>
+                            <option value="31">31 Days</option>
+                            <option value="32">32 Days</option>
+                            <option value="35">35 Days</option>
+                            <option value="60">60 Days</option>
+                            <option value="90">90 Days</option>
+                            <option value="0">Lifetime</option>
+                        </select>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
                 </div>
-                <div class="modal-body">
-                    <div class="d-flex gap-3">
-                        <div class="flex-grow-1 position-relative" style="height:340px;">
-                            <div id="tt-hist-empty" class="text-muted small text-center">Loading…</div>
-                            <canvas id="tt-hist-canvas" style="display:none;"></canvas>
+                <div class="modal-body p-0">
+                    <div class="d-flex">
+                        <div style="flex:1; min-height:300px; padding:8px;">
+                            <canvas id="tt-hist-canvas"></canvas>
+                            <p class="text-center text-muted small mb-0 d-none" id="tt-hist-empty">
+                                No history available for this metric in the selected window.
+                            </p>
                         </div>
-                        <div style="width:110px;" class="text-center small">
-                            <div class="fw-bold text-danger">HIGHEST</div><div id="tt-hist-hi" class="mb-3">—</div>
-                            <div class="fw-bold text-secondary">MEDIAN</div><div id="tt-hist-med" class="mb-3">—</div>
-                            <div class="fw-bold text-success">LOWEST</div><div id="tt-hist-lo">—</div>
+                        <div style="width:120px; border-left:1px solid #dee2e6; padding:14px 10px; text-align:center; font-family:'Inter',system-ui,sans-serif;">
+                            <div class="small text-uppercase fw-bold" style="color:#dc3545;">Highest</div>
+                            <div class="fs-5 fw-bold" id="tt-hist-hi">—</div>
+                            <hr class="my-2">
+                            <div class="small text-uppercase fw-bold" style="color:#6c757d;">Median</div>
+                            <div class="fs-5 fw-bold" id="tt-hist-med">—</div>
+                            <hr class="my-2">
+                            <div class="small text-uppercase fw-bold" style="color:#198754;">Lowest</div>
+                            <div class="fs-5 fw-bold" id="tt-hist-lo">—</div>
                         </div>
                     </div>
-                    <div class="small text-muted mt-2">One value is saved per day (when this page is opened and by a scheduled job), so the chart grows daily.</div>
                 </div>
             </div>
         </div>
@@ -487,7 +503,7 @@
             // the card's data was refreshed, grey = nothing changed / no earlier snapshot. Click a badge for
             // its rolling-history chart. ACOS and CPS are "lower is better".
             const lowerBetter = { acos: true, cps: true };
-            const cardNames = { y: 'Yesterday (L1)', e: 'L30 Enabled', a: 'L30 All', p: 'Projected' };
+            const cardNames = { y: 'Yesterday', e: 'Enabled', a: 'All', p: 'Projected' };
             function epsFor(key) { return (key === 'cvr' || key === 'acos' || key === 'ctr') ? 0.05 : (key === 'cps' ? 0.005 : 0.5); }
             let tones = null;
             function paintDots() {
@@ -526,37 +542,81 @@
             let histChart = null, histReq = 0, histCur = null;
             const histModalEl = document.getElementById('tt-hist-modal');
             $(histModalEl).appendTo('body');
-            function histStat(id, v, key) { $('#' + id).text(v == null ? '—' : (fmt[key] || String)(v)); }
+            function histStat(id, v, key) {
+                const el = document.getElementById(id);
+                if (!el) { return; }
+                el.textContent = v == null ? '—' : (fmt[key] || String)(v);
+                // same colour rule as the Meta chart side panel
+                el.style.color = (v === 0) ? '#198754' : (v > 0 ? '#dc3545' : '#6c757d');
+            }
             function loadHist() {
                 if (!histCur) { return; }
                 const days = parseInt($('#tt-hist-range').val(), 10);
                 const req = ++histReq;
-                $('#tt-hist-title').text(cardNames[histCur.card] + ' · ' + histCur.label + ' (' + (days > 0 ? 'Rolling L' + days : 'Lifetime') + ')');
-                $('#tt-hist-empty').text('Loading…').removeClass('d-none');
-                $('#tt-hist-canvas').hide();
+                $('#tt-hist-title').text(cardNames[histCur.card] + ' ' + histCur.label + ' (' + (days > 0 ? 'Rolling L' + days : 'Lifetime') + ')');
                 if (histChart) { histChart.destroy(); histChart = null; }
-                ['tt-hist-hi', 'tt-hist-med', 'tt-hist-lo'].forEach(function(id) { $('#' + id).text('—'); });
+                $('#tt-hist-canvas').hide();
+                $('#tt-hist-empty').text('Loading…').removeClass('d-none');
+                ['tt-hist-hi', 'tt-hist-med', 'tt-hist-lo'].forEach(function(id) { $('#' + id).text('—').css('color', ''); });
                 $.getJSON(HIST_URL, { card: histCur.card, metric: histCur.key, days: days }).done(function(r) {
                     if (req !== histReq) { return; }
-                    const data = (r && r.data) || [];
-                    if (!data.length) { $('#tt-hist-empty').text('No history saved yet — the first point appears with today\'s snapshot.'); return; }
-                    $('#tt-hist-empty').addClass('d-none');
-                    $('#tt-hist-canvas').show();
-                    const vals = data.map(function(d) { return d.value; });
-                    const sorted = vals.slice().sort(function(a, b) { return a - b; }), m = Math.floor(sorted.length / 2);
-                    histStat('tt-hist-hi', sorted[sorted.length - 1], histCur.key);
-                    histStat('tt-hist-med', sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2, histCur.key);
-                    histStat('tt-hist-lo', sorted[0], histCur.key);
-                    const f = fmt[histCur.key] || String;
-                    histChart = new Chart(document.getElementById('tt-hist-canvas'), {
-                        type: 'line',
-                        data: { labels: data.map(function(d) { return d.date; }),
-                                datasets: [{ data: vals, borderColor: '#0d6efd', backgroundColor: 'rgba(13,110,253,.12)', fill: true, tension: .25, pointRadius: 3 }] },
-                        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false },
-                                   tooltip: { callbacks: { label: function(c) { return f(c.parsed.y); } } } },
-                                   scales: { y: { ticks: { callback: function(v) { return f(v); } } } } }
-                    });
+                    renderHist((r && r.data) || [], histCur.key);
                 }).fail(function() { if (req === histReq) { $('#tt-hist-empty').text('Could not load history — please retry.'); } });
+            }
+            // Same chart as the Meta badge history: grey line, green / red / grey dots vs the previous day,
+            // value label over every dot, dashed median line, Highest / Median / Lowest side panel.
+            function renderHist(data, key) {
+                const canvas = document.getElementById('tt-hist-canvas');
+                if (!data.length) {
+                    $(canvas).hide();
+                    $('#tt-hist-empty').text('No history available for this metric in the selected window.').removeClass('d-none');
+                    return;
+                }
+                $(canvas).show();
+                $('#tt-hist-empty').addClass('d-none');
+                const f = fmt[key] || String;
+                const labels = data.map(function(d) { return d.date; });
+                const values = data.map(function(d) { return Number(d.value) || 0; });
+                const dataMin = Math.min.apply(null, values), dataMax = Math.max.apply(null, values);
+                const sorted = values.slice().sort(function(a, b) { return a - b; }), mid = Math.floor(sorted.length / 2);
+                const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+                const range = (dataMax - dataMin) || 1;
+                const yMin = Math.max(0, dataMin - range * 0.1), yMax = dataMax + range * 0.1;
+                histStat('tt-hist-hi', dataMax, key); histStat('tt-hist-med', median, key); histStat('tt-hist-lo', dataMin, key);
+                const gray = '#6c757d', green = '#28a745', red = '#dc3545';
+                const inv = !!lowerBetter[key];
+                const dotColors = values.map(function(v, i) {
+                    if (i === 0) { return gray; }
+                    if (v === values[i - 1]) { return gray; }
+                    return ((v > values[i - 1]) !== inv) ? green : red;
+                });
+                const medianLine = { id: 'medianLine', afterDraw: function(chart) {
+                    const y = chart.scales.y.getPixelForValue(median), x = chart.scales.x, ctx = chart.ctx;
+                    ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = gray; ctx.lineWidth = 1.2;
+                    ctx.beginPath(); ctx.moveTo(x.left, y); ctx.lineTo(x.right, y); ctx.stroke(); ctx.restore();
+                } };
+                const labelColors = values.map(function(v) { return v === 0 ? '#198754' : (v > 0 ? '#dc3545' : gray); });
+                const valueLabels = { id: 'valueLabels', afterDatasetsDraw: function(chart) {
+                    const meta = chart.getDatasetMeta(0), ctx = chart.ctx;
+                    ctx.save(); ctx.font = 'bold 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+                    meta.data.forEach(function(pt, i) {
+                        ctx.fillStyle = labelColors[i];
+                        ctx.fillText(f(values[i]), pt.x, pt.y + ((i % 2 === 0) ? -10 : -20));
+                    });
+                    ctx.restore();
+                } };
+                histChart = new Chart(canvas.getContext('2d'), {
+                    type: 'line',
+                    data: { labels: labels, datasets: [{ label: histCur.label, data: values,
+                        backgroundColor: 'rgba(108,117,125,0.08)', borderColor: '#adb5bd', borderWidth: 1.5, fill: true, tension: 0.3,
+                        pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: dotColors, pointBorderColor: dotColors }] },
+                    options: { responsive: true, maintainAspectRatio: false,
+                        layout: { padding: { top: 24, right: 16, bottom: 12, left: 16 } },
+                        plugins: { legend: { display: false }, tooltip: { callbacks: { label: function(c) { return f(c.parsed.y); } } } },
+                        scales: { y: { min: yMin, max: yMax, ticks: { callback: function(v) { return f(v); } } },
+                                  x: { ticks: { autoSkip: false, maxRotation: 60, minRotation: 45 } } } },
+                    plugins: [medianLine, valueLabels]
+                });
             }
             $(document).on('click', '#tt-cards .ttc-hist', function() {
                 histCur = { card: String($(this).data('card')), key: String($(this).data('metric')), label: String($(this).data('label')) };
