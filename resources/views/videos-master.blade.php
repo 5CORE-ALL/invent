@@ -417,6 +417,63 @@
             </div>
         </div>
     </div>
+
+    {{-- Push the videos of one SKU to the marketplaces (same flow as Image Master). --}}
+    <div class="modal fade" id="videoPushModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header modal-header-gradient">
+                    <h5 class="modal-title text-white"><i class="fas fa-cloud-upload-alt me-2"></i>Push videos to marketplaces &mdash; <span id="vpSkuLabel"></span></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="vpSku">
+
+                    <div class="fw-semibold small mb-1">1. Videos to push <span class="text-muted fw-normal">(checked ones are sent, in this order)</span></div>
+                    <div id="vpVideos" class="d-flex flex-wrap gap-2 mb-3"></div>
+
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+                        <div class="fw-semibold small">2. Marketplaces</div>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0" id="vpSelectConfigured">Select all with API</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="vpClearMp">Clear</button>
+                        </div>
+                    </div>
+                    <div id="vpMarketplaces" class="border rounded p-2 mb-3" style="background:#f8fafc;"></div>
+
+                    <div class="fw-semibold small mb-1">3. Existing marketplace videos</div>
+                    <div class="d-flex gap-3 flex-wrap mb-2">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="vpMode" id="vpModeReplace" value="replace" checked>
+                            <label class="form-check-label" for="vpModeReplace"><strong>Replace</strong> &mdash; remove existing, use only the checked videos</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="vpMode" id="vpModeAdd" value="add">
+                            <label class="form-check-label" for="vpModeAdd"><strong>Add</strong> &mdash; keep existing, append the checked videos</label>
+                        </div>
+                    </div>
+                    <div class="small text-warning mb-2" id="vpAddHint" style="display:none;">Add is only available when every selected marketplace is Shopify Main, Shopify PLS or Reverb; the others use Replace.</div>
+                    <div class="small text-muted mb-3">Marketplaces need a direct video file. Uploaded videos work; a Dropbox, Drive or YouTube page link may be refused by the marketplace.</div>
+
+                    <div id="vpProgress" class="alert alert-info py-2 px-3 mb-0" style="display:none; word-break:break-word;">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="spinner-border spinner-border-sm" id="vpSpinner" role="status"></div>
+                            <strong id="vpProgressTitle">Queued&hellip;</strong>
+                        </div>
+                        <div class="progress my-2" style="height:14px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated bg-info" id="vpProgressBar" style="width:100%">Queued&hellip;</div>
+                        </div>
+                        <div id="vpProgressLog" class="small font-monospace" style="max-height:220px; overflow:auto;"></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <span class="me-auto small text-muted"><span id="vpVideoCount">0</span> video(s) &middot; <span id="vpMpCount">0</span> marketplace(s)</span>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" id="vpPushBtn"><i class="fas fa-cloud-upload-alt me-1"></i>Push</button>
+                </div>
+            </div>
+        </div>
+    </div>
 @include('partials.tabulator-column-box-auto')
 @endsection
 
@@ -1046,13 +1103,15 @@
                     {
                         title: "Action",
                         field: "action",
-                        width: 100,
+                        width: 175,
                         hozAlign: "center",
                         frozen: true,
                         frozenDirection: "right",
                         formatter: function(cell) {
                             const sku = cell.getData().SKU;
-                            return `<button class="action-btn edit-btn" data-sku="${escapeHtml(sku)}"><i class="fas fa-edit"></i> Edit</button>`;
+                            const isParentSku = String(sku || '').toUpperCase().includes('PARENT');
+                            return `<button class="action-btn edit-btn" data-sku="${escapeHtml(sku)}"><i class="fas fa-edit"></i> Edit</button>` +
+                                (isParentSku ? '' : `<button class="action-btn vp-push-btn" style="background:linear-gradient(135deg,#6B73FF 0%,#000DFF 100%);color:#fff;" data-sku="${escapeHtml(sku)}" title="Push videos to marketplaces"><i class="fas fa-cloud-upload-alt"></i> Push</button>`);
                         }
                     }
                 ]
@@ -1544,6 +1603,194 @@
         function showError(message) {
             alert(message);
         }
+        @endverbatim
+    </script>
+
+    @include('partials.marketplace-api-config')
+    @include('partials.all-marketplace-master-channels', ['allMpMaster' => 'video'])
+    <script>
+        @verbatim
+        // ---- Push the videos of a SKU to the marketplaces (queue + progress, same as Image Master) ----
+        (function () {
+            const VP_FIELDS = [
+                ['video_product_overview', 'PO', 'Product Overview'],
+                ['video_unboxing', 'Shop', 'Shoppable Videos'],
+                ['video_how_to', 'HowTo', 'How To'],
+                ['video_setup', 'Setup', 'Setup'],
+                ['video_troubleshooting', 'TS', 'Troubleshooting'],
+                ['video_brand_story', 'BS', 'Brand Story'],
+                ['video_product_benefits', 'PB', 'Product Benefits'],
+                ['video_warehouse', 'PWV', 'PWV']
+            ];
+            const MPCFG = window.__ALL_MP__ || {};
+            const ENABLED = MPCFG.enabled || [];
+            const LABELS = MPCFG.labels || {};
+            const GROUPS = MPCFG.groups || { gChannels: [], gShopify: [] };
+            const ADD_MODE = ['shopify_main', 'shopify_pls', 'reverb'];
+            const csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            let pushModal = null;
+            let pushing = false;
+
+            const esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[c]; }); };
+            const el = function (id) { return document.getElementById(id); };
+            const absolute = function (url) {
+                url = String(url || '').trim();
+                return url.charAt(0) === '/' ? window.location.origin + url : url;
+            };
+            const configured = function (mp) { return typeof window.isMarketplaceApiConfigured === 'function' ? window.isMarketplaceApiConfigured(mp) : true; };
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+            function selectedMarketplaces() {
+                return Array.prototype.slice.call(document.querySelectorAll('.vp-mp-chk:checked:not(:disabled)')).map(function (c) { return c.value; });
+            }
+            function selectedVideos() {
+                const sku = el('vpSku').value;
+                const item = (typeof tableData !== 'undefined' ? tableData : []).find(function (d) { return d.SKU === sku; }) || {};
+                const out = [];
+                document.querySelectorAll('.vp-video-chk:checked').forEach(function (c) {
+                    const url = absolute(item[c.value]);
+                    if (url) out.push(url);
+                });
+                return out;
+            }
+            function refreshCounts() {
+                const mps = selectedMarketplaces();
+                el('vpVideoCount').textContent = String(selectedVideos().length);
+                el('vpMpCount').textContent = String(mps.length);
+                const addOk = mps.length > 0 && mps.every(function (mp) { return ADD_MODE.indexOf(mp) !== -1; });
+                el('vpModeAdd').disabled = !addOk;
+                el('vpAddHint').style.display = (!addOk && el('vpModeAdd').checked) || (!addOk && mps.length) ? 'block' : 'none';
+                if (!addOk && el('vpModeAdd').checked) el('vpModeReplace').checked = true;
+            }
+
+            function renderMarketplaces() {
+                const box = el('vpMarketplaces');
+                if (box.getAttribute('data-ready')) return;
+                const section = function (title, keys) {
+                    keys = (keys || []).filter(function (mp) { return ENABLED.indexOf(mp) !== -1; });
+                    if (!keys.length) return '';
+                    return '<div class="fw-semibold small text-muted mb-1">' + esc(title) + '</div><div class="row g-1 mb-2">' +
+                        keys.map(function (mp) {
+                            const ok = configured(mp);
+                            return '<div class="col-6 col-md-3 col-lg-2"><label class="form-check small d-flex align-items-center gap-1 mb-0' + (ok ? '' : ' text-muted') + '" title="' + (ok ? '' : 'API not configured') + '">' +
+                                '<input type="checkbox" class="form-check-input vp-mp-chk mt-0" value="' + esc(mp) + '"' + (ok ? '' : ' disabled') + '> ' + esc(LABELS[mp] || mp) + (ok ? '' : ' <em>(no API)</em>') + '</label></div>';
+                        }).join('') + '</div>';
+                };
+                box.innerHTML = section('Marketplaces', GROUPS.gChannels) + section('Shopify', GROUPS.gShopify) ||
+                    '<span class="text-muted small">No marketplace is set up for video push.</span>';
+                box.setAttribute('data-ready', '1');
+                box.addEventListener('change', refreshCounts);
+            }
+
+            function openPushModal(sku) {
+                const item = (typeof tableData !== 'undefined' ? tableData : []).find(function (d) { return d.SKU === sku; });
+                if (!item) return;
+                el('vpSku').value = sku;
+                el('vpSkuLabel').textContent = sku;
+                el('vpProgress').style.display = 'none';
+                renderMarketplaces();
+                el('vpVideos').innerHTML = VP_FIELDS.map(function (f) {
+                    const has = String(item[f[0]] || '').trim() !== '';
+                    return '<label class="border rounded px-2 py-1 small d-flex align-items-center gap-2 mb-0' + (has ? '' : ' text-muted') + '" style="' + (has ? '' : 'opacity:.55;') + '">' +
+                        '<input type="checkbox" class="form-check-input vp-video-chk mt-0" value="' + f[0] + '"' + (has ? ' checked' : ' disabled') + '> ' +
+                        '<span><strong>' + esc(f[1]) + '</strong> <span class="text-muted">' + esc(f[2]) + '</span>' + (has ? '' : ' &mdash; none') + '</span></label>';
+                }).join('');
+                document.querySelectorAll('.vp-mp-chk').forEach(function (c) { c.checked = false; });
+                el('vpModeReplace').checked = true;
+                el('vpVideos').onchange = refreshCounts;
+                refreshCounts();
+                if (!pushModal) pushModal = new bootstrap.Modal(el('videoPushModal'));
+                pushModal.show();
+            }
+
+            function showProgress(j, fallbackTitle) {
+                const job = (j && j.job) || {};
+                const running = job.status === 'running';
+                const idx = Number(job.current_index || 0);
+                const total = Number(job.total || 0);
+                el('vpProgress').style.display = 'block';
+                el('vpProgress').className = 'alert py-2 px-3 mb-0 ' + (j && j.success === false && !running ? 'alert-danger' : 'alert-info');
+                el('vpSpinner').style.display = running ? 'inline-block' : 'none';
+                el('vpProgressTitle').textContent = (job.last_message || fallbackTitle || 'Video push in progress…') + (total > 0 ? ' (' + idx + '/' + total + ')' : '');
+                const bar = el('vpProgressBar');
+                if (total <= 0) {
+                    bar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-info';
+                    bar.style.width = '100%';
+                    bar.textContent = 'Queued…';
+                } else {
+                    const pct = Math.round(Math.min(idx, total) / total * 100);
+                    const failed = j && j.success === false && !running;
+                    bar.className = 'progress-bar ' + (failed ? 'bg-danger' : (idx >= total ? 'bg-success' : 'bg-info progress-bar-striped progress-bar-animated'));
+                    bar.style.width = pct + '%';
+                    bar.textContent = idx + '/' + total + ' (' + pct + '%)';
+                }
+                el('vpProgressLog').innerHTML = (job.messages || []).slice(-30).map(function (m) {
+                    return '<div class="' + (m.ok ? 'text-success' : 'text-danger') + '">[' + esc(m.time || '') + '] ' + esc(m.message || '') + '</div>';
+                }).join('');
+            }
+
+            async function status() {
+                const res = await fetch('/video-master/push/status', { headers: { 'Accept': 'application/json' } });
+                const j = await res.json().catch(function () { return {}; });
+                if (!res.ok) throw new Error(j.message || ('HTTP ' + res.status));
+                return j;
+            }
+
+            async function push() {
+                if (pushing) return;
+                const sku = el('vpSku').value;
+                const videos = selectedVideos();
+                const mps = selectedMarketplaces();
+                if (!videos.length) { alert('Tick at least one video to push.'); return; }
+                if (!mps.length) { alert('Select at least one marketplace.'); return; }
+                if (mps.indexOf('ebay3') !== -1 && !window.confirm('eBay3 has different listing structure. Please verify videos before pushing.')) return;
+                const mode = el('vpModeAdd').checked && !el('vpModeAdd').disabled ? 'add' : 'replace';
+                if (mode === 'replace' && !window.confirm('Push ' + videos.length + ' video(s) for ' + sku + ' to ' + mps.length + ' marketplace(s)?\n\nThis replaces the videos already on those listings.')) return;
+
+                pushing = true;
+                el('vpPushBtn').disabled = true;
+                try {
+                    showProgress({ job: { status: 'running', last_message: 'Queueing the push…' } });
+                    const res = await fetch('/video-master/push', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                        body: JSON.stringify({ sku: sku, mode: mode, updates: mps.map(function (mp) { return { marketplace: mp, videos: videos }; }) })
+                    });
+                    const text = await res.text();
+                    let j = null;
+                    try { j = text ? JSON.parse(text) : null; } catch (e) { j = null; }
+                    if (!j) throw new Error(res.ok ? 'Invalid server response' : 'HTTP ' + res.status + (text ? ': ' + text.slice(0, 200) : ''));
+                    if (!res.ok && res.status !== 409) throw new Error(j.message || ('HTTP ' + res.status));
+                    showProgress(j);
+                    while (j && j.job && j.job.status === 'running') {
+                        await sleep(2500);
+                        j = await status();
+                        showProgress(j);
+                    }
+                    showProgress(j);
+                } catch (err) {
+                    showProgress({ success: false, job: { status: 'failed', last_message: err.message || 'Push failed.' } });
+                } finally {
+                    pushing = false;
+                    el('vpPushBtn').disabled = false;
+                }
+            }
+
+            document.addEventListener('click', function (e) {
+                const btn = e.target.closest ? e.target.closest('.vp-push-btn') : null;
+                if (btn) openPushModal(btn.getAttribute('data-sku'));
+            });
+            el('vpPushBtn').addEventListener('click', push);
+            el('vpClearMp').addEventListener('click', function () {
+                document.querySelectorAll('.vp-mp-chk').forEach(function (c) { c.checked = false; });
+                refreshCounts();
+            });
+            el('vpSelectConfigured').addEventListener('click', function () {
+                document.querySelectorAll('.vp-mp-chk:not(:disabled)').forEach(function (c) { c.checked = true; });
+                refreshCounts();
+            });
+            el('vpModeAdd').addEventListener('change', refreshCounts);
+        })();
         @endverbatim
     </script>
 @endsection
