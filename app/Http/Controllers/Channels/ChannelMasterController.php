@@ -19026,6 +19026,19 @@ class ChannelMasterController extends Controller
 
             $isAll = ($channel === 'all');
 
+            // Shopify B2C TAcos % uses the /shopify-ads-dashboard TCOS series
+            // (rolling L30 ad spend ÷ Shopify L30 sales), not the saved tcos_percent.
+            if (! $isAll && $channel === 'shopifyb2c' && $metric === 'ads_pct' && ! $useDailyWindow && ! $useL7Window) {
+                try {
+                    $points = app(ShopifyAdsMasterController::class)->tcosChartPoints($days > 0 ? $days : 30);
+                    if ($points !== []) {
+                        return response()->json(['success' => true, 'data' => $points]);
+                    }
+                } catch (\Throwable $e) {
+                    \Log::warning('Shopify B2C TAcos chart fell back to saved history: '.$e->getMessage());
+                }
+            }
+
             // Today block badges (Orders / Nprft% / Groi% / NROI% / Ads% / Views):
             // daily history saved in badges_data_histories by channel:refresh-today-sales.
             // Y/T Orders, Views, CVR columns share the same table: per channel history is

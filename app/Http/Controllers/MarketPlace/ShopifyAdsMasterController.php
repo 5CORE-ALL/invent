@@ -868,6 +868,31 @@ class ShopifyAdsMasterController extends Controller
     }
 
     /**
+     * Shopify B2C TAcos / Ads% history: the same TCOS points this dashboard charts
+     * (rolling L30 ad spend ÷ Shopify L30 sales, one point per day).
+     *
+     * @return list<array{date: string, value: float}>
+     */
+    public function tcosChartPoints(int $days): array
+    {
+        $days = max(1, min(365, $days));
+        $payload = $this->buildHistoryPayload($days, null, false);
+        $points = [];
+        foreach ($payload['labels'] as $i => $ymd) {
+            $value = $payload['metrics']['tcos'][$i] ?? null;
+            if ($value === null) {
+                continue;
+            }
+            $points[] = [
+                'date' => Carbon::parse($ymd, self::SNAPSHOT_TIMEZONE)->format('M d'),
+                'value' => (float) $value,
+            ];
+        }
+
+        return $points;
+    }
+
+    /**
      * Badge trend history. Returns a per-day time-series for every badge
      * (spend / clicks / sold / sales / cvr / acos), aggregated across all
      * channels, plus the same broken out per channel so the chart can show
@@ -900,7 +925,7 @@ class ShopifyAdsMasterController extends Controller
      * @param  array<int, array<string, mixed>>|null  $tableRows  rows data() already built (skips a second read)
      * @return array{labels: array<int, string>, metrics: array<string, array<int, float|null>>, channels: array<string, array<string, array<int, float|null>>>}
      */
-    private function buildHistoryPayload(int $days, ?array $tableRows = null): array
+    private function buildHistoryPayload(int $days, ?array $tableRows = null, bool $persist = true): array
     {
         $this->ratioOverrides = [];
         // Google, Facebook, and Instagram end on the last completed California
@@ -982,7 +1007,9 @@ class ShopifyAdsMasterController extends Controller
 
         $refreshedSold = [];
         $this->fillHistoryFromSources($labels, $byChannel, $ssalesByDate, $refreshedSold);
-        $this->persistCalculatedHistory($byChannel, $ssalesByDate, $savedKeys, $refreshedSold);
+        if ($persist) {
+            $this->persistCalculatedHistory($byChannel, $ssalesByDate, $savedKeys, $refreshedSold);
+        }
         $byDate = $this->rollupParentChannels($byChannel, $labels);
         $chartChannels = $this->withoutOpenGoogleDays($byChannel);
         if ($tableRows === null) {
