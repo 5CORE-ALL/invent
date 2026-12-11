@@ -36,6 +36,12 @@
         .sam-stat-badge--tcos   { background: #7c3aed; }
         .sam-stat-badge--ssales { background: #0d9488; }
         .sam-stat-badge--active { background: #059669; }
+        .sam-badge-dot {
+            display: inline-block; width: 9px; height: 9px; margin-left: 5px;
+            border-radius: 50%; vertical-align: middle; box-sizing: border-box;
+            background: #9ca3af; border: 2px solid #fff;
+            box-shadow: 0 0 0 1px rgba(15,23,42,.35);
+        }
 
         /* Today / Yesterday / L30 / Projected panels — same look as /all-marketplace-master. */
         #sam-panels {
@@ -253,15 +259,15 @@
                     {{-- Badge strip + Search + Refresh --}}
                     <div class="d-flex align-items-center mb-2 sam-toolbar">
                         <div class="d-flex align-items-center flex-grow-1 sam-badges" style="min-width:0;">
-                            <span class="sam-stat-badge sam-stat-badge--active" title="Active (running / enabled) campaigns across all channels">ACTIVE: <span id="sam-badge-active">0</span></span>
-                            <span class="sam-stat-badge sam-stat-badge--spend sam-badge-link" data-metric="spend" data-label="Spend" title="Click for trend">SPEND: <span id="sam-badge-spend">$0</span></span>
-                            <span class="sam-stat-badge sam-stat-badge--clicks sam-badge-link" data-metric="clicks" data-label="Clicks" title="Click for trend">CLICKS: <span id="sam-badge-clicks">0</span></span>
-                            <span class="sam-stat-badge sam-stat-badge--sold sam-badge-link" data-metric="sold" data-label="Sold" title="Click for trend">SOLD: <span id="sam-badge-sold">0</span></span>
-                            <span class="sam-stat-badge sam-stat-badge--sales sam-badge-link" data-metric="sales" data-label="Ads Sales" title="Click for trend">ADS SALES: <span id="sam-badge-sales">$0</span></span>
-                            <span class="sam-stat-badge sam-stat-badge--cvr sam-badge-link" data-metric="cvr" data-label="CVR" title="Click for trend">CVR: <span id="sam-badge-cvr">0%</span></span>
-                            <span class="sam-stat-badge sam-stat-badge--acos sam-badge-link" data-metric="acos" data-label="ACOS" title="Click for trend">ACOS: <span id="sam-badge-acos">0%</span></span>
-                            <span class="sam-stat-badge sam-stat-badge--tcos sam-badge-link" data-metric="tcos" data-label="Tcos" title="Click for trend">TCOS: <span id="sam-badge-tcos">0%</span></span>
-                            <span class="sam-stat-badge sam-stat-badge--ssales sam-badge-link" data-metric="ssales" data-label="Shopify Sales" title="Net Sales (gross − discounts) from /shopify — click for trend">SHOPIFY SALES: <span id="sam-badge-ssales">$0</span></span>
+                            <span class="sam-stat-badge sam-stat-badge--active sam-badge-link" data-metric="active" data-label="Active" title="Active (running / enabled) campaigns across all channels — click for trend">ACTIVE: <span id="sam-badge-active">0</span><span class="sam-badge-dot" data-dot="active"></span></span>
+                            <span class="sam-stat-badge sam-stat-badge--spend sam-badge-link" data-metric="spend" data-label="Spend" title="Click for trend">SPEND: <span id="sam-badge-spend">$0</span><span class="sam-badge-dot" data-dot="spend"></span></span>
+                            <span class="sam-stat-badge sam-stat-badge--clicks sam-badge-link" data-metric="clicks" data-label="Clicks" title="Click for trend">CLICKS: <span id="sam-badge-clicks">0</span><span class="sam-badge-dot" data-dot="clicks"></span></span>
+                            <span class="sam-stat-badge sam-stat-badge--sold sam-badge-link" data-metric="sold" data-label="Sold" title="Click for trend">SOLD: <span id="sam-badge-sold">0</span><span class="sam-badge-dot" data-dot="sold"></span></span>
+                            <span class="sam-stat-badge sam-stat-badge--sales sam-badge-link" data-metric="sales" data-label="Ads Sales" title="Click for trend">ADS SALES: <span id="sam-badge-sales">$0</span><span class="sam-badge-dot" data-dot="sales"></span></span>
+                            <span class="sam-stat-badge sam-stat-badge--cvr sam-badge-link" data-metric="cvr" data-label="CVR" title="Click for trend">CVR: <span id="sam-badge-cvr">0%</span><span class="sam-badge-dot" data-dot="cvr"></span></span>
+                            <span class="sam-stat-badge sam-stat-badge--acos sam-badge-link" data-metric="acos" data-label="ACOS" title="Click for trend">ACOS: <span id="sam-badge-acos">0%</span><span class="sam-badge-dot" data-dot="acos"></span></span>
+                            <span class="sam-stat-badge sam-stat-badge--tcos sam-badge-link" data-metric="tcos" data-label="Tcos" title="Click for trend">TCOS: <span id="sam-badge-tcos">0%</span><span class="sam-badge-dot" data-dot="tcos"></span></span>
+                            <span class="sam-stat-badge sam-stat-badge--ssales sam-badge-link" data-metric="ssales" data-label="Shopify Sales" title="Net Sales (gross − discounts) from /shopify — click for trend">SHOPIFY SALES: <span id="sam-badge-ssales">$0</span><span class="sam-badge-dot" data-dot="ssales"></span></span>
                         </div>
                         <input type="text" id="sam-search" class="form-control form-control-sm"
                             placeholder="Search channel…" style="width:130px; flex-shrink:0;">
@@ -560,6 +566,50 @@
             let samHistoryReq  = 0;
             let samTrendMetric = 'spend';
             let samTrendLabel  = 'Spend';
+
+            // ── History dots on the top badges ──
+            // Each dot compares the badge's current value with the previous
+            // day from the same /history series the trend chart draws.
+            // Green = improved, red = worse, yellow = unchanged, grey = no
+            // previous day. ACOS / TCOS are inverted (lower is better).
+            const SAM_DOT_PRECISION = { spend: 0, sales: 0, ssales: 0, clicks: 0, sold: 0, active: 0, cvr: 1, acos: 0, tcos: 0 };
+            function samApplyBadgeDots(payload) {
+                const metrics = (payload && payload.metrics) || {};
+                const labels  = (payload && payload.labels) || [];
+                document.querySelectorAll('.sam-badge-dot').forEach(function (dot) {
+                    const metric = dot.dataset.dot;
+                    const series = metrics[metric] || [];
+                    const prec   = SAM_DOT_PRECISION[metric] ?? 0;
+                    const idx = [];
+                    for (let i = series.length - 1; i >= 0 && idx.length < 2; i--) {
+                        if (series[i] !== null && series[i] !== undefined && series[i] !== '' && Number.isFinite(Number(series[i]))) idx.push(i);
+                    }
+                    let color = '#9ca3af', title = 'No previous day yet';
+                    if (idx.length === 2) {
+                        const f = Math.pow(10, prec);
+                        const cur  = Math.round(Number(series[idx[0]]) * f) / f;
+                        const prev = Math.round(Number(series[idx[1]]) * f) / f;
+                        if (cur === prev) {
+                            color = '#facc15';
+                        } else {
+                            const improved = SAM_INVERTED_METRICS[metric] ? (cur < prev) : (cur > prev);
+                            color = improved ? '#28a745' : '#dc3545';
+                        }
+                        title = 'vs ' + (labels[idx[1]] || 'previous day') + ': '
+                            + fmtSamValue(metric, prev) + ' \u2192 ' + fmtSamValue(metric, cur);
+                    }
+                    dot.style.background = color;
+                    dot.title = title;
+                });
+            }
+            function samLoadBadgeDots() {
+                fetch(historyUrl + '?days=7', { credentials: 'same-origin' })
+                    .then(r => r.json())
+                    .then(samApplyBadgeDots)
+                    .catch(function () {});
+            }
+            samLoadBadgeDots();
+            document.getElementById('sam-refresh')?.addEventListener('click', samLoadBadgeDots);
 
             // Format a number per metric so chart labels and the side panel
             // match the badges (currency for $, % for ratios, plain ints).
