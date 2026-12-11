@@ -360,8 +360,8 @@ class AlibabaApiService extends AliExpressApiService
     }
 
     /**
-     * Push Shopify quantities through /icbu/product/inventory/update.
-     * That call sets inventory.amount on a numeric skuId. sku_code is not accepted.
+     * Push Shopify quantities through /icbu/product/edit-inventory (sets the stock per numeric sku id;
+     * the old /icbu/product/inventory/update was disabled by Alibaba). sku_code is not accepted.
      *
      * @param  array<int, array{product_id: string, sku_code: string, inventory: int, shopify_qty?: int}>  $rows
      * @return array{success: bool, message: string, updated: int, errors: list<string>, failed_skus: list<string>}
@@ -440,9 +440,9 @@ class AlibabaApiService extends AliExpressApiService
             }
 
             if ($resolved['items'] !== []) {
-                // Alibaba's inventory API changes stock by a delta per warehouse (plus/sub), so
-                // work out the difference between Shopify's quantity and what Alibaba holds now.
-                $built = $this->icbuInventoryList((string) $productId, $resolved);
+                // /icbu/product/edit-inventory sets the stock to the quantity we send. We still read what
+                // Alibaba holds now so a SKU that is already right is not written again (saves calls).
+                $built = $this->icbuInventorySetList((string) $productId, $resolved);
                 if ($built['auth']) {
                     foreach (array_slice($productIds, $index) as $laterId) {
                         foreach ($byProduct[$laterId] as $item) {
@@ -458,26 +458,32 @@ class AlibabaApiService extends AliExpressApiService
                 }
                 $updated += $built['unchanged'];
 
-                if ($built['list'] === []) {
-                    $raw = ['success' => true];
-                    $failure = null;
-                } else {
-                    $raw = $this->callRestGateway('/icbu/product/inventory/update', [
-                        'product_id' => (string) $productId,
-                        'inventory_list' => $built['list'],
-                    ]);
+                $calls = [];
+                if ($built['list'] !== []) {
+                    $calls[] = ['sku_inventory' => $built['list']];
+                }
+                if ($built['product_level'] !== null) {
+                    // A listing without variations has no sku id: Alibaba takes the stock on the product itself.
+                    $calls[] = ['inventory' => $built['product_level']];
+                }
+                $raw = ['success' => true];
+                $failure = null;
+                foreach ($calls as $extra) {
+                    // /icbu/product/edit-inventory sets the stock to exactly this quantity (no plus/sub delta).
+                    $raw = $this->callRestGateway(self::INVENTORY_WRITE_API, ['product_id' => (string) $productId] + $extra);
                     $failure = $this->icbuInventoryWriteError($raw);
                     $this->noteInventoryWriteOutcome($raw, $failure, (string) $productId);
                     if ($failure !== null) {
                         \Illuminate\Support\Facades\Log::warning('Alibaba inventory update rejected', [
                             'product_id' => (string) $productId,
-                            'inventory_list' => $built['list'],
+                            'request' => $extra,
                             'message' => $failure,
                         ]);
+                        break;
                     }
                 }
                 if ($failure === null) {
-                    $updated += count($built['list']);
+                    $updated += count($built['sent']);
                 } else {
                     if (($resolved['product_found'] ?? true) === false && stripos($failure, 'does not exist') !== false) {
                         $failure .= ' Alibaba has no product '.$productId.' (deleted or the id changed) - re-sync the Alibaba link map.';
@@ -560,7 +566,7 @@ class AlibabaApiService extends AliExpressApiService
                 'code' => (string) ($resp['code'] ?? 'ApiCallLimit'),
                 'message' => (string) ($resp['message'] ?? $raw['message'] ?? $failure),
                 'request_id' => (string) ($resp['request_id'] ?? ''),
-                'api' => '/icbu/product/inventory/update',
+                'api' => self::INVENTORY_WRITE_API,
                 'product_id' => $productId,
                 'first_at' => is_array($prev) ? ($prev['first_at'] ?? now()->toDateTimeString()) : now()->toDateTimeString(),
                 'last_at' => now()->toDateTimeString(),
@@ -715,8 +721,64 @@ class AlibabaApiService extends AliExpressApiService
         ];
     }
 
+    /** The Alibaba call that sets stock. The old /icbu/product/inventory/update was switched off by Alibaba. */
+    public const INVENTORY_WRITE_API = '/icbu/product/edit-inventory';
+
     /**
-     * Turn target quantities into Alibaba inventory_list rows. The API changes stock by a
+     * Turn target quantities into rows for /icbu/product/edit-inventory, which sets the stock to the given
+     * quantity. A SKU whose current stock is known and already equal is left out (counted as unchanged).
+     * A listing without variations (sku id -1) is returned as 'product_level' (stock on the product itself).
+     *
+     * @param  array<string, mixed>  $resolved  Result of icbuInventoryItems()
+     * @return array{list: list<array{sku_id: int, inventory: int}>, product_level: ?int, sent: list<string>, unchanged: int, failed: array<string, string>, auth: bool, error: string}
+     */
+    protected function icbuInventorySetList(string $productId, array $resolved): array
+    {
+        $nodes = is_array($resolved['nodes'] ?? null) ? $resolved['nodes'] : [];
+        $lookup = is_array($resolved['lookup'] ?? null) ? $resolved['lookup'] : null;
+
+        $list = [];
+        $sent = [];
+        $productLevel = null;
+        $unchanged = 0;
+
+        foreach ($resolved['items'] as $item) {
+            $skuCode = (string) ($item['sku_code'] ?? '');
+            $skuId = (string) $item['skuId'];
+            $target = max(0, (int) $item['inventory']);
+
+            $node = $this->icbuNodeForSkuId($nodes, $skuId);
+            $slots = $this->icbuSlotsOrNodeStock($node === [] ? [] : $this->icbuInventorySlots($node), $node);
+            if ($slots === [] && $lookup !== null) {
+                $slots = $this->icbuInventorySlotsFromLookup(is_array($lookup['raw'] ?? null) ? $lookup['raw'] : [], $skuId);
+            }
+            // Current stock unknown: write anyway, the write sets an exact quantity.
+            if ($slots !== [] && array_sum(array_column($slots, 'qty')) === $target) {
+                $unchanged++;
+                continue;
+            }
+
+            if ($skuId === '-1') {
+                $productLevel = $target;
+            } else {
+                $list[] = ['sku_id' => (int) $skuId, 'inventory' => $target];
+            }
+            $sent[] = $skuCode;
+        }
+
+        return [
+            'list' => $list,
+            'product_level' => $productLevel,
+            'sent' => $sent,
+            'unchanged' => $unchanged,
+            'failed' => [],
+            'auth' => false,
+            'error' => '',
+        ];
+    }
+
+    /**
+     * (Old API, no longer used for writes.) Turn target quantities into Alibaba inventory_list rows. The API changes stock by a
      * delta in one warehouse (operate plus/sub), so compare with the stock Alibaba holds now.
      *
      * @param  array<string, mixed>  $resolved  Result of icbuInventoryItems()

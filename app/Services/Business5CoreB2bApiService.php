@@ -97,6 +97,52 @@ class Business5CoreB2bApiService
     }
 
     /**
+     * SKU and carton quantity already stored on the website.
+     * Null when that endpoint is not deployed yet.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function fetchCartonQuantityRows(): ?array
+    {
+        try {
+            return $this->paginate('/api/listings/carton-qty', [], null, 500, 500);
+        } catch (RuntimeException $e) {
+            if (str_contains($e->getMessage(), 'HTTP 404')) {
+                return null;
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Copy carton quantities onto store products matched by SKU.
+     *
+     * @param  list<array{sku: string, carton_qty: int|null}>  $items
+     * @return array<string, mixed>
+     */
+    public function pushCartonQuantities(array $items): array
+    {
+        $items = array_values($items);
+
+        if ($items === []) {
+            return ['updated' => 0, 'failed' => 0, 'results' => []];
+        }
+
+        if (count($items) === 1) {
+            $result = $this->send('POST', '/api/listings', [], $items[0]);
+
+            return [
+                'updated' => ($result['status'] ?? '') === 'updated' ? 1 : 0,
+                'failed' => ($result['status'] ?? '') === 'updated' ? 0 : 1,
+                'results' => [$result],
+            ];
+        }
+
+        return $this->send('POST', '/api/listings', [], ['items' => $items], 5, 65, 120);
+    }
+
+    /**
      * @param  array<string, mixed>  $query
      * @return array<string, mixed>
      */

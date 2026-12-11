@@ -21,6 +21,7 @@ class VideosMasterController extends Controller
         'video_troubleshooting' => 'Troubleshooting',
         'video_brand_story' => 'Brand Story',
         'video_product_benefits' => 'Product Benefits',
+        'video_warehouse' => 'PWV',
     ];
 
     private const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'avi', 'mkv', 'wmv', 'mpg', 'mpeg'];
@@ -251,6 +252,12 @@ class VideosMasterController extends Controller
                 return str_replace("\u{00a0}", ' ', $item->sku);
             });
 
+        // Category names for the per-category missing counts
+        $categoryNames = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('product_categories')) {
+            $categoryNames = \DB::table('product_categories')->pluck('category_name', 'id')->all();
+        }
+
         // Prepare data
         $result = [];
         foreach ($products as $product) {
@@ -273,6 +280,8 @@ class VideosMasterController extends Controller
                 'video_brand_story_status' => $product->video_brand_story_status,
                 'video_product_benefits' => $product->video_product_benefits,
                 'video_product_benefits_status' => $product->video_product_benefits_status,
+                'video_warehouse' => $product->video_warehouse,
+                'video_warehouse_status' => $product->video_warehouse_status,
             ];
 
             // Merge the Values array (if not null)
@@ -284,6 +293,16 @@ class VideosMasterController extends Controller
                     $row = array_merge($row, $values);
                 }
             }
+
+            // Product category (Category Master name first, else the text on the product) for the per-category missing counts.
+            $categoryName = '';
+            if (! empty($product->category_id) && isset($categoryNames[(int) $product->category_id])) {
+                $categoryName = trim((string) $categoryNames[(int) $product->category_id]);
+            }
+            if ($categoryName === '') {
+                $categoryName = trim((string) ($product->getRawOriginal('category') ?? ''));
+            }
+            $row['video_category'] = $categoryName;
 
             // Normalize the product SKU for lookup
             $normalizedSku = str_replace("\u{00a0}", ' ', $product->sku);

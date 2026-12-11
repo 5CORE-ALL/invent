@@ -9033,6 +9033,7 @@ PROMPT;
             $imported = 0;
             $updated = 0;
             $errors = [];
+            \App\Services\StoreCartonQtySync::beginBatch();
 
             foreach ($rows as $index => $row) {
                 $rowNumber = $index + 2; // +2 because we removed header and arrays are 0-indexed
@@ -9179,6 +9180,8 @@ PROMPT;
                 $message .= ' '.count($errors).' error(s) occurred.';
             }
 
+            \App\Services\StoreCartonQtySync::flushBatch();
+
             return response()->json([
                 'success' => true,
                 'message' => $message,
@@ -9187,6 +9190,7 @@ PROMPT;
                 'errors' => $errors,
             ]);
         } catch (\Exception $e) {
+            \App\Services\StoreCartonQtySync::flushBatch();
             Log::error('Dim Wt Master Import Error: '.$e->getMessage());
 
             return response()->json([

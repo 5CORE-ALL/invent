@@ -35,7 +35,7 @@
         <div class="alert alert-danger py-2 mb-3" role="alert">
             <div class="fw-semibold mb-1"><i class="ri-error-warning-line"></i> Alibaba is rejecting inventory updates, so Alibaba stock is NOT syncing from Shopify</div>
             <div class="small">
-                Alibaba's reply to <code>{{ $alibabaWriteBlock['api'] ?? '/icbu/product/inventory/update' }}</code>:
+                Alibaba's reply to <code>{{ $alibabaWriteBlock['api'] ?? '/icbu/product/edit-inventory' }}</code>:
                 <code>{{ $alibabaWriteBlock['code'] ?? 'ApiCallLimit' }}</code> &mdash;
                 <em>&ldquo;{{ $alibabaWriteBlock['message'] ?? '' }}&rdquo;</em>
             </div>
@@ -46,9 +46,7 @@
                 @endif
             </div>
             <div class="small mt-1">
-                Reading Alibaba works; only stock writes are blocked, and slowing down does not help (it fails even a single call after 30 seconds of silence).
-                This is a limit on the Alibaba app, not on this site. Ask Alibaba (Open Platform console &rarr; app &rarr; API call limits, or a support ticket with the request id above) to raise the limit for
-                <code>alibaba.icbu.product.inventory.update</code>, and check that no other server or script uses the same Alibaba app key. Until then, change stock in the Alibaba seller dashboard by hand. This message disappears after the next accepted update.
+                Reading Alibaba works; only stock writes are blocked. Alibaba retired the old stock call (<code>/icbu/product/inventory/update</code>); stock is now written with <code>/icbu/product/edit-inventory</code>. If this message is about a call limit, ask Alibaba (Open Platform console &rarr; app &rarr; API call limits) to raise it for that call, and check that no other server or script uses the same Alibaba app key. Until stock writes are accepted again, change stock in the Alibaba seller dashboard by hand. This message disappears after the next accepted update.
             </div>
         </div>
     @endif

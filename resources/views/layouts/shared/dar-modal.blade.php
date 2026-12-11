@@ -326,6 +326,23 @@
                 modal.show();
             }
 
+            // The topbar DAR % is rendered with the page. Paint the figure the save just returned.
+            function applyTopbarDar(res) {
+                const m = res && res.dar;
+                const btn = document.getElementById('darTopbarOpenBtn');
+                if (!m || !btn) return;
+                const pct = Number(m.dar_l30_pct) || 0;
+                const count = Number(m.dar_l30_count) || 0;
+                const target = Number(m.dar_l30_target) || 25;
+                const title = 'DAR — ' + count + '/' + target + ' last 30 days (' + pct + '%)';
+                btn.title = title;
+                btn.setAttribute('aria-label', title);
+                btn.classList.remove('is-dar-high', 'is-dar-mid', 'is-dar-low');
+                btn.classList.add(m.dar_l30_band === 'high' ? 'is-dar-high' : (m.dar_l30_band === 'mid' ? 'is-dar-mid' : 'is-dar-low'));
+                const span = btn.querySelector('.topbar-dar-btn__pct');
+                if (span) span.textContent = pct + '%';
+            }
+
             // Reload the DAR table if we're on the DAR index page.
             function reloadTableIfPresent() {
                 if (window.__darTable && typeof window.__darTable.replaceData === 'function') {
@@ -371,7 +388,8 @@
                 }
 
                 if (id) {
-                    $.post(updateBase + '/' + id, buildPayload(rows[0]), function () {
+                    $.post(updateBase + '/' + id, buildPayload(rows[0]), function (res) {
+                        applyTopbarDar(res);
                         modal.hide();
                         reloadTableIfPresent();
                     }).fail(onError).always(function () {
@@ -384,6 +402,8 @@
                     return $.post(storeUrl, buildPayload(r));
                 });
                 $.when.apply($, requests).done(function () {
+                    const last = requests.length === 1 ? arguments[0] : (arguments[arguments.length - 1] || [])[0];
+                    applyTopbarDar(last);
                     modal.hide();
                     reloadTableIfPresent();
                 }).fail(onError).always(function () {

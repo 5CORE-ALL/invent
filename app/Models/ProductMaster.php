@@ -111,6 +111,8 @@ class ProductMaster extends Model
         'video_brand_story_status',
         'video_product_benefits',
         'video_product_benefits_status',
+        'video_warehouse',
+        'video_warehouse_status',
     ];
 
     public function setTemuShipAttribute($value)
@@ -314,6 +316,15 @@ class ProductMaster extends Model
             }
             unset(self::$pendingDcArchive[$key]);
             $product->archiveBecauseDc();
+        });
+
+        static::saved(function (self $product) {
+            $old = \App\Services\StoreCartonQtySync::qtyFromValues($product->getOriginal('Values'));
+            $new = \App\Services\StoreCartonQtySync::qtyFromValues($product->Values);
+            if ($old === $new) {
+                return;
+            }
+            \App\Services\StoreCartonQtySync::record((string) $product->sku, $new);
         });
     }
 

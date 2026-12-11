@@ -45,6 +45,7 @@ class VideosMasterBadgeCalculator implements PageBadgeCalculator
             'missing_ts' => 0,
             'missing_bs' => 0,
             'missing_pb' => 0,
+            'missing_wh' => 0,
         ];
 
         if (! Schema::hasTable('product_master')) {
@@ -64,6 +65,7 @@ class VideosMasterBadgeCalculator implements PageBadgeCalculator
             'missing_ts' => 'video_troubleshooting',
             'missing_bs' => 'video_brand_story',
             'missing_pb' => 'video_product_benefits',
+            'missing_wh' => 'video_warehouse',
         ];
 
         foreach ($columns as $key => $column) {

@@ -5,7 +5,7 @@
 
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
     <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
 
@@ -131,6 +131,67 @@
         .video-link-icon i {
             vertical-align: middle;
         }
+
+        /* Video thumbnails in the table */
+        .vm-thumb-wrap {
+            position: relative;
+            display: inline-block;
+            line-height: 0;
+        }
+
+        .vm-thumb {
+            display: block;
+            width: 76px;
+            height: 46px;
+            object-fit: cover;
+            border-radius: 4px;
+            background: #1f2937;
+            border: 1px solid #d1d5db;
+        }
+
+        .vm-thumb-empty {
+            background: linear-gradient(135deg, #64748b 0%, #334155 100%);
+            color: #e2e8f0;
+            font-size: 10px;
+            line-height: 46px;
+            text-align: center;
+            text-transform: capitalize;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            padding: 0 4px;
+        }
+
+        .vm-play {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+
+        .vm-dl {
+            position: absolute;
+            right: 2px;
+            bottom: 2px;
+            width: 18px;
+            height: 18px;
+            line-height: 18px;
+            text-align: center;
+            font-size: 10px;
+            color: #fff;
+            background: rgba(0, 0, 0, 0.6);
+            border-radius: 3px;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .vm-dl:hover {
+            background: rgba(37, 99, 235, 0.9);
+            color: #fff;
+        }
     </style>
 @endsection
 
@@ -148,6 +209,10 @@
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <h4 class="card-title mb-0">Videos Master</h4>
                     <div class="btn-group">
+                        <button id="bulkPushBtn" class="btn btn-sm btn-warning" disabled title="Push the videos of the ticked SKUs to the marketplaces">
+                            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="vertical-align:-2px;"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9.5 4.25 4.25 0 0 1 17.5 18H13m-1-6v9m0-9l-3 3m3-3l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            Push selected <span id="bulkPushCount"></span>
+                        </button>
                         <button id="addVideoBtn" class="btn btn-sm btn-success">
                             <i class="fas fa-plus"></i> Add
                         </button>
@@ -192,8 +257,32 @@
                                     Setup: <span id="setupMissingCount" class="text-danger fw-bold">0</span> | 
                                     TS: <span id="troubleshootingMissingCount" class="text-danger fw-bold">0</span> | 
                                     BS: <span id="brandStoryMissingCount" class="text-danger fw-bold">0</span> | 
-                                    PB: <span id="productBenefitsMissingCount" class="text-danger fw-bold">0</span>
+                                    PB: <span id="productBenefitsMissingCount" class="text-danger fw-bold">0</span> | 
+                                    PWV: <span id="warehouseMissingCount" class="text-danger fw-bold">0</span>
                                 </small>
+                                <button type="button" id="videoCatToggle" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-2" style="font-size:12px;">
+                                    <i class="fas fa-layer-group"></i> By category
+                                </button>
+                            </div>
+                            <div id="videoCatPanel" class="mt-2" style="display:none; max-height:320px; overflow:auto;">
+                                <table class="table table-sm table-bordered mb-0" style="font-size:12px;">
+                                    <thead class="table-light" style="position:sticky; top:0;">
+                                        <tr>
+                                            <th>Category</th>
+                                            <th class="text-end">SKUs</th>
+                                            <th class="text-end">PO</th>
+                                            <th class="text-end">Shop</th>
+                                            <th class="text-end">HowTo</th>
+                                            <th class="text-end">Setup</th>
+                                            <th class="text-end">TS</th>
+                                            <th class="text-end">BS</th>
+                                            <th class="text-end">PB</th>
+                                            <th class="text-end">PWV</th>
+                                            <th class="text-end">Total missing</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="videoCatBody"></tbody>
+                                </table>
                             </div>
                         </div>
                         
@@ -310,6 +399,17 @@
                                 <option value="Assigned">Assigned</option>
                             </select>
                         </div>
+
+                        <div class="mb-3">
+                            <label for="video_warehouse" class="form-label">PWV</label>
+                            <input type="url" class="form-control" id="video_warehouse" name="video_warehouse" placeholder="https://">
+                            <select class="form-select form-select-sm mt-1" id="video_warehouse_status" name="video_warehouse_status">
+                                <option value="">-- Status --</option>
+                                <option value="N/R">N/R</option>
+                                <option value="Done/Uploaded">Done/Uploaded</option>
+                                <option value="Assigned">Assigned</option>
+                            </select>
+                        </div>
                     </form>
                 </div>
                 <div class="modal-footer">
@@ -317,6 +417,67 @@
                     <button type="button" class="btn btn-primary" id="saveVideoBtn">
                         <i class="fas fa-save"></i> Save
                     </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Push the videos of one SKU to the marketplaces (same flow as Image Master). --}}
+    <div class="modal fade" id="videoPushModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header modal-header-gradient">
+                    <h5 class="modal-title text-white">Push videos to marketplaces &mdash; <span id="vpSkuLabel"></span></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="vpBulkList" class="small text-muted border rounded p-2 mb-3" style="display:none; max-height:90px; overflow:auto;"></div>
+
+                    <div id="vpNoVideos" class="alert alert-warning py-2 small" style="display:none;">
+                        No video is saved for this SKU yet, so there is nothing to push. Close this window, click <strong>Edit</strong> on the row, upload a video or paste its link, save, then push.
+                    </div>
+
+                    <div class="fw-semibold small mb-1">1. Videos to push <span class="text-muted fw-normal">(checked ones are sent, in this order)</span></div>
+                    <div id="vpVideos" class="d-flex flex-wrap gap-2 mb-3"></div>
+
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+                        <div class="fw-semibold small">2. Marketplaces</div>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0" id="vpSelectConfigured">Select all with API</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0" id="vpClearMp">Clear</button>
+                        </div>
+                    </div>
+                    <div id="vpMarketplaces" class="border rounded p-2 mb-3" style="background:#f8fafc;"></div>
+
+                    <div class="fw-semibold small mb-1">3. Existing marketplace videos</div>
+                    <div class="d-flex gap-3 flex-wrap mb-2">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="vpMode" id="vpModeReplace" value="replace" checked>
+                            <label class="form-check-label" for="vpModeReplace"><strong>Replace</strong> &mdash; remove existing, use only the checked videos</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="vpMode" id="vpModeAdd" value="add">
+                            <label class="form-check-label" for="vpModeAdd"><strong>Add</strong> &mdash; keep existing, append the checked videos</label>
+                        </div>
+                    </div>
+                    <div class="small text-warning mb-2" id="vpAddHint" style="display:none;">Add is only available when every selected marketplace is Shopify Main, Shopify PLS or Reverb; the others use Replace.</div>
+                    <div class="small text-muted mb-3">Marketplaces need a direct video file. Uploaded videos work; a Dropbox, Drive or YouTube page link may be refused by the marketplace.</div>
+
+                    <div id="vpProgress" class="alert alert-info py-2 px-3 mb-0" style="display:none; word-break:break-word;">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="spinner-border spinner-border-sm" id="vpSpinner" role="status"></div>
+                            <strong id="vpProgressTitle">Queued&hellip;</strong>
+                        </div>
+                        <div class="progress my-2" style="height:14px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated bg-info" id="vpProgressBar" style="width:100%">Queued&hellip;</div>
+                        </div>
+                        <div id="vpProgressLog" class="small font-monospace" style="max-height:220px; overflow:auto;"></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <span class="me-auto small text-muted"><span id="vpSkuCount">0</span> SKU(s) &middot; <span id="vpVideoCount">0</span> video(s) &middot; <span id="vpMpCount">0</span> marketplace(s)</span>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" id="vpPushBtn">Push</button>
                 </div>
             </div>
         </div>
@@ -370,7 +531,8 @@
             video_setup: 'Setup',
             video_troubleshooting: 'Troubleshooting',
             video_brand_story: 'Brand Story',
-            video_product_benefits: 'Product Benefits'
+            video_product_benefits: 'Product Benefits',
+            video_warehouse: 'PWV'
         };
         const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'avi', 'mkv', 'wmv', 'mpg', 'mpeg'];
         let videoUploadRunning = false;
@@ -379,6 +541,54 @@
         function isUploadedVideo(url) {
             const path = String(url || '').trim().replace(/^https?:\/\/[^/]+/i, '');
             return /^\/?storage\/videos_master\//.test(path);
+        }
+
+        // Icons of the thumbnails are inline SVG so they do not depend on an icon font.
+        const VM_PLAY_SVG = '<svg class="vm-play" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="rgba(0,0,0,.45)"/><path d="M9.5 7.5v9l7.5-4.5z" fill="#fff"/></svg>';
+        const VM_DOWNLOAD_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 3v11m0 0l-4-4m4 4l4-4M5 19h14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+        // Thumbnail of a video link. Where the browser can read a picture from the link (an uploaded file,
+        // a direct video file, Dropbox, YouTube, Google Drive) it is shown; otherwise a tile with the site name.
+        function videoThumbHtml(url) {
+            const safe = escapeHtml(url);
+            const frame = function (src) {
+                return '<video class="vm-thumb" src="' + escapeHtml(src) + '#t=0.5" preload="metadata" muted playsinline></video>';
+            };
+            if (isUploadedVideo(url)) return frame(url);
+
+            const youtube = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+            if (youtube) {
+                return '<img class="vm-thumb" loading="lazy" src="https://img.youtube.com/vi/' + youtube[1] + '/mqdefault.jpg" alt="">';
+            }
+
+            const drive = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:.*&)?id=)([A-Za-z0-9_-]{10,})/i);
+            if (drive) {
+                return '<img class="vm-thumb" loading="lazy" referrerpolicy="no-referrer" src="https://drive.google.com/thumbnail?id=' + drive[1] + '&sz=w200" alt="">';
+            }
+
+            if (/dropbox\.com/i.test(url)) {
+                const raw = url.replace(/^https?:\/\/(?:www\.)?dropbox\.com/i, 'https://dl.dropboxusercontent.com').replace(/([?&])dl=\d/, '$1raw=1');
+                return frame(raw + (/[?&]raw=1/.test(raw) ? '' : (raw.indexOf('?') === -1 ? '?raw=1' : '&raw=1')));
+            }
+
+            if (/\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(url)) return frame(url);
+
+            let host = '';
+            try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { host = ''; }
+            return '<span class="vm-thumb vm-thumb-empty" title="' + safe + '">' + escapeHtml(host.split('.').slice(-2, -1)[0] || 'video') + '</span>';
+        }
+
+        // Column heads of the video columns show how many SKUs are still missing that video, in red.
+        let videoMissingTotals = {};
+        function videoHeadHtml(label, key) {
+            const n = videoMissingTotals[key];
+            return escapeHtml(label) + ' <span class="vm-miss" data-miss="' + key + '" style="color:#dc2626;font-weight:700;">' + (n === undefined ? '' : '(' + n + ')') + '</span>';
+        }
+        function refreshVideoHeadCounts() {
+            document.querySelectorAll('#videos-master-table .vm-miss').forEach(function (el) {
+                const n = videoMissingTotals[el.getAttribute('data-miss')];
+                el.textContent = n === undefined ? '' : '(' + n + ')';
+            });
         }
 
         function videoDownloadUrl(sku, field) {
@@ -592,7 +802,9 @@
                     video_brand_story: item.video_brand_story || '',
                     video_brand_story_status: item.video_brand_story_status || '',
                     video_product_benefits: item.video_product_benefits || '',
-                    video_product_benefits_status: item.video_product_benefits_status || ''
+                    video_product_benefits_status: item.video_product_benefits_status || '',
+                    video_warehouse: item.video_warehouse || '',
+                    video_warehouse_status: item.video_warehouse_status || ''
                 };
                 fetch('/videos-master/save', {
                     method: 'POST',
@@ -620,16 +832,17 @@
                 const item = cell.getData();
                 
                 if (item[fieldName]) {
-                    let html = `<a href="${escapeHtml(item[fieldName])}" target="_blank" class="video-link-icon" title="Click to watch video">
-                        <i class="fas fa-play-circle"></i>
-                    </a>`;
+                    const url = String(item[fieldName]).trim();
+                    // Thumbnail: a video uploaded here shows its first frame, a YouTube link shows its cover,
+                    // any other link (Dropbox, Drive...) cannot be previewed and shows a plain play tile.
+                    const thumb = videoThumbHtml(url);
+                    let html = `<div class="vm-thumb-wrap">
+                        <a href="${escapeHtml(url)}" target="_blank" rel="noopener" title="Click to watch video">${thumb}${VM_PLAY_SVG}</a>`;
                     // A video uploaded here can be downloaded; links to other sites cannot.
-                    if (isUploadedVideo(item[fieldName])) {
-                        html += ` <a href="${videoDownloadUrl(item.SKU, fieldName)}" class="video-link-icon" style="font-size:16px;" title="Download video">
-                            <i class="fas fa-download"></i>
-                        </a>`;
+                    if (isUploadedVideo(url)) {
+                        html += `<a href="${videoDownloadUrl(item.SKU, fieldName)}" class="vm-dl" title="Download video">${VM_DOWNLOAD_SVG}</a>`;
                     }
-                    return html;
+                    return html + '</div>';
                 } else {
                     return '<span class="text-muted" style="font-size: 18px;">—</span>';
                 }
@@ -706,7 +919,21 @@
                         }
                     }
                 },
+                selectableRows: "highlight",
+                selectableRowsCheck: function(row) {
+                    // Parent rows are not SKUs of their own, so they cannot be ticked.
+                    return !String(row.getData().SKU || '').toUpperCase().includes('PARENT');
+                },
                 columns: [
+                    {
+                        formatter: "rowSelection",
+                        titleFormatter: "rowSelection",
+                        hozAlign: "center",
+                        headerHozAlign: "center",
+                        headerSort: false,
+                        width: 44,
+                        frozen: true
+                    },
                     {
                         title: "Image",
                         field: "image_path",
@@ -824,66 +1051,75 @@
                         }
                     },
                     {
-                        title: "PO",
+                        title: "PO", titleFormatter: function(cell) { return videoHeadHtml("PO", "po"); },
                         field: "video_product_overview",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_product_overview');
                         }
                     },
                     {
-                        title: "Shop",
+                        title: "Shop", titleFormatter: function(cell) { return videoHeadHtml("Shop", "shop"); },
                         field: "video_unboxing",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_unboxing');
                         }
                     },
                     {
-                        title: "HowTo",
+                        title: "HowTo", titleFormatter: function(cell) { return videoHeadHtml("HowTo", "howto"); },
                         field: "video_how_to",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_how_to');
                         }
                     },
                     {
-                        title: "Setup",
+                        title: "Setup", titleFormatter: function(cell) { return videoHeadHtml("Setup", "setup"); },
                         field: "video_setup",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_setup');
                         }
                     },
                     {
-                        title: "TS",
+                        title: "TS", titleFormatter: function(cell) { return videoHeadHtml("TS", "ts"); },
                         field: "video_troubleshooting",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_troubleshooting');
                         }
                     },
                     {
-                        title: "BS",
+                        title: "BS", titleFormatter: function(cell) { return videoHeadHtml("BS", "bs"); },
                         field: "video_brand_story",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_brand_story');
                         }
                     },
                     {
-                        title: "PB",
+                        title: "PB", titleFormatter: function(cell) { return videoHeadHtml("PB", "pb"); },
                         field: "video_product_benefits",
-                        width: 70,
+                        width: 96,
                         hozAlign: "center",
                         formatter: function(cell) {
                             return videoColumnFormatter(cell, 'video_product_benefits');
+                        }
+                    },
+                    {
+                        title: "PWV", titleFormatter: function(cell) { return videoHeadHtml("PWV", "wh"); },
+                        field: "video_warehouse",
+                        width: 96,
+                        hozAlign: "center",
+                        formatter: function(cell) {
+                            return videoColumnFormatter(cell, 'video_warehouse');
                         }
                     },
                     {
@@ -895,10 +1131,22 @@
                         frozenDirection: "right",
                         formatter: function(cell) {
                             const sku = cell.getData().SKU;
-                            return `<button class="action-btn edit-btn" data-sku="${escapeHtml(sku)}"><i class="fas fa-edit"></i> Edit</button>`;
+                            const isParentSku = String(sku || '').toUpperCase().includes('PARENT');
+                            // Inline SVG icons: they show even when the icon font does not load.
+                            const editIcon = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+                            const pushIcon = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9.5 4.25 4.25 0 0 1 17.5 18H13m-1-6v9m0-9l-3 3m3-3l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+                            return `<button class="action-btn edit-btn" style="padding:6px 9px;" data-sku="${escapeHtml(sku)}" title="Edit videos">${editIcon}</button>` +
+                                (isParentSku ? '' : `<button class="action-btn vp-push-btn" style="padding:6px 9px;background:linear-gradient(135deg,#6B73FF 0%,#000DFF 100%);color:#fff;" data-sku="${escapeHtml(sku)}" title="Push videos to marketplaces">${pushIcon}</button>`);
                         }
                     }
                 ]
+            });
+
+            // Keep the "Push selected (n)" button in step with the ticked rows.
+            table.on("rowSelectionChanged", function() {
+                if (typeof window.videosMasterBulkSelectionChanged === 'function') {
+                    window.videosMasterBulkSelectionChanged();
+                }
             });
         }
 
@@ -974,7 +1222,8 @@
                         'video_setup',
                         'video_troubleshooting',
                         'video_brand_story',
-                        'video_product_benefits'
+                        'video_product_benefits',
+                        'video_warehouse'
                     ];
                     videoFields.forEach(field => {
                         const input = document.getElementById(field);
@@ -1028,7 +1277,9 @@
                 video_brand_story: document.getElementById('video_brand_story').value,
                 video_brand_story_status: document.getElementById('video_brand_story_status').value,
                 video_product_benefits: document.getElementById('video_product_benefits').value,
-                video_product_benefits_status: document.getElementById('video_product_benefits_status').value
+                video_product_benefits_status: document.getElementById('video_product_benefits_status').value,
+                video_warehouse: document.getElementById('video_warehouse').value,
+                video_warehouse_status: document.getElementById('video_warehouse_status').value
             };
 
             const saveBtn = document.getElementById('saveVideoBtn');
@@ -1083,7 +1334,9 @@
                     'Brand Story': item.video_brand_story || '',
                     'Brand Story Status': item.video_brand_story_status || '',
                     'Product Benefits': item.video_product_benefits || '',
-                    'Product Benefits Status': item.video_product_benefits_status || ''
+                    'Product Benefits Status': item.video_product_benefits_status || '',
+                    'PWV': item.video_warehouse || '',
+                    'PWV Status': item.video_warehouse_status || ''
                 }));
 
             const ws = XLSX.utils.json_to_sheet(exportData);
@@ -1146,6 +1399,11 @@
                     video_product_benefits: row['Product Benefits'] || '',
                     video_product_benefits_status: row['Product Benefits Status'] || ''
                 };
+                // Sheets exported before the PWV video existed must not clear it.
+                if ('PWV' in row || 'PWV Status' in row || 'Warehouse' in row || 'Warehouse Status' in row) {
+                    videoData.video_warehouse = row['PWV'] || row['Warehouse'] || '';
+                    videoData.video_warehouse_status = row['PWV Status'] || row['Warehouse Status'] || '';
+                }
 
                 return fetch('/videos-master/save', {
                     method: 'POST',
@@ -1211,7 +1469,8 @@
                            (data.video_setup && data.video_setup.toLowerCase().includes(searchStr)) ||
                            (data.video_troubleshooting && data.video_troubleshooting.toLowerCase().includes(searchStr)) ||
                            (data.video_brand_story && data.video_brand_story.toLowerCase().includes(searchStr)) ||
-                           (data.video_product_benefits && data.video_product_benefits.toLowerCase().includes(searchStr));
+                           (data.video_product_benefits && data.video_product_benefits.toLowerCase().includes(searchStr)) ||
+                           (data.video_warehouse && data.video_warehouse.toLowerCase().includes(searchStr));
                 });
             }
 
@@ -1234,7 +1493,8 @@
                            isMissing(data.video_setup) || 
                            isMissing(data.video_troubleshooting) || 
                            isMissing(data.video_brand_story) || 
-                           isMissing(data.video_product_benefits);
+                           isMissing(data.video_product_benefits) ||
+                           isMissing(data.video_warehouse);
                 });
             }
 
@@ -1275,10 +1535,26 @@
             let troubleshootingMissingCount = 0;
             let brandStoryMissingCount = 0;
             let productBenefitsMissingCount = 0;
+            let warehouseMissingCount = 0;
+
+            // Missing videos per product category (parent SKUs are left out, as in the totals above).
+            const videoFields = [
+                ['po', 'video_product_overview'], ['shop', 'video_unboxing'], ['howto', 'video_how_to'], ['setup', 'video_setup'],
+                ['ts', 'video_troubleshooting'], ['bs', 'video_brand_story'], ['pb', 'video_product_benefits'],
+                ['wh', 'video_warehouse'],
+            ];
+            const byCategory = new Map();
 
             tableData.forEach(item => {
                 if (item.Parent) parentSet.add(item.Parent);
                 if (item.SKU && !String(item.SKU).toUpperCase().includes('PARENT')) {
+                    const catName = String(item.video_category || '').trim() || 'Uncategorized';
+                    if (!byCategory.has(catName)) {
+                        byCategory.set(catName, { skus: 0, po: 0, shop: 0, howto: 0, setup: 0, ts: 0, bs: 0, pb: 0, wh: 0 });
+                    }
+                    const cat = byCategory.get(catName);
+                    cat.skus++;
+                    videoFields.forEach(([key, field]) => { if (isMissing(item[field])) cat[key]++; });
                     skuCount++;
 
                     // Count missing data for each video column
@@ -1289,6 +1565,7 @@
                     if (isMissing(item.video_troubleshooting)) troubleshootingMissingCount++;
                     if (isMissing(item.video_brand_story)) brandStoryMissingCount++;
                     if (isMissing(item.video_product_benefits)) productBenefitsMissingCount++;
+                    if (isMissing(item.video_warehouse)) warehouseMissingCount++;
                 }
             });
 
@@ -1304,7 +1581,44 @@
             document.getElementById('troubleshootingMissingCount').textContent = troubleshootingMissingCount;
             document.getElementById('brandStoryMissingCount').textContent = brandStoryMissingCount;
             document.getElementById('productBenefitsMissingCount').textContent = productBenefitsMissingCount;
+            document.getElementById('warehouseMissingCount').textContent = warehouseMissingCount;
+            videoMissingTotals = {
+                po: productOverviewMissingCount, shop: unboxingMissingCount, howto: howToMissingCount,
+                setup: setupMissingCount, ts: troubleshootingMissingCount, bs: brandStoryMissingCount,
+                pb: productBenefitsMissingCount, wh: warehouseMissingCount
+            };
+            refreshVideoHeadCounts();
+
+            // Per-category table: most missing first, with a totals row.
+            const catBody = document.getElementById('videoCatBody');
+            if (catBody) {
+                const keys = ['po', 'shop', 'howto', 'setup', 'ts', 'bs', 'pb', 'wh'];
+                const totalOf = c => keys.reduce((n, k) => n + c[k], 0);
+                const rows = Array.from(byCategory.entries()).sort((a, b) => totalOf(b[1]) - totalOf(a[1]) || a[0].localeCompare(b[0]));
+                const sum = { skus: 0, po: 0, shop: 0, howto: 0, setup: 0, ts: 0, bs: 0, pb: 0, wh: 0 };
+                const cell = n => '<td class="text-end' + (n > 0 ? ' text-danger fw-bold' : ' text-muted') + '">' + n + '</td>';
+                let html = '';
+                rows.forEach(([name, c]) => {
+                    sum.skus += c.skus;
+                    keys.forEach(k => { sum[k] += c[k]; });
+                    html += '<tr><td>' + escapeHtml(name) + '</td><td class="text-end">' + c.skus + '</td>'
+                        + keys.map(k => cell(c[k])).join('') + cell(totalOf(c)) + '</tr>';
+                });
+                html += '<tr class="table-light fw-bold"><td>All categories</td><td class="text-end">' + sum.skus + '</td>'
+                    + keys.map(k => '<td class="text-end">' + sum[k] + '</td>').join('') + '<td class="text-end">' + totalOf(sum) + '</td></tr>';
+                catBody.innerHTML = html;
+            }
         }
+
+        (function () {
+            const toggle = document.getElementById('videoCatToggle');
+            const panel = document.getElementById('videoCatPanel');
+            if (toggle && panel) {
+                toggle.addEventListener('click', function () {
+                    panel.style.display = panel.style.display === 'none' ? '' : 'none';
+                });
+            }
+        })();
 
         function escapeHtml(text) {
             if (!text) return '';
@@ -1322,5 +1636,268 @@
             alert(message);
         }
         @endverbatim
+    </script>
+
+    @include('partials.marketplace-api-config')
+    @include('partials.all-marketplace-master-channels', ['allMpMaster' => 'video'])
+    <script>
+        @verbatim
+        // ---- Push the videos of one SKU (or of every ticked SKU) to the marketplaces ----------------
+        (function () {
+            const VP_FIELDS = [
+                ['video_product_overview', 'PO', 'Product Overview'],
+                ['video_unboxing', 'Shop', 'Shoppable Videos'],
+                ['video_how_to', 'HowTo', 'How To'],
+                ['video_setup', 'Setup', 'Setup'],
+                ['video_troubleshooting', 'TS', 'Troubleshooting'],
+                ['video_brand_story', 'BS', 'Brand Story'],
+                ['video_product_benefits', 'PB', 'Product Benefits'],
+                ['video_warehouse', 'PWV', 'PWV']
+            ];
+            const MPCFG = window.__ALL_MP__ || {};
+            const ENABLED = MPCFG.enabled || [];
+            const LABELS = MPCFG.labels || {};
+            const GROUPS = MPCFG.groups || { gChannels: [], gShopify: [] };
+            const ADD_MODE = ['shopify_main', 'shopify_pls', 'reverb'];
+            const csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            let pushModal = null;
+            let pushing = false;
+            let currentSkus = [];
+
+            const esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[c]; }); };
+            const el = function (id) { return document.getElementById(id); };
+            const absolute = function (url) {
+                url = String(url || '').trim();
+                return url.charAt(0) === '/' ? window.location.origin + url : url;
+            };
+            const configured = function (mp) { return typeof window.isMarketplaceApiConfigured === 'function' ? window.isMarketplaceApiConfigured(mp) : true; };
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            const rowOf = function (sku) { return (typeof tableData !== 'undefined' ? tableData : []).find(function (d) { return d.SKU === sku; }) || null; };
+
+            function selectedMarketplaces() {
+                return Array.prototype.slice.call(document.querySelectorAll('.vp-mp-chk:checked:not(:disabled)')).map(function (c) { return c.value; });
+            }
+            function selectedFields() {
+                return Array.prototype.slice.call(document.querySelectorAll('.vp-video-chk:checked')).map(function (c) { return c.value; });
+            }
+            function videosOf(sku, fields) {
+                const item = rowOf(sku);
+                if (!item) return [];
+                return fields.map(function (f) { return absolute(item[f]); }).filter(Boolean);
+            }
+            // Every ticked SKU that has at least one ticked video.
+            function pushPlan() {
+                const fields = selectedFields();
+                return currentSkus.map(function (sku) { return { sku: sku, videos: videosOf(sku, fields) }; }).filter(function (p) { return p.videos.length > 0; });
+            }
+            function refreshCounts() {
+                const mps = selectedMarketplaces();
+                const plan = pushPlan();
+                el('vpVideoCount').textContent = String(plan.reduce(function (n, p) { return n + p.videos.length; }, 0));
+                el('vpSkuCount').textContent = String(plan.length);
+                el('vpMpCount').textContent = String(mps.length);
+                const addOk = mps.length > 0 && mps.every(function (mp) { return ADD_MODE.indexOf(mp) !== -1; });
+                el('vpModeAdd').disabled = !addOk;
+                el('vpAddHint').style.display = (!addOk && mps.length) ? 'block' : 'none';
+                if (!addOk && el('vpModeAdd').checked) el('vpModeReplace').checked = true;
+            }
+
+            function renderMarketplaces() {
+                const box = el('vpMarketplaces');
+                if (box.getAttribute('data-ready')) return;
+                const section = function (title, keys) {
+                    keys = (keys || []).filter(function (mp) { return ENABLED.indexOf(mp) !== -1; });
+                    if (!keys.length) return '';
+                    return '<div class="fw-semibold small text-muted mb-1">' + esc(title) + '</div><div class="row g-1 mb-2">' +
+                        keys.map(function (mp) {
+                            const ok = configured(mp);
+                            return '<div class="col-6 col-md-3 col-lg-2"><label class="form-check small d-flex align-items-center gap-1 mb-0' + (ok ? '' : ' text-muted') + '" title="' + (ok ? '' : 'API not configured') + '">' +
+                                '<input type="checkbox" class="form-check-input vp-mp-chk mt-0" value="' + esc(mp) + '"' + (ok ? '' : ' disabled') + '> ' + esc(LABELS[mp] || mp) + (ok ? '' : ' <em>(no API)</em>') + '</label></div>';
+                        }).join('') + '</div>';
+                };
+                // Business 5Core is its own marketplace, not one of the Shopify stores.
+                const notShopify = ['shopify_b5c'];
+                const marketplaceKeys = (GROUPS.gChannels || []).concat((GROUPS.gShopify || []).filter(function (mp) { return notShopify.indexOf(mp) !== -1; }));
+                const shopifyKeys = (GROUPS.gShopify || []).filter(function (mp) { return notShopify.indexOf(mp) === -1; });
+                box.innerHTML = section('Marketplaces', marketplaceKeys) + section('Shopify', shopifyKeys) ||
+                    '<span class="text-muted small">No marketplace is set up for video push.</span>';
+                box.setAttribute('data-ready', '1');
+                box.addEventListener('change', refreshCounts);
+            }
+
+            function openPushModal(skus) {
+                currentSkus = (skus || []).filter(function (s) { return rowOf(s); });
+                if (!currentSkus.length) return;
+                const bulk = currentSkus.length > 1;
+                el('vpSkuLabel').textContent = bulk ? currentSkus.length + ' SKUs' : currentSkus[0];
+                el('vpBulkList').style.display = bulk ? 'block' : 'none';
+                el('vpBulkList').textContent = bulk ? currentSkus.join(', ') : '';
+                el('vpProgress').style.display = 'none';
+                const anyVideo = currentSkus.some(function (s) {
+                    const r = rowOf(s) || {};
+                    return VP_FIELDS.some(function (f) { return String(r[f[0]] || '').trim() !== ''; });
+                });
+                el('vpNoVideos').style.display = anyVideo ? 'none' : 'block';
+                el('vpPushBtn').disabled = !anyVideo;
+                renderMarketplaces();
+                el('vpVideos').innerHTML = VP_FIELDS.map(function (f) {
+                    const have = currentSkus.filter(function (s) { return String((rowOf(s) || {})[f[0]] || '').trim() !== ''; }).length;
+                    const has = have > 0;
+                    const note = bulk ? (' &mdash; ' + have + ' of ' + currentSkus.length + ' SKUs') : (has ? '' : ' &mdash; none');
+                    return '<label class="border rounded px-2 py-1 small d-flex align-items-center gap-2 mb-0' + (has ? '' : ' text-muted') + '" style="' + (has ? '' : 'opacity:.55;') + '">' +
+                        '<input type="checkbox" class="form-check-input vp-video-chk mt-0" value="' + f[0] + '"' + (has ? ' checked' : ' disabled') + '> ' +
+                        '<span><strong>' + esc(f[1]) + '</strong> <span class="text-muted">' + esc(f[2]) + '</span>' + note + '</span></label>';
+                }).join('');
+                document.querySelectorAll('.vp-mp-chk').forEach(function (c) { c.checked = false; });
+                el('vpModeReplace').checked = true;
+                el('vpVideos').onchange = refreshCounts;
+                refreshCounts();
+                if (!pushModal) pushModal = new bootstrap.Modal(el('videoPushModal'));
+                pushModal.show();
+            }
+
+            function showProgress(j, fallbackTitle, extraTitle) {
+                const job = (j && j.job) || {};
+                const running = job.status === 'running';
+                const idx = Number(job.current_index || 0);
+                const total = Number(job.total || 0);
+                el('vpProgress').style.display = 'block';
+                el('vpProgress').className = 'alert py-2 px-3 mb-0 ' + (j && j.success === false && !running ? 'alert-danger' : 'alert-info');
+                el('vpSpinner').style.display = (running || (j && j.busy)) ? 'inline-block' : 'none';
+                el('vpProgressTitle').textContent = (extraTitle ? extraTitle + ' — ' : '') + (job.last_message || fallbackTitle || 'Video push in progress…') + (total > 0 ? ' (' + idx + '/' + total + ')' : '');
+                const bar = el('vpProgressBar');
+                if (total <= 0) {
+                    bar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-info';
+                    bar.style.width = '100%';
+                    bar.textContent = 'Queued…';
+                } else {
+                    const pct = Math.round(Math.min(idx, total) / total * 100);
+                    const failed = j && j.success === false && !running;
+                    bar.className = 'progress-bar ' + (failed ? 'bg-danger' : (idx >= total ? 'bg-success' : 'bg-info progress-bar-striped progress-bar-animated'));
+                    bar.style.width = pct + '%';
+                    bar.textContent = idx + '/' + total + ' (' + pct + '%)';
+                }
+            }
+
+            function logLine(text, ok) {
+                const box = el('vpProgressLog');
+                box.insertAdjacentHTML('beforeend', '<div class="' + (ok ? 'text-success' : 'text-danger') + '">' + esc(text) + '</div>');
+                box.scrollTop = box.scrollHeight;
+            }
+
+            async function status() {
+                const res = await fetch('/video-master/push/status', { headers: { 'Accept': 'application/json' } });
+                const j = await res.json().catch(function () { return {}; });
+                if (!res.ok) throw new Error(j.message || ('HTTP ' + res.status));
+                return j;
+            }
+
+            // Waits until the background push worker has finished the job that is running.
+            async function waitIdle(label) {
+                let j = await status();
+                while (j && j.job && j.job.status === 'running') {
+                    showProgress(j, null, label);
+                    await sleep(2500);
+                    j = await status();
+                }
+                return j;
+            }
+
+            // Sends one SKU and waits for it. Returns { ok, text }.
+            async function pushOne(sku, videos, mps, mode, label) {
+                for (let attempt = 0; attempt < 6; attempt++) {
+                    const res = await fetch('/video-master/push', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                        body: JSON.stringify({ sku: sku, mode: mode, updates: mps.map(function (mp) { return { marketplace: mp, videos: videos }; }) })
+                    });
+                    const text = await res.text();
+                    let j = null;
+                    try { j = text ? JSON.parse(text) : null; } catch (e) { j = null; }
+                    if (!j) return { ok: false, text: res.ok ? 'Invalid server response' : 'HTTP ' + res.status + (text ? ': ' + text.slice(0, 160) : '') };
+                    if (res.status === 409) {
+                        // Another push is still running: wait for it, then send this SKU again.
+                        await waitIdle(label + ' (waiting for the running push)');
+                        continue;
+                    }
+                    if (!res.ok) return { ok: false, text: j.message || ('HTTP ' + res.status) };
+                    while (j && j.job && j.job.status === 'running') {
+                        showProgress(j, null, label);
+                        await sleep(2500);
+                        j = await status();
+                    }
+                    showProgress(j, null, label);
+                    const failedMsgs = ((j.job && j.job.messages) || []).filter(function (m) { return m.ok === false; }).map(function (m) { return m.message; });
+                    const ok = j.success !== false && failedMsgs.length === 0;
+                    return { ok: ok, text: ok ? ((j.job && j.job.last_message) || 'Done.') : (failedMsgs.slice(0, 3).join(' | ') || (j.message || 'Push failed.')) };
+                }
+                return { ok: false, text: 'Another push kept running; try again in a moment.' };
+            }
+
+            async function push() {
+                if (pushing) return;
+                const plan = pushPlan();
+                const mps = selectedMarketplaces();
+                if (!plan.length) { alert('Tick at least one video that the SKU has.'); return; }
+                if (!mps.length) { alert('Select at least one marketplace.'); return; }
+                if (mps.indexOf('ebay3') !== -1 && !window.confirm('eBay3 has different listing structure. Please verify videos before pushing.')) return;
+                const mode = el('vpModeAdd').checked && !el('vpModeAdd').disabled ? 'add' : 'replace';
+                if (mode === 'replace' && !window.confirm('Push videos for ' + plan.length + ' SKU(s) to ' + mps.length + ' marketplace(s)?\n\nThis replaces the videos already on those listings.')) return;
+
+                pushing = true;
+                el('vpPushBtn').disabled = true;
+                el('vpProgressLog').innerHTML = '';
+                let okCount = 0;
+                let failCount = 0;
+                try {
+                    for (let n = 0; n < plan.length; n++) {
+                        const p = plan[n];
+                        const label = 'SKU ' + (n + 1) + '/' + plan.length + ' ' + p.sku;
+                        showProgress({ job: { status: 'running', last_message: 'Queueing the push…' }, busy: true }, null, label);
+                        let r;
+                        try {
+                            r = await pushOne(p.sku, p.videos, mps, mode, label);
+                        } catch (err) {
+                            r = { ok: false, text: err.message || 'Push failed.' };
+                        }
+                        if (r.ok) okCount++; else failCount++;
+                        logLine((r.ok ? '✔ ' : '✘ ') + p.sku + ' — ' + r.text, r.ok);
+                    }
+                    showProgress({ success: failCount === 0, job: { status: 'done', last_message: 'Finished: ' + okCount + ' SKU(s) pushed' + (failCount ? ', ' + failCount + ' failed' : '') + '.', current_index: plan.length, total: plan.length } });
+                } finally {
+                    pushing = false;
+                    el('vpPushBtn').disabled = false;
+                }
+            }
+
+            function updateBulkButton() {
+                const btn = el('bulkPushBtn');
+                if (!btn || typeof table === 'undefined' || !table) return;
+                const n = table.getSelectedData().length;
+                btn.disabled = n === 0;
+                el('bulkPushCount').textContent = n > 0 ? '(' + n + ')' : '';
+            }
+            window.videosMasterBulkSelectionChanged = updateBulkButton;
+
+            document.addEventListener('click', function (e) {
+                const btn = e.target.closest ? e.target.closest('.vp-push-btn') : null;
+                if (btn) openPushModal([btn.getAttribute('data-sku')]);
+            });
+            el('bulkPushBtn').addEventListener('click', function () {
+                const skus = table.getSelectedData().map(function (d) { return d.SKU; }).filter(Boolean);
+                if (!skus.length) { alert('Tick the SKUs to push first.'); return; }
+                openPushModal(skus);
+            });
+            el('vpPushBtn').addEventListener('click', push);
+            el('vpClearMp').addEventListener('click', function () {
+                document.querySelectorAll('.vp-mp-chk').forEach(function (c) { c.checked = false; });
+                refreshCounts();
+            });
+            el('vpSelectConfigured').addEventListener('click', function () {
+                document.querySelectorAll('.vp-mp-chk:not(:disabled)').forEach(function (c) { c.checked = true; });
+                refreshCounts();
+            });
+            el('vpModeAdd').addEventListener('change', refreshCounts);
+        })();        @endverbatim
     </script>
 @endsection

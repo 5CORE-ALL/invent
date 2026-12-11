@@ -5,6 +5,7 @@ namespace App\Http\Controllers\PurchaseMaster;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceDailySummary;
 use App\Models\Dar;
+use App\Support\DarL30Metrics;
 use App\Models\DeletedTask;
 use App\Models\Task;
 use App\Models\TeamLoggerDailyHours;
@@ -285,7 +286,7 @@ class DarController extends Controller
 
         $row = Dar::create($validated);
 
-        return response()->json(['success' => true, 'id' => $row->id]);
+        return response()->json(['success' => true, 'id' => $row->id, 'dar' => $this->darBadgePayload()]);
     }
 
     public function update(Request $request, $id)
@@ -310,7 +311,7 @@ class DarController extends Controller
 
         $row->update($validated);
 
-        return response()->json(['success' => true, 'id' => $row->id]);
+        return response()->json(['success' => true, 'id' => $row->id, 'dar' => $this->darBadgePayload()]);
     }
 
     public function destroy($id)
@@ -319,6 +320,19 @@ class DarController extends Controller
         $row->delete();
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * The logged-in user's DAR % (days filed in the last 30 ÷ 25), so the topbar can update without a reload.
+     *
+     * @return array{dar_l30_count: int, dar_l30_target: int, dar_l30_pct: int, dar_l30_band: string}
+     */
+    private function darBadgePayload(): array
+    {
+        $metrics = DarL30Metrics::forUserId((int) Auth::id());
+        unset($metrics['dar_l30_series']);
+
+        return $metrics;
     }
 
     private function historyEntry(string $email, string $action): array
