@@ -3127,8 +3127,9 @@
             $('#lc-amz-modal-fields').html(missing.map(f => amzExtraFieldHtml(f, current[f.key])).join(''));
             $('#lc-amz-modal-list').text(missing.map(f => f.title).join(', '));
             const $modal = $('#lcAmzExtraModal');
-            // Inside the editor modal, so its focus trap lets the inputs be typed into.
-            if (!$modal.parent().is('#lmListingEditorModal')) $modal.appendTo('#lmListingEditorModal');
+            // Keep it directly under <body>: inside the editor modal it would sit under the backdrop that is drawn
+            // over the whole editor, which made the fields look greyed out and not editable.
+            if (!$modal.parent().is('body')) $modal.appendTo('body');
             let confirmed = false;
             $modal.off('.amzx');
             $modal.on('click.amzx', '#lc-amz-modal-save', function () {
@@ -3161,6 +3162,8 @@
                 $modal.off('.amzx');
                 result.resolve(confirmed);
             });
+            // The editor modal traps focus inside itself and would pull the cursor out of these fields.
+            $modal.on('focusin.amzx', function (e) { e.stopPropagation(); });
             $modal.on('shown.bs.modal.amzx', function () {
                 $('.modal-backdrop').last().css('z-index', 1085);
             });
