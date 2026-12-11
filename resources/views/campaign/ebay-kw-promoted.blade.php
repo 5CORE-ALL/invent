@@ -198,9 +198,9 @@ function metricCols(prefix) {
         { title: 'Sales', field: prefix + '.sales', formatter: money, sorter: 'number', width: 100 },
         { title: 'Spend', field: prefix + '.spend', formatter: money, sorter: 'number', width: 100 },
         { title: 'ACOS', field: prefix + '.acos', formatter: pct, sorter: 'number', width: 80 },
-        { title: 'ROAS', field: prefix + '.roas', formatter: dec, sorter: 'number', width: 80 },
-        { title: 'CPC', field: prefix + '.cpc', formatter: money, sorter: 'number', width: 80 },
-        { title: 'CTR', field: prefix + '.ctr', formatter: pct, sorter: 'number', width: 75 },
+        { title: 'ROAS', field: prefix + '.roas', formatter: dec, sorter: 'number', width: 80, visible: false },
+        { title: 'CPC', field: prefix + '.cpc', formatter: money, sorter: 'number', width: 80, visible: false },
+        { title: 'CTR', field: prefix + '.ctr', formatter: pct, sorter: 'number', width: 75, visible: false },
         { title: 'CVR', field: prefix + '.cvr', formatter: cvrFmt, sorter: 'number', width: 75 },
     ];
 }
