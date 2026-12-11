@@ -1249,6 +1249,30 @@
                         <li>
                             <a href="{{ route('advertisement.variations.ads') }}">Variations Ads</a>
                         </li>
+                        <li>
+                            <a href="{{ route('chatgpt.ads') }}">ChatGPT Ads</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('pinterest.ads') }}">Pinterest Ads</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('reddit.ads') }}">Reddit Ads</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('fb.shop.ads') }}">FB Shop Ads</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('topdawg.ads') }}">TopDawg Ads</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('tiktok.dashboard') }}">Tiktok 1 shop GMV</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('tiktok2.dashboard') }}">Tiktok 2 shop GMV</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('tiktok1.website') }}">TikTok 1 Website</a>
+                        </li>
                     </ul>
                 </div>
             </li>
@@ -2491,15 +2515,6 @@
                             <a href="{{ route('reddit.ads') }}">Reddit Ads</a>
                         </li>
                         <li>
-                            <a href="{{ route('fb.shop.ads') }}">FB Shop Ads</a>
-                        </li>
-                        <li>
-                            <a href="{{ route('topdawg.ads') }}">TopDawg Ads</a>
-                        </li>
-                        <li>
-                            <a href="{{ route('tiktok1.website') }}">TikTok 1 Website</a>
-                        </li>
-                        <li>
                             <a href="{{ route('google.youtube.ads.audit') }}">Youtube Ads Audit</a>
                         </li>
 
@@ -2633,7 +2648,7 @@
                         </li>
                         <li><a href="{{ route('tiktok2.listing.variation.verify') }}">TikTok 2 Listing Variation Verify</a>
                         </li>
-                        <li><a href="{{ route('tiktok2.dashboard') }}">TikTok 2 Dashboard</a>
+                        <li><a href="{{ route('tiktok2.dashboard') }}">Tiktok 2 shop GMV</a>
                         </li>
                         <li><a href="{{ route('tiktok2.pricing') }}">TikTok 2 Shop - Analytics</a>
                         </li>

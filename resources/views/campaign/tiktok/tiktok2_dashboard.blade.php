@@ -1,4 +1,4 @@
-@extends('layouts.vertical', ['title' => 'TikTok 2 Dashboard', 'sidenav' => 'condensed'])
+@extends('layouts.vertical', ['title' => 'Tiktok 2 shop GMV', 'sidenav' => 'condensed'])
 
 @section('css')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -19,7 +19,7 @@
 
 @section('content')
     @include('layouts.shared.page-title', [
-        'page_title' => 'TikTok 2 Dashboard',
+        'page_title' => 'Tiktok 2 shop GMV',
         'sub_title'  => 'TikTok 2 campaign performance from TikTok Ads Manager',
     ])
 
