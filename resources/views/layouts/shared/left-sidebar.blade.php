@@ -1419,7 +1419,8 @@
                                     $adsCount = null;
                                     try {
                                         if ($adsParam && $adsRoute === 'channel.ads.missing') {
-                                            $adsChannelMissingCounts ??= \App\Support\Ads\ChannelListingMissingAds::countsBySlug();
+                                            // cache only (kept warm by ads:warm-missing-counts) - never computed during a page load
+                                            $adsChannelMissingCounts ??= (array) \Illuminate\Support\Facades\Cache::get('channel_listing_missing_ads_counts', []);
                                             $adsCount = $adsChannelMissingCounts[$adsParam] ?? null;
                                         } elseif (isset($adsMissingCountSources[$adsRoute])) {
                                             $adsCount = $adsMissingCountSources[$adsRoute]();

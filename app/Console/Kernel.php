@@ -3147,6 +3147,14 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        // Keeps the Ads Masters sidebar "Missing Ads" counts cached so no page load has to compute them.
+        $schedule->command('ads:warm-missing-counts')
+            ->everyMinute()
+            ->name('ads-warm-missing-counts')
+            ->withoutOverlapping(10)
+            ->runInBackground()
+            ->appendOutputTo($log);
+
         // Rolling history of the /tiktok-dashboard badges: one saved value per badge per day.
         $schedule->command('tiktok:snapshot-dashboard-badges')
             ->dailyAt('20:20')
