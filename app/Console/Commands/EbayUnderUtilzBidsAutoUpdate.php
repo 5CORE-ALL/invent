@@ -58,6 +58,10 @@ class EbayUnderUtilzBidsAutoUpdate extends Command
             ini_set('max_execution_time', 0);
             ini_set('memory_limit', '1024M');
 
+            // Daily full-list job: every run must walk the whole list from item 0. A leftover resume checkpoint
+            // (crashed/finished earlier run) must never make it skip today's campaigns.
+            $monitor->startFresh();
+
             try {
                 DB::connection()->getPdo();
                 $this->info('✓ Database connection OK');
@@ -177,6 +181,23 @@ class EbayUnderUtilzBidsAutoUpdate extends Command
             $this->info('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
             Log::info('ebay:auto-update-under-bids completed', $stats);
+
+            // Remember what was pushed (last_sbid) on the newest daily report rows, so "Last SBID" is real tomorrow
+            // and the push can be traced. Reports are dated by day, so write to yesterday's and today's rows.
+            try {
+                $pushed = $stats['updated_map'] ?? [];
+                if ($pushed !== []) {
+                    $days = [date('Y-m-d', strtotime('-1 day')), date('Y-m-d')];
+                    foreach ($pushed as $cid => $bid) {
+                        DB::table('ebay_priority_reports')
+                            ->where('campaign_id', (string) $cid)
+                            ->whereIn('report_range', $days)
+                            ->update(['last_sbid' => (string) $bid]);
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning('ebay:auto-update-under-bids could not store last_sbid: ' . $e->getMessage());
+            }
 
             return $stats['failed'] > 0 ? self::FAILURE : self::SUCCESS;
         } catch (\Exception $e) {

@@ -54,6 +54,10 @@ class EbayOverUtilzBidsAutoUpdate extends Command
         try {
             @ini_set('max_execution_time', 900);
 
+            // Daily full-list job: every run must walk the whole list from item 0. A leftover resume checkpoint
+            // (crashed/finished earlier run) must never make it skip today's campaigns.
+            $monitor->startFresh();
+
             $dryRun = $this->option('dry-run');
 
             try {
