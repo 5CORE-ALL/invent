@@ -162,9 +162,9 @@
     #ekp-toolbar #ekp-search { flex: 1 1 auto; min-width: 140px; height: 31px; font-size: 12px; }
     #ekp-count { font-size: 12px; }
     #ebay-kw-promoted-table .tabulator-col-title { font-size: 11px; }
-    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l30 > .tabulator-col-content { background: #0d6efd; color: #fff; }
-    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l7 > .tabulator-col-content { background: #198754; color: #fff; }
-    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l1 > .tabulator-col-content { background: #fd7e14; color: #fff; }
+    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l30 > .tabulator-col-content { background: #dbeafe; color: #1d4ed8; }
+    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l7 > .tabulator-col-content { background: #dcfce7; color: #15803d; }
+    #ebay-kw-promoted-table .tabulator-col-group.ekp-h-l1 > .tabulator-col-content { background: #ffedd5; color: #c2410c; }
 </style>
 @endsection
 
