@@ -1326,6 +1326,66 @@
                                     'google.youtube.ads.missing' => 'YouTube Missing Ads',
                                     'google.youtube.ads.audit' => 'YouTube Ads Audit',
                                 ]],
+                                'MetaAds' => ['Facebook / Meta Ads', [
+                                    'facebook.all.ads.sheet' => 'Meta Ads All',
+                                    'facebook.ads.audit' => 'Facebook Ads Audit',
+                                    'meta.ads.manager.dashboard' => 'Meta Ads Manager',
+                                    'meta.ads.saved.raw' => 'All Raw Meta Ads',
+                                    'facebook.ads.channel' => 'Facebook Ads (All)',
+                                    'instagram.ads.channel' => 'Instagram Ads (All)',
+                                    'facebook.video.ads.sheet' => 'Facebook Video Ads Sheet',
+                                    'facebook.carousal.ads.sheet' => 'Facebook Carousal Ads Sheet',
+                                    'music.store.ads.sheet' => 'Music Store',
+                                    'music.school.ads.sheet' => 'Music School',
+                                    'facebook.ads.master' => 'Facebook Ads (Video)',
+                                    'facebook.feed.ads.master' => 'Facebook In Feed',
+                                    'facebook.reel.ads.master' => 'Facebook Reel Ads',
+                                    'instagram.ads.master' => 'Instagram Ads',
+                                    'instagram.feed.ads.master' => 'Instagram In Feed',
+                                    'instagram.reel.ads.master' => 'Instagram Reel Ads',
+                                ]],
+                                'TiktokAds' => ['TikTok / Video Ads', [
+                                    'tiktokshop.ads' => 'TikTok Shop Ads',
+                                    'tiktok1.ads.raw' => 'Tiktok 1 Sheet Ads',
+                                    'tiktok.gmv.ads.raw' => 'GMV Tiktok Ads Raw Data',
+                                    'tiktok.gmv.max.campaigns' => 'GMV Max Campaigns',
+                                    'tiktok.video.quality' => 'TikTok Video Quality',
+                                    'tiktok.video.ads' => 'TikTok Video Ads',
+                                    'tiktok.ads.master' => 'Tik Tok Video Ads (Master)',
+                                    'youtube.video.ads' => 'YouTube Video Ads',
+                                    'youtube.ads.master' => 'YouTube Ads',
+                                    'youtube.shorts.ads.master' => 'YouTube Shorts Ads',
+                                    'video.ads.master' => 'Video Ads Master',
+                                ]],
+                                'MissingAds' => ['Missing Ads (Other Channels)', [
+                                    'tiktok.ads.missing' => 'TikTok Missing Ads',
+                                    'tiktok1.ads.missing' => 'TikTok 1 Missing Ads',
+                                    'tiktok2.ads.missing' => 'TikTok 2 Missing Ads',
+                                    'temu.ads.missing' => 'Temu Missing Ads',
+                                    'temu2.ads.missing' => 'Temu 2 Missing Ads',
+                                    'walmart.missing.ads' => 'Walmart Missing Ads',
+                                    'channel.ads.missing|temu3' => 'Temu 3 Missing Ads',
+                                    'channel.ads.missing|macys' => 'Macys Missing Ads',
+                                    'channel.ads.missing|depop' => 'Depop Missing Ads',
+                                    'channel.ads.missing|vinted' => 'Vinted Missing Ads',
+                                    'channel.ads.missing|purchasingpower' => 'Purchasing Power Missing Ads',
+                                    'channel.ads.missing|wayfair' => 'Wayfair Missing Ads',
+                                    'channel.ads.missing|reverb' => 'Reverb Missing Ads',
+                                    'channel.ads.missing|topdawg' => 'TopDawg Missing Ads',
+                                    'channel.ads.missing|doba' => 'Doba Missing Ads',
+                                    'channel.ads.missing|aliexpress' => 'AliExpress Missing Ads',
+                                    'channel.ads.missing|alibaba' => 'Alibaba Missing Ads',
+                                    'channel.ads.missing|faire' => 'Faire Missing Ads',
+                                    'channel.ads.missing|mercariwship' => 'Mercari W Ship Missing Ads',
+                                    'channel.ads.missing|mercariwoship' => 'Mercari WO Ship Missing Ads',
+                                    'channel.ads.missing|fbmarketplace' => 'FB Marketplace Missing Ads',
+                                    'channel.ads.missing|fbshop' => 'FB Shop Missing Ads',
+                                    'channel.ads.missing|instagramshop' => 'Instagram Shop Missing Ads',
+                                    'channel.ads.missing|pls' => 'PLS Missing Ads',
+                                    'channel.ads.missing|shein' => 'Shein Missing Ads',
+                                    'channel.ads.missing|bestbuy' => 'Best Buy Missing Ads',
+                                    'channel.ads.missing|newegg' => 'Newegg Missing Ads',
+                                ]],
                             ];
                         @endphp
                         @foreach ($adsMasterGroups as $adsGroupKey => [$adsGroupLabel, $adsGroupLinks])
@@ -1337,9 +1397,10 @@
                                 </a>
                                 <div class="collapse" id="sidebarAdsMaster{{ $adsGroupKey }}">
                                     <ul class="side-nav-third-level">
-                                        @foreach ($adsGroupLinks as $adsRoute => $adsLabel)
+                                        @foreach ($adsGroupLinks as $adsRouteKey => $adsLabel)
+                                            @php [$adsRoute, $adsParam] = array_pad(explode('|', $adsRouteKey, 2), 2, null); @endphp
                                             @if (Route::has($adsRoute))
-                                                <li><a href="{{ route($adsRoute) }}">{{ $adsLabel }}</a></li>
+                                                <li><a href="{{ $adsParam ? route($adsRoute, ['channel' => $adsParam]) : route($adsRoute) }}">{{ $adsLabel }}</a></li>
                                             @endif
                                         @endforeach
                                     </ul>
