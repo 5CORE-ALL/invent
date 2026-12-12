@@ -17,6 +17,10 @@
         .sdm-ico { border: 0 !important; outline: 0; background: transparent; padding: 4px 5px; border-radius: 6px; font-size: 1rem; line-height: 1; cursor: pointer; box-shadow: none !important; }
         .sdm-ico:hover { background: rgba(100, 116, 139, .12); }
         .sdm-ico-edit { color: #1abc9c; } .sdm-ico-del { color: #e74c3c; }
+        #sdmProgress .progress { height: 10px; background: #dbeafe; }
+        #sdmProgress .progress-bar { background: #3b82f6; transition: width .25s ease; }
+        #sdmProgress.is-done .progress-bar { background: #22c55e; }
+        #sdmProgress.is-fail .progress-bar { background: #ef4444; }
 </style>
 
 {{-- Draft emails: saved subject + message templates for emailing suppliers --}}
@@ -49,6 +53,15 @@
                             <b id="sdmBulkCount">0</b> suppliers are selected in the table. <b>Send</b> emails the chosen draft to
                             <u>each of them separately</u> (one personal email per supplier; <code>{supplier}</code> and <code>{company}</code> are filled in for each).
                         </div>
+                    </div>
+                </div>
+                <div class="d-none mb-2" id="sdmProgress" role="status" aria-live="polite">
+                    <div class="d-flex justify-content-between small fw-semibold mb-1">
+                        <span id="sdmProgressLabel">Sending</span>
+                        <span id="sdmProgressPct">0%</span>
+                    </div>
+                    <div class="progress">
+                        <div class="progress-bar" id="sdmProgressBar" style="width:0%"></div>
                     </div>
                 </div>
                 <div class="d-none mb-2" id="sdmResult"></div>
@@ -105,6 +118,16 @@
         let defaultSender = '';
         const bulkEl = document.getElementById('sdmBulk');
         const resultEl = document.getElementById('sdmResult');
+        const progressEl = document.getElementById('sdmProgress');
+        function setSendProgress(done, total, failed) {
+            const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+            progressEl.classList.remove('d-none', 'is-done', 'is-fail');
+            if (failed) progressEl.classList.add('is-fail');
+            else if (done >= total && total > 0) progressEl.classList.add('is-done');
+            document.getElementById('sdmProgressLabel').textContent = 'Sending ' + done + ' / ' + total;
+            document.getElementById('sdmProgressPct').textContent = pct + '%';
+            document.getElementById('sdmProgressBar').style.width = pct + '%';
+        }
         const senderSel = document.getElementById('sdmSender');
         const attachByDraft = new Map(); // draft id -> form key attached to that draft (saved on the server)
         const attachFlash = new Map();   // draft id -> 'saved' | 'saving' | 'error' (small status next to the dropdown)
@@ -403,20 +426,18 @@
                 resultEl.classList.add('d-none');
                 const orig = mail.innerHTML;
                 mail.disabled = true;
-                mail.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Sending…';
+                setSendProgress(0, ids.length, 0);
                 try {
-                    // No limit on how many suppliers: they are sent in batches of 25 (no timeouts), with progress shown.
+                    // No limit on how many suppliers: they are sent in batches of 25 (no timeouts), with the bar moving after each batch.
                     const j = { sent: 0, failed: 0, results: [], from: '' };
                     const BATCH = 25;
                     for (let i = 0; i < ids.length; i += BATCH) {
-                        if (ids.length > BATCH) {
-                            mail.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Sending ' + Math.min(i + BATCH, ids.length) + ' / ' + ids.length + '…';
-                        }
                         const part = await api(urls.send, 'POST', { draft_id: d.id, supplier_ids: ids.slice(i, i + BATCH), sender: senderSel.value, form_key: attachKey(d) || null });
                         j.sent += part.sent || 0;
                         j.failed += part.failed || 0;
                         j.results = j.results.concat(part.results || []);
                         j.from = part.from || j.from;
+                        setSendProgress(Math.min(i + BATCH, ids.length), ids.length, j.failed);
                     }
                     const lines = (j.results || []).map(r =>
                         '<li class="' + (r.ok ? 'text-success' : 'text-danger') + '"><i class="mdi ' + (r.ok ? 'mdi-check-circle' : 'mdi-alert-circle') + '"></i> <b>' + esc(r.supplier) + '</b>' +
@@ -426,7 +447,11 @@
                         ' (from ' + esc(j.from) + ')</div><ul class="list-unstyled mb-0 small">' + lines + '</ul>';
                     resultEl.scrollIntoView({ block: 'nearest' });
                 } catch (err) { showErr(err.message); }
-                finally { mail.disabled = false; mail.innerHTML = orig; }
+                finally {
+                    mail.disabled = false;
+                    mail.innerHTML = orig;
+                    progressEl.classList.add('d-none');
+                }
                 return;
             }
             const copy = e.target.closest('.sdm-copy');
