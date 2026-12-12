@@ -1655,9 +1655,8 @@
      * so the same rule applies to it. Mirrors TemuShopifySalesService::newTemuoneSRPrice().
      */
     function temuSRPriceFromSprice(sprice) {
-        const s = parseFloat(sprice) || 0;
-        if (!(s > 0)) return 0;
-        return +(Math.round(s * 0.88 * 100) / 100).toFixed(2);
+        const cents = Math.round(Number(sprice) * 100);
+        return Number.isSafeInteger(cents) && cents > 0 ? Math.round(cents * 88 / 100) / 100 : 0;
     }
 
     /**
@@ -1665,10 +1664,8 @@
      * Mirrors TemuShopifySalesService::newTemuoneSBasePrice().
      */
     function temuSBaseFromSprice(sprice) {
-        const sR = temuSRPriceFromSprice(sprice);
-        if (!(sR > 0)) return 0;
-        const base = sR < 30 ? Math.round((sR - 2.99) * 100) / 100 : sR;
-        return base > 0 ? +base.toFixed(2) : 0;
+        const cents = Math.round(temuSRPriceFromSprice(sprice) * 100);
+        return Math.max(0, cents < 3000 ? cents - 299 : cents) / 100;
     }
     window.temuSBaseFromSprice = temuSBaseFromSprice;
     window.temuSRPriceFromSprice = temuSRPriceFromSprice;
@@ -1810,7 +1807,7 @@
                 : chPromoFinalSpriceToSave(d, live);
             if (!(price > 0)) return;
             const current = ntoSavedSprice(d);
-            if (Math.abs(current - price) < 0.015) return;
+            if (ntoMoneyEq(current, price)) return;
             const labels = [];
             updates.push({
                 sku: sku,
@@ -1886,6 +1883,25 @@
         }
     }
     window.ntoPersistPromoBase = ntoPersistPromoBase;
+    let ntoSavingTargets = false;
+    async function ntoSaveTargetsBeforeReloadPush() {
+        if (ntoSavingTargets || !table) return;
+        if (!ntoLmpAlertRulesReady()) {
+            window._ntoPushAfterRules = true;
+            return;
+        }
+        ntoSavingTargets = true;
+        try {
+            await ntoPersistDisplayedSprice();
+            await ntoPersistPromoBase();
+        } catch (e) {
+            showToast('Temu S PRC could not be saved. Refresh before pushing.', 'error');
+            return;
+        } finally {
+            ntoSavingTargets = false;
+        }
+        ntoTryQueuePushOnReload();
+    }
     /**
      * Dil Save writes the painted S PRC cell into NTO_SPRICE.
      * Push queues that same cell dollar (S Base of the cell), not a second solve.
@@ -3003,21 +3019,13 @@
         }
         return html;
     }
-    /**
-     * Promo Base Prc = the base price Temu holds for this SKU (last pull, same as the Temu API / Seller Center).
-     * When it was not pulled yet it is worked out from the live Temu Price the same way S Base Prc is worked out from
-     * S PRC: S R prc = Price × 0.88, then − $2.99 when that is under $30.
-     */
+    /** Only a supplier observation can confirm the base; never reverse a rounded display price. */
     function ntoRowPromoBasePrc(d) {
         if (!d || d.is_parent_summary) return null;
         const sku = ntoRowSku(d);
         if (!sku || sku.toUpperCase().indexOf('PARENT') === 0) return null;
-        const server = temuServerBasePrc(d);
-        if (server != null) return server;
-        const live = parseFloat(d.t_price) || parseFloat(d.temu_price) || 0;
-        return live > 0 ? (temuSBaseFromSprice(live) || null) : null;
+        return temuServerBasePrc(d);
     }
-    /** True when Promo Base Prc comes from Temu's stored base (not the fallback worked out from Price). */
     function ntoPromoBaseIsServer(d) {
         return temuServerBasePrc(d) != null;
     }
@@ -3036,6 +3044,15 @@
     function ntoRowPushPrice(d) {
         const n = ntoRowSBasePrc(d);
         return (n != null && n > 0) ? n : 0;
+    }
+    // Keep the displayed retail price with its supplier base all the way through the queue.
+    const ntoPaintedSprice = new WeakMap();
+    const ntoCheckedTargets = new WeakMap();
+    function ntoPushItem(d, price) {
+        const sprice = temuDisplayedSprice(d);
+        if ((ntoPaintedSprice.has(d) && !ntoMoneyEq(ntoPaintedSprice.get(d), sprice))
+            || !ntoMoneyEq(temuSBaseFromSprice(sprice), price)) return null;
+        return { sku: ntoRowSku(d), price, sprice };
     }
     function ntoMoneyEq(a, b) {
         return Math.round((Number(a) || 0) * 100) === Math.round((Number(b) || 0) * 100);
@@ -3085,13 +3102,15 @@
         }
         if (state === 'pushed') {
             const when = d.nto_pushed_at ? String(d.nto_pushed_at) : '';
-            const tip = 'Pushed S Base Prc $' + sBase.toFixed(2)
+            const confirmed = ntoMoneyEq(ntoRowPromoBasePrc(d), sBase);
+            const tip = (confirmed ? 'Confirmed' : 'Submitted, awaiting confirmation') + ' S Base Prc $' + sBase.toFixed(2)
                 + (when ? ' at ' + when : '');
             // "Pushed" only means our call was accepted, Temu may not have applied it. So the tick stays clickable
             // to push the same price again (spinner + progress bar run like any other push).
             return '<button type="button" class="nto-push-single-btn" data-sku="' + esc
                 + '" data-price="' + sBase + '" title="' + (tip + ' — click to push again').replace(/"/g, '&quot;') + '">'
-                + '<i class="fa-solid fa-check-double nto-push-ok"></i></button>';
+                + (confirmed ? '<i class="fa-solid fa-check-double nto-push-ok"></i>'
+                    : '<i class="fa-regular fa-clock text-warning"></i>') + '</button>';
         }
         if (state === 'error') {
             return '<button type="button" class="nto-push-single-btn" data-sku="' + esc
@@ -3144,10 +3163,11 @@
                 window._ntoNegSkip[ntoRowSku(d).toUpperCase() + '|' + price.toFixed(2)] = true;
             } else if ((st === 'ok' || st === 'pushed') && String(task.message || '') === 'waiting for Temu review') {
                 // Temu is still reviewing the previous price change: nothing was sent, so it is not "pushed". Hold it.
-                if (d.nto_push_hold === 'pending_review') return;
                 next.nto_push_hold = 'pending_review';
+                next.nto_push_status = '';
             } else if (st === 'ok' || st === 'pushed') {
                 next.nto_push_status = 'pushed';
+                next.nto_push_hold = null;
                 if (price > 0) next.nto_pushed_base = +price.toFixed(2);
                 next.nto_pushed_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
             } else if (st === 'pushing') {
@@ -3159,6 +3179,7 @@
             // The status poll re-sends every task every 1.5s. Skip rows that already show this result, otherwise
             // hundreds of rows are rewritten and repainted on every poll.
             const same = String(d.nto_push_status || '') === next.nto_push_status
+                && (next.nto_push_hold === undefined || (d.nto_push_hold || null) === next.nto_push_hold)
                 && (next.nto_pushed_base == null || ntoMoneyEq(d.nto_pushed_base, next.nto_pushed_base));
             if (same) return;
             changed.push({ row: row, next: next });
@@ -3186,7 +3207,7 @@
             const base = ntoRowPushPrice(d);
             if (!(base > 0)) return;
             seen[key] = true;
-            items.push({ sku: sku, price: base });
+            items.push(ntoPushItem(d, base));
         });
         return items;
     }
@@ -3195,7 +3216,7 @@
         temuClearCapMemo(); // what gets pushed must come from fresh numbers
         return collectNtoPushItemsFromRows(table.getSelectedData() || []);
     }
-    function collectNtoReloadPushItems() {
+    function collectNtoReloadPushItems(manual = false) {
         temuClearCapMemo(); // what gets pushed must come from fresh numbers
         const seen = {};
         const items = [];
@@ -3207,9 +3228,11 @@
             if (!temuNeedsBluePush(d)) return;
             const base = ntoRowPushPrice(d);
             if (!(base > 0)) return;
+            // A new observation can affect the pricing rule. A readback must not trigger a second price change.
+            if (!manual && ntoMoneyEq(ntoCheckedTargets.get(d), base)) return;
             if (window._ntoNegSkip && window._ntoNegSkip[key + '|' + (+base).toFixed(2)]) return;
             seen[key] = true;
-            items.push({ sku: sku, price: base });
+            items.push(ntoPushItem(d, base));
         }
         if (typeof table !== 'undefined' && table && typeof table.getRows === 'function') {
             table.getRows().forEach(function(row) {
@@ -3223,6 +3246,50 @@
             clearInterval(ntoPushSpricePollTimer);
             ntoPushSpricePollTimer = null;
         }
+    }
+    // Temu accepts changes for review. Only a supplier-price read can clear the blue triangle.
+    async function ntoCheckSubmittedBases(tasks, jobKey) {
+        const submitted = new Map();
+        for (const task of tasks) {
+            if (task.status === 'ok' && task.message === 'pushed') submitted.set(task.sku.toUpperCase(), task.price);
+        }
+        const skus = [...submitted.keys()];
+        if (!skus.length) return;
+        const rows = new Map(table.getRows().map(row => [ntoRowSku(row.getData()).toUpperCase(), row]));
+        let matched = 0;
+        for (let i = 0; i < skus.length; i += 20) {
+            if (jobKey !== ntoPushSpriceLastToastKey) return;
+            try {
+                const resp = await $.ajax({
+                    url: '/temu/pull-price', method: 'POST', timeout: 60000,
+                    headers: { 'X-CSRF-TOKEN': ntoPushCsrf(), 'Accept': 'application/json' },
+                    contentType: 'application/json', data: JSON.stringify({ skus: skus.slice(i, i + 20) }),
+                });
+                if (jobKey !== ntoPushSpriceLastToastKey) return;
+                for (const result of resp.results || []) {
+                    const key = String(result.sku).toUpperCase();
+                    const row = rows.get(key);
+                    const base = Number(result.base_price);
+                    if (!row || !result.success || !(base > 0)) continue;
+                    const d = row.getData();
+                    if (d.nto_push_status === 'pushing') continue;
+                    const price = ntoRecomPriceFromBase(base);
+                    if (ntoMoneyEq(base, submitted.get(key))) matched++;
+                    await row.update({ base_price: base, t_price: price, temu_price: price });
+                    const updated = row.getData();
+                    temuCapMemo.delete(updated['(Child) sku'] || updated.sku);
+                    ntoDerivedMemo.delete(updated);
+                    ntoCheckedTargets.set(updated, ntoRowPushPrice(updated));
+                }
+            } catch (e) {
+                showToast('Temu price check unavailable. Unverified prices were not changed.', 'warning');
+                break;
+            }
+        }
+        ntoRepaintNow();
+        if (blueTriangleFilterActive) applyFilters();
+        showToast('Temu: ' + matched + ' confirmed, ' + (skus.length - matched) + ' unconfirmed.',
+            matched === skus.length ? 'success' : 'warning');
     }
     function pollNtoPushSpriceStatus() {
         $.ajax({
@@ -3251,9 +3318,10 @@
             if (!active) {
                 stopNtoPushSpricePoll();
                 const jobStatus = resp.job && resp.job.status ? String(resp.job.status) : '';
-                const toastKey = jobStatus + '|' + resp.ok_count + '|' + resp.fail_count + '|' + resp.total;
+                const toastKey = resp.job?.id + '|' + jobStatus + '|' + resp.ok_count + '|' + resp.fail_count + '|' + resp.total;
                 if (toastKey !== ntoPushSpriceLastToastKey && (Number(resp.total) || 0) > 0) {
                     ntoPushSpriceLastToastKey = toastKey;
+                    ntoCheckSubmittedBases(resp.tasks || [], toastKey);
                     showToast(
                         resp.message || ('S Base Prc: ' + (resp.ok_count || 0) + ' ok'),
                         (Number(resp.fail_count) || 0) && !(Number(resp.ok_count) || 0) ? 'error' : 'success'
@@ -3288,7 +3356,8 @@
             url: NTO_PUSH_SPRICE_URL,
             method: 'POST',
             headers: { 'X-CSRF-TOKEN': ntoPushCsrf(), 'Accept': 'application/json' },
-            data: { _token: ntoPushCsrf(), items: items },
+            contentType: 'application/json',
+            data: JSON.stringify({ items: items }),
             timeout: 60000,
         }).done(function(resp) {
             ntoPushSpriceExpecting = false;
@@ -3305,6 +3374,7 @@
             }
         }).fail(function(xhr) {
             ntoPushSpriceExpecting = false;
+            ntoPatchPushRows(items.map(item => item.sku), { nto_push_status: 'error' });
             showToast((xhr.responseJSON && xhr.responseJSON.message) || 'Could not queue blue-triangle prices', 'error');
             setNtoPushSpriceProgress({
                 active: false,
@@ -3324,6 +3394,12 @@
             return;
         }
         if (!items || !items.length) return;
+        if (items.some(item => !item)) {
+            ntoRepaintNow();
+            showToast('S PRC changed. Check the refreshed prices before pushing. Nothing was queued.', 'warning');
+            return;
+        }
+        ntoPatchPushRows(items.map(item => item.sku), { nto_push_status: 'pushing' });
         ntoPushSpriceExpecting = true;
         if (!opts.silent) {
             setNtoPushSpriceProgress({
@@ -3337,10 +3413,10 @@
         }
         // One POST with every SKU (same as Amazon) so the bar total equals the blue badge and the server
         // queue is created once, instead of 200-SKU chunks that each re-queue and respawn the worker.
-        postNtoPushSpriceItems(items, { progressTotal: items.length, progressDone: 0 });
+        return postNtoPushSpriceItems(items, { progressTotal: items.length, progressDone: 0 });
     }
     function ntoPushLeftoverBlues() {
-        if (!ntoPageReloadPushAllowed()) return;
+        if (!ntoPageReloadPushAllowed() || ntoSavingTargets || !ntoLmpAlertRulesReady()) return;
         // A job is already running/polling: re-queuing now only re-appends the same SKUs. The poll calls this
         // again when the job finishes.
         if (ntoPushSpricePollTimer || ntoPushSpriceExpecting) return;
@@ -3378,7 +3454,7 @@
             }
             return;
         }
-        const items = collectNtoReloadPushItems();
+        const items = collectNtoReloadPushItems(!!opts.manual);
         window._ntoReloadPushQueued = true;
         if (!items.length) return;
         queueNtoPushSpriceItems(items, { silent: true });
@@ -3430,9 +3506,7 @@
             if ($btn.prop('disabled') || $btn.hasClass('is-busy')) return;
             const selected = collectNtoSelectedPushItems();
             if (selected.length) {
-                ntoPatchPushRows(selected.map(function(i) { return i.sku; }), { nto_push_status: 'pushing' });
                 queueNtoPushSpriceItems(selected);
-                showToast('Queued S Base Prc for ' + selected.length + ' selected SKU(s)', 'success');
                 return;
             }
             const sku = String($btn.attr('data-sku') || '').trim();
@@ -3448,13 +3522,12 @@
                     return false;
                 });
             }
-            const base = rowData ? ntoRowPushPrice(rowData) : (parseFloat($btn.attr('data-price')) || 0);
+            const base = rowData ? ntoRowPushPrice(rowData) : 0;
             if (!(base > 0)) {
                 showToast('No S Base Prc to push for ' + sku, 'error');
                 return;
             }
-            ntoPatchPushRows([sku], { nto_push_status: 'pushing' });
-            queueNtoPushSpriceItems([{ sku: sku, price: base }]);
+            queueNtoPushSpriceItems([ntoPushItem(rowData, base)]);
         });
         if (NTO_PUSH_SPRICE_LIVE) {
             $.ajax({
@@ -3714,10 +3787,11 @@
         updateSummary();
         setTimeout(updateSummary, 1200);
         setTimeout(function() {
-            ntoPersistPromoBase().catch(function() {});
             if (window._ntoPushAfterRules) {
                 window._ntoPushAfterRules = false;
-                ntoTryQueuePushOnReload();
+                ntoSaveTargetsBeforeReloadPush();
+            } else {
+                ntoPersistPromoBase().catch(function() {});
             }
         }, 1600);
     });
@@ -5049,12 +5123,15 @@
             }
             ntoRepaintNow();
         }
-        queueNtoPushSpriceItems(items.map(function(it) { return { sku: it.sku, price: it.rec }; }));
+        queueNtoPushSpriceItems(items.map(function(it) {
+            return rules.set_sprice ? { sku: it.sku, price: it.rec, sprice: it.recPrice }
+                : { sku: it.sku, price: it.rec, source: 'recommended_base' };
+        }));
     }
     const NTO_RECOM_REFRESH_URL = '{{ url("/new-temuone-recom-refresh") }}';
     function ntoRecomPriceFromBase(b) {
         const r = ntoRecoveryFromBase(b);
-        return r > 0 ? Math.round((r / 0.88) * 100) / 100 : 0;
+        return r > 0 ? Math.round(Math.round(r * 100) * 100 / 88) / 100 : 0;
     }
     /**
      * Temu changes its recommended price during the day, and the stored copy is only refreshed by the daily job.
@@ -6385,6 +6462,7 @@
                         if (rowData.is_parent_summary) return '';
                         const model = temuSpriceCellModel(rowData);
                         const value = model.value;
+                        ntoPaintedSprice.set(rowData, value);
                         if (!(value > 0)) return '';
                         const live = parseFloat(rowData.t_price) || parseFloat(rowData.temu_price) || 0;
                         const lmp = model.lmp || temuLmpRefPrice(rowData) || 0;
@@ -6462,7 +6540,7 @@
                         };
                         return rank(aRow.getData()) - rank(bRow.getData());
                     },
-                    headerTooltip: 'Push to Temu: Std Prc as the cross (strikethrough) price and S Base Prc as the base price. Double tick = that price is already pushed. Arrow = not pushed, or the price changed after the last push. Checked rows push together.',
+                    headerTooltip: 'Push to Temu: Std Prc as the cross price and S Base Prc as the supplier price. Clock = submitted, double tick = confirmed by Temu. Checked rows push together.',
                     formatter: function(cell) {
                         return ntoPushCellHtml(cell.getRow().getData());
                     }
@@ -6586,11 +6664,7 @@
             setTimeout(function() {
                 temuClearCapMemo();
                 if (typeof updateSummary === 'function') updateSummary();
-                if (typeof ntoPersistDisplayedSprice === 'function') {
-                    ntoPersistDisplayedSprice().catch(function() {});
-                }
-                ntoPersistPromoBase().catch(function() {});
-                ntoTryQueuePushOnReload();
+                ntoSaveTargetsBeforeReloadPush();
             }, 800);
         });
 

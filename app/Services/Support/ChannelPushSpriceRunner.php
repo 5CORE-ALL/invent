@@ -220,23 +220,26 @@ class ChannelPushSpriceRunner
                 continue;
             }
 
-            $task = $state['tasks'][$index] ?? null;
-            if (! is_array($task)) {
-                return 0;
-            }
-            $sku = (string) ($task['sku'] ?? '');
-            $price = (float) ($task['price'] ?? 0);
-
-            $store->update(function (array $state) use ($index, $sku) {
-                $state['current_index'] = $index;
-                $state['current_sku'] = $sku;
-                if (isset($state['tasks'][$index]) && is_array($state['tasks'][$index])) {
-                    $state['tasks'][$index]['status'] = 'pushing';
-                    $state['tasks'][$index]['attempts'] = ((int) ($state['tasks'][$index]['attempts'] ?? 0)) + 1;
+            // A pending price can be replaced between load() and the lock. Submit exactly the task we claim.
+            $task = null;
+            $store->update(function (array $state) use ($index, &$task) {
+                if (($state['status'] ?? '') !== 'running' || ! is_array($state['tasks'][$index] ?? null)
+                    || ! in_array($state['tasks'][$index]['status'] ?? 'pending', ['pending', 'queued'], true)) {
+                    return $state;
                 }
+                $task = $state['tasks'][$index];
+                $state['current_index'] = $index;
+                $state['current_sku'] = $task['sku'] ?? '';
+                $state['tasks'][$index]['status'] = 'pushing';
+                $state['tasks'][$index]['attempts'] = ((int) ($task['attempts'] ?? 0)) + 1;
 
                 return $state;
             });
+            if ($task === null) {
+                continue;
+            }
+            $sku = (string) ($task['sku'] ?? '');
+            $price = (float) ($task['price'] ?? 0);
 
             $logger->info('S PRC background push', [
                 'channel' => $this->channel,
@@ -251,9 +254,15 @@ class ChannelPushSpriceRunner
             $negSnroi = false;
             $dupSkip = false;
             $pendingReview = false;
+            $staleTemuPrice = false;
             try {
                 if ($sku === '' || ! ($price > 0)) {
                     throw new \RuntimeException('SKU and S PRC > 0 required');
+                }
+                if ($this->channel === 'newtemuone' && ($task['source'] ?? '') !== 'recommended_base'
+                    && ! NewTemuoneSuggestedPriceStore::canSubmit($sku, (float) ($task['sprice'] ?? 0), $price)) {
+                    $staleTemuPrice = true;
+                    throw new \RuntimeException('Temu 1 S PRC changed or was cleared. Refresh before pushing.');
                 }
                 if (EbaySpricePush::supports($this->channel)
                     && EbaySpricePush::alreadyPushedInJob($store->load()['tasks'] ?? [], $index, $sku, $price)) {
@@ -368,8 +377,8 @@ class ChannelPushSpriceRunner
                     }
                     $stamp = (float) $price;
                     if ($this->channel === 'newtemuone') {
-                        $full = \App\Services\TemuShopifySalesService::computeFullTemuPrice($stamp);
-                        NewTemuoneSuggestedPriceStore::markPushed($sku, $stamp, $full);
+                        NewTemuoneSuggestedPriceStore::markPushed($sku, $stamp, $task['sprice'] ?? null);
+                        $live = null; // Temu accepted the request, not necessarily the price.
                     } elseif ($this->channel === 'newtemutwo') {
                         $full = \App\Services\TemuShopifySalesService::newTemuonePriceFromBase($stamp);
                         NewTemutwoSuggestedPriceStore::markPushed($sku, $stamp, $full);
@@ -416,7 +425,7 @@ class ChannelPushSpriceRunner
                     } catch (\Throwable) {
                         // ignore
                     }
-                } elseif ($this->channel === 'newtemuone' && $sku !== '' && $price > 0) {
+                } elseif ($this->channel === 'newtemuone' && ! $staleTemuPrice && $sku !== '' && $price > 0) {
                     // Not retried at the same price by the 10-minute job for a few hours.
                     try {
                         NewTemuoneSuggestedPriceStore::markSkipped($sku, $price, 'failed');

@@ -19,7 +19,11 @@
             notify: (type, message) => showToast(message, type),
             queue(items) {
                 if (ntoPushSpriceExpecting) return showToast('A price push is already being queued.', 'info');
+                @if ($marketplace === 'Temu 1')
+                return queueNtoPushSpriceItems(items.map(({ row, price }) => ntoPushItem(row.getData ? row.getData() : row, price)));
+                @else
                 ntoPatchPushRows(items.map(item => item.sku), { nto_push_status: 'pushing' });
                 queueNtoPushSpriceItems(items.map(({ sku, price }) => ({ sku, price })));
+                @endif
             },
         });

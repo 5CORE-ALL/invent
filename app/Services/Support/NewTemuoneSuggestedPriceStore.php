@@ -5,6 +5,7 @@ namespace App\Services\Support;
 use App\Models\TemuDataView;
 use App\Services\TemuShopifySalesService;
 use App\Support\AmazonDilGroiRule;
+use App\Support\PushedListingPrice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -43,12 +44,14 @@ class NewTemuoneSuggestedPriceStore
      */
     public const KEY_CLEARED = 'NTO_CLEARED';
 
-    /** S Promo Base Prc the page painted (Std − 12% − Disc − ship disc). The headless push sends this as the base. */
+    /** The page's inventory-eligible base. Never send it if it no longer matches S PRC. */
     public const KEY_S_PROMO_BASE = 'NTO_S_PROMO_BASE';
 
     public const KEY_S_PROMO_AT = 'NTO_S_PROMO_AT';
 
     public const KEY_PUSHED_BASE = 'NTO_PUSHED_BASE';
+
+    public const KEY_PUSHED_SPRICE = 'NTO_PUSHED_SPRICE';
 
     public const KEY_PUSHED_AT = 'NTO_PUSHED_AT';
 
@@ -171,26 +174,40 @@ class NewTemuoneSuggestedPriceStore
         return $this->withPushMeta($computed, $saved);
     }
 
-    /**
-     * Stamp New Temu One push only. Does not write Temu 1/2/3 SPRICE.
-     */
-    public static function markPushed(string $sku, float $base, float $full = 0.0): void
+    public static function matchesSprice(mixed $sprice, mixed $base): bool
+    {
+        return is_numeric($sprice) && PushedListingPrice::same(
+            TemuShopifySalesService::newTemuoneSBasePrice(round((float) $sprice, 2)), $base
+        );
+    }
+
+    /** A new rule, manual edit or clear takes precedence over an older queue entry. */
+    public static function canSubmit(string $sku, float $sprice, float $base): bool
+    {
+        if (! self::matchesSprice($sprice, $base)) {
+            return false;
+        }
+        $saved = TemuDataView::query()->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim($sku))])->first()?->value ?? [];
+
+        return empty($saved[self::KEY_CLEARED]) && PushedListingPrice::same($saved[self::KEY_SPRICE] ?? null, $sprice);
+    }
+
+    /** Keep the actual source S PRC. Reversing a rounded supplier base can lose cents. */
+    public static function markPushed(string $sku, float $base, ?float $sprice = null): void
     {
         $sku = trim($sku);
         if ($sku === '' || ! ($base > 0)) {
             return;
         }
-        $view = TemuDataView::query()
-            ->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper($sku)])
-            ->first()
-            ?? new TemuDataView(['sku' => $sku]);
-        $value = is_array($view->value) ? $view->value : [];
-        $value[self::KEY_PUSHED_BASE] = round($base, 2);
-        $value[self::KEY_PUSHED_AT] = now()->toDateTimeString();
-        $value[self::KEY_PUSH_STATUS] = 'pushed';
-        $view->sku = $view->sku ?: $sku;
-        $view->value = $value;
-        $view->save();
+        self::patchPushFields($sku, [
+            self::KEY_PUSHED_BASE => round($base, 2),
+            self::KEY_PUSHED_SPRICE => $sprice,
+            self::KEY_PUSHED_AT => now()->toDateTimeString(),
+            self::KEY_PUSH_STATUS => 'pushed',
+            self::KEY_SKIPPED_BASE => null,
+            self::KEY_SKIPPED_REASON => null,
+            self::KEY_SKIPPED_AT => null,
+        ]);
     }
 
     /**
@@ -205,17 +222,23 @@ class NewTemuoneSuggestedPriceStore
         if ($sku === '' || ! ($base > 0)) {
             return;
         }
-        $view = TemuDataView::query()
-            ->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper($sku)])
-            ->first()
-            ?? new TemuDataView(['sku' => $sku]);
-        $value = is_array($view->value) ? $view->value : [];
-        $value[self::KEY_SKIPPED_BASE] = round($base, 2);
-        $value[self::KEY_SKIPPED_REASON] = $reason;
-        $value[self::KEY_SKIPPED_AT] = now()->toDateTimeString();
-        $view->sku = $view->sku ?: $sku;
-        $view->value = $value;
-        $view->save();
+        self::patchPushFields($sku, [
+            self::KEY_SKIPPED_BASE => round($base, 2),
+            self::KEY_SKIPPED_REASON => $reason,
+            self::KEY_SKIPPED_AT => now()->toDateTimeString(),
+        ]);
+    }
+
+    // Page saves and worker results share one JSON column. Always merge into the latest row.
+    private static function patchPushFields(string $sku, array $patch): void
+    {
+        DB::transaction(function () use ($sku, $patch) {
+            $view = TemuDataView::query()->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper($sku)])
+                ->lockForUpdate()->first() ?? new TemuDataView(['sku' => $sku]);
+            $value = is_array($view->value) ? $view->value : [];
+            $view->value = array_replace(array_diff_key($value, $patch), array_filter($patch, static fn ($v) => $v !== null));
+            $view->save();
+        });
     }
 
     /**
@@ -226,7 +249,7 @@ class NewTemuoneSuggestedPriceStore
     public static function wasSkippedAtBase(array $value, float $base): bool
     {
         $skipped = $value[self::KEY_SKIPPED_BASE] ?? null;
-        if (! is_numeric($skipped) || abs((float) $skipped - $base) >= 0.015) {
+        if (! PushedListingPrice::same($skipped, $base)) {
             return false;
         }
         if (! in_array(($value[self::KEY_SKIPPED_REASON] ?? ''), ['failed', 'pending_review'], true)) {
@@ -261,11 +284,8 @@ class NewTemuoneSuggestedPriceStore
         }
         $written = 0;
         foreach (array_chunk($bySku, 200, true) as $chunk) {
-            $views = [];
-            foreach (TemuDataView::query()->whereIn(DB::raw('UPPER(TRIM(sku))'), array_keys($chunk))->get() as $view) {
-                $views[strtoupper(trim((string) $view->sku))] = $view;
-            }
-            DB::transaction(function () use ($chunk, $views, &$written) {
+            DB::transaction(function () use ($chunk, &$written) {
+                $views = self::lockedViews(array_keys($chunk));
                 foreach ($chunk as $key => $item) {
                     $view = $views[$key] ?? new TemuDataView(['sku' => $item['sku']]);
                     $value = is_array($view->value) ? $view->value : [];
@@ -286,6 +306,12 @@ class NewTemuoneSuggestedPriceStore
         return $written;
     }
 
+    private static function lockedViews(array $keys): array
+    {
+        return TemuDataView::query()->whereIn(DB::raw('UPPER(TRIM(sku))'), $keys)
+            ->lockForUpdate()->get()->keyBy(static fn ($row) => strtoupper(trim((string) $row->sku)))->all();
+    }
+
     public function pendingWriteCount(): int
     {
         return count($this->dirty);
@@ -299,14 +325,15 @@ class NewTemuoneSuggestedPriceStore
         try {
             foreach (array_chunk($this->dirty, 50, true) as $chunk) {
                 DB::transaction(function () use ($chunk) {
+                    $views = self::lockedViews(array_keys($chunk));
                     foreach ($chunk as $key => $patch) {
-                        $view = $this->views[$key] ?? null;
+                        $view = $views[$key] ?? null;
                         $sku = (string) ($patch['_sku'] ?? $key);
                         unset($patch['_sku']);
                         if (! $view) {
                             $view = new TemuDataView(['sku' => $sku]);
-                            $this->views[$key] = $view;
                         }
+                        $this->views[$key] = $view;
                         $value = is_array($view->value) ? $view->value : [];
                         foreach ($patch as $field => $val) {
                             if ($val === null) {
@@ -536,10 +563,7 @@ class NewTemuoneSuggestedPriceStore
     {
         $sprice = is_numeric($saved[self::KEY_SPRICE] ?? null) ? round((float) $saved[self::KEY_SPRICE], 2) : 0.0;
         $sgroi = is_numeric($saved[self::KEY_SGROI] ?? null) ? (float) $saved[self::KEY_SGROI] : null;
-        $sBase = is_numeric($saved[self::KEY_S_BASE] ?? null) ? round((float) $saved[self::KEY_S_BASE], 2) : 0.0;
-        if ($sprice > 0 && ! ($sBase > 0)) {
-            $sBase = TemuShopifySalesService::newTemuoneSBasePrice($sprice);
-        }
+        $sBase = TemuShopifySalesService::newTemuoneSBasePrice($sprice);
         $sprcDil = is_numeric($saved[self::KEY_SPRICE_DIL] ?? null)
             ? round((float) $saved[self::KEY_SPRICE_DIL], 2)
             : $sprice;
@@ -568,23 +592,14 @@ class NewTemuoneSuggestedPriceStore
     private function withPushMeta(array $row, array $saved): array
     {
         $sBase = (float) ($row['s_base'] ?? 0);
-        $sprice = (float) ($row['sprice'] ?? 0);
         $pushedBase = is_numeric($saved[self::KEY_PUSHED_BASE] ?? null)
             ? round((float) $saved[self::KEY_PUSHED_BASE], 2)
             : 0.0;
-        if (! ($pushedBase > 0) && is_numeric($saved['SPRICE_PUSHED_VALUE'] ?? null)) {
-            $full = round((float) $saved['SPRICE_PUSHED_VALUE'], 2);
-            if ($full > 0) {
-                $pushedBase = TemuShopifySalesService::newTemuoneSBasePrice($full);
-            }
-        }
-        $matched = $pushedBase > 0 && $sBase > 0 && abs($pushedBase - $sBase) < 0.015;
-        if (! $matched && $sprice > 0 && is_numeric($saved['SPRICE_PUSHED_VALUE'] ?? null)) {
-            $matched = abs(round((float) $saved['SPRICE_PUSHED_VALUE'], 2) - round($sprice, 2)) < 0.015;
-        }
+        // Legacy SPRICE_PUSHED_VALUE mixes retail and supplier amounts. It cannot confirm a Temu 1 base.
+        $matched = PushedListingPrice::same($pushedBase, $sBase);
         $row['s_promo_base'] = is_numeric($saved[self::KEY_S_PROMO_BASE] ?? null) ? round((float) $saved[self::KEY_S_PROMO_BASE], 2) : null;
         $row['pushed_base'] = $pushedBase > 0 ? $pushedBase : null;
-        $row['pushed_at'] = $saved[self::KEY_PUSHED_AT] ?? $saved['SPRICE_PUSHED_AT'] ?? null;
+        $row['pushed_at'] = $saved[self::KEY_PUSHED_AT] ?? null;
         $row['push_status'] = $matched ? 'pushed' : null;
         // A temporary hold at this exact price (Temu still reviewing the last change, or a recent failure): the page
         // keeps the SKU out of its push queue until the retry window passes. The 10-minute job honours the same hold.

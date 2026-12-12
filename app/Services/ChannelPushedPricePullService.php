@@ -133,12 +133,17 @@ class ChannelPushedPricePullService
      */
     private function listingPriceToStore(string $channel, string $sku, float $live, array $expectedBySku): float
     {
+        // Temu 1 reports the actual supplier base. Substituting a nearby target here
+        // hides real differences until the next full metrics sync restores the live cents.
+        if ($channel === 'temu') {
+            return round($live, 2);
+        }
         $key = strtoupper(trim($sku));
         $expected = $expectedBySku[$key] ?? null;
         if (! ($expected > 0)) {
             $expected = ChannelLivePriceSync::lookupPushed($channel, $sku);
         }
-        if (in_array($channel, ['temu', 'temu2', 'temu3'], true) && $expected > 0) {
+        if (in_array($channel, ['temu2', 'temu3'], true) && $expected > 0) {
             $base = TemuShopifySalesService::computePushBaseFromSprice((float) $expected);
             $expected = ($base !== null && $base > 0) ? $base : null;
         }

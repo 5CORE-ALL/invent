@@ -35,6 +35,7 @@ use App\Services\Support\ChannelPushPrmtJobStore;
 use App\Services\Support\ChannelPushSpriceDailyEnqueue;
 use App\Services\Support\ChannelPushSpriceJobStore;
 use App\Services\Support\ChannelPushSpriceRunner;
+use App\Services\Support\NewTemuoneSuggestedPriceStore;
 use App\Support\AmazonDilGroiRule;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -128,10 +129,25 @@ class ChannelPromoPricingController extends Controller
                 continue;
             }
             $price = $item['price'] ?? $item['sprice'] ?? $item['sale'] ?? null;
-            $tasks[] = [
+            $task = [
                 'sku' => $item['sku'] ?? null,
                 'price' => $price,
             ];
+            if ($channel === 'newtemuone') {
+                // Recommended supplier prices are a separate, explicit base-only action.
+                if (($item['source'] ?? '') === 'recommended_base') {
+                    $task['source'] = 'recommended_base';
+                } else {
+                    if (! NewTemuoneSuggestedPriceStore::matchesSprice($item['sprice'] ?? null, $price)) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Temu 1 S Base does not match S PRC. Refresh before pushing. Nothing was queued.',
+                        ], 422);
+                    }
+                    $task['sprice'] = round((float) $item['sprice'], 2);
+                }
+            }
+            $tasks[] = $task;
             // Auto pushes (reload scan / after save) only send SKUs whose Price must change.
             // A manual Push Prc click does not set the flag and is always honoured.
             if (! empty($item['only_changed']) && is_numeric($price) && trim((string) ($item['sku'] ?? '')) !== '') {

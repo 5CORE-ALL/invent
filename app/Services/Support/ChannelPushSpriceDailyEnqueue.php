@@ -14,6 +14,7 @@ use App\Services\ChannelPromoPricingService;
 use App\Services\DilRuleSpriceApplyService;
 use App\Support\Marketplace\EbayListingEnded;
 use App\Support\Marketplace\EbaySpricePush;
+use App\Support\PushedListingPrice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -315,9 +316,9 @@ class ChannelPushSpriceDailyEnqueue
     }
 
     /**
-     * Temu 1 analytics pushes S Promo Base Prc (saved by the page as NTO_S_PROMO_BASE).
+     * Only queue an eligible page snapshot that still agrees with the saved Temu 1 S PRC.
      *
-     * @return list<array{sku: string, price: float}>
+     * @return list<array{sku: string, price: float, sprice: float}>
      */
     private function collectNewTemuonePushTasks(): array
     {
@@ -332,18 +333,15 @@ class ChannelPushSpriceDailyEnqueue
                         continue;
                     }
                     $value = is_array($row->value) ? $row->value : [];
-                    // S Promo Base Prc the page painted (the price the Push column sends). No fallback to the
-                    // old S Base: that is a different price, so a SKU the page has not priced yet is skipped.
+                    $sprice = round((float) ($value['NTO_SPRICE'] ?? 0), 2);
                     $base = is_numeric($value['NTO_S_PROMO_BASE'] ?? null) ? round((float) $value['NTO_S_PROMO_BASE'], 2) : 0.0;
                     $pushed = is_numeric($value['NTO_PUSHED_BASE'] ?? null) ? round((float) $value['NTO_PUSHED_BASE'], 2) : 0.0;
-                    if ($base > 0
-                        && ! ($pushed > 0 && abs($pushed - $base) < 0.015)
-                        // The runner already skipped this exact price (negative SNROI / already live) or it failed
-                        // recently: do not queue the same SKU at the same price every 10 minutes.
-                        && ! \App\Services\Support\NewTemuoneSuggestedPriceStore::wasSkippedAtBase($value, $base)) {
+                    if (empty($value['NTO_CLEARED']) && NewTemuoneSuggestedPriceStore::matchesSprice($sprice, $base)
+                        && ! PushedListingPrice::same($pushed, $base)
+                        && ! NewTemuoneSuggestedPriceStore::wasSkippedAtBase($value, $base)) {
                         // Already pushed at this S Promo Base Prc: Temu holds the change for review, so the live base
                         // lags; do not queue the same price again every run.
-                        $bases[$sku] = $base;
+                        $bases[$sku] = ['sku' => $sku, 'price' => $base, 'sprice' => $sprice];
                     }
                 }
                 if ($bases === []) {
@@ -357,12 +355,12 @@ class ChannelPushSpriceDailyEnqueue
                         $liveBySku[$key] = $live;
                     }
                 }
-                foreach ($bases as $sku => $base) {
+                foreach ($bases as $sku => $task) {
                     $live = $liveBySku[$sku] ?? 0;
-                    if (! ($live > 0) || abs($base - $live) < 0.015) {
+                    if (! ($live > 0) || PushedListingPrice::same($task['price'], $live)) {
                         continue;
                     }
-                    $out[] = ['sku' => $sku, 'price' => $base];
+                    $out[] = $task;
                 }
             });
 

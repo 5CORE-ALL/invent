@@ -493,6 +493,11 @@ class ChannelPushSpriceJobStore
                 'error' => null,
                 'message' => null,
             ];
+            if ($this->channel === 'newtemuone') {
+                // Set both on replacement too, so an edited task cannot inherit an old recommendation bypass.
+                $normalized[strtoupper($sku)]['source'] = ($task['source'] ?? '') === 'recommended_base' ? 'recommended_base' : 'sprice';
+                $normalized[strtoupper($sku)]['sprice'] = isset($task['sprice']) ? round((float) $task['sprice'], 2) : null;
+            }
         }
 
         return array_values($normalized);

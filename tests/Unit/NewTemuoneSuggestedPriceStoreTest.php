@@ -4,11 +4,49 @@ namespace Tests\Unit;
 
 use App\Services\Support\NewTemuoneSuggestedPriceStore;
 use App\Services\TemuShopifySalesService;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class NewTemuoneSuggestedPriceStoreTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config([
+            'database.default' => 'temu_pricing_test',
+            'database.connections.temu_pricing_test' => ['driver' => 'sqlite', 'database' => ':memory:'],
+        ]);
+        Schema::create('marketplace_percentages', function (Blueprint $table) {
+            $table->string('marketplace');
+            $table->decimal('percentage');
+            $table->softDeletes();
+        });
+        DB::table('marketplace_percentages')->insert(['marketplace' => 'Temu', 'percentage' => 95]);
+    }
+
+    public function test_sprice_and_supplier_base_must_match_to_the_cent(): void
+    {
+        $this->assertTrue(NewTemuoneSuggestedPriceStore::matchesSprice('47.99', '42.23'));
+        $this->assertFalse(NewTemuoneSuggestedPriceStore::matchesSprice(47.99, 42.21));
+        $this->assertFalse(NewTemuoneSuggestedPriceStore::matchesSprice(47.99, 42.22));
+        $this->assertTrue(NewTemuoneSuggestedPriceStore::matchesSprice(34.08, 27.00));
+        $this->assertTrue(NewTemuoneSuggestedPriceStore::matchesSprice(34.09, 30.00));
+        $this->assertFalse(NewTemuoneSuggestedPriceStore::matchesSprice(null, 42.23));
+        $this->assertFalse(NewTemuoneSuggestedPriceStore::wasSkippedAtBase(['NTO_SKIPPED_BASE' => 42.22], 42.23));
+    }
+
+    // Check the actual Temu 1 payout from the pushed cents, not the old /temu-decrease price formula.
+    private function netRoi(float $sprice, float $lp, float $ship, float $ads): float
+    {
+        $base = TemuShopifySalesService::newTemuoneSBasePrice($sprice);
+        $recovery = TemuShopifySalesService::newTemuoneRecoveryFromBase($base);
+
+        return ($recovery * 0.95 - $ship - $lp - $sprice * $ads / 100) / $lp * 100;
+    }
+
     public function test_snroi_target_with_ads_is_below_sgroi_at_the_saved_sprice(): void
     {
         $lp = 9.22;
@@ -19,11 +57,10 @@ class NewTemuoneSuggestedPriceStoreTest extends TestCase
 
         $this->assertGreaterThan($grossOnly, $sprice);
 
-        $snroi = TemuShopifySalesService::snroiAtSprice($sprice, $lp, $ship, $ads, 0.0);
-        $this->assertNotNull($snroi);
+        $snroi = $this->netRoi($sprice, $lp, $ship, $ads);
         $this->assertEqualsWithDelta(40.0, $snroi, 0.6);
 
-        $sgroi = TemuShopifySalesService::sgroiAtSprice($sprice, $lp, $ship, 0.0);
+        $sgroi = TemuShopifySalesService::newTemuoneSgroiAtSprice($sprice, $lp, $ship);
         $this->assertNotNull($sgroi);
         $this->assertGreaterThan($snroi, $sgroi);
     }
@@ -36,11 +73,10 @@ class NewTemuoneSuggestedPriceStoreTest extends TestCase
         $sprice = NewTemuoneSuggestedPriceStore::priceFromExactSgroi($lp, $ship, 40.0, $ads);
         $this->assertGreaterThan(26.99, $sprice);
 
-        $snroi = TemuShopifySalesService::snroiAtSprice($sprice, $lp, $ship, $ads, 0.0);
-        $this->assertNotNull($snroi);
+        $snroi = $this->netRoi($sprice, $lp, $ship, $ads);
         $this->assertEqualsWithDelta(40.0, $snroi, 1.0);
 
-        $sgroi = TemuShopifySalesService::sgroiAtSprice($sprice, $lp, $ship, 0.0);
+        $sgroi = TemuShopifySalesService::newTemuoneSgroiAtSprice($sprice, $lp, $ship);
         $this->assertNotNull($sgroi);
         $this->assertGreaterThan($snroi, $sgroi);
     }
@@ -57,8 +93,7 @@ class NewTemuoneSuggestedPriceStoreTest extends TestCase
         $sprice = NewTemuoneSuggestedPriceStore::priceFromExactSgroi(1.5, 2.0, 40.0, 2.2);
         $this->assertGreaterThan(4.0, $sprice);
 
-        $snroi = TemuShopifySalesService::snroiAtSprice($sprice, 1.5, 2.0, 2.2, 0.0);
-        $this->assertNotNull($snroi);
+        $snroi = $this->netRoi($sprice, 1.5, 2.0, 2.2);
         $this->assertEqualsWithDelta(40.0, $snroi, 1.0);
 
         $rebuilt = TemuShopifySalesService::computeFullTemuPrice(
@@ -72,10 +107,9 @@ class NewTemuoneSuggestedPriceStoreTest extends TestCase
         $sprice = NewTemuoneSuggestedPriceStore::priceFromExactSgroi(9.22, 7.2, 40.0, 0.0);
         $this->assertGreaterThan(0, $sprice);
 
-        $sgroi = TemuShopifySalesService::sgroiAtSprice($sprice, 9.22, 7.2, 0.0);
-        $snroi = TemuShopifySalesService::snroiAtSprice($sprice, 9.22, 7.2, 0.0, 0.0);
+        $sgroi = TemuShopifySalesService::newTemuoneSgroiAtSprice($sprice, 9.22, 7.2);
+        $snroi = $this->netRoi($sprice, 9.22, 7.2, 0.0);
         $this->assertNotNull($sgroi);
-        $this->assertNotNull($snroi);
         $this->assertEqualsWithDelta(40.0, $sgroi, 0.6);
         $this->assertEqualsWithDelta($sgroi, $snroi, 0.05);
     }
