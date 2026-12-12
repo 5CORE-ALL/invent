@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Channels;
 use App\Http\Controllers\Controller;
 use App\Models\VeeqoBillingShipment;
 use App\Services\Veeqo\OrderSkuLookup;
+use App\Services\Veeqo\VeeqoBillingCustomerZone;
 use App\Services\Veeqo\VeeqoBillingOrderWeight;
 use App\Services\Veeqo\VeeqoBillingSync;
 use App\Support\BackgroundArtisan;
@@ -71,6 +72,7 @@ class VeeqoBillingController extends Controller
             if (is_array($row->order_lines ?? null) && $row->order_lines !== []) {
                 $out['order_lines'] = $row->order_lines;
             }
+            $out['customer_zip'] = $row->customer_zip ?? null;
             foreach ((array) ($row->charges ?? []) as $charge) {
                 $id = strtoupper(trim((string) ($charge['chargeId'] ?? '')));
                 if ($id !== '') {
@@ -97,6 +99,7 @@ class VeeqoBillingController extends Controller
         }
 
         $rows = app(VeeqoBillingOrderWeight::class)->apply($rows->all());
+        $rows = app(VeeqoBillingCustomerZone::class)->apply($rows);
 
         return response()->json([
             'last_page' => $page->lastPage(),

@@ -4526,6 +4526,57 @@
                 return isOverdueByDefaultTiming(rowData);
             }
 
+            // First California date the TID turns red (or the rule color).
+            function turnsRedOnYmd(rowData) {
+                if (!rowData) return null;
+                var dates = [];
+                var match = overdueRuleMatch(rowData);
+                if (match) {
+                    var anchor = executiveRuleAnchorYmd(rowData);
+                    if (anchor) dates.push(addDaysYmd(anchor, Number(match.best.days) || 0));
+                    if (!match.unruled) return dates[0] || null;
+                }
+                var grpName = String(rowData.group || '').trim().toLowerCase();
+                if (grpName && taskLongOverdueGroups.indexOf(grpName) !== -1) {
+                    var longAnchor = isWeeklyOrMonthlyAutoTask(rowData)
+                        ? createdBusinessDate(rowData)
+                        : (rowData.tid_business_date || (rowData.start_date ? String(rowData.start_date).slice(0, 10) : null));
+                    if (longAnchor && /^\d{4}-\d{2}-\d{2}$/.test(longAnchor)) {
+                        dates.push(addDaysYmd(longAnchor, taskLongOverdueDays));
+                    }
+                } else if (isWeeklyOrMonthlyAutoTask(rowData)) {
+                    var created = createdBusinessDate(rowData);
+                    if (created) dates.push(addDaysYmd(created, 6));
+                } else if (rowData.tid_business_date) {
+                    var isAutoRow = rowData.is_automate_task == 1 || rowData.is_automate_task === true || rowData.is_automate_task === '1';
+                    var extra = (isAutoRow && String(rowData.schedule_type || '').toLowerCase() === 'daily') ? 1 : 2;
+                    dates.push(addDaysYmd(rowData.tid_business_date, extra));
+                }
+                if (!dates.length) return null;
+                dates.sort();
+                return dates[0];
+            }
+
+            // Yellow triangle for the 24 hours before the date turns red.
+            function isWithin24HoursOfTurningRed(rowData) {
+                if (!rowData || rowData.status === 'Archived' || !taskOverdueToday) return false;
+                if (isOverdueByBusinessTid(rowData)) return false;
+                var redOn = turnsRedOnYmd(rowData);
+                if (!redOn) return false;
+                return taskOverdueToday === addDaysYmd(redOn, -1);
+            }
+
+            function tidAlertHtml(rowData, size) {
+                size = size || 12;
+                if (isOverdueByBusinessTid(rowData)) {
+                    return '<i class="mdi mdi-alert" title="' + escAttr(overdueIconTitle(rowData)) + '" style="color:' + overdueDateColor(rowData) + ';font-size:' + size + 'px;margin-right:2px;vertical-align:middle;"></i>';
+                }
+                if (isWithin24HoursOfTurningRed(rowData)) {
+                    return '<i class="mdi mdi-alert" title="Turns red within 24 hours" style="color:#eab308;font-size:' + size + 'px;margin-right:2px;vertical-align:middle;"></i>';
+                }
+                return '';
+            }
+
             // Missed applies to every task, not only rows already stamped status "Missed".
             // Weekly/monthly automated tasks: created date + 6 days.
             // Daily automated and normal tasks: the TID day has passed.
@@ -4813,9 +4864,7 @@
                         }
                     }
                     
-                    const overdueAlert = isOverdueByBusinessTid(task)
-                        ? '<i class="mdi mdi-alert" title="' + escAttr(overdueIconTitle(task)) + '" style="color:' + overdueDateColor(task) + ';font-size:16px;margin-right:4px;vertical-align:middle;"></i>'
-                        : '';
+                    const overdueAlert = tidAlertHtml(task, 16);
 
                     var mobileCardKind = (task.is_ate_task == 1 || task.is_ate_task === true || String(task.is_ate_task) === '1')
                         ? ' mobile-task-card-ate'
@@ -5409,12 +5458,8 @@
                                 }
                                 var label = fp.label;
                                 var titleFull = fp.title + ' (' + taskBusinessTzShort + ')';
-                                var overdue = isOverdueByBusinessTid(rowData);
                                 var textColor = overdueDateColor(rowData);
-                                var overdueIcon = overdue
-                                    ? '<i class="mdi mdi-alert" title="' + escAttr(overdueIconTitle(rowData)) + '" style="color:' + textColor + ';font-size:12px;margin-right:2px;vertical-align:middle;"></i>'
-                                    : '';
-                                return overdueIcon + '<span style="color: ' + textColor + '; font-weight: 600; font-size: 11px;" title="' + titleFull + '">' + label + '</span>';
+                                return tidAlertHtml(rowData, 12) + '<span style="color: ' + textColor + '; font-weight: 600; font-size: 11px;" title="' + titleFull + '">' + label + '</span>';
                             }
                             return '<span style="color: #adb5bd;">-</span>';
                         }

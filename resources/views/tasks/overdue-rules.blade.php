@@ -65,6 +65,7 @@
             font-size: 13px;
         }
         #torRuleModal .select2-container { width: 100% !important; }
+        #torRuleModal .select2-selection--multiple { min-height: 38px; }
     </style>
 @endsection
 
@@ -136,12 +137,10 @@
                                 </div>
                             </div>
                             <div class="col-12">
-                                <label class="form-label">Tag an executive</label>
+                                <label class="form-label" for="tor-exec">Tag executives</label>
                                 <div class="row g-2 align-items-end">
                                     <div class="col-md-7">
-                                        <select id="tor-exec" class="form-select">
-                                            <option value=""></option>
-                                        </select>
+                                        <select id="tor-exec" class="form-select" multiple></select>
                                     </div>
                                     <div class="col-md-3">
                                         <label class="form-label small text-muted mb-1" for="tor-days">Days allowed</label>
@@ -153,7 +152,7 @@
                                         </button>
                                     </div>
                                 </div>
-                                <div class="form-text">Days after TID before the date turns this color. Weekly and monthly automated tasks count from the created date. Each executive can have a different number of days.</div>
+                                <div class="form-text">Select one or more executives, then Tag. Days after TID before the date turns this color. Weekly and monthly automated tasks count from the created date. Change the days on a tag if someone needs a different allowance.</div>
                             </div>
                             <div class="col-12">
                                 <div id="tor-draft"></div>
@@ -244,11 +243,22 @@
                 }).join('');
             }
 
+            function selectedExecIds() {
+                var select = document.getElementById('tor-exec');
+                if (!select) return [];
+                if (window.jQuery && jQuery(select).data('select2')) {
+                    var value = jQuery(select).val() || [];
+                    return Array.isArray(value) ? value : (value ? [value] : []);
+                }
+                return Array.prototype.map.call(select.selectedOptions || [], function (option) {
+                    return option.value;
+                }).filter(Boolean);
+            }
+
             function fillExecSelect() {
                 var select = document.getElementById('tor-exec');
                 if (!select) return;
-                var current = select.value;
-                var html = '<option value=""></option>';
+                var html = '';
                 executives.forEach(function (user) {
                     var label = user.name + (user.designation ? ' · ' + user.designation : '');
                     html += '<option value="' + user.id + '">' + esc(label) + '</option>';
@@ -258,12 +268,13 @@
                     jQuery(select).select2({
                         theme: 'bootstrap-5',
                         width: '100%',
-                        placeholder: 'Choose an executive',
+                        multiple: true,
+                        closeOnSelect: false,
+                        placeholder: 'Choose executives',
                         allowClear: true,
                         dropdownParent: jQuery('#torRuleModal')
                     });
                 }
-                if (current) jQuery(select).val(current).trigger('change');
             }
 
             function openModal(row) {
@@ -357,10 +368,10 @@
             if (addBtn) addBtn.addEventListener('click', function () { openModal(null); });
 
             document.getElementById('tor-tag-btn').addEventListener('click', function () {
-                var id = window.jQuery ? jQuery('#tor-exec').val() : document.getElementById('tor-exec').value;
-                var user = execById(id);
-                if (!user) {
-                    showError('Choose an executive to tag.');
+                var ids = selectedExecIds();
+                var users = ids.map(execById).filter(Boolean);
+                if (!users.length) {
+                    showError('Choose one or more executives to tag.');
                     return;
                 }
                 var days = parseInt(document.getElementById('tor-days').value, 10);
@@ -369,17 +380,19 @@
                     return;
                 }
                 showError('');
-                var existing = draft.filter(function (row) { return parseInt(row.user_id, 10) === parseInt(user.id, 10); })[0];
-                if (existing) {
-                    existing.allowed_days = days;
-                } else {
-                    draft.push({
-                        user_id: user.id,
-                        name: user.name,
-                        designation: user.designation || '',
-                        allowed_days: days
-                    });
-                }
+                users.forEach(function (user) {
+                    var existing = draft.filter(function (row) { return parseInt(row.user_id, 10) === parseInt(user.id, 10); })[0];
+                    if (existing) {
+                        existing.allowed_days = days;
+                    } else {
+                        draft.push({
+                            user_id: user.id,
+                            name: user.name,
+                            designation: user.designation || '',
+                            allowed_days: days
+                        });
+                    }
+                });
                 renderDraft();
                 if (window.jQuery) jQuery('#tor-exec').val(null).trigger('change');
             });

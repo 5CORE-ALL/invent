@@ -26,9 +26,9 @@
         #veeqo-billing-table .tabulator-col { background:transparent !important; color:#fff !important; border-right:1px solid rgba(255,255,255,.15); }
         /* Frozen header cells must be opaque, or scrolled columns show through them. */
         #veeqo-billing-table .tabulator-col.tabulator-frozen { background:#2262c6 !important; z-index:5; }
-        #veeqo-billing-table .tabulator-col-title { font-size:11px; font-weight:700; text-transform:uppercase; white-space:normal; }
+        #veeqo-billing-table .tabulator-col-title { font-size:11px; font-weight:700; text-transform:uppercase; white-space:normal; line-height:1.2; }
         #veeqo-billing-table .tabulator-header-filter input { border:none; border-radius:4px; padding:3px 5px; font-size:11px; color:#333; }
-        #veeqo-billing-table .tabulator-cell { font-size:12.5px; color:#334155; }
+        #veeqo-billing-table .tabulator-cell { font-size:12.5px; color:#334155; text-align:center !important; }
         #veeqo-billing-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #veeqo-billing-table .tabulator-row:hover { background:#e8f0fe !important; }
         #veeqo-billing-table .vb-ship-alert { color:#dc3545; margin-left:3px; font-size:11px; }
@@ -119,6 +119,13 @@
                 const abs = Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                 return (n < 0 ? '-$' : '$') + abs;
             }
+            function moneyWhole(v) {
+                const n = Number(v);
+                if (isNaN(n)) return money(v);
+                const rounded = Math.round(n);
+                const abs = Math.abs(rounded).toLocaleString();
+                return (rounded < 0 ? '-$' : '$') + abs;
+            }
             function moneyCell(cell) { return money(cell.getValue()); }
             function shipRecdCell(cell) {
                 const html = money(cell.getValue());
@@ -145,7 +152,9 @@
                 return v ? '<i class="fas fa-check text-success"></i>' : '<i class="fas fa-times text-muted"></i>';
             }
             function label(id) {
-                return id.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                const words = id.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).split(' ').filter(Boolean);
+                if (words.length < 2) return words.join(' ');
+                return words.slice(0, -1).join(' ') + '<br>' + words[words.length - 1];
             }
             function params() {
                 return {
@@ -160,6 +169,20 @@
             }
             function qs(obj) {
                 return Object.keys(obj).filter(k => obj[k] !== '').map(k => encodeURIComponent(k) + '=' + encodeURIComponent(obj[k])).join('&');
+            }
+            function headerFilters() {
+                if (!table || typeof table.getHeaderFilters !== 'function') return [];
+                return table.getHeaderFilters().filter(function (f) {
+                    return f && f.field && f.value !== '' && f.value != null;
+                });
+            }
+            function summaryQuery() {
+                const parts = qs(params()).split('&').filter(Boolean);
+                headerFilters().forEach(function (f, i) {
+                    parts.push('filter[' + i + '][field]=' + encodeURIComponent(f.field));
+                    parts.push('filter[' + i + '][value]=' + encodeURIComponent(f.value));
+                });
+                return parts.join('&');
             }
 
             function col(title, field, extra) {
@@ -180,72 +203,74 @@
                         formatter: () => '<button type="button" class="btn btn-sm btn-outline-info py-0 px-1" title="All Veeqo fields"><i class="fas fa-eye"></i></button>',
                         cellClick: (e, cell) => openRaw(cell.getRow().getData()),
                     },
-                    col('Shipped (label)', 'shipment_created_at', { frozen: true, width: 140, minWidth: 140 }),
-                    col('Order #', 'order_number', { frozen: true, width: 120, minWidth: 120 }),
+                    col('Shipped<br>(label)', 'shipment_created_at', { frozen: true, width: 140, minWidth: 140 }),
+                    col('Order<br>#', 'order_number', { frozen: true, width: 120, minWidth: 120 }),
                     col('SKU', 'sku', { minWidth: 140, headerSort: false, headerTooltip: 'SKU on the order.' }),
                     col('QTY', 'qty', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 70, headerTooltip: 'Quantity on the order.' }),
-                    col('ACT wt', 'act_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Actual weight (lb) of the SKU from Shipping Master.' }),
-                    col('Decl wt', 'decl_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Declared weight (lb) of the SKU from Shipping Master.' }),
-                    col('Total Weight', 'total_weight', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 110, headerTooltip: 'Qty × ACT wt, added across every SKU on the order.' }),
-                    col('Ship 2B Recd', 'ship_recd', {
+                    col('ACT<br>wt', 'act_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Actual weight (lb) of the SKU from Shipping Master.' }),
+                    col('Decl<br>wt', 'decl_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Declared weight (lb) of the SKU from Shipping Master.' }),
+                    col('Total<br>Weight', 'total_weight', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 110, headerTooltip: 'Qty × ACT wt, added across every SKU on the order.' }),
+                    col('Cust<br>Pin', 'cust_pin', { headerSort: false, minWidth: 90, headerTooltip: 'Customer postal code.' }),
+                    col('Zone', 'zone', { headerSort: false, minWidth: 90, headerTooltip: 'Zone 1 to 9 by distance from pin 43311 to the customer pin. Zone 9 is AK, HI, and US territories.' }),
+                    col('Ship 2B<br>Recd', 'ship_recd', {
                         hozAlign: 'right', formatter: shipRecdCell, headerFilter: false, headerSort: false, minWidth: 130,
                         headerTooltip: 'Shipping Master ship rate for Total Weight. Red triangle when this is less than Ship Spent.',
                     }),
-                    moneyCol('Ship spent', 'total_cost'),
+                    moneyCol('Ship<br>spent', 'total_cost'),
                     col('Diff', 'ship_diff', {
                         hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, headerSort: false, minWidth: 90,
                         headerTooltip: 'Ship 2B Recd minus this shipment\'s total billed. Green means the Shipping Master rate is higher than the label cost.',
                     }),
-                    col('Buyer paid', 'order_delivery_cost', {
+                    col('Buyer<br>paid', 'order_delivery_cost', {
                         hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 100,
                         headerTooltip: 'Shipping the buyer paid on this order.',
                     }),
-                    moneyCol('Label Cost', 'label_cost'),
+                    moneyCol('Label<br>Cost', 'label_cost'),
                     moneyCol('Surcharges', 'surcharge_total'),
-                    moneyCol('Carrier Fees', 'carrier_fee_total'),
+                    moneyCol('Carrier<br>Fees', 'carrier_fee_total'),
                     col('Currency', 'label_currency', { minWidth: 70 }),
                     ...charges,
                     col('Carrier', 'sub_carrier_id'),
                     col('Service', 'service_name', { minWidth: 180 }),
-                    col('Short Service', 'short_service_name'),
-                    col('Service Carrier', 'service_carrier_name'),
-                    col('Service Type', 'service_type'),
-                    col('Carrier Account', 'carrier_name'),
-                    col('Carrier Slug', 'carrier_slug'),
+                    col('Short<br>Service', 'short_service_name'),
+                    col('Service<br>Carrier', 'service_carrier_name'),
+                    col('Service<br>Type', 'service_type'),
+                    col('Carrier<br>Account', 'carrier_name'),
+                    col('Carrier<br>Slug', 'carrier_slug'),
                     col('Provider', 'provider_type'),
                     col('Carrier ID', 'carrier_id'),
-                    col('Tracking #', 'tracking_number', { minWidth: 180 }),
-                    col('Tracking Status', 'tracking_status'),
+                    col('Tracking<br>#', 'tracking_number', { minWidth: 180 }),
+                    col('Tracking<br>Status', 'tracking_status'),
                     boolCol('Billed', 'tracking_billed'),
                     boolCol('Cancelled', 'tracking_cancelled'),
                     boolCol('Used', 'tracking_used'),
-                    col('In Transit', 'in_transit_at', { minWidth: 130 }),
+                    col('In<br>Transit', 'in_transit_at', { minWidth: 130 }),
                     col('Delivered', 'delivered_at', { minWidth: 130 }),
-                    col('Cancelled At', 'cancelled_at', { minWidth: 130 }),
-                    col('Returned At', 'returned_to_sender_at', { minWidth: 130 }),
-                    moneyCol('Insured Value', 'insured_value'),
-                    col('Shipment Wt', 'shipment_weight', { hozAlign: 'right', headerFilter: false }),
-                    col('Allocation Wt', 'allocation_weight', { hozAlign: 'right', headerFilter: false }),
-                    col('Wt Unit', 'weight_unit', { minWidth: 60 }),
-                    boolCol('Return Label', 'has_return_label'),
-                    col('Shipped By', 'shipped_by'),
-                    col('Outbound Date', 'outbound_shipment_date', { minWidth: 130 }),
+                    col('Cancelled<br>At', 'cancelled_at', { minWidth: 130 }),
+                    col('Returned<br>At', 'returned_to_sender_at', { minWidth: 130 }),
+                    moneyCol('Insured<br>Value', 'insured_value'),
+                    col('Shipment<br>Wt', 'shipment_weight', { hozAlign: 'right', headerFilter: false }),
+                    col('Allocation<br>Wt', 'allocation_weight', { hozAlign: 'right', headerFilter: false }),
+                    col('Wt<br>Unit', 'weight_unit', { minWidth: 60 }),
+                    boolCol('Return<br>Label', 'has_return_label'),
+                    col('Shipped<br>By', 'shipped_by'),
+                    col('Outbound<br>Date', 'outbound_shipment_date', { minWidth: 130 }),
                     col('Channel', 'channel_name'),
-                    col('Channel Type', 'channel_type'),
+                    col('Channel<br>Type', 'channel_type'),
                     col('Warehouse', 'warehouse_name'),
-                    col('Order Status', 'order_status'),
-                    col('Order Created', 'order_created_at', { minWidth: 130 }),
-                    col('Order Shipped', 'order_shipped_at', { minWidth: 130 }),
-                    moneyCol('Order Total', 'order_total_price'),
-                    moneyCol('Order Subtotal', 'order_subtotal_price'),
-                    col('Order Currency', 'order_currency', { minWidth: 70 }),
-                    col('Delivery Method', 'delivery_method'),
-                    col('Line Items', 'line_item_count', { hozAlign: 'right', headerFilter: false, minWidth: 70 }),
+                    col('Order<br>Status', 'order_status'),
+                    col('Order<br>Created', 'order_created_at', { minWidth: 130 }),
+                    col('Order<br>Shipped', 'order_shipped_at', { minWidth: 130 }),
+                    moneyCol('Order<br>Total', 'order_total_price'),
+                    moneyCol('Order<br>Subtotal', 'order_subtotal_price'),
+                    col('Order<br>Currency', 'order_currency', { minWidth: 70 }),
+                    col('Delivery<br>Method', 'delivery_method'),
+                    col('Line<br>Items', 'line_item_count', { hozAlign: 'right', headerFilter: false, minWidth: 70 }),
                     col('SKUs', 'skus', { minWidth: 160 }),
-                    col('Shipment ID', 'shipment_id'),
-                    col('Allocation ID', 'allocation_id'),
-                    col('Order ID', 'order_id'),
-                    col('Veeqo Updated', 'veeqo_updated_at', { minWidth: 130 }),
+                    col('Shipment<br>ID', 'shipment_id'),
+                    col('Allocation<br>ID', 'allocation_id'),
+                    col('Order<br>ID', 'order_id'),
+                    col('Veeqo<br>Updated', 'veeqo_updated_at', { minWidth: 130 }),
                 ].map(function (c) {
                     // Hidden columns are applied in the definition (not hide() after build) so the frozen
                     // left columns measure their header and body together.
@@ -264,7 +289,7 @@
 
             // Headers in the box (names as before). Fields not listed (and charge_* columns) are placed by rule below.
             const PICKER_GROUPS = [
-                ['Basic', ['shipment_created_at', 'order_number', 'sku', 'qty', 'act_wt', 'decl_wt', 'total_weight',
+                ['Basic', ['shipment_created_at', 'order_number', 'sku', 'qty', 'act_wt', 'decl_wt', 'total_weight', 'cust_pin', 'zone',
                     'channel_name', 'channel_type', 'warehouse_name',
                     'order_status', 'skus', 'line_item_count', 'shipped_by', 'order_created_at', 'order_shipped_at',
                     'outbound_shipment_date', 'delivery_method']],
@@ -383,6 +408,9 @@
                     columnBox.build();
                     table.redraw(true);
                 });
+                table.on('dataLoaded', function () {
+                    if (summaryQuery() !== summaryFilterKey) loadSummary(false);
+                });
             }
 
             function setOptions(id, values) {
@@ -396,8 +424,11 @@
                 return '<div class="vb-badge ' + (cls || '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="vb-k">' + esc(k) + '</div><div class="vb-v">' + v + '</div></div>';
             }
 
+            let summaryFilterKey = '';
             async function loadSummary(rebuildIfChargesChange) {
-                const res = await fetch('{{ route('veeqo.billing.summary') }}?' + qs(params()), { headers: { Accept: 'application/json' } });
+                const query = summaryQuery();
+                summaryFilterKey = query;
+                const res = await fetch('{{ route('veeqo.billing.summary') }}?' + query, { headers: { Accept: 'application/json' } });
                 const json = await res.json();
                 const t = json.totals || {};
                 const received = Number(t.ship_received || 0);
@@ -407,12 +438,12 @@
                     badge('Shipments', Number(t.shipments || 0).toLocaleString()) +
                     badge('Orders', Number(t.orders || 0).toLocaleString()) +
                     badge('Veeqo labels', Number(t.labelled || 0).toLocaleString()) +
-                    badge('Buyer paid', money(received), 'vb-money', 'Shipping the buyer paid. Counted once per order, even when the order has more than one label.') +
-                    badge('Ship spent', money(spent), 'vb-money', 'Label cost plus carrier fees (total billed).') +
-                    badge('Diff', money(diff), diff < 0 ? 'vb-loss' : 'vb-money', 'Buyer paid minus ship spent.') +
-                    badge('Label cost', money(t.label_cost || 0), 'vb-money') +
-                    badge('Surcharges', money(t.surcharge_total || 0), 'vb-money') +
-                    badge('Carrier fees', money(t.carrier_fee_total || 0), 'vb-money');
+                    badge('Buyer paid', moneyWhole(received), 'vb-money', 'Shipping the buyer paid. Counted once per order, even when the order has more than one label.') +
+                    badge('Ship spent', moneyWhole(spent), 'vb-money', 'Label cost plus carrier fees (total billed).') +
+                    badge('Diff', moneyWhole(diff), diff < 0 ? 'vb-loss' : 'vb-money', 'Buyer paid minus ship spent.') +
+                    badge('Label cost', moneyWhole(t.label_cost || 0), 'vb-money') +
+                    badge('Surcharges', moneyWhole(t.surcharge_total || 0), 'vb-money') +
+                    badge('Carrier fees', moneyWhole(t.carrier_fee_total || 0), 'vb-money');
 
                 const f = json.filters || {};
                 setOptions('vbCarrier', f.carriers);

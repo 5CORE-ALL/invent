@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -24,7 +25,78 @@ class ShippingPinZoneService
     public function lookup(string $pinCode): array
     {
         $pin = $this->normalizeZip($pinCode);
+        if ($pin === '' || strlen($pin) < 3) {
+            return $this->resultFromPlace($pin, null);
+        }
 
+        return $this->resultFromPlace($pin, $this->fetchUsZipPlace($pin));
+    }
+
+    /**
+     * Same as lookup(), for many pins at once. Uncached ZIPs are requested together.
+     *
+     * @param  list<string>  $pinCodes
+     * @return array<string, array{pin_code: string, state: ?string, state_abbr: ?string, zone: ?string, distance_miles: ?float, place: ?string}>
+     */
+    public function lookupMany(array $pinCodes): array
+    {
+        $result = [];
+        $need = [];
+        foreach ($pinCodes as $pinCode) {
+            $pin = $this->normalizeZip((string) $pinCode);
+            if ($pin === '' || isset($result[$pin]) || isset($need[$pin])) {
+                continue;
+            }
+            $key = 'shipping_pin_zone_us_'.$pin;
+            if (Cache::has($key)) {
+                $cached = Cache::get($key);
+                $result[$pin] = $this->resultFromPlace($pin, is_array($cached) ? $cached : null);
+
+                continue;
+            }
+            $need[$pin] = $pin;
+        }
+
+        if ($need === []) {
+            return $result;
+        }
+
+        try {
+            $responses = Http::pool(function ($pool) use ($need) {
+                $requests = [];
+                foreach ($need as $zip) {
+                    $requests[] = $pool->as($zip)->timeout(4)->acceptJson()->get('https://api.zippopotam.us/us/'.$zip);
+                }
+
+                return $requests;
+            });
+        } catch (\Throwable $e) {
+            Log::warning('Shipping pin batch lookup failed', ['error' => $e->getMessage()]);
+            $responses = [];
+        }
+
+        foreach ($need as $zip) {
+            $place = null;
+            $response = $responses[$zip] ?? null;
+            if ($response instanceof Response && $response->successful()) {
+                $places = $response->json('places');
+                if (is_array($places) && isset($places[0]) && is_array($places[0])) {
+                    $place = $places[0];
+                    Cache::put('shipping_pin_zone_us_'.$zip, $place, now()->addDays(30));
+                }
+            }
+            $result[$zip] = $this->resultFromPlace($zip, $place);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $place
+     * @return array{pin_code: string, state: ?string, state_abbr: ?string, zone: ?string, distance_miles: ?float, place: ?string}
+     */
+    private function resultFromPlace(string $pin, ?array $place): array
+    {
         $empty = [
             'pin_code' => $pin,
             'state' => null,
@@ -34,12 +106,7 @@ class ShippingPinZoneService
             'place' => null,
         ];
 
-        if ($pin === '' || strlen($pin) < 3) {
-            return $empty;
-        }
-
-        $place = $this->fetchUsZipPlace($pin);
-        if ($place === null) {
+        if ($pin === '' || strlen($pin) < 3 || $place === null) {
             return $empty;
         }
 
@@ -47,13 +114,12 @@ class ShippingPinZoneService
         $lng = (float) ($place['longitude'] ?? 0);
         $miles = $this->haversineMiles(self::ORIGIN_LAT, self::ORIGIN_LNG, $lat, $lng);
         $stateAbbr = strtoupper(trim((string) ($place['state abbreviation'] ?? '')));
-        $zone = $this->zoneFromDistance($miles, $stateAbbr);
 
         return [
             'pin_code' => $pin,
             'state' => $place['state'] ?? null,
             'state_abbr' => $stateAbbr !== '' ? $stateAbbr : null,
-            'zone' => $zone,
+            'zone' => $this->zoneFromDistance($miles, $stateAbbr),
             'distance_miles' => round($miles, 1),
             'place' => $place['place name'] ?? null,
         ];

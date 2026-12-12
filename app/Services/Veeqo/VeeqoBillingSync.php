@@ -308,8 +308,21 @@ class VeeqoBillingSync
         if ($this->orderLinesColumn()) {
             $row['order_lines'] = json_encode($lines);
         }
+        if ($this->customerZipColumn()) {
+            $row['customer_zip'] = VeeqoBillingCustomerZone::zipFromOrder($order);
+        }
 
         return $row;
+    }
+
+    private function customerZipColumn(): bool
+    {
+        static $has = null;
+        if ($has === null) {
+            $has = Schema::hasTable('veeqo_billing_shipments') && Schema::hasColumn('veeqo_billing_shipments', 'customer_zip');
+        }
+
+        return $has;
     }
 
     private function orderLinesColumn(): bool
