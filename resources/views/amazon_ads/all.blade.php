@@ -976,12 +976,12 @@
                             <a href="{{ route('amazon-ads.push-logs.index') }}" class="btn btn-sm btn-outline-secondary" title="Failed / skipped bid and budget pushes" aria-label="Fail Cpg">Fail Cpg</a>
                             <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsBgtRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="BGT Rules" aria-label="BGT Rules">BGT Rules</button>
                             <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsBgtCapRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtCapModal" title="BGT CAP rules" aria-label="BGT CAP rules">BGT CAP</button>
+                            <button type="button" class="btn btn-sm btn-primary" id="amazonAdsSbidRuleBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsSbidRuleModal" title="Edit suggested bid thresholds and CPC multipliers">SBID Rule</button>
                             <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsSbgtHlRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="SBGT HL" aria-label="SBGT HL">SBGT HL</button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsSbidRuleBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsSbidRuleModal" title="SBID rule" aria-label="SBID rule">SBID Rule</button>
                             <button type="button" class="btn btn-sm btn-outline-danger" id="amazonAdsPrRuleBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsPrRuleModal" title="Pause Rule" aria-label="Pause Rule">Pause Rule</button>
                             <span class="vr align-self-center d-none d-md-inline-block mx-1"></span>
                             <button type="button" class="btn btn-sm btn-warning text-dark" id="amazonAdsPushSbidBtn" title="Push SBID in chunks of 5 using the values shown on this page (SP/SB only).">
-                                <i class="fa fa-cloud-upload-alt"></i> SBID
+                                <i class="fa fa-cloud-upload-alt"></i> Push SBID
                             </button>
                             <button type="button" class="btn btn-sm btn-warning text-dark" id="amazonAdsPushBgtBtn" title="Manual BGT Push: push SBGT (daily budget) for the checked rows, or all eligible rows on this page (SP/SB only)." aria-label="Manual BGT Push">
                                 <i class="fa fa-cloud-upload-alt"></i> BGT
@@ -1402,7 +1402,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <div>
-                        <h5 class="modal-title fs-6 mb-0" id="amazonAdsSbidRuleModalLabel">SBID rule</h5>
+                        <h5 class="modal-title fs-6 mb-0" id="amazonAdsSbidRuleModalLabel">SBID Rule</h5>
                         <div class="amz-sbid-sub">Both U7% and U1% below the first threshold use the &lt; Utilized box; both below Low % (but not both below the first threshold) use the second box. Each box uses its CPC multipliers (an L1 or L7 CPC under ${{ number_format(\App\Services\Amazon\AmazonBidUtilizationService::LOW_CPC_THRESHOLD, 2) }} gets +${{ number_format(\App\Services\Amazon\AmazonBidUtilizationService::LOW_CPC_FLAT_ADD, 2) }} instead of the multiplier). If L1, L2, and L7 CPC are missing and Avg CPC exists, SBID = Avg CPC + the box add-on; otherwise the box fallback is used. Both above the high threshold use × L1 CPC. Everything else shows —.</div>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
