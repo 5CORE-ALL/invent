@@ -528,6 +528,7 @@
                                 @include('partials.lmp-missing-badge', ['lmpBadgeId' => 'shopifyb2b-lmp-missing-badge', 'lmpChannelKey' => 'shopifyb2b'])
                                 @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'shopifyb2b-price-gt-lmp-badge', 'pglChannelKey' => 'shopifyb2b', 'pglPriceField' => 'Price'])
                                 @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'shopifyb2b-price-lt80-lmp-badge', 'pltChannelKey' => 'shopifyb2b', 'pltPriceField' => 'Price'])
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                     </div>
@@ -1041,6 +1042,7 @@
     let priceLt80LmpFilterActive = false;
     let blueTriangleFilterActive = false;
     let selectedSkus = new Set();
+    window.AnalyticsPricePush?.useGrid(selectedSkus, d => shopifyB2bDisplayedSprice(d));
     // Prc Mode (Amazon style dropdown): only one is true at a time
     let decreaseModeActive = false;
     let increaseModeActive = false;
@@ -1563,6 +1565,7 @@
         });
 
         function updateSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(selectedSkus);
             const n = selectedSkus.size;
             $('#sb2b-prc-selected-count').text('(' + n + ' SKU' + (n === 1 ? '' : 's') + ' selected)');
         }

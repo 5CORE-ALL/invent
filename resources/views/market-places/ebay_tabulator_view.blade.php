@@ -983,13 +983,7 @@
                                 data-metric="lmp_missing_count" data-invert="1" data-live-value="0" data-format="number"
                                 style="background-color:#28a745;color:#fff;font-weight:700;cursor:pointer;"
                                 title="LMP M.: INV &gt; 0 SKUs with no LMP data. INV = 0 is not counted. Green = 0 missing. Click badge to filter. Click dot for rolling history.">{!! $ebTrendDot('lmp_missing_count') !!}LMP M. 0</span>
-                            <!-- Manual Push Prc: pushes the selected SKUs (or all in the current view when none selected) via the S PRC queue. data-no-dot = no rolling-history dot -->
-                            <button type="button" class="badge fs-6 p-2 border-0" id="ch-manual-sprice-push-btn" data-no-dot="1"
-                                style="background-color:#d9480f;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Manually push S PRC to eBay: pushes the selected SKUs, or ALL SKUs in the current view when nothing is selected (runs in the background; skips only SKUs with no S PRC or INV = 0)">
-                                <i class="fas fa-paper-plane"></i> Push Prc
-                                <span class="bg-light text-dark rounded px-1 ms-1" id="ch-manual-sprice-push-count" style="font-size:0.85em;">All</span>
-                            </button>
+                            <x-analytics-push-price />
                         </x-analytics-card>
                     </div>
                 </div>
@@ -2436,6 +2430,7 @@
         let targetSnroiModeActive = false; // S PRC solved so SNROI% = the entered %
         let targetSgroiModeActive = false; // S PRC solved so SGROI% = the entered %
         let selectedSkus = new Set(); // Track selected SKUs across all pages
+        window.AnalyticsPricePush?.useGrid(selectedSkus, d => ebayDisplayedSprice(d));
 
         /**
          * S PRC that makes SNROI% or SGROI% equal `targetPct` (inverse of the SNROI% / SGROI% formulas on this page).
@@ -4256,16 +4251,15 @@
 
             // Update selected count display (Amazon-style label)
             function updateSelectedCount() {
+                window.AnalyticsPricePush?.setSelection(selectedSkus);
                 const count = selectedSkus.size;
                 $('#selected-skus-count').text(
                     count > 0
                         ? ('(' + count + ' SKU' + (count !== 1 ? 's' : '') + ' selected)')
                         : '(select SKUs in table)'
                 );
-                // Manual Push Prc button is always visible; the badge shows how many SKUs are selected ("All" = nothing selected -> pushes the whole current view)
-                $('#ch-manual-sprice-push-count').text(count > 0 ? count : 'All');
-                    $('#discount-input-container').toggle(count > 0 || decreaseModeActive || increaseModeActive ||
-                        samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive);
+                $('#discount-input-container').toggle(count > 0 || decreaseModeActive || increaseModeActive ||
+                    samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive);
             }
 
             // Header checkbox reflects selection on the current page only (Amazon-style)

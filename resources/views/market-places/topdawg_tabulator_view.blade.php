@@ -82,6 +82,7 @@
                                     <i class="fas fa-exclamation-triangle"></i> 0</span>
                                 @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'topdawg-price-gt-lmp-badge', 'pglChannelKey' => 'topdawg', 'pglPriceField' => 'TD Price'])
                                 @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'topdawg-price-lt80-lmp-badge', 'pltChannelKey' => 'topdawg', 'pltPriceField' => 'TD Price'])
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                     </div>
@@ -502,6 +503,7 @@
     let tdTargetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
     let tdTargetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
     let tdSelectedSkus = new Set();
+    window.AnalyticsPricePush?.useGrid(tdSelectedSkus, d => tdDisplayedSprice(d));
 
     /** Std Prc vs channel price: reduce / hold / increase → red / yellow / green. */
     function tdStdPrcChangeDotMeta(stdPrc, comparePrice) {
@@ -640,6 +642,7 @@
     }
 
     function tdUpdateSelectedCount() {
+        window.AnalyticsPricePush?.setSelection(tdSelectedSkus);
         const count = tdSelectedSkus.size;
         $('#selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
         $('#discount-input-container').toggle(tdAnyModeActive() && count > 0);

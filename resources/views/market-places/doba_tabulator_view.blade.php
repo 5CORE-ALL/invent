@@ -385,6 +385,7 @@
                                       class="badge text-center"
                                       style="background-color: #dc3545; color: white !important; font-weight:700; cursor: pointer; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
                                       title="Click to filter non-competitive items"><i class="fas fa-chart-line"></i> VS AMZ: 0</span>
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                     </div>
@@ -633,6 +634,7 @@
         let targetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
         let targetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
         let selectedSkus = new Set(); // Track selected SKUs across all pages
+        window.AnalyticsPricePush?.useGrid(selectedSkus, d => dobaDisplayedSprice(d));
         let discVsAmzFilterActive = false; // Track DISC VS AMZ filter state
         let priceGtLmpFilterActive = false;
         let priceLt80LmpFilterActive = false;
@@ -1184,6 +1186,7 @@
 
             // Update selected count and discount input visibility
             function updateSelectedCount() {
+                window.AnalyticsPricePush?.setSelection(selectedSkus);
                 const selectedCount = selectedSkus.size;
                 
                 if (selectedCount > 0) {

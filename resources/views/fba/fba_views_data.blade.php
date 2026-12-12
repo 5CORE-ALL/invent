@@ -157,6 +157,7 @@
                             <span class="badge bg-success fba-badge-chart" id="total-fba-l30-badge" data-metric="l30" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">L30: 0</span>
                             <span class="badge fba-badge-chart"           id="avg-dil-percent-badge"     data-metric="dil"       style="color:#ffffff;font-weight:bold;cursor:pointer;background-color:#a00211;" title="View trend — DIL is red < 25%, green 25–50%, pink > 50%">DIL: 0%</span>
                             <span class="badge bg-danger fba-badge-chart" id="zero-sold-sku-count-badge" data-metric="zero_sold" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">0 Sold: 0</span>
+                            <x-analytics-push-price />
                         </x-analytics-card>
                     </div>
                 </div>
@@ -536,6 +537,7 @@
             const COLUMN_VIS_KEY = "fba_tabulator_column_visibility";
             let table = null; // Global table reference
             let selectedSkus = new Set(); // Track selected SKUs across all pages
+            window.AnalyticsPricePush?.setSelection(selectedSkus);
             // Price % mode flags — mirrors amazon-tabulator-view
             let decreaseModeActive = false;
             let increaseModeActive = false;
@@ -1015,8 +1017,9 @@
                 }
             }
 
-            // Track count of selected SKUs (kept as a no-op stub; UI consumers were removed)
+            // Keep the Push Prc badge in sync with selections across pages.
             function updateSelectedCount() {
+                window.AnalyticsPricePush?.setSelection(selectedSkus);
                 const cnt = selectedSkus.size;
                 const $el = $('#selected-skus-count');
                 if ($el.length) $el.text(cnt > 0 ? `${cnt} SKU${cnt !== 1 ? 's' : ''} selected` : '');
@@ -1130,6 +1133,22 @@
                 });
             }
 
+            window.AnalyticsPricePush?.bind({
+                label: 'Amazon FBA (keep this page open until finished)',
+                live: () => @json(\App\Services\Support\ChannelPushSpriceRunner::livePushAllowed()),
+                rows: selected => table ? (selected ? table.getData() : table.getData('active')) : [],
+                sku: d => d.SKU,
+                inventory: d => d.FBA_Quantity,
+                price: d => d.S_Price,
+                notify: (type, message) => showToast(message, type),
+                queue(items) {
+                    const prices = items.map(({ row, sku, price }) => ({
+                        sku: row.FBA_SKU || sku, childSku: sku, price,
+                    }));
+                    return new Promise(resolve => processFbaPrices(prices, resolve));
+                },
+            });
+
             // Apply all selected prices
             window.applyAllSelectedPrices = function() {
                 if (selectedSkus.size === 0) {
@@ -1146,12 +1165,6 @@
                 if ($btn.prop('disabled')) {
                     return;
                 }
-                
-                const originalHtml = $btn.html();
-                
-                // Disable button and show loading state
-                $btn.prop('disabled', true);
-                $btn.html('<i class="fas fa-spinner fa-spin" style="color: #ffc107;"></i>');
                 
                 // Get all table data to find S_Price for selected SKUs
                 const tableData = table.getData('all');
@@ -1170,12 +1183,20 @@
                 });
                 
                 if (skusToProcess.length === 0) {
-                    $btn.prop('disabled', false);
-                    $btn.html(originalHtml);
                     showToast('No valid prices found for selected SKUs', 'error');
                     return;
                 }
-                
+                processFbaPrices(skusToProcess);
+            };
+
+            function processFbaPrices(skusToProcess, done = () => {}) {
+                const $btn = $('#apply-all-btn');
+                if ($btn.prop('disabled')) {
+                    showToast('A price push is already running.', 'info');
+                    return done();
+                }
+                const originalHtml = $btn.html();
+                $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin" style="color: #ffc107;"></i>');
                 let successCount = 0;
                 let errorCount = 0;
                 let currentIndex = 0;
@@ -1185,6 +1206,7 @@
                     if (currentIndex >= skusToProcess.length) {
                         // All SKUs processed
                         $btn.prop('disabled', false);
+                        done();
                         
                         if (errorCount === 0) {
                             // All successful
@@ -1354,7 +1376,7 @@
                 
                 // Start processing
                 processNextSku();
-            };
+            }
 
             $(document).ready(function() {
                 initSkuMetricsChart();

@@ -80,6 +80,7 @@
                                 <x-analytics-card title="Sales & DIL">
                                     <span class="badge fs-6 p-2" style="background:#0369a1;color:#fff;" id="dg-ovl30-badge">OV L30: 0</span>
                                     @include('partials.analytics-dil-badge', ['dilChannel' => 'dhgate'])
+                                    <x-analytics-push-price unavailable="Price pushes are not available for DHgate." />
                                 </x-analytics-card>
                             </div>
                         </div>

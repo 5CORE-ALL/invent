@@ -101,6 +101,7 @@
                             <x-analytics-card title="Listing Alerts">
                                 <span class="badge" style="background:#dc3545;color:#fff;cursor:pointer;" id="cj-missing-badge"
                                     title="Click to show only SKUs with inventory but no price on the uploaded CJ sheet"><i class="fas fa-exclamation-triangle"></i> Missing: 0</span>
+                                <x-analytics-push-price unavailable="CJ supports saving suggested prices only." />
                             </x-analytics-card>
                         </div>
                         <select id="cj-inventory-filter" class="form-select form-select-sm">

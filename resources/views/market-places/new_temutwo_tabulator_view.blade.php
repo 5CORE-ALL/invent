@@ -767,6 +767,7 @@
                                 style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
                                 title="Blue triangle: S Base Prc ≠ Promo Base Prc. Click to filter."><i class="fas fa-exclamation-triangle"></i> 0</span>
                             @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'newtemutwo-clearance-badge'])
+                            <x-analytics-push-price price="S Base Prc" />
                         </x-analytics-card>
                     </div>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="newtemutwo-clear-sprice-btn"
@@ -5406,6 +5407,8 @@
                 el.innerHTML = ntoRenderStdPrcDiff(el, row.getData());
             } catch (e) { /* ignore */ }
         });
+
+        @include('partials.temu-manual-price-push', ['marketplace' => 'Temu 2'])
 
         table.on('dataLoaded', function() {
             temuClearCapMemo();

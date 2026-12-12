@@ -571,6 +571,7 @@
                                 @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'reverb-clearance-badge'])
                                 @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'reverb-price-gt-lmp-badge', 'pglChannelKey' => 'reverb', 'pglPriceField' => 'RV Price'])
                                 @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'reverb-price-lt80-lmp-badge', 'pltChannelKey' => 'reverb', 'pltPriceField' => 'RV Price'])
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                     </div>
@@ -1069,6 +1070,7 @@
     const REVERB_CHANNEL_ADS_PCT = {{ isset($reverbAdsPercent) ? (float) $reverbAdsPercent : 0 }};
     let reverbAdsPct = REVERB_CHANNEL_ADS_PCT;
     let selectedSkus = new Set();
+    window.AnalyticsPricePush?.useGrid(selectedSkus, d => reverbRowSpriceForAlert(d));
     // S PRC is saved + pushed by the server (reverb:sprc-dil-auto-push). The page only shows it.
     window.CH_STD_SERVER_OWNED = true;
     // A clearance SKU is priced only from the Clearance Target NROI% (Sprc Dil modal, last row), in both modes; the cell shows the price and a red C.
@@ -3783,6 +3785,7 @@
         }
 
         function reverbUpdatePrcSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(selectedSkus);
             const n = selectedSkus.size;
             $('#reverb-prc-selected-count').text('(' + n + ' SKU' + (n === 1 ? '' : 's') + ' selected)');
         }

@@ -355,6 +355,7 @@
                                         <i class="fas fa-exclamation-triangle"></i> 0</span>
                                     @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'shein-price-gt-lmp-badge', 'pglChannelKey' => 'shein', 'pglPriceField' => 'special_offer'])
                                     @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'shein-price-lt80-lmp-badge', 'pltChannelKey' => 'shein', 'pltPriceField' => 'special_offer'])
+                                    <x-analytics-push-price />
                                 </x-analytics-card>
                             </div>
                         </div>
@@ -960,6 +961,7 @@
         let targetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
         let targetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
         let selectedSkus = new Set();
+        window.AnalyticsPricePush?.useGrid(selectedSkus, d => sheinVisibleSprice(d));
 
         function roundToRetailPrice(price) {
             if (price < 20.99) {
@@ -1018,6 +1020,7 @@
         }
 
         function updateSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(selectedSkus);
             const cnt = selectedSkus.size;
             $('#ae-selected-skus-count').text(`${cnt} SKU${cnt !== 1 ? 's' : ''} selected`);
             $('#ae-discount-container').toggle(cnt > 0 && (decreaseModeActive || increaseModeActive || targetSnroiModeActive || targetSgroiModeActive));

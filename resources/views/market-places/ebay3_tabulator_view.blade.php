@@ -431,6 +431,7 @@
                                     style="background-color:#28a745;color:#fff;font-weight:700;cursor:pointer;"
                                     title="LMP M.: SKUs with no LMP data. Green = 0 missing. Click to show only those rows.">
                                     LMP M. 0</span>
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                     </div>
@@ -879,6 +880,7 @@
     let targetSnroiModeActive = false; // S PRC solved so SNROI% = the entered %
     let targetSgroiModeActive = false; // S PRC solved so SGROI% = the entered %
     let selectedSkus = new Set();
+    window.AnalyticsPricePush?.useGrid(selectedSkus, d => ebay3DisplayedSprice(d));
 
     /**
      * S PRC that makes SNROI% or SGROI% equal `targetPct` (inverse of the S GROI / SNROI formulas on this page).
@@ -2129,6 +2131,7 @@
 
     // Update selected count display
     function updateSelectedCount() {
+        window.AnalyticsPricePush?.setSelection(selectedSkus);
         const count = selectedSkus.size;
         $('#selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
         $('#discount-input-container').toggle(

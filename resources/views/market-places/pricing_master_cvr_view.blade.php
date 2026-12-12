@@ -1521,6 +1521,7 @@
                             <span><span class="pb-pre">Amz </span>LMP:</span>
                             <span class="summary-badge-value" id="amz-lmp-badge">$0.00</span>
                         </span>
+                        <x-analytics-push-price unavailable="Choose a marketplace before pushing prices from its analytics page." />
                     </x-analytics-card>
                 </div>
                     <select id="inventory-filter" class="form-select form-select-sm" style="width: auto;" title="Inventory">

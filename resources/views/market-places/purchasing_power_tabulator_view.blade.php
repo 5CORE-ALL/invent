@@ -217,6 +217,7 @@
                                     aria-label="Clearance SKUs">C 0</span>
                                 @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'purchasingpower-price-gt-lmp-badge', 'pglChannelKey' => 'purchasingpower', 'pglPriceField' => 'PP Price'])
                                 @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'purchasingpower-price-lt80-lmp-badge', 'pltChannelKey' => 'purchasingpower', 'pltPriceField' => 'PP Price'])
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                     </div>
@@ -654,6 +655,7 @@
         // Rules and the clearance list finish loading after the first paint: repaint once so no S PRC stays blank.
         $(document).on('chStd:settled', function() { ppRefreshSpriceCells(); });
         window.ppDisplayedSprice = ppDisplayedSprice;
+        window.AnalyticsPricePush?.useGrid(selectedSkus, ppDisplayedSprice);
         function ppSpriceMetrics(data, sprice) {
             const price = (sprice != null && sprice !== '') ? Number(sprice) : ppDisplayedSprice(data);
             if (!(price > 0) || !data || ppIsParentRow(data)) return { sgpft: 0, sroi: 0 };
@@ -718,6 +720,7 @@
         $('#more-amz-badge').on('click', function() { moreAmzFilterActive = !moreAmzFilterActive; lessAmzFilterActive = false; applyFilters(); });
 
         function updateSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(selectedSkus);
             const count = selectedSkus.size;
             $('#selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
             $('#discount-input-container').toggle(count > 0);

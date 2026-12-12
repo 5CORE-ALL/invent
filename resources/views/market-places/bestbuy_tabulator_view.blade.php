@@ -161,6 +161,7 @@
                                     style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
                                     title="C = Clearance SKUs (Inv days clearance = YES). Click to filter. Click again to clear."
                                     aria-label="Clearance SKUs">C 0</span>
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
 
@@ -527,6 +528,7 @@
     let targetSnroiModeActive = false;
     let targetSgroiModeActive = false;
     let selectedSkus = new Set();
+    window.AnalyticsPricePush?.useGrid(selectedSkus, d => bestbuyDisplayedSprice(d));
     let priceGtLmpFilterActive = false;
     let priceLt80LmpFilterActive = false;
     let blueTriangleFilterActive = false;
@@ -1096,6 +1098,7 @@
 
         // Update selected count display
         function updateSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(selectedSkus);
             const count = selectedSkus.size;
             $('#selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
             $('#discount-input-container').toggle(count > 0);

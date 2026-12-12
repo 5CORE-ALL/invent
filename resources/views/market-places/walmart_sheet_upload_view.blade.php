@@ -467,6 +467,7 @@
                                 <span class="badge bg-danger fs-6 p-2" id="lt-amz-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: API Price < Amz (INV>0)">&lt; AMZ: 0</span>
                                 <span class="badge fs-6 p-2" id="gt-amz-badge" style="background-color: #28a745; color: white; font-weight: bold; cursor: pointer;" title="Click to filter: API Price > Amz (INV>0)">&gt; AMZ: 0</span>
                                 <span class="badge bg-danger fs-6 p-2" id="bb-issue-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: BB Issue items (API<A)">BB Issue: 0</span>
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                     </div>
@@ -626,6 +627,20 @@
     let targetSnroiModeActive = false;
     let targetSgroiModeActive = false;
     let selectedSkus = new Set();
+    window.AnalyticsPricePush?.setSelection(selectedSkus);
+    window.AnalyticsPricePush?.bind({
+        label: 'Walmart',
+        live: () => @json(\App\Services\Support\ChannelPushSpriceRunner::livePushAllowed()),
+        rows: selected => table ? (selected ? table.getData() : table.getData('active')) : [],
+        sku: d => d.sku,
+        inventory: d => d.INV,
+        price: d => d.sprice,
+        notify: (type, message) => showToast(message, type),
+        async queue(items) {
+            const prices = items.map(({ sku, price }) => ({ sku, price }));
+            showToast(await AnalyticsPricePush.submit('/channel-push-sprice/walmart', prices), 'success');
+        },
+    });
     
     // Badge filter states
     let zeroSoldFilterActive = false;
@@ -1351,6 +1366,7 @@
         });
 
         function updateSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(selectedSkus);
             const count = selectedSkus.size;
             $('#selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
             $('#discount-input-container').toggle(count > 0);

@@ -903,6 +903,7 @@
                         <x-analytics-card title="Sold">
                             <div class="badge bg-danger text-white">0 Sold: <span id="zero-sold-count">0</span></div>
                             <div class="badge bg-primary">Sold: <span id="sold-count">0</span></div>
+                            <x-analytics-push-price />
                         </x-analytics-card>
                     </div>
 
@@ -1502,6 +1503,21 @@
             };
             let tableData = [];
             let filteredData = [];
+            // This legacy grid has filters but no SKU selection column.
+            window.AnalyticsPricePush?.setSelection(new Set());
+            window.AnalyticsPricePush?.bind({
+                label: 'Doba delivery',
+                live: () => @json(\App\Services\Support\ChannelPushSpriceRunner::livePushAllowed()),
+                rows: () => filteredData,
+                sku: d => d['(Child) sku'],
+                inventory: d => d.INV,
+                price: d => d.SPRICE,
+                notify: showNotification,
+                async queue(items) {
+                    const prices = items.map(({ sku, price }) => ({ sku, price }));
+                    showNotification('success', await AnalyticsPricePush.submit('/channel-push-sprice/doba', prices));
+                },
+            });
             let isResizing = false;
             let isLoading = false;
             let isEditMode = false;

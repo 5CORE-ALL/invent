@@ -243,6 +243,7 @@
                                 <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge" style="color: white; font-weight: bold;">0 Sold Count: 0</span>
                                 <span class="badge fs-6 p-2" id="walmart-blue-triangle-badge" style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;" title="Blue triangle: S PRC ≠ Price.">
                                     <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                         
@@ -354,6 +355,7 @@
         let table = null;
         let allTableData = []; // Full dataset for ParentExpand
         let selectedSkus = new Set(); // Prc Mode selection (checkbox column)
+        window.AnalyticsPricePush?.useGrid(selectedSkus, d => walmartRowSpriceForAlert(d));
 
         /** Std Prc vs Amz/channel price: reduce / hold / increase → red / yellow / green. */
         function walmartStdPrcChangeDotMeta(stdPrc, comparePrice) {
@@ -1245,6 +1247,7 @@
             }
 
             function walmartUpdatePrcSelectedCount() {
+                window.AnalyticsPricePush?.setSelection(selectedSkus);
                 const n = selectedSkus.size;
                 $('#walmart-prc-selected-count').text('(' + n + ' SKU' + (n === 1 ? '' : 's') + ' selected)');
             }

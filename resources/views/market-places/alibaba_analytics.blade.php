@@ -213,6 +213,7 @@
                                         title="Blue alert: INV &gt; 0 and Price ≠ S PRC (needs push). Click to show only those SKUs.">
                                         <i class="fas fa-exclamation-triangle"></i> 0
                                     </span>
+                                    <x-analytics-push-price />
                                 </x-analytics-card>
                             </div>
                         </div>
@@ -657,6 +658,7 @@
         // `selectedSkus` and the checked .sku-select-checkbox boxes to find the selected rows.
         const AB_SELECT_FIELD = '_ab_select';
         let selectedSkus = new Set();
+        window.AnalyticsPricePush?.useGrid(selectedSkus, d => abPushPrice(d));
 
         function abEsc(v) {
             return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -674,6 +676,7 @@
         }
 
         function abUpdateSelectionUi() {
+            window.AnalyticsPricePush?.setSelection(selectedSkus);
             const n = selectedSkus.size;
             const countEl = document.getElementById('ab-selected-count');
             if (countEl) countEl.textContent = n + ' selected';

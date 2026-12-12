@@ -674,6 +674,7 @@
                                     'pltChannelKey' => (str_contains($tiktokPageTitle ?? '', 'TikTok 2') || (($tiktokPricingClientConfig['summaryChannel'] ?? '') === 'tiktok2')) ? 'tiktok2' : 'tiktok',
                                     'pltPriceField' => 'TT Price'
                                 ])
+                                <x-analytics-push-price />
                             </x-analytics-card>
                             <x-analytics-card title="Yesterday">
                                 <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_spend_1"
@@ -1097,6 +1098,7 @@
         let targetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
         let targetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
         let selectedSkus = new Set();
+        window.AnalyticsPricePush?.useGrid(selectedSkus, d => ttDisplayedSprice(d));
 
         // Per-SKU Price chart (ebay-tabulator-view pattern)
         let skuMetricsChart = null;
@@ -2649,6 +2651,7 @@
             // ========== MANUAL DROPDOWN FUNCTIONALITY ==========
             // Update selected count display
             function updateSelectedCount() {
+                window.AnalyticsPricePush?.setSelection(selectedSkus);
                 const count = selectedSkus.size;
                 $('#selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
                 $('#tt-selected-row-badge').text(`Sel: ${count}`);

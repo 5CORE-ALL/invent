@@ -241,6 +241,7 @@
                                     <i class="fas fa-exclamation-triangle"></i> 0</span>
                                 @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'pls-price-gt-lmp-badge', 'pglChannelKey' => 'pls', 'pglPriceField' => 'price'])
                                 @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'pls-price-lt80-lmp-badge', 'pltChannelKey' => 'pls', 'pltPriceField' => 'price'])
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                     </div>
@@ -1756,6 +1757,7 @@
         let targetSnroiModeActive = false;
         let targetSgroiModeActive = false;
         let plsSelectedSkus = new Set();
+        window.AnalyticsPricePush?.useGrid(plsSelectedSkus, d => plsVisibleSprice(d));
 
         function roundToRetailPrice(price) {
             if (price < 20.99) return +price.toFixed(2);
@@ -1778,6 +1780,7 @@
         }
 
         function plsUpdateSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(plsSelectedSkus);
             const count = plsSelectedSkus.size;
             $('#pls-selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
             $('#pls-discount-input-container').toggle(count > 0 || plsAnyPriceModeActive());

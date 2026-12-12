@@ -141,6 +141,7 @@
                                 <span class="badge fs-6 p-2" id="wayfair-blue-triangle-badge" style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;" title="Blue triangle: S PRC ≠ Price.">
                                     <i class="fas fa-exclamation-triangle"></i> 0</span>
                                 @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'wayfair-clearance-badge'])
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
 
@@ -369,6 +370,7 @@
         let wfTargetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
         let wfTargetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
         let wfSelectedSkus = new Set();
+        window.AnalyticsPricePush?.useGrid(wfSelectedSkus, d => wayfairRowSpriceForAlert(d));
 
         /** Std Prc vs channel price: reduce / hold / increase → red / yellow / green. */
         function wfStdPrcChangeDotMeta(stdPrc, comparePrice) {
@@ -932,6 +934,7 @@
         }
 
         function wfUpdateSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(wfSelectedSkus);
             const cnt = wfSelectedSkus.size;
             if (wfUniformPriceModeActive) {
                 if (cnt > 0) {

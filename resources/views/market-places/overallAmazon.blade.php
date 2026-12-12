@@ -1252,6 +1252,7 @@
                         </x-analytics-card>
                         <x-analytics-card title="Margin Alerts">
                             <div class="badge bg-danger text-white">Red Margin: <span id="red-margin-count">0</span></div>
+                            <x-analytics-push-price />
                         </x-analytics-card>
                     </div>
 
@@ -1904,6 +1905,24 @@
             let tableData = [];
             let table = null; // Tabulator table instance
             let filteredData = [];
+            window.AnalyticsPricePush?.setSelection(new Set());
+            window.AnalyticsPricePush?.bind({
+                label: 'Amazon',
+                live: () => @json(\App\Services\Support\ChannelPushSpriceRunner::livePushAllowed()),
+                rows: () => table ? table.getData('active') : filteredData,
+                sku: d => d['(Child) sku'],
+                inventory: d => d.INV,
+                price: d => d.SPRICE,
+                notify: showNotification,
+                async queue(items) {
+                    const offers = items.map(({ row, sku, price }) => ({
+                        sku, asin: row.raw_data?.asin,
+                        std: Math.max(Number(row.raw_data?.STANDARD_PRICE) || 0, price),
+                        sale: price, effective: price, max: Math.round(price * 110) / 100, force: true,
+                    }));
+                    showNotification('success', await AnalyticsPricePush.submit('/amazon-push-prc', offers));
+                },
+            });
             let isResizing = false;
             let isLoading = false;
             let isEditMode = false;

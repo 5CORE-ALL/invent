@@ -218,6 +218,7 @@
                                         style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
                                         title="Cross rows: Sprice is not live and SGROI is at or above Stop %. INV 0 and SGROI below Stop are excluded. Click to filter.">
                                         <i class="fa-solid fa-xmark"></i> 0</span>
+                                    <x-analytics-push-price />
                                 </x-analytics-card>
                             </div>
                         </div>
@@ -1227,6 +1228,7 @@
         let targetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target
         let targetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target
         let selectedSkus = new Set();
+        window.AnalyticsPricePush?.useGrid(selectedSkus, d => aeVisibleSprice(d));
 
         function roundToRetailPrice(price) {
             if (price < 20.99) {
@@ -1291,6 +1293,7 @@
         });
 
         function updateSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(selectedSkus);
             const cnt = selectedSkus.size;
             $('#ae-selected-skus-count').text(`${cnt} SKU${cnt !== 1 ? 's' : ''} selected`);
             $('#ae-discount-container').toggle(decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive);

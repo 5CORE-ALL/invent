@@ -927,6 +927,7 @@
                         </x-analytics-card>
                         <x-analytics-card title="Margin Alerts">
                             <div class="badge bg-danger text-white">Red Margin: <span id="red-margin-count">0</span></div>
+                            <x-analytics-push-price unavailable="Use Doba pricing analytics to review and push S PRC." />
                         </x-analytics-card>
                     </div>
 

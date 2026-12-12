@@ -10021,68 +10021,35 @@
             chPromoQueueSpricePushes(ready);
         }
 
-        /**
-         * Manual S PRC push (toolbar "Push Prc" button, always visible).
-         *  - SKUs selected    -> pushes the selected SKUs.
-         *  - nothing selected -> pushes ALL SKUs in the current view (respects the active filters/search), after a stronger confirm.
-         * Pushes the S PRC each SKU shows in the grid (chPromoPushSpriceAmount: rules, CVR price rule, LMP cap already applied)
-         * through the same S PRC queue as the Push Prc column (always sent, even when Price already equals S PRC).
-         * Skipped: no S PRC, INV = 0. The queue still drops negative-SNROI rows and warns about them.
-         */
-        function bulkPushChannelSpriceManual() {
-            if (typeof table === 'undefined' || !table) {
-                chPromoToast('error', 'Load data first');
-                return;
-            }
-            let targets = collectChPromoSelectedRows();
-            const pushAll = !targets.length;
-            if (pushAll) targets = collectChPromoVisibleRows();
-            if (!targets.length) {
-                chPromoToast('error', 'No SKUs to push');
-                return;
-            }
-            const ready = [];
-            let noInv = 0;
-            let noSprice = 0;
-            targets.forEach(function(t) {
-                const d = t.row.getData();
-                if (!(chPromoInv(d) > 0)) {
-                    noInv++;
-                    return;
+        window.bulkPushChannelSpriceManual = window.AnalyticsPricePush?.bind({
+            label: chPromoCfg.label,
+            live: window.chManualPricePushAllowed,
+            rows(selected) {
+                if (!table) return [];
+                if (!selected) {
+                    const active = table.getRows('active');
+                    if (CHANNEL_PROMO_CHANNEL !== 'ebay3') return active;
+                    // eBay 3's tree returns active roots only. Never include a hidden
+                    // sibling merely because another child matched the search.
+                    const filters = table.getFilters(true);
+                    return active.flatMap(row => [row, ...(row.getTreeChildren() || []).filter(child =>
+                        filters.every(f => typeof f.field === 'function' && f.field(child.getData(), f.type))
+                    )]);
                 }
-                const price = chPromoPushSpriceAmount(d);
-                if (!(price > 0)) {
-                    noSprice++;
-                    return;
-                }
-                ready.push({ row: t.row, price: price });
-            });
-            if (!ready.length) {
-                const why = [];
-                if (noSprice) why.push(noSprice + ' with no S PRC');
-                if (noInv) why.push(noInv + ' with INV = 0');
-                chPromoToast('error', 'Nothing to push (' + (why.join(', ') || 'no eligible SKUs') + ')');
-                return;
-            }
-            const label = (chPromoCfg && chPromoCfg.label) || 'the listing';
-            const skippedLines = [];
-            if (noSprice) skippedLines.push(noSprice + ' skipped: no S PRC');
-            if (noInv) skippedLines.push(noInv + ' skipped: INV = 0');
-            if (!confirm(
-                (pushAll
-                    ? ('Nothing is selected, so this will push ALL ' + ready.length + ' SKU(s) in the current view to ' + label + '.\n\nContinue?')
-                    : ('Push S PRC to ' + label + ' for ' + ready.length + ' selected SKU(s)?'))
-                + (skippedLines.length ? ('\n\n' + skippedLines.join('\n')) : '')
-                + '\n\nPushes the S PRC shown in the grid, even if Price already equals it. Runs in the background.'
-            )) return;
-            chPromoQueueSpricePushes(ready);
-        }
-        window.bulkPushChannelSpriceManual = bulkPushChannelSpriceManual;
-        $(document).off('click.chmanualsprc', '#ch-manual-sprice-push-btn')
-            .on('click.chmanualsprc', '#ch-manual-sprice-push-btn', function(e) {
-                e.preventDefault();
-                bulkPushChannelSpriceManual();
-            });
+                // A checked child can be off-page or inside a collapsed tree.
+                const rows = [];
+                chPromoEachTableRow(row => rows.push(row));
+                return rows;
+            },
+            sku: chPromoSku,
+            inventory: d => d[chPromoCfg.invField] ?? chPromoInv(d),
+            blocked: (d, price) => window.chManualPriceRowBlocked(d) || chPromoSnroiPushBlocked(d, price),
+            notify: chPromoToast,
+            queue(items) {
+                if (window.chManualPricePushBusy()) return chPromoToast('info', 'A price push is already being queued.');
+                return chPromoQueueSpricePushes(items);
+            },
+        });
 
         function clearAndAutopopulateChannelSprice() {
             if (typeof table === 'undefined' || !table) {

@@ -336,6 +336,7 @@
                                         style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
                                         title="C = Clearance SKUs (Inv days clearance = YES). Click to filter. Click again to clear."
                                         aria-label="Clearance SKUs">C 0</span>
+                                    <x-analytics-push-price />
                                 </x-analytics-card>
                             </div>
                         </div>
@@ -748,6 +749,7 @@
         let frTargetSnroiModeActive = false; // Prc Mode: S PRC set so SNROI% = typed target (ticked SKUs)
         let frTargetSgroiModeActive = false; // Prc Mode: S PRC set so SGROI% = typed target (ticked SKUs)
         let frSelectedSkus = new Set();
+        window.AnalyticsPricePush?.useGrid(frSelectedSkus, d => frPushSprice(d));
 
         const FR_BADGE_CHART_URL = '{{ url('/faire/badge-chart-data') }}';
         const frBadgeMetricLabels = {
@@ -1443,6 +1445,7 @@
         }
 
         function frUpdateSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(frSelectedSkus);
             if (frUniformPriceModeActive) {
                 $('#fr-selected-skus-count').text('One SPRICE for every SKU row (not parent summaries).');
             } else {

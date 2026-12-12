@@ -139,6 +139,7 @@
                                 style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
                                 title="Blue triangle: S PRC ≠ MC Price. Click to show only those rows. Click again to clear.">
                                 <i class="fas fa-exclamation-triangle"></i> 0</span>
+                            <x-analytics-push-price />
                         </x-analytics-card>
                     </div>
 
@@ -434,6 +435,7 @@
     let targetSnroiModeActive = false;
     let targetSgroiModeActive = false;
     let selectedSkus = new Set();
+    window.AnalyticsPricePush?.useGrid(selectedSkus, d => macysDisplayedSprice(d));
     // Must match MarketplacePercentage for Macys (and row.percentage from API) — NOT a hardcoded 0.80.
     // Using 0.80 here while GPFT uses 0.75 made SPFT ≠ GPFT when SPRICE === MC Price.
     const MACYS_DEFAULT_MARGIN = {{ number_format(((float) ($macysPercentage ?? 80)) / 100, 4, '.', '') }};
@@ -1019,6 +1021,7 @@
 
         // Update selected count display
         function updateSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(selectedSkus);
             const count = selectedSkus.size;
             $('#selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
         }

@@ -633,6 +633,7 @@
                                 <span class="badge fs-6 p-2" id="temu2-blue-triangle-badge" style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;" title="Blue triangle: S PRC ≠ Price.">
                                     <i class="fas fa-exclamation-triangle"></i> 0</span>
                                 @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'temu3-clearance-badge'])
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                     </div>
@@ -1507,6 +1508,7 @@
     let targetSnroiModeActive = false; // S PRC solved so SNROI% = the entered %
     let targetSgroiModeActive = false; // S PRC solved so SGROI% = the entered %
     let selectedSkus = new Set();
+    window.AnalyticsPricePush?.useGrid(selectedSkus, d => temuDisplayedSprice(d));
 
     /**
      * S PRC that makes SNROI% or SGROI% equal `targetPct` (inverse of the SGROI% / SNROI% columns):
@@ -3027,6 +3029,7 @@
         });
 
         function updateSelectedCount() {
+            window.AnalyticsPricePush?.setSelection(selectedSkus);
             const count = selectedSkus.size;
             $('#selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
             $('#discount-input-container').toggle(count > 0);

@@ -297,6 +297,7 @@
                                     style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
                                     title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
                                     <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                <x-analytics-push-price unavailable="Live price pushes are not available for this channel." />
                             </x-analytics-card>
                         </div>
                     </div>

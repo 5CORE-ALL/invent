@@ -632,6 +632,7 @@
                                     style="background-color:#28a745;color:#fff;font-weight:700;cursor:pointer;"
                                     title="LMP M.: SKUs with no LMP data. Green = 0 missing. Click to show only those rows.">
                                     LMP M. 0</span>
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                         
@@ -1598,6 +1599,7 @@
             return (isFinite(price) && price > 0) ? +price.toFixed(2) : 0;
         }
         let selectedSkus = new Set(); // Track selected SKUs across all pages
+        window.AnalyticsPricePush?.useGrid(selectedSkus, d => ebay2DisplayedSprice(d));
 
         function ebay2SafeRowUpdate(row, patch) {
             if (typeof window.chPushSafeRowUpdate === 'function') {
@@ -2933,6 +2935,7 @@
 
             // Update selected count display
             function updateSelectedCount() {
+                window.AnalyticsPricePush?.setSelection(selectedSkus);
                 const count = selectedSkus.size;
                 $('#selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
                 $('#discount-input-container').toggle(count > 0);

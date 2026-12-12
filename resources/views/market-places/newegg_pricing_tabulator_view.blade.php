@@ -151,6 +151,7 @@
                                     style="background-color:#6f42c1;color:#fff;font-weight:700;cursor:pointer;"
                                     title="Amz: S PRC was below A Price and was raised to Amz. Click to filter. Click again to clear.">
                                     Amz 0</span>
+                                <x-analytics-push-price />
                             </x-analytics-card>
                         </div>
                     </div>
@@ -519,6 +520,7 @@
         let targetSnroiModeActive = false; // S PRC solved so SNROI% = the entered %
         let targetSgroiModeActive = false; // S PRC solved so SGROI% = the entered %
         let selectedSkus        = new Set();
+        window.AnalyticsPricePush?.useGrid(selectedSkus, d => neShownSprice(d));
 
         // Filters — same slabs as /tiktok-pricing
         let inventoryFilter = 'all';
@@ -2508,6 +2510,7 @@
             }
 
             function updateSelectedCount() {
+                window.AnalyticsPricePush?.setSelection(selectedSkus);
                 const count = selectedSkus.size;
                 $('#selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
                 $('#discount-input-container').toggle(count > 0);

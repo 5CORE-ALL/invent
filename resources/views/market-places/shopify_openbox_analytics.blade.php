@@ -78,6 +78,7 @@
                             <span class="badge" id="b-more-sold" style="background:#b6e0fe;color:#0f172a">&gt; 0 Sold: 0</span>
                             <span class="badge bg-primary" id="b-sold-units" style="color:#000">OV L30: 0</span>
                             <span class="badge bg-warning" id="b-dil" style="color:#000">Dil: 0%</span>
+                            <x-analytics-push-price unavailable="Open Box does not have a separate price push connection." />
                         </x-analytics-card>
                     </div>
                 </div>

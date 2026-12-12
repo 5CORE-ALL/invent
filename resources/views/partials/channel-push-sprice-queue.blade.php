@@ -84,6 +84,8 @@
                 tiktok: 1, tiktok2: 1, topdawg: 1, purchasing_power: 1,
                 faire: 1, pls: 1, newegg: 1, wayfair: 1, aliexpress: 1, shein: 1, alibaba: 1,
             })[CH_PUSH_SPRICE_CHANNEL] === 1;
+            global.chManualPricePushAllowed = () => CH_PUSH_SPRICE_LIVE && CH_PUSH_SPRICE_CAN_LIVE && CH_PUSH_SPRICE_CHANNEL !== 'ebay2op';
+            global.chManualPricePushBusy = () => chPushSpriceFlushing || chPushSpriceExpecting;
             // Shein / Alibaba put a price change under review: a push must not overwrite the Price column.
             // It only moves when a live pull / sync reads the new price.
             const CH_PUSH_SPRICE_UNDER_REVIEW = /^(shein|alibaba)$/.test(CH_PUSH_SPRICE_CHANNEL);
@@ -1510,9 +1512,9 @@
                 const live = chPushSpriceLiveFromRow(d);
                 return saved > 0 && live > 0 && !chPushSpriceNearlyEqual(saved, live);
             }
-            function chPushSpriceRowBlocked(d) {
+            function chPushSpriceRowBlocked(d, manual = false) {
                 if (!d) return true;
-                if (!chPushSpricePageHasBlueTriangle(d)) return true;
+                if (!manual && !chPushSpricePageHasBlueTriangle(d)) return true;
                 if (typeof chPromoIsEndedListing === 'function' && chPromoIsEndedListing(d)) return true;
                 const flag = String(d.live_inactive || d.listing_status || '').toLowerCase();
                 if (['inactive', 'offline', 'ended', 'disabled'].indexOf(flag) !== -1) return true;
@@ -1813,6 +1815,7 @@
             setInterval(chPushSpriceWatchBlueBadges, 4000);
 
             global.enqueueChannelPushSprice = enqueueChannelPushSprice;
+            global.chManualPriceRowBlocked = d => chPushSpriceRowBlocked(d, true);
             global.enqueueChannelPushSpriceAfterSave = enqueueChannelPushSpriceAfterSave;
             global.enqueueChannelPushSpriceClient = enqueueChannelPushSpriceClient;
             global.chPushSpricePullAfterPush = chPushSpricePullAfterPush;

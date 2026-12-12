@@ -698,6 +698,7 @@
                             <x-analytics-card title="Sold">
                                 <span class="badge bg-danger fs-6 p-2 sold-filter-badge" data-filter="zero" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter 0 sold items">0 Sold: <span id="zero-sold-count">0</span></span>
                                 <span class="badge fs-6 p-2 sold-filter-badge" data-filter="sold" style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;" title="Click to filter sold items">> 0 Sold: <span id="more-sold-count">0</span></span>
+                                <x-analytics-push-price unavailable="Live price pushes are not available for this channel." />
                             </x-analytics-card>
                         </div>
                     </div>
