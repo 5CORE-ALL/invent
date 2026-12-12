@@ -410,6 +410,24 @@
             font-size: 13px;
             font-weight: 600;
         }
+
+        .ccmr-mail-link { color: inherit; text-decoration: none; }
+        .ccmr-mail {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-width: 52px;
+            font-weight: 700;
+            color: #6c757d;
+            line-height: 1;
+        }
+        .ccmr-mail .fa-envelope { font-size: 16px; }
+        .ccmr-mail.is-unread { color: #dc3545; }
+        .ccmr-mail.is-clear { color: #198754; }
+        .ccmr-mail.is-fail { color: #d97706; }
+        .ccmr-mail.is-stale { opacity: .6; }
+        .ccmr-mail-link:hover .ccmr-mail { filter: brightness(.85); }
     </style>
 @endsection
 
@@ -1370,6 +1388,7 @@
                 tat_returns_minutes:      (row.tat_returns_minutes === 0 || row.tat_returns_minutes) ? row.tat_returns_minutes : null,
                 pending_count:            Number(row.pending_count || 0),
                 pending_status:           row.pending_status || '',
+                pending_source:           row.pending_source || '',
                 pending_note:             row.pending_note || '',
                 pending_fetched_at:       row.pending_fetched_at || null,
             }));
@@ -1432,7 +1451,7 @@
                     {
                         title: 'Messages Pending',
                         field: 'pending_count',
-                        width: 120,
+                        width: 150,
                         hozAlign: 'center',
                         vertAlign: 'middle',
                         headerSort: true,
@@ -1442,27 +1461,38 @@
                             const d = cell.getRow().getData() || {};
                             const status = d.pending_status || '';
                             const note = String(d.pending_note || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-                            if (status === 'unsupported') {
-                                return '<span class="text-muted" title="' + (note || 'No possible API') + '">—</span>';
-                            }
+                            let cls = 'ccmr-mail';
+                            let label = '—';
+                            let title = note || 'No message count';
                             if (status === 'error') {
-                                return '<span class="text-warning" title="' + (note || 'Pull failed') + '"><i class="fas fa-triangle-exclamation"></i></span>';
+                                cls += ' is-fail';
+                                label = '<i class="fas fa-triangle-exclamation"></i>';
+                                title = note || 'Pull failed';
+                            } else if (status === 'pending') {
+                                label = '…';
+                                title = 'Loading unread count';
+                            } else if (status !== 'unsupported') {
+                                const v = Number(cell.getValue() || 0);
+                                const stale = /^Stale/i.test(d.pending_note || '');
+                                cls += v === 0 ? ' is-clear' : ' is-unread';
+                                if (stale) cls += ' is-stale';
+                                label = v.toLocaleString('en-US') + (stale ? '*' : '');
+                                title = v.toLocaleString('en-US') + ' unread'
+                                    + (stale && note ? '. ' + note : '');
                             }
-                            if (status === 'pending') {
-                                return '<span class="text-muted">…</span>';
-                            }
-                            const v = Number(cell.getValue() || 0);
-                            const color = v === 0 ? '#198754' : '#dc3545';
-                            const stale = /^Stale/i.test(d.pending_note || '');
-                            const label = v.toLocaleString('en-US') + (stale ? '*' : '');
-                            const span = '<span style="color:' + color + ';font-weight:700;' + (stale ? 'opacity:.6;' : '') + '"'
-                                + (stale ? ' title="' + note + '"' : '') + '>' + label + '</span>';
+                            const icon = '<span class="' + cls + '"><i class="fa-regular fa-envelope"></i><span>' + label + '</span></span>';
+                            const safeTitle = String(title).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
                             // eBay + Mirakl channels can be read and answered in the CC Inbox.
                             if (/^(ebay\d?|bestbuy|macy|purchasingpower):/i.test(d.pending_source || '')) {
-                                return '<a href="' + @json(route('customer.care.inbox')) + '?channel_id=' + encodeURIComponent(d.id)
-                                    + '" title="Open in CC Inbox" style="text-decoration:none;">' + span + '</a>';
+                                return '<a class="ccmr-mail-link" href="' + @json(route('customer.care.inbox')) + '?channel_id=' + encodeURIComponent(d.id)
+                                    + '" title="' + safeTitle + '. Open in CC Inbox">' + icon + '</a>';
                             }
-                            return span;
+                            const link = String(d.m_link || '');
+                            if (/^https?:\/\//i.test(link)) {
+                                const safe = link.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                                return '<a class="ccmr-mail-link" href="' + safe + '" target="_blank" rel="noopener noreferrer" title="' + safeTitle + '. Open marketplace messages">' + icon + '</a>';
+                            }
+                            return '<span title="' + safeTitle + '">' + icon + '</span>';
                         },
                     },
                     {
@@ -1621,6 +1651,7 @@
                         r.update({
                             pending_count:      Number(row.pending_count || 0),
                             pending_status:     row.fetch_status || '',
+                            pending_source:     row.source || r.getData().pending_source || '',
                             pending_note:       row.fetch_note || '',
                             pending_fetched_at: row.last_fetched_at || null,
                         });

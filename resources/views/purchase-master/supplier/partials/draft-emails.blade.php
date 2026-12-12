@@ -119,14 +119,50 @@
         const bulkEl = document.getElementById('sdmBulk');
         const resultEl = document.getElementById('sdmResult');
         const progressEl = document.getElementById('sdmProgress');
-        function setSendProgress(done, total, failed) {
-            const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+        const sendProgress = { done: 0, total: 0, failed: 0, visual: 0 };
+        let sendProgressTimer = null;
+        function paintSendProgress() {
+            const real = sendProgress.total ? Math.min(100, Math.round((sendProgress.done / sendProgress.total) * 100)) : 0;
+            const pct = Math.max(real, sendProgress.visual);
+            const finished = sendProgress.total > 0 && sendProgress.done >= sendProgress.total;
             progressEl.classList.remove('d-none', 'is-done', 'is-fail');
-            if (failed) progressEl.classList.add('is-fail');
-            else if (done >= total && total > 0) progressEl.classList.add('is-done');
-            document.getElementById('sdmProgressLabel').textContent = 'Sending ' + done + ' / ' + total;
+            if (sendProgress.failed) progressEl.classList.add('is-fail');
+            else if (finished) progressEl.classList.add('is-done');
+            document.getElementById('sdmProgressLabel').textContent = finished
+                ? ('Sent ' + sendProgress.done + ' / ' + sendProgress.total)
+                : ('Sending ' + sendProgress.done + ' / ' + sendProgress.total);
             document.getElementById('sdmProgressPct').textContent = pct + '%';
             document.getElementById('sdmProgressBar').style.width = pct + '%';
+        }
+        function setSendProgress(done, total, failed) {
+            sendProgress.done = done;
+            sendProgress.total = total;
+            sendProgress.failed = failed;
+            const real = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+            sendProgress.visual = real;
+            paintSendProgress();
+        }
+        function beginSendProgress(total) {
+            clearInterval(sendProgressTimer);
+            sendProgress.done = 0;
+            sendProgress.total = total;
+            sendProgress.failed = 0;
+            sendProgress.visual = 0;
+            paintSendProgress();
+            // The request itself has no byte progress, so the bar inches forward while each batch is in flight.
+            sendProgressTimer = setInterval(function () {
+                if (sendProgress.total > 0 && sendProgress.done >= sendProgress.total) return;
+                const real = sendProgress.total ? Math.round((sendProgress.done / sendProgress.total) * 100) : 0;
+                const cap = Math.min(90, real + 18);
+                if (sendProgress.visual < cap) {
+                    sendProgress.visual = Math.min(cap, sendProgress.visual + 3);
+                    paintSendProgress();
+                }
+            }, 400);
+        }
+        function endSendProgress() {
+            clearInterval(sendProgressTimer);
+            sendProgressTimer = null;
         }
         const senderSel = document.getElementById('sdmSender');
         const attachByDraft = new Map(); // draft id -> form key attached to that draft (saved on the server)
@@ -315,6 +351,8 @@
         async function open() {
             showErr('');
             resultEl.classList.add('d-none');
+            endSendProgress();
+            progressEl.classList.add('d-none');
             refreshBulk();
             formEl.classList.add('d-none');
             listEl.innerHTML = '<div class="list-group-item text-muted">Loading…</div>';
@@ -426,7 +464,7 @@
                 resultEl.classList.add('d-none');
                 const orig = mail.innerHTML;
                 mail.disabled = true;
-                setSendProgress(0, ids.length, 0);
+                beginSendProgress(ids.length);
                 try {
                     // No limit on how many suppliers: they are sent in batches of 25 (no timeouts), with the bar moving after each batch.
                     const j = { sent: 0, failed: 0, results: [], from: '' };
@@ -450,7 +488,8 @@
                 finally {
                     mail.disabled = false;
                     mail.innerHTML = orig;
-                    progressEl.classList.add('d-none');
+                    endSendProgress();
+                    if (sendProgress.total > 0) paintSendProgress();
                 }
                 return;
             }
