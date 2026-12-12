@@ -11,7 +11,17 @@
             align-items: center;
             gap: .4rem;
         }
-        .fba-row + .fba-row { margin-top: .35rem; }
+        .fba-row + .fba-row > * { margin-top: .35rem; }
+        .fba-row .form-select { max-width: 100%; font-size: 12px; }
+        #analytics-cards button[aria-pressed="true"] { outline: 2px solid #172554; outline-offset: 1px; }
+        #analytics-cards .analytics-card__badges > .badge.fba-sold-trend { padding: 0 !important; align-items: stretch; gap: 2px; }
+        .fba-sold-trend button { border: 0; font-size: 11px; }
+        #fba-table .tabulator-col[tabulator-field="_select"] .tabulator-col-title {
+            writing-mode: horizontal-tb;
+            transform: none;
+        }
+        #fba-table .tabulator-col:has(.tabulator-header-filter) .tabulator-col-title { height: 42px; }
+        #fba-table input[type="checkbox"] { cursor: pointer; }
         .fba-row > .form-select,
         .fba-row > .dropdown,
         .fba-row > .btn,
@@ -138,41 +148,64 @@
             <div class="card-body py-2">
                 <div id="summary-stats" class="mb-2">
                     <div id="analytics-cards">
-                        <x-analytics-card title="Sales & Profit">
+                        <x-analytics-card title="L30 · Sales & Profit">
                             <span class="badge bg-primary fba-badge-chart" id="total-sales-amt-badge" data-metric="sales" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">Sales: $0.00</span>
-                            <span class="badge bg-success fba-badge-chart" id="total-pft-amt-badge" data-metric="pft" style="color:black;font-weight:bold;cursor:pointer;display:none;" title="View trend">PFT: $0.00</span>
+                            <span class="badge bg-success fba-badge-chart" id="total-pft-amt-badge" data-metric="pft" style="cursor:pointer;" title="View trend">PFT: $0.00</span>
                             <span class="badge bg-info fba-badge-chart" id="avg-gpft-badge" data-metric="gpft" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">GPFT: 0%</span>
                             <span class="badge"                              id="avg-groi-badge"      style="color:white;font-weight:bold;background-color:#a00211;" title="Portfolio Gross ROI — same formula as the row's GROI% column. Green when > 60%, red otherwise.">GROI: 0%</span>
-                            <span class="badge" id="amazon-channel-ads-badge" style="background:#fff;border:1px solid rgba(0,0,0,.12);color:#212529;font-weight:bold;" title="Amz channel Ads% — pulled directly from channel_master_calculated_data, same source as the all-marketplace-master page.">
+                        </x-analytics-card>
+                        <x-analytics-card title="L30 · Listing & Ads">
+                            <span class="badge" id="amazon-channel-ads-badge" style="background:#fff;border:1px solid rgba(0,0,0,.12);color:#212529;font-weight:bold;" title="Amazon channel Ads%">
                                 Ads: <span id="amazon-channel-ads-value">—</span>
                                 <i class="fas fa-circle ms-1" id="amazon-channel-ads-dot" style="font-size:8px;color:#adb5bd;vertical-align:middle;"></i>
                             </span>
-                        </x-analytics-card>
-                        <x-analytics-card title="Views & Conversion">
+                            <span class="badge bg-success fba-badge-chart" id="total-fba-l30-badge" data-metric="l30" style="cursor:pointer;" title="View trend">FBA L30: 0</span>
                             <span class="badge fba-badge-chart"           id="avg-cvr-badge"        data-metric="cvr"      style="color:#a00211;background:#ffffff;border:1px solid rgba(0,0,0,.12);font-weight:bold;cursor:pointer;" title="CVR — 0 is red, 0–5 mustard, 5–15 dark green, > 15 black on magenta">CVR: 0%</span>
                             <span class="badge bg-info fba-badge-chart" id="total-views-badge" data-metric="views" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">Views: 0</span>
                         </x-analytics-card>
-                        <x-analytics-card title="Inventory & Sold">
+                        <x-analytics-card title="Rows, Inventory & Sold">
+                            <span class="badge bg-dark" id="fba-rows-badge" title="Filtered child SKUs / total child SKUs">Rows: 0</span>
                             <span class="badge bg-primary fba-badge-chart" id="total-fba-inv-badge" data-metric="inv" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">INV: 0</span>
-                            <span class="badge bg-success fba-badge-chart" id="total-fba-l30-badge" data-metric="l30" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">L30: 0</span>
-                            <span class="badge fba-badge-chart"           id="avg-dil-percent-badge"     data-metric="dil"       style="color:#ffffff;font-weight:bold;cursor:pointer;background-color:#a00211;" title="View trend — DIL is red < 25%, green 25–50%, pink > 50%">DIL: 0%</span>
-                            <span class="badge bg-danger fba-badge-chart" id="zero-sold-sku-count-badge" data-metric="zero_sold" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">0 Sold: 0</span>
+                            <div class="badge fba-sold-trend">
+                                <button type="button" class="badge bg-danger flex-fill" id="zero-sold-sku-count-badge" data-fba-sold="zero" aria-pressed="false">0 Sold: 0</button>
+                                <button type="button" class="badge bg-danger fba-badge-chart" data-metric="zero_sold" title="View zero-sold trend" aria-label="View zero-sold trend"><i class="fas fa-chart-line"></i></button>
+                            </div>
+                            <button type="button" class="badge bg-success border-0" id="more-sold-sku-count-badge" data-fba-sold="sold" aria-pressed="false">&gt; 0 Sold: 0</button>
+                        </x-analytics-card>
+                        <x-analytics-card title="Price & LMP Alerts">
+                            <button type="button" class="badge bg-danger border-0" data-fba-alert="above" aria-pressed="false" title="FBA price above LMP">Price &gt; LMP: 0</button>
+                            <button type="button" class="badge bg-warning text-dark border-0" data-fba-alert="below" aria-pressed="false" title="FBA price below 80% of LMP">Price &lt; 80% LMP: 0</button>
+                            <button type="button" class="badge bg-primary border-0" data-fba-alert="mismatch" aria-pressed="false" title="In-stock SKUs where S PRC differs from FBA price">
+                                <i class="fas fa-exclamation-triangle"></i> S PRC ≠ Price: <span id="fba-mismatch-count">0</span>
+                            </button>
                             <x-analytics-push-price />
                         </x-analytics-card>
                     </div>
                 </div>
-                <div class="fba-row">
-                    <div class="input-group input-group-sm" style="width: 200px;">
+                <div class="fba-row" id="fba-toolbar">
+                    <div class="input-group input-group-sm" style="width: 230px;">
                         <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
-                        <input type="search" id="fba-global-search" class="form-control" placeholder="Search SKU, FBA SKU, parent, ASIN, barcode…" autocomplete="off">
+                        <input type="search" id="fba-global-search" class="form-control" placeholder="SKU, parent, ASIN, barcode…" aria-label="Search SKU, FBA SKU, parent, ASIN or barcode" autocomplete="off">
                         <button type="button" class="btn btn-outline-secondary" id="fba-global-search-clear" title="Clear search">&times;</button>
                     </div>
                     <select id="inventory-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;">
-                        <option value="all">All Inventory</option>
-                        <option value="zero">0 Inventory</option>
-                        <option value="more" id="more-inventory-option" selected>&gt; 0</option>
+                        <option value="all">All INV</option>
+                        <option value="zero">INV = 0</option>
+                        <option value="more" id="more-inventory-option" selected>INV &gt; 0</option>
                     </select>
+                    <select id="sold-filter" class="form-select form-select-sm w-auto" aria-label="FBA units sold in the last 30 days">
+                        <option value="all">Sold</option>
+                        <option value="zero">0 Sold</option>
+                        <option value="sold">&gt; 0 Sold</option>
+                    </select>
+                    <select id="fba-dil-filter" class="form-select form-select-sm w-auto" aria-label="FBA dilution">
+                        <option value="all">FBA Dil</option>
+                        <option value="low">&lt; 25%</option>
+                        <option value="mid">25–50%</option>
+                        <option value="high">&gt; 50%</option>
+                    </select>
+                    <span class="badge fba-badge-chart" id="avg-dil-percent-badge" data-metric="dil" style="cursor:pointer;background-color:#a00211;" title="View FBA dilution trend">DIL: 0%</span>
                     <select id="gpft-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;">
                         <option value="all">GPFT%</option>
@@ -201,7 +234,7 @@
                         <option value="0">0</option>
                         <option value="0-5">0.01 – 4.99</option>
                         <option value="5-15">5 – 14.99</option>
-                        <option value="15plus">&gt; 15</option>
+                        <option value="15plus">≥ 15</option>
                     </select>
 
                     <select id="cvr-trend-filter" class="form-select form-select-sm"
@@ -217,8 +250,9 @@
                         <option value="0-30">0 – 30</option>
                         <option value="31-90">31 – 90</option>
                         <option value="91-180">91 – 180</option>
-                        <option value="181plus">&gt; 181</option>
+                        <option value="181plus">181+</option>
                     </select>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="fba-reset-filters" title="Reset filters and search"><i class="fas fa-undo"></i> Reset</button>
 
                     <!-- Column Visibility Dropdown -->
                     <div class="dropdown d-inline-block">
@@ -243,24 +277,28 @@
                     {{-- Price % dropdown — mirrors amazon-tabulator-view --}}
                     <div class="btn-group">
                         <button type="button" id="price-pct-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-percent"></i> Price %
+                            <i class="fas fa-percent"></i> Prc Mode
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end" id="price-pct-dropdown">
                             <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
                             <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
                             <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="roi">Target SGROI%</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="gpft">Target SGPFT%</a></li>
+                            <li><a class="dropdown-item text-danger" href="#" data-mode="clear"><i class="fas fa-eraser"></i> Clear S PRC</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                         </ul>
                     </div>
+                    <span id="selected-skus-count" class="text-muted small" aria-live="polite"></span>
                 </div>
                 <div class="fba-row">
                     {{-- Target ROI% — back-solves S.Price so the resulting SGROI% matches.
                          Formula: sprice = (LP × (1 + Target ROI%/100) + FBA_Ship) / margin --}}
-                    <div class="d-inline-flex align-items-center gap-1 ms-2 p-1 border rounded bg-light"
+                    <div class="align-items-center gap-1 p-1 border rounded bg-light" style="display:none;"
                         id="target-roi-controls"
                         title="Target ROI% — sets S.Price = (LP × (1 + Target ROI%/100) + FBA Ship) / margin on every selected row">
-                        <label for="target-roi-input" class="form-label mb-0 small fw-bold text-nowrap">Target ROI%:</label>
+                        <label for="target-roi-input" class="form-label mb-0 small fw-bold text-nowrap">Target SGROI%:</label>
                         <input type="number" id="target-roi-input" class="form-control form-control-sm text-end"
                             placeholder="e.g. 30" step="0.1" style="width: 80px;"
                             title="Target ROI% applied to all selected rows when you click Apply">
@@ -272,10 +310,10 @@
 
                     {{-- Target GPFT% — back-solves S.Price so the resulting SGPFT% matches.
                          Formula: sprice = (LP + FBA_Ship) / (margin − Target GPFT%/100). Target must be < margin*100. --}}
-                    <div class="d-inline-flex align-items-center gap-1 ms-2 p-1 border rounded bg-light"
+                    <div class="align-items-center gap-1 p-1 border rounded bg-light" style="display:none;"
                         id="target-gpft-controls"
                         title="Target GPFT% — sets S.Price = (LP + FBA Ship) / (margin − Target GPFT%/100). Target must be less than the take-home margin (e.g. < 80%).">
-                        <label for="target-gpft-input" class="form-label mb-0 small fw-bold text-nowrap">Target GPFT%:</label>
+                        <label for="target-gpft-input" class="form-label mb-0 small fw-bold text-nowrap">Target SGPFT%:</label>
                         <input type="number" id="target-gpft-input" class="form-control form-control-sm text-end"
                             placeholder="e.g. 30" step="0.1" style="width: 80px;"
                             title="Target GPFT% applied to all selected rows when you click Apply. Must be less than the take-home margin (e.g. < 80%).">
@@ -286,7 +324,7 @@
                     </div>
 
                     <button id="clear-sprice-btn" class="btn btn-sm btn-danger" style="display: none;">
-                        <i class="fas fa-eraser"></i> Clear S.Price
+                        <i class="fas fa-eraser"></i> Clear S PRC
                     </button>
 
                 </div>
@@ -308,7 +346,6 @@
                         <button id="apply-discount-btn" class="btn btn-sm btn-primary">
                             <i class="fas fa-check"></i> Apply
                         </button>
-                        <span id="selected-skus-count" class="text-muted ms-2"></span>
                     </div>
                 </div>
                 <div id="fba-table-wrapper" style="height: calc(100vh - 200px); display: flex; flex-direction: column;">
@@ -536,6 +573,7 @@
             @include('partials.lmp-ignore', ['lmpIgnorePart' => 'script'])
             const COLUMN_VIS_KEY = "fba_tabulator_column_visibility";
             let table = null; // Global table reference
+            let applyAcceptBtnStatus; // Shared by the grid and the push queue.
             let selectedSkus = new Set(); // Track selected SKUs across all pages
             window.AnalyticsPricePush?.setSelection(selectedSkus);
             // Price % mode flags — mirrors amazon-tabulator-view
@@ -1025,15 +1063,28 @@
                 if ($el.length) $el.text(cnt > 0 ? `${cnt} SKU${cnt !== 1 ? 's' : ''} selected` : '');
             }
 
-            // Update select all checkbox state
-            function updateSelectAllCheckbox() {
-                const allData = table.getData('active');
-                const childRows = allData.filter(row => !row.is_parent);
-                const allSelected = childRows.length > 0 && childRows.every(row => selectedSkus.has(row.SKU));
-                $('#select-all-checkbox').prop('checked', allSelected);
+            function fbaSkuKey(row) {
+                return row.is_parent ? '' : String(row.SKU ?? '').trim();
             }
 
-            // Discount filter feature was removed. S.Price is now edited per-row inline (S Price column editor).
+            function syncFbaSelection(data = table.getData('active')) {
+                const active = new Set(data.map(fbaSkuKey).filter(Boolean));
+                selectedSkus.forEach(sku => {
+                    if (!active.has(sku)) selectedSkus.delete(sku);
+                });
+                $('#select-all-checkbox')
+                    .prop('disabled', !active.size)
+                    .prop('checked', active.size > 0 && selectedSkus.size === active.size)
+                    .prop('indeterminate', selectedSkus.size > 0 && selectedSkus.size < active.size);
+                syncFbaRowCheckboxes();
+                updateSelectedCount();
+            }
+
+            function syncFbaRowCheckboxes() {
+                document.querySelectorAll('#fba-table .sku-select-checkbox').forEach(box => {
+                    box.checked = selectedSkus.has(box.dataset.sku);
+                });
+            }
 
             // Retry function for applying price with up to 5 attempts (Promise-based for Apply All)
             // NOTE: Backend now includes automatic verification and retry (2 attempts with fresh token)
@@ -1136,8 +1187,8 @@
             window.AnalyticsPricePush?.bind({
                 label: 'Amazon FBA (keep this page open until finished)',
                 live: () => @json(\App\Services\Support\ChannelPushSpriceRunner::livePushAllowed()),
-                rows: selected => table ? (selected ? table.getData() : table.getData('active')) : [],
-                sku: d => d.SKU,
+                rows: () => table ? table.getData('active') : [],
+                sku: fbaSkuKey,
                 inventory: d => d.FBA_Quantity,
                 price: d => d.S_Price,
                 notify: (type, message) => showToast(message, type),
@@ -1166,13 +1217,12 @@
                     return;
                 }
                 
-                // Get all table data to find S_Price for selected SKUs
-                const tableData = table.getData('all');
+                const tableData = table.getData('active');
                 const skusToProcess = []; 
                 
                 // Build list of SKUs with their prices
                 selectedSkus.forEach(sku => {
-                    const row = tableData.find(r => r.SKU === sku);
+                    const row = tableData.find(r => fbaSkuKey(r) === sku);
                     if (row) {
                         const sprice = parseFloat(row.S_Price) || 0;
                         const fbaSku = row.FBA_SKU || sku;
@@ -1227,7 +1277,7 @@
                     const { sku, price, childSku } = skusToProcess[currentIndex];
                     
                     // Find the row and update button to show spinner
-                    const row = table.getRows().find(r => r.getData().SKU === childSku);
+                    const row = table.getRows().find(r => fbaSkuKey(r.getData()) === childSku);
                     if (row) {
                         const acceptCell = row.getCell('_accept');
                         if (acceptCell) {
@@ -1383,40 +1433,21 @@
 
                 // Select all checkbox handler
                 $(document).on('change', '#select-all-checkbox', function() {
-                    const isChecked = $(this).prop('checked');
-                    const allData = table.getData('active');
-                    const childRows = allData.filter(row => !row.is_parent);
-                    
-                    childRows.forEach(row => {
-                        if (isChecked) {
-                            selectedSkus.add(row.SKU);
-                        } else {
-                            selectedSkus.delete(row.SKU);
-                        }
-                    });
-                    
-                    // Update all checkboxes
-                    table.getRows().forEach(tableRow => {
-                        const rowData = tableRow.getData();
-                        if (!rowData.is_parent) {
-                            const checkbox = $(tableRow.getElement()).find('.sku-select-checkbox');
-                            checkbox.prop('checked', isChecked);
-                        }
-                    });
-                    
-                    updateSelectedCount();
+                    const active = table.getData('active');
+                    selectedSkus.clear();
+                    if (this.checked) active.map(fbaSkuKey).filter(Boolean).forEach(sku => selectedSkus.add(sku));
+                    syncFbaSelection(active);
                 });
 
                 // Individual checkbox handler
                 $(document).on('change', '.sku-select-checkbox', function() {
-                    const sku = $(this).data('sku');
+                    const sku = this.dataset.sku;
                     if ($(this).prop('checked')) {
                         selectedSkus.add(sku);
                     } else {
                         selectedSkus.delete(sku);
                     }
-                    updateSelectedCount();
-                    updateSelectAllCheckbox();
+                    syncFbaSelection();
                 });
 
                 // Apply All button handler
@@ -1499,14 +1530,14 @@
                 // Imperative DOM updater that mirrors what the Check column formatter renders
                 // for a given status. Used by AJAX flows that touch the live button without
                 // round-tripping through row.update().
-                function applyAcceptBtnStatus($el, status) {
+                applyAcceptBtnStatus = function($el, status) {
                     if (!$el || !$el.length) return;
                     const s = buildAcceptBtnState(status);
                     $el.html(s.html)
                        .attr('style', s.style)
                        .attr('title', s.title)
                        .attr('data-status', status || '');
-                }
+                };
 
                 // Same check-icon states as amazon-tabulator-view Accept/Push column.
                 function buildAcceptBtnState(status) {
@@ -1613,12 +1644,12 @@
                     increaseModeActive = false;
                     samePriceModeActive = false;
                     selectedSkus.clear();
-                    $('.sku-select-checkbox').prop('checked', false);
-                    if ($('#select-all-checkbox').length) $('#select-all-checkbox').prop('checked', false);
+                    syncFbaSelection();
+                    $('#target-roi-controls, #target-gpft-controls').hide();
                     $('#discount-input-container').hide();
                     $('#clear-sprice-btn').hide();
                     $('#price-pct-btn').removeClass('btn-warning btn-success btn-info').addClass('btn-primary')
-                        .html('<i class="fas fa-percent"></i> Price %');
+                        .html('<i class="fas fa-percent"></i> Prc Mode');
                     $('#apply-discount-btn').html('<i class="fas fa-check"></i> Apply');
                     $('#discount-type-select-wrap').show();
                     $('#discount-input-label').text('By how much:');
@@ -1626,7 +1657,6 @@
                         .val('')
                         .attr('placeholder', 'e.g. 10 or 2.50')
                         .attr('title', 'Enter % or $ amount to decrease/increase price');
-                    updateSelectedCount();
                 }
 
                 function setPricePctMode(mode) {
@@ -1636,7 +1666,18 @@
                     decreaseModeActive  = (mode === 'decrease');
                     increaseModeActive  = (mode === 'increase');
                     samePriceModeActive = (mode === 'same');
-                    $('#clear-sprice-btn').show();
+                    $('#target-roi-controls, #target-gpft-controls, #discount-input-container, #clear-sprice-btn').hide();
+                    if (mode === 'roi' || mode === 'gpft' || mode === 'clear') {
+                        const label = mode === 'clear' ? 'Clear S PRC' : (mode === 'roi' ? 'Target SGROI%' : 'Target SGPFT%');
+                        $('#price-pct-btn').removeClass('btn-warning btn-success btn-info').addClass('btn-primary').text(label);
+                        if (mode === 'clear') {
+                            $('#clear-sprice-btn').show();
+                        } else {
+                            $(`#target-${mode}-controls`).css('display', 'inline-flex');
+                            $(`#target-${mode}-input`).val('').focus();
+                        }
+                        return;
+                    }
                     $('#discount-input-container').show();
                     $('#discount-percentage-input').val('').focus();
 
@@ -1731,16 +1772,12 @@
                         } else {
                             showToast(`${actionText}: ${successCount} saved, ${errorCount} skipped/failed`, 'success');
                         }
-                        if (typeof updateSummary === 'function') updateSummary();
+                        refreshFbaPriceView();
                     }
 
-                    // Parallel — every selected SKU's request goes out at once (browser caps at ~6 concurrent).
+                    const activeRows = new Map(table.getRows('active').map(r => [fbaSkuKey(r.getData()), r]));
                     selectedSkus.forEach(sku => {
-                        let row = null;
-                        table.getRows().forEach(r => {
-                            const d = r.getData();
-                            if (!d.is_parent && d.SKU === sku) row = r;
-                        });
+                        const row = activeRows.get(sku);
                         if (!row) { errorCount++; bumpAndCheck(); return; }
 
                         const rowData = row.getData();
@@ -1813,14 +1850,7 @@
 
                     const $btn = $('#clear-sprice-btn');
                     const originalHtml = $btn.html();
-                    const targets = [];
-                    table.getRows().forEach(r => {
-                        const d = r.getData();
-                        if (!d.is_parent && selectedSkus.has(d.SKU)) {
-                            r.update({ S_Price: 0, 'SGPFT%': '', 'SGROI%': '', SPFT: 0, 'SROI%': '' });
-                            targets.push(d);
-                        }
-                    });
+                    const targets = table.getRows('active').filter(r => selectedSkus.has(fbaSkuKey(r.getData())));
                     if (!targets.length) { showToast('No matching SKUs found', 'error'); return; }
 
                     let okCount = 0, errCount = 0, finalized = false;
@@ -1841,17 +1871,23 @@
                         $btn.prop('disabled', false).html(originalHtml);
                         if (errCount === 0) showToast(`S.Price cleared for ${okCount} SKU(s)`, 'success');
                         else                showToast(`Cleared ${okCount}, failed ${errCount}`, 'error');
-                        if (typeof updateSummary === 'function') updateSummary();
+                        refreshFbaPriceView();
                     }
 
-                    targets.forEach(d => {
+                    targets.forEach(row => {
+                        const d = row.getData();
                         $.ajax({
                             url: '/update-fba-manual-data',
                             method: 'POST',
                             timeout: 15000,
                             headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
                             data: { sku: d.FBA_SKU || d.SKU, field: 's_price', value: 0 },
-                            success: function(resp) { if (resp && resp.success === false) errCount++; else okCount++; },
+                            success: function(resp) {
+                                if (resp && resp.success === false) { errCount++; return; }
+                                row.update({ S_Price: 0, 'SGPFT%': '', 'SGROI%': '', SPFT: 0, 'SROI%': '' });
+                                row.reformat();
+                                okCount++;
+                            },
                             error: function() { errCount++; },
                             complete: function() { done(); }
                         });
@@ -1900,9 +1936,9 @@
                     const skippedNoLp = [];
                     const skippedHighGpft = []; // GPFT only — when denominator (margin − target/100) ≤ 0
 
-                    table.getRows().forEach(function(r) {
+                    table.getRows('active').forEach(function(r) {
                         const d = r.getData();
-                        if (d.is_parent || !selectedSkus.has(d.SKU)) return;
+                        if (!selectedSkus.has(fbaSkuKey(d))) return;
                         const lp = parseFloat(d.LP) || 0;
                         if (lp <= 0) { skippedNoLp.push(d.SKU); return; }
                         const ship = parseFloat(d.FBA_Ship_Calculation) || 0;
@@ -1970,7 +2006,7 @@
                         } else {
                             showToast(`${labelText}: ${successCount} saved, ${errorCount} failed`, 'success');
                         }
-                        if (typeof updateSummary === 'function') updateSummary();
+                        refreshFbaPriceView();
                     }
 
                     rowsToProcess.forEach(function(item) {
@@ -2072,12 +2108,41 @@
                     return buckets.find(b => b.val > 0) || null;
                 }
 
+                let fbaAlert = '';
+                let fbaTotalRows = 0;
+
+                function fbaLmp(row) {
+                    return Number(row.LMP) > 0 ? Number(row.LMP) : Number(row.lmp_1) || 0;
+                }
+
+                function fbaPriceAlert(row, alert) {
+                    const price = Math.round(Number(row.FBA_Price) * 100);
+                    if (!(price > 0)) return false;
+                    if (alert === 'mismatch') {
+                        const suggested = Math.round(Number(row.S_Price) * 100);
+                        return Number(row.FBA_Quantity) > 0 && suggested > 0 && suggested !== price;
+                    }
+                    const lmp = Math.round(fbaLmp(row) * 100);
+                    if (!(lmp > 0)) return false;
+                    return alert === 'above' ? price > lmp : alert === 'below' && price * 5 < lmp * 4;
+                }
+
+                function fbaDilBand(value) {
+                    return value < 25 ? 'low' : value <= 50 ? 'mid' : 'high';
+                }
+
+                function refreshFbaPriceView() {
+                    if (fbaAlert === 'mismatch') table.refreshFilter();
+                    else updateSummary();
+                }
+
                 table = new Tabulator("#fba-table", {
                     ajaxURL: "/fba-data-json",
                     ajaxSorting: true,
                     layout: "fitData",
                     pagination: true,
                     paginationSize: 50,
+                    paginationSizeSelector: [25, 50, 100, 250],
                     paginationCounter: "rows",
                     initialSort: [{
                         column: "FBA_Dil",
@@ -2089,6 +2154,26 @@
                         }
                     },
                     columns: [
+                        {
+                            title: "Select",
+                            field: "_select",
+                            frozen: true,
+                            width: 40,
+                            hozAlign: "center",
+                            headerSort: false,
+                            titleFormatter: () => '<input type="checkbox" id="select-all-checkbox" title="Select all filtered SKUs across pages" aria-label="Select all filtered SKUs">',
+                            formatter: function(cell) {
+                                const sku = fbaSkuKey(cell.getRow().getData());
+                                if (!sku) return '';
+                                const box = document.createElement('input');
+                                box.type = 'checkbox';
+                                box.className = 'sku-select-checkbox';
+                                box.dataset.sku = sku;
+                                box.checked = selectedSkus.has(sku);
+                                box.setAttribute('aria-label', 'Select ' + sku);
+                                return box;
+                            }
+                        },
                         // {
                         //     title: "Parent",
                         //     field: "Parent",
@@ -2232,7 +2317,7 @@
                         // },
 
                         {
-                            title: "L30 FBA",
+                            title: "FBA L30",
                             field: "l30_units",
                             hozAlign: "center"
                         },
@@ -2246,10 +2331,7 @@
                                 const value = parseFloat(cell.getValue());
                                 if (isNaN(value)) return '';
                                 const formattedValue = `${value.toFixed(0)}%`;
-                                let color = '';
-                                if (value <= 50) color = 'red';
-                                else if (value <= 100) color = 'green';
-                                else color = 'purple';
+                                const color = { low: '#a00211', mid: '#1e7e34', high: '#e83e8c' }[fbaDilBand(value)];
                                 return `<span style="color:${color}; font-weight:600;">${formattedValue}</span>`;
                             },
                         },
@@ -2426,7 +2508,7 @@
                             formatter: function(cell) {
                                 const price = parseFloat(cell.getValue() || 0);
                                 const rowData = cell.getRow().getData();
-                                const lmp = parseFloat(rowData.LMP || rowData.lmp_1 || 0);
+                                const lmp = fbaLmp(rowData);
                                 let color = '';
                                 if (lmp > 0) {
                                     if (price > lmp) color = 'red';
@@ -2436,7 +2518,7 @@
                             }
                         },
                         {
-                            title: "Gpft",
+                            title: "GPFT%",
                             field: "GPFT%",
                             sorter: function(a, b) {
                                 const numA = parseFloat(a.replace(/<[^>]*>/g, '').replace('%', ''));
@@ -2489,10 +2571,7 @@
                                     return '';
                                 }
                                 
-                                // Fallback to lmp_1 if LMP is not available
-                                const lmpValue = value != null && value !== '' && parseFloat(value) > 0 
-                                    ? parseFloat(value) 
-                                    : parseFloat(rowData.lmp_1 || 0);
+                                const lmpValue = fbaLmp(rowData);
                                 
                                 const baseSku = sku
                                     .replace(/(?:\s+FBA)+\s*$/i, '')
@@ -2564,26 +2643,6 @@
                                 } else {
                                     return value || '';
                                 }
-                            }
-                        },
-                        {
-                            field: "_select",
-                            hozAlign: "center",
-                            headerSort: false,
-                            titleFormatter: function(column) {
-                                return `<div style="display: flex; align-items: center; justify-content: center; gap: 5px;">
-                                    <span>Select</span>
-                                    <input type="checkbox" id="select-all-checkbox" style="cursor: pointer;" title="Select All Filtered SKUs">
-                                </div>`;
-                            },
-                            formatter: function(cell) {
-                                const rowData = cell.getRow().getData();
-                                if (rowData.is_parent) return '';
-                                
-                                const sku = rowData.SKU;
-                                const isSelected = selectedSkus.has(sku);
-                                
-                                return `<input type="checkbox" class="sku-select-checkbox" data-sku="${sku}" ${isSelected ? 'checked' : ''} style="cursor: pointer;">`;
                             }
                         },
                         // {
@@ -2672,23 +2731,26 @@
 
 
                         {
-                            title: "S Price",
+                            title: "S PRC",
                             field: "S_Price",
                             hozAlign: "center",
+                            headerTooltip: "Editing this price saves and pushes it to Amazon FBA. Blue triangle: S PRC differs from the in-stock listing price.",
                             editor: "input",
                             formatter: function(cell) {
                                 const rowData = cell.getRow().getData();
                                 if (rowData.is_parent) return '';
                                 const price = parseFloat(cell.getValue());
                                 if (isNaN(price) || price <= 0) return '';
-                                const lmp = parseFloat(rowData.LMP || rowData.lmp_1 || 0);
+                                const lmp = fbaLmp(rowData);
                                 let color = '';
                                 if (lmp > 0) {
                                     if (price > lmp) color = 'red';
                                     else if (price < lmp) color = 'darkgreen';
                                 }
                                 const disp = color ? `color:${color};` : '';
-                                return `<span style="${disp} font-weight:600;">${price.toFixed(2)}</span>`;
+                                const warning = fbaPriceAlert(rowData, 'mismatch')
+                                    ? '<i class="fas fa-exclamation-triangle text-primary ms-1" title="S PRC differs from FBA price"></i>' : '';
+                                return `<span style="${disp} font-weight:600;">${price.toFixed(2)}</span>${warning}`;
                             },
                             cellEdited: function(cell) {
                                 var row  = cell.getRow();
@@ -2705,9 +2767,7 @@
                                 const merged = Object.assign({}, data, { S_Price: value });
                                 const sm = recalculateSPriceMetrics(merged, value);
                                 row.update(Object.assign({ S_Price: value }, sm));
-                                setTimeout(function() {
-                                    if (typeof updateSummary === 'function') updateSummary();
-                                }, 0);
+                                setTimeout(refreshFbaPriceView, 0);
 
                                 // ── Save to DB in background ───────────────────────────────
                                 $.ajax({
@@ -2723,11 +2783,13 @@
                                         if (response.success === false) {
                                             alert('Failed to save: ' + (response.error || 'Unknown error'));
                                             cell.restoreOldValue();
+                                            refreshFbaPriceView();
                                         }
                                     },
                                     error: function(xhr) {
                                         alert('Error saving price: ' + (xhr.responseJSON?.error || 'Network error'));
                                         cell.restoreOldValue();
+                                        refreshFbaPriceView();
                                     }
                                 });
 
@@ -2746,12 +2808,14 @@
                                             if (result.success === false) {
                                                 alert('Failed to push price: ' + (result.error || 'Unknown error'));
                                                 cell.restoreOldValue();
+                                                refreshFbaPriceView();
                                             }
                                         },
                                         error: function(xhr) {
                                             console.error('Failed to push price', xhr.responseJSON);
                                             alert('Error pushing price: ' + (xhr.responseJSON?.error || 'Network error'));
                                             cell.restoreOldValue();
+                                            refreshFbaPriceView();
                                         }
                                     });
                                 }
@@ -3350,48 +3414,35 @@
                     };
                 }
 
-                function updateSummary() {
-                    const data = table.getData().filter(row => !row.is_parent); // Exclude parent rows
-                    let totalTcos = 0;
-                    let totalSpendL30 = 0;
+                function updateSummary(rows = table.getData('active')) {
+                    const data = rows.filter(row => !row.is_parent);
                     let totalPftAmt = 0;
                     let totalSalesAmt = 0;
                     let totalLpAmt = 0;
                     let totalFbaInv = 0;
                     let totalFbaL30 = 0;
                     let zeroSoldSkuCount = 0;
-
-                    data.forEach(row => {
-                        if (parseFloat(row.FBA_Quantity) > 0) {
-                            totalTcos += parseFloat(row.TCOS_Percentage || 0);
-                            totalSpendL30 += parseFloat(row.Total_Spend_L30 || 0);
-                            totalPftAmt += parseFloat(row.PFT_AMT || 0);
-                            totalSalesAmt += parseFloat(row.SALES_AMT || 0);
-                            totalLpAmt += parseFloat(row.LP_AMT || 0);
-                            totalFbaInv += parseFloat(row.FBA_Quantity || 0);
-                            totalFbaL30 += parseFloat(row.l30_units || 0);
-
-                            // Count SKUs with 0 L30 units sold
-                            if ((parseFloat(row.l30_units || 0)) === 0) {
-                                zeroSoldSkuCount++;
-                            }
-                        }
-                    });
-
-                    let totalL30 = 0;
-                    data.forEach(row => {
-                        if (parseFloat(row.FBA_Quantity) > 0) {
-                            totalL30 += parseFloat(row.l30_units) || 0;
-                        }
-                    });
-
                     let totalViews = 0;
+                    const alerts = { above: 0, below: 0, mismatch: 0 };
+
                     data.forEach(row => {
-                        if (parseFloat(row.FBA_Quantity) > 0) {
-                            totalViews += parseFloat(row.Current_Month_Views) || 0;
-                        }
+                        totalPftAmt += parseFloat(row.PFT_AMT) || 0;
+                        totalSalesAmt += parseFloat(row.SALES_AMT) || 0;
+                        totalLpAmt += parseFloat(row.LP_AMT) || 0;
+                        totalFbaInv += parseFloat(row.FBA_Quantity) || 0;
+                        totalFbaL30 += parseFloat(row.l30_units) || 0;
+                        totalViews += parseFloat(row.Current_Month_Views) || 0;
+                        if (!(Number(row.l30_units) > 0)) zeroSoldSkuCount++;
+                        for (const key in alerts) if (fbaPriceAlert(row, key)) alerts[key]++;
                     });
-                    const avgCVR = totalViews > 0 ? (totalL30 / totalViews * 100) : 0;
+
+                    $('#fba-rows-badge').text('Rows: ' + data.length.toLocaleString()
+                        + (data.length === fbaTotalRows ? '' : ' / ' + fbaTotalRows.toLocaleString()));
+                    $('#more-sold-sku-count-badge').text('> 0 Sold: ' + (data.length - zeroSoldSkuCount));
+                    $('[data-fba-alert="above"]').text('Price > LMP: ' + alerts.above);
+                    $('[data-fba-alert="below"]').text('Price < 80% LMP: ' + alerts.below);
+                    $('#fba-mismatch-count').text(alerts.mismatch);
+                    const avgCVR = totalViews > 0 ? (totalFbaL30 / totalViews * 100) : 0;
                     const cvrStyle = (typeof fbaCvrStyle === 'function')
                         ? fbaCvrStyle(avgCVR)
                         : { color: '#000000', bg: 'transparent' };
@@ -3403,32 +3454,12 @@
                     $('#total-views-badge').text('Views: ' + totalViews.toLocaleString());
                     
 
-                    // Global Ads% drives the per-row Ads% / PRFT% / ROI% / SPft% column formatters.
-                    // If the Amazon channel value (from channel_master_calculated_data) has been fetched,
-                    // prefer it so the per-row column matches the "Ads" badge and the all-marketplace-master page.
-                    // Otherwise fall back to the locally-computed totalSpendL30 / totalSalesAmt ratio.
-                    const adsPercent = totalSalesAmt > 0 ? ((totalSpendL30 / totalSalesAmt) * 100).toFixed(1) : 0;
-                    window._fbaGlobalAdsPercent = (typeof window._fbaAmazonChannelAdsPct === 'number')
-                        ? window._fbaAmazonChannelAdsPct
-                        : (parseFloat(adsPercent) || 0);
-                    if (table) {
-                        const col = table.getColumn('TCOS_Percentage');
-                        if (col) col.getCells().forEach(c => c.setValue(c.getValue(), true));
-                        // Redraw PRFT%, ROI%, SPft% — all use global Ads%
-                        ['TPFT', 'ROI', 'SPFT'].forEach(function(f) {
-                            const c2 = table.getColumn(f);
-                            if (c2) c2.getCells().forEach(c => c.setValue(c.getValue(), true));
-                        });
-                    }
                     $('#total-fba-inv-badge').text('INV: ' + Math.round(totalFbaInv).toLocaleString());
-                    $('#total-fba-l30-badge').text('L30: ' + Math.round(totalFbaL30).toLocaleString());
+                    $('#total-fba-l30-badge').text('FBA L30: ' + Math.round(totalFbaL30).toLocaleString());
                     // DIL = (Total FBA L30 sold / Total FBA INV) × 100
                     const avgDilPercent = totalFbaInv > 0 ? (totalFbaL30 / totalFbaInv) * 100 : 0;
                     // Color buckets: < 25% red, 25–50% green, > 50% pink
-                    let dilBg;
-                    if (avgDilPercent < 25)       dilBg = '#a00211'; // red
-                    else if (avgDilPercent <= 50) dilBg = '#28a745'; // green
-                    else                          dilBg = '#e83e8c'; // pink
+                    const dilBg = { low: '#a00211', mid: '#28a745', high: '#e83e8c' }[fbaDilBand(avgDilPercent)];
                     $('#avg-dil-percent-badge')
                         .text('DIL: ' + Math.round(avgDilPercent) + '%')
                         .css('background-color', dilBg)
@@ -3455,32 +3486,34 @@
                 }
 
 
-                // INV 0 and More than 0 Filter
+                // Apply the toolbar together, preserving Tabulator's SKU and parent header searches.
                 function applyFilters() {
                     const inventoryFilter = $('#inventory-filter').val();
+                    const soldFilter = $('#sold-filter').val();
+                    const dilFilter = $('#fba-dil-filter').val();
                     const gpftFilter = $('#gpft-filter').val();
                     const roiFilter = $('#roi-filter').val();
                     const cvrFilter = $('#cvr-filter').val();
                     const cvrTrendFilter = $('#cvr-trend-filter').val();
                     const invAgeFilter = $('#inv-age-filter').val();
 
-                    table.clearFilter(true);
-
-                    if (inventoryFilter === 'zero') {
-                        table.addFilter('FBA_Quantity', '=', 0);
-                    } else if (inventoryFilter === 'more') {
-                        table.addFilter('FBA_Quantity', '>', 0);
-                    }
-
-                    // Parent rows are always hidden — only child SKUs are shown
-                    table.addFilter(function(data) {
-                        return data.is_parent !== true;
+                    $('[data-fba-sold]').each(function() {
+                        this.setAttribute('aria-pressed', this.dataset.fbaSold === soldFilter);
+                    });
+                    $('[data-fba-alert]').each(function() {
+                        this.setAttribute('aria-pressed', this.dataset.fbaAlert === fbaAlert);
                     });
 
+                    const filters = [row => !row.is_parent];
+                    if (inventoryFilter === 'zero') filters.push(row => Number(row.FBA_Quantity) === 0);
+                    if (inventoryFilter === 'more') filters.push(row => Number(row.FBA_Quantity) > 0);
+                    if (soldFilter !== 'all') filters.push(row => (Number(row.l30_units) > 0) === (soldFilter === 'sold'));
+                    if (dilFilter !== 'all') filters.push(row => fbaDilBand(Number(row.FBA_Dil) || 0) === dilFilter);
+                    if (fbaAlert) filters.push(row => fbaPriceAlert(row, fbaAlert));
+
                     if (gpftFilter !== 'all') {
-                        table.addFilter(function(data) {
-                            if (data.is_parent) return true;
-                            const gpftStr = data['GPFT%'] || '';
+                        filters.push(function(data) {
+                            const gpftStr = String(data['GPFT%'] || '');
                             const gpft = parseFloat(gpftStr.replace('%', '').replace(/<[^>]*>/g, '')) || 0;
                             
                             if (gpftFilter === 'negative') return gpft < 0;
@@ -3496,8 +3529,7 @@
                     }
 
                     if (roiFilter !== 'all') {
-                        table.addFilter(function(data) {
-                            if (data.is_parent) return true;
+                        filters.push(function(data) {
                             const roi = parseFloat(data['ROI']) || 0;
                             if (roiFilter === 'lt40')   return roi < 40;
                             if (roiFilter === 'gt125')  return roi > 125;
@@ -3509,8 +3541,7 @@
                     // CVR% buckets on CVR L30 (Amazon datasheet / AMZ_L30 ÷ AMZ_Sess30).
                     // Buckets: 0 exactly, 0.01–4.99, 5–14.99, > 15.
                     if (cvrFilter !== 'all') {
-                        table.addFilter(function(data) {
-                            if (data.is_parent) return true;
+                        filters.push(function(data) {
                             const cvr = fbaCvrL30FromRow(data);
                             if (cvrFilter === '0')      return cvr === 0;
                             if (cvrFilter === '0-5')    return cvr > 0 && cvr < 5;
@@ -3522,8 +3553,7 @@
 
                     if (cvrTrendFilter !== 'all') {
                         // Strict decimal comparison — any difference, however small, counts.
-                        table.addFilter(function(data) {
-                            if (data.is_parent) return true;
+                        filters.push(function(data) {
                             const cvrL30 = fbaCvrL30FromRow(data);
                             const cvrL60 = fbaCvrL60FromRow(data);
                             if (cvrTrendFilter === 'l60_gt_l30') return cvrL60 > cvrL30;
@@ -3533,9 +3563,7 @@
                     }
 
                     if (invAgeFilter !== 'all') {
-                        table.addFilter(function(data) {
-                            if (data.is_parent) return true;
-
+                        filters.push(function(data) {
                             // Bucket-range based options – find oldest bucket with units
                             const ageData = data.age_data;
                             if (!ageData) return false;
@@ -3560,15 +3588,12 @@
                     const searchRaw = ($('#fba-global-search').val() || '').trim();
                     if (searchRaw !== '') {
                         const searchLower = searchRaw.toLowerCase();
-                        table.addFilter(function(data) {
+                        filters.push(function(data) {
                             const strip = function(v) {
                                 if (v == null || v === '') return '';
                                 return String(v).replace(/<[^>]*>/g, '').toLowerCase();
                             };
                             const includes = function(v) { return strip(v).indexOf(searchLower) !== -1; };
-                            if (data.is_parent) {
-                                return includes(data.Parent) || includes(data.SKU);
-                            }
                             const fields = ['Parent', 'SKU', 'FBA_SKU', 'ASIN', 'Barcode', 'UPC_Codes', 'WH_ACT'];
                             for (let i = 0; i < fields.length; i++) {
                                 if (includes(data[fields[i]])) return true;
@@ -3576,50 +3601,38 @@
                             return false;
                         });
                     }
+                    table.setFilter(row => filters.every(matches => matches(row)));
                 }
 
                 let fbaSearchDebounce = null;
                 $('#fba-global-search').on('input', function() {
                     clearTimeout(fbaSearchDebounce);
-                    fbaSearchDebounce = setTimeout(function() {
-                        applyFilters();
-                        updateSummary();
-                    }, 200);
+                    fbaSearchDebounce = setTimeout(applyFilters, 200);
                 });
                 $('#fba-global-search-clear').on('click', function() {
+                    clearTimeout(fbaSearchDebounce);
                     $('#fba-global-search').val('');
                     applyFilters();
-                    updateSummary();
                 });
 
-                $('#inventory-filter').on('change', function() {
+                $('#fba-toolbar select').on('change', applyFilters);
+                $('[data-fba-sold]').on('click', function() {
+                    const value = this.dataset.fbaSold;
+                    $('#sold-filter').val($('#sold-filter').val() === value ? 'all' : value);
                     applyFilters();
-                    updateSummary();
                 });
-
-                $('#gpft-filter').on('change', function() {
+                $('[data-fba-alert]').on('click', function() {
+                    fbaAlert = fbaAlert === this.dataset.fbaAlert ? '' : this.dataset.fbaAlert;
                     applyFilters();
-                    updateSummary();
                 });
-
-                $('#roi-filter').on('change', function() {
+                $('#fba-reset-filters').on('click', function() {
+                    clearTimeout(fbaSearchDebounce);
+                    $('#fba-toolbar select').val('all');
+                    $('#inventory-filter').val('more');
+                    $('#fba-global-search').val('');
+                    fbaAlert = '';
+                    table.clearHeaderFilter();
                     applyFilters();
-                    updateSummary();
-                });
-
-                $('#cvr-filter').on('change', function() {
-                    applyFilters();
-                    updateSummary();
-                });
-
-                $('#cvr-trend-filter').on('change', function() {
-                    applyFilters();
-                    updateSummary();
-                });
-
-                $('#inv-age-filter').on('change', function() {
-                    applyFilters();
-                    updateSummary();
                 });
 
                 // AJAX Import Handler
@@ -3649,7 +3662,6 @@
                                 $('#importModal').modal('hide');
                                 $('#importForm')[0].reset();
                                 table.setData('/fba-data-json');
-                                updateSummary();
                             }
                         },
                         error: function(xhr) {
@@ -3794,7 +3806,6 @@
                     applyColumnVisibilityFromServer();
                     buildColumnDropdown();
                     applyFilters(); // Apply default filters on load
-                    updateSummary();
                     loadAmazonChannelAdsBadge();
 
                     // Set up periodic background retry check (every 30 seconds)
@@ -3855,20 +3866,25 @@
                     });
                 }
 
-                table.on('dataLoaded', function() {
-                    updateSummary();
-                    // Sync checkboxes with selectedSkus
-                    table.getRows().forEach(tableRow => {
-                        const rowData = tableRow.getData();
-                        if (!rowData.is_parent) {
-                            const checkbox = $(tableRow.getElement()).find('.sku-select-checkbox');
-                            if (checkbox.length) {
-                                checkbox.prop('checked', selectedSkus.has(rowData.SKU));
-                            }
-                        }
+                table.on('dataLoaded', function(rows) {
+                    fbaTotalRows = rows.filter(row => !row.is_parent).length;
+                    // Ads is channel-wide, even when the other badges reflect a filtered subset.
+                    if (typeof window._fbaAmazonChannelAdsPct === 'number') return;
+                    let spend = 0, sales = 0;
+                    rows.forEach(row => {
+                        if (row.is_parent || !(Number(row.FBA_Quantity) > 0)) return;
+                        spend += parseFloat(row.Total_Spend_L30) || 0;
+                        sales += parseFloat(row.SALES_AMT) || 0;
                     });
-                    updateSelectAllCheckbox();
+                    window._fbaGlobalAdsPercent = sales > 0 ? Number((spend / sales * 100).toFixed(1)) : 0;
                 });
+
+                table.on('dataFiltered', function(filters, rows) {
+                    const data = rows.map(row => row.getData());
+                    syncFbaSelection(data);
+                    updateSummary(data);
+                });
+                table.on('renderComplete', syncFbaRowCheckboxes);
 
                 // Toggle column from dropdown
                 document.getElementById("column-dropdown-menu").addEventListener("change", function(e) {
