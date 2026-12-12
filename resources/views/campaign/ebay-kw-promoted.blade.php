@@ -70,10 +70,10 @@
             @if (! empty($utilAfterBgt))
             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="BGT Rules">BGT Rules</button>
             <button type="button" class="btn btn-sm btn-outline-primary" id="ekp-bgt-cap-btn" data-bs-toggle="modal" data-bs-target="#ekpBgtCapModal" title="BGT CAP rules">BGT CAP <span class="badge bg-secondary ms-1" id="ekp-bgt-cap-state">OFF</span></button>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpSbidModal" title="SBID rule">SBID Rule</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#amazonAdsSbidRuleModal" title="SBID rule">SBID Rule</button>
             @else
-            <button type="button" class="btn btn-sm btn-outline-warning text-dark" data-bs-toggle="modal" data-bs-target="#ekpSbgtModal" title="Same SBGT rule as Amazon Ads">SBGT</button>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpSbidModal" title="Same SBID rule as Amazon Ads">SBID</button>
+            <button type="button" class="btn btn-sm btn-outline-warning text-dark" data-bs-toggle="modal" data-bs-target="#ekpSbgtModal" title="eBay SBGT rule">SBGT</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpSbidModal" title="eBay SBID rule">SBID</button>
             @endif
         </div>
         <input type="text" id="ekp-search" class="form-control form-control-sm" placeholder="Search campaign…">
@@ -84,6 +84,9 @@
         </div>
     </div>
 </div>
+@isset($budgetCap)
+@include('amazon_ads.partials.sbid-rule-modal', ['ebaySbid' => true])
+@else
 <div class="modal fade" id="ekpSbgtModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
@@ -92,7 +95,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <p class="small text-muted mb-2">Same BGT Vs ACOS bands as Amazon Ads. SBGT on this page is that band plus the Amazon Bgt CVR and Bgt Dil amounts, then floored.</p>
+                <p class="small text-muted mb-2">SBGT uses this account’s ACOS, CVR and Dil bands, rounded down to whole dollars.</p>
                 <div id="ekp-sbgt-bands"></div>
                 <p class="small text-danger mb-0" id="ekp-sbgt-err"></p>
             </div>
@@ -110,7 +113,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <p class="small text-muted mb-2">Same rule as Amazon Ads. Both UB7 and UB1 below the first threshold use the low box. Both below Low % but not that low use the middle box. Both above High % use L1 CPC times the high multiplier. Anything else is blank.</p>
+                <p class="small text-muted mb-2">These settings apply to this eBay account only. Both UB7 and UB1 below the first threshold use the low box. Both below Low % but not that low use the middle box. Both above High % use L1 CPC times the high multiplier. Anything else is blank.</p>
                 <div class="row g-2" id="ekp-sbid-fields"></div>
                 <p class="small text-danger mb-0" id="ekp-sbid-err"></p>
             </div>
@@ -120,6 +123,7 @@
         </div>
     </div>
 </div>
+@endisset
 @isset($budgetCap)
 @include('amazon_ads.partials.bgt-rules-modal', ['ebayBgt' => true])
 <div class="modal fade" id="ekpBgtCapModal" tabindex="-1" aria-labelledby="ekpCapTitle" aria-hidden="true">
@@ -283,23 +287,26 @@
 @endsection
 
 @section('script-after-vite')
+@isset($budgetCap)
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+@endisset
 <script src="https://unpkg.com/tabulator-tables@6.2.1/dist/js/tabulator.min.js"></script>
 <script>
 const money = (cell) => '$' + Number(cell.getValue() || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = (cell) => Number(cell.getValue() || 0).toLocaleString();
 const pct = (cell) => Number(cell.getValue() || 0).toFixed(1) + '%';
-const EKP_ACOS_BANDS = @json($acosBands ?? []);
+let ekpAcosBands = @json($acosBands ?? []);
 function acosTierColor(v) {
     const a = Math.round(Number(v) || 0);
     let hit = null;
     let highest = null;
     let lowest = null;
-    EKP_ACOS_BANDS.forEach(function (b) {
+    ekpAcosBands.forEach(function (b) {
         let from = parseFloat(b.acos_from);
         let to = parseFloat(b.acos_to);
         if (!isFinite(from)) from = 0;
         if (!isFinite(to)) to = 9999;
-        if (a >= from && a <= to) hit = b;
+        if (!hit && a >= from && a <= to) hit = b;
         if (!highest || from > parseFloat(highest.acos_from)) highest = b;
         if (!lowest || from < parseFloat(lowest.acos_from)) lowest = b;
     });
@@ -554,7 +561,7 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         { title: 'Bgt', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
         ...(EKP_UTIL_AFTER_BGT ? [EKP_UTIL.l1, EKP_UTIL.l7, EKP_UTIL.l2] : []),
         { title: 'SBGT', field: 'sbgt', formatter: sbgtFmt, sorter: 'number', width: 80, headerTooltip: 'BGT ACOS + Bgt CVR + Bgt Dil, then floored.' + (EKP_UTIL_AFTER_BGT ? ' BGT CAP can lower this suggestion based on L30 ACOS or Dil.' : '') },
-        { title: 'SBID', field: 'sbid', formatter: sbidFmt, sorter: 'number', width: 80, headerTooltip: 'Same as Amazon Ads SBID: UB7 and UB1 against the SBID rule, then L1, L2, or L7 CPC.' },
+        { title: 'SBID', field: 'sbid', formatter: sbidFmt, sorter: 'number', width: 80, headerTooltip: 'Uses this account’s UB7 and UB1 thresholds, then L1, L2, or L7 CPC.' },
         metricGroup('l30', 'L30', 'ekp-h-l30'),
         metricGroup('l7', 'L7', 'ekp-h-l7'),
         metricGroup('l2', 'L2', 'ekp-h-l2'),
@@ -608,6 +615,8 @@ document.getElementById('ekp-fetch').addEventListener('click', function () {
 });
 
 const ekpCsrf = document.querySelector('meta[name="csrf-token"]').content;
+const ekpSbidRuleUrl = @json($sbidRuleUrl);
+const ekpBudgetRulesUrl = @json($budgetRulesUrl);
 const ekpEsc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ekpJson = (url, body) => fetch(url, {
     method: body ? 'POST' : 'GET',
@@ -615,6 +624,26 @@ const ekpJson = (url, body) => fetch(url, {
     body: body ? JSON.stringify(body) : undefined,
 }).then(r => r.json().then(j => { if (!r.ok) throw new Error(j.message || 'Save failed'); return j; }));
 
+@isset($budgetCap)
+@include('amazon_ads.partials.sbid-rule-script')
+const paintEbaySbid = initSbidRuleEditor({
+    ruleUrl: ekpSbidRuleUrl,
+    csrfToken: ekpCsrf,
+    minKey: 'ebay2SbidPanelMin',
+    rows: () => table.getData('active').map(row => ({
+        'U7%': bgtUtil(row, 'l7', 7),
+        'U1%': bgtUtil(row, 'l1', 1),
+        costPerClick: row.l1?.cpc,
+        CPC2: row.l2?.cpc,
+        CPC3: row.l7?.cpc,
+    })),
+    escape: ekpEsc,
+    refresh: () => table.setData(),
+});
+table.on('dataFiltered', function () {
+    if (document.getElementById('amazonAdsSbidRuleModal').classList.contains('show')) paintEbaySbid();
+});
+@else
 const SBID_FIELDS = [
     ['util_vlow', 'Under %'], ['util_low', 'Low %'], ['util_high', 'High %'],
     ['vlow_mult_l1', 'Under × L1'], ['vlow_mult_l2', 'Under × L2'], ['vlow_mult_l7', 'Under × L7'],
@@ -626,7 +655,8 @@ const SBID_FIELDS = [
 document.getElementById('ekpSbidModal').addEventListener('show.bs.modal', function () {
     const host = document.getElementById('ekp-sbid-fields');
     document.getElementById('ekp-sbid-err').textContent = '';
-    ekpJson(@json(route('amazon.ads.sbid-rule'))).then(function (body) {
+    host.innerHTML = '';
+    ekpJson(ekpSbidRuleUrl).then(function (body) {
         const rule = body.rule || {};
         host.innerHTML = SBID_FIELDS.map(function (f) {
             return '<div class="col-6 col-md-4"><label class="form-label small mb-0">' + f[1] + '</label>'
@@ -639,7 +669,7 @@ document.getElementById('ekp-sbid-save').addEventListener('click', function () {
     if (!inputs.length) return;
     const payload = {};
     inputs.forEach(function (el) { payload[el.dataset.sbid] = el.value; });
-    ekpJson(@json(route('amazon.ads.sbid-rule.save')), payload).then(function () {
+    ekpJson(ekpSbidRuleUrl, payload).then(function () {
         bootstrap.Modal.getInstance(document.getElementById('ekpSbidModal')).hide();
         table.setData();
     }).catch(function (e) { document.getElementById('ekp-sbid-err').textContent = e.message; });
@@ -648,8 +678,9 @@ document.getElementById('ekp-sbid-save').addEventListener('click', function () {
 document.getElementById('ekpSbgtModal').addEventListener('show.bs.modal', function () {
     const host = document.getElementById('ekp-sbgt-bands');
     document.getElementById('ekp-sbgt-err').textContent = '';
-    ekpJson(@json(route('amazon.ads.bgt-rule'))).then(function (body) {
-        const bands = (body.rule && body.rule.bands) || [];
+    host.innerHTML = '';
+    ekpJson(ekpBudgetRulesUrl).then(function (body) {
+        const bands = body.rules.acos.bands;
         host.innerHTML = '<table class="table table-sm mb-0"><thead><tr><th>From %</th><th>To %</th><th>SBGT</th><th>Label</th></tr></thead><tbody>'
             + bands.map(function (b, i) {
                 return '<tr data-band="' + i + '">'
@@ -670,18 +701,20 @@ document.getElementById('ekp-sbgt-save').addEventListener('click', function () {
         tr.querySelectorAll('[data-k]').forEach(function (el) { band[el.dataset.k] = el.value; });
         bands.push(band);
     });
-    ekpJson(@json(route('amazon.ads.bgt-rule.save')), { bands: bands }).then(function () {
+    ekpJson(ekpBudgetRulesUrl, { acos: { bands } }).then(function (body) {
+        ekpAcosBands = body.rules.acos.bands;
         bootstrap.Modal.getInstance(document.getElementById('ekpSbgtModal')).hide();
         table.setData();
     }).catch(function (e) { document.getElementById('ekp-sbgt-err').textContent = e.message; });
 });
+@endisset
 
 @isset($budgetCap)
 const EKP_BGT_COLORS = ['#dc2626', '#2563eb', '#16a34a', '#ca8a04', '#ea580c', '#db2777', '#7c3aed', '#0f766e'];
 const EKP_BGT_PANELS = [
-    { body: 'amazonAdsBgtRuleBandsBody', add: 'amazonAdsBgtRuleAddBandBtn', err: 'amazonAdsBgtRuleModalError', from: 'acos_from', to: 'acos_to', amt: 'sbgt', get: @json(route('amazon.ads.bgt-rule')), save: @json(route('amazon.ads.bgt-rule.save')), value: function (row) { return row.l30 && row.l30.present ? Number(row.l30.acos) : null; } },
-    { body: 'amazonAdsBgtCvrRuleBandsBody', add: 'amazonAdsBgtCvrRuleAddBandBtn', err: 'amazonAdsBgtCvrRuleModalError', from: 'cvr_from', to: 'cvr_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-cvr-rule')), save: @json(route('amazon.ads.bgt-cvr-rule.save')), value: function (row) { return row.l30 ? Number(row.l30.cvr) : null; } },
-    { body: 'amazonAdsBgtDilRuleBandsBody', add: 'amazonAdsBgtDilRuleAddBandBtn', err: 'amazonAdsBgtDilRuleModalError', from: 'dil_from', to: 'dil_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-dil-rule')), save: @json(route('amazon.ads.bgt-dil-rule.save')), value: function (row) { return row.dil == null ? null : Number(row.dil); } },
+    { key: 'acos', body: 'amazonAdsBgtRuleBandsBody', add: 'amazonAdsBgtRuleAddBandBtn', from: 'acos_from', to: 'acos_to', amt: 'sbgt', value: row => row.l30?.present ? Number(row.l30.acos) : null },
+    { key: 'cvr', body: 'amazonAdsBgtCvrRuleBandsBody', add: 'amazonAdsBgtCvrRuleAddBandBtn', from: 'cvr_from', to: 'cvr_to', amt: 'bgt', value: row => row.l30 ? Number(row.l30.cvr) : null },
+    { key: 'dil', body: 'amazonAdsBgtDilRuleBandsBody', add: 'amazonAdsBgtDilRuleAddBandBtn', from: 'dil_from', to: 'dil_to', amt: 'bgt', value: row => row.dil == null ? null : Number(row.dil) },
 ];
 function ekpBgtRows() {
     try { return table.getData() || []; } catch (e) { return []; }
@@ -797,8 +830,6 @@ function ekpBgtRender(panel) {
     ekpBgtPaintCounts(panel);
 }
 function ekpBgtAdd(panel) {
-    if (!Array.isArray(panel.bands)) panel.bands = [];
-    panel.dirty = true;
     ekpBgtRead(panel);
     const last = panel.bands[panel.bands.length - 1];
     const from = last ? parseFloat(last[panel.to]) : 0;
@@ -818,25 +849,34 @@ function ekpBgtAdd(panel) {
     panel.bands.push(band);
     ekpBgtRender(panel);
 }
-function ekpBgtLoad() {
-    const st = document.getElementById('amz-bgt-status');
-    EKP_BGT_PANELS.forEach(function (panel) {
-        if (!Array.isArray(panel.bands)) panel.bands = [];
-        ekpJson(panel.get).then(function (body) {
-            if (panel.dirty) return;
-            const bands = (body.rule && body.rule.bands) || body.bands || [];
-            panel.bands = bands.map(function (b) { return Object.assign({}, b); });
-            ekpBgtRender(panel);
-            ekpBgtPaintSum();
-        }).catch(function (e) {
-            if (st) st.textContent = e.message || 'Could not load rules.';
-            ekpBgtRender(panel);
-        });
-    });
-}
 const ekpBgtModal = document.getElementById('amazonAdsBgtRulesModal');
 if (ekpBgtModal) {
-    EKP_BGT_PANELS.forEach(function (panel) { panel.bands = []; });
+    const saveBtn = document.getElementById('amazonAdsBgtSaveApplyBtn');
+    const st = document.getElementById('amz-bgt-status');
+    let loadSequence = 0;
+    ekpBgtModal.addEventListener('show.bs.modal', async function () {
+        const sequence = ++loadSequence;
+        saveBtn.disabled = true;
+        st.textContent = 'Loading rules…';
+        ekpBgtPaintSum();
+        EKP_BGT_PANELS.forEach(panel => {
+            document.getElementById(panel.add).disabled = true;
+            document.getElementById(panel.body).replaceChildren();
+        });
+        try {
+            const { rules } = await ekpJson(ekpBudgetRulesUrl);
+            if (sequence !== loadSequence) return;
+            EKP_BGT_PANELS.forEach(panel => {
+                panel.bands = rules[panel.key].bands;
+                ekpBgtRender(panel);
+                document.getElementById(panel.add).disabled = false;
+            });
+            saveBtn.disabled = false;
+            st.textContent = '';
+        } catch (e) {
+            if (sequence === loadSequence) st.textContent = e.message || 'Could not load rules.';
+        }
+    });
     ekpBgtModal.addEventListener('click', function (e) {
         const t = e.target && e.target.closest ? e.target : (e.target && e.target.parentElement);
         if (!t || !t.closest) return;
@@ -865,23 +905,17 @@ if (ekpBgtModal) {
             col.classList.toggle('is-max', on);
         }
     });
-    ekpBgtModal.addEventListener('show.bs.modal', ekpBgtLoad);
-    ekpBgtLoad();
-    const saveBtn = document.getElementById('amazonAdsBgtSaveApplyBtn');
-    if (saveBtn) saveBtn.addEventListener('click', function () {
-        const st = document.getElementById('amz-bgt-status');
-        if (EKP_BGT_PANELS.some(function (panel) { return !panel.bands; })) return;
-        EKP_BGT_PANELS.forEach(ekpBgtRead);
-        if (st) st.textContent = 'Saving rules…';
+    saveBtn.addEventListener('click', function () {
+        const payload = {};
+        EKP_BGT_PANELS.forEach(panel => {
+            ekpBgtRead(panel);
+            payload[panel.key] = { bands: panel.bands };
+        });
+        st.textContent = 'Saving rules…';
         saveBtn.disabled = true;
-        Promise.all(EKP_BGT_PANELS.map(function (panel) {
-            return ekpJson(panel.save, { bands: panel.bands }).catch(function (e) {
-                const err = document.getElementById(panel.err);
-                if (err) { err.textContent = e.message; err.classList.remove('d-none'); }
-                throw e;
-            });
-        })).then(function () {
-            if (st) st.textContent = 'Saved.';
+        ekpJson(ekpBudgetRulesUrl, payload).then(function (body) {
+            ekpAcosBands = body.rules.acos.bands;
+            st.textContent = 'Saved.';
             bootstrap.Modal.getInstance(ekpBgtModal).hide();
             table.setData();
         }).catch(function (e) {

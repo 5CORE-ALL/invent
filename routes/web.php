@@ -7898,6 +7898,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::controller(EbayKwPromotedController::class)->group(function () {
         Route::get('/ebay/kw-promoted', 'index')->name('ebay.kw.promoted');
         Route::get('/ebay/kw-promoted/data', 'data')->name('ebay.kw.promoted.data');
+        Route::match(['get', 'post'], '/ebay/kw-promoted/sbid-rule', 'sbidRule')->name('ebay.kw.promoted.sbid-rule');
+        Route::match(['get', 'post'], '/ebay/kw-promoted/bgt-rules', 'budgetRules')->name('ebay.kw.promoted.bgt-rules');
         Route::post('/ebay/kw-promoted/pull', 'pull')->name('ebay.kw.promoted.pull');
         Route::get('/ebay/kw-promoted/pull-status', 'pullStatus')->name('ebay.kw.promoted.pull.status');
     });
@@ -7905,6 +7907,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::controller(EbayKwPromotedController::class)->group(function () {
         Route::get('/ebay2/kw-promoted', 'index')->defaults('account', 'ebay2')->name('ebay2.kw.promoted');
         Route::get('/ebay2/kw-promoted/data', 'data')->defaults('account', 'ebay2')->name('ebay2.kw.promoted.data');
+        Route::match(['get', 'post'], '/ebay2/kw-promoted/sbid-rule', 'sbidRule')->defaults('account', 'ebay2')->name('ebay2.kw.promoted.sbid-rule');
+        Route::match(['get', 'post'], '/ebay2/kw-promoted/bgt-rules', 'budgetRules')->defaults('account', 'ebay2')->name('ebay2.kw.promoted.bgt-rules');
         Route::post('/ebay2/kw-promoted/budget-cap', 'saveBudgetCap')->defaults('account', 'ebay2')->name('ebay2.kw.promoted.budget-cap');
         Route::post('/ebay2/kw-promoted/pull', 'pull')->defaults('account', 'ebay2')->name('ebay2.kw.promoted.pull');
         Route::get('/ebay2/kw-promoted/pull-status', 'pullStatus')->defaults('account', 'ebay2')->name('ebay2.kw.promoted.pull.status');

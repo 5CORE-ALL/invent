@@ -12,7 +12,9 @@ use App\Support\AmazonAcosSbgtRule;
 use App\Support\AmazonAdsBgtCvrRule;
 use App\Support\AmazonAdsBgtDilRule;
 use App\Support\AmazonAdsSbgt;
+use App\Support\AmazonAdsSbidRule;
 use App\Support\Ebay2PromotedBudgetCap;
+use App\Support\EbayKwPromotedRules;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +27,7 @@ class EbayKwPromotedController extends Controller
     public function index()
     {
         $cfg = $this->cfg();
+        $prefix = $this->account() === 'ebay2' ? 'ebay2.kw.promoted' : 'ebay.kw.promoted';
 
         return view('campaign.ebay-kw-promoted', [
             'pageTitle' => $cfg['title'],
@@ -32,7 +35,9 @@ class EbayKwPromotedController extends Controller
             'dataRoute' => $cfg['data_route'],
             'pullRoute' => $cfg['pull_route'],
             'statusRoute' => $cfg['status_route'],
-            'acosBands' => $this->acosBands(),
+            'sbidRuleUrl' => route($prefix.'.sbid-rule'),
+            'budgetRulesUrl' => route($prefix.'.bgt-rules'),
+            'acosBands' => EbayKwPromotedRules::load($this->account())['acos']['bands'],
             'utilAfterBgt' => $this->account() === 'ebay2',
             'budgetCap' => $this->account() === 'ebay2' ? Ebay2PromotedBudgetCap::load() : null,
         ]);
@@ -55,27 +60,49 @@ class EbayKwPromotedController extends Controller
         return response()->json(['rule' => $rule]);
     }
 
-    /**
-     * Same ACOS bands and colors as /amazon-ads/all (BGT Vs ACOS).
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function acosBands(): array
+    public function sbidRule(Request $request): JsonResponse
     {
-        try {
-            $bands = AmazonAcosSbgtRule::resolvedRule()['bands'] ?? [];
-        } catch (\Throwable $e) {
-            $bands = AmazonAcosSbgtRule::defaultSbgtBands();
+        $account = $this->account();
+        if ($request->isMethod('post')) {
+            $input = $request->validate(array_fill_keys(array_keys(AmazonAdsSbidRule::defaults()), 'required|numeric'));
+            try {
+                $rules = EbayKwPromotedRules::save($account, ['sbid' => $input]);
+            } catch (\InvalidArgumentException $e) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+        } else {
+            $rules = EbayKwPromotedRules::load($account);
         }
 
-        return array_values(array_map(static function ($band) {
-            return [
-                'acos_from' => (float) ($band['acos_from'] ?? 0),
-                'acos_to' => (float) ($band['acos_to'] ?? 9999),
-                'color' => (string) ($band['color'] ?? '#6b7280'),
-                'label' => (string) ($band['label'] ?? ''),
-            ];
-        }, is_array($bands) ? $bands : []));
+        return response()->json(['rule' => $rules['sbid']])->header('Cache-Control', 'no-store');
+    }
+
+    public function budgetRules(Request $request): JsonResponse
+    {
+        $account = $this->account();
+        $keys = $account === 'ebay2' ? ['acos', 'cvr', 'dil'] : ['acos'];
+        if ($request->isMethod('post')) {
+            $validation = [];
+            foreach ($keys as $key) {
+                $amount = $key === 'acos' ? 'sbgt' : 'bgt';
+                $validation["$key.bands"] = 'required|array|min:1';
+                $validation["$key.bands.*.{$key}_from"] = 'required|numeric';
+                $validation["$key.bands.*.{$key}_to"] = "required|numeric|gte:$key.bands.*.{$key}_from";
+                $validation["$key.bands.*.$amount"] = 'required|numeric';
+                $validation["$key.bands.*.label"] = 'nullable|string';
+                $validation["$key.bands.*.color"] = ['nullable', 'regex:/^#[0-9a-f]{6}$/i'];
+            }
+            $input = $request->validate($validation);
+            try {
+                $rules = EbayKwPromotedRules::save($account, $input);
+            } catch (\InvalidArgumentException $e) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+        } else {
+            $rules = array_intersect_key(EbayKwPromotedRules::load($account), array_flip($keys));
+        }
+
+        return response()->json(['rules' => $rules])->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -365,6 +392,7 @@ class EbayKwPromotedController extends Controller
      */
     private function attachSuggested(array $rows): array
     {
+        $rules = EbayKwPromotedRules::load($this->account());
         $cap = $this->account() === 'ebay2' ? Ebay2PromotedBudgetCap::load() : null;
         foreach ($rows as &$row) {
             $budget = (float) ($row['daily_budget'] ?? 0);
@@ -383,7 +411,8 @@ class EbayKwPromotedController extends Controller
                     $util('l1', 1),
                     $cpc('l1'),
                     $cpc('l2'),
-                    $cpc('l7')
+                    $cpc('l7'),
+                    rule: $rules['sbid']
                 );
                 $row['sbid'] = $bid['sbid'];
             } catch (\Throwable $e) {
@@ -393,9 +422,9 @@ class EbayKwPromotedController extends Controller
             try {
                 $l30 = $row['l30'] ?? [];
                 $acos = ! empty($l30['present']) ? (float) $l30['acos'] : null;
-                $acosPart = $acos !== null ? AmazonAcosSbgtRule::bgtAcosDecimal($acos) : null;
-                $cvrPart = AmazonAdsBgtCvrRule::apply((float) ($l30['cvr'] ?? 0))['bgt'] ?? null;
-                $dilPart = AmazonAdsBgtDilRule::apply(isset($row['dil']) ? (float) $row['dil'] : null)['bgt'] ?? null;
+                $acosPart = $acos !== null ? AmazonAcosSbgtRule::sbgtFromAcosAndBands($acos, $rules['acos']['bands']) : null;
+                $cvrPart = AmazonAdsBgtCvrRule::apply((float) ($l30['cvr'] ?? 0), $rules['cvr'])['bgt'] ?? null;
+                $dilPart = AmazonAdsBgtDilRule::apply($row['dil'] ?? null, $rules['dil'])['bgt'] ?? null;
                 $sbgt = AmazonAdsSbgt::sumFromParts(null, $cvrPart, $acosPart, null, null, $dilPart);
                 $row['sbgt'] = $cap === null ? $sbgt : Ebay2PromotedBudgetCap::apply(
                     $cap, $sbgt, $acos, $row['inv'] > 0 ? $row['dil'] : null

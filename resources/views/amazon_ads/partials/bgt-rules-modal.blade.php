@@ -410,7 +410,7 @@
                     <div>
                         <h5 class="modal-title fs-6 mb-0" id="amazonAdsBgtRulesModalLabel">BGT Rules</h5>
                         @if (!empty($ebayBgt))
-                        <div class="amz-bgt-sub" id="amazonAdsBgtRulesModalSub">eBay 2 uses L30 ACOS, L30 CVR and inventory Dil for SBGT, then applies its own BGT CAP. Save and apply updates the shared Amazon bands.</div>
+                        <div class="amz-bgt-sub" id="amazonAdsBgtRulesModalSub">These rules apply only to eBay 2. SBGT uses L30 ACOS, L30 CVR and inventory Dil, then applies BGT CAP when enabled.</div>
                         @else
                         <div class="amz-bgt-sub" id="amazonAdsBgtRulesModalSub">SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + Bgt Reviews + Bgt Dil + Bgt GPFT + Bgt FLAG. Save and apply writes every rule, then refreshes the page. Auto Push &amp; Pull, when on, pulls live Amazon BGT and BID and pushes only mismatches.</div>
                         @endif

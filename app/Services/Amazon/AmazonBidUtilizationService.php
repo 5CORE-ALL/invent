@@ -343,7 +343,7 @@ class AmazonBidUtilizationService
     public const LOW_CPC_FLAT_ADD = 0.10;
 
     /**
-     * Suggested SBID from U2%/U1% bands using {@see AmazonAdsSbidRule::resolvedRule()} (thresholds and multipliers).
+     * Suggested SBID from utilization bands. Only default to Amazon settings when no explicit rule is supplied.
      *
      * - Both below util_vlow (default 30): vlow_* rule box.
      * - Both below util_low (default 66) but not both below util_vlow: both_low_* rule box (30 to 66).
@@ -362,9 +362,10 @@ class AmazonBidUtilizationService
         float $l2Cpc,
         float $l7Cpc,
         ?float $costPerClickFallback = null,
-        ?float $avgCpc = null
+        ?float $avgCpc = null,
+        ?array $rule = null
     ): array {
-        $r = AmazonAdsSbidRule::resolvedRule();
+        $r = $rule ?? AmazonAdsSbidRule::resolvedRule();
         $high = (float) $r['util_high'];
         $highM1 = (float) $r['both_high_mult_l1'];
 
