@@ -1297,11 +1297,11 @@
                                         <span class="th-vertical-label" style="font-size: 9px;">Item H IN Decl</span>
                                         <span class="th-missing is-zero" data-missing="h_decl" title="Missing count">0</span>
                                     </th>
-                                    <th data-col-key="girth" data-col-label="GIRTH" class="item-dim-header" title="Girth = 2 × (Width + Height)">
+                                    <th data-col-key="girth" data-col-label="GIRTH" class="item-dim-header" title="Girth = 2 × the sum of the two shorter sides">
                                         <span class="th-vertical-label" style="font-size: 9px;">GIRTH</span>
                                         <span class="th-missing is-zero" data-missing="girth" title="Missing count">0</span>
                                     </th>
-                                    <th data-col-key="girth_plus_l" data-col-label="GIRTH + L" class="item-dim-header" title="GIRTH + Length">
+                                    <th data-col-key="girth_plus_l" data-col-label="GIRTH + L" class="item-dim-header" title="Girth + longest side">
                                         <span class="th-vertical-label" style="font-size: 9px;">GIRTH + L</span>
                                         <span class="th-missing is-zero" data-missing="girth_plus_l" title="Missing count">0</span>
                                     </th>
@@ -2066,27 +2066,18 @@
                 if (colorCls) dropdown.classList.add(colorCls);
             }
 
-            /**
-             * Reorder item inch dims: highest → Length, 2nd → Width, 3rd → Height.
-             * Girth = 2 × (Width + Height); GIRTH + L = Girth + Length.
-             */
-            function getOrganizedItemDims(item) {
-                const nums = [item.l, item.w, item.h]
-                    .map(v => {
-                        if (v === null || v === undefined || v === '') return null;
-                        const n = parseFloat(v);
-                        return Number.isFinite(n) ? n : null;
-                    })
-                    .filter(n => n !== null)
-                    .sort((a, b) => b - a);
-
-                const length = nums.length > 0 ? nums[0] : null;
-                const width = nums.length > 1 ? nums[1] : null;
-                const height = nums.length > 2 ? nums[2] : null;
-                const girth = (width !== null && height !== null) ? (2 * (width + height)) : null;
-                const girthPlusL = (girth !== null && length !== null) ? (girth + length) : null;
-
-                return { length, width, height, girth, girthPlusL };
+            // Keep each measurement in its saved field, including gaps. Only shipping girth uses size order.
+            function getItemDims(item) {
+                const [l, w, h] = [item.l, item.w, item.h].map(value => {
+                    const n = parseFloat(value);
+                    return Number.isFinite(n) ? n : null;
+                });
+                if (!(l > 0 && w > 0 && h > 0)) {
+                    return { l, w, h, girth: null, girth_plus_l: null };
+                }
+                const [longest, middle, shortest] = [l, w, h].sort((a, b) => b - a);
+                const girth = 2 * (middle + shortest);
+                return { l, w, h, girth, girth_plus_l: girth + longest };
             }
 
             /** Item CBM from Values.cbm, or calculated from L×W×H (inch → cm³ → m³). */
@@ -2638,24 +2629,23 @@
                     const wtGw = parseFloat(String(item.wt_act ?? '').replace(/,/g, ''));
                     row.appendChild(wtActCell);
 
-                    // Item L/W/H (inch) — reorganized: highest=L, 2nd=W, 3rd=H
-                    const orgDims = getOrganizedItemDims(item);
+                    const dims = getItemDims(item);
                     const lCell = document.createElement('td');
                     lCell.className = 'text-center';
-                    lCell.title = 'Length (highest of L/W/H)';
-                    lCell.textContent = cellDim(orgDims.length);
+                    lCell.title = 'Item length (in)';
+                    lCell.textContent = cellDim(dims.l);
                     row.appendChild(lCell);
 
                     const wCell = document.createElement('td');
                     wCell.className = 'text-center';
-                    wCell.title = 'Width (2nd highest of L/W/H)';
-                    wCell.textContent = cellDim(orgDims.width);
+                    wCell.title = 'Item width (in)';
+                    wCell.textContent = cellDim(dims.w);
                     row.appendChild(wCell);
 
                     const hCell = document.createElement('td');
                     hCell.className = 'text-center';
-                    hCell.title = 'Height (3rd / lowest of L/W/H)';
-                    hCell.textContent = cellDim(orgDims.height);
+                    hCell.title = 'Item height (in)';
+                    hCell.textContent = cellDim(dims.h);
                     row.appendChild(hCell);
 
                     // Decl columns (fallback to ACT when Decl is empty)
@@ -2685,19 +2675,18 @@
                     hDeclCell.textContent = isParentRow ? '--' : cellDim(itemDeclValue(item, 'h_decl', 'h'));
                     row.appendChild(hDeclCell);
 
-                    // GIRTH = 2 × (Width + Height)
                     const girthCell = document.createElement('td');
                     girthCell.className = 'text-center';
-                    girthCell.title = 'Girth = 2 × (Width + Height)';
-                    girthCell.textContent = cellDim(orgDims.girth);
+                    girthCell.title = 'Girth = 2 × the sum of the two shorter sides';
+                    girthCell.textContent = cellDim(dims.girth);
                     row.appendChild(girthCell);
 
                     // GIRTH + L — values > 130 shown in red
                     const girthPlusLCell = document.createElement('td');
                     girthPlusLCell.className = 'text-center';
-                    girthPlusLCell.title = 'GIRTH + Length';
-                    girthPlusLCell.textContent = cellDim(orgDims.girthPlusL);
-                    if (!isParentRow && orgDims.girthPlusL !== null && orgDims.girthPlusL > 130) {
+                    girthPlusLCell.title = 'Girth + longest side';
+                    girthPlusLCell.textContent = cellDim(dims.girth_plus_l);
+                    if (!isParentRow && dims.girth_plus_l > 130) {
                         girthPlusLCell.classList.add('girth-plus-l-alert');
                     }
                     row.appendChild(girthPlusLCell);
@@ -3251,19 +3240,19 @@
 
                         // Missing count shown on each column head (child SKUs only, same values the grid shows)
                         const bump = (key, missing) => { if (missing) headMissing[key] = (headMissing[key] || 0) + 1; };
-                        const dims = getOrganizedItemDims(shown);
+                        const dims = getItemDims(shown);
                         const labelQtyNum = getLabelQtyNumber(item);
                         bump('label_qty', !Number.isFinite(labelQtyNum) || labelQtyNum === 0);
                         bump('wt_act', isMissing(shown.wt_act));
-                        bump('l', isMissing(dims.length));
-                        bump('w', isMissing(dims.width));
-                        bump('h', isMissing(dims.height));
+                        bump('l', isMissing(dims.l));
+                        bump('w', isMissing(dims.w));
+                        bump('h', isMissing(dims.h));
                         bump('wt_decl', isMissing(itemDeclValue(shown, 'wt_decl', 'wt_act')));
                         bump('l_decl', isMissing(itemDeclValue(shown, 'l_decl', 'l')));
                         bump('w_decl', isMissing(itemDeclValue(shown, 'w_decl', 'w')));
                         bump('h_decl', isMissing(itemDeclValue(shown, 'h_decl', 'h')));
                         bump('girth', isMissing(dims.girth));
-                        bump('girth_plus_l', isMissing(dims.girthPlusL));
+                        bump('girth_plus_l', isMissing(dims.girth_plus_l));
                         bump('cbm', isMissing(getItemCbm(shown)));
                         bump('instructions_item_pkg', String(shown.instructions_item_pkg ?? '').trim() === '');
                         bump('item_pkg_cover', String(shown.item_pkg_cover ?? '').trim() === '');
@@ -3459,9 +3448,9 @@
                     7: { key: 'label_type', type: 'text' },
                     8: { key: 'wt_act_kg', type: 'num' },
                     9: { key: 'wt_act', type: 'num' },
-                    10: { key: 'org_l', type: 'num' },
-                    11: { key: 'org_w', type: 'num' },
-                    12: { key: 'org_h', type: 'num' },
+                    10: { key: 'l', type: 'num' },
+                    11: { key: 'w', type: 'num' },
+                    12: { key: 'h', type: 'num' },
                     13: { key: 'wt_decl', type: 'num' },
                     14: { key: 'l_decl', type: 'num' },
                     15: { key: 'w_decl', type: 'num' },
@@ -3497,14 +3486,9 @@
                     if (key === 'label_type') {
                         return normalizeLabelType(item.label_type);
                     }
-                    if (key === 'org_l' || key === 'org_w' || key === 'org_h' || key === 'girth' || key === 'girth_plus_l') {
+                    if (['l', 'w', 'h', 'girth', 'girth_plus_l'].includes(key)) {
                         const shown = (buildDimWtPackageRows(item)[0] || {}).displayItem || item;
-                        const d = getOrganizedItemDims(shown);
-                        if (key === 'org_l') return d.length;
-                        if (key === 'org_w') return d.width;
-                        if (key === 'org_h') return d.height;
-                        if (key === 'girth') return d.girth;
-                        return d.girthPlusL;
+                        return getItemDims(shown)[key];
                     }
                     if (key === 'wt_decl' || key === 'l_decl' || key === 'w_decl' || key === 'h_decl' || key === 'cbm' || key === 'wt_act' || key === 'wt_act_kg') {
                         const shown = (buildDimWtPackageRows(item)[0] || {}).displayItem || item;
@@ -3651,13 +3635,13 @@
                             key: "wt_act"
                         },
                         "Item L IN": {
-                            key: "org_l"
+                            key: "l"
                         },
                         "Item W IN": {
-                            key: "org_w"
+                            key: "w"
                         },
                         "Item H IN": {
-                            key: "org_h"
+                            key: "h"
                         },
                         "Itm wt GW Decl": {
                             key: "wt_decl"
@@ -3737,6 +3721,7 @@
                                 }
                                 
                                 const row = [];
+                                const dims = getItemDims(item);
                                 columns.forEach(col => {
                                     const colDef = columnDefs[col];
                                     if (colDef) {
@@ -3752,15 +3737,9 @@
                                             return;
                                         }
 
-                                        // Organized inch dims + girth (highest=L, 2nd=W, 3rd=H)
-                                        if (key === 'org_l' || key === 'org_w' || key === 'org_h' || key === 'girth' || key === 'girth_plus_l') {
-                                            const d = getOrganizedItemDims(item);
-                                            if (key === 'org_l') value = d.length;
-                                            else if (key === 'org_w') value = d.width;
-                                            else if (key === 'org_h') value = d.height;
-                                            else if (key === 'girth') value = d.girth;
-                                            else value = d.girthPlusL;
-                                            row.push(value === null || value === undefined ? '' : Math.round(Number(value) * 100) / 100);
+                                        if (Object.hasOwn(dims, key)) {
+                                            value = dims[key];
+                                            row.push(value === null ? '' : Math.round(value * 100) / 100);
                                             return;
                                         }
 
