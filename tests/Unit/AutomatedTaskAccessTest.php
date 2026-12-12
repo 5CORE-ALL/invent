@@ -147,14 +147,17 @@ class AutomatedTaskAccessTest extends TestCase
         $this->assertCount(2, AutomatedTaskAccess::filterVisible($admin, $rows));
     }
 
-    public function test_hritiksha_can_edit_any_template_but_not_delete_it(): void
+    public function test_hritiksha_cannot_edit_someone_elses_template(): void
     {
         $hritiksha = $this->user('mgr-operations@5core.com', 'Hritiksha', 'member');
         $theirs = $this->template(2, 'b@5core.com', 'c@5core.com');
+        $hers = $this->template(3, 'mgr-operations@5core.com', 'c@5core.com');
 
-        $this->assertTrue(TaskPolicy::userCanModifyAutomatedTask($hritiksha, $theirs));
-        $this->assertTrue(\App\Support\AutomatedTaskAccess::canModify($hritiksha, $theirs));
-        $this->assertTrue(\App\Http\Controllers\AutomatedTaskChecklistController::canManageChecklist($hritiksha));
+        $this->assertFalse(TaskPolicy::userIsAutomatedTaskEditor($hritiksha));
+        $this->assertFalse(TaskPolicy::userCanModifyAutomatedTask($hritiksha, $theirs));
+        $this->assertFalse(\App\Support\AutomatedTaskAccess::canModify($hritiksha, $theirs));
+        $this->assertTrue(TaskPolicy::userCanModifyAutomatedTask($hritiksha, $hers));
+        $this->assertFalse(\App\Http\Controllers\AutomatedTaskChecklistController::canManageChecklist($hritiksha));
         $this->assertFalse(TaskPolicy::userCanDeleteAutomatedTask($hritiksha, $theirs));
         $this->assertFalse(TaskPolicy::userIsPresident($hritiksha));
     }
