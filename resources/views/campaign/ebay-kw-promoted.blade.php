@@ -69,7 +69,7 @@
             </button>
             @if (! empty($utilAfterBgt))
             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="BGT Rules">BGT Rules</button>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpBgtCapModal" title="BGT CAP rules">BGT CAP</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="ekp-bgt-cap-btn" data-bs-toggle="modal" data-bs-target="#ekpBgtCapModal" title="BGT CAP rules">BGT CAP <span class="badge bg-secondary ms-1" id="ekp-bgt-cap-state">OFF</span></button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpSbidModal" title="SBID rule">SBID Rule</button>
             @else
             <button type="button" class="btn btn-sm btn-outline-warning text-dark" data-bs-toggle="modal" data-bs-target="#ekpSbgtModal" title="Same SBGT rule as Amazon Ads">SBGT</button>
@@ -132,8 +132,8 @@
                 <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                     <p class="small text-muted mb-0">Same BGT CAP rule as Amazon Ads. A cap of $0 pauses. Saving here updates Amazon Ads too.</p>
                     <div class="form-check form-switch mb-0">
-                        <input class="form-check-input" type="checkbox" id="ekpBgtCapEnabled">
-                        <label class="form-check-label small fw-semibold" for="ekpBgtCapEnabled" id="ekpBgtCapEnabledLbl">OFF</label>
+                        <input class="form-check-input" type="checkbox" role="switch" id="ekpBgtCapEnabled" style="width:2.6em;height:1.3em;cursor:pointer;" aria-label="BGT CAP rule on or off">
+                        <label class="form-check-label small fw-semibold" for="ekpBgtCapEnabled"><span class="badge bg-secondary" id="ekpBgtCapEnabledLbl">OFF</span></label>
                     </div>
                 </div>
                 <table class="table table-sm align-middle mb-2">
@@ -932,10 +932,34 @@ if (ekpBgtModal) {
     });
 }
 
+let ekpCapSaved = false;
+function ekpPaintCapState(on) {
+    const lbl = document.getElementById('ekpBgtCapEnabledLbl');
+    if (lbl) {
+        lbl.textContent = on ? 'ON' : 'OFF';
+        lbl.classList.toggle('bg-success', !!on);
+        lbl.classList.toggle('bg-secondary', !on);
+    }
+    const badge = document.getElementById('ekp-bgt-cap-state');
+    const btn = document.getElementById('ekp-bgt-cap-btn');
+    if (badge) {
+        badge.textContent = on ? 'ON' : 'OFF';
+        badge.classList.toggle('bg-success', !!on);
+        badge.classList.toggle('bg-secondary', !on);
+    }
+    if (btn) {
+        btn.classList.toggle('btn-primary', !!on);
+        btn.classList.toggle('btn-outline-primary', !on);
+    }
+}
 const ekpCapOn = document.getElementById('ekpBgtCapEnabled');
 ekpCapOn.addEventListener('change', function () {
-    document.getElementById('ekpBgtCapEnabledLbl').textContent = ekpCapOn.checked ? 'ON' : 'OFF';
+    ekpPaintCapState(ekpCapOn.checked);
 });
+ekpJson(@json(route('amazon.ads.bgt-cap-rule'))).then(function (body) {
+    ekpCapSaved = !!(body.rule && body.rule.enabled);
+    ekpPaintCapState(ekpCapSaved);
+}).catch(function () {});
 document.getElementById('ekpBgtCapModal').addEventListener('show.bs.modal', function () {
     const err = document.getElementById('ekp-bgt-cap-err');
     const modal = document.getElementById('ekpBgtCapModal');
@@ -944,7 +968,8 @@ document.getElementById('ekpBgtCapModal').addEventListener('show.bs.modal', func
     ekpJson(@json(route('amazon.ads.bgt-cap-rule'))).then(function (body) {
         const rule = body.rule || {};
         ekpCapOn.checked = !!rule.enabled;
-        document.getElementById('ekpBgtCapEnabledLbl').textContent = ekpCapOn.checked ? 'ON' : 'OFF';
+        ekpCapSaved = ekpCapOn.checked;
+        ekpPaintCapState(ekpCapSaved);
         document.querySelectorAll('#ekpBgtCapModal [data-cap]').forEach(function (el) {
             const row = (rule.caps || {})[el.dataset.cap] || {};
             el.value = row[el.dataset.colour] ?? '';
@@ -992,9 +1017,15 @@ document.getElementById('ekp-bgt-cap-save').addEventListener('click', function (
             high_cap: document.getElementById('ekpCapPriceHighCap').value,
         },
     }).then(function () {
+        ekpCapSaved = ekpCapOn.checked;
+        ekpPaintCapState(ekpCapSaved);
         bootstrap.Modal.getInstance(modal).hide();
         table.setData();
     }).catch(function (e) { err.textContent = e.message; });
+});
+document.getElementById('ekpBgtCapModal').addEventListener('hidden.bs.modal', function () {
+    ekpCapOn.checked = ekpCapSaved;
+    ekpPaintCapState(ekpCapSaved);
 });
 </script>
 @endsection
