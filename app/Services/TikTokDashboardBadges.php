@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\ChannelMasterCalculatedData;
+use App\Models\TiktokOrder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -23,7 +25,7 @@ class TikTokDashboardBadges
     public const CARDS = [
         'y' => ['bgt', 'cvr', 'acos', 'ctr', 'impr', 'clicks', 'sold', 'sales', 'spend', 'cps'],
         'e' => ['active', 'bgt', 'impr', 'clicks', 'spend', 'sales', 'sold', 'acos', 'ctr', 'cvr', 'cps'],
-        'a' => ['n', 'active', 'impr', 'clicks', 'spend', 'sales', 'sold', 'acos', 'ctr', 'cvr', 'cps', 'bgt'],
+        'a' => ['n', 'active', 'impr', 'clicks', 'spend', 'sales', 'sold', 'acos', 'ctr', 'cvr', 'cps', 'bgt', 'ads_pct'],
         'p' => ['bgt', 'cvr', 'acos', 'ctr', 'impr', 'clicks', 'sold', 'sales', 'spend', 'cps'],
     ];
 
@@ -78,6 +80,31 @@ class TikTokDashboardBadges
         }
     }
 
+    /** Shared with TikTok 1 NPFT. Unlike ACOS, Ads% uses all shop sales, not just ad revenue. */
+    public static function channelAdsPct(?array $campaigns = null): ?float
+    {
+        $campaigns ??= TikTokGmvMaxCampaignStore::rows('L30');
+        if ($campaigns !== []) {
+            $sales = round(TiktokOrder::salesAmountBetween(...TiktokOrder::californiaDaysWindow(30)));
+            if ($sales > 0) {
+                $spend = round(array_sum(array_column($campaigns, 'cost')), 2);
+
+                return round($spend / $sales * 100, 2);
+            }
+        }
+
+        if (Schema::hasTable('channel_master_calculated_data')) {
+            $pct = ChannelMasterCalculatedData::query()
+                ->whereIn(DB::raw("LOWER(REPLACE(TRIM(channel), ' ', ''))"), ['tiktokshop', 'tiktok'])
+                ->value('ads_percentage');
+            if (is_numeric($pct) && $pct > 0) {
+                return round((float) $pct, 2);
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Current value of every badge.
      *
@@ -94,6 +121,7 @@ class TikTokDashboardBadges
 
         $y = self::agg($l1, $t1);
         $a = self::agg($l30, $t30);
+        $a['ads_pct'] = self::channelAdsPct($l30);
         $e = self::agg(array_values(array_filter($l30, fn ($r) => strtoupper((string) ($r['status'] ?? '')) === 'ENABLE')), $t30);
         $w = self::agg($l7, $t7);
         $k = 30 / 7;

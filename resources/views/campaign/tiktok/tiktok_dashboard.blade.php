@@ -31,6 +31,7 @@
         .ttc-tile > .ttc-val { font-size: 1.08em; font-weight: 800; white-space: nowrap; }
         .ttc-tile--count  { background: #475569; color: #fff; border-color: #334155; }
         .ttc-tile--active { background: #16a34a; color: #fff; border-color: #15803d; }
+        .ttc-tile--ads { grid-column: 1 / -1; background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
         .ttc-tile.ttc-cmp-better { background: #22c55e; color: #052e16; border-color: #16a34a; }
         .ttc-tile.ttc-cmp-worse  { background: #ef4444; color: #fff; border-color: #dc2626; }
         #tt-hist-modal.modal { --tz-modal-width: 100%; --tz-modal-margin: 0.5rem 0; padding-left: 0 !important; padding-right: 0 !important; }
@@ -475,8 +476,10 @@
             const int = function(v) { return Math.round(v).toLocaleString('en-US'); };
             const pct = function(v) { return v == null ? '—' : v.toFixed(1) + '%'; };
             const fmt = { bgt: usd, spend: usd, sales: usd, cps: function(v) { return v == null ? '—' : '$' + v.toFixed(2); },
+                          ads_pct: function(v) { return v == null ? '—' : v.toFixed(2) + '%'; },
                           impr: int, clicks: int, sold: int, n: int, active: int, cvr: pct, acos: pct, ctr: pct };
             const tips = {
+                ads_pct: 'L30 ad spend ÷ total TikTok Shop L30 sales × 100. Used for NPFT% in TikTok Analytics.',
                 bgt: 'Sum of daily budgets of the enabled campaigns', cvr: 'CVR% = video-attributed orders ÷ video clicks',
                 acos: 'ACOS% = spend ÷ sales', ctr: 'CTR% = video clicks ÷ video impressions', impr: 'Impressions (video level)',
                 clicks: 'Clicks (video level)', sold: 'SKU orders', sales: 'Gross revenue', spend: 'Cost', cps: 'CPS = spend ÷ sold',
@@ -516,10 +519,10 @@
             // The server saves each badge's value once a day (page load + scheduled command). The dot compares
             // the live value with the previous saved day: green = better, red = worse, yellow = same value but
             // the card's data was refreshed, grey = nothing changed / no earlier snapshot. Click a badge for
-            // its rolling-history chart. ACOS and CPS are "lower is better".
-            const lowerBetter = { acos: true, cps: true };
+            // its rolling-history chart. ACOS, Ads% and CPS are "lower is better".
+            const lowerBetter = { acos: true, ads_pct: true, cps: true };
             const cardNames = { y: 'Yesterday', e: 'Enabled', a: 'All', p: 'Projected' };
-            function epsFor(key) { return (key === 'cvr' || key === 'acos' || key === 'ctr') ? 0.05 : (key === 'cps' ? 0.005 : 0.5); }
+            function epsFor(key) { return (key === 'cvr' || key === 'acos' || key === 'ctr') ? 0.05 : (key === 'cps' || key === 'ads_pct' ? 0.005 : 0.5); }
             let tones = null;
             function paintDots() {
                 if (!tones) { return; }
@@ -550,7 +553,12 @@
             }
             function loadBadgeTones() {
                 $.getJSON(TONES_URL).done(function(r) {
-                    if (r && r.success) { tones = r; paintDots(); }
+                    if (!r || !r.success) return;
+                    tones = r;
+                    // Only the server has total shop sales, including non-ad orders.
+                    const ads = r.current.a.ads_pct;
+                    $('#tt-cards .ttc-tile--ads').attr('data-val', ads ?? '').children('.ttc-val').text(fmt.ads_pct(ads));
+                    paintDots();
                 });
             }
             // chart
@@ -655,7 +663,8 @@
                 html += card('L30 Enabled', tile('active', 'Count', e.n, 'ttc-tile--active', 'Enabled campaigns with spend in the last 30 days', null, 'e')
                     + tile('bgt', 'BGT', e.bgt, '', '', null, 'e') + l30.map(function(t) { return tile(t[0], t[1], e[t[0]], '', '', null, 'e'); }).join(''), 'ttc-card--enabled', 'Only the enabled campaigns');
                 html += card('L30 All', tile('n', 'Count', a.n, 'ttc-tile--count', '', null, 'a') + tile('active', 'Active', a.active, 'ttc-tile--active', '', null, 'a')
-                    + l30.map(function(t) { return tile(t[0], t[1], a[t[0]], '', '', null, 'a'); }).join('') + tile('bgt', 'BGT', a.bgt, '', '', null, 'a'), '', 'All campaigns with spend in the last 30 days');
+                    + l30.map(function(t) { return tile(t[0], t[1], a[t[0]], '', '', null, 'a'); }).join('') + tile('bgt', 'BGT', a.bgt, '', '', null, 'a')
+                    + tile('ads_pct', 'Ads%', null, 'ttc-tile--ads', '', null, 'a'), '', 'All campaigns with spend in the last 30 days');
                 html += card('Projected · L7 ÷ 7 × 30', period.map(function(t) {
                     return tile(t[0], t[1], p[t[0]], '', t[0] === 'bgt' ? 'Enabled daily budgets × 30' : (tips[t[0]] + ' · projected = L7 ÷ 7 × 30'), month[t[0]], 'p');
                 }).join(''), '', 'Projected = last 7 days ÷ 7 × 30 · colours compare with L30');

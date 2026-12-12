@@ -10,7 +10,6 @@ use App\Models\TiktokCampaignReport;
 use App\Models\TiktokGmvAd;
 use App\Models\ShopifySku;
 use App\Models\ChannelMaster;
-use App\Models\ChannelMasterCalculatedData;
 use App\Models\MarketplacePercentage;
 use App\Models\ReverbViewData;
 use App\Models\TiktokShopDataView;
@@ -18,9 +17,8 @@ use App\Models\TiktokTwoShopDataView;
 use App\Models\TiktokShopListingStatus;
 use App\Models\TiktokSkuCompetitor;
 use App\Models\TiktokSkuDailyData;
-use App\Models\TiktokOrder;
 use App\Services\ChannelPromoPricingService;
-use App\Services\TikTokGmvMaxCampaignStore;
+use App\Services\TikTokDashboardBadges;
 use App\Support\TikTokAdsSkuResolver;
 use App\Services\LmpSkuGroupService;
 use Carbon\Carbon;
@@ -1061,7 +1059,7 @@ class TikTokPricingController extends Controller
 
         // Insert parent summary rows after each group of children with the same Parent
         $processedData = $this->insertTikTokParentRows($processedData);
-        $channelAds = $isTiktokTwo ? 0.0 : $this->tiktokChannelAdsPct();
+        $channelAds = $isTiktokTwo ? 0.0 : TikTokDashboardBadges::channelAdsPct();
         foreach ($processedData as &$row) {
             $sales = (float) $row['Sales L30'];
             $hasMargin = !empty($row['is_parent_summary']) ? $sales > 0 : (float) $row['TT Price'] > 0;
@@ -1078,31 +1076,6 @@ class TikTokPricingController extends Controller
             "data" => $processedData,
             "status" => 200,
         ]);
-    }
-
-    /** TikTok 1 channel Ads%: dashboard L30 spend over actual L30 sales, as in Channel Master. */
-    private function tiktokChannelAdsPct(): ?float
-    {
-        $campaigns = TikTokGmvMaxCampaignStore::rows('L30');
-        if ($campaigns !== []) {
-            $sales = round(TiktokOrder::salesAmountBetween(...TiktokOrder::californiaDaysWindow(30)));
-            if ($sales > 0) {
-                $spend = round(array_sum(array_column($campaigns, 'cost')), 2);
-
-                return round($spend / $sales * 100, 2);
-            }
-        }
-
-        if (Schema::hasTable('channel_master_calculated_data')) {
-            $pct = ChannelMasterCalculatedData::query()
-                ->whereIn(DB::raw("LOWER(REPLACE(TRIM(channel), ' ', ''))"), ['tiktokshop', 'tiktok'])
-                ->value('ads_percentage');
-            if (is_numeric($pct) && $pct > 0) {
-                return round((float) $pct, 2);
-            }
-        }
-
-        return null;
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Campaigns\TiktokDashboardController;
 use App\Http\Controllers\MarketPlace\TikTokPricingController;
 use App\Models\ShopifySku;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ class TikTokAnalyticsProfitTest extends TestCase
             DB::statement("CREATE TABLE {$table} (sku TEXT, value TEXT)");
         }
         DB::statement('CREATE TABLE tiktok_orders (seller_sku TEXT, order_created_at TEXT, order_status TEXT, quantity INTEGER, sale_price REAL)');
-        DB::statement('CREATE TABLE tiktok_gmv_max_campaigns (report_range TEXT, cost REAL)');
+        DB::statement('CREATE TABLE tiktok_gmv_max_campaigns (report_range TEXT, cost REAL, gross_revenue REAL)');
         DB::statement('CREATE TABLE tiktok_gmv_ads (sku TEXT, report_range TEXT, spend REAL)');
         DB::statement('CREATE TABLE tiktok_campaign_reports (campaign_name TEXT, product_id TEXT, report_range TEXT,
             creative_type TEXT, cost REAL, product_ad_impressions INTEGER, product_ad_clicks INTEGER, sku_orders INTEGER,
@@ -66,6 +67,32 @@ class TikTokAnalyticsProfitTest extends TestCase
         $this->assertSame(0, $rows['TT A']['TACOS%']);
         $this->assertSame(0, $rows['MISSING']['PFT %']);
         $this->assertSame(35, $this->rows('v2')['TT A']['PFT %']);
+    }
+
+    public function test_l30_all_ads_badge_and_history_match_analytics_not_acos(): void
+    {
+        DB::table('tiktok_gmv_max_campaigns')->insert([
+            ['report_range' => 'L30', 'cost' => 6.12, 'gross_revenue' => 40],
+            ['report_range' => 'L7', 'cost' => 3, 'gross_revenue' => 20],
+        ]);
+        $dashboard = new TiktokDashboardController();
+        $current = $dashboard->badgeTones()->getData(true)['current'];
+        $this->assertSame(15.3, $current['a']['acos']);
+        $this->assertSame(7.65, $current['a']['ads_pct']);
+        $this->assertSame($this->rows()['TT A']['Ads%'], $current['a']['ads_pct']);
+        $this->assertArrayNotHasKey('ads_pct', $current['e']);
+
+        $history = $dashboard->badgeHistory(new Request(['card' => 'a', 'metric' => 'ads_pct']));
+        $this->assertSame([7.65], array_column($history->getData(true)['data'], 'value'));
+    }
+
+    public function test_ads_badge_distinguishes_zero_spend_from_missing_sales(): void
+    {
+        DB::table('tiktok_gmv_max_campaigns')->insert(['report_range' => 'L30', 'cost' => 0]);
+        $dashboard = new TiktokDashboardController();
+        $this->assertSame(0, $dashboard->badgeTones()->getData(true)['current']['a']['ads_pct']);
+        DB::table('tiktok_orders')->update(['order_status' => 'CANCELLED']);
+        $this->assertNull($dashboard->badgeTones()->getData(true)['current']['a']['ads_pct']);
     }
 
     public function test_uses_only_the_correct_shop_snapshot_when_dashboard_is_unavailable(): void
