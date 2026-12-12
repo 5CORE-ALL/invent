@@ -67,8 +67,14 @@
             <button type="button" class="btn btn-sm btn-outline-secondary" title="CSV" onclick="table.download('csv', @json($csvName))">
                 <i class="fas fa-download"></i>
             </button>
+            @if (! empty($utilAfterBgt))
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpBgtRulesModal" title="BGT Rules">BGT Rules</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpBgtCapModal" title="BGT CAP rules">BGT CAP</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpSbidModal" title="SBID rule">SBID Rule</button>
+            @else
             <button type="button" class="btn btn-sm btn-outline-warning text-dark" data-bs-toggle="modal" data-bs-target="#ekpSbgtModal" title="Same SBGT rule as Amazon Ads">SBGT</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpSbidModal" title="Same SBID rule as Amazon Ads">SBID</button>
+            @endif
         </div>
         <input type="text" id="ekp-search" class="form-control form-control-sm" placeholder="Search campaign…">
     </div>
@@ -100,7 +106,7 @@
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header py-2">
-                <h6 class="modal-title mb-0">SBID rule</h6>
+                <h6 class="modal-title mb-0">SBID Rule</h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
@@ -110,6 +116,109 @@
             </div>
             <div class="modal-footer py-2">
                 <button type="button" class="btn btn-sm btn-primary" id="ekp-sbid-save">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="ekpBgtRulesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title mb-0">BGT Rules</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted">Same rules as Amazon Ads. SBGT on this page is BGT ACOS + Bgt CVR + Bgt Dil, then floored. Saving here updates Amazon Ads too.</p>
+                <h6 class="small fw-bold">BGT Vs ACOS</h6>
+                <div id="ekp-bgt-acos" class="mb-3"></div>
+                <h6 class="small fw-bold">BGT Vs CVR</h6>
+                <div id="ekp-bgt-cvr" class="mb-3"></div>
+                <h6 class="small fw-bold">BGT Vs Dil</h6>
+                <div id="ekp-bgt-dil"></div>
+                <p class="small text-danger mb-0 mt-2" id="ekp-bgt-rules-err"></p>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-primary" id="ekp-bgt-rules-save">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="ekpBgtCapModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title mb-0">BGT CAP rules</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <p class="small text-muted mb-0">Same BGT CAP rule as Amazon Ads. A cap of $0 pauses. Saving here updates Amazon Ads too.</p>
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="ekpBgtCapEnabled">
+                        <label class="form-check-label small fw-semibold" for="ekpBgtCapEnabled" id="ekpBgtCapEnabledLbl">OFF</label>
+                    </div>
+                </div>
+                <table class="table table-sm align-middle mb-2">
+                    <thead><tr class="small text-muted"><th>Slab</th><th>Yellow cap $</th><th>Red cap $</th></tr></thead>
+                    <tbody>
+                        @foreach (['kw' => 'KW', 'pt' => 'PT', 'hl' => 'HL'] as $capKey => $capLabel)
+                        <tr>
+                            <td class="fw-semibold small">{{ $capLabel }}</td>
+                            <td><input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" data-cap="{{ $capKey }}" data-colour="yellow" style="max-width:100px"></td>
+                            <td><input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" data-cap="{{ $capKey }}" data-colour="red" style="max-width:100px"></td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                <div class="border rounded p-2 mb-2">
+                    <div class="small fw-semibold mb-1">Inv Dil%</div>
+                    <div class="d-flex gap-2 align-items-center">
+                        <span class="small">Above</span>
+                        <input type="number" min="0" step="any" class="form-control form-control-sm" id="ekpCapDilAbove" style="max-width:90px">
+                        <span class="small">cap $</span>
+                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapDilCap" style="max-width:90px">
+                    </div>
+                </div>
+                <div class="border rounded p-2 mb-2">
+                    <div class="small fw-semibold mb-1">Reviews</div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+                        <span class="small">Below</span>
+                        <input type="number" min="0" max="5" step="any" class="form-control form-control-sm" id="ekpCapRevLowBelow" style="max-width:80px">
+                        <span class="small">cap $</span>
+                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapRevLowCap" style="max-width:80px">
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <span class="small">From</span>
+                        <input type="number" min="0" max="5" step="any" class="form-control form-control-sm" id="ekpCapRevMidFrom" style="max-width:80px">
+                        <span class="small">to</span>
+                        <input type="number" min="0" max="5" step="any" class="form-control form-control-sm" id="ekpCapRevMidTo" style="max-width:80px">
+                        <span class="small">cap $</span>
+                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapRevMidCap" style="max-width:80px">
+                    </div>
+                </div>
+                <div class="border rounded p-2">
+                    <div class="small fw-semibold mb-1">Price</div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+                        <span class="small">Up to $</span>
+                        <input type="number" min="0" step="any" class="form-control form-control-sm" id="ekpCapPriceLowUpto" style="max-width:80px">
+                        <span class="small">cap $</span>
+                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapPriceLowCap" style="max-width:80px">
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+                        <span class="small">Up to $</span>
+                        <input type="number" min="0" step="any" class="form-control form-control-sm" id="ekpCapPriceMidUpto" style="max-width:80px">
+                        <span class="small">cap $</span>
+                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapPriceMidCap" style="max-width:80px">
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <span class="small">Above that, cap $</span>
+                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapPriceHighCap" style="max-width:80px">
+                    </div>
+                </div>
+                <p class="small text-danger mb-0 mt-2" id="ekp-bgt-cap-err"></p>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-primary" id="ekp-bgt-cap-save">Save</button>
             </div>
         </div>
     </div>
@@ -624,6 +733,123 @@ document.getElementById('ekp-sbgt-save').addEventListener('click', function () {
         bootstrap.Modal.getInstance(document.getElementById('ekpSbgtModal')).hide();
         table.setData();
     }).catch(function (e) { document.getElementById('ekp-sbgt-err').textContent = e.message; });
+});
+
+function ekpPaintBands(host, bands, fields) {
+    host.innerHTML = '<table class="table table-sm mb-0"><thead><tr>'
+        + fields.filter(function (f) { return f[2] !== 'hidden'; }).map(function (f) { return '<th>' + f[1] + '</th>'; }).join('')
+        + '</tr></thead><tbody>'
+        + (bands || []).map(function (b, i) {
+            return '<tr data-band="' + i + '">' + fields.map(function (f) {
+                const val = ekpEsc(b[f[0]] ?? '');
+                if (f[2] === 'hidden') return '<input type="hidden" data-k="' + f[0] + '" value="' + val + '">';
+                return '<td><input class="form-control form-control-sm" data-k="' + f[0] + '" value="' + val + '"></td>';
+            }).join('') + '</tr>';
+        }).join('') + '</tbody></table>';
+    host.dataset.ready = (bands && bands.length) ? '1' : '';
+}
+function ekpReadBands(host) {
+    const bands = [];
+    host.querySelectorAll('tr[data-band]').forEach(function (tr) {
+        const band = {};
+        tr.querySelectorAll('[data-k]').forEach(function (el) { band[el.dataset.k] = el.value; });
+        bands.push(band);
+    });
+    return bands;
+}
+document.getElementById('ekpBgtRulesModal').addEventListener('show.bs.modal', function () {
+    const err = document.getElementById('ekp-bgt-rules-err');
+    err.textContent = '';
+    Promise.all([
+        ekpJson(@json(route('amazon.ads.bgt-rule'))),
+        ekpJson(@json(route('amazon.ads.bgt-cvr-rule'))),
+        ekpJson(@json(route('amazon.ads.bgt-dil-rule'))),
+    ]).then(function (parts) {
+        ekpPaintBands(document.getElementById('ekp-bgt-acos'), (parts[0].rule || {}).bands, [['acos_from', 'From %'], ['acos_to', 'To %'], ['sbgt', 'SBGT'], ['label', 'Label'], ['color', '', 'hidden']]);
+        ekpPaintBands(document.getElementById('ekp-bgt-cvr'), (parts[1].rule || {}).bands, [['cvr_from', 'From %'], ['cvr_to', 'To %'], ['bgt', 'Bgt'], ['label', 'Label'], ['color', '', 'hidden']]);
+        ekpPaintBands(document.getElementById('ekp-bgt-dil'), (parts[2].rule || {}).bands, [['dil_from', 'From %'], ['dil_to', 'To %'], ['bgt', 'Bgt'], ['label', 'Label'], ['color', '', 'hidden']]);
+    }).catch(function (e) { err.textContent = e.message; });
+});
+document.getElementById('ekp-bgt-rules-save').addEventListener('click', function () {
+    const acos = document.getElementById('ekp-bgt-acos');
+    const cvr = document.getElementById('ekp-bgt-cvr');
+    const dil = document.getElementById('ekp-bgt-dil');
+    const err = document.getElementById('ekp-bgt-rules-err');
+    if (acos.dataset.ready !== '1' || cvr.dataset.ready !== '1' || dil.dataset.ready !== '1') return;
+    err.textContent = '';
+    Promise.all([
+        ekpJson(@json(route('amazon.ads.bgt-rule.save')), { bands: ekpReadBands(acos) }),
+        ekpJson(@json(route('amazon.ads.bgt-cvr-rule.save')), { bands: ekpReadBands(cvr) }),
+        ekpJson(@json(route('amazon.ads.bgt-dil-rule.save')), { bands: ekpReadBands(dil) }),
+    ]).then(function () {
+        bootstrap.Modal.getInstance(document.getElementById('ekpBgtRulesModal')).hide();
+        table.setData();
+    }).catch(function (e) { err.textContent = e.message; });
+});
+
+const ekpCapOn = document.getElementById('ekpBgtCapEnabled');
+ekpCapOn.addEventListener('change', function () {
+    document.getElementById('ekpBgtCapEnabledLbl').textContent = ekpCapOn.checked ? 'ON' : 'OFF';
+});
+document.getElementById('ekpBgtCapModal').addEventListener('show.bs.modal', function () {
+    const err = document.getElementById('ekp-bgt-cap-err');
+    const modal = document.getElementById('ekpBgtCapModal');
+    err.textContent = '';
+    modal.dataset.ready = '';
+    ekpJson(@json(route('amazon.ads.bgt-cap-rule'))).then(function (body) {
+        const rule = body.rule || {};
+        ekpCapOn.checked = !!rule.enabled;
+        document.getElementById('ekpBgtCapEnabledLbl').textContent = ekpCapOn.checked ? 'ON' : 'OFF';
+        document.querySelectorAll('#ekpBgtCapModal [data-cap]').forEach(function (el) {
+            const row = (rule.caps || {})[el.dataset.cap] || {};
+            el.value = row[el.dataset.colour] ?? '';
+        });
+        const dil = rule.dil || {};
+        const low = rule.rev_low || {};
+        const mid = rule.rev_mid || {};
+        const price = rule.price || {};
+        document.getElementById('ekpCapDilAbove').value = dil.above ?? '';
+        document.getElementById('ekpCapDilCap').value = dil.cap ?? '';
+        document.getElementById('ekpCapRevLowBelow').value = low.below ?? '';
+        document.getElementById('ekpCapRevLowCap').value = low.cap ?? '';
+        document.getElementById('ekpCapRevMidFrom').value = mid.from ?? '';
+        document.getElementById('ekpCapRevMidTo').value = mid.to ?? '';
+        document.getElementById('ekpCapRevMidCap').value = mid.cap ?? '';
+        document.getElementById('ekpCapPriceLowUpto').value = price.low_upto ?? '';
+        document.getElementById('ekpCapPriceLowCap').value = price.low_cap ?? '';
+        document.getElementById('ekpCapPriceMidUpto').value = price.mid_upto ?? '';
+        document.getElementById('ekpCapPriceMidCap').value = price.mid_cap ?? '';
+        document.getElementById('ekpCapPriceHighCap').value = price.high_cap ?? '';
+        modal.dataset.ready = '1';
+    }).catch(function (e) { err.textContent = e.message; });
+});
+document.getElementById('ekp-bgt-cap-save').addEventListener('click', function () {
+    const modal = document.getElementById('ekpBgtCapModal');
+    const err = document.getElementById('ekp-bgt-cap-err');
+    if (modal.dataset.ready !== '1') return;
+    const caps = {};
+    document.querySelectorAll('#ekpBgtCapModal [data-cap]').forEach(function (el) {
+        caps[el.dataset.cap] = caps[el.dataset.cap] || {};
+        caps[el.dataset.cap][el.dataset.colour] = el.value;
+    });
+    err.textContent = '';
+    ekpJson(@json(route('amazon.ads.bgt-cap-rule.save')), {
+        enabled: ekpCapOn.checked,
+        caps: caps,
+        dil: { above: document.getElementById('ekpCapDilAbove').value, cap: document.getElementById('ekpCapDilCap').value },
+        rev_low: { below: document.getElementById('ekpCapRevLowBelow').value, cap: document.getElementById('ekpCapRevLowCap').value },
+        rev_mid: { from: document.getElementById('ekpCapRevMidFrom').value, to: document.getElementById('ekpCapRevMidTo').value, cap: document.getElementById('ekpCapRevMidCap').value },
+        price: {
+            low_upto: document.getElementById('ekpCapPriceLowUpto').value,
+            low_cap: document.getElementById('ekpCapPriceLowCap').value,
+            mid_upto: document.getElementById('ekpCapPriceMidUpto').value,
+            mid_cap: document.getElementById('ekpCapPriceMidCap').value,
+            high_cap: document.getElementById('ekpCapPriceHighCap').value,
+        },
+    }).then(function () {
+        bootstrap.Modal.getInstance(modal).hide();
+        table.setData();
+    }).catch(function (e) { err.textContent = e.message; });
 });
 </script>
 @endsection
