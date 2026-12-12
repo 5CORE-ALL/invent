@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\Schema;
 
 class FetchTemuMetrics extends Command
 {
+    private const PRICE_GOODS_LIMIT = 20;
+    private const PRICE_SKU_LIMIT = 100;
+
     /**
      * The name and signature of the console command.
      *
@@ -49,6 +52,7 @@ class FetchTemuMetrics extends Command
 
         try {
             $runAll = $only === '';
+            $pricesComplete = true;
 
             if ($runAll || $only === 'skus') {
                 $this->info('Step 1/6: Fetching SKUs...');
@@ -72,7 +76,7 @@ class FetchTemuMetrics extends Command
 
             if ($runAll || $only === 'price') {
                 $this->info('Step 5/6: Fetching Prices...');
-                $this->fetchBasePrice();
+                $pricesComplete = $this->fetchBasePrice();
             }
 
             if ($runAll || $only === 'ads') {
@@ -82,6 +86,12 @@ class FetchTemuMetrics extends Command
 
             if ($runAll) {
                 $this->debugSkuStatus();
+            }
+
+            if (! $pricesComplete) {
+                $this->error('Temu base price sync incomplete. Missing prices kept their previous values.');
+
+                return self::FAILURE;
             }
 
             Log::info('Completed FetchTemuMetrics command successfully', ['only' => $only ?: 'all']);
@@ -262,7 +272,37 @@ class FetchTemuMetrics extends Command
         }
     }
 
-    private function fetchBasePrice()
+    /**
+     * Temu rejects more than 100 SKU IDs across the entire request, even for 20 or fewer goods.
+     * Keep variants grouped by goods ID, including when one listing spans multiple batches.
+     *
+     * @param  array<int, array<int, true>>  $byGoods
+     * @return \Generator<int, list<array{goodsId: int, skuIdList: list<int>}>>
+     */
+    private function priceBatches(array $byGoods): \Generator
+    {
+        foreach (array_chunk($byGoods, self::PRICE_GOODS_LIMIT, true) as $goods) {
+            $batch = [];
+            $count = 0;
+            foreach ($goods as $goodsId => $ids) {
+                foreach ($ids as $skuId => $_) {
+                    if ($count === self::PRICE_SKU_LIMIT) {
+                        yield array_values($batch);
+                        $batch = [];
+                        $count = 0;
+                    }
+                    $batch[$goodsId]['goodsId'] = $goodsId;
+                    $batch[$goodsId]['skuIdList'][] = $skuId;
+                    $count++;
+                }
+            }
+            if ($batch !== []) {
+                yield array_values($batch);
+            }
+        }
+    }
+
+    private function fetchBasePrice(): bool
     {
         Log::info('Starting fetchBasePrice');
         $this->info('Fetching base prices...');
@@ -280,133 +320,60 @@ class FetchTemuMetrics extends Command
             if ($rows->isEmpty()) {
                 $this->warn('No rows with both goods_id and sku_id. Run fetchSkus() + fetchGoodsId() first.');
                 Log::warning('No sku_id+goods_id pairs for fetchBasePrice');
-                return;
+                return false;
             }
 
             // Group skuIds under each goodsId (batch-friendly)
             $byGoods = [];
             foreach ($rows as $row) {
-                $gid = (string) $row->goods_id;
+                $gid = (int) $row->goods_id;
                 $sid = (int) $row->sku_id;
-                if ($gid === '' || $sid <= 0) {
+                if ($gid <= 0 || $sid <= 0) {
                     continue;
                 }
                 $byGoods[$gid][$sid] = true;
             }
 
-            $goodsChunks = array_chunk($byGoods, 20, true); // up to 20 goods per request
+            $temu = app(TemuApiService::class);
             $updatedCount = 0;
-            $errorCount = 0;
+            $missingCount = 0;
 
-            foreach ($goodsChunks as $chunkIndex => $goodsMap) {
-                $queryList = [];
-                foreach ($goodsMap as $goodsId => $skuIdSet) {
-                    $queryList[] = [
-                        'goodsId' => (int) $goodsId,
-                        'skuIdList' => array_map('intval', array_keys($skuIdSet)),
-                    ];
-                }
-
-                $requestBody = [
-                    'type' => 'bg.local.goods.sku.list.price.query',
-                    'querySupplierPriceBaseList' => $queryList,
-                    'language' => 'en',
-                ];
-
-                $signedRequest = $this->generateSignValue($requestBody);
-
-                $response = Http::timeout(60)
-                    ->withHeaders(['Content-Type' => 'application/json'])
-                    ->post('https://openapi-b-us.temu.com/openapi/router', $signedRequest);
-
-                if ($response->failed()) {
-                    $this->error('Price batch request failed (chunk '.($chunkIndex + 1).')');
-                    Log::error('Price batch request failed', [
-                        'status' => $response->status(),
-                        'body' => $response->body(),
-                    ]);
-                    $errorCount += count($queryList);
-                    continue;
-                }
-
-                $data = $response->json();
-                if (! ($data['success'] ?? false)) {
-                    $errorCode = $data['errorCode'] ?? 'N/A';
-                    $errorMsg = $data['errorMsg'] ?? 'Unknown';
-                    $this->error("Temu Price API error [{$errorCode}]: {$errorMsg} (chunk ".($chunkIndex + 1).')');
-                    Log::error('Temu Price API batch error', [
-                        'error_code' => $errorCode,
-                        'error_msg' => $errorMsg,
-                        'chunk' => $chunkIndex + 1,
-                    ]);
-                    $errorCount += count($queryList);
-                    usleep(200000);
-                    continue;
-                }
-
-                // Response: result.openapiGoodsSupplierPriceDTOList[].openapiSkuSupplierPriceDTOList[]
-                //   { skuId, supplierPrice: { amount, currency } }
-                $goodsPriceList = $data['result']['openapiGoodsSupplierPriceDTOList']
-                    ?? $data['result']['skuPriceInfoList']
-                    ?? [];
-
-                if (empty($goodsPriceList)) {
-                    $this->warn('No price list in response for chunk '.($chunkIndex + 1));
-                    usleep(200000);
-                    continue;
-                }
-
-                foreach ($goodsPriceList as $goodsBlock) {
-                    // New shape
-                    $skuPriceList = $goodsBlock['openapiSkuSupplierPriceDTOList'] ?? null;
-                    if (is_array($skuPriceList)) {
-                        foreach ($skuPriceList as $skuPrice) {
-                            $skuId = $skuPrice['skuId'] ?? null;
-                            $amount = $skuPrice['supplierPrice']['amount']
-                                ?? $skuPrice['supplierPrice']['val']
-                                ?? $skuPrice['basePrice']
-                                ?? null;
-                            if ($skuId === null || $amount === null || ! is_numeric($amount)) {
-                                continue;
-                            }
-                            // Live supplier base only. A pushed S Base must not win
-                            // here — Temu is often still "Being assessed".
-                            $n = TemuMetric::where('sku_id', (string) $skuId)->update([
-                                'base_price' => (float) $amount,
-                            ]);
-                            if ($n) {
-                                $updatedCount += $n;
-                            }
+            foreach ($this->priceBatches($byGoods) as $index => $queryList) {
+                // Use the same supplier price as temu:check-base-price, never a pending push.
+                $prices = $temu->querySkuSupplierPrices($queryList);
+                $missing = [];
+                foreach ($queryList as $item) {
+                    foreach ($item['skuIdList'] as $skuId) {
+                        $amount = $prices[$skuId] ?? null;
+                        if (! ($amount > 0)) {
+                            $missing[] = $skuId;
+                            continue;
                         }
-                        continue;
-                    }
-
-                    // Legacy fallback shape: { skuId / sku_id, basePrice, currency }
-                    $skuId = $goodsBlock['skuId'] ?? $goodsBlock['sku_id'] ?? null;
-                    $amount = $goodsBlock['basePrice']
-                        ?? ($goodsBlock['supplierPrice']['amount'] ?? null);
-                    if ($skuId !== null && $amount !== null && is_numeric($amount)) {
-                        $n = TemuMetric::where('sku_id', (string) $skuId)->update([
-                            'base_price' => (float) $amount,
-                        ]);
-                        if ($n) {
-                            $updatedCount += $n;
-                        }
+                        $updatedCount += TemuMetric::where('sku_id', (string) $skuId)
+                            ->where('goods_id', (string) $item['goodsId'])
+                            ->update(['base_price' => $amount]);
                     }
                 }
-
-                $this->info('Price chunk '.($chunkIndex + 1).'/'.count($goodsChunks).' OK');
+                if ($missing !== []) {
+                    $missingCount += count($missing);
+                    $this->warn('Price batch '.($index + 1).': missing '.count($missing).' supplier prices.');
+                    Log::warning('Temu supplier prices missing', ['batch' => $index + 1, 'sku_ids' => $missing]);
+                }
                 usleep(250000); // rate limit
             }
 
-            $this->info("✅ Base prices updated: {$updatedCount} row(s)".($errorCount ? " ({$errorCount} chunk error(s))" : ''));
-            Log::info('Completed fetchBasePrice successfully', [
+            $this->info("Base prices updated: {$updatedCount} row(s); missing: {$missingCount}");
+            Log::info('Completed fetchBasePrice', [
                 'updated' => $updatedCount,
-                'errors' => $errorCount,
+                'missing' => $missingCount,
             ]);
+
+            return $byGoods !== [] && $missingCount === 0;
         } catch (\Exception $e) {
             Log::error('Error in fetchBasePrice: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
             $this->error('Error in fetchBasePrice: ' . $e->getMessage());
+
+            return false;
         }
     }
 
@@ -706,18 +673,7 @@ class FetchTemuMetrics extends Command
                         continue;
                     }
 
-                    // Extract price
-                    $price = null;
-                    if (isset($sku['priceInfo'])) {
-                        $price = $sku['priceInfo']['salePrice'] 
-                            ?? $sku['priceInfo']['price'] 
-                            ?? null;
-                    }
-                    if (!$price && isset($sku['salePrice'])) {
-                        $price = $sku['salePrice'];
-                    }
-                    $price = is_numeric($price) ? (float) $price : null;
-
+                    // SKU list salePrice is not the supplier base. Only fetchBasePrice writes it.
                     $stock = $sku['stock']
                         ?? $sku['quantity']
                         ?? $sku['skuStockQuantity']
@@ -726,9 +682,6 @@ class FetchTemuMetrics extends Command
                     $payload = [
                         'sku_id' => (string) $skuId,
                     ];
-                    if ($price !== null && $price > 0) {
-                        $payload['base_price'] = $price;
-                    }
                     if ($stock !== null && is_numeric($stock)) {
                         $payload['quantity'] = (int) $stock;
                     }
