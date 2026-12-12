@@ -68,7 +68,7 @@
                 <i class="fas fa-download"></i>
             </button>
             @if (! empty($utilAfterBgt))
-            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpBgtRulesModal" title="BGT Rules">BGT Rules</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="BGT Rules">BGT Rules</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpBgtCapModal" title="BGT CAP rules">BGT CAP</button>
             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpSbidModal" title="SBID rule">SBID Rule</button>
             @else
@@ -120,29 +120,7 @@
         </div>
     </div>
 </div>
-<div class="modal fade" id="ekpBgtRulesModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header py-2">
-                <h6 class="modal-title mb-0">BGT Rules</h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <p class="small text-muted">Same rules as Amazon Ads. SBGT on this page is BGT ACOS + Bgt CVR + Bgt Dil, then floored. Saving here updates Amazon Ads too.</p>
-                <h6 class="small fw-bold">BGT Vs ACOS</h6>
-                <div id="ekp-bgt-acos" class="mb-3"></div>
-                <h6 class="small fw-bold">BGT Vs CVR</h6>
-                <div id="ekp-bgt-cvr" class="mb-3"></div>
-                <h6 class="small fw-bold">BGT Vs Dil</h6>
-                <div id="ekp-bgt-dil"></div>
-                <p class="small text-danger mb-0 mt-2" id="ekp-bgt-rules-err"></p>
-            </div>
-            <div class="modal-footer py-2">
-                <button type="button" class="btn btn-sm btn-primary" id="ekp-bgt-rules-save">Save</button>
-            </div>
-        </div>
-    </div>
-</div>
+@include('amazon_ads.partials.bgt-rules-modal', ['amzBgtAutoPush' => false])
 <div class="modal fade" id="ekpBgtCapModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
@@ -735,57 +713,205 @@ document.getElementById('ekp-sbgt-save').addEventListener('click', function () {
     }).catch(function (e) { document.getElementById('ekp-sbgt-err').textContent = e.message; });
 });
 
-function ekpPaintBands(host, bands, fields) {
-    host.innerHTML = '<table class="table table-sm mb-0"><thead><tr>'
-        + fields.filter(function (f) { return f[2] !== 'hidden'; }).map(function (f) { return '<th>' + f[1] + '</th>'; }).join('')
-        + '</tr></thead><tbody>'
-        + (bands || []).map(function (b, i) {
-            return '<tr data-band="' + i + '">' + fields.map(function (f) {
-                const val = ekpEsc(b[f[0]] ?? '');
-                if (f[2] === 'hidden') return '<input type="hidden" data-k="' + f[0] + '" value="' + val + '">';
-                return '<td><input class="form-control form-control-sm" data-k="' + f[0] + '" value="' + val + '"></td>';
-            }).join('') + '</tr>';
-        }).join('') + '</tbody></table>';
-    host.dataset.ready = (bands && bands.length) ? '1' : '';
+const EKP_BGT_COLORS = ['#dc2626', '#2563eb', '#16a34a', '#ca8a04', '#ea580c', '#db2777', '#7c3aed', '#0f766e'];
+const EKP_BGT_PANELS = [
+    { body: 'amazonAdsBgtRuleBandsBody', add: 'amazonAdsBgtRuleAddBandBtn', err: 'amazonAdsBgtRuleModalError', from: 'acos_from', to: 'acos_to', amt: 'sbgt', get: @json(route('amazon.ads.bgt-rule')), save: @json(route('amazon.ads.bgt-rule.save')), value: function (row) { return row.l30 && row.l30.present ? Number(row.l30.acos) : null; } },
+    { body: 'amazonAdsBgtViewsRuleBandsBody', add: 'amazonAdsBgtViewsRuleAddBandBtn', err: 'amazonAdsBgtViewsRuleModalError', from: 'views_from', to: 'views_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-views-rule')), save: @json(route('amazon.ads.bgt-views-rule.save')) },
+    { body: 'amazonAdsBgtCvrRuleBandsBody', add: 'amazonAdsBgtCvrRuleAddBandBtn', err: 'amazonAdsBgtCvrRuleModalError', from: 'cvr_from', to: 'cvr_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-cvr-rule')), save: @json(route('amazon.ads.bgt-cvr-rule.save')), value: function (row) { return row.l30 ? Number(row.l30.cvr) : null; } },
+    { body: 'amazonAdsBgtPrcRuleBandsBody', add: 'amazonAdsBgtPrcRuleAddBandBtn', err: 'amazonAdsBgtPrcRuleModalError', from: 'prc_from', to: 'prc_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-prc-rule')), save: @json(route('amazon.ads.bgt-prc-rule.save')) },
+    { body: 'amazonAdsBgtReviewsRuleBandsBody', add: 'amazonAdsBgtReviewsRuleAddBandBtn', err: 'amazonAdsBgtReviewsRuleModalError', from: 'rev_from', to: 'rev_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-reviews-rule')), save: @json(route('amazon.ads.bgt-reviews-rule.save')) },
+    { body: 'amazonAdsBgtDilRuleBandsBody', add: 'amazonAdsBgtDilRuleAddBandBtn', err: 'amazonAdsBgtDilRuleModalError', from: 'dil_from', to: 'dil_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-dil-rule')), save: @json(route('amazon.ads.bgt-dil-rule.save')), value: function (row) { return row.dil == null ? null : Number(row.dil); } },
+    { body: 'amazonAdsBgtGpftRuleBandsBody', add: 'amazonAdsBgtGpftRuleAddBandBtn', err: 'amazonAdsBgtGpftRuleModalError', from: 'gpft_from', to: 'gpft_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-gpft-rule')), save: @json(route('amazon.ads.bgt-gpft-rule.save')) },
+    { body: 'amazonAdsBgtFlagRuleBandsBody', add: 'amazonAdsBgtFlagRuleAddBandBtn', err: 'amazonAdsBgtFlagRuleModalError', from: 'flag_from', to: 'flag_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-flag-rule')), save: @json(route('amazon.ads.bgt-flag-rule.save')) },
+];
+function ekpBgtRows() {
+    try { return table.getData() || []; } catch (e) { return []; }
 }
-function ekpReadBands(host) {
-    const bands = [];
-    host.querySelectorAll('tr[data-band]').forEach(function (tr) {
-        const band = {};
-        tr.querySelectorAll('[data-k]').forEach(function (el) { band[el.dataset.k] = el.value; });
-        bands.push(band);
+function ekpBgtMatch(bands, fromKey, toKey, value) {
+    if (value == null || !isFinite(value)) return -1;
+    for (let i = 0; i < bands.length; i++) {
+        const from = parseFloat(bands[i][fromKey]);
+        const to = parseFloat(bands[i][toKey]);
+        if (isFinite(from) && isFinite(to) && value >= from && value <= to) return i;
+    }
+    return -1;
+}
+function ekpBgtCounts(panel) {
+    const rows = ekpBgtRows();
+    const counts = panel.bands.map(function () { return 0; });
+    let unmatched = 0;
+    if (!panel.value) return { counts: counts, unmatched: rows.length, total: rows.length };
+    rows.forEach(function (row) {
+        const hit = ekpBgtMatch(panel.bands, panel.from, panel.to, panel.value(row));
+        if (hit < 0) unmatched++;
+        else counts[hit]++;
     });
-    return bands;
+    return { counts: counts, unmatched: unmatched, total: rows.length };
 }
-document.getElementById('ekpBgtRulesModal').addEventListener('show.bs.modal', function () {
-    const err = document.getElementById('ekp-bgt-rules-err');
-    err.textContent = '';
-    Promise.all([
-        ekpJson(@json(route('amazon.ads.bgt-rule'))),
-        ekpJson(@json(route('amazon.ads.bgt-cvr-rule'))),
-        ekpJson(@json(route('amazon.ads.bgt-dil-rule'))),
-    ]).then(function (parts) {
-        ekpPaintBands(document.getElementById('ekp-bgt-acos'), (parts[0].rule || {}).bands, [['acos_from', 'From %'], ['acos_to', 'To %'], ['sbgt', 'SBGT'], ['label', 'Label'], ['color', '', 'hidden']]);
-        ekpPaintBands(document.getElementById('ekp-bgt-cvr'), (parts[1].rule || {}).bands, [['cvr_from', 'From %'], ['cvr_to', 'To %'], ['bgt', 'Bgt'], ['label', 'Label'], ['color', '', 'hidden']]);
-        ekpPaintBands(document.getElementById('ekp-bgt-dil'), (parts[2].rule || {}).bands, [['dil_from', 'From %'], ['dil_to', 'To %'], ['bgt', 'Bgt'], ['label', 'Label'], ['color', '', 'hidden']]);
-    }).catch(function (e) { err.textContent = e.message; });
-});
-document.getElementById('ekp-bgt-rules-save').addEventListener('click', function () {
-    const acos = document.getElementById('ekp-bgt-acos');
-    const cvr = document.getElementById('ekp-bgt-cvr');
-    const dil = document.getElementById('ekp-bgt-dil');
-    const err = document.getElementById('ekp-bgt-rules-err');
-    if (acos.dataset.ready !== '1' || cvr.dataset.ready !== '1' || dil.dataset.ready !== '1') return;
-    err.textContent = '';
-    Promise.all([
-        ekpJson(@json(route('amazon.ads.bgt-rule.save')), { bands: ekpReadBands(acos) }),
-        ekpJson(@json(route('amazon.ads.bgt-cvr-rule.save')), { bands: ekpReadBands(cvr) }),
-        ekpJson(@json(route('amazon.ads.bgt-dil-rule.save')), { bands: ekpReadBands(dil) }),
-    ]).then(function () {
-        bootstrap.Modal.getInstance(document.getElementById('ekpBgtRulesModal')).hide();
-        table.setData();
-    }).catch(function (e) { err.textContent = e.message; });
-});
+function ekpBgtPaintCounts(panel) {
+    const tbody = document.getElementById(panel.body);
+    if (!tbody) return;
+    const stat = ekpBgtCounts(panel);
+    const cells = tbody.querySelectorAll('td.amz-bgt-cnt');
+    let sum = 0;
+    cells.forEach(function (td, i) {
+        const n = stat.counts[i] || 0;
+        sum += n;
+        td.textContent = n.toLocaleString('en-US');
+    });
+    const tableEl = tbody.closest('table');
+    if (tableEl) {
+        let foot = tableEl.querySelector('tfoot.amz-bgt-cnt-foot');
+        if (!foot) {
+            foot = document.createElement('tfoot');
+            foot.className = 'amz-bgt-cnt-foot';
+            tableEl.appendChild(foot);
+        }
+        foot.innerHTML = '<tr><td></td><td class="amz-bgt-foot-label">Total</td><td></td><td></td><td class="amz-bgt-cnt amz-bgt-cnt-sum text-center">' + sum.toLocaleString('en-US') + '</td><td></td></tr>';
+    }
+    const head = tbody.closest('.amz-bgt-col') && tbody.closest('.amz-bgt-col').querySelector('.amz-bgt-col-head');
+    if (!head) return;
+    let holder = head.querySelector('.amz-bgt-count-badges');
+    if (!holder) {
+        holder = document.createElement('span');
+        holder.className = 'amz-bgt-count-badges';
+        head.insertBefore(holder, head.querySelector('.amz-bgt-head-actions'));
+    }
+    let html = '<span class="amz-bgt-count-badge">' + sum.toLocaleString('en-US') + '</span>';
+    if (stat.unmatched > 0) html += '<span class="amz-bgt-count-badge is-nomatch">No match ' + stat.unmatched.toLocaleString('en-US') + '</span>';
+    holder.innerHTML = html;
+}
+function ekpBgtPaintSum() {
+    const box = document.getElementById('amz-bgt-budget-badges');
+    if (!box) return;
+    const buckets = {};
+    let total = 0;
+    let n = 0;
+    ekpBgtRows().forEach(function (row) {
+        if (row.sbgt == null || row.sbgt === '') return;
+        const amt = Math.round(Number(row.sbgt));
+        if (!isFinite(amt)) return;
+        buckets[amt] = (buckets[amt] || 0) + 1;
+        total += amt;
+        n++;
+    });
+    const chips = Object.keys(buckets).map(Number).sort(function (a, b) { return a - b; }).map(function (amt) {
+        const count = buckets[amt];
+        const color = EKP_BGT_COLORS[Math.abs(amt) % EKP_BGT_COLORS.length];
+        return '<span class="amz-bgt-budget-badge" style="--bgt-c:' + color + '">'
+            + '<span class="amz-bgt-budget-amt">$' + amt.toLocaleString('en-US') + '</span>'
+            + '<span class="amz-bgt-budget-n">' + count.toLocaleString('en-US') + ' campaigns</span>'
+            + '<span class="amz-bgt-budget-day">$' + (amt * count).toLocaleString('en-US') + '/day</span></span>';
+    }).join('');
+    box.innerHTML = chips
+        + '<span class="amz-bgt-budget-badge amz-bgt-budget-badge--total"><span class="amz-bgt-budget-amt">Daily budget</span><span class="amz-bgt-budget-n">$' + total.toLocaleString('en-US') + '</span><span class="amz-bgt-budget-day">' + n.toLocaleString('en-US') + ' campaigns</span></span>'
+        + '<span class="amz-bgt-budget-badge amz-bgt-budget-badge--total"><span class="amz-bgt-budget-amt">Monthly budget</span><span class="amz-bgt-budget-n">$' + (total * 30).toLocaleString('en-US') + '</span><span class="amz-bgt-budget-day">daily × 30</span></span>';
+}
+function ekpBgtRead(panel) {
+    const tbody = document.getElementById(panel.body);
+    if (!tbody) return;
+    tbody.querySelectorAll('input[data-idx]').forEach(function (el) {
+        const band = panel.bands[+el.dataset.idx];
+        if (!band) return;
+        band[el.dataset.field] = el.value === '' ? '' : parseFloat(el.value);
+    });
+}
+function ekpBgtRender(panel) {
+    const tbody = document.getElementById(panel.body);
+    if (!tbody) return;
+    tbody.innerHTML = (panel.bands || []).map(function (band, i) {
+        return '<tr>'
+            + '<td class="text-muted small">' + (i + 1) + '</td>'
+            + '<td><input type="text" inputmode="decimal" class="form-control form-control-sm" data-idx="' + i + '" data-field="' + panel.from + '" value="' + ekpEsc(band[panel.from] ?? '') + '"></td>'
+            + '<td><input type="text" inputmode="decimal" class="form-control form-control-sm" data-idx="' + i + '" data-field="' + panel.to + '" value="' + ekpEsc(band[panel.to] ?? '') + '"></td>'
+            + '<td><input type="text" inputmode="decimal" class="form-control form-control-sm" data-idx="' + i + '" data-field="' + panel.amt + '" value="' + ekpEsc(band[panel.amt] ?? '') + '"></td>'
+            + '<td class="amz-bgt-cnt text-center fw-semibold">0</td>'
+            + '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger" data-remove-idx="' + i + '" title="Remove band"><i class="fas fa-trash"></i></button></td>'
+            + '</tr>';
+    }).join('');
+    tbody.querySelectorAll('[data-remove-idx]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            ekpBgtRead(panel);
+            panel.bands.splice(+btn.dataset.removeIdx, 1);
+            ekpBgtRender(panel);
+        });
+    });
+    ekpBgtPaintCounts(panel);
+}
+function ekpBgtAdd(panel) {
+    ekpBgtRead(panel);
+    const last = panel.bands[panel.bands.length - 1];
+    const from = last ? parseFloat(last[panel.to]) : 0;
+    const prevFrom = last ? parseFloat(last[panel.from]) : 0;
+    const span = (isFinite(from) && isFinite(prevFrom) && from > prevFrom && from < 9999) ? (from - prevFrom) : 10;
+    const start = isFinite(from) ? from : 0;
+    const amt = last && isFinite(parseFloat(last[panel.amt])) ? parseFloat(last[panel.amt]) + 1 : 1;
+    const band = { label: '', color: EKP_BGT_COLORS[panel.bands.length % EKP_BGT_COLORS.length] };
+    band[panel.from] = start;
+    band[panel.to] = start >= 9999 ? 9999 : start + span;
+    band[panel.amt] = amt;
+    panel.bands.push(band);
+    ekpBgtRender(panel);
+}
+const ekpBgtModal = document.getElementById('amazonAdsBgtRulesModal');
+if (ekpBgtModal) {
+    ekpBgtModal.addEventListener('click', function (e) {
+        const min = e.target.closest('.amz-bgt-min-btn');
+        const exp = e.target.closest('.amz-bgt-exp-btn');
+        if (min) {
+            const col = min.closest('.amz-bgt-col');
+            if (col) col.classList.toggle('is-min');
+        }
+        if (exp) {
+            const col = exp.closest('.amz-bgt-col');
+            const cols = exp.closest('.amz-bgt-cols');
+            if (!col || !cols) return;
+            const on = !col.classList.contains('is-max');
+            cols.querySelectorAll('.amz-bgt-col').forEach(function (c) { c.classList.remove('is-max'); });
+            cols.classList.toggle('is-expanded', on);
+            col.classList.toggle('is-max', on);
+        }
+    });
+    ekpBgtModal.addEventListener('show.bs.modal', function () {
+        const st = document.getElementById('amz-bgt-status');
+        if (st) st.textContent = '';
+        Promise.all(EKP_BGT_PANELS.map(function (panel) { return ekpJson(panel.get); })).then(function (bodies) {
+            bodies.forEach(function (body, i) {
+                const panel = EKP_BGT_PANELS[i];
+                panel.bands = ((body.rule || {}).bands || []).map(function (b) { return Object.assign({}, b); });
+                ekpBgtRender(panel);
+            });
+            ekpBgtPaintSum();
+        }).catch(function (e) {
+            if (st) st.textContent = e.message;
+        });
+    });
+    EKP_BGT_PANELS.forEach(function (panel) {
+        const btn = document.getElementById(panel.add);
+        if (btn) btn.addEventListener('click', function () { ekpBgtAdd(panel); ekpBgtPaintSum(); });
+    });
+    const saveBtn = document.getElementById('amazonAdsBgtSaveApplyBtn');
+    if (saveBtn) saveBtn.addEventListener('click', function () {
+        const st = document.getElementById('amz-bgt-status');
+        if (EKP_BGT_PANELS.some(function (panel) { return !panel.bands; })) return;
+        EKP_BGT_PANELS.forEach(ekpBgtRead);
+        if (st) st.textContent = 'Saving rules…';
+        saveBtn.disabled = true;
+        Promise.all(EKP_BGT_PANELS.map(function (panel) {
+            return ekpJson(panel.save, { bands: panel.bands }).catch(function (e) {
+                const err = document.getElementById(panel.err);
+                if (err) { err.textContent = e.message; err.classList.remove('d-none'); }
+                throw e;
+            });
+        })).then(function () {
+            if (st) st.textContent = 'Saved.';
+            bootstrap.Modal.getInstance(ekpBgtModal).hide();
+            table.setData();
+        }).catch(function (e) {
+            if (st) st.textContent = e.message || 'Save failed.';
+        }).finally(function () { saveBtn.disabled = false; });
+    });
+}
 
 const ekpCapOn = document.getElementById('ekpBgtCapEnabled');
 ekpCapOn.addEventListener('change', function () {
