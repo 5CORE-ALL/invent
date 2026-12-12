@@ -1376,12 +1376,12 @@
                             <button type="button" id="amazonAdsSectionExportBtn" class="btn btn-sm btn-success amz-raw-icon-btn" title="Download all rows as Excel (same columns, order and header colours as the table)" aria-label="Download all rows as Excel">
                                 <i class="fas fa-file-excel"></i>
                             </button>
-                            <a href="{{ route('amazon-ads.push-logs.index') }}" class="btn btn-sm btn-outline-secondary" title="Failed / skipped bid and budget pushes" aria-label="Fail Cpg"><i class="fas fa-triangle-exclamation"></i></a>
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsBgtRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="BGT Rules" aria-label="BGT Rules"><i class="fas fa-scale-balanced"></i></button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsBgtCapRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtCapModal" title="BGT CAP rules" aria-label="BGT CAP rules"><i class="fas fa-gauge-high"></i></button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsSbgtHlRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="SBGT HL" aria-label="SBGT HL"><i class="fas fa-heading"></i></button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsSbidRuleBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsSbidRuleModal" title="SBID rule" aria-label="SBID rule"><i class="fas fa-percent"></i></button>
-                            <button type="button" class="btn btn-sm btn-outline-danger" id="amazonAdsPrRuleBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsPrRuleModal" title="Pause Rule" aria-label="Pause Rule"><i class="fas fa-pause"></i></button>
+                            <a href="{{ route('amazon-ads.push-logs.index') }}" class="btn btn-sm btn-outline-secondary" title="Failed / skipped bid and budget pushes" aria-label="Fail Cpg">Fail Cpg</a>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsBgtRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="BGT Rules" aria-label="BGT Rules">BGT Rules</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsBgtCapRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtCapModal" title="BGT CAP rules" aria-label="BGT CAP rules">BGT CAP</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsSbgtHlRulesBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsBgtRulesModal" title="SBGT HL" aria-label="SBGT HL">SBGT HL</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="amazonAdsSbidRuleBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsSbidRuleModal" title="SBID rule" aria-label="SBID rule">SBID Rule</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="amazonAdsPrRuleBtn" data-bs-toggle="modal" data-bs-target="#amazonAdsPrRuleModal" title="Pause Rule" aria-label="Pause Rule">Pause Rule</button>
                             <span class="vr align-self-center d-none d-md-inline-block mx-1"></span>
                             <button type="button" class="btn btn-sm btn-warning text-dark" id="amazonAdsPushSbidBtn" title="Push SBID in chunks of 5 using the values shown on this page (SP/SB only).">
                                 <i class="fa fa-cloud-upload-alt"></i> SBID
