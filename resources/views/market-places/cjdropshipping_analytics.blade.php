@@ -359,12 +359,51 @@
             el.textContent = text || '';
         }
 
-        function cjSelectedRows() {
-            return (cjTable ? cjTable.getSelectedRows() : []).filter(function (r) { return !cjIsParent(r.getData()); });
+        function cjSelectableSku(row) {
+            const data = row.getData();
+            return !!data.sku && !cjIsParent(data);
         }
 
-        function cjUpdatePrcSelected() {
-            document.getElementById('cj-prc-selected').textContent = cjSelectedRows().length + ' SKU(s) ticked';
+        // 'active' includes all filtered pages, not the full dataset or just the rendered page.
+        function cjActiveSkuRows() {
+            return cjTable ? cjTable.getRows('active').filter(cjSelectableSku) : [];
+        }
+
+        function cjSelectedRows(rows = cjActiveSkuRows()) {
+            return rows.filter(row => row.isSelected());
+        }
+
+        function cjUpdatePrcSelected(rows = cjActiveSkuRows()) {
+            const count = cjSelectedRows(rows).length;
+            document.getElementById('cj-prc-selected').textContent = count + ' SKU(s) ticked';
+            const box = document.getElementById('cj-select-filtered');
+            if (!box) return;
+            box.disabled = rows.length === 0;
+            box.checked = count > 0 && count === rows.length;
+            box.indeterminate = count > 0 && count < rows.length;
+        }
+
+        function cjSelectFilteredHeader() {
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.id = 'cj-select-filtered';
+            box.title = 'Select all filtered SKUs across pages';
+            box.setAttribute('aria-label', box.title);
+            box.addEventListener('change', function () {
+                const rows = cjActiveSkuRows();
+                if (!rows.length) return;
+                if (box.checked) cjTable.selectRow(rows);
+                else cjTable.deselectRow(rows);
+            });
+            return box;
+        }
+
+        function cjSyncFilteredSelection(filters, rows) {
+            const eligible = rows.filter(cjSelectableSku);
+            const active = new Set(eligible.map(row => row.getData()));
+            const hidden = cjTable.getSelectedRows().filter(row => !active.has(row.getData()));
+            if (hidden.length) cjTable.deselectRow(hidden);
+            cjUpdatePrcSelected(eligible);
         }
 
         function cjSetPrcMode(mode) {
@@ -673,18 +712,22 @@
                         pagination: true,
                         paginationSize: 50,
                         paginationSizeSelector: [25, 50, 100, 250],
+                        selectableRowsCheck: cjSelectableSku,
                         rowFormatter: function (row) {
                             if (window.pmParentRowFormatter) window.pmParentRowFormatter(row);
                         },
                         columns: [
                             {
                                 formatter: 'rowSelection',
-                                titleFormatter: 'rowSelection',
+                                titleFormatter: cjSelectFilteredHeader,
                                 hozAlign: 'center',
                                 headerSort: false,
                                 width: 40,
                                 frozen: true,
-                                cellClick: function (e, cell) { cell.getRow().toggleSelect(); }
+                                cellClick: function (e, cell) {
+                                    const row = cell.getRow();
+                                    if (cjSelectableSku(row)) row.toggleSelect();
+                                }
                             },
                             {
                                 title: 'Image',
@@ -823,6 +866,7 @@
                         ]
                     });
                     cjTable.on('tableBuilt', function () { applyFilters(); });
+                    cjTable.on('dataFiltered', cjSyncFilteredSelection);
                     cjTable.on('rowSelectionChanged', function () { cjUpdatePrcSelected(); });
                     if (window.ParentExpand) {
                         ParentExpand.configure({

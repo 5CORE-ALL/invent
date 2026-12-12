@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use App\Support\MacysAmazonPriceCap;
+use App\Support\Marketplace\SoldWindows;
 use App\Support\ProductMasterShipBb;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use App\Models\AmazonChannelSummary;
@@ -255,9 +256,10 @@ class BestBuyPricingController extends Controller
         $marketplaceData = MarketplacePercentage::where('marketplace', 'BestbuyUSA')->first();
         $percentage = $marketplaceData ? ($marketplaceData->percentage / 100) : 0.80;
 
-        // BB L60 (prior 30 days) / BB L7 from order lines — feeds BB L60 Sold, BB L7 Sold and PBB L30.
-        $bbL60Map = \App\Support\Marketplace\SoldWindows::miraklBySku('Best Buy USA', 30, 30);
-        $bbL7Map = \App\Support\Marketplace\SoldWindows::miraklBySku('Best Buy USA', 7, 0);
+        // The offer sync can leave m_l30 at zero. Count all BB windows from the same order lines.
+        $bbL7Map = SoldWindows::miraklBySku('Best Buy USA', 7);
+        $bbL30Map = SoldWindows::miraklBySku('Best Buy USA', 30);
+        $bbL60Map = SoldWindows::miraklBySku('Best Buy USA', 30, 30);
 
         // 5. Build Result
         $result = [];
@@ -287,9 +289,9 @@ class BestBuyPricingController extends Controller
                 self::productIsLiveOffer($bestbuyMetric, $bbFreshAfter),
                 $listingInactive
             );
-            $row["BB L30"] = $bestbuyMetric ? ($bestbuyMetric->m_l30 ?? 0) : 0;
-            $row["BB L60"] = \App\Support\Marketplace\SoldWindows::lookup($bbL60Map, (string) $pm->sku);
-            $row["BB L7"] = \App\Support\Marketplace\SoldWindows::lookup($bbL7Map, (string) $pm->sku);
+            $row["BB L30"] = SoldWindows::lookup($bbL30Map, $sku);
+            $row["BB L60"] = SoldWindows::lookup($bbL60Map, $sku);
+            $row["BB L7"] = SoldWindows::lookup($bbL7Map, $sku);
             $row["BB Price"] = $resolvedPrice['price'];
             // Live MCM price, kept even when BB Price below is replaced by the last pushed value.
             $row["BB Price MCM"] = $resolvedPrice['price'];
@@ -589,7 +591,9 @@ class BestBuyPricingController extends Controller
         $buckets = BestbuyUsaProduct::query()
             ->whereNotNull('updated_at')
             ->selectRaw('MIN(updated_at) as started, COUNT(*) as c')
-            ->groupByRaw('DATE_FORMAT(updated_at, "%Y-%m-%d %H:%i")')
+            ->groupByRaw(DB::getDriverName() === 'sqlite'
+                ? "strftime('%Y-%m-%d %H:%M', updated_at)"
+                : 'DATE_FORMAT(updated_at, "%Y-%m-%d %H:%i")')
             ->orderByDesc('started')
             ->limit(80)
             ->get()
