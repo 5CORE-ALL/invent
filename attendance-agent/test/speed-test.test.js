@@ -11,7 +11,7 @@ test('takes the median latency and measures both transfers in decimal Mbps once'
     const post = async (path, body, options) => {
         calls.push({ path, body, options });
         if (path.endsWith('/claim')) return { data: claim };
-        if (path.endsWith('/download')) return { data: Buffer.alloc(claim.download_bytes) };
+        if (path.includes('/download')) return { data: Buffer.alloc(claim.download_bytes) };
         if (path.endsWith('/complete')) return { data: { retry_after: 1296000 } };
         return { data: { ok: true } };
     };
@@ -20,12 +20,36 @@ test('takes the median latency and measures both transfers in decimal Mbps once'
     await runner.check(1);
     assert.deepEqual(calls.map(c => c.path), [
         '/speed-test/claim', ...Array(3).fill('/speed-test/run/ping'),
-        '/speed-test/run/download', '/speed-test/run/upload', '/speed-test/run/complete',
+        '/speed-test/run/download?bytes=2097152', '/speed-test/run/upload', '/speed-test/run/complete',
     ]);
     assert.equal(calls[4].options.responseType, 'arraybuffer');
     assert.equal(calls[5].options.headers['Content-Type'], 'application/octet-stream');
     assert.equal(calls[5].body.length, claim.upload_bytes);
     assert.deepEqual(calls[6].body, { download_mbps: 33.55, upload_mbps: 16.78, latency_ms: 12 });
+});
+
+test('several streams report their combined wall-clock throughput', async () => {
+    let now = 0;
+    const fast = {
+        run_id: 'run', download_bytes: 4194304, upload_bytes: 1048576, download_streams: 4, upload_streams: 4,
+    };
+    const post = async path => {
+        if (path.endsWith('/claim')) return { data: fast };
+        if (path.includes('/download')) return { data: Buffer.alloc(fast.download_bytes) };
+        if (path.endsWith('/complete')) return { data: { retry_after: 1296000 } };
+        return { data: { ok: true } };
+    };
+    const calls = [];
+    const runner = createSpeedTest(() => ({
+        post: async (path, body, options) => {
+            calls.push({ path, body });
+            return post(path, body, options);
+        },
+    }), () => true, () => now += 100);
+    await runner.check(1);
+    assert.equal(calls.filter(call => String(call.path).includes('/download')).length, 4);
+    assert.equal(calls.at(-1).body.download_mbps, 1342.18);
+    assert.equal(calls.at(-1).body.upload_mbps, 335.54);
 });
 
 test('skips idle users, respects the server delay and checks a new session independently', async () => {
@@ -63,12 +87,12 @@ test('a truncated download does not count as a completed test or retry immediate
     const post = async path => {
         paths.push(path);
         if (path.endsWith('/claim')) return { data: claim };
-        if (path.endsWith('/download')) return { data: Buffer.alloc(1024) };
+        if (path.includes('/download')) return { data: Buffer.alloc(1024) };
         return { data: { ok: true } };
     };
     const runner = createSpeedTest(() => ({ post }), () => true);
     await runner.check(1);
     await runner.check(1);
-    assert.equal(paths.at(-1), '/speed-test/run/download');
+    assert.equal(paths.at(-1), '/speed-test/run/download?bytes=2097152');
     assert.equal(paths.length, 5);
 });

@@ -839,7 +839,7 @@ class AttendanceAgentController extends Controller
 
     public function claimSpeedTest(Request $request, SpeedTestService $tests): JsonResponse
     {
-        return response()->json($tests->claim($this->speedTestSession($request)));
+        return response()->json($tests->claim($this->speedTestSession($request), $request->header('X-Agent-Version')));
     }
 
     public function speedTestProbe(Request $request, SpeedTestService $tests, string $run, string $probe)
@@ -847,13 +847,18 @@ class AttendanceAgentController extends Controller
         abort_unless($tests->currentRun($this->speedTestSession($request), $run)->exists(), 409);
 
         if ($probe === 'download') {
-            return response(random_bytes(SpeedTestService::DOWNLOAD_BYTES), 200, [
+            $bytes = (int) $request->query('bytes', SpeedTestService::DOWNLOAD_BYTES);
+            abort_unless(in_array($bytes, [SpeedTestService::DOWNLOAD_BYTES, SpeedTestService::FAST_DOWNLOAD_BYTES], true), 422);
+
+            return response(str_repeat("\0", $bytes), 200, [
                 'Content-Type' => 'application/octet-stream',
                 'Cache-Control' => 'private, no-store, no-transform',
+                'X-Accel-Buffering' => 'no',
             ]);
         }
         if ($probe === 'upload') {
-            abort_unless(strlen($request->getContent()) === SpeedTestService::UPLOAD_BYTES, 422);
+            $size = strlen($request->getContent());
+            abort_unless(in_array($size, [SpeedTestService::UPLOAD_BYTES, SpeedTestService::FAST_UPLOAD_BYTES], true), 422);
         }
 
         return response()->json(['ok' => true]);

@@ -13,6 +13,9 @@ class SpeedTestService
 {
     public const DOWNLOAD_BYTES = 2097152;
     public const UPLOAD_BYTES = 524288;
+    public const FAST_DOWNLOAD_BYTES = 4194304;
+    public const FAST_UPLOAD_BYTES = 1048576;
+    public const FAST_STREAMS = 4;
     public const INTERVAL_SECONDS = 15 * 86400;
 
     public function results(): Builder
@@ -28,9 +31,9 @@ class SpeedTestService
                 'download_mbps', 'upload_mbps', 'latency_ms', 'alert_sent_at');
     }
 
-    public function claim(AttendanceSession $session): array
+    public function claim(AttendanceSession $session, ?string $agentVersion = null): array
     {
-        return DB::transaction(function () use ($session) {
+        return DB::transaction(function () use ($session, $agentVersion) {
             // Lock even on the first check, when there is no test row to lock yet.
             User::whereKey($session->user_id)->lockForUpdate()->firstOrFail();
             $now = now('UTC');
@@ -67,7 +70,15 @@ class SpeedTestService
                 'scheduled_at' => $now->copy()->addMinutes(15),
             ]);
 
-            return ['run_id' => $run, 'download_bytes' => self::DOWNLOAD_BYTES, 'upload_bytes' => self::UPLOAD_BYTES];
+            $fast = version_compare((string) $agentVersion, '1.5.2', '>=');
+
+            return [
+                'run_id' => $run,
+                'download_bytes' => $fast ? self::FAST_DOWNLOAD_BYTES : self::DOWNLOAD_BYTES,
+                'upload_bytes' => $fast ? self::FAST_UPLOAD_BYTES : self::UPLOAD_BYTES,
+                'download_streams' => $fast ? self::FAST_STREAMS : 1,
+                'upload_streams' => $fast ? self::FAST_STREAMS : 1,
+            ];
         });
     }
 

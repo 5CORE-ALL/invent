@@ -90,6 +90,8 @@ class AttendanceSpeedTest extends TestCase
         $this->postJson($run.'/ping')->assertOk();
         $download = $this->postJson($run.'/download')->assertOk()->assertHeader('Content-Type', 'application/octet-stream');
         $this->assertSame(2097152, strlen($download->getContent()));
+        $fast = $this->postJson($run.'/download?bytes=4194304')->assertOk();
+        $this->assertSame(4194304, strlen($fast->getContent()));
         $this->postJson($run.'/upload')->assertStatus(422);
         $this->call('POST', $run.'/upload', [], [], [], [
             'HTTP_X_MACHINE_ID' => 'pc', 'CONTENT_TYPE' => 'application/octet-stream',

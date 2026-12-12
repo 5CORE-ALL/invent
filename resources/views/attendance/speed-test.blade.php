@@ -20,7 +20,7 @@
                 <button class="btn btn-primary" type="submit">Search</button>
             </form>
         </div>
-        <p class="text-muted">Measured between the desktop app and the attendance server at a random working time every 15 days. Times shown in {{ $timezone }}.</p>
+        <p class="text-muted">Speed to the attendance server, measured from the desktop app at a random working time every 15 days. A nearby Google test can read higher. Times shown in {{ $timezone }}.</p>
         <div id="speed-tests"></div>
     </div>
 </div>
