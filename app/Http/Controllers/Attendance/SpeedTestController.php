@@ -18,7 +18,7 @@ class SpeedTestController extends Controller
             return view('attendance.speed-test', compact('timezone'));
         }
 
-        $query = $tests->results();
+        $query = $tests->report();
         $search = trim((string) $request->string('search')->limit(100));
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -27,15 +27,25 @@ class SpeedTestController extends Controller
         }
 
         $sort = $request->input('sort.0.field');
-        $columns = ['name', 'email', 'completed_at', 'download_mbps', 'upload_mbps', 'latency_ms'];
-        if (in_array($sort, $columns, true)) {
-            $query->orderBy($sort, $request->input('sort.0.dir') === 'asc' ? 'asc' : 'desc');
+        $direction = $request->input('sort.0.dir') === 'asc' ? 'asc' : 'desc';
+        $columns = ['name', 'email', 'download_mbps', 'upload_mbps', 'latency_ms'];
+        if ($sort === 'tested_at') {
+            $query->orderByRaw('COALESCE(completed_at, scheduled_at) '.$direction);
+        } elseif (in_array($sort, $columns, true)) {
+            $query->orderBy($sort, $direction);
         }
-        $page = $query->latest('completed_at')->latest('speed_tests.id')->paginate(50);
+        $page = $query->orderByRaw('COALESCE(completed_at, scheduled_at) DESC')->latest('speed_tests.id')->paginate(50);
         foreach ($page as $row) {
-            $row->completed_at = Carbon::parse($row->completed_at, 'UTC')->tz($timezone)->format('Y-m-d H:i:s T');
-            $row->alert = $row->alert_sent_at ? 'Sent' : 'Pending';
-            unset($row->alert_sent_at);
+            $when = $row->completed_at ?: $row->scheduled_at;
+            $row->tested_at = Carbon::parse($when, 'UTC')->tz($timezone)->format('Y-m-d H:i:s T');
+            if ($row->completed_at) {
+                $row->status = 'Done';
+                $row->alert = $row->alert_sent_at ? 'Sent' : 'Pending';
+            } else {
+                $row->status = $row->started_at ? 'Running' : 'Scheduled';
+                $row->alert = '';
+            }
+            unset($row->alert_sent_at, $row->scheduled_at, $row->started_at, $row->completed_at);
         }
 
         return response()->json(['data' => $page->items(), 'last_page' => $page->lastPage(), 'last_row' => $page->total()]);

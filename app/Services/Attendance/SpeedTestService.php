@@ -17,10 +17,14 @@ class SpeedTestService
 
     public function results(): Builder
     {
+        return $this->report()->whereNotNull('completed_at');
+    }
+
+    public function report(): Builder
+    {
         return DB::table('speed_tests')
             ->join('users', 'users.id', '=', 'speed_tests.user_id')
-            ->whereNotNull('completed_at')
-            ->select('speed_tests.id', 'users.name', 'users.email', 'completed_at',
+            ->select('speed_tests.id', 'users.name', 'users.email', 'scheduled_at', 'started_at', 'completed_at',
                 'download_mbps', 'upload_mbps', 'latency_ms', 'alert_sent_at');
     }
 

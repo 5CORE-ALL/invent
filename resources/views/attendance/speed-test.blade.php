@@ -32,7 +32,10 @@
     (() => {
         const form = document.getElementById('speed-search');
         const input = form.querySelector('input');
-        const number = cell => Number(cell.getValue()).toFixed(2);
+        const number = cell => {
+            const value = cell.getValue();
+            return value === null || value === '' ? '' : Number(value).toFixed(2);
+        };
         const table = new Tabulator('#speed-tests', {
             ajaxURL: @json(route('attendance.speed-test')),
             ajaxConfig: {headers: {Accept: 'application/json'}},
@@ -41,10 +44,11 @@
             height: '65vh',
             pagination: true, paginationMode: 'remote', paginationSize: 50,
             sortMode: 'remote', columnHeaderSortMulti: false,
-            placeholder: 'No completed speed tests found.',
+            placeholder: 'No speed tests found.',
             columnDefaults: {formatter: 'plaintext'},
             columns: [
-                {title: 'Tested at', field: 'completed_at', minWidth: 210},
+                {title: 'Time', field: 'tested_at', minWidth: 210},
+                {title: 'Status', field: 'status', headerSort: false, minWidth: 120},
                 {title: 'Employee', field: 'name', minWidth: 155},
                 {title: 'Email', field: 'email', minWidth: 205, widthGrow: 1.4},
                 {title: 'Download (Mbps)', field: 'download_mbps', formatter: number, hozAlign: 'right', minWidth: 165},

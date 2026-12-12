@@ -132,7 +132,7 @@ class AttendanceSpeedTest extends TestCase
         $this->assertDatabaseCount('speed_tests', 1);
     }
 
-    public function test_report_is_restricted_searchable_and_excludes_pending_checks(): void
+    public function test_report_is_restricted_searchable_and_lists_scheduled_checks(): void
     {
         $run = $this->claim();
         $this->postJson($run.'/complete', self::METRICS)->assertOk();
@@ -140,8 +140,11 @@ class AttendanceSpeedTest extends TestCase
         $this->actingAs($this->employee, 'web')->getJson($url)->assertForbidden();
         $president = User::forceCreate(['name' => 'President', 'email' => 'president@5core.com', 'password' => 'x']);
         DB::table('speed_tests')->insert(['user_id' => $president->id, 'scheduled_at' => now('UTC')]);
-        $this->actingAs($president, 'web')->getJson($url)->assertOk()->assertJsonPath('last_row', 1)
-            ->assertJsonPath('data.0.name', 'Alex')->assertJsonPath('data.0.alert', 'Pending');
+        $report = $this->actingAs($president, 'web')->getJson($url)->assertOk()->assertJsonPath('last_row', 2);
+        $rows = collect($report->json('data'));
+        $this->assertSame('Pending', $rows->firstWhere('name', 'Alex')['alert']);
+        $this->assertNull($rows->firstWhere('name', 'President')['download_mbps']);
+        $this->assertSame('Scheduled', $rows->firstWhere('name', 'President')['status']);
         $this->getJson($url.'?search=missing')->assertJsonPath('last_row', 0);
         // The global sidebar has unrelated MySQL-only marketplace queries.
         view()->share('hideInventSidebar', true);
