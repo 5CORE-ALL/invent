@@ -9857,6 +9857,7 @@
          * With a switch on, it is the live rule price. Alibaba reads window.abPushPrice on /alibaba-analytics.
          */
         function chPromoPushSpriceAmount(d) {
+            if (CHANNEL_PROMO_CHANNEL === 'topdawg' && d?.SPRICE_CLEARED) return 0;
             if (CHANNEL_PROMO_CHANNEL === 'newegg' && window.neIsSavedIncrease?.(d)) {
                 return window.neShownSprice(d);
             }

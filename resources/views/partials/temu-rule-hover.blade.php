@@ -865,6 +865,10 @@
             const rowTitle = 'S PRC ' + temuRuleMoney(final);
             const rowSub = sku + ' · ' + (dilOn ? 'Sprc Dil rule' : 'Std prc vs dil rule');
 
+            if (SB_IS_TOPDAWG && d.SPRICE_CLEARED) {
+                steps.push(temuRuleStep('skip', 'Pricing paused', 'Select this SKU and choose Prc Mode → Resume rules, or save a new price.'));
+                return { title: 'S PRC — Cleared', sub: sku, steps, notes, finalNote: '' };
+            }
             if ((SB_IS_NE || window.CH_CLEARANCE_KEEPS_RULES === true) && typeof window.chStdIsClearance === 'function' && window.chStdIsClearance(d)
                 && typeof window.ebayClearancePriceForRow === 'function') {
                 const cp = Number(window.ebayClearancePriceForRow(d)) || 0;

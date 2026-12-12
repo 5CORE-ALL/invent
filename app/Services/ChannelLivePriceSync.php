@@ -202,14 +202,17 @@ class ChannelLivePriceSync
             $existing = [];
         }
 
-        $existing['SPRICE'] = $sprice;
-        $existing['sprice'] = $sprice;
+        // A completed request still belongs in the review history, but it must not undo a later clear.
+        if ($viewClass !== TopDawgDataView::class || empty($existing['SPRICE_CLEARED'])) {
+            $existing['SPRICE'] = $sprice;
+            $existing['sprice'] = $sprice;
+            $existing['SPRICE_STATUS'] = 'pushed';
+            $existing['SPRICE_STATUS_UPDATED_AT'] = now()->toDateTimeString();
+            unset($existing['SPRICE_CLEARED']);
+        }
         $existing['SPRICE_PUSHED_VALUE'] = $sprice;
         $existing['CHANNEL_PUSHED_PRICE'] = $sprice;
         $existing['SPRICE_PUSHED_AT'] = now()->toDateTimeString();
-        $existing['SPRICE_STATUS'] = 'pushed';
-        $existing['SPRICE_STATUS_UPDATED_AT'] = now()->toDateTimeString();
-        unset($existing['SPRICE_CLEARED']);
 
         $view->sku = $view->sku ?: $sku;
         $view->value = $existing;

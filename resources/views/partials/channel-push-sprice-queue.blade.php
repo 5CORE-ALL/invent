@@ -1531,6 +1531,7 @@
             }
             function chPushSpriceRowBlocked(d, manual = false) {
                 if (!d) return true;
+                if (CH_PUSH_SPRICE_CHANNEL === 'topdawg' && d.SPRICE_CLEARED) return true;
                 if (!manual && !chPushSpricePageHasBlueTriangle(d)) return true;
                 if (typeof chPromoIsEndedListing === 'function' && chPromoIsEndedListing(d)) return true;
                 const flag = String(d.live_inactive || d.listing_status || '').toLowerCase();

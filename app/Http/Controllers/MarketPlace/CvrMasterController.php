@@ -8609,6 +8609,9 @@ class CvrMasterController extends Controller
                 // TopDawg: lowercase sprice only (same as /topdawg-pricing)
                 if ($marketplace === 'walmart' || $marketplace === 'topdawg') {
                     unset($value['SPRICE']);
+                    if ($marketplace === 'topdawg') {
+                        unset($value['SPRICE_CLEARED']);
+                    }
                 } elseif ($marketplace === 'temu' || $marketplace === 'temu2') {
                     $value['sprice'] = $sprice;
                     $value['SPRICE'] = $sprice; // keep both so CVR + decrease stay in sync
@@ -8895,6 +8898,9 @@ class CvrMasterController extends Controller
 
         if ($marketplace === 'walmart' || $marketplace === 'topdawg') {
             unset($value['SPRICE']);
+            if ($marketplace === 'topdawg') {
+                unset($value['SPRICE_CLEARED']);
+            }
         } elseif ($marketplace === 'temu' || $marketplace === 'temu2') {
             $value['sprice'] = $sprice;
             $value['SPRICE'] = $sprice;
@@ -11317,6 +11323,9 @@ class CvrMasterController extends Controller
                 ], 503);
             }
 
+            if (TopDawgDataView::isClearedForSku((string) $sku)) {
+                return response()->json(['success' => false, 'message' => 'TopDawg S PRC was cleared. Save a new price or resume rules first.'], 409);
+            }
             $result = app(TopDawgApiService::class)->pushPrice((string) $sku, (float) $price);
             if (!empty($result['ok'])) {
                 $this->savePricePushStatus($sku, 'topdawg', 'pushed', $price);

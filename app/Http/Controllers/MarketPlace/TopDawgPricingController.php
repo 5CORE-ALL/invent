@@ -195,6 +195,7 @@ class TopDawgPricingController extends Controller
 
             $dvRecord = $dataViews->get($sku);
             $row['SPRICE'] = null;
+            $row['SPRICE_CLEARED'] = false;
             $row['SPRICE_STATUS'] = null;
             $row['push_status'] = null;
             $row['SPRICE_PUSHED_VALUE'] = null;
@@ -206,7 +207,8 @@ class TopDawgPricingController extends Controller
                 if (is_array($dvValue)) {
                     $row['B Link'] = $dvValue['buyer_link'] ?? '';
                     $row['S Link'] = $dvValue['seller_link'] ?? '';
-                    if (array_key_exists('sprice', $dvValue) && $dvValue['sprice'] !== null && $dvValue['sprice'] !== '') {
+                    $row['SPRICE_CLEARED'] = !empty($dvValue['SPRICE_CLEARED']);
+                    if (!$row['SPRICE_CLEARED'] && isset($dvValue['sprice']) && $dvValue['sprice'] !== '') {
                         $row['SPRICE'] = round((float) $dvValue['sprice'], 2);
                     }
                     $row['SPRICE_STATUS'] = $dvValue['SPRICE_STATUS'] ?? $dvValue['PUSH_STATUS'] ?? null;
@@ -640,45 +642,57 @@ class TopDawgPricingController extends Controller
      * Persist SPRICE updates from the TopDawg Analytics page pricing modes
      * (Decrease / Increase / Same Price). Accepts an array of { sku, sprice }
      * pairs and upserts each into topdawg_data_views.value JSON keyed by sku.
-     * A null/blank `sprice` clears the saved value for that SKU.
+     * Explicitly cleared SKUs stay out of rule pricing until a new price or Resume rules.
      */
     public function saveSprice(Request $request): JsonResponse
     {
         $request->validate([
             'updates'           => 'required|array|min:1',
             'updates.*.sku'     => 'required|string|max:255',
-            'updates.*.sprice'  => 'nullable|numeric',
+            'updates.*.sprice'  => 'present_unless:resume_rules,true|nullable|numeric|min:0',
+            'resume_rules'      => 'sometimes|boolean',
         ]);
 
         $updates = $request->input('updates', []);
-        $saved   = 0;
+        $resume = $request->boolean('resume_rules');
 
         try {
-            foreach ($updates as $u) {
-                $sku = trim((string) ($u['sku'] ?? ''));
-                if ($sku === '' || stripos($sku, 'PARENT') === 0) {
-                    continue;
+            $saved = DB::transaction(function () use ($updates, $resume) {
+                $saved = 0;
+                foreach ($updates as $u) {
+                    $sku = trim($u['sku']);
+                    if ($sku === '' || stripos($sku, 'PARENT') === 0) {
+                        continue;
+                    }
+                    $dv = TopDawgDataView::lockForUpdate()->firstOrNew(['sku' => $sku]);
+                    $existing = is_array($dv->value) ? $dv->value : (json_decode((string) $dv->value, true) ?: []);
+                    $sprice = round((float) ($u['sprice'] ?? 0), 2);
+                    if ($resume) {
+                        if (empty($existing['SPRICE_CLEARED'])) {
+                            continue;
+                        }
+                        unset($existing['SPRICE_CLEARED']);
+                    } elseif ($sprice <= 0) {
+                        // Leave the live listing and review history alone. Neither price alias may refill the grid.
+                        unset(
+                            $existing['SPRICE'], $existing['sprice'], $existing['SPRICE_MANUAL'],
+                            $existing['SGPFT'], $existing['SROI'], $existing['sgpft'], $existing['sroi'],
+                            $existing['SPRICE_STATUS'], $existing['PUSH_STATUS'], $existing['AMZ_CAPPED'], $existing['SPRICE_UNCAPPED']
+                        );
+                        $existing['SPRICE_CLEARED'] = true;
+                    } else {
+                        unset($existing['SPRICE_CLEARED']);
+                        $existing['SPRICE'] = $existing['sprice'] = $sprice;
+                        $existing['SPRICE_STATUS'] = 'applied';
+                        $existing['PUSH_STATUS'] = null;
+                    }
+                    $dv->value = $existing;
+                    $dv->save();
+                    $saved++;
                 }
 
-                $raw    = $u['sprice'] ?? null;
-                $sprice = ($raw === null || $raw === '') ? null : round((float) $raw, 2);
-
-                $dv       = TopDawgDataView::firstOrNew(['sku' => $sku]);
-                $existing = is_array($dv->value)
-                    ? $dv->value
-                    : (json_decode((string) $dv->value, true) ?: []);
-                if ($sprice === null) {
-                    unset($existing['sprice'], $existing['SPRICE_STATUS'], $existing['PUSH_STATUS'], $existing['AMZ_CAPPED'], $existing['SPRICE_UNCAPPED']);
-                } else {
-                    $existing['sprice'] = $sprice;
-                    $existing['SPRICE_STATUS'] = 'applied';
-                    $existing['PUSH_STATUS'] = null;
-                }
-                $dv->value = $existing;
-                $dv->save();
-
-                $saved++;
-            }
+                return $saved;
+            }, 3);
 
             return response()->json([
                 'success' => true,

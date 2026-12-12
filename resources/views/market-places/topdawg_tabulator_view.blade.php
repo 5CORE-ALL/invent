@@ -234,6 +234,7 @@
                                 <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
                                 <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
                                 <li><a class="dropdown-item" href="#" id="menu-clear-sprice-btn" title="Clear S PRC of the selected SKUs"><i class="fas fa-eraser text-danger"></i> Clear SPRICE</a></li>
+                                <li><a class="dropdown-item" href="#" id="td-resume-rules-btn" title="Allow pricing rules again on selected cleared SKUs"><i class="fas fa-play text-success"></i> Resume rules</a></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li><a class="dropdown-item" href="#" data-mode="cancel"><i class="fas fa-times"></i> Cancel</a></li>
                             </ul>
@@ -360,15 +361,12 @@
         if (std > 0 && out > std + 0.0001) out = Math.round(std * 100) / 100;
         return out;
     }
-    /** The rule price of the ON switch, with its caps, worked out live. 0 while the rules are loading or the row has none. */
     function tdSpriceIsCleared(data) {
-        if (!data || !window.amzSpriceClearedSkus || window.amzSpriceClearedSkus.size === 0) return false;
-        return window.amzSpriceClearedSkus.has(String(data['(Child) sku'] || '').trim().toUpperCase());
+        return !!data?.SPRICE_CLEARED;
     }
-    window.amzSpriceClearedSkus = window.amzSpriceClearedSkus || new Set();
+    /** A saved clear takes precedence over both rule switches, including after reload. */
     function tdLiveRuleSprice(data) {
         if (!data || tdIsParentRow(data)) return 0;
-        // SKUs cleared with the Clear SPRICE button stay blank until reload or a rule switch (the switch script empties the Set).
         if (tdSpriceIsCleared(data)) return 0;
         try {
             // Both switches OFF: no rule prices anything, the saved S PRC stays as it is.
@@ -393,7 +391,7 @@
     window.tdLiveRuleSprice = tdLiveRuleSprice;
     /** Live rule price first (so a switch or rule edit repaints at once), else the saved S PRC. */
     function tdRawSprice(data) {
-        if (!data || tdIsParentRow(data)) return 0;
+        if (!data || tdIsParentRow(data) || tdSpriceIsCleared(data)) return 0;
         const live = tdLiveRuleSprice(data);
         if (live > 0) return live;
         return tdSavedSprice(data);
@@ -704,37 +702,68 @@
         setTimeout(() => t.remove(), 3500);
     }
 
-    function tdSaveSpriceUpdates(updates, opts) {
-        opts = opts || {};
-        if (typeof chPromoBatchClearThenSave === 'function' && opts.clearFirst !== false) {
-            chPromoBatchClearThenSave(updates, function(next) {
-                tdSaveSpriceUpdates(next, Object.assign({}, opts, { clearFirst: false }));
-            }, {
-                paint: true,
-                wipeFn: function(zeros) {
-                    return $.ajax({
-                        url: "{{ route('topdawg.save.sprice') }}",
-                        method: 'POST',
-                        data: { _token: '{{ csrf_token() }}', updates: zeros }
-                    });
-                }
-            });
-            return;
+    let tdSavingSprice = false;
+    function tdSaveSpriceUpdates(updates, resume = false) {
+        if (tdSavingSprice) return tdShowToast('Please wait for the current SPRICE save to finish.', 'info');
+        // A zero is a persistent clear, never an intermediate step in saving a positive price.
+        const rows = table.getRows();
+        const bySku = new Map(rows.map(row => [String(row.getData()['(Child) sku']), row]));
+        const changes = new Map();
+        for (const u of updates) {
+            const data = bySku.get(u.sku)?.getData();
+            if (u.sprice > 0 && typeof chPromoFinalSpriceToSave === 'function') {
+                u.sprice = chPromoFinalSpriceToSave(data || {}, u.sprice);
+                if (!(u.sprice > 0)) continue;
+            }
+            changes.set(u.sku, u);
         }
-        $.ajax({
+        if (!changes.size) return;
+        tdSavingSprice = true;
+        return $.ajax({
             url: "{{ route('topdawg.save.sprice') }}",
             method: 'POST',
-            data: { _token: '{{ csrf_token() }}', updates: updates },
+            headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', Accept: 'application/json' },
+            contentType: 'application/json',
+            data: JSON.stringify({ updates: [...changes.values()], resume_rules: resume }),
             success: function(res) {
                 if (!res || res.success !== true) {
                     tdShowToast((res && res.message) || 'Failed to save SPRICE', 'error');
+                    return;
                 }
+                // Parent expansion can replace the current grid with a subset; update its full dataset too.
+                const patchFor = d => {
+                    const change = changes.get(String(d['(Child) sku']));
+                    if (!change) return null;
+                    if (resume) return { SPRICE_CLEARED: false };
+                    const price = change.sprice > 0 ? change.sprice : null;
+                    const margin = Number(d.percentage) || TD_PERCENTAGE;
+                    const lp = Number(d.LP_productmaster) || 0;
+                    const profit = price * margin - lp;
+                    return {
+                        SPRICE_CLEARED: price === null, SPRICE: price, sprice: price, has_custom_sprice: price !== null,
+                        SPRICE_STATUS: price ? 'applied' : null, push_status: null,
+                        SGPFT: price ? Math.round(profit / price * 100) : null,
+                        SROI: price && lp > 0 ? Math.round(profit / lp * 100) : null
+                    };
+                };
+                for (const d of allTableData) {
+                    const patch = patchFor(d);
+                    if (patch) Object.assign(d, patch);
+                }
+                for (const row of table.getRows()) {
+                    const patch = patchFor(row.getData());
+                    if (patch) row.update(patch);
+                }
+                tdRefreshSpriceCells();
+                const action = resume ? 'Resumed rules' : updates[0].sprice > 0 ? 'Saved SPRICE' : 'Cleared SPRICE';
+                tdShowToast(`${action} for ${res.updated} SKU(s)`, 'success');
+                if (!resume && updates[0].sprice > 0) $('#discount-percentage-input').val('');
             },
             error: function(xhr) {
                 const msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Failed to save SPRICE';
                 tdShowToast(msg, 'error');
             }
-        });
+        }).always(() => { tdSavingSprice = false; });
     }
 
     function tdApplyDiscount() {
@@ -747,29 +776,19 @@
             if (!isFinite(discountValue)) { tdShowToast('Please enter the target ' + targetLbl + ' % (e.g. 25)', 'error'); return; }
             if (tdSelectedSkus.size === 0) { tdShowToast('Please select at least one SKU', 'error'); return; }
             const tUpdates = [];
-            let tSkipped = 0;
             table.getRows('active').forEach(function(row) {
                 const d = row.getData();
                 const sku = d && d['(Child) sku'] != null ? String(d['(Child) sku']) : '';
                 if (!sku || !tdSelectedSkus.has(sku)) return;
                 const newSprice = tdPriceForTargetRoi(d, discountValue);
-                if (!(newSprice > 0)) { tSkipped++; return; }
-                const lp = parseFloat(d.LP_productmaster) || 0;
-                let margin = parseFloat(d.percentage) || 0;
-                if (!(margin > 0)) margin = TD_PERCENTAGE;
-                const sgpft = Math.round(((newSprice * margin - lp) / newSprice) * 100);
-                const sroi = lp > 0 ? Math.round(((newSprice * margin - lp) / lp) * 100) : 0;
-                row.update({ SPRICE: newSprice, SGPFT: sgpft, SROI: sroi });
+                if (!(newSprice > 0)) return;
                 tUpdates.push({ sku: sku, sprice: newSprice });
             });
             if (!tUpdates.length) {
-                tdShowToast('No SKUs updated' + (tSkipped ? ' (' + tSkipped + ' skipped: LP/price not valid)' : ''), 'warning');
+                tdShowToast('No SKUs updated. Check LP and target price.', 'warning');
                 return;
             }
             tdSaveSpriceUpdates(tUpdates);
-            tdShowToast('Target ' + targetLbl + ' ' + discountValue + '% applied to ' + tUpdates.length + ' SKU(s)'
-                + (tSkipped ? ' (' + tSkipped + ' skipped: LP/price not valid)' : ''), 'success');
-            $('#discount-percentage-input').val('');
             return;
         }
         if (isNaN(discountValue) || discountValue <= 0) {
@@ -779,7 +798,6 @@
         if (tdSelectedSkus.size === 0) { tdShowToast('Please select at least one SKU', 'error'); return; }
 
         const updates = [];
-        let updatedCount = 0;
 
         table.getRows('active').forEach(function(row) {
             const d = row.getData();
@@ -804,22 +822,12 @@
 
             newSprice = Math.max(0.99, tdRoundToRetailPrice(newSprice));
 
-            const lp   = parseFloat(d.LP_productmaster) || 0;
-            // No ship — same as /topdawg/sales-dashboard
-            const sgpft = newSprice > 0 ? Math.round(((newSprice * TD_PERCENTAGE - lp) / newSprice) * 100) : 0;
-            const sroi  = lp > 0 ? Math.round(((newSprice * TD_PERCENTAGE - lp) / lp) * 100) : 0;
-
-            row.update({ SPRICE: newSprice, SGPFT: sgpft, SROI: sroi });
             updates.push({ sku: sku, sprice: newSprice });
-            updatedCount++;
         });
 
         if (!updates.length) { tdShowToast('No matching selected rows in the current view.', 'warning'); return; }
 
         tdSaveSpriceUpdates(updates);
-        const action = tdSamePriceModeActive ? 'Same Price' : (tdIncreaseModeActive ? 'Increase' : 'Decrease');
-        tdShowToast(`${action} applied to ${updatedCount} SKU(s)`, 'success');
-        $('#discount-percentage-input').val('');
     }
 
     function tdApplyRuleSpriceToRow(row, price) {
@@ -841,45 +849,8 @@
 
     function tdClearSpriceForSelected() {
         if (tdSelectedSkus.size === 0) { tdShowToast('Select SKUs first', 'error'); return; }
-        if (!confirm(`Clear SPRICE for ${tdSelectedSkus.size} SKU(s)?`)) return;
-
-        // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs:
-        // they stay blank (no refill from Sprc Dil / Std prc vs dil) until the page reloads or the ON rule is switched.
-        const clearedSet = window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
-        const items = [];
-        table.getRows('all').forEach(function(row) {
-            const d = row.getData();
-            const sku = d && d['(Child) sku'] != null ? String(d['(Child) sku']) : '';
-            if (!sku || !tdSelectedSkus.has(sku)) return;
-            const key = sku.trim().toUpperCase();
-            clearedSet.add(key);
-            // Also the full-data copy the page re-reads when it redraws.
-            (allTableData || []).some(function(r) {
-                if (String((r && r['(Child) sku']) || '').trim().toUpperCase() !== key) return false;
-                r.SPRICE = 0; r.sprice = 0; r.has_custom_sprice = false; r.SPRICE_STATUS = null;
-                return true;
-            });
-            if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
-            else row.update({ SPRICE: null, SGPFT: null, SROI: null, has_custom_sprice: false });
-            try { row.update({ SPRICE_STATUS: null, push_status: null }); } catch (e) { /* ignore */ }
-            try { row.reformat(); } catch (e) { /* ignore */ }
-            items.push({ row: row, sku: sku });
-        });
-
-        if (!items.length) return;
-
-        const zeros = items.map(function(i) { return { sku: i.sku, sprice: 0 }; });
-        $.ajax({
-            url: "{{ route('topdawg.save.sprice') }}",
-            method: 'POST',
-            data: { _token: '{{ csrf_token() }}', updates: zeros }
-        }).done(function() {
-            tdShowToast('Cleared SPRICE for ' + items.length + ' SKU(s)', 'success');
-        }).fail(function() {
-            tdShowToast('Failed to clear SPRICE data', 'error');
-        }).always(function() {
-            tdRefreshSpriceCells();
-        });
+        if (!confirm(`Clear SPRICE and pause automatic pricing for ${tdSelectedSkus.size} SKU(s)? Use Prc Mode → Resume rules to restart.`)) return;
+        tdSaveSpriceUpdates(Array.from(tdSelectedSkus, sku => ({ sku, sprice: 0 })));
     }
 
     function applyUrlBadgeFilter() {
@@ -1431,8 +1402,7 @@
                         const rowData = c.getRow().getData();
                         if (tdIsParentRow(rowData)) return '';
                         const clrMark = window.chClr ? chClr.markHtml(rowData) : '';
-                        let value = tdDisplayedSprice(rowData);
-                        if (!(value > 0)) value = parseFloat(c.getValue() || 0);
+                        const value = tdDisplayedSprice(rowData);
                         const status = rowData.SPRICE_STATUS || '';
                         const live = parseFloat(rowData['TD Price']) || 0;
                         const cap = window.SpriceLmpCap ? SpriceLmpCap.apply(rowData, value) : null;
@@ -1918,6 +1888,16 @@
         });
 
         $('#clear-sprice-btn, #clear-sprice-selected-btn').on('click', tdClearSpriceForSelected);
+        $('#td-resume-rules-btn').on('click', function(e) {
+            e.preventDefault();
+            tdShowSelectColumn(true);
+            const items = allTableData.filter(d => d.SPRICE_CLEARED && tdSelectedSkus.has(String(d['(Child) sku'])))
+                .map(d => ({ sku: String(d['(Child) sku']) }));
+            if (!items.length) return tdShowToast('Select cleared SKUs first', 'warning');
+            if (confirm(`Resume automatic pricing and scheduled pushes for ${items.length} SKU(s)?`)) {
+                tdSaveSpriceUpdates(items, true);
+            }
+        });
 
         table.on('renderComplete', tdUpdateSelectAllHeaderCheckbox);
 

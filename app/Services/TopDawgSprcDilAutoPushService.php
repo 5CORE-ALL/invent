@@ -529,7 +529,7 @@ class TopDawgSprcDilAutoPushService
         $out = [];
         $seen = [];
         foreach ($pageRows as $r) {
-            if (! is_array($r)) {
+            if (! is_array($r) || !empty($r['SPRICE_CLEARED'])) {
                 continue;
             }
             $sku = trim((string) ($r['(Child) sku'] ?? $r['sku'] ?? ''));
@@ -616,6 +616,10 @@ class TopDawgSprcDilAutoPushService
     {
         $view = $this->findView($sku);
         $existing = $this->decodeValue($view->value);
+        // The user may have cleared this row since the batch loaded its candidates.
+        if (!empty($existing['SPRICE_CLEARED'])) {
+            return;
+        }
 
         $sprice = round((float) $computed['sprice'], 2);
         $now = now()->toDateTimeString();
@@ -658,6 +662,10 @@ class TopDawgSprcDilAutoPushService
      */
     protected function pushOne(string $sku, array $computed, array &$stats, ?callable $logger): void
     {
+        if (TopDawgDataView::isClearedForSku($sku)) {
+            $stats['skipped']++;
+            return;
+        }
         $price = round((float) $computed['sprice'], 2);
         $result = $this->pushPrice($sku, $price);
 
