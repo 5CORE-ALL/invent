@@ -35,20 +35,7 @@
             gap: clamp(0.2rem, 0.5vw, 0.45rem);
             width: 100%;
         }
-        #summary-stats .ebay2-summary-badge-row > .badge {
-            flex: 0 1 auto;
-            min-width: 0;
-            font-size: clamp(0.65rem, 0.4rem + 0.55vw, 0.85rem);
-            padding: clamp(0.15rem, 0.3vw, 0.3rem) clamp(0.35rem, 0.6vw, 0.55rem);
-            font-weight: bold;
-            box-sizing: border-box;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            white-space: nowrap;
-        }
-        #summary-stats .ebay2-summary-badge-row > .badge.is-active {
+        #analytics-cards .badge.is-active {
             outline: 3px solid #ffc107;
             outline-offset: 2px;
         }
@@ -188,56 +175,66 @@
                 <!-- Summary Stats -->
                 <div id="summary-stats" class="mt-1 p-2 bg-light rounded">
                     <div class="ebay2-summary-badge-row" role="group" aria-label="Summary metrics">
-                        <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
-                            style="color: #fff; font-weight: bold;"
-                            title="Number of rows currently shown after filters">Rows: 0</span>
-                        <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge"
-                            style="color: #fff; font-weight: bold; cursor: pointer;"
-                            title="INV &gt; 0 and FB L30 = 0. Click to filter.">0 Sold: 0</span>
-                        <span class="badge fs-6 p-2" id="more-sold-count-badge"
-                            style="background-color: #7dd3fc; color: #fff; font-weight: bold; cursor: pointer;"
-                            title="INV &gt; 0 and FB L30 &gt; 0. Click to filter.">&gt; 0 Sold: 0</span>
-                        <span class="badge fs-6 p-2" id="total-sales-amt-badge"
-                            style="background-color: #14b8a6; color: #fff; font-weight: bold;"
-                            title="Sales = Σ(Price × FB L30 sold)">Sales: $0</span>
-                        <span class="badge fs-6 p-2" id="total-recovery-badge"
-                            style="background-color: #38bdf8; color: #fff; font-weight: bold;"
-                            title="Recovery = Sales × take-home factor (marketplace fee already out)">Recovery: $0</span>
-                        <span class="badge fs-6 p-2" id="total-spend-badge"
-                            style="background-color: #a78bfa; color: #fff; font-weight: bold;"
-                            title="FB Marketplace has no listing ads API — Spend stays $0">Spend: $0</span>
-                        <span class="badge fs-6 p-2" id="qty-sold-badge"
-                            style="background-color: #6f42c1; color: #fff; font-weight: bold;"
-                            title="Σ FB L30 units sold">Qty: 0</span>
-                        <span class="badge fs-6 p-2" id="avg-pft-badge"
-                            style="background-color: #3b82f6; color: #fff; font-weight: bold;"
-                            title="GPFT% = Σ((Price × factor − LP) × Qty) / Sales × 100 (no ship)">GPFT: 0%</span>
-                        <span class="badge fs-6 p-2" id="avg-roi-badge"
-                            style="background-color: #6c757d; color: #fff; font-weight: bold;"
-                            title="GROI% = Σ((Price × factor − LP) × Qty) / Σ(LP × Qty) × 100 (no ship)">GROI: 0%</span>
-                        <span class="badge fs-6 p-2" id="ads-percent-badge"
-                            style="background-color: #d63384; color: #fff; font-weight: bold;"
-                            title="Ads% = Spend / Sales. FB Marketplace listing ads API is not wired — 0%.">Ads: 0%</span>
-                        <span class="badge fs-6 p-2" id="avg-npft-badge"
-                            style="background-color: #2563eb; color: #fff; font-weight: bold;"
-                            title="NPFT% = GPFT% − Ads%">NPFT: 0%</span>
-                        <span class="badge fs-6 p-2" id="avg-nroi-badge"
-                            style="background-color: #5b21b6; color: #fff; font-weight: bold;"
-                            title="NROI% = GROI% − Ads%">NROI: 0%</span>
-                        <span class="badge bg-warning fs-6 p-2" id="avg-price-badge"
-                            style="color: #fff; font-weight: bold;"
-                            title="Average Price of listed rows (Price &gt; 0)">Prc: $0.00</span>
-                        <span class="badge fs-6 p-2" id="avg-cvr-badge"
-                            style="background-color: #b91c1c; color: #fff; font-weight: bold;"
-                            title="CVR = Σ FB L30 sold ÷ Σ views">CVR: 0%</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'fbmarketplace'])
-                        <span class="badge bg-secondary fs-6 p-2" id="missing-l-badge" style="color: #fff; font-weight: bold; cursor: pointer;" title="Click to filter: Price = 0 and NR/REQ = REQ">Missing L: 0</span>
-                        @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'fbmarketplace-price-gt-lmp-badge', 'pglChannelKey' => 'fbmarketplace', 'pglPriceField' => 'price'])
-                        @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'fbmarketplace-price-lt80-lmp-badge', 'pltChannelKey' => 'fbmarketplace', 'pltPriceField' => 'price'])
-                        <span class="badge fs-6 p-2" id="fbmarketplace-blue-triangle-badge"
-                            style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
+                        <div id="analytics-cards">
+                            <x-analytics-card title="Sales & Ads">
+                                <span class="badge fs-6 p-2" id="total-sales-amt-badge"
+                                    style="background-color: #14b8a6; color: #fff; font-weight: bold;"
+                                    title="Sales = Σ(Price × FB L30 sold)">Sales: $0</span>
+                                <span class="badge fs-6 p-2" id="total-recovery-badge"
+                                    style="background-color: #38bdf8; color: #fff; font-weight: bold;"
+                                    title="Recovery = Sales × take-home factor (marketplace fee already out)">Recovery: $0</span>
+                                <span class="badge fs-6 p-2" id="total-spend-badge"
+                                    style="background-color: #a78bfa; color: #fff; font-weight: bold;"
+                                    title="FB Marketplace has no listing ads API — Spend stays $0">Spend: $0</span>
+                                <span class="badge fs-6 p-2" id="qty-sold-badge"
+                                    style="background-color: #6f42c1; color: #fff; font-weight: bold;"
+                                    title="Σ FB L30 units sold">Qty: 0</span>
+                                <span class="badge fs-6 p-2" id="ads-percent-badge"
+                                    style="background-color: #d63384; color: #fff; font-weight: bold;"
+                                    title="Ads% = Spend / Sales. FB Marketplace listing ads API is not wired — 0%.">Ads: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Profit & ROI">
+                                <span class="badge fs-6 p-2" id="avg-pft-badge"
+                                    style="background-color: #3b82f6; color: #fff; font-weight: bold;"
+                                    title="GPFT% = Σ((Price × factor − LP) × Qty) / Sales × 100 (no ship)">GPFT: 0%</span>
+                                <span class="badge fs-6 p-2" id="avg-roi-badge"
+                                    style="background-color: #6c757d; color: #fff; font-weight: bold;"
+                                    title="GROI% = Σ((Price × factor − LP) × Qty) / Σ(LP × Qty) × 100 (no ship)">GROI: 0%</span>
+                                <span class="badge fs-6 p-2" id="avg-npft-badge"
+                                    style="background-color: #2563eb; color: #fff; font-weight: bold;"
+                                    title="NPFT% = GPFT% − Ads%">NPFT: 0%</span>
+                                <span class="badge fs-6 p-2" id="avg-nroi-badge"
+                                    style="background-color: #5b21b6; color: #fff; font-weight: bold;"
+                                    title="NROI% = GROI% − Ads%">NROI: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing & Sold">
+                                <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
+                                    style="color: #fff; font-weight: bold;"
+                                    title="Number of rows currently shown after filters">Rows: 0</span>
+                                <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge"
+                                    style="color: #fff; font-weight: bold; cursor: pointer;"
+                                    title="INV &gt; 0 and FB L30 = 0. Click to filter.">0 Sold: 0</span>
+                                <span class="badge fs-6 p-2" id="more-sold-count-badge"
+                                    style="background-color: #7dd3fc; color: #fff; font-weight: bold; cursor: pointer;"
+                                    title="INV &gt; 0 and FB L30 &gt; 0. Click to filter.">&gt; 0 Sold: 0</span>
+                                <span class="badge bg-warning fs-6 p-2" id="avg-price-badge"
+                                    style="color: #fff; font-weight: bold;"
+                                    title="Average Price of listed rows (Price &gt; 0)">Prc: $0.00</span>
+                                <span class="badge fs-6 p-2" id="avg-cvr-badge"
+                                    style="background-color: #b91c1c; color: #fff; font-weight: bold;"
+                                    title="CVR = Σ FB L30 sold ÷ Σ views">CVR: 0%</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'fbmarketplace'])
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                <span class="badge bg-secondary fs-6 p-2" id="missing-l-badge" style="color: #fff; font-weight: bold; cursor: pointer;" title="Click to filter: Price = 0 and NR/REQ = REQ">Missing L: 0</span>
+                                @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'fbmarketplace-price-gt-lmp-badge', 'pglChannelKey' => 'fbmarketplace', 'pglPriceField' => 'price'])
+                                @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'fbmarketplace-price-lt80-lmp-badge', 'pltChannelKey' => 'fbmarketplace', 'pltPriceField' => 'price'])
+                                <span class="badge fs-6 p-2" id="fbmarketplace-blue-triangle-badge"
+                                    style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                            </x-analytics-card>
+                        </div>
                     </div>
                 </div>
 

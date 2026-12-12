@@ -17,22 +17,8 @@
         .sob-green { color: #198754; font-weight: 600; }
         #sob-status { font-size: 12px; }
         #sob-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
-        #sob-toolbar .badge {
-            font-size: 12px !important;
-            padding: .25rem .4rem !important;
-            font-weight: 700;
-            white-space: nowrap;
-            flex: 0 0 auto;
-        }
         #sob-toolbar .form-select,
         #sob-toolbar .form-control { height: 31px; font-size: 12px; }
-        #sob-toolbar .badge {
-            font-size: 12px !important;
-            padding: .25rem .4rem !important;
-            font-weight: 700;
-            white-space: nowrap;
-            flex: 0 0 auto;
-        }
     </style>
 @endsection
 
@@ -71,19 +57,29 @@
                     <button id="export-btn" class="btn btn-sm btn-success" title="Export CSV" aria-label="Export CSV"><i class="fas fa-file-csv"></i></button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" title="Cost (LP / Ship) comes from the base product (SKU without OPEN BOX). GPFT% = (Price × {{ $takeHome }} − LP − Ship) ÷ Price. ROI% = same profit ÷ LP. Dil% = OV L30 ÷ INV." aria-label="How these numbers are calculated"><i class="fas fa-info-circle"></i></button>
                     <span id="sob-status" class="text-muted"></span>
-                    <span class="badge bg-dark" id="b-skus">SKUs: 0</span>
-                    <span class="badge bg-primary" id="b-stock" style="color:#000">S Stock: 0</span>
-                    <span class="badge bg-secondary" id="b-stock-cost">Stock @ Cost: $0</span>
-                    <span class="badge bg-info" id="b-stock-value" style="color:#000">Stock @ Price: $0</span>
-                    <span class="badge bg-danger" id="b-zero-sold">0 Sold: 0</span>
-                    <span class="badge" id="b-more-sold" style="background:#b6e0fe;color:#0f172a">&gt; 0 Sold: 0</span>
-                    <span class="badge bg-primary" id="b-sold-units" style="color:#000">OV L30: 0</span>
-                    <span class="badge bg-primary" id="b-sales" style="color:#000">Sales L30: $0</span>
-                    <span class="badge bg-success" id="b-profit">Profit L30: $0</span>
-                    <span class="badge bg-info" id="b-gpft" style="color:#000">GPFT: 0%</span>
-                    <span class="badge bg-secondary" id="b-groi">GROI: 0%</span>
-                    <span class="badge bg-warning" id="b-dil" style="color:#000">Dil: 0%</span>
-                    <span class="badge bg-warning" id="b-nobase" style="color:#000">No Base SKU: 0</span>
+                    <div id="analytics-cards">
+                        <x-analytics-card title="L30 · Sales & Profit">
+                            <span class="badge bg-primary" id="b-sales" style="color:#000">Sales L30: $0</span>
+                            <span class="badge bg-success" id="b-profit">Profit L30: $0</span>
+                            <span class="badge bg-info" id="b-gpft" style="color:#000">GPFT: 0%</span>
+                            <span class="badge bg-secondary" id="b-groi">GROI: 0%</span>
+                        </x-analytics-card>
+                        <x-analytics-card title="Stock">
+                            <span class="badge bg-primary" id="b-stock" style="color:#000">S Stock: 0</span>
+                            <span class="badge bg-secondary" id="b-stock-cost">Stock @ Cost: $0</span>
+                            <span class="badge bg-info" id="b-stock-value" style="color:#000">Stock @ Price: $0</span>
+                        </x-analytics-card>
+                        <x-analytics-card title="SKUs">
+                            <span class="badge bg-dark" id="b-skus">SKUs: 0</span>
+                            <span class="badge bg-warning" id="b-nobase" style="color:#000">No Base SKU: 0</span>
+                        </x-analytics-card>
+                        <x-analytics-card title="Sold & DIL">
+                            <span class="badge bg-danger" id="b-zero-sold">0 Sold: 0</span>
+                            <span class="badge" id="b-more-sold" style="background:#b6e0fe;color:#0f172a">&gt; 0 Sold: 0</span>
+                            <span class="badge bg-primary" id="b-sold-units" style="color:#000">OV L30: 0</span>
+                            <span class="badge bg-warning" id="b-dil" style="color:#000">Dil: 0%</span>
+                        </x-analytics-card>
+                    </div>
                 </div>
             </div>
 

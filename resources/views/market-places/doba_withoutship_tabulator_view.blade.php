@@ -361,49 +361,56 @@
                 <div id="dws-toolbar">
                 <div id="summary-stats">
                     <div class="dws-badge-row">
-                        <span id="dws-total-sales-badge"
-                              class="badge bg-primary text-center"
-                              style="font-weight:700; color: white !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">Sales: $0</span>
-                        {{-- Rows: count of SKUs currently passing all filters
-                             (excludes PARENT rows). Backed by table.getData("active")
-                             so it updates whenever filters change. --}}
-                        <span id="total-skus"
-                              class="badge bg-info text-center"
-                              style="font-weight:700; color: #111 !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
-                              title="Number of SKU rows passing the current filters">Rows: 0</span>
-                        <span id="zero-sold-count"
-                              class="badge bg-danger text-center"
-                              style="font-weight:700; color: white !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">0 Sold: 0</span>
-                        <span id="missing-count"
-                              class="badge text-center"
-                              style="background-color: #b02a37; color: white !important; font-weight:700; cursor: pointer; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
-                              title="Click to filter missing items"><i class="fas fa-exclamation-triangle"></i> Missing: 0</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'dobawithoutship'])
-                        @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'dobawithoutship-price-gt-lmp-badge', 'pglChannelKey' => 'dobawithoutship', 'pglPriceField' => 'self_pick_price'])
-                        @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'dobawithoutship-price-lt80-lmp-badge', 'pltChannelKey' => 'dobawithoutship', 'pltPriceField' => 'self_pick_price'])
-                        <span id="doba_withoutship-blue-triangle-badge"
-                              class="badge text-center"
-                              style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
-                              title="Blue alert: Price ≠ S PRC. Click to show only those SKUs. Auto-push skips SKUs where Price already equals S PRC.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        <span id="disc-vs-amz-count"
-                              class="badge text-center"
-                              style="background-color: #dc3545; color: white !important; font-weight:700; cursor: pointer; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
-                              title="Click to filter non-competitive items"><i class="fas fa-chart-line"></i> VS AMZ: 0</span>
-                        
-                        <span id="pft-percentage-badge"
-                              class="badge bg-danger text-center"
-                              style="color: white; font-weight:700; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">GPFT: 0%</span>
-                        <span id="roi-percentage-badge"
-                              class="badge text-center"
-                              style="background-color: #6f42c1; color: white; font-weight:700; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">ROI: 0%</span>
-                        {{-- L30 GPFT $ and Total COGS badges hidden by request — the
-                             percentage versions (L30 GPFT % / L30 ROI %) carry the same
-                             signal in a more comparable form. The text(...) updaters in
-                             updateSummary() below still write to these IDs harmlessly
-                             (no-op on hidden nodes), so nothing else needs touching. --}}
-                        <span id="pft-total-badge" class="badge bg-dark fs-6 p-2" style="color: white; font-weight:700; display:none;">L30 GPFT: $0</span>
-                        <span id="total-cogs-badge" class="badge bg-secondary fs-6 p-2" style="color: white; font-weight:700; display:none;">Total COGS: $0</span>
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Profit">
+                                <span id="dws-total-sales-badge"
+                                      class="badge bg-primary text-center"
+                                      style="font-weight:700; color: white !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">Sales: $0</span>
+                                <span id="pft-percentage-badge"
+                                      class="badge bg-danger text-center"
+                                      style="color: white; font-weight:700; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">GPFT: 0%</span>
+                                <span id="roi-percentage-badge"
+                                      class="badge text-center"
+                                      style="background-color: #6f42c1; color: white; font-weight:700; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">ROI: 0%</span>
+                                {{-- L30 GPFT $ and Total COGS badges hidden by request — the
+                                     percentage versions (L30 GPFT % / L30 ROI %) carry the same
+                                     signal in a more comparable form. The text(...) updaters in
+                                     updateSummary() below still write to these IDs harmlessly
+                                     (no-op on hidden nodes), so nothing else needs touching. --}}
+                                <span id="pft-total-badge" class="badge bg-dark fs-6 p-2" style="color: white; font-weight:700; display:none;">L30 GPFT: $0</span>
+                                <span id="total-cogs-badge" class="badge bg-secondary fs-6 p-2" style="color: white; font-weight:700; display:none;">Total COGS: $0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing & Sold">
+                                {{-- Rows: count of SKUs currently passing all filters
+                                     (excludes PARENT rows). Backed by table.getData("active")
+                                     so it updates whenever filters change. --}}
+                                <span id="total-skus"
+                                      class="badge bg-info text-center"
+                                      style="font-weight:700; color: #111 !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
+                                      title="Number of SKU rows passing the current filters">Rows: 0</span>
+                                <span id="zero-sold-count"
+                                      class="badge bg-danger text-center"
+                                      style="font-weight:700; color: white !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">0 Sold: 0</span>
+                                <span id="missing-count"
+                                      class="badge text-center"
+                                      style="background-color: #b02a37; color: white !important; font-weight:700; cursor: pointer; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
+                                      title="Click to filter missing items"><i class="fas fa-exclamation-triangle"></i> Missing: 0</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'dobawithoutship'])
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'dobawithoutship-price-gt-lmp-badge', 'pglChannelKey' => 'dobawithoutship', 'pglPriceField' => 'self_pick_price'])
+                                @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'dobawithoutship-price-lt80-lmp-badge', 'pltChannelKey' => 'dobawithoutship', 'pltPriceField' => 'self_pick_price'])
+                                <span id="doba_withoutship-blue-triangle-badge"
+                                      class="badge text-center"
+                                      style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
+                                      title="Blue alert: Price ≠ S PRC. Click to show only those SKUs. Auto-push skips SKUs where Price already equals S PRC.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                <span id="disc-vs-amz-count"
+                                      class="badge text-center"
+                                      style="background-color: #dc3545; color: white !important; font-weight:700; cursor: pointer; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
+                                      title="Click to filter non-competitive items"><i class="fas fa-chart-line"></i> VS AMZ: 0</span>
+                            </x-analytics-card>
+                        </div>
                     </div>
                 </div>
 

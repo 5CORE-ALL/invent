@@ -27,30 +27,6 @@
             background-position: right 6px center;
         }
 
-        /* Summary badges: one row only; share width; text scales to fit; thin scroll if needed */
-        #summary-stats .ebay2-summary-badge-row {
-            display: flex;
-            flex-wrap: nowrap;
-            align-items: stretch;
-            gap: clamp(0.2rem, 0.5vw, 0.45rem);
-            width: 100%;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            scrollbar-width: thin;
-        }
-        #summary-stats .ebay2-summary-badge-row > .badge {
-            flex: 1 1 0;
-            min-width: 0;
-            font-size: clamp(0.6rem, 0.35rem + 0.7vw, 0.9rem);
-            padding: clamp(0.15rem, 0.3vw, 0.3rem) clamp(0.2rem, 0.5vw, 0.5rem);
-            font-weight: bold;
-            box-sizing: border-box;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            white-space: nowrap;
-        }
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'mercari_woship'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'mercari_woship'])
 
@@ -304,17 +280,25 @@
                 <!-- Summary Stats -->
                 <div id="summary-stats" class="mt-1 p-2 bg-light rounded">
                     <div class="ebay2-summary-badge-row">
-                        <span class="badge bg-success fs-6 p-2" id="avg-pft-badge" style="color: #fff; font-weight: bold;">PFT: 0%</span>
-                        <span class="badge bg-primary fs-6 p-2" id="avg-roi-badge" style="color: #fff; font-weight: bold;">ROI: 0%</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="missing-l-badge" style="color: #fff; font-weight: bold; cursor: pointer;" title="Click to filter: Price = 0 and NR/REQ = REQ">Missing L: 0</span>
-                        @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'mercariwoship-price-gt-lmp-badge', 'pglChannelKey' => 'mercariwoship', 'pglPriceField' => 'price'])
-                        @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'mercariwoship-price-lt80-lmp-badge', 'pltChannelKey' => 'mercariwoship', 'pltPriceField' => 'price'])
-                        <span class="badge fs-6 p-2" id="mercariwoship-blue-triangle-badge"
-                            style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        <span class="badge bg-warning fs-6 p-2" id="revenue-badge" style="color: #000; font-weight: bold;" title="Total sales (Price × L30 sold)">Revenue: $0.00</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'mercariwoship'])
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Profit">
+                                <span class="badge bg-warning fs-6 p-2" id="revenue-badge" style="color: #000; font-weight: bold;" title="Total sales (Price × L30 sold)">Revenue: $0.00</span>
+                                <span class="badge bg-success fs-6 p-2" id="avg-pft-badge" style="color: #fff; font-weight: bold;">PFT: 0%</span>
+                                <span class="badge bg-primary fs-6 p-2" id="avg-roi-badge" style="color: #fff; font-weight: bold;">ROI: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing">
+                                <span class="badge bg-secondary fs-6 p-2" id="missing-l-badge" style="color: #fff; font-weight: bold; cursor: pointer;" title="Click to filter: Price = 0 and NR/REQ = REQ">Missing L: 0</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'mercariwoship'])
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'mercariwoship-price-gt-lmp-badge', 'pglChannelKey' => 'mercariwoship', 'pglPriceField' => 'price'])
+                                @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'mercariwoship-price-lt80-lmp-badge', 'pltChannelKey' => 'mercariwoship', 'pltPriceField' => 'price'])
+                                <span class="badge fs-6 p-2" id="mercariwoship-blue-triangle-badge"
+                                    style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                            </x-analytics-card>
+                        </div>
                     </div>
                 </div>
 

@@ -164,56 +164,62 @@
                     {{-- ── Row 1: Summary badges (Amazon order) ── --}}
                     <div id="summary-stats" class="mb-2 p-3 bg-light rounded">
                         <div class="d-flex flex-wrap gap-2" role="group" aria-label="Summary metrics">
-                            <span class="badge bg-dark fs-6 p-2" id="ae-rows-count-badge"
-                                style="color:#fff;font-weight:700;"
-                                title="Number of rows currently shown (after filters)">Row: 0</span>
-
-                            <span class="badge bg-primary fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-total-sales-badge"
-                                data-metric="total_sales" style="color:#111;font-weight:700;cursor:pointer;"
-                                title="Click for daily trend">Sales: $0</span>
-                            <span class="badge bg-info fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-avg-gpft-badge"
-                                data-metric="avg_gpft" style="color:#111;font-weight:700;cursor:pointer;"
-                                title="L30 GPFT % = PFT ÷ Sales (same API orders as /aliexpress-tabulator). Click for daily trend.">GPFT: 0%</span>
-                            <span class="badge bg-success fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-total-profit-badge"
-                                data-metric="total_pft" style="color:#111;font-weight:700;cursor:pointer;"
-                                title="Click for daily trend">PFT: $0</span>
-                            <span class="badge fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-avg-roi-badge"
-                                data-metric="avg_roi"
-                                style="background-color:#6f42c1;color:#fff;font-weight:700;cursor:pointer;"
-                                title="L30 GROI % = PFT ÷ COGS (same API orders as /aliexpress-tabulator). Click for daily trend.">GROI: 0%</span>
-
-                            <span class="badge bg-info fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-total-views-badge"
-                                data-metric="total_views" style="color:#111;font-weight:700;cursor:pointer;"
-                                title="Σ AliExpress L30 page views (API viewedCount)">Views: 0</span>
-                            <span class="badge bg-success fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-avg-cvr-badge"
-                                data-metric="cvr" style="color:#111;font-weight:700;cursor:pointer;"
-                                title="CVR = Σ outputOrder ÷ Σ L30 page views × 100 (API)">CVR: 0%</span>
-                            @include('partials.analytics-dil-badge', ['dilChannel' => 'aliexpress'])
-
-                            <span class="badge bg-success fs-6 p-2 ae-hover-chart ae-filter-badge" id="ae-sold-pct-badge"
-                                data-metric="more_sold" data-filter="more_sold"
-                                style="color:#111;font-weight:700;cursor:pointer;"
-                                title="Click to filter AL30 &gt; 0 (INV &gt; 0). Click again to clear.">
-                                Sold &gt;0: <span id="ae-more-sold-count">0</span>
-                            </span>
-                            <span class="badge bg-danger fs-6 p-2 ae-hover-chart ae-filter-badge" id="ae-zero-sold-badge"
-                                data-metric="zero_sold" data-filter="zero_sold"
-                                style="color:#fff;font-weight:700;cursor:pointer;"
-                                title="Click to filter AL30 = 0 (INV &gt; 0). Click again to clear.">
-                                0 Sold: <span id="ae-zero-sold-count">0</span>
-                            </span>
-
-                            @include('partials.lmp-missing-badge', ['lmpBadgeId' => 'aliexpress-lmp-missing-badge', 'lmpChannelKey' => 'aliexpress'])
-                            @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'aliexpress-price-gt-lmp-badge', 'pglChannelKey' => 'aliexpress', 'pglPriceField' => 'price'])
-                            @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'aliexpress-price-lt80-lmp-badge', 'pltChannelKey' => 'aliexpress', 'pltPriceField' => 'price'])
-                            <span class="badge fs-6 p-2" id="aliexpress-blue-triangle-badge"
-                                style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
-                                <i class="fas fa-exclamation-triangle"></i> 0</span>
-                            <span class="badge fs-6 p-2" id="aliexpress-push-cross-badge"
-                                style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Cross rows: Sprice is not live and SGROI is at or above Stop %. INV 0 and SGROI below Stop are excluded. Click to filter.">
-                                <i class="fa-solid fa-xmark"></i> 0</span>
+                            <div id="analytics-cards">
+                                <x-analytics-card title="L30 · Sales & Profit">
+                                    <span class="badge bg-primary fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-total-sales-badge"
+                                        data-metric="total_sales" style="color:#111;font-weight:700;cursor:pointer;"
+                                        title="Click for daily trend">Sales: $0</span>
+                                    <span class="badge bg-info fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-avg-gpft-badge"
+                                        data-metric="avg_gpft" style="color:#111;font-weight:700;cursor:pointer;"
+                                        title="L30 GPFT % = PFT ÷ Sales (same API orders as /aliexpress-tabulator). Click for daily trend.">GPFT: 0%</span>
+                                    <span class="badge bg-success fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-total-profit-badge"
+                                        data-metric="total_pft" style="color:#111;font-weight:700;cursor:pointer;"
+                                        title="Click for daily trend">PFT: $0</span>
+                                    <span class="badge fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-avg-roi-badge"
+                                        data-metric="avg_roi"
+                                        style="background-color:#6f42c1;color:#fff;font-weight:700;cursor:pointer;"
+                                        title="L30 GROI % = PFT ÷ COGS (same API orders as /aliexpress-tabulator). Click for daily trend.">GROI: 0%</span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Listing">
+                                    <span class="badge bg-info fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-total-views-badge"
+                                        data-metric="total_views" style="color:#111;font-weight:700;cursor:pointer;"
+                                        title="Σ AliExpress L30 page views (API viewedCount)">Views: 0</span>
+                                    <span class="badge bg-success fs-6 p-2 ae-badge-chart ae-hover-chart" id="ae-avg-cvr-badge"
+                                        data-metric="cvr" style="color:#111;font-weight:700;cursor:pointer;"
+                                        title="CVR = Σ outputOrder ÷ Σ L30 page views × 100 (API)">CVR: 0%</span>
+                                    @include('partials.analytics-dil-badge', ['dilChannel' => 'aliexpress'])
+                                </x-analytics-card>
+                                <x-analytics-card title="Rows & Sold">
+                                    <span class="badge bg-dark fs-6 p-2" id="ae-rows-count-badge"
+                                        style="color:#fff;font-weight:700;"
+                                        title="Number of rows currently shown (after filters)">Row: 0</span>
+                                    <span class="badge bg-success fs-6 p-2 ae-hover-chart ae-filter-badge" id="ae-sold-pct-badge"
+                                        data-metric="more_sold" data-filter="more_sold"
+                                        style="color:#111;font-weight:700;cursor:pointer;"
+                                        title="Click to filter AL30 &gt; 0 (INV &gt; 0). Click again to clear.">
+                                        Sold &gt;0: <span id="ae-more-sold-count">0</span>
+                                    </span>
+                                    <span class="badge bg-danger fs-6 p-2 ae-hover-chart ae-filter-badge" id="ae-zero-sold-badge"
+                                        data-metric="zero_sold" data-filter="zero_sold"
+                                        style="color:#fff;font-weight:700;cursor:pointer;"
+                                        title="Click to filter AL30 = 0 (INV &gt; 0). Click again to clear.">
+                                        0 Sold: <span id="ae-zero-sold-count">0</span>
+                                    </span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Price & LMP Alerts">
+                                    @include('partials.lmp-missing-badge', ['lmpBadgeId' => 'aliexpress-lmp-missing-badge', 'lmpChannelKey' => 'aliexpress'])
+                                    @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'aliexpress-price-gt-lmp-badge', 'pglChannelKey' => 'aliexpress', 'pglPriceField' => 'price'])
+                                    @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'aliexpress-price-lt80-lmp-badge', 'pltChannelKey' => 'aliexpress', 'pltPriceField' => 'price'])
+                                    <span class="badge fs-6 p-2" id="aliexpress-blue-triangle-badge"
+                                        style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                        title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
+                                        <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                    <span class="badge fs-6 p-2" id="aliexpress-push-cross-badge"
+                                        style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
+                                        title="Cross rows: Sprice is not live and SGROI is at or above Stop %. INV 0 and SGROI below Stop are excluded. Click to filter.">
+                                        <i class="fa-solid fa-xmark"></i> 0</span>
+                                </x-analytics-card>
+                            </div>
                         </div>
                     </div>
 

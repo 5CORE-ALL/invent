@@ -119,29 +119,6 @@
             margin-top: 0 !important;
             margin-bottom: 0.5rem !important;
         }
-        #summary-stats .shein-summary-badge-row {
-            display: flex;
-            flex-wrap: nowrap;
-            align-items: stretch;
-            gap: clamp(0.2rem, 0.5vw, 0.45rem);
-            width: 100%;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            scrollbar-width: thin;
-        }
-        #summary-stats .shein-summary-badge-row > .badge {
-            flex: 1 1 0;
-            min-width: 0;
-            font-size: clamp(0.62rem, 0.35rem + 0.85vw, 1.05rem);
-            padding: clamp(0.28rem, 0.4vw, 0.5rem) clamp(0.2rem, 0.5vw, 0.5rem);
-            font-weight: bold;
-            box-sizing: border-box;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            white-space: nowrap;
-        }
 
         /* Metric history modal — full width (theme uses --tz-modal-width / --tz-modal-margin) */
         #aeBadgeChartModal.modal {
@@ -352,24 +329,34 @@
                     {{-- Summary badges above filters via CSS order (matches /ebay2-tabulator-view: no hover chart) --}}
                     <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
                         <div class="shein-summary-badge-row">
-                            <span class="badge bg-danger fs-6 p-2" id="ae-zero-sold-badge" style="font-weight:700;cursor:pointer;" title="Click to filter 0 sold items">0 Sold: 0</span>
-                            <span class="badge fs-6 p-2" id="shein-blue-triangle-badge"
-                                style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Blue triangle: S PRC ≠ Sp. Price. Click to show only those rows. Click again to clear.">
-                                <i class="fas fa-exclamation-triangle"></i> 0</span>
-                            @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'shein-price-gt-lmp-badge', 'pglChannelKey' => 'shein', 'pglPriceField' => 'special_offer'])
-                            @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'shein-price-lt80-lmp-badge', 'pltChannelKey' => 'shein', 'pltPriceField' => 'special_offer'])
-                            <span class="badge fs-6 p-2" id="ae-more-sold-badge" style="font-weight:700;cursor:pointer;background:#b6e0fe;color:#0f172a;" title="Click to filter sold items">&gt; 0 Sold: 0</span>
-                            <span class="badge bg-primary fs-6 p-2" id="ae-total-sales-badge" style="font-weight:700;color:#111;" title="Same as /shein-tabulator: Σ (product_price × qty) from API orders">Sales: $0</span>
-                            <span class="badge bg-warning fs-6 p-2" id="ae-total-al30-badge" style="font-weight:700;color:#111;" title="Same as /shein-tabulator Total Quantity">Qty: 0</span>
-                            <span class="badge bg-info fs-6 p-2" id="ae-avg-gpft-badge" style="font-weight:700;color:#111;" title="Same as /shein-tabulator: rounded PFT ÷ rounded sales. PFT = (sales × margin) − COGS − COGS Ship.">GPFT: 0%</span>
-                            <span class="badge bg-secondary fs-6 p-2" id="ae-avg-roi-badge" style="font-weight:700;color:#fff;" title="Same as /shein-tabulator: rounded PFT ÷ rounded COGS. COGS = LP × Qty.">GROI: 0%</span>
-                            <span class="badge bg-info fs-6 p-2" id="ae-total-views-badge" style="font-weight:700;color:#111;" title="Σ Shein API page views (shein_metrics.views). Same total as /all-marketplace-master Shein views.">Views: 0</span>
-                            <span class="badge bg-danger fs-6 p-2" id="ae-avg-cvr-badge" style="font-weight:700;" title="CVR = Σ Sh L30 ÷ Σ Views × 100. Same formula as /all-marketplace-master Shein CVR.">CVR: 0%</span>
-                            @include('partials.analytics-dil-badge', ['dilChannel' => 'shein'])
-                            <span class="badge bg-success fs-6 p-2 d-none" id="ae-total-pft-badge" style="font-weight:700;color:#111;" aria-hidden="true">PFT: $0</span>
-                            <span class="badge bg-secondary fs-6 p-2" id="ae-total-sku-badge" style="font-weight:700;">SKU: 0</span>
-                            <span class="badge bg-warning fs-6 p-2 d-none" id="ae-avg-dil-badge" style="font-weight:700;color:#111;" aria-hidden="true">DIL%: 0%</span>
+                            <div id="analytics-cards">
+                                <x-analytics-card title="L30 · Sales & Profit">
+                                    <span class="badge bg-primary fs-6 p-2" id="ae-total-sales-badge" style="font-weight:700;color:#111;" title="Same as /shein-tabulator: Σ (product_price × qty) from API orders">Sales: $0</span>
+                                    <span class="badge bg-warning fs-6 p-2" id="ae-total-al30-badge" style="font-weight:700;color:#111;" title="Same as /shein-tabulator Total Quantity">Qty: 0</span>
+                                    <span class="badge bg-info fs-6 p-2" id="ae-avg-gpft-badge" style="font-weight:700;color:#111;" title="Same as /shein-tabulator: rounded PFT ÷ rounded sales. PFT = (sales × margin) − COGS − COGS Ship.">GPFT: 0%</span>
+                                    <span class="badge bg-secondary fs-6 p-2" id="ae-avg-roi-badge" style="font-weight:700;color:#fff;" title="Same as /shein-tabulator: rounded PFT ÷ rounded COGS. COGS = LP × Qty.">GROI: 0%</span>
+                                    <span class="badge bg-success fs-6 p-2 d-none" id="ae-total-pft-badge" style="font-weight:700;color:#111;" aria-hidden="true">PFT: $0</span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Listing">
+                                    <span class="badge bg-info fs-6 p-2" id="ae-total-views-badge" style="font-weight:700;color:#111;" title="Σ Shein API page views (shein_metrics.views). Same total as /all-marketplace-master Shein views.">Views: 0</span>
+                                    <span class="badge bg-danger fs-6 p-2" id="ae-avg-cvr-badge" style="font-weight:700;" title="CVR = Σ Sh L30 ÷ Σ Views × 100. Same formula as /all-marketplace-master Shein CVR.">CVR: 0%</span>
+                                    @include('partials.analytics-dil-badge', ['dilChannel' => 'shein'])
+                                    <span class="badge bg-warning fs-6 p-2 d-none" id="ae-avg-dil-badge" style="font-weight:700;color:#111;" aria-hidden="true">DIL%: 0%</span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Rows & Sold">
+                                    <span class="badge bg-secondary fs-6 p-2" id="ae-total-sku-badge" style="font-weight:700;">SKU: 0</span>
+                                    <span class="badge bg-danger fs-6 p-2" id="ae-zero-sold-badge" style="font-weight:700;cursor:pointer;" title="Click to filter 0 sold items">0 Sold: 0</span>
+                                    <span class="badge fs-6 p-2" id="ae-more-sold-badge" style="font-weight:700;cursor:pointer;background:#b6e0fe;color:#0f172a;" title="Click to filter sold items">&gt; 0 Sold: 0</span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Price & LMP Alerts">
+                                    <span class="badge fs-6 p-2" id="shein-blue-triangle-badge"
+                                        style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                        title="Blue triangle: S PRC ≠ Sp. Price. Click to show only those rows. Click again to clear.">
+                                        <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                    @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'shein-price-gt-lmp-badge', 'pglChannelKey' => 'shein', 'pglPriceField' => 'special_offer'])
+                                    @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'shein-price-lt80-lmp-badge', 'pltChannelKey' => 'shein', 'pltPriceField' => 'special_offer'])
+                                </x-analytics-card>
+                            </div>
                         </div>
                     </div>
 

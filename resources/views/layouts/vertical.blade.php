@@ -36,6 +36,7 @@
             gap: .35rem !important;
         }
     </style>
+    @stack('analytics-card-styles')
     
     <!-- PWA Meta Tags (single Invent PWA — reused by /chat) -->
     <link rel="manifest" href="{{ $manifestUrl ?? '/manifest.json' }}">

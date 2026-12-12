@@ -909,7 +909,7 @@
     <div class="row">
         <div class="col-12">
             <div class="card">
-                <div class="card-body d-flex align-items-center" style="gap: 12px;">
+                <div class="card-body d-flex flex-wrap align-items-center" style="gap: 12px;">
                     <div id="percent-edit-div" class="d-flex align-items-center">
                         <div class="input-group" style="width: 150px;">
                             <input type="number" id="updateAllSkusPercent" class="form-control" min="0"
@@ -920,17 +920,14 @@
                             <i class="fa fa-pen"></i>
                         </button>
                     </div>
-                    <div class="d-inline-flex align-items-center ms-2">
-                        <div class="badge bg-danger text-white px-3 py-2 me-2" style="font-size: 1rem; border-radius: 8px;">
-                            0 SOLD - <span id="zero-sold-count">0</span>
-                        </div>
-                        <div class="badge bg-primary text-white px-3 py-2 me-2"
-                            style="font-size: 1rem; border-radius: 8px;">
-                            SOLD - <span id="sold-count">0</span>
-                        </div>
-                        <div class="badge bg-danger text-white px-3 py-2" style="font-size: 1rem; border-radius: 8px;">
-                            RED MARGIN - <span id="red-margin-count">0</span>
-                        </div>
+                    <div id="analytics-cards">
+                        <x-analytics-card title="Sold">
+                            <div class="badge bg-danger text-white">0 Sold: <span id="zero-sold-count">0</span></div>
+                            <div class="badge bg-primary">Sold: <span id="sold-count">0</span></div>
+                        </x-analytics-card>
+                        <x-analytics-card title="Margin Alerts">
+                            <div class="badge bg-danger text-white">Red Margin: <span id="red-margin-count">0</span></div>
+                        </x-analytics-card>
                     </div>
 
 

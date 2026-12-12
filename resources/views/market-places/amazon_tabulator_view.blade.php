@@ -135,54 +135,10 @@
         #summary-stats .summary-trend-dot.flat,
         #summary-stats .summary-trend-dot.none { background: #9ca3af; }
 
-        /* Amazon Ads-style summary cards above the filter controls. */
         #summary-stats.amz-sum-grid {
             order: -1;
             flex: 0 0 100%;
             min-width: 0;
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 6px;
-        }
-        #summary-stats .amz-sum-block {
-            display: grid;
-            grid-template-rows: auto 1fr;
-            gap: 4px;
-            padding: 7px;
-            border: 1px solid #facc15;
-            border-radius: 10px;
-            background: #fef9c3;
-            box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
-        }
-        #summary-stats .amz-sum-block-title {
-            color: #854d0e;
-            font-size: 10px;
-            font-weight: 800;
-            line-height: 1.1;
-            letter-spacing: .04em;
-            text-transform: uppercase;
-        }
-        #summary-stats .amz-sum-row {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            grid-auto-rows: 1fr;
-            gap: 4px;
-        }
-        #summary-stats .amz-sum-row > .badge:not(.d-none) {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 3px;
-            min-width: 0;
-            min-height: 24px;
-            padding: 3px 4px !important;
-            border-radius: 5px;
-            font-size: 11px !important;
-            font-weight: 700;
-            line-height: 1.15;
-            text-align: center;
-            white-space: normal;
-            overflow-wrap: anywhere;
         }
         #summary-stats .summary-trend-dot { margin: 0 2px 0 0; }
         #summary-stats #amazon-y-utilized-badge,
@@ -190,24 +146,13 @@
         #summary-stats #amazon-ad-sales-badge { grid-column: 1 / -1; }
         #summary-stats #amazon-ad-sales-badge { grid-row: 1; }
         /* Give projected sales room for its comparison percentage. */
-        #summary-stats .amz-sum-row--projected { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-        #summary-stats .amz-sum-row--projected > .badge { grid-column: span 2; }
+        #summary-stats .amz-sum-block--projected .analytics-card__badges { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+        #summary-stats .amz-sum-block--projected .analytics-card__badges > .badge { grid-column: span 2; }
         #summary-stats #amazon-p-sales-badge { grid-column: span 4; }
         #summary-stats #amazon-p-acos-badge,
         #summary-stats #amazon-p-ads-badge,
         #summary-stats #amazon-p-views-badge,
         #summary-stats #amazon-p-cvr-badge { grid-column: span 3; }
-        #summary-stats .amz-sum-block--alerts { grid-column: span 2; }
-        #summary-stats .amz-sum-row--alerts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-        @media (max-width: 1199.98px) {
-            #summary-stats.amz-sum-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-        @media (max-width: 679.98px) {
-            #summary-stats.amz-sum-grid { grid-template-columns: minmax(0, 1fr); }
-            #summary-stats .amz-sum-block--alerts { grid-column: auto; }
-            #summary-stats .amz-sum-row--alerts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-
         /* Column visibility — 4 groups (Basic / Price / Ads / Other) */
         /* Full width panel pinned to the top of the page (Popper's own positioning is overridden). */
         #column-dropdown-menu.show {
@@ -1041,9 +986,8 @@
 
                 <!-- Summary cards -->
                 <div id="summary-stats" class="amz-sum-grid">
-                    <div class="amz-sum-block amz-sum-block--yesterday">
-                        <div class="amz-sum-block-title">Yesterday</div>
-                        <div class="amz-sum-row amz-sum-row--yesterday" role="group" aria-label="Yesterday metrics">
+                    <div id="analytics-cards">
+                        <x-analytics-card title="Yesterday">
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="y_spend" data-live-value="{{ isset($amazonYSpend) && $amazonYSpend !== null ? (float) $amazonYSpend : '' }}" data-format="money" data-invert="1" id="amazon-y-spend-badge" style="background-color: #4c1d95; color: white; font-weight: bold; cursor:pointer;" title="Yesterday Amazon ad spend (L1) from SP+SB campaign reports, same pull as Amazon Ads. Click badge or dot for history."><span class="summary-trend-dot none" data-metric="y_spend" title="Rolling history"></span>Y spend: {{ isset($amazonYSpend) && $amazonYSpend !== null ? '$' . number_format((float) $amazonYSpend) : 'N/A' }}</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="y_acos_pct" data-live-value="{{ isset($amazonYAcosPercent) && $amazonYAcosPercent !== null ? (float) $amazonYAcosPercent : '' }}" data-format="pct" data-invert="1" id="amazon-y-acos-badge" style="background-color: #e11d48; color: white; font-weight: bold; cursor:pointer;" title="Yesterday ACOS = L1 spend ÷ L1 ad sales × 100. 100% when spend is positive and ad sales are 0. Lower is better. Click badge or dot for history."><span class="summary-trend-dot none" data-metric="y_acos_pct" title="Rolling history"></span>Y ACOS%: {{ isset($amazonYAcosPercent) && $amazonYAcosPercent !== null ? round((float) $amazonYAcosPercent, 1) . '%' : 'N/A' }}</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="y_tacos_pct" data-live-value="{{ isset($amazonYTacosPercent) && $amazonYTacosPercent !== null ? (float) $amazonYTacosPercent : '' }}" data-format="pct" data-invert="1" id="amazon-y-tacos-badge" style="background-color: #c2410c; color: white; font-weight: bold; cursor:pointer;" title="Yesterday TACOS% = yesterday ad spend (L1) ÷ yesterday total sales × 100. Total sales (not just ad sales) is the base. Lower is better. Click badge or dot for history."><span class="summary-trend-dot none" data-metric="y_tacos_pct" title="Rolling history"></span>Y TACOS%: {{ isset($amazonYTacosPercent) && $amazonYTacosPercent !== null ? round((float) $amazonYTacosPercent, 1) . '%' : 'N/A' }}</span>
@@ -1060,22 +1004,16 @@
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="y_cvr_pct" data-live-value="{{ $yCvrPct !== null ? (float) $yCvrPct : '' }}" data-format="pct" id="amazon-y-cvr-badge" style="background-color: #059669; color: white; font-weight: bold; cursor:pointer;" title="{{ $yCvrTip }} Click badge or dot for history."><span class="summary-trend-dot none" data-metric="y_cvr_pct" title="Rolling history"></span>Y CVR%: {{ $yCvrPct !== null ? number_format((float) $yCvrPct, 1) . '%' : 'N/A' }}</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="y_bgt" data-live-value="{{ isset($amazonYBgt) && $amazonYBgt !== null ? (float) $amazonYBgt : '' }}" data-format="money" id="amazon-y-bgt-pct-badge" style="background-color: #b45309; color: white; font-weight: bold; cursor:pointer;" title="Current daily budget of ENABLED SP+SB campaigns (latest L1 row) — same as Y BGT on /amazon-ads/all.{{ isset($amazonYBgtPercent) && $amazonYBgtPercent !== null ? ' That is ' . round((float) $amazonYBgtPercent, 1) . '% of a typical day\'s sales (L30 sales / 30).' : '' }} Click badge or dot for history."><span class="summary-trend-dot none" data-metric="y_bgt" title="Rolling history"></span>Y bgt: {{ isset($amazonYBgt) && $amazonYBgt !== null ? '$' . number_format((float) $amazonYBgt) : 'N/A' }}</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="y_utilized_pct" data-live-value="{{ isset($amazonYUtilizedPercent) && $amazonYUtilizedPercent !== null ? (float) $amazonYUtilizedPercent : '' }}" data-format="pct" id="amazon-y-utilized-badge" style="background-color: #0f766e; color: white; font-weight: bold; cursor:pointer;" title="Yesterday spend (L1) ÷ sum of daily campaign budgets × 100. Same ratio as U1% on Amazon Ads, totaled across SP+SB. Click badge or dot for history."><span class="summary-trend-dot none" data-metric="y_utilized_pct" title="Rolling history"></span>Y utilized %: {{ isset($amazonYUtilizedPercent) && $amazonYUtilizedPercent !== null ? round((float) $amazonYUtilizedPercent, 1) . '%' : 'N/A' }}</span>
-                        </div>
-                    </div>
-                    <div class="amz-sum-block amz-sum-block--l30">
-                        <div class="amz-sum-block-title">L30 · Sales &amp; Profit</div>
-                        <div class="amz-sum-row amz-sum-row--l30" role="group" aria-label="L30 metrics">
+                        </x-analytics-card>
+                        <x-analytics-card title="L30 · Sales & Profit">
                             <span class="badge bg-success fs-6 p-2 amz-badge-chart d-none" data-metric="total_pft" data-live-value="0" data-format="money" id="total-pft-amt-badge" style="color: black; font-weight: bold; cursor:pointer;" title="View trend" aria-hidden="true"><span class="summary-trend-dot none" data-metric="total_pft" title="Rolling history"></span>PFT: $0.00</span>
                             <span class="badge bg-primary fs-6 p-2 amz-badge-chart" data-metric="total_sales" data-live-value="{{ (float) ($amazonSalesL30 ?? 0) }}" data-format="money" id="total-sales-amt-badge" style="color: black; font-weight: bold; cursor:pointer;" title="30-day sales from real Amz orders (same source as /amazon/daily-sales). Click badge or dot for trend."><span class="summary-trend-dot none" data-metric="total_sales" title="Rolling history"></span>Sales: ${{ number_format((float) ($amazonSalesL30 ?? 0)) }}</span>
                             <span class="badge bg-info fs-6 p-2 amz-badge-chart" data-metric="gpft_pct" data-live-value="{{ (float) ($ordersL30Gpft ?? 0) }}" data-format="pct" id="avg-gpft-badge" style="color: black; font-weight: bold; cursor:pointer;" title="L30 GPFT% = rounded Σ PFT ÷ rounded Σ line sales from real Amz orders — same as /amazon/daily-sales GPFT. PFT = (Sales × 80%) − COGS − COGS Ship. Click for trend."><span class="summary-trend-dot none" data-metric="gpft_pct" title="Rolling history"></span>GPFT: {{ (int) round((float) ($ordersL30Gpft ?? 0)) }}%</span>
                             <span class="badge bg-info fs-6 p-2 amz-badge-chart" data-metric="npft_pct" data-live-value="{{ (float) (($ordersL30Gpft ?? 0) - (float) ($amazonAdsPercent ?? 0)) }}" data-format="pct" id="avg-pft-badge" style="color: black; font-weight: bold; cursor:pointer;" title="NPFT% = GPFT% − Ads%. GPFT from real Amz orders (same as /amazon/daily-sales). Click for trend."><span class="summary-trend-dot none" data-metric="npft_pct" title="Rolling history"></span>NPFT: {{ (int) round((float) ($ordersL30Gpft ?? 0) - (float) ($amazonAdsPercent ?? 0)) }}%</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="groi_pct" data-live-value="{{ (float) ($ordersL30Groi ?? 0) }}" data-format="pct" id="groi-percent-badge" style="background-color: #6f42c1; color: white; font-weight: bold; cursor:pointer;" title="L30 GROI% = rounded Σ PFT ÷ rounded Σ COGS from real Amz orders — same as /amazon/daily-sales GROI. Click for trend."><span class="summary-trend-dot none" data-metric="groi_pct" title="Rolling history"></span>GROI: {{ (int) round((float) ($ordersL30Groi ?? 0)) }}%</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="nroi_pct" data-live-value="{{ (float) ($ordersL30Nroi ?? 0) }}" data-format="pct" id="nroi-percent-badge" style="background-color: #6f42c1; color: white; font-weight: bold; cursor:pointer;" title="L30 NROI% = (Σ PFT − Ads% × Sales) ÷ Σ COGS. PFT/COGS from real Amz orders (same as /amazon/daily-sales). Click for trend."><span class="summary-trend-dot none" data-metric="nroi_pct" title="Rolling history"></span>NROI: {{ (int) round((float) ($ordersL30Nroi ?? 0)) }}%</span>
-                        </div>
-                    </div>
-                    <div class="amz-sum-block amz-sum-block--ads">
-                        <div class="amz-sum-block-title">L30 · Ads</div>
-                        <div class="amz-sum-row amz-sum-row--ads" role="group" aria-label="L30 advertising metrics">
+                        </x-analytics-card>
+                        <x-analytics-card title="L30 · Ads">
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="tcos_pct" data-live-value="{{ $amazonAdsPercent !== null ? round((float) $amazonAdsPercent, 1) : 0 }}" data-format="pct" data-invert="1" id="amazon-ads-badge" style="background-color: #fd7e14; color: white; font-weight: bold; cursor:pointer;" title="Amz Ads% (Total Ad Spend / L30 Sales). Lower is better. Click dot for rolling history."><span class="summary-trend-dot none" data-metric="tcos_pct" title="Rolling history"></span>Ads: {{ $amazonAdsPercent !== null ? round($amazonAdsPercent, 1) . '%' : 'N/A' }}</span>
                             <span class="badge fs-6 p-2" id="amazon-ad-sales-badge" style="background-color: #0d6efd; color: white; font-weight: bold;" title="Amazon ad-attributed sales. Same Ad Sales as All Marketplace Master."><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>Ads sales: {{ $amazonAdSales !== null ? '$' . number_format((float) $amazonAdSales) : 'N/A' }}</span>
                             <span class="badge fs-6 p-2" id="amazon-acos-badge" style="background-color: #dc3545; color: white; font-weight: bold;" title="ACOS% = Ad Spend ÷ Ad Sales × 100. Same ACOS as All Marketplace Master. Lower is better."><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>ACOS: {{ $amazonAcosPercent !== null ? round((float) $amazonAcosPercent, 1) . '%' : 'N/A' }}</span>
@@ -1086,18 +1024,15 @@
                             @endphp
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="tcos_pct" data-live-value="{{ $l30TacosV ?? 0 }}" data-format="pct" data-invert="1" id="amazon-tacos-badge" style="background-color: #0d9488; color: white; font-weight: bold; cursor:pointer;" title="TACOS% = L30 ad spend ÷ L30 total sales × 100 (total sales, not just ad sales). Lower is better. Click dot for rolling history."><span class="summary-trend-dot none" data-metric="tcos_pct" title="Rolling history"></span>TACOS%: {{ $l30TacosV !== null ? $l30TacosV . '%' : 'N/A' }}</span>
                             <span class="badge fs-6 p-2" id="amazon-l30-spend-badge" style="background-color: #6f42c1; color: white; font-weight: bold;" title="Amazon L30 ad spend. Same Total Ad Spend as All Marketplace Master (the numerator of Ads%)."><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>L30 spend: {{ isset($amazonL30Spend) && $amazonL30Spend !== null ? '$' . number_format((float) $amazonL30Spend) : 'N/A' }}</span>
-                        </div>
-                    </div>
-                    @php
-                        $pr = $amazonProjected ?? [];
-                        $pSalesV = (float) ($pr['p_sales'] ?? 0);
-                        $pVsPct = ((float) ($amazonSalesL30 ?? 0)) > 0
-                            ? (($pSalesV - (float) $amazonSalesL30) / (float) $amazonSalesL30) * 100
-                            : null;
-                    @endphp
-                    <div class="amz-sum-block amz-sum-block--projected">
-                        <div class="amz-sum-block-title">Projected</div>
-                        <div class="amz-sum-row amz-sum-row--projected" role="group" aria-label="Projected metrics">
+                        </x-analytics-card>
+                        @php
+                            $pr = $amazonProjected ?? [];
+                            $pSalesV = (float) ($pr['p_sales'] ?? 0);
+                            $pVsPct = ((float) ($amazonSalesL30 ?? 0)) > 0
+                                ? (($pSalesV - (float) $amazonSalesL30) / (float) $amazonSalesL30) * 100
+                                : null;
+                        @endphp
+                        <x-analytics-card title="Projected" class="amz-sum-block--projected">
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="p_sales" data-live-value="{{ $pSalesV }}" data-format="money" id="amazon-p-sales-badge" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="Projected 30-day sales from last-7-day pace: (L7 Sales ÷ 7) × 30, from real Amz orders. % is P-Sales vs L30 Sales. Click badge or dot for trend."><span class="summary-trend-dot none" data-metric="p_sales" title="Rolling history"></span>Sales: ${{ number_format($pSalesV) }}@if($pVsPct !== null)<span class="amz-p-vs" style="margin-left:.3rem;font-size:.75rem;color:{{ abs($pVsPct) < 0.1 ? '#e2e8f0' : ($pVsPct > 0 ? '#86efac' : '#fca5a5') }};">{{ abs($pVsPct) < 0.1 ? '0%' : ($pVsPct > 0 ? '+' : '−') . number_format(abs($pVsPct), 0) . '%' }}</span>@endif</span>
                             <span class="badge bg-info fs-6 p-2 amz-badge-chart" data-metric="p_qty" data-live-value="{{ (float) ($pr['p_qty'] ?? 0) }}" data-format="int" id="amazon-p-qty-badge" style="color: black; font-weight: bold; cursor:pointer;" title="P Qty = L7 units ÷ 7 × 30 (real Amz orders). Click for trend."><span class="summary-trend-dot none" data-metric="p_qty" title="Rolling history"></span>Qty: {{ number_format((float) ($pr['p_qty'] ?? 0)) }}</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="p_groi_pct" data-live-value="{{ (float) ($pr['p_groi'] ?? 0) }}" data-format="pct" id="amazon-p-groi-badge" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="P-GROI% = projected PFT ÷ projected COGS. Both scale from L7 (× 30 ÷ 7), so this is L7 PFT ÷ L7 COGS from real Amz orders. Click for trend."><span class="summary-trend-dot none" data-metric="p_groi_pct" title="Rolling history"></span>GROI%: {{ (int) round((float) ($pr['p_groi'] ?? 0)) }}%</span>
@@ -1107,21 +1042,15 @@
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="p_ads_pct" data-live-value="{{ (float) ($pr['p_ads'] ?? 0) }}" data-format="pct" data-invert="1" id="amazon-p-ads-badge" style="background-color: #c2410c; color: white; font-weight: bold; cursor:pointer;" title="P TACOS% = L30 ad spend ÷ P-Sales × 100 (total projected sales, not just ad sales). Lower is better. Click for trend."><span class="summary-trend-dot none" data-metric="p_ads_pct" title="Rolling history"></span>P TACOS%: {{ number_format((float) ($pr['p_ads'] ?? 0), 1) }}%</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="p_views" data-live-value="0" data-format="int" id="amazon-p-views-badge" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="P Views = Σ Views × (P-Sales ÷ L30 Sales). Same 30-day pace as P-Sales. Click for trend."><span class="summary-trend-dot none" data-metric="p_views" title="Rolling history"></span>Views: 0</span>
                             <span class="badge fs-6 p-2" id="amazon-p-cvr-badge" style="background-color: #0d6efd; color: white; font-weight: bold;" title="P CVR% = P Qty ÷ P Views × 100. Both are on the same 30-day pace (L7 units × 30 ÷ 7, and L30 views scaled by P-Sales ÷ L30 Sales)."><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>CVR%: N/A</span>
-                        </div>
-                    </div>
-                    <div class="amz-sum-block amz-sum-block--listing">
-                        <div class="amz-sum-block-title">L30 · Listing</div>
-                        <div class="amz-sum-row amz-sum-row--listing" role="group" aria-label="L30 listing metrics">
+                        </x-analytics-card>
+                        <x-analytics-card title="L30 · Listing">
                             <span class="badge bg-success fs-6 p-2" id="avg-cvr-badge" style="color: black; font-weight: bold;" title="L30 CVR% = L30 units ÷ L30 sessions (Σ Views of INV &gt; 0 SKUs) × 100."><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>CVR: 0%</span>
                             <span class="badge bg-warning fs-6 p-2 d-none" id="avg-price-badge" style="color: black; font-weight: bold;" aria-hidden="true"><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>Price: $0.00</span>
                             <span class="badge bg-info fs-6 p-2" id="total-views-badge" style="color: black; font-weight: bold;"><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>Views: 0</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="total_l30_orders" data-live-value="{{ (int) ($amazonUnitsSoldL30 ?? 0) }}" id="total-qty-sold-badge" style="background-color: #20c997; color: black; font-weight: bold; cursor:pointer;" title="Total Amz units sold in the last 30 days from real Amz orders (Pacific, through yesterday) — same source as /amazon/daily-sales. Click for trend."><span class="summary-trend-dot none" data-metric="total_l30_orders" title="Rolling history"></span>Qty: {{ number_format((int) ($amazonUnitsSoldL30 ?? 0)) }}</span>
                             @include('partials.analytics-dil-badge', ['dilChannel' => 'amazon'])
-                        </div>
-                    </div>
-                    <div class="amz-sum-block amz-sum-block--sold">
-                        <div class="amz-sum-block-title">Rows &amp; Sold</div>
-                        <div class="amz-sum-row amz-sum-row--sold" role="group" aria-label="Rows and sold counts">
+                        </x-analytics-card>
+                        <x-analytics-card title="Rows & Sold">
                             <span class="badge bg-dark fs-6 p-2" id="rows-count-badge" style="color: white; font-weight: bold;" title="Number of rows currently shown (after filters)">Row: 0</span>
                             <span class="badge bg-success fs-6 p-2 sold-filter-badge amz-hover-chart" data-filter="all" data-metric="sold_count" data-live-value="0" data-source="badge" style="color: black; font-weight: bold; cursor: pointer;" title="Click to filter · Click dot for trend">
                                 <span class="summary-trend-dot none" data-metric="sold_count" title="Rolling history"></span>Sold >0: <span id="total-sold-count">0</span>
@@ -1130,11 +1059,8 @@
                                 <span class="summary-trend-dot none" data-metric="zero_sold_count" title="Rolling history"></span>0 Sold: <span id="zero-sold-count">0</span>
                             </span>
                             <span class="badge fs-6 p-2" id="amazon-coupon-count-badge" style="background-color: #20c997; color: black; font-weight: bold;" title="SKUs with a coupon applied (CPN % above 0)">Coupon: <span id="amazon-coupon-count">0</span></span>
-                        </div>
-                    </div>
-                    <div class="amz-sum-block amz-sum-block--alerts">
-                        <div class="amz-sum-block-title">Price &amp; LMP alerts</div>
-                        <div class="amz-sum-row amz-sum-row--alerts" role="group" aria-label="Price and LMP alerts">
+                        </x-analytics-card>
+                        <x-analytics-card title="Price & LMP alerts" wide>
                             <span class="badge fs-6 p-2" id="amazon-blue-triangle-badge"
                                 style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
                                 title="Blue alert: INV > 0 and Price ≠ S PRC (needs push). Click to show only those SKUs. Cron and Push on reload skip Price = S PRC.">
@@ -1162,7 +1088,7 @@
                                 <i class="fas fa-paper-plane"></i> Push Prc
                                 <span class="bg-light text-dark rounded px-1 ms-1" id="amz-manual-sprice-push-count" style="font-size:0.85em;">All</span>
                             </button>
-                        </div>
+                        </x-analytics-card>
                     </div>
                 </div>
                 </div>
@@ -2689,7 +2615,7 @@
             });
         }
         function ensureAmzKpiDots() {
-            $('#summary-stats .amz-sum-row > .badge, #summary-stats .d-flex > .badge').each(function() {
+            $('#summary-stats .analytics-card__badges > .badge, #summary-stats .d-flex > .badge').each(function() {
                 if (this.id === 'rows-count-badge' || this.hasAttribute('data-no-dot')) return;
                 const $b = $(this);
                 let $dot = $b.children('.summary-trend-dot').first();

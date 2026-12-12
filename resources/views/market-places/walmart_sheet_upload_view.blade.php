@@ -432,35 +432,43 @@
                     <div id="summary-stats">
                     <div class="d-flex flex-wrap gap-2">
                         <!-- Top Metrics -->
-                        <span class="badge bg-success fs-6 p-2" id="total-pft-amt-badge" style="color: black; font-weight: bold;">PFT AMT: $0.00</span>
-                        <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge" style="color: black; font-weight: bold;">SALES AMT: $0.00</span>
-                        <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge" style="color: black; font-weight: bold;">AVG GPFT: 0%</span>
-                        <span class="badge bg-info fs-6 p-2" id="avg-pft-badge" style="color: black; font-weight: bold;">AVG PFT: 0%</span>
-                        <span class="badge bg-warning fs-6 p-2" id="avg-price-badge" style="color: black; font-weight: bold;">Avg Price: $0.00</span>
-                        <span class="badge bg-danger fs-6 p-2" id="avg-cvr-badge" style="color: black; font-weight: bold;">Avg CVR: 0.0%</span>
-                        <span class="badge bg-info fs-6 p-2" id="total-views-badge" style="color: black; font-weight: bold;">Views: 0</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'walmart'])
-                        
-                        <!-- Walmart Metrics -->
-                        <span class="badge bg-primary fs-6 p-2" id="total-products-badge" style="color: black; font-weight: bold;">Products: 0</span>
-                        <span class="badge bg-success fs-6 p-2" id="total-quantity-badge" style="color: black; font-weight: bold;">Quantity: 0</span>
-                        <!-- Clickable Filter Badges (Dark style like eBay) -->
-                        <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: W L30 = 0 (Walmart Last 30 Days Quantity = 0, INV>0)">W 0 Sold: 0</span>
-                        <span class="badge fs-6 p-2" id="more-than-zero-sold-badge" style="background-color: #28a745; color: white; font-weight: bold; cursor: pointer;" title="Click to filter: W L30 > 0 (Walmart Last 30 Days Quantity > 0, INV>0)">W &gt;0 Sold: 0</span>
-                        <span class="badge bg-danger fs-6 p-2" id="missing-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: Missing items (INV>0)">Missing: 0</span>
-                        @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'walmart-price-gt-lmp-badge', 'pglChannelKey' => 'walmart', 'pglPriceField' => 'api_price'])
-                        @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'walmart-price-lt80-lmp-badge', 'pltChannelKey' => 'walmart', 'pltPriceField' => 'api_price'])
-                        <span class="badge bg-danger fs-6 p-2" id="missing-ads-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: Missing Ads (INV>0, no campaign spend)">Missing Ads: 0</span>
-                        <span class="badge bg-danger fs-6 p-2" id="lt-amz-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: API Price < Amz (INV>0)">&lt; AMZ: 0</span>
-                        <span class="badge fs-6 p-2" id="gt-amz-badge" style="background-color: #28a745; color: white; font-weight: bold; cursor: pointer;" title="Click to filter: API Price > Amz (INV>0)">&gt; AMZ: 0</span>
-                        <span class="badge bg-danger fs-6 p-2" id="bb-issue-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: BB Issue items (API<A)">BB Issue: 0</span>
-                        
-                        <!-- Financial Metrics -->
-                        <span class="badge bg-warning fs-6 p-2" id="total-spend-badge" style="color: black; font-weight: bold;">SPEND L30: $0.00</span>
-                        <span class="badge bg-info fs-6 p-2" id="total-cogs-badge" style="color: black; font-weight: bold;">COGS AMT: $0.00</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="roi-percent-badge" style="color: black; font-weight: bold;">ROI %: 0%</span>
-                        <span class="badge bg-info fs-6 p-2" id="total-orders-badge" style="color: black; font-weight: bold;">Orders: 0</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="total-walmart-l30-badge" style="color: black; font-weight: bold;">Walmart L30: $0</span>
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Orders">
+                                <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge" style="color: black; font-weight: bold;">SALES AMT: $0.00</span>
+                                <span class="badge bg-success fs-6 p-2" id="total-quantity-badge" style="color: black; font-weight: bold;">Quantity: 0</span>
+                                <span class="badge bg-info fs-6 p-2" id="total-orders-badge" style="color: black; font-weight: bold;">Orders: 0</span>
+                                <span class="badge bg-secondary fs-6 p-2" id="total-walmart-l30-badge" style="color: black; font-weight: bold;">Walmart L30: $0</span>
+                                <!-- Clickable Filter Badges (Dark style like eBay) -->
+                                <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: W L30 = 0 (Walmart Last 30 Days Quantity = 0, INV>0)">W 0 Sold: 0</span>
+                                <span class="badge fs-6 p-2" id="more-than-zero-sold-badge" style="background-color: #28a745; color: white; font-weight: bold; cursor: pointer;" title="Click to filter: W L30 > 0 (Walmart Last 30 Days Quantity > 0, INV>0)">W &gt;0 Sold: 0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Costs & Profit">
+                                <span class="badge bg-success fs-6 p-2" id="total-pft-amt-badge" style="color: black; font-weight: bold;">PFT AMT: $0.00</span>
+                                <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge" style="color: black; font-weight: bold;">AVG GPFT: 0%</span>
+                                <span class="badge bg-info fs-6 p-2" id="avg-pft-badge" style="color: black; font-weight: bold;">AVG PFT: 0%</span>
+                                <!-- Financial Metrics -->
+                                <span class="badge bg-warning fs-6 p-2" id="total-spend-badge" style="color: black; font-weight: bold;">SPEND L30: $0.00</span>
+                                <span class="badge bg-info fs-6 p-2" id="total-cogs-badge" style="color: black; font-weight: bold;">COGS AMT: $0.00</span>
+                                <span class="badge bg-secondary fs-6 p-2" id="roi-percent-badge" style="color: black; font-weight: bold;">ROI %: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing">
+                                <span class="badge bg-warning fs-6 p-2" id="avg-price-badge" style="color: black; font-weight: bold;">Avg Price: $0.00</span>
+                                <span class="badge bg-danger fs-6 p-2" id="avg-cvr-badge" style="color: black; font-weight: bold;">Avg CVR: 0.0%</span>
+                                <span class="badge bg-info fs-6 p-2" id="total-views-badge" style="color: black; font-weight: bold;">Views: 0</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'walmart'])
+                                <!-- Walmart Metrics -->
+                                <span class="badge bg-primary fs-6 p-2" id="total-products-badge" style="color: black; font-weight: bold;">Products: 0</span>
+                                <span class="badge bg-danger fs-6 p-2" id="missing-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: Missing items (INV>0)">Missing: 0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'walmart-price-gt-lmp-badge', 'pglChannelKey' => 'walmart', 'pglPriceField' => 'api_price'])
+                                @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'walmart-price-lt80-lmp-badge', 'pltChannelKey' => 'walmart', 'pltPriceField' => 'api_price'])
+                                <span class="badge bg-danger fs-6 p-2" id="missing-ads-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: Missing Ads (INV>0, no campaign spend)">Missing Ads: 0</span>
+                                <span class="badge bg-danger fs-6 p-2" id="lt-amz-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: API Price < Amz (INV>0)">&lt; AMZ: 0</span>
+                                <span class="badge fs-6 p-2" id="gt-amz-badge" style="background-color: #28a745; color: white; font-weight: bold; cursor: pointer;" title="Click to filter: API Price > Amz (INV>0)">&gt; AMZ: 0</span>
+                                <span class="badge bg-danger fs-6 p-2" id="bb-issue-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter: BB Issue items (API<A)">BB Issue: 0</span>
+                            </x-analytics-card>
+                        </div>
                     </div>
                     </div>
                     <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" title="Search by SKU">

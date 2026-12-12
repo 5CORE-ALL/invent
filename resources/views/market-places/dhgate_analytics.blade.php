@@ -72,10 +72,16 @@
                 <div class="card-body">
                     <div id="summary-stats" class="mb-2 p-3 bg-light rounded">
                         <div class="d-flex flex-wrap gap-2">
-                            <span class="badge bg-dark fs-6 p-2" id="dg-rows-badge">Row: 0</span>
-                            <span class="badge fs-6 p-2" style="background:#0d9488;color:#fff;" id="dg-inv-badge">INV: 0</span>
-                            <span class="badge fs-6 p-2" style="background:#0369a1;color:#fff;" id="dg-ovl30-badge">OV L30: 0</span>
-                            @include('partials.analytics-dil-badge', ['dilChannel' => 'dhgate'])
+                            <div id="analytics-cards">
+                                <x-analytics-card title="Rows & Inventory">
+                                    <span class="badge bg-dark fs-6 p-2" id="dg-rows-badge">Row: 0</span>
+                                    <span class="badge fs-6 p-2" style="background:#0d9488;color:#fff;" id="dg-inv-badge">INV: 0</span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Sales & DIL">
+                                    <span class="badge fs-6 p-2" style="background:#0369a1;color:#fff;" id="dg-ovl30-badge">OV L30: 0</span>
+                                    @include('partials.analytics-dil-badge', ['dilChannel' => 'dhgate'])
+                                </x-analytics-card>
+                            </div>
                         </div>
                     </div>
 

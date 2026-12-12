@@ -123,36 +123,46 @@
             <div class="card-body py-2">
                 <!-- Summary Stats + filters (single wrapping row) -->
                 <div id="summary-stats" class="d-flex align-items-center flex-wrap gap-1">
-                        <span class="badge fs-6 p-2" id="bestbuy-rows-badge"
-                            style="background-color:#343a40;color:#fff;font-weight:700;"
-                            title="Rows shown (SKUs, parent rows excluded). When a filter is on it reads shown / total.">Rows: 0</span>
-                        <span class="badge bg-success fs-6 p-2" id="total-pft-amt-badge" style="color: black; font-weight: bold; display: none;">PFT: $0</span>
-                        <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge" style="color: black; font-weight: bold;">Sales: $0</span>
-                        <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge" style="color: black; font-weight: bold;">GPFT: 0%</span>
-                        <span class="badge bg-warning fs-6 p-2" id="avg-price-badge" style="color: black; font-weight: bold; display: none;">Price: $0</span>
-                        <span class="badge bg-success fs-6 p-2" id="total-l30-badge" style="color: black; font-weight: bold;">BB L30: 0</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'bestbuy'])
-                        <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter 0 sold items">0 Sold: 0</span>
-                        @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'bestbuy-price-gt-lmp-badge', 'pglChannelKey' => 'bestbuy', 'pglPriceField' => 'BB Price'])
-                        @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'bestbuy-price-lt80-lmp-badge', 'pltChannelKey' => 'bestbuy', 'pltPriceField' => 'BB Price'])
-                        <span class="badge fs-6 p-2" id="bestbuy-blue-triangle-badge"
-                            style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Blue triangle: S PRC ≠ BB Price. Click to show only those rows. Click again to clear.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        <span class="badge fs-6 p-2" id="bestbuy-amz-cap-badge"
-                            style="background-color:#fd7e14;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Amz: Dil S PRC was below A Price and was raised to Amz. Click to filter. Click again to clear."
-                            aria-label="S PRC raised to Amazon">Amz 0</span>
-                        <span class="badge fs-6 p-2" id="bestbuy-clearance-badge"
-                            style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
-                            title="C = Clearance SKUs (Inv days clearance = YES). Click to filter. Click again to clear."
-                            aria-label="Clearance SKUs">C 0</span>
-                        <span class="badge fs-6 p-2" id="more-sold-count-badge" style="background-color: #28a745; color: white; font-weight: bold; cursor: pointer;" title="Click to filter items with sales">&gt; 0 Sold</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="roi-percent-badge" style="color: black; font-weight: bold;">ROI%: 0%</span>
-                        <span class="badge bg-danger fs-6 p-2" id="less-amz-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter prices less than Amz">&lt; Amz</span>
-                        <span class="badge fs-6 p-2" id="more-amz-badge" style="background-color: #28a745; color: white; font-weight: bold; cursor: pointer;" title="Click to filter prices greater than Amz">&gt; Amz</span>
-                        <span class="badge bg-danger fs-6 p-2" id="missing-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter missing prices">Miss: 0</span>
-                        <span class="badge bg-danger fs-6 p-2" id="mapping-badge" style="color: white; font-weight: bold; cursor: pointer;" title="N Map: INV vs BB INV mismatch &gt; 3 units (same tolerance as Temu/Macys/eBay)">N Map: 0</span>
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Profit">
+                                <span class="badge bg-success fs-6 p-2" id="total-pft-amt-badge" style="color: black; font-weight: bold; display: none;">PFT: $0</span>
+                                <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge" style="color: black; font-weight: bold;">Sales: $0</span>
+                                <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge" style="color: black; font-weight: bold;">GPFT: 0%</span>
+                                <span class="badge bg-secondary fs-6 p-2" id="roi-percent-badge" style="color: black; font-weight: bold;">ROI%: 0%</span>
+                                <span class="badge bg-success fs-6 p-2" id="total-l30-badge" style="color: black; font-weight: bold;">BB L30: 0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing & Sold">
+                                <span class="badge fs-6 p-2" id="bestbuy-rows-badge"
+                                    style="background-color:#343a40;color:#fff;font-weight:700;"
+                                    title="Rows shown (SKUs, parent rows excluded). When a filter is on it reads shown / total.">Rows: 0</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'bestbuy'])
+                                <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter 0 sold items">0 Sold: 0</span>
+                                <span class="badge fs-6 p-2" id="more-sold-count-badge" style="background-color: #28a745; color: white; font-weight: bold; cursor: pointer;" title="Click to filter items with sales">&gt; 0 Sold</span>
+                                <span class="badge bg-danger fs-6 p-2" id="missing-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter missing prices">Miss: 0</span>
+                                <span class="badge bg-danger fs-6 p-2" id="mapping-badge" style="color: white; font-weight: bold; cursor: pointer;" title="N Map: INV vs BB INV mismatch &gt; 3 units (same tolerance as Temu/Macys/eBay)">N Map: 0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Amazon Comparison">
+                                <span class="badge fs-6 p-2" id="bestbuy-amz-cap-badge"
+                                    style="background-color:#fd7e14;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Amz: Dil S PRC was below A Price and was raised to Amz. Click to filter. Click again to clear."
+                                    aria-label="S PRC raised to Amazon">Amz 0</span>
+                                <span class="badge bg-danger fs-6 p-2" id="less-amz-badge" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter prices less than Amz">&lt; Amz</span>
+                                <span class="badge fs-6 p-2" id="more-amz-badge" style="background-color: #28a745; color: white; font-weight: bold; cursor: pointer;" title="Click to filter prices greater than Amz">&gt; Amz</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                <span class="badge bg-warning fs-6 p-2" id="avg-price-badge" style="color: black; font-weight: bold; display: none;">Price: $0</span>
+                                @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'bestbuy-price-gt-lmp-badge', 'pglChannelKey' => 'bestbuy', 'pglPriceField' => 'BB Price'])
+                                @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'bestbuy-price-lt80-lmp-badge', 'pltChannelKey' => 'bestbuy', 'pltPriceField' => 'BB Price'])
+                                <span class="badge fs-6 p-2" id="bestbuy-blue-triangle-badge"
+                                    style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Blue triangle: S PRC ≠ BB Price. Click to show only those rows. Click again to clear.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                <span class="badge fs-6 p-2" id="bestbuy-clearance-badge"
+                                    style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="C = Clearance SKUs (Inv days clearance = YES). Click to filter. Click again to clear."
+                                    aria-label="Clearance SKUs">C 0</span>
+                            </x-analytics-card>
+                        </div>
 
                     <select id="inventory-filter" class="form-select form-select-sm"
                         style="width: auto; display: inline-block;">

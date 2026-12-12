@@ -52,30 +52,38 @@
                              apply. Matches the row count rendered in the table /
                              feeding every other summary badge. PARENT rows are
                              excluded (same shape as everything else here). --}}
-                        <span class="badge text-center" id="total-rows-badge"
-                              style="background:#343a40;color:#fff;font-weight:bold;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
-                              title="Number of SKU rows currently passing the filters">Rows: 0</span>
-                        <span class="badge text-center" id="total-sales-badge"
-                              style="background:#198754;color:#fff;font-weight:bold;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
-                              title="Exact Total Revenue from /topdawg/sales-dashboard (Σ amount on all topdawg_order_metrics rows)">Sales: ${{ number_format($topdawgSalesDashboardRevenue ?? 0, 2, '.', ',') }}</span>
-                        <span class="badge bg-success text-center" id="total-td-l30-badge" style="color:#000;font-weight:bold;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;" title="Sum of TD L30 qty from topdawg_order_metrics (L30) on filtered rows">TD L30: 0</span>
-                        <span class="badge bg-danger text-center" id="zero-sold-badge" style="color:#fff;font-weight:bold;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;" title="SKUs with TD L30 = 0">0 Sold: 0</span>
-                        <span class="badge text-center" id="more-sold-badge" style="background:#28a745;color:#fff;font-weight:bold;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;" title="SKUs with TD L30 &gt; 0">&gt; 0 Sold: 0</span>
-                        {{-- GPFT / GROI pinned to /topdawg/sales-dashboard. --}}
-                        <span class="badge text-center" id="gpft-pct-badge"
-                              style="background:#6f42c1;color:#fff;font-weight:bold;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
-                              title="Exact GPFT from /topdawg/sales-dashboard: rounded PFT ÷ rounded Amount. PFT = (Amount × margin) − COGS − COGS Ship.">GPFT: {{ (int) round((float) ($topdawgSalesDashboardGpft ?? 0)) }}%</span>
-                        <span class="badge text-center" id="groi-pct-badge"
-                              style="background:#0d6efd;color:#fff;font-weight:bold;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
-                              title="Exact GROI from /topdawg/sales-dashboard: rounded PFT ÷ rounded COGS. COGS = LP × Qty.">GROI: {{ (int) round((float) ($topdawgSalesDashboardRoi ?? 0)) }}%</span>
-                        <span class="badge bg-danger text-center" id="missing-badge" style="color:#fff;font-weight:bold;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;" title="REQ + INV&gt;0 + TD Price=0">Missing L: 0</span>
-                        <span class="badge text-center" id="topdawg-blue-triangle-badge"
-                            style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
-                            title="Blue triangle: S PRC ≠ Price and not yet submitted at this S PRC. Click to show only those rows. Already-pushed SKUs stay yellow until TopDawg approves the review (1–24h).">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'topdawg'])
-                        @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'topdawg-price-gt-lmp-badge', 'pglChannelKey' => 'topdawg', 'pglPriceField' => 'TD Price'])
-                        @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'topdawg-price-lt80-lmp-badge', 'pltChannelKey' => 'topdawg', 'pltPriceField' => 'TD Price'])
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Profit">
+                                <span class="badge text-center" id="total-sales-badge"
+                                      style="background:#198754;color:#fff;font-weight:bold;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
+                                      title="Exact Total Revenue from /topdawg/sales-dashboard (Σ amount on all topdawg_order_metrics rows)">Sales: ${{ number_format($topdawgSalesDashboardRevenue ?? 0, 2, '.', ',') }}</span>
+                                <span class="badge bg-success text-center" id="total-td-l30-badge" style="color:#000;font-weight:bold;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;" title="Sum of TD L30 qty from topdawg_order_metrics (L30) on filtered rows">TD L30: 0</span>
+                                {{-- GPFT / GROI pinned to /topdawg/sales-dashboard. --}}
+                                <span class="badge text-center" id="gpft-pct-badge"
+                                      style="background:#6f42c1;color:#fff;font-weight:bold;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
+                                      title="Exact GPFT from /topdawg/sales-dashboard: rounded PFT ÷ rounded Amount. PFT = (Amount × margin) − COGS − COGS Ship.">GPFT: {{ (int) round((float) ($topdawgSalesDashboardGpft ?? 0)) }}%</span>
+                                <span class="badge text-center" id="groi-pct-badge"
+                                      style="background:#0d6efd;color:#fff;font-weight:bold;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
+                                      title="Exact GROI from /topdawg/sales-dashboard: rounded PFT ÷ rounded COGS. COGS = LP × Qty.">GROI: {{ (int) round((float) ($topdawgSalesDashboardRoi ?? 0)) }}%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing & Sold">
+                                <span class="badge text-center" id="total-rows-badge"
+                                      style="background:#343a40;color:#fff;font-weight:bold;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
+                                      title="Number of SKU rows currently passing the filters">Rows: 0</span>
+                                <span class="badge bg-danger text-center" id="zero-sold-badge" style="color:#fff;font-weight:bold;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;" title="SKUs with TD L30 = 0">0 Sold: 0</span>
+                                <span class="badge text-center" id="more-sold-badge" style="background:#28a745;color:#fff;font-weight:bold;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;" title="SKUs with TD L30 &gt; 0">&gt; 0 Sold: 0</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'topdawg'])
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                <span class="badge bg-danger text-center" id="missing-badge" style="color:#fff;font-weight:bold;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;" title="REQ + INV&gt;0 + TD Price=0">Missing L: 0</span>
+                                <span class="badge text-center" id="topdawg-blue-triangle-badge"
+                                    style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
+                                    title="Blue triangle: S PRC ≠ Price and not yet submitted at this S PRC. Click to show only those rows. Already-pushed SKUs stay yellow until TopDawg approves the review (1–24h).">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'topdawg-price-gt-lmp-badge', 'pglChannelKey' => 'topdawg', 'pglPriceField' => 'TD Price'])
+                                @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'topdawg-price-lt80-lmp-badge', 'pltChannelKey' => 'topdawg', 'pltPriceField' => 'TD Price'])
+                            </x-analytics-card>
+                        </div>
                     </div>
                 </div>
             </div>

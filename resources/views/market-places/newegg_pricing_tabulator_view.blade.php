@@ -65,29 +65,6 @@
             margin-top: 0 !important;
             margin-bottom: 0.5rem !important;
         }
-        #summary-stats .ebay2-summary-badge-row {
-            display: flex;
-            flex-wrap: nowrap;
-            align-items: stretch;
-            gap: clamp(0.2rem, 0.5vw, 0.45rem);
-            width: 100%;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            scrollbar-width: thin;
-        }
-        #summary-stats .ebay2-summary-badge-row > .badge {
-            flex: 1 1 0;
-            min-width: 0;
-            font-size: clamp(0.62rem, 0.35rem + 0.85vw, 1.05rem);
-            padding: clamp(0.28rem, 0.4vw, 0.5rem) clamp(0.2rem, 0.5vw, 0.5rem);
-            font-weight: bold;
-            box-sizing: border-box;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            white-space: nowrap;
-        }
         .ne-toolbar-row {
             position: relative;
             z-index: 5;
@@ -137,35 +114,45 @@
                 {{-- Summary badges above filters (same slab layout as /tiktok-pricing) --}}
                 <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
                     <div class="ebay2-summary-badge-row" role="group" aria-label="Summary metrics">
-                        <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge"
-                            style="color: black; font-weight: bold;" title="Σ (Price × L30)">Sales: $0</span>
-                        <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge"
-                            style="color: black; font-weight: bold;" title="Overall PFT% = Σ profit / Σ sales">GPFT: 0%</span>
-                        <span class="badge bg-success fs-6 p-2" id="total-l30-badge"
-                            style="color: black; font-weight: bold;">L30: 0</span>
-                        <span class="badge bg-info fs-6 p-2" id="total-views-badge"
-                            style="color: black; font-weight: bold;" title="Σ uploaded Page Views (fallback Sessions)">Views: 0</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'newegg'])
-                        <span class="badge bg-danger fs-6 p-2" id="avg-cvr-badge"
-                            style="color: black; font-weight: bold;" title="CVR = Σ L30 ÷ Σ Views × 100">CVR: 0%</span>
-                        <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge"
-                            style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter 0 sold">0 Sold: 0</span>
-                        <span class="badge fs-6 p-2" id="newegg-blue-triangle-badge"
-                            style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        <span class="badge fs-6 p-2" id="newegg-amz-triangle-badge"
-                            style="background-color:#6f42c1;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Amz: S PRC was below A Price and was raised to Amz. Click to filter. Click again to clear.">
-                            Amz 0</span>
-                        <span class="badge fs-6 p-2" id="more-sold-count-badge"
-                            style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;" title="Click to filter sold items">&gt; 0 Sold: 0</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="roi-percent-badge"
-                            style="color: black; font-weight: bold;" title="Overall ROI% = Σ profit / Σ COGS">ROI%: 0%</span>
-                        <span class="badge fs-6 p-2" id="avg-npft-badge"
-                            style="background-color: #fd7e14; color: white; font-weight: bold;" title="NPFT% = GPFT% − Ads%. Newegg has no ad spend, so NPFT% = GPFT%.">NPFT: 0%</span>
-                        <span class="badge fs-6 p-2" id="nroi-percent-badge"
-                            style="background-color: #e83e8c; color: white; font-weight: bold;" title="NROI% = (profit − ad spend) / Σ COGS. Newegg has no ad spend, so NROI% = ROI%.">NROI: 0%</span>
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Profit">
+                                <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge"
+                                    style="color: black; font-weight: bold;" title="Σ (Price × L30)">Sales: $0</span>
+                                <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge"
+                                    style="color: black; font-weight: bold;" title="Overall PFT% = Σ profit / Σ sales">GPFT: 0%</span>
+                                <span class="badge bg-secondary fs-6 p-2" id="roi-percent-badge"
+                                    style="color: black; font-weight: bold;" title="Overall ROI% = Σ profit / Σ COGS">ROI%: 0%</span>
+                                <span class="badge fs-6 p-2" id="avg-npft-badge"
+                                    style="background-color: #fd7e14; color: white; font-weight: bold;" title="NPFT% = GPFT% − Ads%. Newegg has no ad spend, so NPFT% = GPFT%.">NPFT: 0%</span>
+                                <span class="badge fs-6 p-2" id="nroi-percent-badge"
+                                    style="background-color: #e83e8c; color: white; font-weight: bold;" title="NROI% = (profit − ad spend) / Σ COGS. Newegg has no ad spend, so NROI% = ROI%.">NROI: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing">
+                                <span class="badge bg-success fs-6 p-2" id="total-l30-badge"
+                                    style="color: black; font-weight: bold;">L30: 0</span>
+                                <span class="badge bg-info fs-6 p-2" id="total-views-badge"
+                                    style="color: black; font-weight: bold;" title="Σ uploaded Page Views (fallback Sessions)">Views: 0</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'newegg'])
+                                <span class="badge bg-danger fs-6 p-2" id="avg-cvr-badge"
+                                    style="color: black; font-weight: bold;" title="CVR = Σ L30 ÷ Σ Views × 100">CVR: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Sold">
+                                <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge"
+                                    style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter 0 sold">0 Sold: 0</span>
+                                <span class="badge fs-6 p-2" id="more-sold-count-badge"
+                                    style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;" title="Click to filter sold items">&gt; 0 Sold: 0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Price Alerts">
+                                <span class="badge fs-6 p-2" id="newegg-blue-triangle-badge"
+                                    style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                <span class="badge fs-6 p-2" id="newegg-amz-triangle-badge"
+                                    style="background-color:#6f42c1;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Amz: S PRC was below A Price and was raised to Amz. Click to filter. Click again to clear.">
+                                    Amz 0</span>
+                            </x-analytics-card>
+                        </div>
                     </div>
                 </div>
 

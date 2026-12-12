@@ -58,57 +58,6 @@
             align-items: center;
         }
 
-        #summary-stats.amz-sum-grid {
-            max-width: 100%;
-            min-width: 0;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: .35rem;
-            background: transparent !important;
-            padding: 0 !important;
-        }
-        #summary-stats .amz-sum-block,
-        #summary-stats .amz-sum-row { display: contents; }
-        #summary-stats .amz-sum-block-title { display: none; }
-        #summary-stats .amz-sum-row > .badge {
-            flex: 0 0 auto;
-            width: auto;
-            min-width: 0;
-            min-height: 0;
-            height: auto;
-            font-size: 12px !important;
-            line-height: 1.2 !important;
-            padding: .25rem .4rem !important;
-            border-radius: 6px !important;
-            font-weight: 700 !important;
-            box-sizing: border-box;
-            display: inline-flex !important;
-            align-items: center;
-            white-space: nowrap;
-            text-decoration: none;
-        }
-        #summary-stats .amz-sum-row > .badge.d-none { display: none !important; }
-        @media (max-width: 1399.98px) {
-            #summary-stats.amz-sum-grid { grid-template-columns: 1fr 1fr; }
-            #summary-stats .amz-sum-block--yesterday,
-            #summary-stats .amz-sum-block--l30,
-            #summary-stats .amz-sum-block--projected,
-            #summary-stats .amz-sum-block--sold,
-            #summary-stats .amz-sum-block--alerts { grid-column: auto; grid-row: auto; }
-            #summary-stats .amz-sum-block--l30,
-            #summary-stats .amz-sum-block--projected,
-            #summary-stats .amz-sum-block--alerts { grid-column: 1 / -1; }
-        }
-        @media (max-width: 767.98px) {
-            #summary-stats.amz-sum-grid { grid-template-columns: 1fr; }
-            #summary-stats .amz-sum-block--l30,
-            #summary-stats .amz-sum-block--projected,
-            #summary-stats .amz-sum-block--alerts { grid-column: 1; }
-            #summary-stats .amz-sum-row--l30 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            #summary-stats .amz-sum-row--projected { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-
         /* Sku Link LMP (mirrors /amazon-tabulator-view) */
         .linked-sku-badge-wrap { display: inline-flex; align-items: center; gap: 2px; }
         .linked-sku-badge-wrap .sku-link-lmp-remove { font-size: 0.55rem; opacity: 0.65; padding: 0; margin-left: 2px; }
@@ -862,10 +811,9 @@
                         return '<span class="summary-trend-dot none" data-metric="' . $metric . '" title="Rolling history"></span>';
                     };
                 @endphp
-                <div id="summary-stats" class="mt-2 amz-sum-grid">
-                    <div class="amz-sum-block amz-sum-block--yesterday">
-                        <div class="amz-sum-block-title">Yesterday</div>
-                        <div class="amz-sum-row amz-sum-row--yesterday" role="group" aria-label="Yesterday metrics">
+                <div id="summary-stats" class="mt-2">
+                    <div id="analytics-cards">
+                        <x-analytics-card title="Yesterday">
                             <span class="badge fs-6 p-2 ebay1-badge-chart" id="y-spend-badge"
                                 data-metric="y_spend" data-live-value="{{ round((float) ($ySpendTotal ?? 0)) }}" data-format="money"
                                 style="background-color:#be123c;color:#fff;font-weight:bold;cursor:pointer;"
@@ -890,11 +838,8 @@
                                 data-metric="y_cvr_percent" data-live-value="" data-format="pct"
                                 style="background-color:#059669;color:#fff;font-weight:bold;cursor:pointer;"
                                 title="Y CVR% = yesterday units ÷ yesterday views × 100. Same value as Y CVR on the Active Channel page. Click badge or dot for rolling history.">{!! $ebTrendDot('y_cvr_percent') !!}Y CVR%: …</span>
-                    </div>
-                </div>
-                    <div class="amz-sum-block amz-sum-block--l30">
-                        <div class="amz-sum-block-title">L30</div>
-                        <div class="amz-sum-row amz-sum-row--l30" role="group" aria-label="L30 metrics">
+                        </x-analytics-card>
+                        <x-analytics-card title="L30 · Sales & Profit">
                             <span class="badge fs-6 p-2 bg-primary ebay1-badge-chart" id="total-sales-amt-badge"
                                 data-metric="total_sales_amt" data-live-value="{{ (float) ($ordersL30TotalSales ?? 0) }}" data-format="money"
                                 style="color: black; font-weight: bold; cursor: pointer;"
@@ -919,6 +864,8 @@
                                 data-metric="nroi_percent" data-live-value="{{ round((float) ($ordersL30Nroi ?? 0)) }}" data-format="pct"
                                 style="background-color: #6f42c1; color: white; font-weight: bold; cursor: pointer;"
                                 title="NROI%. Click badge or dot for rolling history.">{!! $ebTrendDot('nroi_percent') !!}NROI: {{ round((float) ($ordersL30Nroi ?? 0)) }}%</span>
+                        </x-analytics-card>
+                        <x-analytics-card title="L30 · Ads">
                             <span class="badge fs-6 p-2 ebay1-badge-chart" id="ads-percent-badge"
                                 data-metric="tcos_percent" data-live-value="{{ round((float) ($channelAdsPercent ?? 0)) }}" data-format="pct" data-invert="1"
                                 style="background-color: #d63384; color: white; font-weight: bold; cursor: pointer;"
@@ -935,34 +882,8 @@
                                 data-metric="l30_spend" data-live-value="{{ round((float) ($ebayAdSpend ?? 0), 2) }}" data-format="money"
                                 style="background-color:#6f42c1;color:#fff;font-weight:bold;cursor:pointer;"
                                 title="eBay L30 ad spend. Same Total Ad Spend as All Marketplace Master (the numerator of Ads%). Click badge or dot for rolling history.">{!! $ebTrendDot('l30_spend') !!}L30 spend: ${{ number_format((float) ($ebayAdSpend ?? 0)) }}</span>
-                            <span class="badge fs-6 p-2 bg-info ebay1-badge-chart" id="total-views-badge"
-                                data-metric="total_views" data-live-value="0"
-                                style="color: black; font-weight: bold; cursor: pointer;"
-                                title="Views. Click badge or dot for rolling history.">{!! $ebTrendDot('total_views') !!}Views: 0</span>
-                            <span class="badge fs-6 p-2 bg-danger ebay1-badge-chart" id="avg-cvr-badge"
-                                data-metric="cvr_percent" data-live-value="0" data-format="pct"
-                                style="color: white; font-weight: bold; cursor: pointer;"
-                                title="CVR% = L30 units ÷ Σ Views × 100. Click badge or dot for rolling history.">{!! $ebTrendDot('cvr_percent') !!}CVR: 0%</span>
-                            @include('partials.analytics-dil-badge', ['dilChannel' => 'ebay'])
-                            <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
-                                style="color: white; font-weight: bold;"
-                                title="Number of rows currently shown after filters">Rows: 0</span>
-                            <span class="badge fs-6 p-2 ebay1-badge-chart" id="more-sold-count-badge"
-                                data-metric="sold_count" data-live-value="0"
-                            style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;"
-                                title="Click badge to filter items with sales (INV>0). Click dot for rolling history.">{!! $ebTrendDot('sold_count') !!}> 0 Sold: 0</span>
-                            <span class="badge fs-6 p-2 bg-danger ebay1-badge-chart" id="zero-sold-count-badge"
-                                data-metric="zero_sold_count" data-live-value="0"
-                            style="color: white; font-weight: bold; cursor: pointer;"
-                                title="Click badge to filter 0 sold (INV>0). Click dot for rolling history.">{!! $ebTrendDot('zero_sold_count') !!}0 Sold: 0</span>
-                            <span class="badge fs-6 p-2 bg-warning" id="no-category-count-badge"
-                                style="color: #1f2937; font-weight: bold; cursor: pointer;"
-                                title="SKUs with no Category (no Item ID match in /excel). Click badge to filter. Click again to clear.">No Category: 0</span>
-                        </div>
-                    </div>
-                    <div class="amz-sum-block amz-sum-block--projected">
-                        <div class="amz-sum-block-title">Projected</div>
-                        <div class="amz-sum-row amz-sum-row--projected" role="group" aria-label="Projected metrics">
+                        </x-analytics-card>
+                        <x-analytics-card title="Projected">
                             <span class="badge fs-6 p-2 ebay1-badge-chart" id="ebay-p-sales-badge"
                                 data-metric="p_sales" data-live-value="{{ $ebPSales }}" data-format="money"
                                 style="background-color:#0d6efd;color:#fff;font-weight:bold;cursor:pointer;"
@@ -995,11 +916,43 @@
                                 data-metric="p_cvr_percent" data-live-value="0" data-format="pct"
                                 style="background-color:#0d6efd;color:#fff;font-weight:bold;cursor:pointer;"
                                 title="P CVR% = P Qty ÷ P Views × 100. Projected units and views are both on the same 30-day pace. Click badge or dot for rolling history.">{!! $ebTrendDot('p_cvr_percent') !!}CVR: 0%</span>
-                        </div>
-                    </div>
-                    <div class="amz-sum-block amz-sum-block--alerts">
-                        <div class="amz-sum-block-title">Price &amp; LMP alerts</div>
-                        <div class="amz-sum-row amz-sum-row--alerts" role="group" aria-label="Price and LMP alerts">
+                        </x-analytics-card>
+                        <x-analytics-card title="L30 · Listing">
+                            <span class="badge fs-6 p-2 bg-info ebay1-badge-chart" id="total-views-badge"
+                                data-metric="total_views" data-live-value="0"
+                                style="color: black; font-weight: bold; cursor: pointer;"
+                                title="Views. Click badge or dot for rolling history.">{!! $ebTrendDot('total_views') !!}Views: 0</span>
+                            <span class="badge fs-6 p-2 bg-danger ebay1-badge-chart" id="avg-cvr-badge"
+                                data-metric="cvr_percent" data-live-value="0" data-format="pct"
+                                style="color: white; font-weight: bold; cursor: pointer;"
+                                title="CVR% = L30 units ÷ Σ Views × 100. Click badge or dot for rolling history.">{!! $ebTrendDot('cvr_percent') !!}CVR: 0%</span>
+                            @include('partials.analytics-dil-badge', ['dilChannel' => 'ebay'])
+                            <span class="badge fs-6 p-2 bg-warning" id="no-category-count-badge"
+                                style="color: #1f2937; font-weight: bold; cursor: pointer;"
+                                title="SKUs with no Category (no Item ID match in /excel). Click badge to filter. Click again to clear.">No Category: 0</span>
+                            <span class="badge fs-6 p-2 ebay1-badge-chart" id="ebay1-ended-listing-badge"
+                                data-filter-badge="1" data-metric="ended_listing_count" data-invert="1" data-live-value="0" data-format="number"
+                                style="background-color:#6c757d;color:#fff;font-weight:700;cursor:pointer;"
+                                title="Ended listings: SKUs whose eBay listing has ended. Click badge to filter (SKU view). Click again to clear. Click dot for rolling history.">{!! $ebTrendDot('ended_listing_count') !!}<i class="fas fa-exclamation-triangle"></i> 0</span>
+                        </x-analytics-card>
+                        <x-analytics-card title="Rows & Sold">
+                            <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
+                                style="color: white; font-weight: bold;"
+                                title="Number of rows currently shown after filters">Rows: 0</span>
+                            <span class="badge fs-6 p-2 ebay1-badge-chart" id="more-sold-count-badge"
+                                data-metric="sold_count" data-live-value="0"
+                            style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;"
+                                title="Click badge to filter items with sales (INV>0). Click dot for rolling history.">{!! $ebTrendDot('sold_count') !!}> 0 Sold: 0</span>
+                            <span class="badge fs-6 p-2 bg-danger ebay1-badge-chart" id="zero-sold-count-badge"
+                                data-metric="zero_sold_count" data-live-value="0"
+                            style="color: white; font-weight: bold; cursor: pointer;"
+                                title="Click badge to filter 0 sold (INV>0). Click dot for rolling history.">{!! $ebTrendDot('zero_sold_count') !!}0 Sold: 0</span>
+                            <span class="badge fs-6 p-2 ebay1-badge-chart" id="ebay1-el30-cpn-badge"
+                                data-metric="el30_cpn_count" data-live-value="" data-format="number"
+                                style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                title="EL30 CPN: SKUs on an EL30 Dil % coupon (E L30 ÷ INV × 100 slabs). 0 while the coupon is off. Click badge or dot for rolling history.">{!! $ebTrendDot('el30_cpn_count') !!}EL30 CPN: …</span>
+                        </x-analytics-card>
+                        <x-analytics-card title="Price & LMP Alerts" wide style="--wide-columns: 3">
                             <span class="badge fs-6 p-2 ebay1-badge-chart" id="ebay1-blue-triangle-badge"
                                 data-filter-badge="1" data-metric="blue_triangle_count" data-invert="1" data-live-value="0" data-format="number"
                                 style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
@@ -1014,10 +967,6 @@
                                 data-metric="price_lt80_lmp_count" data-invert="1" data-live-value="0" data-format="number"
                                 style="background-color:#28a745;color:#fff;font-weight:700;cursor:pointer;"
                                 title="price &lt; 80% of LMP: SKUs where Price is more than 20% below LMP (purple triangle). Green = 0. Click badge to filter. Click dot for rolling history.">{!! $ebTrendDot('price_lt80_lmp_count') !!}<i class="fas fa-exclamation-triangle"></i> 0</span>
-                            <span class="badge fs-6 p-2 ebay1-badge-chart" id="ebay1-ended-listing-badge"
-                                data-filter-badge="1" data-metric="ended_listing_count" data-invert="1" data-live-value="0" data-format="number"
-                                style="background-color:#6c757d;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Ended listings: SKUs whose eBay listing has ended. Click badge to filter (SKU view). Click again to clear. Click dot for rolling history.">{!! $ebTrendDot('ended_listing_count') !!}<i class="fas fa-exclamation-triangle"></i> 0</span>
                             <span class="badge fs-6 p-2 ebay1-badge-chart" id="ebay1-price-eq-lmp-badge"
                                 data-filter-badge="1" data-metric="price_eq_lmp_count" data-live-value="0" data-format="number"
                                 style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
@@ -1026,13 +975,6 @@
                                 data-filter-badge="1" data-metric="sprice_eq_lmp_count" data-live-value="0" data-format="number"
                                 style="background-color:#6610f2;color:#fff;font-weight:700;cursor:pointer;"
                                 title="S PRC = LMP: SKUs where S PRC equals the LMP. Click badge to filter. Click again to clear. Click dot for rolling history.">{!! $ebTrendDot('sprice_eq_lmp_count') !!}S PRC <i class="fas fa-equals"></i> LMP: 0</span>
-                            <!-- Manual Push Prc: pushes the selected SKUs (or all in the current view when none selected) via the S PRC queue. data-no-dot = no rolling-history dot -->
-                            <button type="button" class="badge fs-6 p-2 border-0" id="ch-manual-sprice-push-btn" data-no-dot="1"
-                                style="background-color:#d9480f;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Manually push S PRC to eBay: pushes the selected SKUs, or ALL SKUs in the current view when nothing is selected (runs in the background; skips only SKUs with no S PRC or INV = 0)">
-                                <i class="fas fa-paper-plane"></i> Push Prc
-                                <span class="bg-light text-dark rounded px-1 ms-1" id="ch-manual-sprice-push-count" style="font-size:0.85em;">All</span>
-                            </button>
                             <span class="badge fs-6 p-2" id="ebay1-temu-alert-badge"
                                 style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
                                 title="Temu Alert: SKUs where the Temu price is higher than the eBay Price (red alert in the Temu Alert column). Click badge to filter. Click again to clear.">Temu <i class="fas fa-exclamation-triangle"></i> 0</span>
@@ -1041,11 +983,14 @@
                                 data-metric="lmp_missing_count" data-invert="1" data-live-value="0" data-format="number"
                                 style="background-color:#28a745;color:#fff;font-weight:700;cursor:pointer;"
                                 title="LMP M.: INV &gt; 0 SKUs with no LMP data. INV = 0 is not counted. Green = 0 missing. Click badge to filter. Click dot for rolling history.">{!! $ebTrendDot('lmp_missing_count') !!}LMP M. 0</span>
-                            <span class="badge fs-6 p-2 ebay1-badge-chart" id="ebay1-el30-cpn-badge"
-                                data-metric="el30_cpn_count" data-live-value="" data-format="number"
-                                style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                                title="EL30 CPN: SKUs on an EL30 Dil % coupon (E L30 ÷ INV × 100 slabs). 0 while the coupon is off. Click badge or dot for rolling history.">{!! $ebTrendDot('el30_cpn_count') !!}EL30 CPN: …</span>
-                        </div>
+                            <!-- Manual Push Prc: pushes the selected SKUs (or all in the current view when none selected) via the S PRC queue. data-no-dot = no rolling-history dot -->
+                            <button type="button" class="badge fs-6 p-2 border-0" id="ch-manual-sprice-push-btn" data-no-dot="1"
+                                style="background-color:#d9480f;color:#fff;font-weight:700;cursor:pointer;"
+                                title="Manually push S PRC to eBay: pushes the selected SKUs, or ALL SKUs in the current view when nothing is selected (runs in the background; skips only SKUs with no S PRC or INV = 0)">
+                                <i class="fas fa-paper-plane"></i> Push Prc
+                                <span class="bg-light text-dark rounded px-1 ms-1" id="ch-manual-sprice-push-count" style="font-size:0.85em;">All</span>
+                            </button>
+                        </x-analytics-card>
                     </div>
                 </div>
             </div>

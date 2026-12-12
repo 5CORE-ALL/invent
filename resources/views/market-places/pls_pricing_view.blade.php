@@ -74,26 +74,6 @@
         }
         #summary-stats .ebay2-summary-badge-row,
         #summary-stats .d-flex { gap: 8px !important; }
-        #summary-stats .ebay2-summary-badge-row {
-            display: flex;
-            flex-wrap: nowrap;
-            align-items: stretch;
-            gap: 0.3rem;
-            width: 100%;
-            overflow: hidden;
-        }
-        #summary-stats .ebay2-summary-badge-row > .badge {
-            flex: 0 0 auto;
-            font-size: var(--summary-badge-fs, 0.6rem);
-            padding: 0.25rem 0.45rem;
-            font-weight: bold;
-            box-sizing: border-box;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            white-space: nowrap;
-        }
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'pls'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'pls'])
     </style>
@@ -223,36 +203,46 @@
                 {{-- Summary badges — names + UI match /ebay-tabulator-view --}}
                 <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
                     <div class="ebay2-summary-badge-row" role="group" aria-label="Summary metrics">
-                        <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
-                            style="color: white; font-weight: bold;"
-                            title="Number of rows currently shown after filters">Rows: 0</span>
-                        <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge"
-                            style="color: white; font-weight: bold; cursor: pointer;"
-                            title="Click to filter 0 sold items (INV&gt;0)">0 Sold: 0</span>
-                        <span class="badge fs-6 p-2" id="more-sold-count-badge"
-                            style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;"
-                            title="Click to filter items with sales (INV&gt;0)">&gt; 0 Sold: 0</span>
-                        <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge"
-                            style="color: black; font-weight: bold;"
-                            title="Σ (Price × PLS L30) across filtered rows">Sales: $0</span>
-                        <span class="badge fs-6 p-2" id="qty-sold-badge"
-                            style="background-color: #6f42c1; color: white; font-weight: bold;"
-                            title="Σ PLS L30 units sold on filtered rows">Qty: 0</span>
-                        <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge"
-                            style="color: black; font-weight: bold;"
-                            title="Weighted GPFT% = Σ Profit / Σ Sales × 100">GPFT: 0%</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="groi-percent-badge"
-                            style="color: white; font-weight: bold;"
-                            title="Weighted GROI% = Σ Profit / Σ COGS × 100">GROI: 0%</span>
-                        <span class="badge bg-warning fs-6 p-2" id="avg-price-badge"
-                            style="color: black; font-weight: bold;">Prc: $0.00</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'pls'])
-                        <span class="badge fs-6 p-2" id="pls-blue-triangle-badge"
-                            style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'pls-price-gt-lmp-badge', 'pglChannelKey' => 'pls', 'pglPriceField' => 'price'])
-                        @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'pls-price-lt80-lmp-badge', 'pltChannelKey' => 'pls', 'pltPriceField' => 'price'])
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Profit">
+                                <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge"
+                                    style="color: black; font-weight: bold;"
+                                    title="Σ (Price × PLS L30) across filtered rows">Sales: $0</span>
+                                <span class="badge fs-6 p-2" id="qty-sold-badge"
+                                    style="background-color: #6f42c1; color: white; font-weight: bold;"
+                                    title="Σ PLS L30 units sold on filtered rows">Qty: 0</span>
+                                <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge"
+                                    style="color: black; font-weight: bold;"
+                                    title="Weighted GPFT% = Σ Profit / Σ Sales × 100">GPFT: 0%</span>
+                                <span class="badge bg-secondary fs-6 p-2" id="groi-percent-badge"
+                                    style="color: white; font-weight: bold;"
+                                    title="Weighted GROI% = Σ Profit / Σ COGS × 100">GROI: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing">
+                                <span class="badge bg-warning fs-6 p-2" id="avg-price-badge"
+                                    style="color: black; font-weight: bold;">Prc: $0.00</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'pls'])
+                            </x-analytics-card>
+                            <x-analytics-card title="Rows & Sold">
+                                <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
+                                    style="color: white; font-weight: bold;"
+                                    title="Number of rows currently shown after filters">Rows: 0</span>
+                                <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge"
+                                    style="color: white; font-weight: bold; cursor: pointer;"
+                                    title="Click to filter 0 sold items (INV&gt;0)">0 Sold: 0</span>
+                                <span class="badge fs-6 p-2" id="more-sold-count-badge"
+                                    style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;"
+                                    title="Click to filter items with sales (INV&gt;0)">&gt; 0 Sold: 0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                <span class="badge fs-6 p-2" id="pls-blue-triangle-badge"
+                                    style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'pls-price-gt-lmp-badge', 'pglChannelKey' => 'pls', 'pglPriceField' => 'price'])
+                                @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'pls-price-lt80-lmp-badge', 'pltChannelKey' => 'pls', 'pltPriceField' => 'price'])
+                            </x-analytics-card>
+                        </div>
                     </div>
                 </div>
             </div>

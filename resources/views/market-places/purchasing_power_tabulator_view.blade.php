@@ -179,36 +179,46 @@
                 <div id="summary-stats" title="Summary ({{ $ppPercentage }}% Margin)">
                     <h6 class="mb-0">Summary ({{ $ppPercentage }}% Margin)</h6>
                     <div class="d-flex flex-wrap gap-2">
-                        <span class="badge fs-6 p-2" id="pp-rows-badge"
-                            style="background-color:#343a40;color:#fff;font-weight:700;"
-                            title="Rows shown (SKUs, parent rows excluded). When a filter is on it reads shown / total.">Rows: 0</span>
-                        <span class="badge bg-success fs-6 p-2" id="total-pft-amt-badge" style="color:black;font-weight:bold;display:none;">Total PFT: $0</span>
-                        <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge" style="color:black;font-weight:bold;" title="Last 30 days actual order revenue — same MCM OR11 lines as /purchasing-power-sales L30 Sales.">Total Sales: $0</span>
-                        <span class="badge fs-6 p-2" id="gpft-pct-badge"
-                              style="background:#6f42c1;color:#fff;font-weight:bold;"
-                              title="Weighted Gross Profit %: (Σ Profit ÷ Σ Sales L30) × 100. Matches /all-marketplace-master Gprofit% formula and /purchasing-power-sales GPFT % (rev) badge.">GPFT: 0%</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="roi-percent-badge" style="color:white;font-weight:bold;" title="Weighted GROI% = (Σ Profit ÷ Σ COGS) × 100.">GROI: 0%</span>
-                        <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge" style="color:white;font-weight:bold;cursor:pointer;" title="Click to filter 0 sold">0 Sold: 0</span>
-                        <span class="badge fs-6 p-2" id="more-sold-count-badge" style="background-color:#28a745;color:white;font-weight:bold;cursor:pointer;">&gt; 0 Sold</span>
-                        <span class="badge bg-warning fs-6 p-2" id="avg-dil-badge" style="color:black;font-weight:bold;display:none;">DIL%: 0%</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'purchasingpower'])
-                        <span class="badge bg-info fs-6 p-2" id="total-cogs-badge" style="color:black;font-weight:bold;display:none;">COGS: $0</span>
-                        <span class="badge bg-danger fs-6 p-2" id="less-amz-badge" style="color:white;font-weight:bold;cursor:pointer;">&lt; Amz</span>
-                        <span class="badge fs-6 p-2" id="more-amz-badge" style="background-color:#28a745;color:white;font-weight:bold;cursor:pointer;">&gt; Amz</span>
-                        <span class="badge fs-6 p-2" id="pp-blue-triangle-badge"
-                            style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        <span class="badge fs-6 p-2" id="pp-amz-cap-badge"
-                            style="background-color:#fd7e14;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Amz: Dil S PRC was below A Price and was raised to Amz. Click to filter. Click again to clear."
-                            aria-label="S PRC raised to Amazon">Amz 0</span>
-                        <span class="badge fs-6 p-2" id="pp-clearance-badge"
-                            style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
-                            title="C = Clearance SKUs (Inv days clearance = YES). Click to filter. Click again to clear."
-                            aria-label="Clearance SKUs">C 0</span>
-                        @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'purchasingpower-price-gt-lmp-badge', 'pglChannelKey' => 'purchasingpower', 'pglPriceField' => 'PP Price'])
-                        @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'purchasingpower-price-lt80-lmp-badge', 'pltChannelKey' => 'purchasingpower', 'pltPriceField' => 'PP Price'])
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Profit">
+                                <span class="badge bg-success fs-6 p-2" id="total-pft-amt-badge" style="color:black;font-weight:bold;display:none;">Total PFT: $0</span>
+                                <span class="badge bg-primary fs-6 p-2" id="total-sales-amt-badge" style="color:black;font-weight:bold;" title="Last 30 days actual order revenue — same MCM OR11 lines as /purchasing-power-sales L30 Sales.">Total Sales: $0</span>
+                                <span class="badge fs-6 p-2" id="gpft-pct-badge"
+                                      style="background:#6f42c1;color:#fff;font-weight:bold;"
+                                      title="Weighted Gross Profit %: (Σ Profit ÷ Σ Sales L30) × 100. Matches /all-marketplace-master Gprofit% formula and /purchasing-power-sales GPFT % (rev) badge.">GPFT: 0%</span>
+                                <span class="badge bg-secondary fs-6 p-2" id="roi-percent-badge" style="color:white;font-weight:bold;" title="Weighted GROI% = (Σ Profit ÷ Σ COGS) × 100.">GROI: 0%</span>
+                                <span class="badge bg-info fs-6 p-2" id="total-cogs-badge" style="color:black;font-weight:bold;display:none;">COGS: $0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Rows & Sold">
+                                <span class="badge fs-6 p-2" id="pp-rows-badge"
+                                    style="background-color:#343a40;color:#fff;font-weight:700;"
+                                    title="Rows shown (SKUs, parent rows excluded). When a filter is on it reads shown / total.">Rows: 0</span>
+                                <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge" style="color:white;font-weight:bold;cursor:pointer;" title="Click to filter 0 sold">0 Sold: 0</span>
+                                <span class="badge fs-6 p-2" id="more-sold-count-badge" style="background-color:#28a745;color:white;font-weight:bold;cursor:pointer;">&gt; 0 Sold</span>
+                                <span class="badge bg-warning fs-6 p-2" id="avg-dil-badge" style="color:black;font-weight:bold;display:none;">DIL%: 0%</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'purchasingpower'])
+                            </x-analytics-card>
+                            <x-analytics-card title="Amazon Comparison">
+                                <span class="badge bg-danger fs-6 p-2" id="less-amz-badge" style="color:white;font-weight:bold;cursor:pointer;">&lt; Amz</span>
+                                <span class="badge fs-6 p-2" id="more-amz-badge" style="background-color:#28a745;color:white;font-weight:bold;cursor:pointer;">&gt; Amz</span>
+                                <span class="badge fs-6 p-2" id="pp-amz-cap-badge"
+                                    style="background-color:#fd7e14;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Amz: Dil S PRC was below A Price and was raised to Amz. Click to filter. Click again to clear."
+                                    aria-label="S PRC raised to Amazon">Amz 0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                <span class="badge fs-6 p-2" id="pp-blue-triangle-badge"
+                                    style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                <span class="badge fs-6 p-2" id="pp-clearance-badge"
+                                    style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="C = Clearance SKUs (Inv days clearance = YES). Click to filter. Click again to clear."
+                                    aria-label="Clearance SKUs">C 0</span>
+                                @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'purchasingpower-price-gt-lmp-badge', 'pglChannelKey' => 'purchasingpower', 'pglPriceField' => 'PP Price'])
+                                @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'purchasingpower-price-lt80-lmp-badge', 'pltChannelKey' => 'purchasingpower', 'pltPriceField' => 'PP Price'])
+                            </x-analytics-card>
+                        </div>
                     </div>
                 </div>
                 </div>

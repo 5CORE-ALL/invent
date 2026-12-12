@@ -106,39 +106,49 @@
                 <div class="card-body">
                     <div id="summary-stats" class="mb-2 p-3 bg-light rounded">
                         <div class="d-flex flex-wrap gap-2" role="group" aria-label="Summary metrics">
-                            <span class="badge bg-dark fs-6 p-2" id="dp-rows-count-badge" title="Rows after filters">Row: 0</span>
-                            <span class="badge bg-primary fs-6 p-2" id="dp-total-sales-badge"
-                                title="Σ Depop sheet Sale AMT (item price × qty) in last 30 sale days">Sales: $0</span>
-                            <span class="badge bg-info fs-6 p-2" id="dp-avg-gpft-badge"
-                                title="L30 GPFT % = PFT ÷ Sales. PFT = (sheet sales × margin) − (LP × D L30). Price $0 is skipped (not −LP). No ship.">GPFT: 0%</span>
-                            <span class="badge bg-success fs-6 p-2" id="dp-total-profit-badge"
-                                title="PFT = Σ ((Depop sheet sales × marketplace margin) − LP × D L30). Unpriced SKUs do not subtract LP. No ship.">PFT: $0</span>
-                            <span class="badge fs-6 p-2" id="dp-avg-roi-badge"
-                                style="background-color:#6f42c1;color:#fff;"
-                                title="L30 GROI % = PFT ÷ COGS. COGS = Σ (LP × D L30) only on SKUs with sheet sales. No ship.">GROI: 0%</span>
-                            @include('partials.analytics-dil-badge', ['dilChannel' => 'depop'])
-                            <span class="badge bg-success fs-6 p-2 dp-filter-badge" id="dp-sold-pct-badge"
-                                data-filter="more_sold" style="cursor:pointer;"
-                                title="Click to filter D L30 &gt; 0 (INV &gt; 0)">
-                                Sold &gt;0: <span id="dp-more-sold-count">0</span>
-                            </span>
-                            <span class="badge bg-danger fs-6 p-2 dp-filter-badge" id="dp-zero-sold-badge"
-                                data-filter="zero_sold" style="cursor:pointer;"
-                                title="Click to filter D L30 = 0 (INV &gt; 0)">
-                                0 Sold: <span id="dp-zero-sold-count">0</span>
-                            </span>
-                            @include('partials.lmp-missing-badge', ['lmpBadgeId' => 'depop-lmp-missing-badge', 'lmpChannelKey' => 'depop'])
-                            @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'depop-price-gt-lmp-badge', 'pglChannelKey' => 'depop', 'pglPriceField' => 'price'])
-                            @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'depop-price-lt80-lmp-badge', 'pltChannelKey' => 'depop', 'pltPriceField' => 'price'])
-                            @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'depop-clearance-badge'])
-                            <span class="badge fs-6 p-2" id="depop-blue-triangle-badge"
-                                style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Blue triangle: S PRC ≠ Price. Click to filter.">
-                                <i class="fas fa-exclamation-triangle"></i> 0</span>
-                            <span class="badge bg-secondary fs-6 p-2"
-                                title="marketplace_percentages.percentage (marketplace = Depop). Ship is not used.">
-                                Margin: {{ number_format((float) ($marginPercent ?? 87), 2) }}%
-                            </span>
+                            <div id="analytics-cards">
+                                <x-analytics-card title="L30 · Sales & Profit">
+                                    <span class="badge bg-primary fs-6 p-2" id="dp-total-sales-badge"
+                                        title="Σ Depop sheet Sale AMT (item price × qty) in last 30 sale days">Sales: $0</span>
+                                    <span class="badge bg-info fs-6 p-2" id="dp-avg-gpft-badge"
+                                        title="L30 GPFT % = PFT ÷ Sales. PFT = (sheet sales × margin) − (LP × D L30). Price $0 is skipped (not −LP). No ship.">GPFT: 0%</span>
+                                    <span class="badge bg-success fs-6 p-2" id="dp-total-profit-badge"
+                                        title="PFT = Σ ((Depop sheet sales × marketplace margin) − LP × D L30). Unpriced SKUs do not subtract LP. No ship.">PFT: $0</span>
+                                    <span class="badge fs-6 p-2" id="dp-avg-roi-badge"
+                                        style="background-color:#6f42c1;color:#fff;"
+                                        title="L30 GROI % = PFT ÷ COGS. COGS = Σ (LP × D L30) only on SKUs with sheet sales. No ship.">GROI: 0%</span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Rows & Sold">
+                                    <span class="badge bg-dark fs-6 p-2" id="dp-rows-count-badge" title="Rows after filters">Row: 0</span>
+                                    <span class="badge bg-success fs-6 p-2 dp-filter-badge" id="dp-sold-pct-badge"
+                                        data-filter="more_sold" style="cursor:pointer;"
+                                        title="Click to filter D L30 &gt; 0 (INV &gt; 0)">
+                                        Sold &gt;0: <span id="dp-more-sold-count">0</span>
+                                    </span>
+                                    <span class="badge bg-danger fs-6 p-2 dp-filter-badge" id="dp-zero-sold-badge"
+                                        data-filter="zero_sold" style="cursor:pointer;"
+                                        title="Click to filter D L30 = 0 (INV &gt; 0)">
+                                        0 Sold: <span id="dp-zero-sold-count">0</span>
+                                    </span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Listing">
+                                    @include('partials.analytics-dil-badge', ['dilChannel' => 'depop'])
+                                    <span class="badge bg-secondary fs-6 p-2"
+                                        title="marketplace_percentages.percentage (marketplace = Depop). Ship is not used.">
+                                        Margin: {{ number_format((float) ($marginPercent ?? 87), 2) }}%
+                                    </span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Price & LMP Alerts">
+                                    @include('partials.lmp-missing-badge', ['lmpBadgeId' => 'depop-lmp-missing-badge', 'lmpChannelKey' => 'depop'])
+                                    @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'depop-price-gt-lmp-badge', 'pglChannelKey' => 'depop', 'pglPriceField' => 'price'])
+                                    @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'depop-price-lt80-lmp-badge', 'pltChannelKey' => 'depop', 'pltPriceField' => 'price'])
+                                    @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'depop-clearance-badge'])
+                                    <span class="badge fs-6 p-2" id="depop-blue-triangle-badge"
+                                        style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                        title="Blue triangle: S PRC ≠ Price. Click to filter.">
+                                        <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                </x-analytics-card>
+                            </div>
                         </div>
                     </div>
 

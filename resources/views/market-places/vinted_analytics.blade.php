@@ -106,40 +106,50 @@
                 <div class="card-body">
                     <div id="summary-stats" class="mb-2 p-3 bg-light rounded">
                         <div class="d-flex flex-wrap gap-2" role="group" aria-label="Summary metrics">
-                            <span class="badge bg-dark fs-6 p-2" id="dp-rows-count-badge" title="Rows after filters">Row: 0</span>
-                            <span class="badge bg-primary fs-6 p-2" id="dp-total-sales-badge"
-                                title="Σ Vinted sheet Sale AMT (item price × qty) in last 30 sale days">Sales: $0</span>
-                            <span class="badge bg-warning text-dark fs-6 p-2" id="dp-total-vl30-badge"
-                                title="Σ quantity sold in the last 30 days (Pacific yesterday back 30 days) from /vinted/sheet, all rows">V L30: 0</span>
-                            <span class="badge bg-info fs-6 p-2" id="dp-avg-gpft-badge"
-                                title="L30 GPFT % = PFT ÷ Sales. PFT = (sheet sales × margin) − (LP × V L30). Price $0 is skipped (not −LP).">GPFT: 0%</span>
-                            <span class="badge bg-success fs-6 p-2" id="dp-total-profit-badge"
-                                title="PFT = Σ ((Vinted sheet sales × marketplace margin) − LP × V L30). Unpriced SKUs do not subtract LP.">PFT: $0</span>
-                            <span class="badge fs-6 p-2" id="dp-avg-roi-badge"
-                                style="background-color:#6f42c1;color:#fff;"
-                                title="L30 GROI % = PFT ÷ COGS. COGS = Σ (LP × V L30) only on SKUs with sheet sales.">GROI: 0%</span>
-                            @include('partials.analytics-dil-badge', ['dilChannel' => 'vinted'])
-                            <span class="badge bg-success fs-6 p-2 dp-filter-badge" id="dp-sold-pct-badge"
-                                data-filter="more_sold" style="cursor:pointer;"
-                                title="Click to filter V L30 &gt; 0 (INV &gt; 0)">
-                                Sold &gt;0: <span id="dp-more-sold-count">0</span>
-                            </span>
-                            <span class="badge bg-danger fs-6 p-2 dp-filter-badge" id="dp-zero-sold-badge"
-                                data-filter="zero_sold" style="cursor:pointer;"
-                                title="Click to filter V L30 = 0 (INV &gt; 0)">
-                                0 Sold: <span id="dp-zero-sold-count">0</span>
-                            </span>
-                            @include('partials.lmp-missing-badge', ['lmpBadgeId' => 'vinted-analytics-lmp-missing-badge', 'lmpChannelKey' => 'vinted'])
-                            @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'vinted-analytics-price-gt-lmp-badge', 'pglChannelKey' => 'vinted', 'pglPriceField' => 'price'])
-                            @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'vinted-analytics-price-lt80-lmp-badge', 'pltChannelKey' => 'vinted', 'pltPriceField' => 'price'])
-                            <span class="badge fs-6 p-2" id="vinted-analytics-blue-triangle-badge"
-                                style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Blue triangle: S PRC ≠ Price. Click to filter.">
-                                <i class="fas fa-exclamation-triangle"></i> 0</span>
-                            <span class="badge bg-secondary fs-6 p-2"
-                                title="marketplace_percentages.percentage (marketplace = Vinted). Ship is not used.">
-                                Margin: {{ number_format((float) ($marginPercent ?? 95), 2) }}%
-                            </span>
+                            <div id="analytics-cards">
+                                <x-analytics-card title="L30 · Sales & Profit">
+                                    <span class="badge bg-primary fs-6 p-2" id="dp-total-sales-badge"
+                                        title="Σ Vinted sheet Sale AMT (item price × qty) in last 30 sale days">Sales: $0</span>
+                                    <span class="badge bg-warning text-dark fs-6 p-2" id="dp-total-vl30-badge"
+                                        title="Σ quantity sold in the last 30 days (Pacific yesterday back 30 days) from /vinted/sheet, all rows">V L30: 0</span>
+                                    <span class="badge bg-info fs-6 p-2" id="dp-avg-gpft-badge"
+                                        title="L30 GPFT % = PFT ÷ Sales. PFT = (sheet sales × margin) − (LP × V L30). Price $0 is skipped (not −LP).">GPFT: 0%</span>
+                                    <span class="badge bg-success fs-6 p-2" id="dp-total-profit-badge"
+                                        title="PFT = Σ ((Vinted sheet sales × marketplace margin) − LP × V L30). Unpriced SKUs do not subtract LP.">PFT: $0</span>
+                                    <span class="badge fs-6 p-2" id="dp-avg-roi-badge"
+                                        style="background-color:#6f42c1;color:#fff;"
+                                        title="L30 GROI % = PFT ÷ COGS. COGS = Σ (LP × V L30) only on SKUs with sheet sales.">GROI: 0%</span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Rows & Sold">
+                                    <span class="badge bg-dark fs-6 p-2" id="dp-rows-count-badge" title="Rows after filters">Row: 0</span>
+                                    <span class="badge bg-success fs-6 p-2 dp-filter-badge" id="dp-sold-pct-badge"
+                                        data-filter="more_sold" style="cursor:pointer;"
+                                        title="Click to filter V L30 &gt; 0 (INV &gt; 0)">
+                                        Sold &gt;0: <span id="dp-more-sold-count">0</span>
+                                    </span>
+                                    <span class="badge bg-danger fs-6 p-2 dp-filter-badge" id="dp-zero-sold-badge"
+                                        data-filter="zero_sold" style="cursor:pointer;"
+                                        title="Click to filter V L30 = 0 (INV &gt; 0)">
+                                        0 Sold: <span id="dp-zero-sold-count">0</span>
+                                    </span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Listing">
+                                    @include('partials.analytics-dil-badge', ['dilChannel' => 'vinted'])
+                                    <span class="badge bg-secondary fs-6 p-2"
+                                        title="marketplace_percentages.percentage (marketplace = Vinted). Ship is not used.">
+                                        Margin: {{ number_format((float) ($marginPercent ?? 95), 2) }}%
+                                    </span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Price & LMP Alerts">
+                                    @include('partials.lmp-missing-badge', ['lmpBadgeId' => 'vinted-analytics-lmp-missing-badge', 'lmpChannelKey' => 'vinted'])
+                                    @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'vinted-analytics-price-gt-lmp-badge', 'pglChannelKey' => 'vinted', 'pglPriceField' => 'price'])
+                                    @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'vinted-analytics-price-lt80-lmp-badge', 'pltChannelKey' => 'vinted', 'pltPriceField' => 'price'])
+                                    <span class="badge fs-6 p-2" id="vinted-analytics-blue-triangle-badge"
+                                        style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                        title="Blue triangle: S PRC ≠ Price. Click to filter.">
+                                        <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                </x-analytics-card>
+                            </div>
                         </div>
                     </div>
 

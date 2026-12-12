@@ -85,16 +85,24 @@
                 </div>
                 <div class="card-body">
                     <div id="cj-toolbar" data-tcb-toolbar class="d-flex align-items-center flex-wrap mb-2">
-                        <span class="badge bg-dark" id="cj-rows-badge">Row: 0</span>
-                        <span class="badge" style="background:#0d9488;color:#fff;" id="cj-inv-badge">INV: 0</span>
-                        <span class="badge" style="background:#0369a1;color:#fff;" id="cj-ovl30-badge">OV L30: 0</span>
-                        <span class="badge" style="background:#dc3545;color:#fff;cursor:pointer;" id="cj-missing-badge"
-                            title="Click to show only SKUs with inventory but no price on the uploaded CJ sheet"><i class="fas fa-exclamation-triangle"></i> Missing: 0</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'cjdropshipping'])
-                        <span class="badge" style="background:#dc3545;color:#fff;" id="cj-gpft-badge"
-                            title="GPFT = total gross profit ÷ total Price of the visible SKUs (one unit each)">GPFT: 0%</span>
-                        <span class="badge" style="background:#6f42c1;color:#fff;" id="cj-roi-badge"
-                            title="ROI = total gross profit ÷ total LP of the visible SKUs (one unit each)">ROI: 0%</span>
+                        <div id="analytics-cards">
+                            <x-analytics-card title="Inventory & Listing">
+                                <span class="badge bg-dark" id="cj-rows-badge">Row: 0</span>
+                                <span class="badge" style="background:#0d9488;color:#fff;" id="cj-inv-badge">INV: 0</span>
+                                <span class="badge" style="background:#0369a1;color:#fff;" id="cj-ovl30-badge">OV L30: 0</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'cjdropshipping'])
+                            </x-analytics-card>
+                            <x-analytics-card title="Profit & ROI">
+                                <span class="badge" style="background:#dc3545;color:#fff;" id="cj-gpft-badge"
+                                    title="GPFT = total gross profit ÷ total Price of the visible SKUs (one unit each)">GPFT: 0%</span>
+                                <span class="badge" style="background:#6f42c1;color:#fff;" id="cj-roi-badge"
+                                    title="ROI = total gross profit ÷ total LP of the visible SKUs (one unit each)">ROI: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing Alerts">
+                                <span class="badge" style="background:#dc3545;color:#fff;cursor:pointer;" id="cj-missing-badge"
+                                    title="Click to show only SKUs with inventory but no price on the uploaded CJ sheet"><i class="fas fa-exclamation-triangle"></i> Missing: 0</span>
+                            </x-analytics-card>
+                        </div>
                         <select id="cj-inventory-filter" class="form-select form-select-sm">
                             <option value="all">All INV</option>
                             <option value="zero">INV = 0</option>

@@ -329,56 +329,64 @@
                 <div id="doba-toolbar">
                 <div id="summary-stats">
                     <div class="doba-badge-row">
-                        <span id="doba-total-sales-badge"
-                              class="badge bg-primary text-center"
-                              style="font-weight:700; color: white !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">Sales: $0</span>
-                        <span id="total-skus"
-                              class="badge bg-info text-center"
-                              style="font-weight:700; color: #111 !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
-                              title="Number of SKU rows passing the current filters">Rows: 0</span>
-                        <span id="zero-sold-count"
-                              class="badge bg-danger text-center"
-                              style="font-weight:700; color: white !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">0 Sold: 0</span>
-                        {{-- SOLD badge hidden (redundant with 0 Sold + Sales). --}}
-                        <span id="sold-count" class="badge bg-success fs-6 p-2" style="font-weight:700; color: white !important; display:none;">SOLD: 0</span>
-                        <span id="missing-count"
-                              class="badge text-center"
-                              style="background-color: #b02a37; color: white !important; font-weight:700; cursor: pointer; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
-                              title="Click to filter missing items"><i class="fas fa-exclamation-triangle"></i> Missing: 0</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'doba'])
-                        @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'doba-price-gt-lmp-badge', 'pglChannelKey' => 'doba', 'pglPriceField' => 'doba Price'])
-                        @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'doba-price-lt80-lmp-badge', 'pltChannelKey' => 'doba', 'pltPriceField' => 'doba Price'])
-                        <span id="doba-blue-triangle-badge"
-                              class="badge text-center"
-                              style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
-                              title="Blue alert: Price ≠ S PRC. Click to show only those SKUs. Auto-push skips SKUs where Price already equals S PRC.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        <span id="disc-vs-amz-count"
-                              class="badge text-center"
-                              style="background-color: #dc3545; color: white !important; font-weight:700; cursor: pointer; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
-                              title="Click to filter non-competitive items"><i class="fas fa-chart-line"></i> VS AMZ: 0</span>
-                        {{--
-                            GROWTH / GROWTH GPFT / GROWTH GPFT % badges intentionally removed.
-                            They compared totalL30* vs totalL60*, but doba_metrics.quantity_l60 is
-                            populated as "every order older than 30 days" (FetchDobaDailyData tags
-                            anything not in the last 30 days as period='l60' with no upper bound),
-                            so L60 covered ~7 months of accumulated history. The math always made
-                            GROWTH look catastrophically red (e.g. -89%) even when sales were fine.
-                            Re-add only after redefining L60 as "the prior 30 days (today-60 → today-31)".
-                        --}}
-                        <span id="pft-percentage-badge"
-                              class="badge bg-danger text-center"
-                              style="color: white; font-weight:700; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">GPFT: 0%</span>
-                        <span id="roi-percentage-badge"
-                              class="badge text-center"
-                              style="background-color: #6f42c1; color: white; font-weight:700; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">ROI: 0%</span>
-                        {{-- L30 GPFT $ and Total COGS hidden — the % versions
-                             carry the same signal in a more comparable form.
-                             The text(...) updaters in updateSummary() and the
-                             controller-response handler keep writing to these
-                             IDs harmlessly (no-op on hidden nodes). --}}
-                        <span id="pft-total-badge" class="badge bg-dark fs-6 p-2" style="color: white; font-weight:700; display:none;">L30 GPFT: $0</span>
-                        <span id="total-cogs-badge" class="badge bg-secondary fs-6 p-2" style="color: white; font-weight:700; display:none;">Total COGS: $0</span>
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Profit">
+                                <span id="doba-total-sales-badge"
+                                      class="badge bg-primary text-center"
+                                      style="font-weight:700; color: white !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">Sales: $0</span>
+                                {{--
+                                    GROWTH / GROWTH GPFT / GROWTH GPFT % badges intentionally removed.
+                                    They compared totalL30* vs totalL60*, but doba_metrics.quantity_l60 is
+                                    populated as "every order older than 30 days" (FetchDobaDailyData tags
+                                    anything not in the last 30 days as period='l60' with no upper bound),
+                                    so L60 covered ~7 months of accumulated history. The math always made
+                                    GROWTH look catastrophically red (e.g. -89%) even when sales were fine.
+                                    Re-add only after redefining L60 as "the prior 30 days (today-60 → today-31)".
+                                --}}
+                                <span id="pft-percentage-badge"
+                                      class="badge bg-danger text-center"
+                                      style="color: white; font-weight:700; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">GPFT: 0%</span>
+                                <span id="roi-percentage-badge"
+                                      class="badge text-center"
+                                      style="background-color: #6f42c1; color: white; font-weight:700; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">ROI: 0%</span>
+                                {{-- L30 GPFT $ and Total COGS hidden — the % versions
+                                     carry the same signal in a more comparable form.
+                                     The text(...) updaters in updateSummary() and the
+                                     controller-response handler keep writing to these
+                                     IDs harmlessly (no-op on hidden nodes). --}}
+                                <span id="pft-total-badge" class="badge bg-dark fs-6 p-2" style="color: white; font-weight:700; display:none;">L30 GPFT: $0</span>
+                                <span id="total-cogs-badge" class="badge bg-secondary fs-6 p-2" style="color: white; font-weight:700; display:none;">Total COGS: $0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing & Sold">
+                                <span id="total-skus"
+                                      class="badge bg-info text-center"
+                                      style="font-weight:700; color: #111 !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
+                                      title="Number of SKU rows passing the current filters">Rows: 0</span>
+                                <span id="zero-sold-count"
+                                      class="badge bg-danger text-center"
+                                      style="font-weight:700; color: white !important; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;">0 Sold: 0</span>
+                                {{-- SOLD badge hidden (redundant with 0 Sold + Sales). --}}
+                                <span id="sold-count" class="badge bg-success fs-6 p-2" style="font-weight:700; color: white !important; display:none;">SOLD: 0</span>
+                                <span id="missing-count"
+                                      class="badge text-center"
+                                      style="background-color: #b02a37; color: white !important; font-weight:700; cursor: pointer; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
+                                      title="Click to filter missing items"><i class="fas fa-exclamation-triangle"></i> Missing: 0</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'doba'])
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'doba-price-gt-lmp-badge', 'pglChannelKey' => 'doba', 'pglPriceField' => 'doba Price'])
+                                @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'doba-price-lt80-lmp-badge', 'pltChannelKey' => 'doba', 'pltPriceField' => 'doba Price'])
+                                <span id="doba-blue-triangle-badge"
+                                      class="badge text-center"
+                                      style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;flex:1 1 0;min-width:90px;font-size:14px;padding:8px 10px;"
+                                      title="Blue alert: Price ≠ S PRC. Click to show only those SKUs. Auto-push skips SKUs where Price already equals S PRC.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                <span id="disc-vs-amz-count"
+                                      class="badge text-center"
+                                      style="background-color: #dc3545; color: white !important; font-weight:700; cursor: pointer; flex:1 1 0; min-width:90px; font-size:14px; padding:8px 10px;"
+                                      title="Click to filter non-competitive items"><i class="fas fa-chart-line"></i> VS AMZ: 0</span>
+                            </x-analytics-card>
+                        </div>
                     </div>
                 </div>
 

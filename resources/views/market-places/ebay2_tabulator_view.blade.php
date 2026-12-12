@@ -580,52 +580,60 @@
                 <div id="summary-stats" class="bg-light rounded">
                     <div class="d-flex flex-wrap gap-2">
                         <!-- Sold Filter Badges (Clickable) -->
-                        <span class="badge bg-danger sold-filter-badge" data-filter="zero" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter 0 sold items">0 Sold: <span id="zero-sold-count">0</span></span>
-                        <span class="badge sold-filter-badge" data-filter="sold" style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;" title="Click to filter sold items">> 0 Sold: <span id="more-sold-count">0</span></span>
-                        
-                        <!-- Financial Metrics -->
-                        <span class="badge bg-success d-none" id="total-pft-amt-badge" style="color: black; font-weight: bold;" aria-hidden="true">Total PFT: $0</span>
-                        <span class="badge bg-primary" id="total-sales-amt-badge" style="color: black; font-weight: bold;"
-                              title="L30 sales from ebay2_order_metrics (tax-inclusive, excl. cancelled & fully-refunded) — same source as /ebay2/daily-sales and /all-marketplace-master EbayTwo.">Sales: ${{ number_format((float) ($ordersL30TotalSales ?? 0)) }}</span>
-                        {{-- Qty: L30 units from ebay2_order_metrics line items. Same getData as /ebay2/daily-sales. --}}
-                        <span class="badge" id="qty-sold-badge"
-                              style="background-color: #6f42c1; color: white; font-weight: bold;"
-                              title="L30 units sold from ebay2_order_metrics. Same value /ebay2/daily-sales shows.">Qty: {{ number_format((int) ($ordersL30TotalQty ?? 0)) }}</span>
-                        <!-- Percentage Metrics -->
-                        <span class="badge bg-info" id="avg-gpft-badge" style="color: black; font-weight: bold;"
-                              title="GPFT% = Σ T PFT / Σ (qty × unit price) × 100 from real L30 orders — same source as /ebay2/daily-sales.">GPFT: {{ round((float) ($ordersL30Gpft ?? 0)) }}%</span>
-                        <span class="badge bg-secondary" id="groi-percent-badge" style="color: white; font-weight: bold;"
-                              title="GROI% = Σ T PFT / Σ COGS × 100 from real L30 orders — same source as /ebay2/daily-sales.">GROI: {{ round((float) ($ordersL30Groi ?? 0)) }}%</span>
-                        <span class="badge" id="ads-percent-badge" style="background-color: #d63384; color: white; font-weight: bold;"
-                              title="TACOS = eBay 2 channel Total Ad Spend (same source as /ebay2/campaign-ads) ÷ real-orders L30 Sales × 100.">Ads: {{ number_format((float) ($channelAdsPercent ?? 0), 1) }}%</span>
-                        <span class="badge" id="npft-percent-badge" style="background-color: #0f766e; color: white; font-weight: bold;"
-                              title="NPFT% = GPFT% − Ads% (net profit margin after ad spend).">NPFT: {{ round((float) ($ordersL30Gpft ?? 0) - (float) ($channelAdsPercent ?? 0)) }}%</span>
-                        <span class="badge" id="nroi-percent-badge" style="background-color: #6f42c1; color: white; font-weight: bold;"
-                              title="NROI% = (GPFT$ − Ad Spend) / COGS × 100 — same as Amz (do not cut Ads% from GROI%).">NROI: {{ round((float) ($ordersL30Nroi ?? 0)) }}%</span>
-
-                        <!-- eBay Metrics -->
-                        <span class="badge bg-warning" id="avg-price-badge" style="color: black; font-weight: bold;">Prc: $0.00</span>
-                        <span class="badge bg-danger" id="avg-cvr-badge"
-                              style="color: white; font-weight: bold;"
-                              title="CVR = Sold Qty ÷ Views × 100. Sold Qty is the Qty badge (ebay2_order_metrics L30). Views is Σ listing views for child rows with E Stock &gt; 0.">CVR: 0%</span>
-                        <span class="badge bg-info" id="total-views-badge" style="color: black; font-weight: bold;"
-                              title="Σ listing views for child rows with E Stock &gt; 0 (PARENT rows excluded). Same scope as CVR and /all-marketplace-master EbayTwo Views.">Views: 0</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'ebay2'])
-                        <span class="badge fs-6 p-2" id="ebay2-blue-triangle-badge"
-                            style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Blue alert: INV > 0 and Price ≠ S PRC. Click to show only those SKUs.">
-                            <i class="fas fa-exclamation-triangle"></i> 0
-                        </span>
-                        @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'ebay2-clearance-badge'])
-                        <span class="badge fs-6 p-2" id="ebay2-red-triangle-badge"
-                            style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Red triangle: S PRC &gt; LMP. Click to show only those rows. Click again to clear.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        <span class="badge fs-6 p-2" id="ebay2-lmp-missing-badge"
-                            style="background-color:#28a745;color:#fff;font-weight:700;cursor:pointer;"
-                            title="LMP M.: SKUs with no LMP data. Green = 0 missing. Click to show only those rows.">
-                            LMP M. 0</span>
-                        <span class="badge" id="avg-l7-views-badge" style="background-color: #6610f2; color: white; font-weight: bold;" title="Average L7 views across rows with E Stock &gt; 0 — drives L7 View colours">L7: 0</span>
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales">
+                                <!-- Financial Metrics -->
+                                <span class="badge bg-success d-none" id="total-pft-amt-badge" style="color: black; font-weight: bold;" aria-hidden="true">Total PFT: $0</span>
+                                <span class="badge bg-primary" id="total-sales-amt-badge" style="color: black; font-weight: bold;"
+                                      title="L30 sales from ebay2_order_metrics (tax-inclusive, excl. cancelled & fully-refunded) — same source as /ebay2/daily-sales and /all-marketplace-master EbayTwo.">Sales: ${{ number_format((float) ($ordersL30TotalSales ?? 0)) }}</span>
+                                {{-- Qty: L30 units from ebay2_order_metrics line items. Same getData as /ebay2/daily-sales. --}}
+                                <span class="badge" id="qty-sold-badge"
+                                      style="background-color: #6f42c1; color: white; font-weight: bold;"
+                                      title="L30 units sold from ebay2_order_metrics. Same value /ebay2/daily-sales shows.">Qty: {{ number_format((int) ($ordersL30TotalQty ?? 0)) }}</span>
+                                <span class="badge bg-danger sold-filter-badge" data-filter="zero" style="color: white; font-weight: bold; cursor: pointer;" title="Click to filter 0 sold items">0 Sold: <span id="zero-sold-count">0</span></span>
+                                <span class="badge sold-filter-badge" data-filter="sold" style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;" title="Click to filter sold items">> 0 Sold: <span id="more-sold-count">0</span></span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Profit & Ads">
+                                <!-- Percentage Metrics -->
+                                <span class="badge bg-info" id="avg-gpft-badge" style="color: black; font-weight: bold;"
+                                      title="GPFT% = Σ T PFT / Σ (qty × unit price) × 100 from real L30 orders — same source as /ebay2/daily-sales.">GPFT: {{ round((float) ($ordersL30Gpft ?? 0)) }}%</span>
+                                <span class="badge bg-secondary" id="groi-percent-badge" style="color: white; font-weight: bold;"
+                                      title="GROI% = Σ T PFT / Σ COGS × 100 from real L30 orders — same source as /ebay2/daily-sales.">GROI: {{ round((float) ($ordersL30Groi ?? 0)) }}%</span>
+                                <span class="badge" id="ads-percent-badge" style="background-color: #d63384; color: white; font-weight: bold;"
+                                      title="TACOS = eBay 2 channel Total Ad Spend (same source as /ebay2/campaign-ads) ÷ real-orders L30 Sales × 100.">Ads: {{ number_format((float) ($channelAdsPercent ?? 0), 1) }}%</span>
+                                <span class="badge" id="npft-percent-badge" style="background-color: #0f766e; color: white; font-weight: bold;"
+                                      title="NPFT% = GPFT% − Ads% (net profit margin after ad spend).">NPFT: {{ round((float) ($ordersL30Gpft ?? 0) - (float) ($channelAdsPercent ?? 0)) }}%</span>
+                                <span class="badge" id="nroi-percent-badge" style="background-color: #6f42c1; color: white; font-weight: bold;"
+                                      title="NROI% = (GPFT$ − Ad Spend) / COGS × 100 — same as Amz (do not cut Ads% from GROI%).">NROI: {{ round((float) ($ordersL30Nroi ?? 0)) }}%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing">
+                                <!-- eBay Metrics -->
+                                <span class="badge bg-warning" id="avg-price-badge" style="color: black; font-weight: bold;">Prc: $0.00</span>
+                                <span class="badge bg-danger" id="avg-cvr-badge"
+                                      style="color: white; font-weight: bold;"
+                                      title="CVR = Sold Qty ÷ Views × 100. Sold Qty is the Qty badge (ebay2_order_metrics L30). Views is Σ listing views for child rows with E Stock &gt; 0.">CVR: 0%</span>
+                                <span class="badge bg-info" id="total-views-badge" style="color: black; font-weight: bold;"
+                                      title="Σ listing views for child rows with E Stock &gt; 0 (PARENT rows excluded). Same scope as CVR and /all-marketplace-master EbayTwo Views.">Views: 0</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'ebay2'])
+                                <span class="badge" id="avg-l7-views-badge" style="background-color: #6610f2; color: white; font-weight: bold;" title="Average L7 views across rows with E Stock &gt; 0 — drives L7 View colours">L7: 0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                <span class="badge fs-6 p-2" id="ebay2-blue-triangle-badge"
+                                    style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Blue alert: INV > 0 and Price ≠ S PRC. Click to show only those SKUs.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0
+                                </span>
+                                @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'ebay2-clearance-badge'])
+                                <span class="badge fs-6 p-2" id="ebay2-red-triangle-badge"
+                                    style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Red triangle: S PRC &gt; LMP. Click to show only those rows. Click again to clear.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                <span class="badge fs-6 p-2" id="ebay2-lmp-missing-badge"
+                                    style="background-color:#28a745;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="LMP M.: SKUs with no LMP data. Green = 0 missing. Click to show only those rows.">
+                                    LMP M. 0</span>
+                            </x-analytics-card>
+                        </div>
                         
                     </div>
                 </div>

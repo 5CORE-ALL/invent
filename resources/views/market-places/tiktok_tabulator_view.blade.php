@@ -276,24 +276,7 @@
             gap: 0.4rem 0.45rem;
             width: 100%;
         }
-        #summary-stats .ebay2-summary-badge-row > .badge {
-            flex: 0 0 auto;
-            min-width: max-content;
-            max-width: none;
-            font-size: 0.8rem !important;
-            line-height: 1.25 !important;
-            padding: 0.35rem 0.65rem !important;
-            font-weight: 700;
-            box-sizing: border-box;
-            display: inline-flex !important;
-            align-items: center;
-            justify-content: center;
-            gap: 0.35rem;
-            text-align: center;
-            white-space: nowrap;
-            overflow: hidden;
-        }
-        #summary-stats .ebay2-summary-badge-row > .badge.tt-badge-chart::after {
+        #analytics-cards .badge.tt-badge-chart::after {
             content: '';
             width: 7px;
             height: 7px;
@@ -646,111 +629,129 @@
                 <!-- Summary Stats -->
                 <div id="summary-stats" class="mt-2 p-3 bg-light rounded">
                     <div class="ebay2-summary-badge-row" role="group" aria-label="Summary metrics">
-                        <span class="badge bg-primary fs-6 p-2 tt-badge-chart" data-metric="total_sales"
-                            id="total-sales-amt-badge" style="color: black; font-weight: bold; cursor: pointer;"
-                            title="Click for daily trend">Sales: $0</span>
-                        <span class="badge bg-info fs-6 p-2 tt-badge-chart" data-metric="avg_gpft" id="avg-gpft-badge"
-                            style="color: black; font-weight: bold; cursor: pointer;" title="Click for daily trend">GPFT:
-                            0%</span>
-                        <span class="badge bg-success fs-6 p-2 tt-badge-chart" data-metric="total_l30"
-                            id="total-l30-badge" style="color: black; font-weight: bold; cursor: pointer;"
-                            title="Click for daily trend">L30: 0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="cvr_percent"
-                            id="tt-cvr-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #f7c6d8;"
-                            title="CVR% = Σ TT L30 ÷ Σ T views (video + ads + affl) × 100. Same formula as the CVR column. Click for daily trend.">CVR%: 0%</span>
-                        <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge" data-metric="zero_sold_count"
-                            style="color: white; font-weight: bold; cursor: pointer;"
-                            title="Click to filter">0 Sold: 0</span>
-                        <span class="badge fs-6 p-2" id="more-sold-count-badge" data-metric="sold_count"
-                            style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;"
-                            title="Click to filter">&gt; 0 Sold: 0</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => (str_contains($tiktokPageTitle ?? '', 'TikTok 2') || (($tiktokPricingClientConfig['summaryChannel'] ?? '') === 'tiktok2')) ? 'tiktok2' : 'tiktok'])
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="avg_roi"
-                            id="roi-percent-badge" style="background-color:#6c757d;color:#fff;font-weight:bold;cursor:pointer;"
-                            title="GROI% = Σ PFT ÷ Σ COGS. Red &lt;60%, gray 60–90%, green ≥90%. Click for daily trend.">GROI%: 0%</span>
-                        <span class="badge fs-6 p-2" id="tiktok-blue-triangle-badge"
-                            style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                            title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        @include('partials.price-gt-lmp-badge', [
-                            'pglBadgeId' => 'tiktok-price-gt-lmp-badge',
-                            'pglChannelKey' => (str_contains($tiktokPageTitle ?? '', 'TikTok 2') || (($tiktokPricingClientConfig['summaryChannel'] ?? '') === 'tiktok2')) ? 'tiktok2' : 'tiktok',
-                            'pglPriceField' => 'TT Price'
-                        ])
-                        @include('partials.price-lt80-lmp-badge', [
-                            'pltBadgeId' => 'tiktok-price-lt80-lmp-badge',
-                            'pltChannelKey' => (str_contains($tiktokPageTitle ?? '', 'TikTok 2') || (($tiktokPricingClientConfig['summaryChannel'] ?? '') === 'tiktok2')) ? 'tiktok2' : 'tiktok',
-                            'pltPriceField' => 'TT Price'
-                        ])
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_spend_30"
-                            id="tt-spend-30-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #9ec5fe;"
-                            title="Sum of Spend 30 from tiktok_campaign_reports L30. Click for daily trend.">Spend 30: $0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_spend_1"
-                            id="tt-spend-1-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #b8cfe5;"
-                            title="Sum of Spend 1 (L1, else L7) from tiktok_campaign_reports. Click for daily trend.">Spend 1: $0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_ads_views_30"
-                            id="tt-ads-views-30-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #cfe2ff;"
-                            title="Sum of adsViews 30 (L30 impressions). Click for daily trend.">adsViews 30: 0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_ads_clicks_30"
-                            id="tt-ads-clicks-30-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #a5d6e8;"
-                            title="Sum of ads Clicks 30 (L30 clicks). Click for daily trend.">ads Clicks 30: 0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_ads_views_1"
-                            id="tt-ads-views-1-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #d7e3fc;"
-                            title="Sum of ads view1 (L1, else L7 impressions). Click for daily trend.">ads view1: 0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_ads_clicks_1"
-                            id="tt-ads-clicks-1-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #c5e4f3;"
-                            title="Sum of ads clicks 1 (L1, else L7 clicks). Click for daily trend.">ads clicks 1: 0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="ads_cvr_30"
-                            id="tt-ads-cvr-30-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #ffe69c;"
-                            title="ads CVR 30 = L30 ad sold / L30 clicks. Click for daily trend.">ads CVR 30: 0%</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="ads_roas"
-                            id="tt-ads-roas-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #a3cfbb;"
-                            title="ROAS = L30 ad revenue / L30 spend. Click for daily trend.">ROAS: 0.00</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="avg_target_roas"
-                            id="tt-target-roas-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #cfe2ff;"
-                            title="Average target ROAS (in_roas). Click for daily trend.">Target ROAS: 0.00</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="ads_acos_pct"
-                            id="tt-ads-acos-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #f8d7da;"
-                            title="ACOS% = L30 spend / L30 ad revenue. Click for daily trend.">Acos%: 0%</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_ad_sold_l30"
-                            id="tt-gmv-ad-sold-l30-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #cfe2ff;"
-                            title="GMV Ad sold L30 from tiktok_gmv_ads (matched by SKU). Click for daily trend.">GMV Ad sold L30: 0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_ad_sold_l1"
-                            id="tt-gmv-ad-sold-l1-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #d7e3fc;"
-                            title="GMV Ad sold L1 from tiktok_gmv_ads. Click for daily trend.">GMV Ad sold L1: 0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_ad_sales_l30"
-                            id="tt-gmv-ad-sales-l30-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #9ec5fe;"
-                            title="GMV Ad sales L30 from tiktok_gmv_ads (matched by SKU). Click for daily trend.">GMV Ad sales L30: $0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_ad_sales_l1"
-                            id="tt-gmv-ad-sales-l1-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #b8cfe5;"
-                            title="GMV Ad sales L1 from tiktok_gmv_ads. Click for daily trend.">GMV Ad sales L1: $0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_spend_l30"
-                            id="tt-gmv-spend-l30-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #a5d6e8;"
-                            title="GMV Spend L30 from tiktok_gmv_ads (matched by SKU). Click for daily trend.">GMV Spend L30: $0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_spend_l1"
-                            id="tt-gmv-spend-l1-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #c5e4f3;"
-                            title="GMV Spend L1 from tiktok_gmv_ads. Click for daily trend.">GMV Spend L1: $0</span>
-                        <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_budget"
-                            id="tt-gmv-budget-badge"
-                            style="color: black; font-weight: bold; cursor: pointer; background-color: #ffe69c;"
-                            title="GMV Budget from tiktok_gmv_ads (matched by SKU). Click for daily trend.">GMV Budget: $0</span>
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Profit">
+                                <span class="badge bg-primary fs-6 p-2 tt-badge-chart" data-metric="total_sales"
+                                    id="total-sales-amt-badge" style="color: black; font-weight: bold; cursor: pointer;"
+                                    title="Click for daily trend">Sales: $0</span>
+                                <span class="badge bg-info fs-6 p-2 tt-badge-chart" data-metric="avg_gpft" id="avg-gpft-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer;" title="Click for daily trend">GPFT:
+                                    0%</span>
+                                <span class="badge bg-success fs-6 p-2 tt-badge-chart" data-metric="total_l30"
+                                    id="total-l30-badge" style="color: black; font-weight: bold; cursor: pointer;"
+                                    title="Click for daily trend">L30: 0</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="avg_roi"
+                                    id="roi-percent-badge" style="background-color:#6c757d;color:#fff;font-weight:bold;cursor:pointer;"
+                                    title="GROI% = Σ PFT ÷ Σ COGS. Red &lt;60%, gray 60–90%, green ≥90%. Click for daily trend.">GROI%: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing">
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="cvr_percent"
+                                    id="tt-cvr-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #f7c6d8;"
+                                    title="CVR% = Σ TT L30 ÷ Σ T views (video + ads + affl) × 100. Same formula as the CVR column. Click for daily trend.">CVR%: 0%</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => (str_contains($tiktokPageTitle ?? '', 'TikTok 2') || (($tiktokPricingClientConfig['summaryChannel'] ?? '') === 'tiktok2')) ? 'tiktok2' : 'tiktok'])
+                            </x-analytics-card>
+                            <x-analytics-card title="Sold">
+                                <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge" data-metric="zero_sold_count"
+                                    style="color: white; font-weight: bold; cursor: pointer;"
+                                    title="Click to filter">0 Sold: 0</span>
+                                <span class="badge fs-6 p-2" id="more-sold-count-badge" data-metric="sold_count"
+                                    style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;"
+                                    title="Click to filter">&gt; 0 Sold: 0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                <span class="badge fs-6 p-2" id="tiktok-blue-triangle-badge"
+                                    style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                    title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                @include('partials.price-gt-lmp-badge', [
+                                    'pglBadgeId' => 'tiktok-price-gt-lmp-badge',
+                                    'pglChannelKey' => (str_contains($tiktokPageTitle ?? '', 'TikTok 2') || (($tiktokPricingClientConfig['summaryChannel'] ?? '') === 'tiktok2')) ? 'tiktok2' : 'tiktok',
+                                    'pglPriceField' => 'TT Price'
+                                ])
+                                @include('partials.price-lt80-lmp-badge', [
+                                    'pltBadgeId' => 'tiktok-price-lt80-lmp-badge',
+                                    'pltChannelKey' => (str_contains($tiktokPageTitle ?? '', 'TikTok 2') || (($tiktokPricingClientConfig['summaryChannel'] ?? '') === 'tiktok2')) ? 'tiktok2' : 'tiktok',
+                                    'pltPriceField' => 'TT Price'
+                                ])
+                            </x-analytics-card>
+                            <x-analytics-card title="Yesterday">
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_spend_1"
+                                    id="tt-spend-1-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #b8cfe5;"
+                                    title="Sum of Spend 1 (L1, else L7) from tiktok_campaign_reports. Click for daily trend.">Spend 1: $0</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_ads_views_1"
+                                    id="tt-ads-views-1-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #d7e3fc;"
+                                    title="Sum of ads view1 (L1, else L7 impressions). Click for daily trend.">ads view1: 0</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_ads_clicks_1"
+                                    id="tt-ads-clicks-1-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #c5e4f3;"
+                                    title="Sum of ads clicks 1 (L1, else L7 clicks). Click for daily trend.">ads clicks 1: 0</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_ad_sold_l1"
+                                    id="tt-gmv-ad-sold-l1-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #d7e3fc;"
+                                    title="GMV Ad sold L1 from tiktok_gmv_ads. Click for daily trend.">GMV Ad sold L1: 0</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_ad_sales_l1"
+                                    id="tt-gmv-ad-sales-l1-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #b8cfe5;"
+                                    title="GMV Ad sales L1 from tiktok_gmv_ads. Click for daily trend.">GMV Ad sales L1: $0</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_spend_l1"
+                                    id="tt-gmv-spend-l1-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #c5e4f3;"
+                                    title="GMV Spend L1 from tiktok_gmv_ads. Click for daily trend.">GMV Spend L1: $0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="L30 · Ad Traffic">
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_spend_30"
+                                    id="tt-spend-30-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #9ec5fe;"
+                                    title="Sum of Spend 30 from tiktok_campaign_reports L30. Click for daily trend.">Spend 30: $0</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_ads_views_30"
+                                    id="tt-ads-views-30-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #cfe2ff;"
+                                    title="Sum of adsViews 30 (L30 impressions). Click for daily trend.">adsViews 30: 0</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_ads_clicks_30"
+                                    id="tt-ads-clicks-30-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #a5d6e8;"
+                                    title="Sum of ads Clicks 30 (L30 clicks). Click for daily trend.">ads Clicks 30: 0</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="ads_cvr_30"
+                                    id="tt-ads-cvr-30-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #ffe69c;"
+                                    title="ads CVR 30 = L30 ad sold / L30 clicks. Click for daily trend.">ads CVR 30: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Ad Performance">
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="ads_roas"
+                                    id="tt-ads-roas-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #a3cfbb;"
+                                    title="ROAS = L30 ad revenue / L30 spend. Click for daily trend.">ROAS: 0.00</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="avg_target_roas"
+                                    id="tt-target-roas-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #cfe2ff;"
+                                    title="Average target ROAS (in_roas). Click for daily trend.">Target ROAS: 0.00</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="ads_acos_pct"
+                                    id="tt-ads-acos-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #f8d7da;"
+                                    title="ACOS% = L30 spend / L30 ad revenue. Click for daily trend.">Acos%: 0%</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_budget"
+                                    id="tt-gmv-budget-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #ffe69c;"
+                                    title="GMV Budget from tiktok_gmv_ads (matched by SKU). Click for daily trend.">GMV Budget: $0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="GMV Ads">
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_ad_sold_l30"
+                                    id="tt-gmv-ad-sold-l30-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #cfe2ff;"
+                                    title="GMV Ad sold L30 from tiktok_gmv_ads (matched by SKU). Click for daily trend.">GMV Ad sold L30: 0</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_ad_sales_l30"
+                                    id="tt-gmv-ad-sales-l30-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #9ec5fe;"
+                                    title="GMV Ad sales L30 from tiktok_gmv_ads (matched by SKU). Click for daily trend.">GMV Ad sales L30: $0</span>
+                                <span class="badge fs-6 p-2 tt-badge-chart" data-metric="total_gmv_spend_l30"
+                                    id="tt-gmv-spend-l30-badge"
+                                    style="color: black; font-weight: bold; cursor: pointer; background-color: #a5d6e8;"
+                                    title="GMV Spend L30 from tiktok_gmv_ads (matched by SKU). Click for daily trend.">GMV Spend L30: $0</span>
+                            </x-analytics-card>
+                        </div>
                     </div>
                 </div>
             </div>

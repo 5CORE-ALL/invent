@@ -95,13 +95,10 @@
         }
         #fr-summary-stats .ebay2-summary-badge-row {
             display: flex;
-            flex-wrap: nowrap;
-            align-items: stretch;
+            flex-wrap: wrap;
+            align-items: center;
             gap: clamp(0.2rem, 0.5vw, 0.45rem);
             width: 100%;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            scrollbar-width: thin;
         }
         @include('partials.channel-pef-promo', ['channelPromoPart' => 'css', 'channelPromoChannel' => 'faire'])
         @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'css', 'ebaySprcDilChannel' => 'faire'])
@@ -110,7 +107,7 @@
             outline: 2px solid #0d6efd;
         }
         #fr-summary-stats .ebay2-summary-badge-row > .badge {
-            flex: 1 1 0;
+            flex: 0 0 auto;
             min-width: 0;
             font-size: clamp(0.62rem, 0.35rem + 0.85vw, 1.05rem);
             padding: clamp(0.28rem, 0.4vw, 0.5rem) clamp(0.2rem, 0.5vw, 0.5rem);
@@ -313,24 +310,34 @@
                                 <i class="fas fa-cloud-download-alt me-1"></i>Sync API
                             </button>
                             <span id="frSyncFromApiStatus" class="small text-muted align-self-center text-nowrap" style="flex:0 0 auto;"></span>
-                            <span class="badge bg-primary fs-6 p-2 fr-badge-chart fr-hover-chart" id="fr-total-sales-badge" data-metric="total_sales" style="font-weight:700;cursor:pointer;" title="Click or hover (½s) for daily trend">Sales: $0</span>
-                            <span class="badge bg-warning fs-6 p-2 fr-badge-chart fr-hover-chart" id="fr-total-fqty-badge" data-metric="total_al30" style="font-weight:700;color:#111;cursor:pointer;" title="Click or hover for daily trend (units)">Sold: 0</span>
-                            <span class="badge bg-info fs-6 p-2" id="fr-total-views-badge" style="font-weight:700;color:#111;" title="Σ Page views from the latest Faire Performance sheet upload">Views: 0</span>
-                            <span class="badge bg-danger fs-6 p-2" id="fr-avg-cvr-badge" style="font-weight:700;" title="CVR = Σ Units sold ÷ Σ Page views × 100 (Faire Performance sheet)">CVR: 0%</span>
-                            @include('partials.analytics-dil-badge', ['dilChannel' => 'faire'])
-                            <span class="badge bg-success fs-6 p-2 d-none fr-badge-chart fr-hover-chart" id="fr-total-profit-badge" data-metric="total_pft" style="font-weight:700;cursor:pointer;" aria-hidden="true" title="View trend">Profit: 0</span>
-                            <span class="badge bg-info fs-6 p-2 fr-badge-chart fr-hover-chart" id="fr-avg-gpft-badge" data-metric="avg_gpft" style="font-weight:700;color:#111;cursor:pointer;" title="Same as Faire Sales Data: total order-style profit ÷ total sales (0.75×wholesale revenue − LP×qty). Click or hover for trend.">PFt: 0%</span>
-                            <span class="badge bg-secondary fs-6 p-2 fr-badge-chart fr-hover-chart" id="fr-avg-roi-badge" data-metric="avg_roi" style="font-weight:700;color:#111;cursor:pointer;" title="Click or hover for daily trend">ROI: 0%</span>
-                            <span class="badge fs-6 p-2" id="faire-blue-triangle-badge"
-                                style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
-                                <i class="fas fa-exclamation-triangle"></i> 0</span>
-                            <span class="badge fs-6 p-2" id="faire-clearance-badge"
-                                style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
-                                title="C = Clearance SKUs (Inv days clearance = YES). Click to filter. Click again to clear."
-                                aria-label="Clearance SKUs">C 0</span>
-                            <span class="badge fs-6 p-2 fr-hover-chart fr-filter-badge" id="fr-zero-sold-badge" data-metric="zero_sold" data-filter="zero_sold" style="font-weight:700;background:#dc3545;color:#fff;cursor:pointer;" title="Click to filter table · Hover ½s for daily trend">0 Sold: 0</span>
-                            <span class="badge fs-6 p-2 fr-hover-chart fr-filter-badge" id="fr-more-sold-badge" data-metric="more_sold" data-filter="more_sold" style="font-weight:700;background:#b6e0fe;color:#0f172a;cursor:pointer;" title="Click to filter table · Hover ½s for daily trend">&gt;0 Sold: 0</span>
+                            <div id="analytics-cards">
+                                <x-analytics-card title="L30 · Sales & Profit">
+                                    <span class="badge bg-primary fs-6 p-2 fr-badge-chart fr-hover-chart" id="fr-total-sales-badge" data-metric="total_sales" style="font-weight:700;cursor:pointer;" title="Click or hover (½s) for daily trend">Sales: $0</span>
+                                    <span class="badge bg-warning fs-6 p-2 fr-badge-chart fr-hover-chart" id="fr-total-fqty-badge" data-metric="total_al30" style="font-weight:700;color:#111;cursor:pointer;" title="Click or hover for daily trend (units)">Sold: 0</span>
+                                    <span class="badge bg-success fs-6 p-2 d-none fr-badge-chart fr-hover-chart" id="fr-total-profit-badge" data-metric="total_pft" style="font-weight:700;cursor:pointer;" aria-hidden="true" title="View trend">Profit: 0</span>
+                                    <span class="badge bg-info fs-6 p-2 fr-badge-chart fr-hover-chart" id="fr-avg-gpft-badge" data-metric="avg_gpft" style="font-weight:700;color:#111;cursor:pointer;" title="Same as Faire Sales Data: total order-style profit ÷ total sales (0.75×wholesale revenue − LP×qty). Click or hover for trend.">PFt: 0%</span>
+                                    <span class="badge bg-secondary fs-6 p-2 fr-badge-chart fr-hover-chart" id="fr-avg-roi-badge" data-metric="avg_roi" style="font-weight:700;color:#111;cursor:pointer;" title="Click or hover for daily trend">ROI: 0%</span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Listing">
+                                    <span class="badge bg-info fs-6 p-2" id="fr-total-views-badge" style="font-weight:700;color:#111;" title="Σ Page views from the latest Faire Performance sheet upload">Views: 0</span>
+                                    <span class="badge bg-danger fs-6 p-2" id="fr-avg-cvr-badge" style="font-weight:700;" title="CVR = Σ Units sold ÷ Σ Page views × 100 (Faire Performance sheet)">CVR: 0%</span>
+                                    @include('partials.analytics-dil-badge', ['dilChannel' => 'faire'])
+                                </x-analytics-card>
+                                <x-analytics-card title="Sold">
+                                    <span class="badge fs-6 p-2 fr-hover-chart fr-filter-badge" id="fr-zero-sold-badge" data-metric="zero_sold" data-filter="zero_sold" style="font-weight:700;background:#dc3545;color:#fff;cursor:pointer;" title="Click to filter table · Hover ½s for daily trend">0 Sold: 0</span>
+                                    <span class="badge fs-6 p-2 fr-hover-chart fr-filter-badge" id="fr-more-sold-badge" data-metric="more_sold" data-filter="more_sold" style="font-weight:700;background:#b6e0fe;color:#0f172a;cursor:pointer;" title="Click to filter table · Hover ½s for daily trend">&gt;0 Sold: 0</span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Price Alerts">
+                                    <span class="badge fs-6 p-2" id="faire-blue-triangle-badge"
+                                        style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                        title="Blue triangle: S PRC ≠ Price. Click to show only those rows. Click again to clear.">
+                                        <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                    <span class="badge fs-6 p-2" id="faire-clearance-badge"
+                                        style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
+                                        title="C = Clearance SKUs (Inv days clearance = YES). Click to filter. Click again to clear."
+                                        aria-label="Clearance SKUs">C 0</span>
+                                </x-analytics-card>
+                            </div>
                         </div>
                     </div>
 

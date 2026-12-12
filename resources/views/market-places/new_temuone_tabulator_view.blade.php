@@ -701,51 +701,70 @@
                         </ul>
                     </div>
                 <div id="newtemuone-badge-row" class="d-flex flex-wrap gap-1" role="group" aria-label="Summary metrics">
-                    <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
-                        style="color: white; font-weight: bold;"
-                        title="Number of rows currently shown after filters">Rows: 0</span>
-                    <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge"
-                        style="color: white; font-weight: bold; cursor: pointer;"
-                        title="Temu L30 = 0 with INV &gt; 0. Click to filter.">0 Sold: 0</span>
-                    <span class="badge fs-6 p-2" id="more-sold-count-badge"
-                        style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;"
-                        title="Temu L30 &gt; 0 with INV &gt; 0. Click to filter.">&gt; 0 Sold: 0</span>
-                    <span class="badge fs-6 p-2" id="total-l30-badge"
-                        style="background-color: #6f42c1; color: white; font-weight: bold;"
-                        title="Σ Temu L30 qty of the rows shown">L30: 0</span>
-                    <span class="badge bg-info fs-6 p-2" id="total-views-badge"
-                        style="color: black; font-weight: bold;"
-                        title="Σ Views once per Parent. Variations of the same parent share one listing.">Views: 0</span>
-                    @include('partials.analytics-dil-badge', ['dilChannel' => 'temu'])
-                    <span class="badge bg-danger fs-6 p-2" id="avg-cvr-badge"
-                        style="color: white; font-weight: bold;"
-                        title="CVR = (Σ Temu L30 ÷ Σ Views) × 100. Views are unique per Parent; L30 is still every child SKU.">CVR: 0%</span>
-                    <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge"
-                        style="color: black; font-weight: bold;"
-                        title="GPFT% = Σ Gpft ÷ Σ T Price × 100 (margin from marketplace_percentages &quot;Temu&quot;)">GPFT: 0%</span>
-                    <span class="badge bg-secondary fs-6 p-2" id="avg-groi-badge"
-                        style="color: white; font-weight: bold;"
-                        title="GROI% = Σ Gpft ÷ Σ LP × 100 (margin from marketplace_percentages &quot;Temu&quot;)">GROI: 0%</span>
-                    @php
-                        $adsPct = (float) ($temuAds['percent'] ?? 0);
-                        // Same Ads% bands as the /channel-master Ads % column.
-                        $adsColor = $adsPct < 5 ? '#e83e8c' : ($adsPct <= 10 ? '#28a745' : '#a00211');
-                    @endphp
-                    <span class="badge fs-6 p-2" id="ads-percent-badge"
-                        style="background-color: {{ $adsColor }}; color: white; font-weight: bold;"
-                        title="Ads% = L30 Ad Spend ${{ number_format((float) ($temuAds['spend'] ?? 0), 2) }} ÷ L30 Sales ${{ number_format((float) ($temuAds['sales'] ?? 0), 2) }} × 100. Same source as the /channel-master Temu row: spend from temu_ads_api_reports, sales from temu_orders ({{ $temuAds['window'] ?? 'L30' }}).">Ads: {{ number_format($adsPct, 1) }}%<a
-                            href="/temu/ads" target="_blank" rel="noopener noreferrer"
-                            style="color: white; margin-left: 4px;" title="Open Temu ads page"
-                            onclick="event.stopPropagation();"><i class="fas fa-arrow-up-right-from-square"></i></a></span>
-                    <span class="badge fs-6 p-2" id="newtemuone-missing-lmp-badge"
-                        style="background-color:#28a745;color:#fff;font-weight:700;cursor:pointer;"
-                        title="M LMP: SKUs with INV &gt; 0 and no LMP. Green = none missing. Click to filter.">M LMP: 0</span>
-                    <span class="badge fs-6 p-2" id="newtemuone-lmp-alert-badge"
-                        style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
-                        title="LMP Alert Prc with INV &gt; 0. Click to filter."><i class="fas fa-exclamation-triangle"></i> 0</span>
-                    <span class="badge fs-6 p-2" id="newtemuone-price-alert-badge"
-                        style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
-                        title="Price alerts: SKUs whose Temu Price is higher than the LMP or than their Amz / eBay 1-3 / TikTok 1-2 price. Click to filter."><i class="fas fa-exclamation-triangle"></i> Price Alerts: 0</span>
+                    <div id="analytics-cards">
+                        <x-analytics-card title="Profit & Ads">
+                            <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge"
+                                style="color: black; font-weight: bold;"
+                                title="GPFT% = Σ Gpft ÷ Σ T Price × 100 (margin from marketplace_percentages &quot;Temu&quot;)">GPFT: 0%</span>
+                            <span class="badge bg-secondary fs-6 p-2" id="avg-groi-badge"
+                                style="color: white; font-weight: bold;"
+                                title="GROI% = Σ Gpft ÷ Σ LP × 100 (margin from marketplace_percentages &quot;Temu&quot;)">GROI: 0%</span>
+                            @php
+                                $adsPct = (float) ($temuAds['percent'] ?? 0);
+                                // Same Ads% bands as the /channel-master Ads % column.
+                                $adsColor = $adsPct < 5 ? '#e83e8c' : ($adsPct <= 10 ? '#28a745' : '#a00211');
+                            @endphp
+                            <span class="badge fs-6 p-2" id="ads-percent-badge"
+                                style="background-color: {{ $adsColor }}; color: white; font-weight: bold;"
+                                title="Ads% = L30 Ad Spend ${{ number_format((float) ($temuAds['spend'] ?? 0), 2) }} ÷ L30 Sales ${{ number_format((float) ($temuAds['sales'] ?? 0), 2) }} × 100. Same source as the /channel-master Temu row: spend from temu_ads_api_reports, sales from temu_orders ({{ $temuAds['window'] ?? 'L30' }}).">Ads: {{ number_format($adsPct, 1) }}%<a
+                                    href="/temu/ads" target="_blank" rel="noopener noreferrer"
+                                    style="color: white; margin-left: 4px;" title="Open Temu ads page"
+                                    onclick="event.stopPropagation();"><i class="fas fa-arrow-up-right-from-square"></i></a></span>
+                        </x-analytics-card>
+                        <x-analytics-card title="Listing">
+                            <span class="badge fs-6 p-2" id="total-l30-badge"
+                                style="background-color: #6f42c1; color: white; font-weight: bold;"
+                                title="Σ Temu L30 qty of the rows shown">L30: 0</span>
+                            <span class="badge bg-info fs-6 p-2" id="total-views-badge"
+                                style="color: black; font-weight: bold;"
+                                title="Σ Views once per Parent. Variations of the same parent share one listing.">Views: 0</span>
+                            @include('partials.analytics-dil-badge', ['dilChannel' => 'temu'])
+                            <span class="badge bg-danger fs-6 p-2" id="avg-cvr-badge"
+                                style="color: white; font-weight: bold;"
+                                title="CVR = (Σ Temu L30 ÷ Σ Views) × 100. Views are unique per Parent; L30 is still every child SKU.">CVR: 0%</span>
+                        </x-analytics-card>
+                        <x-analytics-card title="Rows & Sold">
+                            <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
+                                style="color: white; font-weight: bold;"
+                                title="Number of rows currently shown after filters">Rows: 0</span>
+                            <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge"
+                                style="color: white; font-weight: bold; cursor: pointer;"
+                                title="Temu L30 = 0 with INV &gt; 0. Click to filter.">0 Sold: 0</span>
+                            <span class="badge fs-6 p-2" id="more-sold-count-badge"
+                                style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;"
+                                title="Temu L30 &gt; 0 with INV &gt; 0. Click to filter.">&gt; 0 Sold: 0</span>
+                        </x-analytics-card>
+                        <x-analytics-card title="Price & LMP Alerts">
+                            <span class="badge fs-6 p-2" id="newtemuone-missing-lmp-badge"
+                                style="background-color:#28a745;color:#fff;font-weight:700;cursor:pointer;"
+                                title="M LMP: SKUs with INV &gt; 0 and no LMP. Green = none missing. Click to filter.">M LMP: 0</span>
+                            <span class="badge fs-6 p-2" id="newtemuone-lmp-alert-badge"
+                                style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
+                                title="LMP Alert Prc with INV &gt; 0. Click to filter."><i class="fas fa-exclamation-triangle"></i> 0</span>
+                            <span class="badge fs-6 p-2" id="newtemuone-price-alert-badge"
+                                style="background-color:#dc3545;color:#fff;font-weight:700;cursor:pointer;"
+                                title="Price alerts: SKUs whose Temu Price is higher than the LMP or than their Amz / eBay 1-3 / TikTok 1-2 price. Click to filter."><i class="fas fa-exclamation-triangle"></i> Price Alerts: 0</span>
+                            @include('partials.price-lt80-lmp-badge', [
+                                'pltBadgeId' => 'newtemuone-price-lt80-lmp-badge',
+                                'pltChannelKey' => '',
+                                'pltPriceField' => 'temu_price',
+                            ])
+                            <span class="badge fs-6 p-2" id="newtemuone-blue-triangle-badge"
+                                style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                title="Blue triangle: S Base Prc ≠ Promo Base Prc. Click to filter."><i class="fas fa-exclamation-triangle"></i> 0</span>
+                            @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'newtemuone-clearance-badge'])
+                        </x-analytics-card>
+                    </div>
                     <button type="button" class="btn btn-sm btn-outline-danger" id="newtemuone-price-alert-open-btn"
                         style="display:none;" title="Open the Price Alerts modal (edit S PRC / match to eBay S PRC)">
                         <i class="fas fa-edit"></i> S PRC
@@ -759,15 +778,6 @@
                         <i class="fas fa-eraser"></i> Clear S PRC
                     </button>
                     @include('partials.price-gt-lmp-badge-script')
-                    @include('partials.price-lt80-lmp-badge', [
-                        'pltBadgeId' => 'newtemuone-price-lt80-lmp-badge',
-                        'pltChannelKey' => '',
-                        'pltPriceField' => 'temu_price',
-                    ])
-                    <span class="badge fs-6 p-2" id="newtemuone-blue-triangle-badge"
-                        style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                        title="Blue triangle: S Base Prc ≠ Promo Base Prc. Click to filter."><i class="fas fa-exclamation-triangle"></i> 0</span>
-                    @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'newtemuone-clearance-badge'])
                 </div>
                     <input type="text" id="parent-search" class="form-control form-control-sm" placeholder="Parent" aria-label="Search parent">
                     <input type="text" id="sku-search" class="form-control form-control-sm" placeholder="SKU" aria-label="Search SKU">

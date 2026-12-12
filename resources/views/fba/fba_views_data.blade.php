@@ -5,10 +5,9 @@
     <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('assets/css/styles.css') }}">
     <style>
-        /* Summary badges sit on the second toolbar row as compact pills. */
         .fba-row {
             display: flex;
-            flex-wrap: nowrap;
+            flex-wrap: wrap;
             align-items: center;
             gap: .4rem;
         }
@@ -22,30 +21,6 @@
         .fba-row > #target-gpft-controls {
             flex: 0 0 auto;
         }
-        #summary-stats {
-            display: flex;
-            flex: 1 1 auto;
-            flex-wrap: nowrap;
-            align-items: center;
-            gap: .35rem;
-            min-width: 0;
-            overflow-x: auto;
-        }
-        #summary-stats > .d-flex {
-            display: flex;
-            flex-wrap: nowrap !important;
-            align-items: center;
-            gap: .35rem;
-        }
-        #summary-stats > .d-flex > .badge {
-            flex: 0 0 auto;
-            min-width: max-content;
-            font-size: 12px;
-            font-weight: 700;
-            padding: .28rem .5rem;
-            white-space: nowrap;
-        }
-
         /* Hide sorting icons in Tabulator */
         .tabulator-col-sorter {
             display: none !important;
@@ -161,6 +136,30 @@
     <div class="row">
         <div class="card shadow-sm">
             <div class="card-body py-2">
+                <div id="summary-stats" class="mb-2">
+                    <div id="analytics-cards">
+                        <x-analytics-card title="Sales & Profit">
+                            <span class="badge bg-primary fba-badge-chart" id="total-sales-amt-badge" data-metric="sales" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">Sales: $0.00</span>
+                            <span class="badge bg-success fba-badge-chart" id="total-pft-amt-badge" data-metric="pft" style="color:black;font-weight:bold;cursor:pointer;display:none;" title="View trend">PFT: $0.00</span>
+                            <span class="badge bg-info fba-badge-chart" id="avg-gpft-badge" data-metric="gpft" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">GPFT: 0%</span>
+                            <span class="badge"                              id="avg-groi-badge"      style="color:white;font-weight:bold;background-color:#a00211;" title="Portfolio Gross ROI — same formula as the row's GROI% column. Green when > 60%, red otherwise.">GROI: 0%</span>
+                            <span class="badge" id="amazon-channel-ads-badge" style="background:#fff;border:1px solid rgba(0,0,0,.12);color:#212529;font-weight:bold;" title="Amz channel Ads% — pulled directly from channel_master_calculated_data, same source as the all-marketplace-master page.">
+                                Ads: <span id="amazon-channel-ads-value">—</span>
+                                <i class="fas fa-circle ms-1" id="amazon-channel-ads-dot" style="font-size:8px;color:#adb5bd;vertical-align:middle;"></i>
+                            </span>
+                        </x-analytics-card>
+                        <x-analytics-card title="Views & Conversion">
+                            <span class="badge fba-badge-chart"           id="avg-cvr-badge"        data-metric="cvr"      style="color:#a00211;background:#ffffff;border:1px solid rgba(0,0,0,.12);font-weight:bold;cursor:pointer;" title="CVR — 0 is red, 0–5 mustard, 5–15 dark green, > 15 black on magenta">CVR: 0%</span>
+                            <span class="badge bg-info fba-badge-chart" id="total-views-badge" data-metric="views" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">Views: 0</span>
+                        </x-analytics-card>
+                        <x-analytics-card title="Inventory & Sold">
+                            <span class="badge bg-primary fba-badge-chart" id="total-fba-inv-badge" data-metric="inv" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">INV: 0</span>
+                            <span class="badge bg-success fba-badge-chart" id="total-fba-l30-badge" data-metric="l30" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">L30: 0</span>
+                            <span class="badge fba-badge-chart"           id="avg-dil-percent-badge"     data-metric="dil"       style="color:#ffffff;font-weight:bold;cursor:pointer;background-color:#a00211;" title="View trend — DIL is red < 25%, green 25–50%, pink > 50%">DIL: 0%</span>
+                            <span class="badge bg-danger fba-badge-chart" id="zero-sold-sku-count-badge" data-metric="zero_sold" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">0 Sold: 0</span>
+                        </x-analytics-card>
+                    </div>
+                </div>
                 <div class="fba-row">
                     <div class="input-group input-group-sm" style="width: 200px;">
                         <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
@@ -289,30 +288,6 @@
                         <i class="fas fa-eraser"></i> Clear S.Price
                     </button>
 
-                <!-- Summary Stats -->
-                <div id="summary-stats">
-                    <div class="d-flex flex-wrap gap-2">
-                        <!-- Top Metrics -->
-                        <span class="badge bg-primary fba-badge-chart" id="total-sales-amt-badge" data-metric="sales" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">Sales: $0.00</span>
-                        <span class="badge bg-success fba-badge-chart" id="total-pft-amt-badge" data-metric="pft" style="color:black;font-weight:bold;cursor:pointer;display:none;" title="View trend">PFT: $0.00</span>
-                        <span class="badge bg-info fba-badge-chart" id="avg-gpft-badge" data-metric="gpft" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">GPFT: 0%</span>
-                        <span class="badge"                              id="avg-groi-badge"      style="color:white;font-weight:bold;background-color:#a00211;" title="Portfolio Gross ROI — same formula as the row's GROI% column. Green when > 60%, red otherwise.">GROI: 0%</span>
-                        <span class="badge fba-badge-chart"           id="avg-cvr-badge"        data-metric="cvr"      style="color:#a00211;background:#ffffff;border:1px solid rgba(0,0,0,.12);font-weight:bold;cursor:pointer;" title="CVR — 0 is red, 0–5 mustard, 5–15 dark green, > 15 black on magenta">CVR: 0%</span>
-                        <span class="badge bg-info fba-badge-chart" id="total-views-badge" data-metric="views" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">Views: 0</span>
-
-                        <!-- FBA Metrics -->
-                        <span class="badge bg-primary fba-badge-chart" id="total-fba-inv-badge" data-metric="inv" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">INV: 0</span>
-                        <span class="badge bg-success fba-badge-chart" id="total-fba-l30-badge" data-metric="l30" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">L30: 0</span>
-                        <span class="badge fba-badge-chart"           id="avg-dil-percent-badge"     data-metric="dil"       style="color:#ffffff;font-weight:bold;cursor:pointer;background-color:#a00211;" title="View trend — DIL is red < 25%, green 25–50%, pink > 50%">DIL: 0%</span>
-                        <span class="badge bg-danger fba-badge-chart" id="zero-sold-sku-count-badge" data-metric="zero_sold" style="color:black;font-weight:bold;cursor:pointer;" title="View trend">0 Sold: 0</span>
-
-                        <!-- Financial Metrics -->
-                        <span class="badge" id="amazon-channel-ads-badge" style="background:#fff;border:1px solid rgba(0,0,0,.12);color:#212529;font-weight:bold;" title="Amz channel Ads% — pulled directly from channel_master_calculated_data, same source as the all-marketplace-master page.">
-                            Ads: <span id="amazon-channel-ads-value">—</span>
-                            <i class="fas fa-circle ms-1" id="amazon-channel-ads-dot" style="font-size:8px;color:#adb5bd;vertical-align:middle;"></i>
-                        </span>
-                    </div>
-                </div>
                 </div>
             </div>
             <div class="card-body" style="padding: 0;">

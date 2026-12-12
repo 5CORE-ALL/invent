@@ -115,24 +115,34 @@
                     <div id="wf-toolbar">
                         <div class="wf-row">
                         {{-- Summary badges before All Rows filter --}}
-                        <span class="badge bg-dark fs-6 p-2" id="wf-rows-count-badge" style="color:white;font-weight:700;" title="Number of rows currently shown (after filters)">Row: 0</span>
-                        <span class="badge bg-success fs-6 p-2 d-none" id="wf-total-profit-badge" style="font-weight:700;" aria-hidden="true">PFT: $0</span>
-                        <span class="badge bg-primary fs-6 p-2" id="wf-total-sales-badge" style="color:black;font-weight:700;">Sales: $0</span>
-                        <span class="badge bg-info fs-6 p-2" id="wf-avg-gpft-badge" style="color:black;font-weight:700;" title="Order-style GPFT%: margin × L30 sales − LP×sold (margin from Marketplace % for Wayfair).">GPFT: 0%</span>
-                        <span class="badge fs-6 p-2" id="wf-avg-roi-badge" style="background-color:#6f42c1;color:white;font-weight:700;" title="GROI% = (Σ PFT ÷ Σ COGS) × 100.">GROI: 0%</span>
-                        <span class="badge bg-warning fs-6 p-2 d-none" id="wf-avg-price-badge" style="color:black;font-weight:700;" aria-hidden="true" title="Weighted average price (Σ sales ÷ Σ units).">Price: $0.00</span>
-                        <span class="badge bg-info fs-6 p-2" id="wf-total-views-badge" style="color:black;font-weight:700;" title="Σ OV L30 (views) across filtered SKUs.">Views: 0</span>
-                        <span class="badge fs-6 p-2" id="wf-total-fqty-badge" style="background-color:#20c997;color:black;font-weight:700;" title="Total units sold (Σ al30).">Qty: 0</span>
-                        <span class="badge bg-success fs-6 p-2" id="wf-avg-cvr-badge" style="color:black;font-weight:700;" title="CVR = (Σ sold ÷ Σ OV L30) × 100.">CVR: 0%</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'wayfair'])
-                        <span class="badge bg-secondary fs-6 p-2" id="wf-missing-badge" style="color:white;font-weight:700;cursor:pointer;" title="Click to filter ML — Missing Listing (not NR, INV &gt; 0, no uploaded Wayfair price)">ML: 0</span>
-                        @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'wayfair-price-gt-lmp-badge', 'pglChannelKey' => 'wayfair', 'pglPriceField' => 'price'])
-                        @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'wayfair-price-lt80-lmp-badge', 'pltChannelKey' => 'wayfair', 'pltPriceField' => 'price'])
-                        <span class="badge fs-6 p-2" id="wayfair-blue-triangle-badge" style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;" title="Blue triangle: S PRC ≠ Price.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'wayfair-clearance-badge'])
-                        <span class="badge bg-success fs-6 p-2" id="wf-more-sold-badge" style="color:black;font-weight:700;cursor:pointer;" title="Click to filter: sold &gt; 0">Sold &gt;0: 0</span>
-                        <span class="badge bg-danger fs-6 p-2" id="wf-zero-sold-badge" style="color:white;font-weight:700;cursor:pointer;" title="Click to filter: 0 sold (al30)">0 Sold: 0</span>
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Profit">
+                                <span class="badge bg-success fs-6 p-2 d-none" id="wf-total-profit-badge" style="font-weight:700;" aria-hidden="true">PFT: $0</span>
+                                <span class="badge bg-primary fs-6 p-2" id="wf-total-sales-badge" style="color:black;font-weight:700;">Sales: $0</span>
+                                <span class="badge bg-info fs-6 p-2" id="wf-avg-gpft-badge" style="color:black;font-weight:700;" title="Order-style GPFT%: margin × L30 sales − LP×sold (margin from Marketplace % for Wayfair).">GPFT: 0%</span>
+                                <span class="badge fs-6 p-2" id="wf-avg-roi-badge" style="background-color:#6f42c1;color:white;font-weight:700;" title="GROI% = (Σ PFT ÷ Σ COGS) × 100.">GROI: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing">
+                                <span class="badge bg-warning fs-6 p-2 d-none" id="wf-avg-price-badge" style="color:black;font-weight:700;" aria-hidden="true" title="Weighted average price (Σ sales ÷ Σ units).">Price: $0.00</span>
+                                <span class="badge bg-info fs-6 p-2" id="wf-total-views-badge" style="color:black;font-weight:700;" title="Σ OV L30 (views) across filtered SKUs.">Views: 0</span>
+                                <span class="badge fs-6 p-2" id="wf-total-fqty-badge" style="background-color:#20c997;color:black;font-weight:700;" title="Total units sold (Σ al30).">Qty: 0</span>
+                                <span class="badge bg-success fs-6 p-2" id="wf-avg-cvr-badge" style="color:black;font-weight:700;" title="CVR = (Σ sold ÷ Σ OV L30) × 100.">CVR: 0%</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'wayfair'])
+                            </x-analytics-card>
+                            <x-analytics-card title="Rows & Sold">
+                                <span class="badge bg-dark fs-6 p-2" id="wf-rows-count-badge" style="color:white;font-weight:700;" title="Number of rows currently shown (after filters)">Row: 0</span>
+                                <span class="badge bg-secondary fs-6 p-2" id="wf-missing-badge" style="color:white;font-weight:700;cursor:pointer;" title="Click to filter ML — Missing Listing (not NR, INV &gt; 0, no uploaded Wayfair price)">ML: 0</span>
+                                <span class="badge bg-success fs-6 p-2" id="wf-more-sold-badge" style="color:black;font-weight:700;cursor:pointer;" title="Click to filter: sold &gt; 0">Sold &gt;0: 0</span>
+                                <span class="badge bg-danger fs-6 p-2" id="wf-zero-sold-badge" style="color:white;font-weight:700;cursor:pointer;" title="Click to filter: 0 sold (al30)">0 Sold: 0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'wayfair-price-gt-lmp-badge', 'pglChannelKey' => 'wayfair', 'pglPriceField' => 'price'])
+                                @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'wayfair-price-lt80-lmp-badge', 'pltChannelKey' => 'wayfair', 'pltPriceField' => 'price'])
+                                <span class="badge fs-6 p-2" id="wayfair-blue-triangle-badge" style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;" title="Blue triangle: S PRC ≠ Price.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'wayfair-clearance-badge'])
+                            </x-analytics-card>
+                        </div>
 
                         <select id="wf-row-type-filter" class="form-select form-select-sm" style="width:120px;">
                             <option value="all" selected>All Rows</option>

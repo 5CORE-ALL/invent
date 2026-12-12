@@ -302,27 +302,7 @@
         }
 
         /* Summary badges: wrap to next line — never clip/hide */
-        #summary-stats .ebay2-summary-badge-row {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: stretch;
-            gap: 0.3rem;
-            width: 100%;
-            overflow: visible;
-        }
 
-        #summary-stats .ebay2-summary-badge-row>.badge {
-            flex: 0 0 auto;
-            font-size: 0.7rem;
-            padding: 0.25rem 0.45rem;
-            font-weight: bold;
-            box-sizing: border-box;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            white-space: nowrap;
-        }
         #ebay-filter-bar { align-items: center; }
         #ebay-filter-bar .form-control,
         #ebay-filter-bar .form-select,
@@ -606,45 +586,55 @@
                     </a>
                 <div id="summary-stats">
                     <div class="ebay2-summary-badge-row" role="group" aria-label="Summary metrics">
-                        <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
-                            style="color: white; font-weight: bold;"
-                            title="Number of rows currently shown after filters">Rows: 0</span>
-                        <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge"
-                            style="color: white; font-weight: bold; cursor: pointer;"
-                            title="Click to filter 0 sold items (INV&gt;0)">0 Sold: 0</span>
-                        <span class="badge fs-6 p-2" id="more-sold-count-badge"
-                            style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;"
-                            title="Click to filter items with sales (INV&gt;0)">&gt; 0 Sold: 0</span>
-                        <span class="badge bg-primary fs-6 p-2 temu-badge-history" id="total-sales-amt-badge"
-                            data-badge-metric="total_sales" data-badge-label="Sales"
-                            style="color: black; font-weight: bold; cursor: pointer;"
-                            title="L30 sales from the Temu 3 API orders. Temu Price = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88 (same as /new-temuone)">Sales: $0</span>
-                        <span class="badge bg-info fs-6 p-2" id="total-recovery-badge"
-                            style="color: white; font-weight: bold;"
-                            title="Recovery Price = Sales × 0.88 (Temu Price × 0.88 × Qty)">Recovery: $0</span>
-                        <span class="badge fs-6 p-2 temu-badge-history" id="qty-sold-badge"
-                            data-badge-metric="total_quantity" data-badge-label="QTY"
-                            style="background-color: #6f42c1; color: white; font-weight: bold; cursor: pointer;"
-                            title="L30 units sold">Qty: 0</span>
-                        <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge"
-                            style="color: black; font-weight: bold;"
-                            title="GPFT% = Σ Full-Price PFT ÷ Σ Full Temu Price Sales × 100 (same as /temu-decrease)">GPFT: 0%</span>
-                        <span class="badge bg-secondary fs-6 p-2" id="groi-percent-badge"
-                            style="color: white; font-weight: bold;"
-                            title="GROI% = Σ R-Price PFT ÷ Σ COGS × 100 (same as /temu-decrease)">GROI: 0%</span>
-                        <span class="badge bg-danger fs-6 p-2 temu-badge-history" id="avg-cvr-badge"
-                            data-badge-metric="avg_cvr_pct" data-badge-label="CVR %"
-                            style="color: white; font-weight: bold; cursor: pointer;"
-                            title="CVR = (Sold / Views) × 100 — Views from temu3_view_data, once per Goods ID">CVR: 0%</span>
-                        <span class="badge bg-info fs-6 p-2 temu-badge-history" id="total-views-badge"
-                            data-badge-metric="total_views" data-badge-label="Views"
-                            style="color: black; font-weight: bold; cursor: pointer;">Views: 0</span>
-                        @include('partials.analytics-dil-badge', ['dilChannel' => 'temu3'])
-                        @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'temu3-price-gt-lmp-badge', 'pglChannelKey' => 'temu3', 'pglPriceField' => 'temu_price'])
-                        @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'temu3-price-lt80-lmp-badge', 'pltChannelKey' => 'temu3', 'pltPriceField' => 'temu_price'])
-                        <span class="badge fs-6 p-2" id="temu2-blue-triangle-badge" style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;" title="Blue triangle: S PRC ≠ Price.">
-                            <i class="fas fa-exclamation-triangle"></i> 0</span>
-                        @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'temu3-clearance-badge'])
+                        <div id="analytics-cards">
+                            <x-analytics-card title="L30 · Sales & Profit">
+                                <span class="badge bg-primary fs-6 p-2 temu-badge-history" id="total-sales-amt-badge"
+                                    data-badge-metric="total_sales" data-badge-label="Sales"
+                                    style="color: black; font-weight: bold; cursor: pointer;"
+                                    title="L30 sales from the Temu 3 API orders. Temu Price = (Base + $2.99) ÷ 0.88 when that is under $30, else Base ÷ 0.88 (same as /new-temuone)">Sales: $0</span>
+                                <span class="badge bg-info fs-6 p-2" id="total-recovery-badge"
+                                    style="color: white; font-weight: bold;"
+                                    title="Recovery Price = Sales × 0.88 (Temu Price × 0.88 × Qty)">Recovery: $0</span>
+                                <span class="badge fs-6 p-2 temu-badge-history" id="qty-sold-badge"
+                                    data-badge-metric="total_quantity" data-badge-label="QTY"
+                                    style="background-color: #6f42c1; color: white; font-weight: bold; cursor: pointer;"
+                                    title="L30 units sold">Qty: 0</span>
+                                <span class="badge bg-info fs-6 p-2" id="avg-gpft-badge"
+                                    style="color: black; font-weight: bold;"
+                                    title="GPFT% = Σ Full-Price PFT ÷ Σ Full Temu Price Sales × 100 (same as /temu-decrease)">GPFT: 0%</span>
+                                <span class="badge bg-secondary fs-6 p-2" id="groi-percent-badge"
+                                    style="color: white; font-weight: bold;"
+                                    title="GROI% = Σ R-Price PFT ÷ Σ COGS × 100 (same as /temu-decrease)">GROI: 0%</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Listing">
+                                <span class="badge bg-danger fs-6 p-2 temu-badge-history" id="avg-cvr-badge"
+                                    data-badge-metric="avg_cvr_pct" data-badge-label="CVR %"
+                                    style="color: white; font-weight: bold; cursor: pointer;"
+                                    title="CVR = (Sold / Views) × 100 — Views from temu3_view_data, once per Goods ID">CVR: 0%</span>
+                                <span class="badge bg-info fs-6 p-2 temu-badge-history" id="total-views-badge"
+                                    data-badge-metric="total_views" data-badge-label="Views"
+                                    style="color: black; font-weight: bold; cursor: pointer;">Views: 0</span>
+                                @include('partials.analytics-dil-badge', ['dilChannel' => 'temu3'])
+                            </x-analytics-card>
+                            <x-analytics-card title="Rows & Sold">
+                                <span class="badge bg-dark fs-6 p-2" id="rows-count-badge"
+                                    style="color: white; font-weight: bold;"
+                                    title="Number of rows currently shown after filters">Rows: 0</span>
+                                <span class="badge bg-danger fs-6 p-2" id="zero-sold-count-badge"
+                                    style="color: white; font-weight: bold; cursor: pointer;"
+                                    title="Click to filter 0 sold items (INV&gt;0)">0 Sold: 0</span>
+                                <span class="badge fs-6 p-2" id="more-sold-count-badge"
+                                    style="background-color: #b6e0fe; color: #0f172a; font-weight: 700; cursor: pointer;"
+                                    title="Click to filter items with sales (INV&gt;0)">&gt; 0 Sold: 0</span>
+                            </x-analytics-card>
+                            <x-analytics-card title="Price & LMP Alerts">
+                                @include('partials.price-gt-lmp-badge', ['pglBadgeId' => 'temu3-price-gt-lmp-badge', 'pglChannelKey' => 'temu3', 'pglPriceField' => 'temu_price'])
+                                @include('partials.price-lt80-lmp-badge', ['pltBadgeId' => 'temu3-price-lt80-lmp-badge', 'pltChannelKey' => 'temu3', 'pltPriceField' => 'temu_price'])
+                                <span class="badge fs-6 p-2" id="temu2-blue-triangle-badge" style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;" title="Blue triangle: S PRC ≠ Price.">
+                                    <i class="fas fa-exclamation-triangle"></i> 0</span>
+                                @include('partials.channel-clearance-badge', ['chClrPart' => 'badge', 'chClrBadgeId' => 'temu3-clearance-badge'])
+                            </x-analytics-card>
+                        </div>
                     </div>
                 </div>
                 </div>

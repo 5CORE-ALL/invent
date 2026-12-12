@@ -186,27 +186,35 @@
                 <div class="card-body">
                     <div id="summary-stats" class="mb-2 p-3 bg-light rounded">
                         <div class="d-flex flex-wrap gap-2">
-                            <span class="badge bg-dark fs-6 p-2" id="ab-rows-badge">Row: 0</span>
-                            <span class="badge bg-primary fs-6 p-2" id="ab-sales-badge"
-                                title="Sales from /alibaba/daily-sales: Σ (unit price × qty) for the last 30 Pacific days.">Sales: $0</span>
-                            <span class="badge bg-info fs-6 p-2" id="ab-gpft-badge"
-                                title="GPFT = PFT ÷ Sales. PFT = (sales × margin) − (LP × AB L30). Ship is not subtracted.">GPFT: 0%</span>
-                            <span class="badge bg-success fs-6 p-2" id="ab-pft-badge"
-                                title="PFT = Σ ((sales × margin) − LP × AB L30). Ship is not subtracted.">PFT: $0</span>
-                            <span class="badge fs-6 p-2" id="ab-groi-badge" style="background-color:#6f42c1;color:#fff;"
-                                title="GROI = PFT ÷ COGS. COGS = Σ (LP × AB L30) on SKUs with sales. Ship is not subtracted.">GROI: 0%</span>
-                            @include('partials.analytics-dil-badge', ['dilChannel' => 'alibaba'])
-                            <span class="badge bg-success fs-6 p-2 ab-filter-badge" id="ab-sold-badge" data-filter="more" style="cursor:pointer;"
-                                title="AB L30 &gt; 0 and INV &gt; 0">Sold &gt;0: <span id="ab-more-sold">0</span></span>
-                            <span class="badge bg-danger fs-6 p-2 ab-filter-badge" id="ab-zero-badge" data-filter="zero" style="cursor:pointer;"
-                                title="AB L30 = 0 and INV &gt; 0">0 Sold: <span id="ab-zero-sold">0</span></span>
-                            <span class="badge fs-6 p-2" id="ab-blue-alert-badge"
-                                style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
-                                title="Blue alert: INV &gt; 0 and Price ≠ S PRC (needs push). Click to show only those SKUs.">
-                                <i class="fas fa-exclamation-triangle"></i> 0
-                            </span>
-                            <span class="badge bg-secondary fs-6 p-2"
-                                title="marketplace_percentages for Alibaba. Ship is not used.">Margin: {{ number_format((float) ($marginPercent ?? 95), 2) }}%</span>
+                            <div id="analytics-cards">
+                                <x-analytics-card title="L30 · Sales & Profit">
+                                    <span class="badge bg-primary fs-6 p-2" id="ab-sales-badge"
+                                        title="Sales from /alibaba/daily-sales: Σ (unit price × qty) for the last 30 Pacific days.">Sales: $0</span>
+                                    <span class="badge bg-info fs-6 p-2" id="ab-gpft-badge"
+                                        title="GPFT = PFT ÷ Sales. PFT = (sales × margin) − (LP × AB L30). Ship is not subtracted.">GPFT: 0%</span>
+                                    <span class="badge bg-success fs-6 p-2" id="ab-pft-badge"
+                                        title="PFT = Σ ((sales × margin) − LP × AB L30). Ship is not subtracted.">PFT: $0</span>
+                                    <span class="badge fs-6 p-2" id="ab-groi-badge" style="background-color:#6f42c1;color:#fff;"
+                                        title="GROI = PFT ÷ COGS. COGS = Σ (LP × AB L30) on SKUs with sales. Ship is not subtracted.">GROI: 0%</span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Rows & Sold">
+                                    <span class="badge bg-dark fs-6 p-2" id="ab-rows-badge">Row: 0</span>
+                                    <span class="badge bg-success fs-6 p-2 ab-filter-badge" id="ab-sold-badge" data-filter="more" style="cursor:pointer;"
+                                        title="AB L30 &gt; 0 and INV &gt; 0">Sold &gt;0: <span id="ab-more-sold">0</span></span>
+                                    <span class="badge bg-danger fs-6 p-2 ab-filter-badge" id="ab-zero-badge" data-filter="zero" style="cursor:pointer;"
+                                        title="AB L30 = 0 and INV &gt; 0">0 Sold: <span id="ab-zero-sold">0</span></span>
+                                </x-analytics-card>
+                                <x-analytics-card title="Listing">
+                                    @include('partials.analytics-dil-badge', ['dilChannel' => 'alibaba'])
+                                    <span class="badge bg-secondary fs-6 p-2"
+                                        title="marketplace_percentages for Alibaba. Ship is not used.">Margin: {{ number_format((float) ($marginPercent ?? 95), 2) }}%</span>
+                                    <span class="badge fs-6 p-2" id="ab-blue-alert-badge"
+                                        style="background-color:#0d6efd;color:#fff;font-weight:700;cursor:pointer;"
+                                        title="Blue alert: INV &gt; 0 and Price ≠ S PRC (needs push). Click to show only those SKUs.">
+                                        <i class="fas fa-exclamation-triangle"></i> 0
+                                    </span>
+                                </x-analytics-card>
+                            </div>
                         </div>
                     </div>
 
