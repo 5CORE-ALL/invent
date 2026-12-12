@@ -7,7 +7,11 @@ use App\Models\Ebay2PriorityReport;
 use App\Models\EbayPriorityReport;
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
+use App\Services\Amazon\AmazonBidUtilizationService;
 use App\Support\AmazonAcosSbgtRule;
+use App\Support\AmazonAdsBgtCvrRule;
+use App\Support\AmazonAdsBgtDilRule;
+use App\Support\AmazonAdsSbgt;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -95,6 +99,7 @@ class EbayKwPromotedController extends Controller
         }
 
         $rows = $this->attachInventory($rows);
+        $rows = $this->attachSuggested($rows);
         usort($rows, static fn ($a, $b) => strcasecmp($a['campaign_name'], $b['campaign_name']));
 
         $running = count(array_filter($rows, static fn ($row) => $row['status'] === 'RUNNING'));
@@ -331,6 +336,57 @@ class EbayKwPromotedController extends Controller
     }
 
     /**
+     * SBGT and SBID from the same rules as /amazon-ads/all.
+     * SBGT = BGT ACOS + Bgt CVR + Bgt Dil (floored). This page has no views, price, reviews, GPFT, or flag.
+     * SBID compares UB7 and UB1, then L1 / L2 / L7 CPC, the same way Amazon does.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function attachSuggested(array $rows): array
+    {
+        foreach ($rows as &$row) {
+            $budget = (float) ($row['daily_budget'] ?? 0);
+            $util = function (string $key, int $times) use ($row, $budget): float {
+                $spend = (float) ($row[$key]['spend'] ?? 0);
+
+                return $budget > 0 ? ($spend / $budget) * $times * 100 : 0.0;
+            };
+            $cpc = function (string $key) use ($row): float {
+                return (float) ($row[$key]['cpc'] ?? 0);
+            };
+
+            try {
+                $bid = AmazonBidUtilizationService::sbidFromUb2Ub1Cpc(
+                    $util('l7', 7),
+                    $util('l1', 1),
+                    $cpc('l1'),
+                    $cpc('l2'),
+                    $cpc('l7')
+                );
+                $row['sbid'] = $bid['sbid'];
+            } catch (\Throwable $e) {
+                $row['sbid'] = null;
+            }
+
+            try {
+                $l30 = $row['l30'] ?? [];
+                $acosPart = ! empty($l30['present'])
+                    ? AmazonAcosSbgtRule::bgtAcosDecimal((float) ($l30['acos'] ?? 0))
+                    : null;
+                $cvrPart = AmazonAdsBgtCvrRule::apply((float) ($l30['cvr'] ?? 0))['bgt'] ?? null;
+                $dilPart = AmazonAdsBgtDilRule::apply(isset($row['dil']) ? (float) $row['dil'] : null)['bgt'] ?? null;
+                $row['sbgt'] = AmazonAdsSbgt::sumFromParts(null, $cvrPart, $acosPart, null, null, $dilPart);
+            } catch (\Throwable $e) {
+                $row['sbgt'] = null;
+            }
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
      * Parent Shopify INV and Dil (OV L30 ÷ INV), same totals as the eBay analytics parent row.
      * Campaign "PARENT {name} KW" maps to product_master.parent "{name}".
      *
@@ -433,6 +489,7 @@ class EbayKwPromotedController extends Controller
     {
         if ($row === null) {
             return [
+                'present' => false,
                 'impressions' => 0,
                 'clicks' => 0,
                 'sold' => 0,
@@ -453,6 +510,7 @@ class EbayKwPromotedController extends Controller
         $impr = (int) ($row->cpc_impressions ?? 0);
 
         return [
+            'present' => true,
             'impressions' => $impr,
             'clicks' => $clicks,
             'sold' => $sold,

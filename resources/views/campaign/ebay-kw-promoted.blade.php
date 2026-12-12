@@ -67,12 +67,50 @@
             <button type="button" class="btn btn-sm btn-outline-secondary" title="CSV" onclick="table.download('csv', @json($csvName))">
                 <i class="fas fa-download"></i>
             </button>
+            <button type="button" class="btn btn-sm btn-outline-warning text-dark" data-bs-toggle="modal" data-bs-target="#ekpSbgtModal" title="Same SBGT rule as Amazon Ads">SBGT</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ekpSbidModal" title="Same SBID rule as Amazon Ads">SBID</button>
         </div>
         <input type="text" id="ekp-search" class="form-control form-control-sm" placeholder="Search campaign…">
     </div>
     <div class="card border-0 shadow-sm">
         <div class="card-body p-0">
             <div id="ebay-kw-promoted-table"></div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="ekpSbgtModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title mb-0">SBGT rule</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-2">Same BGT Vs ACOS bands as Amazon Ads. SBGT on this page is that band plus the Amazon Bgt CVR and Bgt Dil amounts, then floored.</p>
+                <div id="ekp-sbgt-bands"></div>
+                <p class="small text-danger mb-0" id="ekp-sbgt-err"></p>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-primary" id="ekp-sbgt-save">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="ekpSbidModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title mb-0">SBID rule</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-2">Same rule as Amazon Ads. Both UB7 and UB1 below the first threshold use the low box. Both below Low % but not that low use the middle box. Both above High % use L1 CPC times the high multiplier. Anything else is blank.</p>
+                <div class="row g-2" id="ekp-sbid-fields"></div>
+                <p class="small text-danger mb-0" id="ekp-sbid-err"></p>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-primary" id="ekp-sbid-save">Save</button>
+            </div>
         </div>
     </div>
 </div>
@@ -257,6 +295,18 @@ function bgtUtilFmt(prefix, times) {
 function bgtUtilSort(prefix, times) {
     return (a, b, aRow, bRow) => bgtUtil(aRow.getData(), prefix, times) - bgtUtil(bRow.getData(), prefix, times);
 }
+const sbgtFmt = (cell) => {
+    const v = cell.getValue();
+    if (v === null || v === undefined || v === '') return '—';
+    return '$' + Math.round(Number(v));
+};
+const sbidFmt = (cell) => {
+    const v = cell.getValue();
+    if (v === null || v === undefined || v === '') return '—';
+    const n = Number(v);
+    if (!isFinite(n)) return '—';
+    return '$' + n.toFixed(2);
+};
 
 function metricCols(prefix) {
     return [
@@ -453,6 +503,8 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         { title: 'Dil', field: 'dil', formatter: dilFmt, sorter: 'number', width: 70, headerTooltip: 'Dil = OV L30 ÷ Shopify INV. Red under 25% · Green 25–50% · Pink 50%+.' },
         { title: 'Bgt', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
         ...(EKP_UTIL_AFTER_BGT ? [EKP_UTIL.l1, EKP_UTIL.l7, EKP_UTIL.l2] : []),
+        { title: 'SBGT', field: 'sbgt', formatter: sbgtFmt, sorter: 'number', width: 80, headerTooltip: 'Same as Amazon Ads SBGT: BGT ACOS + Bgt CVR + Bgt Dil, then floored. Views, price, reviews, GPFT, and flag are not on this page.' },
+        { title: 'SBID', field: 'sbid', formatter: sbidFmt, sorter: 'number', width: 80, headerTooltip: 'Same as Amazon Ads SBID: UB7 and UB1 against the SBID rule, then L1, L2, or L7 CPC.' },
         metricGroup('l30', 'L30', 'ekp-h-l30'),
         metricGroup('l7', 'L7', 'ekp-h-l7'),
         metricGroup('l2', 'L2', 'ekp-h-l2'),
@@ -503,6 +555,75 @@ document.getElementById('ekp-fetch').addEventListener('click', function () {
                 .catch(() => {});
         }, 8000);
     }).catch(() => { btn.disabled = false; });
+});
+
+const ekpCsrf = document.querySelector('meta[name="csrf-token"]').content;
+const ekpEsc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ekpJson = (url, body) => fetch(url, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': ekpCsrf },
+    body: body ? JSON.stringify(body) : undefined,
+}).then(r => r.json().then(j => { if (!r.ok) throw new Error(j.message || 'Save failed'); return j; }));
+
+const SBID_FIELDS = [
+    ['util_vlow', 'Under %'], ['util_low', 'Low %'], ['util_high', 'High %'],
+    ['vlow_mult_l1', 'Under × L1'], ['vlow_mult_l2', 'Under × L2'], ['vlow_mult_l7', 'Under × L7'],
+    ['vlow_avg_cpc_add', 'Under avg CPC add'], ['vlow_fallback', 'Under fallback'],
+    ['both_low_mult_l1', 'Low × L1'], ['both_low_mult_l2', 'Low × L2'], ['both_low_mult_l7', 'Low × L7'],
+    ['avg_cpc_add', 'Low avg CPC add'], ['both_low_fallback', 'Low fallback'],
+    ['both_high_mult_l1', 'High × L1'],
+];
+document.getElementById('ekpSbidModal').addEventListener('show.bs.modal', function () {
+    const host = document.getElementById('ekp-sbid-fields');
+    document.getElementById('ekp-sbid-err').textContent = '';
+    ekpJson(@json(route('amazon.ads.sbid-rule'))).then(function (body) {
+        const rule = body.rule || {};
+        host.innerHTML = SBID_FIELDS.map(function (f) {
+            return '<div class="col-6 col-md-4"><label class="form-label small mb-0">' + f[1] + '</label>'
+                + '<input class="form-control form-control-sm" data-sbid="' + f[0] + '" value="' + ekpEsc(rule[f[0]] ?? '') + '"></div>';
+        }).join('');
+    }).catch(function (e) { document.getElementById('ekp-sbid-err').textContent = e.message; });
+});
+document.getElementById('ekp-sbid-save').addEventListener('click', function () {
+    const inputs = document.querySelectorAll('#ekp-sbid-fields [data-sbid]');
+    if (!inputs.length) return;
+    const payload = {};
+    inputs.forEach(function (el) { payload[el.dataset.sbid] = el.value; });
+    ekpJson(@json(route('amazon.ads.sbid-rule.save')), payload).then(function () {
+        bootstrap.Modal.getInstance(document.getElementById('ekpSbidModal')).hide();
+        table.setData();
+    }).catch(function (e) { document.getElementById('ekp-sbid-err').textContent = e.message; });
+});
+
+document.getElementById('ekpSbgtModal').addEventListener('show.bs.modal', function () {
+    const host = document.getElementById('ekp-sbgt-bands');
+    document.getElementById('ekp-sbgt-err').textContent = '';
+    ekpJson(@json(route('amazon.ads.bgt-rule'))).then(function (body) {
+        const bands = (body.rule && body.rule.bands) || [];
+        host.innerHTML = '<table class="table table-sm mb-0"><thead><tr><th>From %</th><th>To %</th><th>SBGT</th><th>Label</th></tr></thead><tbody>'
+            + bands.map(function (b, i) {
+                return '<tr data-band="' + i + '">'
+                    + '<td><input class="form-control form-control-sm" data-k="acos_from" value="' + ekpEsc(b.acos_from) + '"></td>'
+                    + '<td><input class="form-control form-control-sm" data-k="acos_to" value="' + ekpEsc(b.acos_to) + '"></td>'
+                    + '<td><input class="form-control form-control-sm" data-k="sbgt" value="' + ekpEsc(b.sbgt) + '"></td>'
+                    + '<td><input class="form-control form-control-sm" data-k="label" value="' + ekpEsc(b.label || '') + '"><input type="hidden" data-k="color" value="' + ekpEsc(b.color || '') + '"></td>'
+                    + '</tr>';
+            }).join('') + '</tbody></table>';
+    }).catch(function (e) { document.getElementById('ekp-sbgt-err').textContent = e.message; });
+});
+document.getElementById('ekp-sbgt-save').addEventListener('click', function () {
+    const rows = document.querySelectorAll('#ekp-sbgt-bands tr[data-band]');
+    if (!rows.length) return;
+    const bands = [];
+    rows.forEach(function (tr) {
+        const band = {};
+        tr.querySelectorAll('[data-k]').forEach(function (el) { band[el.dataset.k] = el.value; });
+        bands.push(band);
+    });
+    ekpJson(@json(route('amazon.ads.bgt-rule.save')), { bands: bands }).then(function () {
+        bootstrap.Modal.getInstance(document.getElementById('ekpSbgtModal')).hide();
+        table.setData();
+    }).catch(function (e) { document.getElementById('ekp-sbgt-err').textContent = e.message; });
 });
 </script>
 @endsection
