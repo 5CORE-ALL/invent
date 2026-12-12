@@ -127,7 +127,7 @@
                 const tip = data.ship_recd_tip ? ' title="' + esc(data.ship_recd_tip) + '"' : '';
                 let out = '<span' + tip + '>' + html + '</span>';
                 if (data.ship_short) {
-                    out += ' <i class="fas fa-exclamation-triangle vb-ship-alert" title="Ship Recd is less than Ship Spent"></i>';
+                    out += ' <i class="fas fa-exclamation-triangle vb-ship-alert" title="Ship 2B Recd is less than Ship Spent"></i>';
                 }
                 return out;
             }
@@ -187,14 +187,14 @@
                     col('ACT wt', 'act_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Actual weight (lb) of the SKU from Shipping Master.' }),
                     col('Decl wt', 'decl_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Declared weight (lb) of the SKU from Shipping Master.' }),
                     col('Total Weight', 'total_weight', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 110, headerTooltip: 'Qty × ACT wt, added across every SKU on the order.' }),
-                    col('Ship Recd', 'ship_recd', {
-                        hozAlign: 'right', formatter: shipRecdCell, headerFilter: false, headerSort: false, minWidth: 110,
+                    col('Ship 2B Recd', 'ship_recd', {
+                        hozAlign: 'right', formatter: shipRecdCell, headerFilter: false, headerSort: false, minWidth: 130,
                         headerTooltip: 'Shipping Master ship rate for Total Weight. Red triangle when this is less than Ship Spent.',
                     }),
                     moneyCol('Ship spent', 'total_cost'),
                     col('Diff', 'ship_diff', {
                         hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, headerSort: false, minWidth: 90,
-                        headerTooltip: 'Ship Recd minus this shipment\'s total billed. Green means the Shipping Master rate is higher than the label cost.',
+                        headerTooltip: 'Ship 2B Recd minus this shipment\'s total billed. Green means the Shipping Master rate is higher than the label cost.',
                     }),
                     col('Buyer paid', 'order_delivery_cost', {
                         hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 100,
@@ -498,10 +498,10 @@
             document.addEventListener('DOMContentLoaded', function () {
                 rawModal = new bootstrap.Modal(document.getElementById('vbRawModal'));
                 const today = new Date();
-                const yearAgo = new Date();
-                yearAgo.setFullYear(today.getFullYear() - 1);
-                const iso = d => d.toISOString().slice(0, 10);
-                document.getElementById('vbFrom').value = iso(yearAgo);
+                const from = new Date();
+                from.setDate(today.getDate() - 30);
+                const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                document.getElementById('vbFrom').value = iso(from);
                 document.getElementById('vbTo').value = iso(today);
 
                 ['vbFrom', 'vbTo', 'vbCarrier', 'vbChannel', 'vbStatus', 'vbLabel'].forEach(id => document.getElementById(id).addEventListener('change', refresh));
