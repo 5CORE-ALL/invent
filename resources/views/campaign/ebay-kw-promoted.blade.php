@@ -248,7 +248,11 @@ function bgtUtil(row, prefix, times) {
     return (spend / bgt) * times * 100;
 }
 function bgtUtilFmt(prefix, times) {
-    return (cell) => bgtUtil(cell.getRow().getData(), prefix, times).toFixed(1) + '%';
+    return (cell) => {
+        const v = bgtUtil(cell.getRow().getData(), prefix, times);
+        const color = v < 66 ? '#a00211' : (v <= 99 ? '#28a745' : '#e83e8c');
+        return '<span style="color:' + color + ';font-weight:600;">' + v.toFixed(1) + '%</span>';
+    };
 }
 function bgtUtilSort(prefix, times) {
     return (a, b, aRow, bRow) => bgtUtil(aRow.getData(), prefix, times) - bgtUtil(bRow.getData(), prefix, times);
