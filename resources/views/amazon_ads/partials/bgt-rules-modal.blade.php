@@ -409,11 +409,11 @@
                 <div class="modal-header">
                     <div>
                         <h5 class="modal-title fs-6 mb-0" id="amazonAdsBgtRulesModalLabel">BGT Rules</h5>
-                        @isset($budgetCap)
+                        @if (!empty($ebayBgt))
                         <div class="amz-bgt-sub" id="amazonAdsBgtRulesModalSub">eBay 2 uses L30 ACOS, L30 CVR and inventory Dil for SBGT, then applies its own BGT CAP. Save and apply updates the shared Amazon bands.</div>
                         @else
                         <div class="amz-bgt-sub" id="amazonAdsBgtRulesModalSub">SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + Bgt Reviews + Bgt Dil + Bgt GPFT + Bgt FLAG. Save and apply writes every rule, then refreshes the page. Auto Push &amp; Pull, when on, pulls live Amazon BGT and BID and pushes only mismatches.</div>
-                        @endisset
+                        @endif
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -421,7 +421,7 @@
                     <div class="amz-bgt-col amz-bgt-sumbar" data-amz-bgt-panel="sum">
                             <div class="amz-bgt-col-head">
                                 <div>
-                                    <div class="amz-bgt-title" title="{{ isset($budgetCap) ? 'Suggested eBay 2 budgets after any enabled caps.' : 'SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + Bgt Reviews + Bgt Dil + Bgt GPFT + Bgt FLAG. The total is floored. A total of 0 pauses the campaign.' }}">Sum</div>
+                                    <div class="amz-bgt-title" title="{{ !empty($ebayBgt) ? 'Suggested eBay 2 budgets after any enabled caps.' : 'SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + Bgt Reviews + Bgt Dil + Bgt GPFT + Bgt FLAG. The total is floored. A total of 0 pauses the campaign.' }}">Sum</div>
                                     <div class="amz-bgt-sum-sub">Each badge is one daily budget: campaign count, and what that group costs per day. Daily budget is the sum.</div>
                                 </div>
                                 <span class="amz-bgt-head-actions"><button type="button" class="amz-bgt-min-btn" title="Minimize Sum" aria-label="Minimize Sum">−</button></span>
@@ -431,7 +431,7 @@
                     <div class="amz-bgt-cols">
                         <div class="amz-bgt-col" data-amz-bgt-panel="acos">
                             <div class="amz-bgt-col-head">
-                                <div class="amz-bgt-title" title="Inclusive L30 ACOS% range. Use 9999 on To for the highest band. A $0 here is added as zero. The campaign pauses only when the six-part SBGT total is $0.">BGT Vs ACOS</div>
+                                <div class="amz-bgt-title" title="Inclusive L30 ACOS% range. Use 9999 on To for the highest band. A $0 here is added as zero.{{ empty($ebayBgt) ? ' The campaign pauses only when the six-part SBGT total is $0.' : '' }}">BGT Vs ACOS</div>
                                 <span class="amz-bgt-head-actions"><button type="button" class="amz-bgt-exp-btn" title="Expand" aria-label="Expand">⤢</button><button type="button" class="amz-bgt-min-btn" title="Minimize BGT Vs ACOS" aria-label="Minimize BGT Vs ACOS">−</button></span>
                             </div>
                             <div class="table-responsive">
@@ -453,6 +453,7 @@
                             <p class="small text-danger mb-0 mt-2 d-none" id="amazonAdsBgtRuleModalError" role="alert"></p>
                         </div>
 
+                        @empty($ebayBgt)
                         <div class="amz-bgt-col" data-amz-bgt-panel="views">
                             <div class="amz-bgt-col-head">
                                 <div class="amz-bgt-title" title="Inclusive Amz page View L7 (parent Sess7). 0 is allowed for From and Bgt Views.">BGT Vs VIEWS</div>
@@ -476,10 +477,11 @@
                             <button type="button" class="btn btn-sm btn-outline-primary amz-bgt-add" id="amazonAdsBgtViewsRuleAddBandBtn">Add slab</button>
                             <p class="small text-danger mb-0 mt-2 d-none" id="amazonAdsBgtViewsRuleModalError" role="alert"></p>
                         </div>
+                        @endempty
 
                         <div class="amz-bgt-col" data-amz-bgt-panel="cvr">
                             <div class="amz-bgt-col-head">
-                                <div class="amz-bgt-title" title="Inclusive Amz page CVR L30 (parent A L30 ÷ Sess30 × 100). 0 is allowed for From and Bgt Cvr.">BGT Vs CVR</div>
+                                <div class="amz-bgt-title" title="{{ !empty($ebayBgt) ? 'Inclusive L30 campaign CVR (sold ÷ clicks × 100).' : 'Inclusive Amz page CVR L30 (parent A L30 ÷ Sess30 × 100).' }} 0 is allowed for From and Bgt Cvr.">BGT Vs CVR</div>
                                 <span class="amz-bgt-head-actions"><button type="button" class="amz-bgt-exp-btn" title="Expand" aria-label="Expand">⤢</button><button type="button" class="amz-bgt-min-btn" title="Minimize BGT Vs CVR" aria-label="Minimize BGT Vs CVR">−</button></span>
                             </div>
                             <div class="table-responsive">
@@ -501,6 +503,7 @@
                             <p class="small text-danger mb-0 mt-2 d-none" id="amazonAdsBgtCvrRuleModalError" role="alert"></p>
                         </div>
 
+                        @empty($ebayBgt)
                         <div class="amz-bgt-col" data-amz-bgt-panel="prc">
                             <div class="amz-bgt-col-head">
                                 <div class="amz-bgt-title" title="Inclusive Price range (Amz list, else LMP). 0 is allowed for From and Bgt Prc.">BGT PRC</div>
@@ -548,6 +551,7 @@
                             <button type="button" class="btn btn-sm btn-outline-primary amz-bgt-add" id="amazonAdsBgtReviewsRuleAddBandBtn">Add slab</button>
                             <p class="small text-danger mb-0 mt-2 d-none" id="amazonAdsBgtReviewsRuleModalError" role="alert"></p>
                         </div>
+                        @endempty
 
                         <div class="amz-bgt-col" data-amz-bgt-panel="dil">
                             <div class="amz-bgt-col-head">
@@ -573,7 +577,7 @@
                             <p class="small text-danger mb-0 mt-2 d-none" id="amazonAdsBgtDilRuleModalError" role="alert"></p>
                         </div>
 
-
+                        @empty($ebayBgt)
                         <div class="amz-bgt-col" data-amz-bgt-panel="gpft">
                             <div class="amz-bgt-col-head">
                                 <div class="amz-bgt-title" title="Inclusive Avg GPFT % of the campaign's SKU(s) (the GPFT column, same as /amazon-tabulator-view; a PARENT campaign uses the average of its child SKUs). First matching slab wins, top to bottom. Negative From, To, and Bgt are allowed. Default budgets are 0 until you set them.">BGT Vs GPFT%</div>
@@ -621,15 +625,14 @@
                             <button type="button" class="btn btn-sm btn-outline-primary amz-bgt-add" id="amazonAdsBgtFlagRuleAddBandBtn">Add slab</button>
                             <p class="small text-danger mb-0 mt-2 d-none" id="amazonAdsBgtFlagRuleModalError" role="alert"></p>
                         </div>
-
-
+                        @endempty
                         </div>
                     </div>
                 <div class="modal-footer">
                     <div class="small text-muted me-auto" id="amz-bgt-status"></div>
-                    @if (!isset($amzBgtAutoPush) || $amzBgtAutoPush)
+                    @empty($ebayBgt)
                     <button type="button" class="btn btn-sm amz-auto-sync-btn" id="amazonAdsAutoPushPullBtn" aria-pressed="false" title="When on, each page load pulls live Amazon BGT and BID and pushes only values that differ. SBGT 0 pauses.">Auto Push &amp; Pull: OFF</button>
-                    @endif
+                    @endempty
                     <button type="button" class="btn btn-sm btn-primary" id="amazonAdsBgtSaveApplyBtn">Save and apply</button>
                     <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
                 </div>

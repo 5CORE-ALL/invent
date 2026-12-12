@@ -120,8 +120,8 @@
         </div>
     </div>
 </div>
-@include('amazon_ads.partials.bgt-rules-modal', ['amzBgtAutoPush' => false])
 @isset($budgetCap)
+@include('amazon_ads.partials.bgt-rules-modal', ['ebayBgt' => true])
 <div class="modal fade" id="ekpBgtCapModal" tabindex="-1" aria-labelledby="ekpCapTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" id="ekpCapForm" action="{{ route('ebay2.kw.promoted.budget-cap') }}" method="post">
@@ -676,16 +676,12 @@ document.getElementById('ekp-sbgt-save').addEventListener('click', function () {
     }).catch(function (e) { document.getElementById('ekp-sbgt-err').textContent = e.message; });
 });
 
+@isset($budgetCap)
 const EKP_BGT_COLORS = ['#dc2626', '#2563eb', '#16a34a', '#ca8a04', '#ea580c', '#db2777', '#7c3aed', '#0f766e'];
 const EKP_BGT_PANELS = [
     { body: 'amazonAdsBgtRuleBandsBody', add: 'amazonAdsBgtRuleAddBandBtn', err: 'amazonAdsBgtRuleModalError', from: 'acos_from', to: 'acos_to', amt: 'sbgt', get: @json(route('amazon.ads.bgt-rule')), save: @json(route('amazon.ads.bgt-rule.save')), value: function (row) { return row.l30 && row.l30.present ? Number(row.l30.acos) : null; } },
-    { body: 'amazonAdsBgtViewsRuleBandsBody', add: 'amazonAdsBgtViewsRuleAddBandBtn', err: 'amazonAdsBgtViewsRuleModalError', from: 'views_from', to: 'views_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-views-rule')), save: @json(route('amazon.ads.bgt-views-rule.save')) },
     { body: 'amazonAdsBgtCvrRuleBandsBody', add: 'amazonAdsBgtCvrRuleAddBandBtn', err: 'amazonAdsBgtCvrRuleModalError', from: 'cvr_from', to: 'cvr_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-cvr-rule')), save: @json(route('amazon.ads.bgt-cvr-rule.save')), value: function (row) { return row.l30 ? Number(row.l30.cvr) : null; } },
-    { body: 'amazonAdsBgtPrcRuleBandsBody', add: 'amazonAdsBgtPrcRuleAddBandBtn', err: 'amazonAdsBgtPrcRuleModalError', from: 'prc_from', to: 'prc_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-prc-rule')), save: @json(route('amazon.ads.bgt-prc-rule.save')) },
-    { body: 'amazonAdsBgtReviewsRuleBandsBody', add: 'amazonAdsBgtReviewsRuleAddBandBtn', err: 'amazonAdsBgtReviewsRuleModalError', from: 'rev_from', to: 'rev_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-reviews-rule')), save: @json(route('amazon.ads.bgt-reviews-rule.save')) },
     { body: 'amazonAdsBgtDilRuleBandsBody', add: 'amazonAdsBgtDilRuleAddBandBtn', err: 'amazonAdsBgtDilRuleModalError', from: 'dil_from', to: 'dil_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-dil-rule')), save: @json(route('amazon.ads.bgt-dil-rule.save')), value: function (row) { return row.dil == null ? null : Number(row.dil); } },
-    { body: 'amazonAdsBgtGpftRuleBandsBody', add: 'amazonAdsBgtGpftRuleAddBandBtn', err: 'amazonAdsBgtGpftRuleModalError', from: 'gpft_from', to: 'gpft_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-gpft-rule')), save: @json(route('amazon.ads.bgt-gpft-rule.save')) },
-    { body: 'amazonAdsBgtFlagRuleBandsBody', add: 'amazonAdsBgtFlagRuleAddBandBtn', err: 'amazonAdsBgtFlagRuleModalError', from: 'flag_from', to: 'flag_to', amt: 'bgt', get: @json(route('amazon.ads.bgt-flag-rule')), save: @json(route('amazon.ads.bgt-flag-rule.save')) },
 ];
 function ekpBgtRows() {
     try { return table.getData() || []; } catch (e) { return []; }
@@ -703,7 +699,6 @@ function ekpBgtCounts(panel) {
     const rows = ekpBgtRows();
     const counts = panel.bands.map(function () { return 0; });
     let unmatched = 0;
-    if (!panel.value) return { counts: counts, unmatched: rows.length, total: rows.length };
     rows.forEach(function (row) {
         const hit = ekpBgtMatch(panel.bands, panel.from, panel.to, panel.value(row));
         if (hit < 0) unmatched++;
@@ -895,7 +890,6 @@ if (ekpBgtModal) {
     });
 }
 
-@isset($budgetCap)
 let ekpCapSaved = @json($budgetCap);
 const ekpCapForm = document.getElementById('ekpCapForm');
 const ekpCapModal = document.getElementById('ekpBgtCapModal');
