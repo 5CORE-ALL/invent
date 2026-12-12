@@ -389,6 +389,7 @@ class OverallAmazonController extends Controller
             $row['parent'] = $parent; // lowercase for any consumers expecting it
             $row['(Child) sku'] = $pm->sku;
 
+            $sitePrice = null;
             if ($amazonSheet) {
                 $row['asin'] = $amazonSheet->asin ?? null;
                 $row['A_L15'] = $amazonSheet->units_ordered_l15 ?? 0;
@@ -405,8 +406,8 @@ class OverallAmazonController extends Controller
                     ?? $amazonSitePriceBySku[$skuLookupKey]
                     ?? $amazonSitePriceBySku[$amazonSheetKey]
                     ?? null;
-                if ($sitePrice !== null && $sitePrice > 0) {
-                    $row['price'] = $sitePrice;
+                if ($sitePrice !== null) {
+                    $row['price'] = $sitePrice['price'];
                 }
                 $row['sessions_l60'] = $amazonSheet->sessions_l60 ?? 0;
                 $row['units_ordered_l60'] = $amazonSheet->units_ordered_l60 ?? 0;
@@ -505,7 +506,15 @@ class OverallAmazonController extends Controller
             $labelQty = $this->extractLabelQtyFromValues($values);
             $ownShip = $ship;
 
-            $price = isset($row['price']) ? floatval($row['price']) : 0;
+            // Resolve the observed offer before computing margins so the metrics
+            // and the Price cell use the same amount.
+            $nrRaw = $nrValues[$pm->sku] ?? $nrValues[$normalizeSku($pm->sku)]
+                ?? $nrValuesCi[strtoupper((string) $pm->sku)] ?? $nrValuesCi[strtoupper($normalizeSku($pm->sku))] ?? null;
+            $raw = is_array($nrRaw) ? $nrRaw : (is_string($nrRaw) ? json_decode($nrRaw, true) : null);
+            $price = AmazonPushedPricePullService::tabulatorPrice(
+                (float) $row['price'], $sitePrice['fetched_at'] ?? null, is_array($raw) ? $raw : []
+            );
+            $row['price'] = $price;
             $units_ordered_l30 = isset($row['A_L30']) ? floatval($row['A_L30']) : 0;
 
             $row['Total_pft'] = round((($price * $percentage) - $lp - $ship) * $units_ordered_l30, 2);
@@ -620,11 +629,7 @@ class OverallAmazonController extends Controller
                 : 0;
 
             // Load NR field from AmazonDataView (exact SKU or normalized SKU so spacing variants match)
-            $nrRaw = $nrValues[$pm->sku] ?? $nrValues[$normalizeSku($pm->sku)]
-                ?? $nrValuesCi[strtoupper((string) $pm->sku)] ?? $nrValuesCi[strtoupper($normalizeSku($pm->sku))] ?? null;
             if ($nrRaw !== null) {
-                $raw = is_array($nrRaw) ? $nrRaw : (is_string($nrRaw) ? json_decode($nrRaw, true) : null);
-
                 if (is_array($raw)) {
                     // Read NRL field from amazon_data_view - "REQ" means RL, "NRL" means NRL
                     $nrlValue = $raw['NRL'] ?? null;
@@ -671,11 +676,7 @@ class OverallAmazonController extends Controller
                     $row['ad_spend'] = $raw['Spend_L30'] ?? null;
                     $row['SPRICE_STATUS'] = $raw['SPRICE_STATUS'] ?? null; // Status: 'pushed', 'applied', 'error'
                     $pushedSale = AmazonPushedPricePullService::pushedSaleFromValue($raw);
-                    $pulledLive = isset($raw['PRICE_PULLED_VALUE']) && is_numeric($raw['PRICE_PULLED_VALUE'])
-                        ? round((float) $raw['PRICE_PULLED_VALUE'], 2)
-                        : 0.0;
-                    $pullStatus = strtolower((string) ($raw['PRICE_PULL_STATUS'] ?? ''));
-                    $pushSt = strtolower((string) ($raw['PUSH_PRC_STATUS'] ?? $raw['SPRICE_STATUS'] ?? ''));
+                    $row['PRICE_PULL_STATUS'] = $raw['PRICE_PULL_STATUS'] ?? null;
 
                     // Some push paths only write SPRICE_PUSHED_VALUE and leave an older AMAZON_PUSHED_SALE behind. When the
                     // last push succeeded, the newer SPRICE_PUSHED_VALUE is the price that went to Amazon.
@@ -699,38 +700,6 @@ class OverallAmazonController extends Controller
                     }
                     $row['AMAZON_PUSHED_SALE'] = $pushedSale;
 
-                    // A stored live pull only counts if it was taken after the last push; an older pull describes a
-                    // price that has since been replaced.
-                    $pulledAtTs = ! empty($raw['PRICE_PULLED_AT']) ? strtotime((string) $raw['PRICE_PULLED_AT']) : false;
-                    $lastPushTs = 0;
-                    $pushAtKeys = $spriceSt !== 'error' ? ['SPRICE_PUSHED_AT'] : [];
-                    if (strtolower((string) ($raw['PUSH_PRC_STATUS'] ?? '')) !== 'error') {
-                        $pushAtKeys[] = 'PUSH_PRC_PUSHED_AT';
-                    }
-                    foreach ($pushAtKeys as $pushAtKey) {
-                        $ts = ! empty($raw[$pushAtKey]) ? strtotime((string) $raw[$pushAtKey]) : false;
-                        if ($ts !== false && $ts > $lastPushTs) {
-                            $lastPushTs = $ts;
-                        }
-                    }
-                    // 'saved' = S PRC edited after the push; only a push that errored leaves the older pull valid.
-                    if ($pulledLive > 0 && $pulledAtTs !== false && $pulledAtTs < $lastPushTs
-                        && $spriceSt !== 'error') {
-                        $pulledLive = 0.0;
-                    }
-                    // Buy Box / datasheet keep Your Price. After a successful push the
-                    // customer price is the Sale — use it so Price = S PRC and the
-                    // blue badge does not come back on refresh. A later live pull wins
-                    // if Amazon still shows a different customer price.
-                    if ($pulledLive > 0 && $pullStatus === 'pulled') {
-                        $row['price'] = $pulledLive;
-                    } elseif ($pushedSale !== null && $pushedSale > 0
-                        && in_array($pushSt, ['pushed', 'applied'], true)) {
-                        $row['price'] = AmazonPushedPricePullService::tabulatorPriceAfterPush(
-                            isset($row['price']) ? (float) $row['price'] : null,
-                            $pushedSale
-                        );
-                    }
                     $row['Listed'] = isset($raw['Listed']) ? filter_var($raw['Listed'], FILTER_VALIDATE_BOOLEAN) : null;
                     $row['Live'] = isset($raw['Live']) ? filter_var($raw['Live'], FILTER_VALIDATE_BOOLEAN) : null;
                     $row['variation_display'] = (isset($raw['variation']) && in_array($raw['variation'], ['red', 'green'], true)) ? $raw['variation'] : 'red';
@@ -1988,7 +1957,7 @@ class OverallAmazonController extends Controller
             if ($listingPrice < 0.01) {
                 $listingPrice = $priceFloat;
             }
-            $responseData['price'] = $listingPrice;
+            $responseData['price'] = null;
             $responseData['price_pulled'] = false;
             try {
                 $pulled = app(AmazonPushedPricePullService::class)->confirmAfterPush(
@@ -1996,10 +1965,10 @@ class OverallAmazonController extends Controller
                     $skuForAmazon,
                     $listingPrice
                 );
-                if (($pulled['price'] ?? 0) > 0) {
+                if (! empty($pulled['from_live']) && ($pulled['price'] ?? 0) > 0) {
                     $responseData['price'] = $pulled['price'];
+                    $responseData['price_pulled'] = true;
                 }
-                $responseData['price_pulled'] = ! empty($pulled['from_live']);
             } catch (\Throwable $e) {
                 Log::warning('Failed to pull Amazon Price column after push', [
                     'sku' => $statusSku,
@@ -4376,7 +4345,7 @@ class OverallAmazonController extends Controller
      * Amazon.com listing price (our offer), keyed by SKU. This is the price
      * customers see, which can differ from Your Price stored on the datasheet.
      *
-     * @return array<string, float>
+     * @return array<string, array{price: float, fetched_at: string}>
      */
     private function amazonSitePriceBySku(): array
     {
@@ -4385,12 +4354,12 @@ class OverallAmazonController extends Controller
         }
 
         $map = [];
-        foreach (\App\Models\AmazonBuyboxData::applyFreshSitePrice(DB::table('amazon_buybox_data'))->get(['sku', 'our_listing_price']) as $row) {
+        foreach (\App\Models\AmazonBuyboxData::applyFreshSitePrice(DB::table('amazon_buybox_data'))->get(['sku', 'our_listing_price', 'fetched_at']) as $row) {
             $sku = strtoupper(trim(str_replace("\xC2\xA0", ' ', (string) $row->sku)));
             if ($sku === '') {
                 continue;
             }
-            $price = round((float) $row->our_listing_price, 2);
+            $price = ['price' => round((float) $row->our_listing_price, 2), 'fetched_at' => $row->fetched_at];
             $map[$sku] = $price;
             $compact = AmazonDatasheet::normalizeSkuForLookup($sku);
             if ($compact !== '') {
@@ -4460,8 +4429,8 @@ class OverallAmazonController extends Controller
                 ?? $amazonSitePriceBySku[strtoupper(str_replace("\xC2\xA0", ' ', trim((string) $pm->sku)))]
                 ?? $amazonSitePriceBySku[$amazonSheetKey]
                 ?? null;
-            if ($sitePrice !== null && $sitePrice > 0) {
-                $price = $sitePrice;
+            if ($sitePrice !== null) {
+                $price = $sitePrice['price'];
             }
             if (! ($price > 0)) {
                 continue;

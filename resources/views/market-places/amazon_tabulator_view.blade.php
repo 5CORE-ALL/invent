@@ -2199,7 +2199,20 @@
         function amazonPushLooksSuccessful(data) {
             const st = String((data && (data.PUSH_PRC_STATUS || data.SPRICE_STATUS)) || '').toLowerCase();
             if (st !== 'pushed' && st !== 'applied') return false;
-            return !amazonHasBlueTriangle(data);
+            if (['pending', 'failed', 'different'].includes(data.PRICE_PULL_STATUS)) return false;
+            return amazonListingPriceEqualsSprice(data, amazonVisibleSprice(data));
+        }
+        function amazonApplyPushResponse(row, response, target) {
+            const sku = amzPefSku(row.getData());
+            const patch = {
+                PUSH_PRC_STATUS: 'pushed', SPRICE_STATUS: 'pushed', PUSH_PRC_VALUE: target,
+                ...amzOfferPatch(response.price_pulled ? response.price : null, target),
+            };
+            amzSubmittedPrices.set(sku.toUpperCase(), target);
+            row.update(patch);
+            amzSyncAllTableData(sku, patch);
+            row.reformat();
+            return patch;
         }
         function syncAmazonBlueTriangleBadgeState() {
             $('#amazon-blue-triangle-badge').css({
@@ -4652,25 +4665,26 @@
                             return;
                         }
                         
+                        let observation;
                         if (table) {
                             const tabRow = table.getRows().find(function(r) {
                                 return (r.getData()['(Child) sku'] || '') === sku;
                             });
                             if (tabRow) {
-                                const livePrice = Number(response.price || response.sale_price || price) || 0;
-                                tabRow.update({
-                                    SPRICE_STATUS: 'pushed',
-                                    price: livePrice > 0 ? livePrice : tabRow.getData().price,
-                                    Price: livePrice > 0 ? livePrice : tabRow.getData().price,
-                                });
+                                observation = amazonApplyPushResponse(tabRow, response, pushed.sale);
+                                window.updateAmazonSummary?.();
                             }
                         }
                         const minPush = response.min_price_push;
-                        if (minPush && minPush.ok === false) {
+                        if (observation?.PRICE_PULL_STATUS === 'different') {
+                            showToast('warning', `Submitted $${pushed.sale.toFixed(2)}. Amazon currently shows $${observation.price.toFixed(2)}.`);
+                        } else if (observation?.PRICE_PULL_STATUS !== 'pulled') {
+                            showToast('warning', 'Submitted to Amazon. The live offer is not confirmed yet.');
+                        } else if (minPush && minPush.ok === false) {
                             const minErr = (minPush.errors && minPush.errors[0] && minPush.errors[0].message) || 'Unknown error';
                             showToast('warning', `Amz: Price $${Number(price).toFixed(2)} pushed for SKU: ${sku}, but min price failed: ${minErr}`);
                         } else {
-                            showToast('success', `Amz: Price $${Number(price).toFixed(2)} pushed for SKU: ${sku}`);
+                            showToast('success', `Amazon confirmed $${observation.price.toFixed(2)} for SKU: ${sku}`);
                         }
                         const pk = $('#parentPricingBreakdownModal').data('amazonParentKey');
                         if (pk) {
@@ -5632,10 +5646,16 @@
                         title: "Price",
                         field: "price",
                         hozAlign: "center",
+                        headerTooltip: "Last observed Amazon customer offer. Click a price to recheck without pushing.",
                         cellMouseEnter: function(e, cell) { if (typeof temuRuleTipShow === 'function') temuRuleTipShow('price', cell); },
                         cellMouseLeave: function() { if (typeof temuRuleTipScheduleHide === 'function') temuRuleTipScheduleHide(); },
                         cellClick: function(e, cell) {
                             if (typeof $ === 'undefined') return;
+                            if ($(e.target).closest('.amz-check-offer').length) {
+                                e.stopPropagation();
+                                checkAmazonOffer(cell.getRow());
+                                return;
+                            }
                             const $btn = $(e.target).closest('.parent-pricing-eye-btn');
                             if ($btn.length) {
                                 e.stopPropagation();
@@ -5658,31 +5678,22 @@
 
                             const price = parseFloat(value || 0);
                             const lmpPrice = parseFloat(rowData.lmp_price || 0);
-                            const lmpaPrice = parseFloat(rowData.price_lmpa || 0);
                             const isListed = !rowData.is_missing_amazon;
 
                             if (!isListed) return '';
 
-                            if (price <= 0) {
-                                const fallback = lmpPrice > 0 ? lmpPrice : (lmpaPrice > 0 ? lmpaPrice : 0);
-                                if (fallback > 0) {
-                                    return `<span style="color: #6c757d; font-style: italic; font-weight: 700;" title="Reference price (no Amz listing price)">$${fallback.toFixed(2)}</span>`;
-                                }
-                                return '';
-                            }
-
-                            const priceFormatted = '$' + price.toFixed(2);
+                            const priceFormatted = price > 0 ? '$' + price.toFixed(2) : 'Check';
                             const lmpCmp = (typeof lmpWithShipping === 'function')
                                 ? lmpWithShipping(rowData)
                                 : lmpPrice;
                             // History dot (same as INV / A L30): opens the SKU chart on the Price metric.
                             const priceSku = rowData['(Child) sku'] || '';
                             const dotBtn = priceSku ? `<button type="button" class="btn btn-sm p-0 view-sku-chart align-middle" data-sku="${escAttr(priceSku)}" data-metric="price" title="View Price chart" style="border: none; background: none; cursor: pointer; padding: 0 2px; line-height: 1; vertical-align: middle;"><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #6f42c1;"></span></button>` : '';
-                            if (lmpCmp > 0 && price > lmpCmp) {
-                                // The red "Price above LMP" triangle is hidden here on purpose (the price still turns red).
-                                return `<span style="color: #dc3545; font-weight: 700;">${priceFormatted}</span> ${dotBtn}`;
-                            }
-                            return `<span style="font-weight: 700;">${priceFormatted}</span> ${dotBtn}`;
+                            const color = lmpCmp > 0 && price > lmpCmp ? '#dc3545' : 'inherit';
+                            const title = ['pending', 'failed'].includes(rowData.PRICE_PULL_STATUS)
+                                ? 'Last known price; push unconfirmed. Click to check Amazon.'
+                                : 'Click to check the current Amazon offer without pushing.';
+                            return `<button type="button" class="amz-check-offer" style="border:0;background:none;padding:0;color:${color};font-weight:700;" title="${title}">${priceFormatted}</button> ${dotBtn}`;
                         },
                         sorter: amazonMetricSorter(function(d) { const n = parseFloat(d.price); return n > 0 ? n : null; }),
                         width: 88
@@ -7059,10 +7070,9 @@
                         const status = data.SPRICE_STATUS || null;
                         
                         if (statusFilter === 'not-pushed') {
-                            // Show SKUs that are not pushed (null, empty, or anything other than 'pushed')
-                            return status !== 'pushed';
+                            return status !== 'pushed' || !amazonPushLooksSuccessful(data);
                         } else if (statusFilter === 'pushed') {
-                            return status === 'pushed';
+                            return status === 'pushed' && amazonPushLooksSuccessful(data);
                         } else if (statusFilter === 'applied') {
                             return status === 'applied';
                         } else if (statusFilter === 'error') {
@@ -7137,7 +7147,7 @@
             });
 
             // Update summary badges for INV > 0
-            function updateSummary() {
+            function updateSummary({ readOnly = false } = {}) {
                 // Use "active" data for campaign/badge counts so Campaign count matches "Showing X of Y rows"
                 const allData = table.getData("all");
                 const data = table.getData("active");
@@ -7254,7 +7264,7 @@
                     $('#amazon-blue-triangle-badge').html(
                         '<i class="fas fa-exclamation-triangle"></i> ' + blueTriangleCount.toLocaleString()
                     );
-                    if (blueTriangleCount > 0 && typeof window.amzPushLeftoverBlues === 'function') {
+                    if (!readOnly && blueTriangleCount > 0 && typeof window.amzPushLeftoverBlues === 'function') {
                         clearTimeout(window._amzLeftoverTimer);
                         window._amzLeftoverTimer = setTimeout(window.amzPushLeftoverBlues, 2000);
                     }
@@ -8458,7 +8468,7 @@
                             });
                         }
                         return res.json().then(function(data) {
-                            return { ok: data.success !== false, sku: sku, marketplace: 'amazon', data: data };
+                            return { ok: data.success !== false && !data.errors?.length, sku, data, target: pushedOffer.sale, error: data.errors?.[0]?.message };
                         });
                     }).catch(function(err) {
                         return { ok: false, sku: sku, marketplace: 'amazon', error: err.message || 'Network error' };
@@ -8470,46 +8480,28 @@
                 Promise.all(allPromises).then(function(results) {
                     var succeeded = 0;
                     var failed = [];
-                    var skusToUpdate = {};
+                    const skusToUpdate = new Map();
+                    let confirmed = 0;
                     
                     results.forEach(function(r) {
                         if (r.ok) {
                             succeeded++;
-                            // Track which SKU needs which status updated
-                            if (!skusToUpdate[r.sku]) {
-                                skusToUpdate[r.sku] = {};
-                            }
-                            skusToUpdate[r.sku][r.marketplace] = 'pushed';
-                            skusToUpdate[r.sku].price = Number((r.data && (r.data.price || r.data.sale_price)) || 0);
+                            skusToUpdate.set(r.sku, r);
                         } else {
                             failed.push(r.sku + (r.error ? ': ' + r.error : ''));
                         }
                     });
 
-                    Object.keys(skusToUpdate).forEach(function(sku) {
-                        var rows = table.getRows().filter(function(row) {
-                            return row.getData()['(Child) sku'] === sku;
-                        });
-                        rows.forEach(function(row) {
-                            if (skusToUpdate[sku]['amazon']) {
-                                const livePrice = Number(skusToUpdate[sku].price || row.getData().SPRICE) || 0;
-                                row.update({
-                                    STATUS: 'pushed',
-                                    SPRICE_STATUS: 'pushed',
-                                    price: livePrice > 0 ? livePrice : row.getData().price,
-                                    Price: livePrice > 0 ? livePrice : row.getData().price,
-                                });
-                                row.reformat();
-                            }
-                        });
+                    amzEachTableRow(function(row) {
+                        const result = skusToUpdate.get(amzPefSku(row.getData()));
+                        if (!result) return;
+                        const patch = amazonApplyPushResponse(row, result.data, result.target);
+                        if (patch.PRICE_PULL_STATUS === 'pulled') confirmed++;
                     });
-
-                    if (failed.length > 0) {
-                        showToast('warning', succeeded + ' pushed, ' + failed.length + ' failed. ' + (failed[0].length > 80 ? failed[0].substring(0, 80) + '…' : failed[0]));
-                        if (failed.length > 1) console.error('Bulk push failures:', failed);
-                    } else {
-                        showToast('success', succeeded + ' price(s) pushed to Amz');
-                    }
+                    window.updateAmazonSummary?.();
+                    showToast(failed.length || confirmed < succeeded ? 'warning' : 'success',
+                        `Amazon: ${confirmed} confirmed, ${succeeded - confirmed} unconfirmed, ${failed.length} failed.`);
+                    if (failed.length) console.error('Bulk push failures:', failed);
                     clearRowSelections();
                     $btn.html(originalText).prop('disabled', false);
                 }).catch(function(err) {

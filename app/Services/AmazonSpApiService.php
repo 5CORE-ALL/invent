@@ -1629,7 +1629,7 @@ class AmazonSpApiService
         return null;
     }
 
-    private function amazonAudienceIsBusiness(mixed $audience): bool
+    private static function amazonAudienceIsBusiness(mixed $audience): bool
     {
         if (is_array($audience)) {
             $audience = $audience['value'] ?? $audience['displayName'] ?? '';
@@ -1637,6 +1637,24 @@ class AmazonSpApiService
         $audience = strtoupper(trim((string) $audience));
 
         return $audience === 'B2B' || str_contains($audience, 'BUSINESS');
+    }
+
+    /** Listings Items `offers` is the live offer; `attributes` is the submitted configuration. */
+    public static function customerOfferPrice(array $offers, string $marketplaceId): ?float
+    {
+        foreach ($offers as $offer) {
+            if (! is_array($offer) || ($offer['marketplaceId'] ?? $marketplaceId) !== $marketplaceId
+                || strtoupper((string) ($offer['offerType'] ?? '')) !== 'B2C'
+                || self::amazonAudienceIsBusiness($offer['audience'] ?? null)) {
+                continue;
+            }
+            $amount = $offer['price']['amount'] ?? null;
+            if (is_numeric($amount) && (float) $amount >= 0.01) {
+                return round((float) $amount, 2);
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1651,7 +1669,7 @@ class AmazonSpApiService
             if (! is_array($offer)) {
                 continue;
             }
-            if ($this->amazonAudienceIsBusiness($offer['audience'] ?? null)) {
+            if (self::amazonAudienceIsBusiness($offer['audience'] ?? null)) {
                 continue;
             }
 
@@ -3430,6 +3448,7 @@ class AmazonSpApiService
             'handling_time' => null,
             'your_price' => null,
             'sale_price' => null,
+            'customer_offer_price' => null,
             'minimum_advertised_price' => null,
             'list_price' => null,
             'merchant_shipping_group' => null,
@@ -3476,6 +3495,7 @@ class AmazonSpApiService
             };
 
             $out = $empty;
+            $out['customer_offer_price'] = self::customerOfferPrice((array) $offers, $marketplaceId);
 
             // fulfillmentAvailability[0]
             $fa = $fulfillmentAvail[0] ?? [];

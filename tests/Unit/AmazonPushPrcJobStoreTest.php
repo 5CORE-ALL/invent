@@ -23,6 +23,24 @@ class AmazonPushPrcJobStoreTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_successful_tasks_distinguish_submission_from_live_confirmation(): void
+    {
+        $response = $this->store()->toApiResponse([
+            'status' => 'completed', 'total' => 4, 'ok_count' => 4,
+            'tasks' => [
+                ['sku' => 'A', 'status' => 'ok', 'effective' => 12.25, 'live_price' => 12.25],
+                ['sku' => 'B', 'status' => 'ok', 'effective' => 12.25, 'live_price' => 12.26],
+                ['sku' => 'C', 'status' => 'ok', 'effective' => 12.25],
+                ['sku' => 'D', 'status' => 'ok', 'effective' => 12.25, 'skipped' => true],
+            ],
+        ]);
+        $this->assertSame(1, $response['confirmed_count']);
+        $this->assertSame(2, $response['unconfirmed_count']);
+        $this->assertSame(1, $response['skipped_count']);
+        $this->assertSame(12.26, $response['tasks'][1]['live_price']);
+        $this->assertNull($response['tasks'][2]['live_price']);
+    }
+
     public function test_cancel_does_not_block_the_same_s_prc(): void
     {
         $this->writeJob([

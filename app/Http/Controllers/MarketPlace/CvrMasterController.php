@@ -4358,6 +4358,7 @@ class CvrMasterController extends Controller
             $amazonPrice = (float) $amazonPrice;
 
             // Price: Amazon.com listing price (Buy Box) when available — same as /amazon-tabulator-view
+            $siteFetchedAt = null;
             if ($amazonData && Schema::hasTable('amazon_buybox_data')) {
                 try {
                     $siteKeys = [];
@@ -4368,11 +4369,12 @@ class CvrMasterController extends Controller
                         }
                     }
                     $sitePrice = null;
-                    foreach (\App\Models\AmazonBuyboxData::applyFreshSitePrice(DB::table('amazon_buybox_data'))->get(['sku', 'our_listing_price']) as $bb) {
+                    foreach (\App\Models\AmazonBuyboxData::applyFreshSitePrice(DB::table('amazon_buybox_data'))->get(['sku', 'our_listing_price', 'fetched_at']) as $bb) {
                         $bbSku = strtoupper(trim(str_replace("\xC2\xA0", ' ', (string) $bb->sku)));
                         $bbCompact = AmazonDatasheet::normalizeSkuForLookup($bbSku);
                         if (isset($siteKeys[$bbSku]) || ($bbCompact !== '' && isset($siteKeys[$bbCompact]))) {
                             $sitePrice = round((float) $bb->our_listing_price, 2);
+                            $siteFetchedAt = $bb->fetched_at;
                             break;
                         }
                     }
@@ -4417,20 +4419,9 @@ class CvrMasterController extends Controller
                         }
                     }
 
-                    // Live pulled price / pushed Sale price — same as /amazon-tabulator-view
-                    $pushedSale = \App\Services\AmazonPushedPricePullService::pushedSaleFromValue($val);
-                    $pulledLive = isset($val['PRICE_PULLED_VALUE']) && is_numeric($val['PRICE_PULLED_VALUE'])
-                        ? round((float) $val['PRICE_PULLED_VALUE'], 2) : 0.0;
-                    $pullStatus = strtolower((string) ($val['PRICE_PULL_STATUS'] ?? ''));
-                    $pushSt = strtolower((string) ($val['PUSH_PRC_STATUS'] ?? $val['SPRICE_STATUS'] ?? ''));
-                    if ($pulledLive > 0 && $pullStatus === 'pulled') {
-                        $amazonPrice = $pulledLive;
-                    } elseif ($pushedSale !== null && $pushedSale > 0 && in_array($pushSt, ['pushed', 'applied'], true)) {
-                        $amazonPrice = \App\Services\AmazonPushedPricePullService::tabulatorPriceAfterPush(
-                            $amazonPrice > 0 ? $amazonPrice : null,
-                            $pushedSale
-                        );
-                    }
+                    $amazonPrice = \App\Services\AmazonPushedPricePullService::tabulatorPrice(
+                        $amazonPrice, $siteFetchedAt, $val
+                    );
                 }
             }
 
@@ -12042,8 +12033,7 @@ class CvrMasterController extends Controller
                 // Save the pushed price
                 if ($pushedPrice !== null) {
                     $existing['SPRICE_PUSHED_VALUE'] = $pushedPrice;
-                    // Amazon's Price column prefers AMAZON_PUSHED_SALE (+ Business / Min). Leaving the previous push's
-                    // values behind made /amazon-tabulator-view show the OLD price after a newer push (LS 100: 59.99 vs 42.99).
+                    // Keep a record of the submitted price separately from the live offer.
                     if ($marketplace === 'amazon' && $status === 'pushed' && floatval($pushedPrice) > 0) {
                         $existing = AmazonSpApiService::stampPushedSaleBusinessMin($existing, floatval($pushedPrice));
                         // A pull recorded before this push is now out of date.

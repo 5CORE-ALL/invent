@@ -4427,7 +4427,11 @@
                         const alreadyLive = liveNow > 0 && spriceNow > 0
                             && Math.round(liveNow * 100) === Math.round(spriceNow * 100)
                             && (typeof amzRuleSpriceSlabsReady === 'undefined' || !!amzRuleSpriceSlabsReady);
-                        if ((status === 'pushed' && (typeof amazonPushLooksSuccessful !== 'function' || amazonPushLooksSuccessful(d)))
+                        if (status === 'pushed' && ['pending', 'failed'].includes(d.PRICE_PULL_STATUS)) {
+                            icon = '<i class="fas fa-clock"></i>';
+                            color = '#b45309';
+                            tip = 'Submitted, not confirmed. Click Price to check the current Amazon offer.';
+                        } else if ((status === 'pushed' && alreadyLive && (typeof amazonPushLooksSuccessful !== 'function' || amazonPushLooksSuccessful(d)))
                             || (status === 'error' && alreadyLive)) {
                             icon = '<i class="fa-solid fa-check-double"></i>';
                             color = '#28a745';
@@ -5397,7 +5401,9 @@
 
         let amzPushPrcPollTimer = null;
         let amzPushPrcLastToastKey = '';
-        let amzPushPrcPulledKey = '';
+        // A mismatched or pending offer must stay visible without triggering another
+        // automatic write of the same price in this page session.
+        const amzSubmittedPrices = new Map();
         let amzPushPrcSawActive = false;
 
         function planToAmzPushPrcQueueItem(d, plan) {
@@ -5480,11 +5486,23 @@
                 break;
             }
         }
-        function applyAmzPushPrcTaskStatusesToTable(tasks) {
+        function amzOfferPatch(observed, target) {
+            const price = Number(observed);
+            if (!(price > 0) || !Number.isFinite(price)) return { PRICE_PULL_STATUS: 'pending' };
+            return {
+                price, Price: price,
+                PRICE_PULL_STATUS: target > 0 && !amzPefNearlyEqual(price, target) ? 'different' : 'pulled',
+            };
+        }
+
+        function applyAmzPushPrcTaskStatusesToTable(tasks, jobId) {
             if (!table || !Array.isArray(tasks)) return;
             const bySku = {};
             tasks.forEach(function(t) {
-                if (t && t.sku) bySku[String(t.sku).toUpperCase()] = t;
+                if (!t || !t.sku) return;
+                const key = String(t.sku).toUpperCase();
+                bySku[key] = t;
+                if (t.status === 'ok') amzSubmittedPrices.set(key, Number(t.effective));
             });
             // Pagination: getRows() is only the current page. The badge counts every
             // SKU, so a finished push on another page never lowered the 400–500 count.
@@ -5497,31 +5515,15 @@
                 const st = String(t.status || '');
                 let patch = null;
                 if (st === 'ok') {
-                    // A finished task only says what THAT job pushed. When the S PRC has moved since (an old job still
-                    // listed in job.json), copying its price onto the row made Price ≠ S PRC and kept the blue badge on
-                    // SKUs Amazon already had right. Skip tasks that no longer match the current S PRC.
-                    const wantNow = Number(typeof amzDisplayedSprice === 'function' ? amzDisplayedFinalSprice(d) : d.SPRICE) || 0;
-                    if (t.effective != null && wantNow > 0 && Math.abs(wantNow - Number(t.effective)) > 0.009) {
-                        return;
-                    }
-                    const livePrice = Number(t.effective != null ? t.effective : d.SPRICE) || 0;
-                    const nextVal = t.effective != null ? t.effective : d.PUSH_PRC_VALUE;
-                    const nextSprice = t.effective != null ? t.effective : d.SPRICE;
-                    const nextPrice = livePrice > 0 ? livePrice : d.price;
-                    if (d.PUSH_PRC_STATUS === 'pushed'
-                        && Number(d.PUSH_PRC_VALUE) === Number(nextVal)
-                        && Number(d.SPRICE) === Number(nextSprice)
-                        && Number(d.price) === Number(nextPrice)) {
-                        return;
-                    }
-                    patch = {
+                    const taskKey = jobId + '|' + t.effective;
+                    if (d.PUSH_PRC_STATUS !== 'processing' && d._amzFinishedTask === taskKey) return;
+                    patch = t.skipped ? { PUSH_PRC_STATUS: 'skipped' } : {
                         PUSH_PRC_STATUS: 'pushed',
-                        PUSH_PRC_VALUE: nextVal,
-                        SPRICE: nextSprice,
-                        has_custom_sprice: true,
-                        price: nextPrice,
-                        Price: nextPrice,
+                        SPRICE_STATUS: 'pushed',
+                        PUSH_PRC_VALUE: t.effective,
+                        ...amzOfferPatch(t.live_price, t.effective),
                     };
+                    patch._amzFinishedTask = taskKey;
                 } else if (st === 'failed') {
                     const err = t.error || t.message || 'Push failed';
                     if (d.PUSH_PRC_STATUS === 'error' && d.PUSH_PRC_ERROR === err) return;
@@ -5541,113 +5543,41 @@
             }
         }
 
-        function amzOkSkusFromPushTasks(tasks) {
-            const out = [];
-            const seen = {};
-            (tasks || []).forEach(function(t) {
-                if (!t || String(t.status) !== 'ok') return;
-                const sku = String(t.sku || '').trim();
-                const key = sku.toUpperCase();
-                if (!sku || seen[key]) return;
-                seen[key] = true;
-                out.push(sku);
-            });
-            return out;
-        }
-        function applyAmzPulledPrices(results) {
-            if (!table || !Array.isArray(results)) return;
-            const bySku = {};
-            results.forEach(function(r) {
-                if (r && r.success && Number(r.price) > 0 && r.sku) {
-                    bySku[String(r.sku).toUpperCase()] = Number(r.price);
+        // Recheck one offer on demand. This endpoint never submits a listing change.
+        const amzCheckingOffers = new Set();
+        const amzCheckedOffers = new Map();
+        function checkAmazonOffer(row) {
+            const sku = amzPefSku(row.getData());
+            if (!sku || amzCheckingOffers.has(sku)) return;
+            amzCheckingOffers.add(sku);
+            amzPefToast('info', 'Checking the Amazon offer…');
+            $.ajax({
+                url: '/amazon-pull-pushed-prices',
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': amzPefCsrf(), 'Accept': 'application/json' },
+                data: { skus: [sku] },
+                timeout: 60000,
+            }).done(function(resp) {
+                const result = resp?.results?.[0];
+                if (!result?.success || !(Number(result.price) > 0)) {
+                    amzPefToast('warning', 'No current Amazon offer returned. Price was not changed.');
+                    return;
                 }
-            });
-            if (!Object.keys(bySku).length) return;
-            amzEachTableRow(function(row) {
-                const d = row.getData();
-                if (!amzPefIsChildRow(d)) return;
-                const sku = amzPefSku(d).toUpperCase();
-                const live = bySku[sku];
-                if (!(live > 0)) return;
-                if (Number(d.price) === live && Number(d.Price) === live) return;
-                const patch = { price: live, Price: live };
+                const target = amazonVisibleSprice(row.getData());
+                amzCheckedOffers.set(sku.toUpperCase(), target);
+                const patch = amzOfferPatch(result.price, target);
                 row.update(patch);
                 amzSyncAllTableData(sku, patch);
-                try { row.reformat(); } catch (e) { /* off-page row */ }
+                row.reformat();
+                window.updateAmazonSummary?.({ readOnly: true });
+                const differs = patch.PRICE_PULL_STATUS === 'different';
+                amzPefToast(differs ? 'warning' : 'success', 'Amazon offer: $' + patch.price.toFixed(2)
+                    + (differs ? ' — differs from S PRC' : ''));
+            }).fail(function() {
+                amzPefToast('error', 'Could not verify the Amazon offer. Price was not changed.');
+            }).always(function() {
+                amzCheckingOffers.delete(sku);
             });
-            if (typeof window.updateAmazonSummary === 'function') {
-                try { window.updateAmazonSummary(); } catch (e) { /* ignore */ }
-            }
-        }
-        function queueAmzPostPushPull(skus) {
-            if (!skus || !skus.length) return;
-            clearTimeout(queueAmzPostPushPull._t);
-            amzPefToast('success', 'Pulling live Amazon Price for ' + skus.length + ' SKU(s)…');
-            const expected = {};
-            (skus || []).forEach(function(sku) {
-                if (!table || !sku) return;
-                table.getRows().some(function(row) {
-                    const d = row.getData();
-                    if (!d || String(amzPefSku(d)).toUpperCase() !== String(sku).toUpperCase()) return false;
-                    const want = Number(typeof amzDisplayedSprice === 'function' ? amzDisplayedFinalSprice(d) : d.SPRICE) || 0;
-                    if (want > 0) expected[String(sku).toUpperCase()] = want;
-                    return true;
-                });
-            });
-            applyAmzPulledPrices(Object.keys(expected).map(function(sku) {
-                return { success: true, sku: sku, price: expected[sku] };
-            }));
-            const retryMs = [0, 2000, 4000];
-            function runPull(attempt, pending) {
-                if (!pending || !pending.length) return;
-                $.ajax({
-                    url: '/amazon-pull-pushed-prices',
-                    method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': amzPefCsrf(), 'Accept': 'application/json' },
-                    data: { _token: amzPefCsrf(), skus: pending },
-                    timeout: 300000,
-                }).done(function(resp) {
-                    const results = (resp && resp.results) || [];
-                    const fresh = [];
-                    const stale = [];
-                    results.forEach(function(r) {
-                        if (!r || !r.success || !(Number(r.price) > 0) || !r.sku) return;
-                        const want = Number(expected[String(r.sku).toUpperCase()]) || 0;
-                        if (want > 0 && Math.abs(Number(r.price) - want) > 0.05) {
-                            stale.push(r.sku);
-                            return;
-                        }
-                        fresh.push(r);
-                    });
-                    applyAmzPulledPrices(fresh);
-                    if (stale.length && attempt + 1 < retryMs.length) {
-                        queueAmzPostPushPull._t = setTimeout(function() {
-                            runPull(attempt + 1, stale);
-                        }, retryMs[attempt + 1]);
-                        return;
-                    }
-                    const pulled = fresh.length;
-                    amzPefToast(
-                        pulled ? 'success' : (stale.length ? 'success' : 'error'),
-                        pulled
-                            ? ('Pulled live Price for ' + pulled + ' SKU(s)')
-                            : (stale.length
-                                ? ('Pushed ' + skus.length + ' SKU(s) — live Price still catching up')
-                                : ((resp && resp.message) || 'Amazon Price pull failed'))
-                    );
-                }).fail(function(xhr) {
-                    if (attempt + 1 < retryMs.length) {
-                        queueAmzPostPushPull._t = setTimeout(function() {
-                            runPull(attempt + 1, pending);
-                        }, retryMs[attempt + 1]);
-                        return;
-                    }
-                    amzPefToast('error', (xhr.responseJSON && xhr.responseJSON.message) || 'Amazon Price pull failed');
-                });
-            }
-            queueAmzPostPushPull._t = setTimeout(function() {
-                runPull(0, skus.slice());
-            }, 0);
         }
 
         function stopAmzPushPrcPoll() {
@@ -5684,13 +5614,13 @@
                         msg: resp.message || (resp.job && resp.job.last_message) || '',
                     });
                 }
-                applyAmzPushPrcTaskStatusesToTable(resp.tasks || []);
+                applyAmzPushPrcTaskStatusesToTable(resp.tasks || [], resp.job?.id);
 
                 if (active) amzPushPrcSawActive = true;
 
                 if (!active) {
                     stopAmzPushPrcPoll();
-                    const toastKey = jobStatus + '|' + ok + '|' + fail + '|' + total;
+                    const toastKey = resp.job?.id + '|' + jobStatus + '|' + ok + '|' + fail + '|' + total;
                     let queuedNext = false;
                     if (amzPushPrcSawActive && jobStatus === 'completed' && amzPageReloadPushAllowed()) {
                         amzPushPrcSawActive = false;
@@ -5704,14 +5634,7 @@
                     if (!queuedNext && total > 0 && toastKey !== amzPushPrcLastToastKey
                         && (jobStatus === 'completed' || jobStatus === 'failed')) {
                         amzPushPrcLastToastKey = toastKey;
-                        amzPefToast(
-                            fail && !ok ? 'error' : 'success',
-                            resp.message || ('Push Prc: ' + ok + ' ok' + (fail ? (', ' + fail + ' failed') : ''))
-                        );
-                    }
-                    if (!queuedNext && jobStatus === 'completed' && ok > 0 && toastKey !== amzPushPrcPulledKey) {
-                        amzPushPrcPulledKey = toastKey;
-                        queueAmzPostPushPull(amzOkSkusFromPushTasks(resp.tasks || []));
+                        amzPefToast(fail || resp.unconfirmed_count ? 'warning' : 'success', resp.message);
                     }
                     if (!queuedNext) {
                         setTimeout(amzPushLeftoverBlues, 1500);
@@ -6053,6 +5976,9 @@
                     if (saved > 0) plan = { effective: saved, sale: saved, std: saved, max: saved };
                 }
                 if (!plan || !(plan.effective > 0)) return;
+                if (amzPefNearlyEqual(amzSubmittedPrices.get(key), plan.effective)) return;
+                if (amzCheckingOffers.has(sku) || amzPefNearlyEqual(amzCheckedOffers.get(key), plan.effective)) return;
+                if (d.PRICE_PULL_STATUS === 'pending' && amzPefNearlyEqual(d.PUSH_PRC_VALUE, plan.effective)) return;
                 const live = amzPefRound2(Number(d.price) || 0);
                 if (!(live > 0) || amzPefNearlyEqual(plan.effective, live)) return;
                 seen[key] = true;
@@ -6264,8 +6190,7 @@
                 e.preventDefault();
                 cancelAmzPushPrcJob();
             });
-            pollAmzPushPrcStatus();
-            // If a job is still active, keep polling (pollAmzPushPrcStatus starts interval when active)
+            // Never replay a completed job over newer observations loaded with the table.
             $.ajax({
                 url: '/amazon-push-prc-status',
                 method: 'GET',

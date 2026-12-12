@@ -2,17 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\AmazonBuyboxData;
 use App\Models\AmazonDatasheet;
 use App\Models\AmazonDataView;
 use Illuminate\Support\Facades\Log;
 
 /**
- * After a successful S PRC / Push Prc write to Amazon, update Price immediately
- * (the pushed listing/sale price), then confirm with a live SP-API pull.
- * Cron retries leftovers every minute if Amazon's GET is still stale.
- *
- * The Price column is the price Amazon.com shows: the active Sales Price when
- * one is set, otherwise Your Price. A pushed S PRC must not replace that.
+ * An accepted update is not proof of a live offer. Only Amazon observations
+ * may change Price; retries check whether the submitted S PRC has gone live.
  */
 class AmazonPushedPricePullService
 {
@@ -20,9 +17,7 @@ class AmazonPushedPricePullService
 
     public const MAX_ATTEMPTS = 6;
 
-    public const LIVE_MATCH_TOLERANCE = 0.05;
-
-    public function scheduleAfterPush(string $gridSku, ?string $sellerSku = null): void
+    public function scheduleAfterPush(string $gridSku, ?string $sellerSku = null, ?float $expected = null): void
     {
         $sku = strtoupper(trim(str_replace("\xc2\xa0", ' ', $gridSku)));
         if ($sku === '') {
@@ -37,48 +32,46 @@ class AmazonPushedPricePullService
         $value['PRICE_PULL_STATUS'] = 'pending';
         $value['PRICE_PULL_DUE_AT'] = now()->addMinutes(self::DELAY_MINUTES)->toDateTimeString();
         $value['PRICE_PULL_ATTEMPTS'] = 0;
+        $value['PRICE_PULL_EXPECTED'] = $expected;
         $seller = trim((string) $sellerSku);
         if ($seller !== '') {
             $value['PRICE_PULL_SELLER_SKU'] = $seller;
         }
-        unset($value['PRICE_PULLED_AT'], $value['PRICE_PULLED_VALUE']);
+        // Preserve the last actual observation during propagation, never a legacy
+        // "pulled" value that may have been synthesized from the submitted sale.
+        if (($value['PRICE_PULL_SOURCE'] ?? null) !== 'b2c_offer') {
+            unset($value['PRICE_PULLED_AT'], $value['PRICE_PULLED_VALUE']);
+        }
 
         $row->value = $value;
         $row->save();
     }
 
     /**
-     * Write the just-pushed listing price into Price now, then try a live GET.
-     *
-     * @return array{price: float, from_live: bool, wrote: bool}
+     * @return array{price: ?float, from_live: bool, wrote: bool}
      */
     public function confirmAfterPush(string $gridSku, ?string $sellerSku, float $listingPrice): array
     {
         $listingPrice = round($listingPrice, 2);
-        $out = ['price' => $listingPrice, 'from_live' => false, 'wrote' => false];
+        $out = ['price' => null, 'from_live' => false, 'wrote' => false];
         if ($listingPrice < 0.01) {
             return $out;
         }
 
         $seller = trim((string) $sellerSku);
-        $writeSku = $seller !== '' ? $seller : $gridSku;
-        $out['wrote'] = $this->writeDatasheetPrice($gridSku, $writeSku, $listingPrice);
+        $this->scheduleAfterPush($gridSku, $seller, $listingPrice);
 
         try {
             $apiSku = $seller !== ''
                 ? $seller
                 : (string) (AmazonDatasheet::resolveSellerMskuByProductKey($gridSku) ?: $gridSku);
-            $live = $this->currentListingPrice(app(AmazonSpApiService::class)->getListingsItemFullDetails($apiSku), $listingPrice);
-            $persist = self::livePriceToPersist($live, $listingPrice);
-            if ($persist !== null) {
-                $this->writeDatasheetPrice($gridSku, $apiSku, $persist);
-                $out['price'] = $persist;
+            $live = $this->currentListingPrice(app(AmazonSpApiService::class)->getListingsItemFullDetails($apiSku));
+            if ($live !== null) {
+                $out['price'] = $live;
                 $out['from_live'] = true;
-                $out['wrote'] = true;
-                if (abs($persist - $listingPrice) <= self::LIVE_MATCH_TOLERANCE) {
-                    $this->markPulled($gridSku, $apiSku, $persist);
-
-                    return $out;
+                $out['wrote'] = $this->writeDatasheetPrice($gridSku, $apiSku, $live);
+                if ($out['wrote']) {
+                    $this->markPulled($gridSku, $apiSku, $live);
                 }
             }
         } catch (\Throwable $e) {
@@ -88,8 +81,6 @@ class AmazonPushedPricePullService
                 'error' => $e->getMessage(),
             ]);
         }
-
-        $this->scheduleAfterPush($gridSku, $seller !== '' ? $seller : null);
 
         return $out;
     }
@@ -125,30 +116,29 @@ class AmazonPushedPricePullService
     }
 
     /**
-     * Price the tabulator should show after a refresh.
-     * Buy Box / datasheet often keep Your Price. After a push the customer
-     * price is the Sale. Use that Sale so Price = S PRC and the blue badge
-     * does not come back.
+     * Older versions sometimes stamped the submitted sale as "pulled" after
+     * failed GETs. Only trust timestamped B2C observations newer than Buy Box.
      */
-    public static function tabulatorPriceAfterPush(?float $sheetOrSite, ?float $pushedSale): float
+    public static function tabulatorPrice(?float $sheetOrSite, ?string $siteFetchedAt, array $value): float
     {
-        $shown = self::customerPrice($sheetOrSite, $pushedSale);
+        $pulled = (float) ($value['PRICE_PULLED_VALUE'] ?? 0);
+        $at = strtotime((string) ($value['PRICE_PULLED_AT'] ?? ''));
+        if (($value['PRICE_PULL_SOURCE'] ?? null) === 'b2c_offer' && $pulled > 0 && $at
+            && $at >= now()->subHours(AmazonBuyboxData::SITE_PRICE_MAX_AGE_HOURS)->timestamp
+            && $at > (int) strtotime((string) $siteFetchedAt)) {
+            return round($pulled, 2);
+        }
 
-        return $shown !== null ? $shown : 0.0;
+        return round((float) $sheetOrSite, 2);
     }
 
     /**
      * Merchant listings "price" is Amazon's current price for that SKU.
      * Keep it when it disagrees with the S PRC we pushed.
      */
-    public static function listingsReportPriceToWrite(?float $reportPrice, ?float $pushedSale): ?float
+    public static function listingsReportPriceToWrite(?float $reportPrice): ?float
     {
-        $report = ($reportPrice !== null && $reportPrice > 0) ? round($reportPrice, 2) : null;
-        if ($report !== null) {
-            return $report;
-        }
-
-        return ($pushedSale !== null && $pushedSale > 0) ? round($pushedSale, 2) : null;
+        return ($reportPrice !== null && $reportPrice > 0) ? round($reportPrice, 2) : null;
     }
 
     /**
@@ -263,28 +253,14 @@ class AmazonPushedPricePullService
                 $sellerSku = (string) (AmazonDatasheet::resolveSellerMskuByProductKey($gridSku) ?: $gridSku);
             }
 
-            $expected = self::pushedSaleFromValue(is_array($value) ? $value : []);
             $details = $api->getListingsItemFullDetails($sellerSku);
-            $live = $this->currentListingPrice($details, $expected);
-            $price = self::livePriceToPersist($live, $expected);
-
-            if ($price === null && $expected !== null) {
-                $attempts = ((int) ($value['PRICE_PULL_ATTEMPTS'] ?? 0)) + 1;
-                $value['PRICE_PULL_ATTEMPTS'] = $attempts;
-                if ($attempts >= self::MAX_ATTEMPTS) {
-                    $this->markPulled($gridSku, $sellerSku, $expected, $row, $value);
-                    $stats['pulled']++;
-                } else {
-                    $value['PRICE_PULL_STATUS'] = 'pending';
-                    $value['PRICE_PULL_DUE_AT'] = now()->addMinutes(2)->toDateTimeString();
-                    $row->value = $value;
-                    $row->save();
-                    $stats['retried']++;
-                }
-                $this->pause($delayMs);
-
+            $price = $this->currentListingPrice($details);
+            $row->refresh();
+            if (($row->value['PRICE_PULL_STATUS'] ?? '') !== 'pending'
+                || ($row->value['PRICE_PULL_DUE_AT'] ?? null) !== ($value['PRICE_PULL_DUE_AT'] ?? null)) {
                 continue;
             }
+            $value = $row->value;
 
             if ($price === null) {
                 $attempts = ((int) ($value['PRICE_PULL_ATTEMPTS'] ?? 0)) + 1;
@@ -299,7 +275,7 @@ class AmazonPushedPricePullService
                     ]);
                 } else {
                     $value['PRICE_PULL_STATUS'] = 'pending';
-                    $value['PRICE_PULL_DUE_AT'] = now()->addMinutes(2)->toDateTimeString();
+                    $value['PRICE_PULL_DUE_AT'] = now()->addMinutes(self::DELAY_MINUTES)->toDateTimeString();
                     $stats['retried']++;
                 }
                 $row->value = $value;
@@ -320,8 +296,9 @@ class AmazonPushedPricePullService
                 continue;
             }
 
+            $value['PRICE_PULL_ATTEMPTS'] = (int) ($value['PRICE_PULL_ATTEMPTS'] ?? 0) + 1;
             $this->markPulled($gridSku, $sellerSku, $price, $row, $value);
-            $stats['pulled']++;
+            $stats[$row->value['PRICE_PULL_STATUS'] === 'pending' ? 'retried' : 'pulled']++;
 
             Log::info('Amazon pushed-price pull: Price column updated', [
                 'sku' => $gridSku,
@@ -357,7 +334,7 @@ class AmazonPushedPricePullService
             $row = AmazonDataView::query()
                 ->where(function ($q) use ($gridSku) {
                     $q->where('sku', $gridSku)
-                        ->orWhereRaw('UPPER(TRIM(REPLACE(sku, UNHEX(\'C2A0\'), \' \'))) = ?', [$gridSku]);
+                        ->orWhereRaw("UPPER(TRIM(REPLACE(sku, ?, ' '))) = ?", ["\xc2\xa0", $gridSku]);
                 })
                 ->first();
             $value = $row
@@ -373,8 +350,7 @@ class AmazonPushedPricePullService
 
             try {
                 $details = $api->getListingsItemFullDetails($sellerSku);
-                $expected = self::pushedSaleFromValue($value);
-                $price = self::livePriceToPersist($this->currentListingPrice($details, $expected), $expected);
+                $price = $this->currentListingPrice($details);
                 if ($price === null || ! $this->writeDatasheetPrice($gridSku, $sellerSku, $price)) {
                     $out[] = [
                         'success' => false,
@@ -387,9 +363,8 @@ class AmazonPushedPricePullService
                     continue;
                 }
 
-                if ($row) {
-                    $this->markPulled($gridSku, $sellerSku, $price, $row, $value);
-                }
+                $row?->refresh();
+                $this->markPulled($gridSku, $sellerSku, $price, $row, $row?->value ?? []);
 
                 $out[] = [
                     'success' => true,
@@ -432,9 +407,6 @@ class AmazonPushedPricePullService
     }
 
     /**
-     * @param  array<string, mixed>  $details
-     */
-    /**
      * @param  array<string, mixed>  $value
      */
     private function markPulled(string $gridSku, string $sellerSku, float $price, ?AmazonDataView $row = null, array $value = []): void
@@ -450,7 +422,15 @@ class AmazonPushedPricePullService
             $value = [];
         }
 
-        $value['PRICE_PULL_STATUS'] = 'pulled';
+        $expected = $value['PRICE_PULL_EXPECTED'] ?? self::pushedSaleFromValue($value);
+        $retry = ($value['PRICE_PULL_STATUS'] ?? '') === 'pending' && $expected > 0
+            && ! AmazonSpApiService::listingPriceMatchesSprice($price, $expected)
+            && (int) ($value['PRICE_PULL_ATTEMPTS'] ?? 0) < self::MAX_ATTEMPTS;
+        $value['PRICE_PULL_STATUS'] = $retry ? 'pending' : 'pulled';
+        if ($retry) {
+            $value['PRICE_PULL_DUE_AT'] = now()->addMinutes(self::DELAY_MINUTES)->toDateTimeString();
+        }
+        $value['PRICE_PULL_SOURCE'] = 'b2c_offer';
         $value['PRICE_PULLED_AT'] = now()->toDateTimeString();
         $value['PRICE_PULLED_VALUE'] = $price;
         if ($sellerSku !== '') {
@@ -463,12 +443,9 @@ class AmazonPushedPricePullService
         $row->save();
     }
 
-    private function currentListingPrice(array $details, ?float $expectedSale = null): ?float
+    private function currentListingPrice(array $details): ?float
     {
-        $your = isset($details['your_price']) ? (float) $details['your_price'] : 0;
-        $sale = isset($details['sale_price']) ? (float) $details['sale_price'] : 0;
-
-        return self::customerPrice($your > 0 ? $your : null, $sale > 0 ? $sale : null);
+        return self::livePriceToPersist($details['customer_offer_price'] ?? null, null);
     }
 
     private function writeDatasheetPrice(string $gridSku, string $sellerSku, float $price): bool
@@ -481,14 +458,14 @@ class AmazonPushedPricePullService
             ->whereNotNull('sku')
             ->where('sku', '!=', '')
             ->where(function ($q) use ($normGrid, $normSeller, $compact) {
-                $q->whereRaw('UPPER(TRIM(REPLACE(sku, UNHEX(\'C2A0\'), \' \'))) = ?', [$normGrid]);
+                $q->whereRaw("UPPER(TRIM(REPLACE(sku, ?, ' '))) = ?", ["\xc2\xa0", $normGrid]);
                 if ($normSeller !== '' && $normSeller !== $normGrid) {
-                    $q->orWhereRaw('UPPER(TRIM(REPLACE(sku, UNHEX(\'C2A0\'), \' \'))) = ?', [$normSeller]);
+                    $q->orWhereRaw("UPPER(TRIM(REPLACE(sku, ?, ' '))) = ?", ["\xc2\xa0", $normSeller]);
                 }
                 if ($compact !== '') {
                     $q->orWhereRaw(
-                        "UPPER(REPLACE(REPLACE(TRIM(COALESCE(sku,'')), UNHEX('C2A0'), ' '), ' ', '')) = ?",
-                        [$compact]
+                        "UPPER(REPLACE(REPLACE(TRIM(COALESCE(sku,'')), ?, ' '), ' ', '')) = ?",
+                        ["\xc2\xa0", $compact]
                     );
                 }
             })

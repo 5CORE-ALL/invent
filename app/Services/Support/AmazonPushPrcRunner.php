@@ -129,6 +129,7 @@ class AmazonPushPrcRunner
             $ok = false;
             $error = null;
             $skipMsg = null;
+            $observedPrice = null;
             $target = $task['effective'] ?? $task['sale'] ?? $task['std'] ?? 0;
             try {
                 $skuKey = strtoupper(trim($sku));
@@ -201,11 +202,15 @@ class AmazonPushPrcRunner
                     $applyReq = Request::create('/apply-amazon-price', 'POST', $applyData);
                     $applyRes = $controller->applyAmazonPrice($applyReq);
                     $applyPayload = method_exists($applyRes, 'getData') ? $applyRes->getData(true) : [];
-                    if (is_array($applyPayload) && ! empty($applyPayload['errors'])) {
+                    if ($applyRes->getStatusCode() >= 400 || ! is_array($applyPayload)
+                        || ! empty($applyPayload['errors']) || ($applyPayload['success'] ?? true) === false) {
                         $error = (string) (($applyPayload['errors'][0]['message'] ?? null) ?: 'Amazon push failed');
                         $ok = false;
                     } else {
                         $ok = true;
+                        if (! empty($applyPayload['price_pulled']) && ($applyPayload['price'] ?? 0) > 0) {
+                            $observedPrice = (float) $applyPayload['price'];
+                        }
                     }
                 } catch (\Throwable $e) {
                     $ok = false;
@@ -217,14 +222,16 @@ class AmazonPushPrcRunner
                 }
             }
 
-            if ($ok && $skipMsg !== 'skipped — negative SNROI') {
+            if ($ok && $skipMsg === null) {
                 $this->recordPushPrcLocal($sku, (float) $target);
             }
 
-            $this->store->update(function (array $state) use ($index, $sku, $ok, $error, $skipMsg) {
+            $this->store->update(function (array $state) use ($index, $sku, $ok, $error, $skipMsg, $observedPrice) {
                 if (! isset($state['tasks'][$index]) || ! is_array($state['tasks'][$index])) {
                     return $state;
                 }
+                $state['tasks'][$index]['live_price'] = $observedPrice;
+                $state['tasks'][$index]['skipped'] = $skipMsg !== null;
                 if ($ok) {
                     $state['tasks'][$index]['status'] = 'ok';
                     $state['tasks'][$index]['error'] = null;

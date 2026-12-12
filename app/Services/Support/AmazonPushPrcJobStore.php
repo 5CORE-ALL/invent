@@ -448,6 +448,9 @@ class AmazonPushPrcJobStore
 
         $pending = 0;
         $pushing = 0;
+        $confirmed = 0;
+        $unconfirmed = 0;
+        $skipped = 0;
         $taskSummaries = [];
         foreach ($state['tasks'] ?? [] as $task) {
             if (! is_array($task)) {
@@ -458,11 +461,21 @@ class AmazonPushPrcJobStore
                 $pending++;
             } elseif ($st === 'pushing') {
                 $pushing++;
+            } elseif ($st === 'ok') {
+                if (! empty($task['skipped'])) {
+                    $skipped++;
+                } elseif (AmazonSpApiService::listingPriceMatchesSprice($task['live_price'] ?? null, $task['effective'] ?? null)) {
+                    $confirmed++;
+                } else {
+                    $unconfirmed++;
+                }
             }
             $taskSummaries[] = [
                 'sku' => $task['sku'] ?? null,
                 'status' => $st,
                 'effective' => $task['effective'] ?? null,
+                'live_price' => $st === 'ok' ? ($task['live_price'] ?? null) : null,
+                'skipped' => $st === 'ok' && ! empty($task['skipped']),
                 'error' => $task['error'] ?? null,
             ];
         }
@@ -486,6 +499,9 @@ class AmazonPushPrcJobStore
             'total' => $total,
             'done_count' => $finishedCount,
             'ok_count' => $ok,
+            'confirmed_count' => $confirmed,
+            'unconfirmed_count' => $unconfirmed,
+            'skipped_count' => $skipped,
             'fail_count' => $fail,
             'pending_count' => $pending,
             'pushing_count' => $pushing,
@@ -493,7 +509,7 @@ class AmazonPushPrcJobStore
             'tasks' => $taskSummaries,
             'failed_block' => is_array($state['failed_block'] ?? null) ? $state['failed_block'] : [],
             'message' => $done
-                ? "Push Prc done: {$ok} ok, {$fail} failed."
+                ? "Amazon: {$confirmed} confirmed, {$unconfirmed} unconfirmed, {$skipped} skipped, {$fail} failed."
                 : ($state['last_message'] ?? 'Push Prc in progress…'),
         ];
     }
