@@ -111,15 +111,6 @@
         #amazon-filter-bar .form-select,
         #amazon-filter-bar .form-control { height: 31px; font-size: 12px; }
         #amazon-filter-bar #selected-rows-count { font-size: 12px !important; padding: .25rem .4rem !important; }
-        #summary-stats {
-            display: contents;
-            padding: 0 !important;
-            margin: 0 !important;
-        }
-        #summary-stats #total-pft-amt-badge,
-        #summary-stats #avg-price-badge {
-            display: none !important;
-        }
         /* Dashboard-standard KPI dots: green = up, red = down, gray = same / no prior */
         #summary-stats .summary-trend-dot {
             display: inline-block;
@@ -144,65 +135,77 @@
         #summary-stats .summary-trend-dot.flat,
         #summary-stats .summary-trend-dot.none { background: #9ca3af; }
 
+        /* Amazon Ads-style summary cards above the filter controls. */
         #summary-stats.amz-sum-grid {
-            display: contents;
-            background: transparent !important;
-            padding: 0 !important;
-        }
-        #summary-stats .amz-sum-block,
-        #summary-stats .amz-sum-row { display: contents; }
-        #summary-stats .amz-sum-block-title { display: none; }
-        #summary-stats .amz-sum-block--yesterday,
-        #summary-stats .amz-sum-block--l30,
-        #summary-stats .amz-sum-block--projected,
-        #summary-stats .amz-sum-block--listing,
-        #summary-stats .amz-sum-block--sold,
-        #summary-stats .amz-sum-block--alerts { }
-        #summary-stats .amz-sum-row {
-            display: contents;
-        }
-        #summary-stats .amz-sum-row > .badge {
-            flex: 0 0 auto;
-            width: auto;
+            order: -1;
+            flex: 0 0 100%;
             min-width: 0;
-            min-height: 0;
-            height: auto;
-            font-size: 12px !important;
-            line-height: 1.2;
-            padding: .25rem .4rem !important;
-            border-radius: 6px;
-            font-weight: 700;
-            display: inline-flex !important;
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 6px;
+        }
+        #summary-stats .amz-sum-block {
+            display: grid;
+            grid-template-rows: auto 1fr;
+            gap: 4px;
+            padding: 7px;
+            border: 1px solid #facc15;
+            border-radius: 10px;
+            background: #fef9c3;
+            box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
+        }
+        #summary-stats .amz-sum-block-title {
+            color: #854d0e;
+            font-size: 10px;
+            font-weight: 800;
+            line-height: 1.1;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+        }
+        #summary-stats .amz-sum-row {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-auto-rows: 1fr;
+            gap: 4px;
+        }
+        #summary-stats .amz-sum-row > .badge:not(.d-none) {
+            display: inline-flex;
             align-items: center;
-            white-space: nowrap;
-            text-decoration: none;
+            justify-content: center;
+            gap: 3px;
+            min-width: 0;
+            min-height: 24px;
+            padding: 3px 4px !important;
+            border-radius: 5px;
+            font-size: 11px !important;
+            font-weight: 700;
+            line-height: 1.15;
+            text-align: center;
+            white-space: normal;
+            overflow-wrap: anywhere;
         }
-        #summary-stats .amz-sum-row--yesterday > .badge .summary-trend-dot,
-        #summary-stats .amz-sum-row--listing > .badge .summary-trend-dot,
-        #summary-stats .amz-sum-row--sold > .badge .summary-trend-dot {
-            margin-right: 0.18rem;
+        #summary-stats .summary-trend-dot { margin: 0 2px 0 0; }
+        #summary-stats #amazon-y-utilized-badge,
+        #summary-stats #total-sales-amt-badge,
+        #summary-stats #amazon-ad-sales-badge { grid-column: 1 / -1; }
+        #summary-stats #amazon-ad-sales-badge { grid-row: 1; }
+        /* Give projected sales room for its comparison percentage. */
+        #summary-stats .amz-sum-row--projected { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+        #summary-stats .amz-sum-row--projected > .badge { grid-column: span 2; }
+        #summary-stats #amazon-p-sales-badge { grid-column: span 4; }
+        #summary-stats #amazon-p-acos-badge,
+        #summary-stats #amazon-p-ads-badge,
+        #summary-stats #amazon-p-views-badge,
+        #summary-stats #amazon-p-cvr-badge { grid-column: span 3; }
+        #summary-stats .amz-sum-block--alerts { grid-column: span 2; }
+        #summary-stats .amz-sum-row--alerts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        @media (max-width: 1199.98px) {
+            #summary-stats.amz-sum-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
-        /* Hidden helper badges stay hidden inside the grid */
-        #summary-stats .amz-sum-row > .badge.d-none { display: none !important; }
-        @media (max-width: 1399.98px) {
-            #summary-stats.amz-sum-grid { grid-template-columns: 1fr 1fr; }
-            #summary-stats .amz-sum-block--yesterday,
-            #summary-stats .amz-sum-block--l30,
-            #summary-stats .amz-sum-block--projected,
-            #summary-stats .amz-sum-block--listing,
-            #summary-stats .amz-sum-block--sold,
-            #summary-stats .amz-sum-block--alerts { grid-column: auto; grid-row: auto; }
-            #summary-stats .amz-sum-block--l30,
-            #summary-stats .amz-sum-block--projected,
-            #summary-stats .amz-sum-block--alerts { grid-column: 1 / -1; }
-        }
-        @media (max-width: 767.98px) {
-            #summary-stats.amz-sum-grid { grid-template-columns: 1fr; }
-            #summary-stats .amz-sum-block--l30,
-            #summary-stats .amz-sum-block--projected,
-            #summary-stats .amz-sum-block--alerts { grid-column: 1; }
-            #summary-stats .amz-sum-row--l30 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            #summary-stats .amz-sum-row--projected { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        @media (max-width: 679.98px) {
+            #summary-stats.amz-sum-grid { grid-template-columns: minmax(0, 1fr); }
+            #summary-stats .amz-sum-block--alerts { grid-column: auto; }
+            #summary-stats .amz-sum-row--alerts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
 
         /* Column visibility — 4 groups (Basic / Price / Ads / Other) */
@@ -1036,7 +1039,7 @@
                         })();
                     </script>
 
-                <!-- Summary Stats (display:contents so the badges wrap with the filters) -->
+                <!-- Summary cards -->
                 <div id="summary-stats" class="amz-sum-grid">
                     <div class="amz-sum-block amz-sum-block--yesterday">
                         <div class="amz-sum-block-title">Yesterday</div>
@@ -1060,7 +1063,7 @@
                         </div>
                     </div>
                     <div class="amz-sum-block amz-sum-block--l30">
-                        <div class="amz-sum-block-title">L30</div>
+                        <div class="amz-sum-block-title">L30 · Sales &amp; Profit</div>
                         <div class="amz-sum-row amz-sum-row--l30" role="group" aria-label="L30 metrics">
                             <span class="badge bg-success fs-6 p-2 amz-badge-chart d-none" data-metric="total_pft" data-live-value="0" data-format="money" id="total-pft-amt-badge" style="color: black; font-weight: bold; cursor:pointer;" title="View trend" aria-hidden="true"><span class="summary-trend-dot none" data-metric="total_pft" title="Rolling history"></span>PFT: $0.00</span>
                             <span class="badge bg-primary fs-6 p-2 amz-badge-chart" data-metric="total_sales" data-live-value="{{ (float) ($amazonSalesL30 ?? 0) }}" data-format="money" id="total-sales-amt-badge" style="color: black; font-weight: bold; cursor:pointer;" title="30-day sales from real Amz orders (same source as /amazon/daily-sales). Click badge or dot for trend."><span class="summary-trend-dot none" data-metric="total_sales" title="Rolling history"></span>Sales: ${{ number_format((float) ($amazonSalesL30 ?? 0)) }}</span>
@@ -1068,6 +1071,11 @@
                             <span class="badge bg-info fs-6 p-2 amz-badge-chart" data-metric="npft_pct" data-live-value="{{ (float) (($ordersL30Gpft ?? 0) - (float) ($amazonAdsPercent ?? 0)) }}" data-format="pct" id="avg-pft-badge" style="color: black; font-weight: bold; cursor:pointer;" title="NPFT% = GPFT% − Ads%. GPFT from real Amz orders (same as /amazon/daily-sales). Click for trend."><span class="summary-trend-dot none" data-metric="npft_pct" title="Rolling history"></span>NPFT: {{ (int) round((float) ($ordersL30Gpft ?? 0) - (float) ($amazonAdsPercent ?? 0)) }}%</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="groi_pct" data-live-value="{{ (float) ($ordersL30Groi ?? 0) }}" data-format="pct" id="groi-percent-badge" style="background-color: #6f42c1; color: white; font-weight: bold; cursor:pointer;" title="L30 GROI% = rounded Σ PFT ÷ rounded Σ COGS from real Amz orders — same as /amazon/daily-sales GROI. Click for trend."><span class="summary-trend-dot none" data-metric="groi_pct" title="Rolling history"></span>GROI: {{ (int) round((float) ($ordersL30Groi ?? 0)) }}%</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="nroi_pct" data-live-value="{{ (float) ($ordersL30Nroi ?? 0) }}" data-format="pct" id="nroi-percent-badge" style="background-color: #6f42c1; color: white; font-weight: bold; cursor:pointer;" title="L30 NROI% = (Σ PFT − Ads% × Sales) ÷ Σ COGS. PFT/COGS from real Amz orders (same as /amazon/daily-sales). Click for trend."><span class="summary-trend-dot none" data-metric="nroi_pct" title="Rolling history"></span>NROI: {{ (int) round((float) ($ordersL30Nroi ?? 0)) }}%</span>
+                        </div>
+                    </div>
+                    <div class="amz-sum-block amz-sum-block--ads">
+                        <div class="amz-sum-block-title">L30 · Ads</div>
+                        <div class="amz-sum-row amz-sum-row--ads" role="group" aria-label="L30 advertising metrics">
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="tcos_pct" data-live-value="{{ $amazonAdsPercent !== null ? round((float) $amazonAdsPercent, 1) : 0 }}" data-format="pct" data-invert="1" id="amazon-ads-badge" style="background-color: #fd7e14; color: white; font-weight: bold; cursor:pointer;" title="Amz Ads% (Total Ad Spend / L30 Sales). Lower is better. Click dot for rolling history."><span class="summary-trend-dot none" data-metric="tcos_pct" title="Rolling history"></span>Ads: {{ $amazonAdsPercent !== null ? round($amazonAdsPercent, 1) . '%' : 'N/A' }}</span>
                             <span class="badge fs-6 p-2" id="amazon-ad-sales-badge" style="background-color: #0d6efd; color: white; font-weight: bold;" title="Amazon ad-attributed sales. Same Ad Sales as All Marketplace Master."><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>Ads sales: {{ $amazonAdSales !== null ? '$' . number_format((float) $amazonAdSales) : 'N/A' }}</span>
                             <span class="badge fs-6 p-2" id="amazon-acos-badge" style="background-color: #dc3545; color: white; font-weight: bold;" title="ACOS% = Ad Spend ÷ Ad Sales × 100. Same ACOS as All Marketplace Master. Lower is better."><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>ACOS: {{ $amazonAcosPercent !== null ? round((float) $amazonAcosPercent, 1) . '%' : 'N/A' }}</span>
@@ -1078,11 +1086,6 @@
                             @endphp
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="tcos_pct" data-live-value="{{ $l30TacosV ?? 0 }}" data-format="pct" data-invert="1" id="amazon-tacos-badge" style="background-color: #0d9488; color: white; font-weight: bold; cursor:pointer;" title="TACOS% = L30 ad spend ÷ L30 total sales × 100 (total sales, not just ad sales). Lower is better. Click dot for rolling history."><span class="summary-trend-dot none" data-metric="tcos_pct" title="Rolling history"></span>TACOS%: {{ $l30TacosV !== null ? $l30TacosV . '%' : 'N/A' }}</span>
                             <span class="badge fs-6 p-2" id="amazon-l30-spend-badge" style="background-color: #6f42c1; color: white; font-weight: bold;" title="Amazon L30 ad spend. Same Total Ad Spend as All Marketplace Master (the numerator of Ads%)."><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>L30 spend: {{ isset($amazonL30Spend) && $amazonL30Spend !== null ? '$' . number_format((float) $amazonL30Spend) : 'N/A' }}</span>
-                            <span class="badge bg-success fs-6 p-2" id="avg-cvr-badge" style="color: black; font-weight: bold;" title="L30 CVR% = L30 units ÷ L30 sessions (Σ Views of INV &gt; 0 SKUs) × 100."><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>CVR: 0%</span>
-                            <span class="badge bg-warning fs-6 p-2 d-none" id="avg-price-badge" style="color: black; font-weight: bold;" aria-hidden="true"><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>Price: $0.00</span>
-                            <span class="badge bg-info fs-6 p-2" id="total-views-badge" style="color: black; font-weight: bold;"><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>Views: 0</span>
-                            <span class="badge fs-6 p-2 amz-badge-chart" data-metric="total_l30_orders" data-live-value="{{ (int) ($amazonUnitsSoldL30 ?? 0) }}" id="total-qty-sold-badge" style="background-color: #20c997; color: black; font-weight: bold; cursor:pointer;" title="Total Amz units sold in the last 30 days from real Amz orders (Pacific, through yesterday) — same source as /amazon/daily-sales. Click for trend."><span class="summary-trend-dot none" data-metric="total_l30_orders" title="Rolling history"></span>Qty: {{ number_format((int) ($amazonUnitsSoldL30 ?? 0)) }}</span>
-                            @include('partials.analytics-dil-badge', ['dilChannel' => 'amazon'])
                         </div>
                     </div>
                     @php
@@ -1104,6 +1107,16 @@
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="p_ads_pct" data-live-value="{{ (float) ($pr['p_ads'] ?? 0) }}" data-format="pct" data-invert="1" id="amazon-p-ads-badge" style="background-color: #c2410c; color: white; font-weight: bold; cursor:pointer;" title="P TACOS% = L30 ad spend ÷ P-Sales × 100 (total projected sales, not just ad sales). Lower is better. Click for trend."><span class="summary-trend-dot none" data-metric="p_ads_pct" title="Rolling history"></span>P TACOS%: {{ number_format((float) ($pr['p_ads'] ?? 0), 1) }}%</span>
                             <span class="badge fs-6 p-2 amz-badge-chart" data-metric="p_views" data-live-value="0" data-format="int" id="amazon-p-views-badge" style="background-color: #0d6efd; color: white; font-weight: bold; cursor:pointer;" title="P Views = Σ Views × (P-Sales ÷ L30 Sales). Same 30-day pace as P-Sales. Click for trend."><span class="summary-trend-dot none" data-metric="p_views" title="Rolling history"></span>Views: 0</span>
                             <span class="badge fs-6 p-2" id="amazon-p-cvr-badge" style="background-color: #0d6efd; color: white; font-weight: bold;" title="P CVR% = P Qty ÷ P Views × 100. Both are on the same 30-day pace (L7 units × 30 ÷ 7, and L30 views scaled by P-Sales ÷ L30 Sales)."><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>CVR%: N/A</span>
+                        </div>
+                    </div>
+                    <div class="amz-sum-block amz-sum-block--listing">
+                        <div class="amz-sum-block-title">L30 · Listing</div>
+                        <div class="amz-sum-row amz-sum-row--listing" role="group" aria-label="L30 listing metrics">
+                            <span class="badge bg-success fs-6 p-2" id="avg-cvr-badge" style="color: black; font-weight: bold;" title="L30 CVR% = L30 units ÷ L30 sessions (Σ Views of INV &gt; 0 SKUs) × 100."><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>CVR: 0%</span>
+                            <span class="badge bg-warning fs-6 p-2 d-none" id="avg-price-badge" style="color: black; font-weight: bold;" aria-hidden="true"><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>Price: $0.00</span>
+                            <span class="badge bg-info fs-6 p-2" id="total-views-badge" style="color: black; font-weight: bold;"><span class="summary-trend-dot none" title="No prior-day snapshot yet"></span>Views: 0</span>
+                            <span class="badge fs-6 p-2 amz-badge-chart" data-metric="total_l30_orders" data-live-value="{{ (int) ($amazonUnitsSoldL30 ?? 0) }}" id="total-qty-sold-badge" style="background-color: #20c997; color: black; font-weight: bold; cursor:pointer;" title="Total Amz units sold in the last 30 days from real Amz orders (Pacific, through yesterday) — same source as /amazon/daily-sales. Click for trend."><span class="summary-trend-dot none" data-metric="total_l30_orders" title="Rolling history"></span>Qty: {{ number_format((int) ($amazonUnitsSoldL30 ?? 0)) }}</span>
+                            @include('partials.analytics-dil-badge', ['dilChannel' => 'amazon'])
                         </div>
                     </div>
                     <div class="amz-sum-block amz-sum-block--sold">
