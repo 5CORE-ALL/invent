@@ -652,7 +652,6 @@
                     @include('partials.ebay-sprc-dil', [
                         'ebaySprcDilPart' => 'buttons',
                         'ebaySprcDilChannel' => 'temu',
-                        'ebaySprcDilZeroSoldUsesMinGroi' => true,
                         'ebaySprcDilClampToNearest' => true,
                         'ebaySprcDilIndependentSwitches' => false,
                     ])
@@ -878,7 +877,6 @@
     @include('partials.ebay-sprc-dil', [
         'ebaySprcDilPart' => 'modals',
         'ebaySprcDilChannel' => 'temu',
-        'ebaySprcDilZeroSoldUsesMinGroi' => true,
         'ebaySprcDilClampToNearest' => true,
         'ebaySprcDilIndependentSwitches' => false,
     ])
@@ -1337,7 +1335,7 @@
     @include('partials.ebay-sprc-dil', [
         'ebaySprcDilPart' => 'script',
         'ebaySprcDilChannel' => 'temu',
-        'ebaySprcDilZeroSoldUsesMinGroi' => true,
+        'ebaySprcDilZeroSoldUsesMinGroi' => false,
         'ebaySprcDilClampToNearest' => true,
         'ebaySprcDilIndependentSwitches' => false,
     ])
@@ -6426,17 +6424,17 @@
                         };
                         return val(aRow.getData()) - val(bRow.getData());
                     },
-                    headerTooltip: 'Dil → Target NROI price (before eBay / Amazon / LMP caps). Temu L30 = 0 still uses the Dil-matching slab. Dil below the first From or above the last To uses the nearest slab.',
+                    headerTooltip: 'Target SNROI uses the Dil slab (OV L30 ÷ INV), even when Temu L30 = 0. Dil = 0 uses the 0–0 slab. Outside the ranges, the nearest slab applies.',
                     formatter: function(cell) {
                         const rowData = cell.getRow().getData();
                         if (typeof ebayDilGroiMetaForRow !== 'function') return '';
                         const meta = ebayDilGroiMetaForRow(rowData);
                         if (!meta || !(meta.sprc > 0)) return '';
                         const tip = (typeof ebayDilGroiTipText === 'function')
-                            ? ebayDilGroiTipText(meta, { zeroSoldLabel: '0 Sold Temu L30 → min Target NROI' })
+                            ? ebayDilGroiTipText(meta)
                             : ('Dil ' + (isFinite(meta.dil) ? meta.dil.toFixed(1) : '0') + '%'
                                 + ' → ' + meta.label
-                                + ' → GROI ' + meta.groi + '%'
+                                + ' → SNROI ' + meta.groi + '%'
                                 + ' → $' + meta.sprc.toFixed(2));
                         return '<span title="' + String(tip).replace(/"/g, '&quot;') + '" style="font-weight:600;color:#6f42c1;">$'
                             + Number(meta.sprc).toFixed(2) + '</span>';

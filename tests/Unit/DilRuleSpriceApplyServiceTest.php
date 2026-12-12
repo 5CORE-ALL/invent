@@ -156,12 +156,12 @@ class DilRuleSpriceApplyServiceTest extends TestCase
         $this->assertEqualsWithDelta(45.00, $capped['sprice'], 0.01);
     }
 
-    public function test_temu_zero_sold_uses_order_l30_not_shopify_ov(): void
+    public function test_temu_zero_sold_uses_the_matching_ov_dil_slab_before_cvr(): void
     {
         $out = $this->compute('temu', [
-            'inv' => 58,
-            'dil' => 26,
-            'ov_l30' => 15,
+            'inv' => 100,
+            'dil' => 22,
+            'ov_l30' => 22,
             'temu_l30' => 0,
             'cvr' => 0,
             'lp' => 20,
@@ -170,13 +170,12 @@ class DilRuleSpriceApplyServiceTest extends TestCase
         ]);
 
         $this->assertNotNull($out);
-        // Temu L30 = 0 → min GROI 50, CVR 0 → −10 → 40. Dil slab is skipped.
-        // S PRC is back-solved so Temu SGROI (S R × 0.95) equals 40%.
-        $this->assertEqualsWithDelta(40.0, $out['groi'], 0.01);
-        $this->assertEqualsWithDelta(33.49, $out['sprice'], 0.01);
+        // Dil 22% → 70, CVR 0 → −10 → 60. Temu L30 = 0 does not select the 50% minimum.
+        $this->assertEqualsWithDelta(60.0, $out['groi'], 0.01);
+        $this->assertEqualsWithDelta(38.28, $out['sprice'], 0.01);
     }
 
-    public function test_temu_zero_sold_formula_matches_on_page_sgroi(): void
+    public function test_temu_zero_sold_above_last_slab_matches_on_page_sgroi(): void
     {
         $out = $this->compute('temu', [
             'inv' => 58,
@@ -190,11 +189,11 @@ class DilRuleSpriceApplyServiceTest extends TestCase
         ]);
 
         $this->assertNotNull($out);
-        $this->assertEqualsWithDelta(40.0, $out['groi'], 0.01);
-        $this->assertEqualsWithDelta(23.65, $out['sprice'], 0.01);
+        $this->assertEqualsWithDelta(60.0, $out['groi'], 0.01);
+        $this->assertEqualsWithDelta(25.85, $out['sprice'], 0.01);
         $sgroi = \App\Services\TemuShopifySalesService::sgroiAtSprice($out['sprice'], 9.22, 7.2, 0.0);
         $this->assertNotNull($sgroi);
-        $this->assertEqualsWithDelta(40.0, $sgroi, 0.1);
+        $this->assertEqualsWithDelta(60.0, $sgroi, 0.1);
     }
 
     public function test_temu_sold_uses_dil_slab(): void
@@ -211,7 +210,7 @@ class DilRuleSpriceApplyServiceTest extends TestCase
         ]);
 
         $this->assertNotNull($out);
-        // Temu L30 > 0 → Dil 22% uses 20–25 slab GROI 70 (not 0 Sold min).
+        // Dil 22% uses the 20–25 slab with no CVR adjustment.
         $this->assertEqualsWithDelta(70.0, $out['groi'], 0.01);
     }
 
@@ -222,6 +221,7 @@ class DilRuleSpriceApplyServiceTest extends TestCase
             'dil' => 3,
             'ov_l30' => 2,
             'cvr' => 5,
+            'cvr_60' => 8,
             'lp' => 20,
             'ship' => 0,
             'lmp' => 0,

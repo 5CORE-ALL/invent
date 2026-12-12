@@ -443,8 +443,8 @@ class NewTemuoneSuggestedPriceStore
     }
 
     /**
-     * Dil slab + CVR overlay. Dil 100 + CVR +10 → 110 exactly.
-     * Temu L30 = 0 (0 Sold) uses the lowest Target NROI in the table, same as Temu 1.
+     * Dil is Shopify OV L30 ÷ INV, even when Temu L30 is zero.
+     * The legacy $zeroSold argument is retained for callers passing age points positionally.
      */
     public static function targetSgroi(
         float $inv,
@@ -459,19 +459,11 @@ class NewTemuoneSuggestedPriceStore
         if (! ($inv > 0)) {
             return null;
         }
-        if ($zeroSold) {
-            $slabGroi = AmazonDilGroiRule::minTarget($dilRules);
-            if ($slabGroi === null) {
-                return null;
-            }
-        } else {
-            $rule = AmazonDilGroiRule::matchOrNearest($dil, $dilRules);
-            if ($rule === null) {
-                return null;
-            }
-            $slabGroi = (float) $rule['groi'];
+        $rule = AmazonDilGroiRule::matchOrNearest($dil, $dilRules);
+        if ($rule === null) {
+            return null;
         }
-        $groi = AmazonDilGroiRule::adjustGroiForCvrArrow($slabGroi, $cvr, $cvrPrior, $cvrAdj);
+        $groi = AmazonDilGroiRule::adjustGroiForCvrArrow((float) $rule['groi'], $cvr, $cvrPrior, $cvrAdj);
         // Ageing Rule: the SKU's age band points (resolved by the caller), added after the CVR overlay, floored at 0.
         if ($agePoints != 0.0 && is_finite($groi)) {
             $groi = max(0.0, round((float) $groi + $agePoints, 2));
@@ -513,11 +505,10 @@ class NewTemuoneSuggestedPriceStore
         $dil = (float) ($inputs['dil'] ?? 0);
         $cvr = (float) ($inputs['cvr'] ?? 0);
         $cvr60 = (float) ($inputs['cvr60'] ?? 0);
-        $sold = (float) ($inputs['temu_l30'] ?? $inputs['sold'] ?? 0);
         if (! ($inv > 0) || ! ($lp > 0)) {
             return $empty;
         }
-        $ruleSgroi = self::targetSgroi($inv, $dil, $cvr, $cvr60, $dilRules, $cvrAdj, $sold <= 0, (float) ($inputs['age_points'] ?? 0));
+        $ruleSgroi = self::targetSgroi($inv, $dil, $cvr, $cvr60, $dilRules, $cvrAdj, agePoints: (float) ($inputs['age_points'] ?? 0));
         if ($ruleSgroi === null) {
             return $empty;
         }
@@ -710,15 +701,17 @@ class NewTemuoneSuggestedPriceStore
         }
         $cvr = AmazonDilGroiRule::normalizeCvrAdj($cvrAdj);
         $lmp = $inputs['lmp'] ?? 0;
+        $temuL30 = (int) ($inputs['temu_l30'] ?? $inputs['sold'] ?? 0);
         $payload = [
             // v9: Amazon / eBay caps removed. Rows saved under v8 may be capped to those prices.
             // v10: S R Prc = S PRC × 0.88, S Base = S R (− $2.99 under $30). Saved NTO_S_BASE / SGROI used the old inversion.
             // v11: S PRC inverts SNROI with the Temu margin (S Profit = S R × margin − ship − LP), same as /temu3-decrease.
-            'v' => 11,
+            // Only 0-sold rows can have a cached minimum target instead of their Dil slab.
+            'v' => $temuL30 <= 0 ? 12 : 11,
             'margin' => round((float) ($inputs['margin'] ?? 0), 4),
             'ads' => round((float) ($inputs['ads'] ?? 0), 2),
             'rules' => $normRules,
-            'temu_l30' => (int) ($inputs['temu_l30'] ?? $inputs['sold'] ?? 0),
+            'temu_l30' => $temuL30,
             'cvr_adj' => [
                 'down_lt' => round((float) $cvr['down_lt'], 2),
                 'down_adj' => round((float) $cvr['down_adj'], 2),

@@ -37,10 +37,9 @@ use Throwable;
  * Page-less Sprc Dil → S PRC for Dil tabulator pages that do not have
  * their own nightly save cron (eBay / Amazon / Shopify B2C / Macys / PP / Best Buy do).
  *
- * Same cell math as ebay-sprc-dil: listing Dil, Target NROI (Ads%=0 → GROI), 0-sold min (except
- * Temu 2/3). Temu 1 0 Sold uses temu_orders L30 (same as
- * /temu1-data), not temu_metrics.quantity_purchased_l30. Dil stays Shopify
- * OV L30. CVR overlay where the page uses it, ship excluded on
+ * Same cell math as ebay-sprc-dil: SKU Dil, Target NROI (Ads%=0 → GROI).
+ * Temu orders affect CVR, not the slab: Dil stays Shopify OV L30 ÷ INV
+ * even when Temu L30 is zero. CVR overlay where the page uses it, ship excluded on
  * Wayfair / FB, Newegg Amz floor, LMP cap at SGROI ≥ 20%.
  * Level-only CVR overlay when views > 0.
  */
@@ -450,22 +449,11 @@ class DilRuleSpriceApplyService
             return null;
         }
 
-        $sold = array_key_exists('temu_l30', $row)
-            ? (float) $row['temu_l30']
-            : (float) ($row['ov_l30'] ?? 0);
         $dil = (float) ($row['dil'] ?? 0);
-        $groi = null;
-
-        $isZeroSold = ! empty($cfg['zero_sold_min_groi']) && $sold <= 0;
-        if ($isZeroSold) {
-            $groi = AmazonDilGroiRule::minTarget($dilRules);
-        } elseif (! empty($cfg['match_or_nearest'])) {
-            $rule = AmazonDilGroiRule::matchOrNearest($dil, $dilRules);
-            $groi = $rule !== null ? (float) $rule['groi'] : null;
-        } else {
-            $rule = AmazonDilGroiRule::match($dil, $dilRules);
-            $groi = $rule !== null ? (float) $rule['groi'] : null;
-        }
+        $rule = ! empty($cfg['match_or_nearest'])
+            ? AmazonDilGroiRule::matchOrNearest($dil, $dilRules)
+            : AmazonDilGroiRule::match($dil, $dilRules);
+        $groi = $rule !== null ? (float) $rule['groi'] : null;
         if ($groi === null || ! is_finite($groi)) {
             return null;
         }
@@ -1173,7 +1161,6 @@ class DilRuleSpriceApplyService
      *     views: string|null,
      *     group: string,
      *     exclude_ship: bool,
-     *     zero_sold_min_groi: bool,
      *     match_or_nearest: bool,
      *     cvr_adj: bool,
      *     cvr_adj_requires_views: bool,
@@ -1189,9 +1176,6 @@ class DilRuleSpriceApplyService
             'views' => null,
             'group' => 'sku',
             'exclude_ship' => false,
-            // Off: every INV > 0 SKU uses the Dil-matching slab, including 0 sold (same as the page). The page no longer
-            // prices 0-sold SKUs at the lowest slab, so a server doing it left its price below the page's (blue alerts stuck).
-            'zero_sold_min_groi' => false,
             'match_or_nearest' => false,
             'cvr_adj' => false,
             'cvr_adj_requires_views' => false,
@@ -1208,8 +1192,7 @@ class DilRuleSpriceApplyService
                 'amz_floor' => true,
             ],
             'temu' => [
-                // Temu keeps its own 0-sold rule (lowest slab Target); its page prices 0-sold SKUs separately.
-                'zero_sold_min_groi' => true,
+                'match_or_nearest' => true,
                 'metric' => TemuMetric::class,
                 'view' => TemuDataView::class,
                 'price' => 'base_price',
@@ -1226,7 +1209,6 @@ class DilRuleSpriceApplyService
                 'l30' => 'quantity_purchased_l30',
                 'views' => 'product_impressions_l30',
                 'group' => 'goods_id',
-                'zero_sold_min_groi' => false,
                 'match_or_nearest' => true,
                 'cvr_adj' => true,
                 'live_is_base' => true,
@@ -1237,7 +1219,6 @@ class DilRuleSpriceApplyService
                 'price' => 'base_price',
                 'l30' => null,
                 'group' => 'goods_id',
-                'zero_sold_min_groi' => false,
                 'match_or_nearest' => true,
                 'live_is_base' => true,
             ],

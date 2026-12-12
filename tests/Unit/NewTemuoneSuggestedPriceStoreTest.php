@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Services\Support\NewTemuoneSuggestedPriceStore;
 use App\Services\TemuShopifySalesService;
+use App\Support\AmazonDilGroiRule;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,54 @@ class NewTemuoneSuggestedPriceStoreTest extends TestCase
             $table->softDeletes();
         });
         DB::table('marketplace_percentages')->insert(['marketplace' => 'Temu', 'percentage' => 95]);
+    }
+
+    public function test_zero_temu_sales_do_not_override_ov_dilution_or_its_adjustments(): void
+    {
+        $rules = [
+            AmazonDilGroiRule::make(0, 0, 65),
+            AmazonDilGroiRule::make(0.1, 10, 30),
+            AmazonDilGroiRule::make(10, 25, 80),
+        ];
+        foreach ([[0, 65], [5, 30], [10, 80], [22, 80], [100, 80]] as [$dil, $target]) {
+            foreach ([true, false] as $zeroSold) {
+                $this->assertSame(
+                    (float) $target,
+                    NewTemuoneSuggestedPriceStore::targetSgroi(100, $dil, 8, 8, $rules, null, $zeroSold)
+                );
+            }
+        }
+        // 80% slab, −10 CVR points, +5 age points.
+        $this->assertSame(75.0, NewTemuoneSuggestedPriceStore::targetSgroi(100, 22, 0, 8, $rules, null, true, 5));
+        $this->assertNull(NewTemuoneSuggestedPriceStore::targetSgroi(0, 22, 0, 8, $rules, null, true));
+    }
+
+    public function test_cached_minimum_is_replaced_once_without_overwriting_hand_set_or_cleared_prices(): void
+    {
+        Schema::create('temu_data_view', function (Blueprint $table) {
+            $table->id();
+            $table->string('sku')->unique();
+            $table->json('value');
+            $table->timestamps();
+        });
+        $inputs = ['inv' => 100, 'lp' => 20, 'ship' => 0, 'margin' => 0.95, 'dil' => 22, 'temu_l30' => 0, 'cvr' => 8, 'cvr60' => 8];
+        $rules = AmazonDilGroiRule::defaultsForChannel('temu');
+        // Actual v11 result for the inputs above: 50% minimum instead of the 70% slab.
+        $old = ['NTO_FINGERPRINT' => '4c86ad44bceaa08b6b09a3dbd3c18d7e14b42792', 'NTO_SPRICE' => 35.89, 'NTO_SGROI' => 50];
+        foreach (['AUTO' => $old, 'MANUAL' => $old + ['NTO_MANUAL_SPRICE' => true], 'CLEARED' => ['NTO_CLEARED' => true]] as $sku => $value) {
+            DB::table('temu_data_view')->insert(['sku' => $sku, 'value' => json_encode($value)]);
+        }
+        $store = new NewTemuoneSuggestedPriceStore();
+        $store->loadForSkus(['AUTO', 'MANUAL', 'CLEARED']);
+        $price = $store->resolve('AUTO', $inputs, $rules, null)['sprice'];
+        $this->assertEqualsWithDelta(70, $this->netRoi($price, 20, 0, 0), 0.1);
+        $this->assertSame(35.89, $store->resolve('MANUAL', $inputs, $rules, null)['sprice']);
+        $this->assertSame(0.0, $store->resolve('CLEARED', $inputs, $rules, null)['sprice']);
+        $this->assertSame(1, $store->pendingWriteCount());
+        $store->flush();
+        $store->loadForSkus(['AUTO']);
+        $this->assertSame($price, $store->resolve('AUTO', $inputs, $rules, null)['sprice']);
+        $this->assertSame(0, $store->pendingWriteCount());
     }
 
     public function test_sprice_and_supplier_base_must_match_to_the_cent(): void
