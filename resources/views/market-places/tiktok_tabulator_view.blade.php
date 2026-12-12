@@ -4060,9 +4060,9 @@
                             if (isNaN(percent)) return isParent ?
                                 '<span style="color:#6c757d;">-</span>' : '';
                             const _st = (window.MetricPctColors && MetricPctColors.styleForField((typeof cell !== 'undefined' && cell.getField) ? cell.getField() : 'GPFT%', percent)) || '';
-                            return _st ? `<span style="${_st}">${percent.toFixed(0)}%</span>` : `${percent.toFixed(0)}%`;
+                            return _st ? `<span style="${_st}">${percent}%</span>` : `${percent}%`;
                         },
-                        width: 50
+                        width: 72
                     },
                     {
                         title: "NROI%",
@@ -4090,6 +4090,7 @@
                     {
                         title: "TACOS",
                         field: "TACOS%",
+                        headerTooltip: "Listing TACOS% for pricing. The Ads% column shows the deduction used for NPFT%.",
                         hozAlign: "center",
                         sorter: "number",
                         formatter: function(cell) {
@@ -4108,8 +4109,20 @@
                         width: 55
                     },
                     {
+                        title: "Ads%",
+                        field: "Ads%",
+                        headerTooltip: TTP_CFG.summaryChannel === 'tiktok2'
+                            ? "TikTok 2 has no ad deduction."
+                            : "NPFT deduction: TikTok 1 L30 campaign spend ÷ channel sales. If unavailable, uses Spend 30 ÷ Sales L30 for this row.",
+                        hozAlign: "center",
+                        sorter: "number",
+                        formatter: cell => `${cell.getValue()}%`,
+                        width: 68
+                    },
+                    {
                         title: "NPFT%",
                         field: "PFT %",
+                        headerTooltip: "NPFT% = GPFT% − Ads%.",
                         hozAlign: "center",
                         sorter: "number",
                         formatter: function(cell) {
@@ -4122,9 +4135,9 @@
                             if (isNaN(percent)) return isParent ?
                                 '<span style="color:#6c757d;">-</span>' : '';
                             const _st = (window.MetricPctColors && MetricPctColors.styleForField((typeof cell !== 'undefined' && cell.getField) ? cell.getField() : 'GPFT%', percent)) || '';
-                        return _st ? `<span style="${_st}">${percent.toFixed(0)}%</span>` : `${percent.toFixed(0)}%`;
+                            return _st ? `<span style="${_st}">${percent}%</span>` : `${percent}%`;
                         },
-                        width: 50
+                        width: 72
                     },
                     {
                         title: "Profit",
@@ -5900,7 +5913,7 @@
 
                 // pricing
                 if (
-                    /^(TT Price|lmp_price|lmp_diff_pct|GPFT%|PFT %|ROI%|NROI|Profit|T Profit|Sales L30|LP_productmaster|SPRICE|SGPFT|SPFT|SROI|SNROI|SNPFT|linked_lmp_skus|linked_lmp_sku_add)$/i.test(f) ||
+                    /^(TT Price|lmp_price|lmp_diff_pct|GPFT%|Ads%|PFT %|ROI%|NROI|Profit|T Profit|Sales L30|LP_productmaster|SPRICE|SGPFT|SPFT|SROI|SNROI|SNPFT|linked_lmp_skus|linked_lmp_sku_add)$/i.test(f) ||
                     /\b(prc|lmp|^diff$|gpft|pft|roi|profit|sales|^lp$|sprice|sgpft|spft|sroi|sku\s*link)\b/i.test(tl) ||
                     /^\+$/.test(t)
                 ) {

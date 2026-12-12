@@ -10,6 +10,7 @@ use App\Models\TiktokCampaignReport;
 use App\Models\TiktokGmvAd;
 use App\Models\ShopifySku;
 use App\Models\ChannelMaster;
+use App\Models\ChannelMasterCalculatedData;
 use App\Models\MarketplacePercentage;
 use App\Models\ReverbViewData;
 use App\Models\TiktokShopDataView;
@@ -17,7 +18,9 @@ use App\Models\TiktokTwoShopDataView;
 use App\Models\TiktokShopListingStatus;
 use App\Models\TiktokSkuCompetitor;
 use App\Models\TiktokSkuDailyData;
+use App\Models\TiktokOrder;
 use App\Services\ChannelPromoPricingService;
+use App\Services\TikTokGmvMaxCampaignStore;
 use App\Support\TikTokAdsSkuResolver;
 use App\Services\LmpSkuGroupService;
 use Carbon\Carbon;
@@ -879,7 +882,7 @@ class TikTokPricingController extends Controller
             $processedItem["spend"] = round((float)($metrics['cost'] ?? 0), 2);
             $processedItem["spend_l30"] = round((float)($metrics['cost_l30'] ?? 0), 2);
             $processedItem["spend_l7"] = round((float)($metrics['cost_l7'] ?? 0), 2);
-            $rawAds = $rawAdsBySku[$skuUpper] ?? [
+            $rawAds = $rawAdsBySku[$skuNorm] ?? [
                 'spend_30' => 0.0,
                 'spend_1' => 0.0,
                 'ads_views_30' => 0,
@@ -905,7 +908,7 @@ class TikTokPricingController extends Controller
             $processedItem['ads_roas'] = $rawAds['ads_roas'];
             $processedItem['target_roas'] = $rawAds['target_roas'];
             $processedItem['ads_acos_pct'] = $rawAds['ads_acos_pct'];
-            $gmvAds = $gmvAdsBySku[$skuUpper] ?? [
+            $gmvAds = $gmvAdsBySku[$skuNorm] ?? [
                 'gmv_ad_sold_l30' => 0,
                 'gmv_ad_sold_l1' => 0,
                 'gmv_ad_sales_l30' => 0.0,
@@ -957,7 +960,7 @@ class TikTokPricingController extends Controller
             }
             $salesValue = $ttL30 * $ttPrice;
             $processedItem['TACOS%'] = $salesValue > 0 ? round(($spend / $salesValue) * 100, 2) : 0.0;
-            $processedItem["PFT %"] = round($processedItem["GPFT%"] - $processedItem["TACOS%"], 2);
+            // Listing TACOS stays separate: Dil pricing and suggested returns use it.
             // TikTok 2 Dil Ads% is 0 — SNPFT/SPFT match SGPFT (do not subtract listing TACOS%).
             if ($isTiktokTwo) {
                 $processedItem['SPFT'] = $processedItem['SGPFT'];
@@ -1058,12 +1061,48 @@ class TikTokPricingController extends Controller
 
         // Insert parent summary rows after each group of children with the same Parent
         $processedData = $this->insertTikTokParentRows($processedData);
+        $channelAds = $isTiktokTwo ? 0.0 : $this->tiktokChannelAdsPct();
+        foreach ($processedData as &$row) {
+            $sales = (float) $row['Sales L30'];
+            $hasMargin = !empty($row['is_parent_summary']) ? $sales > 0 : (float) $row['TT Price'] > 0;
+            // With no channel feed, Spend 30 already includes the GMV fallback.
+            // Never add overlapping L7 spend or deduct listing TACOS a second time.
+            $ads = $channelAds ?? ($sales > 0 ? round($row['spend_30'] / $sales * 100, 2) : 0.0);
+            $row['Ads%'] = $hasMargin ? $ads : 0.0;
+            $row['PFT %'] = round($row['GPFT%'] - $row['Ads%'], 2);
+        }
+        unset($row);
 
         return response()->json([
             "message" => "Data fetched successfully",
             "data" => $processedData,
             "status" => 200,
         ]);
+    }
+
+    /** TikTok 1 channel Ads%: dashboard L30 spend over actual L30 sales, as in Channel Master. */
+    private function tiktokChannelAdsPct(): ?float
+    {
+        $campaigns = TikTokGmvMaxCampaignStore::rows('L30');
+        if ($campaigns !== []) {
+            $sales = round(TiktokOrder::salesAmountBetween(...TiktokOrder::californiaDaysWindow(30)));
+            if ($sales > 0) {
+                $spend = round(array_sum(array_column($campaigns, 'cost')), 2);
+
+                return round($spend / $sales * 100, 2);
+            }
+        }
+
+        if (Schema::hasTable('channel_master_calculated_data')) {
+            $pct = ChannelMasterCalculatedData::query()
+                ->whereIn(DB::raw("LOWER(REPLACE(TRIM(channel), ' ', ''))"), ['tiktokshop', 'tiktok'])
+                ->value('ads_percentage');
+            if (is_numeric($pct) && $pct > 0) {
+                return round((float) $pct, 2);
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1271,7 +1310,6 @@ class TikTokPricingController extends Controller
             'CVR%' => $sumTViews > 0 ? round(($sumTtL30 / $sumTViews) * 100, 2) : 0.0,
             'GPFT%' => $gpftPct,
             'TACOS%' => $tacosPct,
-            'PFT %' => $gpftPct,
             'Missing_count' => $dash,
             'LP_productmaster' => $dash,
             'Ship_productmaster' => $dash,
@@ -1767,7 +1805,7 @@ class TikTokPricingController extends Controller
         }
 
         foreach ($rows as $row) {
-            $sku = TikTokAdsSkuResolver::skuFor($row->product_id, $row->campaign_name);
+            $sku = $this->normalizeTiktokSkuKey(TikTokAdsSkuResolver::skuFor($row->product_id, $row->campaign_name));
             if ($sku === '') {
                 continue;
             }
@@ -1882,7 +1920,7 @@ class TikTokPricingController extends Controller
         $ranged = $hasRange && $rows->contains(fn ($r) => in_array(strtoupper(trim((string) ($r->report_range ?? ''))), ['L30', 'L1'], true));
         if ($ranged) {
             foreach ($rows as $row) {
-                $sku = strtoupper(trim((string) ($row->sku ?? '')));
+                $sku = $this->normalizeTiktokSkuKey($row->sku);
                 if ($sku === '' || preg_match('/^\d{1,6}$/', $sku)) {
                     continue;
                 }
@@ -1921,7 +1959,7 @@ class TikTokPricingController extends Controller
 
         $grouped = [];
         foreach ($rows as $row) {
-            $sku = strtoupper(trim((string) ($row->sku ?? '')));
+            $sku = $this->normalizeTiktokSkuKey($row->sku);
             if ($sku === '') {
                 continue;
             }
