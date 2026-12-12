@@ -593,17 +593,16 @@
                 + monitorTile(p.monitor);
         }
 
-        // Team Monitoring box: this month's working hours, opens the employee's own Team Monitoring page.
+        // Team Monitoring box: payroll Hours LM and attendance details for this month.
         function monitorTile(mon) {
             if (!mon || !mon.url) return '';
-            var secs = Number(mon.worked_seconds) || 0;
             var days = Number(mon.days_worked) || 0;
-            var hasData = secs > 0;
-            return '<a class="sal-tile" id="salMonTile" href="' + esc(mon.url) + '" title="Open Team Monitoring to track your working hours this month">'
+            var hasData = mon.worked_label != null || days > 0;
+            return '<a class="sal-tile" id="salMonTile" href="' + esc(mon.url) + '" title="Hours LM from Payroll · Open Team Monitoring">'
                 + '<div class="sal-badge-num mon' + (hasData ? '' : ' none') + '"><i class="ri-time-line" aria-hidden="true"></i></div>'
                 + '<div><div class="sal-tile-label">Team monitoring · ' + esc(mon.month_label || 'this month') + '</div>'
-                + '<div class="sal-tile-main">' + (hasData ? esc(mon.worked_label) : 'No hours yet') + '</div>'
-                + '<div class="sal-tile-sub">' + (hasData
+                + '<div class="sal-tile-main">' + esc(mon.worked_label || '—') + '</div>'
+                + '<div class="sal-tile-sub">' + (days > 0
                     ? days + (days === 1 ? ' day' : ' days') + ' worked · ' + (Number(mon.active_percent) || 0) + '% active · tap to track'
                     : 'Tap to track your working hours') + '</div></div>'
                 + '<i class="ri-arrow-right-up-line sal-tile-go" aria-hidden="true"></i></a>';

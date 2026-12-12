@@ -199,7 +199,7 @@ class SalaryFabController extends Controller
     /**
      * @return array{dar_pct: int, dar_count: int, dar_target: int, dar_band: string, overdue: int, si_count: int}
      */
-    protected function performance(User $user): array
+    protected function performance(User $user, ?PayrollEmployeeSalary $payrollRow): array
     {
         $out = [
             'dar_pct' => 0,
@@ -217,10 +217,8 @@ class SalaryFabController extends Controller
             'monitor' => null,
         ];
 
-        // Team Monitoring box: this user's own working hours for the current month (same figures as the
-        // "This month" view of their Team Monitoring employee page), plus the link to open that page.
         try {
-            $out['monitor'] = $this->monitorMonth($user);
+            $out['monitor'] = $this->monitorMonth($user, $payrollRow);
         } catch (\Throwable $e) {
             // never break the Salary window because of a monitoring problem
         }
@@ -316,12 +314,11 @@ class SalaryFabController extends Controller
     }
 
     /**
-     * Current-month working hours of one user from Team Monitoring (attendance), plus the link to their
-     * own Team Monitoring page for this month. Each user only ever gets their own numbers here.
+     * Current-month Hours LM from payroll, with days worked and activity from Team Monitoring.
      *
      * @return array<string, mixed>
      */
-    protected function monitorMonth(User $user): array
+    protected function monitorMonth(User $user, ?PayrollEmployeeSalary $payrollRow): array
     {
         $timezone = AttendanceTimelineService::defaultTimezone();
         $dayReset = AttendanceTimelineService::defaultDayReset($timezone);
@@ -349,8 +346,12 @@ class SalaryFabController extends Controller
                 ->employeePeriodStats($user, $from, $today, $timezone, $dayReset, false);
         });
 
-        $out['worked_seconds'] = (int) ($stats['active_seconds'] ?? 0);
-        $out['worked_label'] = intdiv($out['worked_seconds'], 3600).'h '.intdiv($out['worked_seconds'] % 3600, 60).'m';
+        // latestRows can fall back to another month for salary, but its hours don't belong here.
+        if ($payrollRow?->month_label === $out['month_label'] && $payrollRow->hours_worked !== null) {
+            $hours = (float) $payrollRow->hours_worked;
+            $out['worked_seconds'] = (int) round($hours * 3600);
+            $out['worked_label'] = round($hours).'h';
+        }
         $out['days_worked'] = (int) ($stats['days_worked'] ?? 0);
         $out['active_percent'] = (int) ($stats['active_percent'] ?? 0);
 
@@ -588,14 +589,15 @@ class SalaryFabController extends Controller
         $isSetter = $this->isSetter($me);
 
         $me->loadMissing('userSalary');
+        $payrollRow = $this->latestRows([$me->id])->get($me->id);
         $mine = $this->payload(
             $me,
-            $this->latestRows([$me->id])->get($me->id),
+            $payrollRow,
             SalaryProjection::where('user_id', $me->id)->first()
         );
 
         // Performance: the logged-in user's OWN DAR % (last 30 days, same as the top bar) and overdue tasks.
-        $mine['performance'] = $this->performance($me);
+        $mine['performance'] = $this->performance($me, $payrollRow);
 
         $data = [
             'success' => true,
