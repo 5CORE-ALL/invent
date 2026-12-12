@@ -49,6 +49,15 @@
                             <option value="gt0">INV &gt; 0</option>
                             <option value="0">INV = 0</option>
                         </select>
+                        <select id="mat-days-filter" class="form-select form-select-sm" aria-label="Days" title="Show sales in the badges and table for this many days">
+                            <option value="">Days: All</option>
+                            <option value="30">Days: 30 Days</option>
+                            <option value="15">Days: 15 Days</option>
+                            <option value="7">Days: 7 Days</option>
+                            <option value="3">Days: 3 Days</option>
+                            <option value="yesterday">Days: Yesterday</option>
+                            <option value="today">Days: Today</option>
+                        </select>
                         <select id="mat-filter" class="form-select form-select-sm" aria-label="Filter" title="Filter by Dil range (per slab)">
                             <option value="">Filter: Dil Range (All Slabs)</option>
                         </select>
@@ -317,6 +326,18 @@
             function skuKey(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ''); }
             let salesLoaded = false, salesFailed = false;
 
+            // "Days" filter: sales for the chosen window (shown in the badges and as a table column).
+            const DAYS = {
+                '30': { label: '30 Days', field: 'l30_sales' },
+                '15': { label: '15 Days', field: 'l15_sales' },
+                '7': { label: '7 Days', field: 'l7_sales' },
+                '3': { label: '3 Days', field: 'l3_sales' },
+                'yesterday': { label: 'Yesterday', field: 'yesterday' },
+                'today': { label: 'Today', field: 'today' },
+            };
+            let activeDays = '';
+            function daysCfg() { return DAYS[activeDays] || null; }
+
             // Per SKU: Inv@SP $ = INV x Std Prc, Inv@LP $ = INV x LP, share of total Inv@SP,
             // and Today / Yesterday sales as a % of the SKU's Inv@SP $ (same as All Marketplace Master).
             function enrichRows(rows, salesBySku) {
@@ -333,11 +354,17 @@
                     r.l30_sales = s ? num(s.l30_sales) : null;
                     // Units on real order lines, last 30 Pacific days. A SKU with no orders is 0 once sales have loaded.
                     r.l30_qty = s ? num(s.l30_qty) : null;
+                    r.l15_sales = s ? num(s.l15_sales) : null;
+                    r.l7_sales = s ? num(s.l7_sales) : null;
+                    r.l3_sales = s ? num(s.l3_sales) : null;
+                    const dc = daysCfg();
+                    r.days_sales = (s && dc) ? num(r[dc.field]) : null;
                 });
                 rows.forEach(function (r) {
                     r.sp_pct = (num(r.INV) > 0 && totalSp > 0) ? r.inv_sp / totalSp * 100 : null;
                     r.y_pct = (r.yesterday != null && r.inv_sp > 0) ? r.yesterday / r.inv_sp * 100 : null;
                     r.t_pct = (r.today != null && r.inv_sp > 0) ? r.today / r.inv_sp * 100 : null;
+                    r.days_pct = (r.days_sales != null && r.inv_sp > 0) ? r.days_sales / r.inv_sp * 100 : null;
                 });
             }
             function slabKey(dil) {
@@ -376,14 +403,15 @@
             // Badge on top: one row per Dil slab with Inv@SP $, Inv@LP $, % of total, sales and sales ÷ Inv@SP $.
             function drawSalesBadge() {
                 const rows = allRows.filter(passesToolbar).filter(function (r) { return num(r.INV) > 0; });
-                const zero = function () { return { n: 0, sp: 0, lp: 0, today: 0, yest: 0, l30: 0 }; };
+                const zero = function () { return { n: 0, sp: 0, lp: 0, today: 0, yest: 0, l30: 0, days: 0 }; };
+                const dc = daysCfg();
                 const acc = {}, tot = zero();
                 SLABS.forEach(function (s) { acc[s.key] = zero(); });
                 rows.forEach(function (r) {
                     const a = acc[slabKey(r.dil)];
                     [a, tot].forEach(function (t) {
                         t.n += 1; t.sp += num(r.inv_sp); t.lp += num(r.inv_lp);
-                        t.today += num(r.today); t.yest += num(r.yesterday); t.l30 += num(r.l30_sales);
+                        t.today += num(r.today); t.yest += num(r.yesterday); t.l30 += num(r.l30_sales); t.days += num(r.days_sales);
                     });
                 });
                 const sales = function (v) { return salesLoaded ? usd(v) : '…'; };
@@ -401,6 +429,7 @@
                         + '<span class="mat-snum">' + sales(a.l30) + '</span>'
                         + '<span class="mat-snum">' + ratio(a.yest, a.sp) + '</span>'
                         + '<span class="mat-snum">' + ratio(a.today, a.sp) + '</span>'
+                        + (dc ? '<span class="mat-snum">' + sales(a.days) + '</span><span class="mat-snum">' + ratio(a.days, a.sp) + '</span>' : '')
                         + '<span class="mat-sdot" style="' + (color ? 'background:' + color + ';' : 'visibility:hidden;') + '"></span></div>';
                 }
                 let html = '<div class="mat-srow mat-shead">'
@@ -409,6 +438,8 @@
                     + '<span class="mat-snum">Today Sales</span><span class="mat-snum">Y Sales</span><span class="mat-snum">L30 Sales</span>'
                     + '<span class="mat-snum" title="Yesterday sales / Inv@SP $">Y Sales Inv %</span>'
                     + '<span class="mat-snum" title="Today sales / Inv@SP $">T Sales Inv %</span>'
+                    + (dc ? '<span class="mat-snum" title="Sales for the selected Days filter">' + esc(dc.label) + ' Sales</span>'
+                        + '<span class="mat-snum" title="Selected Days sales / Inv@SP $">' + esc(dc.label) + ' Inv %</span>' : '')
                     + '<span class="mat-sdot" style="visibility:hidden;"></span></div>';
                 SLABS.forEach(function (s) {
                     html += line(s.label, acc[s.key], 'is-filterable' + (activeBand === s.key ? ' is-active' : ''), s.color, s.key);
@@ -455,6 +486,24 @@
                         },
                     },
                     {
+                        title: 'INV 7D', field: 'inv_7d', sorter: 'number',
+                        headerTooltip: 'INV exactly 7 days ago (Pacific date), from the daily SKU history. Blank = no history for that day.',
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            const r = cell.getRow().getData();
+                            return v == null ? '<span class="text-muted" title="' + esc(dil7Reason(r)) + '">—</span>' : Math.round(num(v)).toLocaleString('en-US');
+                        },
+                    },
+                    {
+                        title: 'L30 7D', field: 'l30_7d', sorter: 'number',
+                        headerTooltip: 'L30 exactly 7 days ago (Pacific date), from the daily SKU history. Blank = no history for that day.',
+                        formatter: function (cell) {
+                            const v = cell.getValue();
+                            const r = cell.getRow().getData();
+                            return v == null ? '<span class="text-muted" title="' + esc(dil7Reason(r)) + '">—</span>' : Math.round(num(v)).toLocaleString('en-US');
+                        },
+                    },
+                    {
                         title: 'Dil % 7D', field: 'dil_7d', sorter: 'number',
                         headerTooltip: 'Dil % exactly 7 days ago (Pacific date), from the daily SKU history. Blank = no history for that day.',
                         formatter: function (cell) {
@@ -498,6 +547,8 @@
                     },
                     { title: 'Y Sales Inv %', field: 'y_pct', sorter: 'number', headerTooltip: 'Yesterday sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
                     { title: 'T Sales Inv %', field: 't_pct', sorter: 'number', headerTooltip: 'Today sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
+                    { title: 'Days Sales', field: 'days_sales', sorter: 'number', visible: false, headerTooltip: 'Sales for the selected Days filter', formatter: function (c) { return c.getValue() == null ? '' : usd(c.getValue()); } },
+                    { title: 'Days Sales Inv %', field: 'days_pct', sorter: 'number', visible: false, headerTooltip: 'Selected Days sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
                 ],
             });
 
@@ -520,6 +571,25 @@
 
             document.getElementById('mat-search').addEventListener('input', applyFilters);
             document.getElementById('mat-inv-filter').addEventListener('change', applyFilters);
+            document.getElementById('mat-days-filter').addEventListener('change', function (e) {
+                activeDays = e.target.value;
+                const dc = daysCfg();
+                allRows.forEach(function (r) {
+                    r.days_sales = (salesLoaded && dc) ? num(r[dc.field]) : null;
+                    r.days_pct = (r.days_sales != null && r.inv_sp > 0) ? r.days_sales / r.inv_sp * 100 : null;
+                });
+                ['days_sales', 'days_pct'].forEach(function (f) {
+                    const col = table.getColumn(f);
+                    if (!col) return;
+                    if (dc) {
+                        col.show();
+                        col.updateDefinition({ title: dc.label + (f === 'days_pct' ? ' Inv %' : ' Sales') });
+                    } else {
+                        col.hide();
+                    }
+                });
+                table.replaceData(allRows).then(applyFilters);
+            });
 
             // "Filter" dropdown: Dil range, one option per slab (stays in sync with the badge/bar clicks).
             const filterSelect = document.getElementById('mat-filter');

@@ -176,6 +176,10 @@ class SalesByDilSlabController extends Controller
                 'today' => round((float) ($s['today'] ?? 0), 2),
                 'yesterday' => round((float) ($s['yesterday'] ?? 0), 2),
                 'l30_sales' => round((float) ($s['l30'] ?? 0), 2),
+                // Sales for the Movement Analysis "Days" filter (Pacific days, today included).
+                'l15_sales' => round((float) ($s['l15'] ?? 0), 2),
+                'l7_sales' => round((float) ($s['l7'] ?? 0), 2),
+                'l3_sales' => round((float) ($s['l3'] ?? 0), 2),
                 // Units on actual order lines in the last 30 Pacific days (today - 29 .. today); not inventory movement.
                 'l30_qty' => (int) ($unitsBySku[$key] ?? 0),
                 // Projected 30-day sales = last 7 days / 7 x 30 (same formula as All Marketplace Master).

@@ -42,6 +42,21 @@
             font-size: 16px;
         }
         .tor-chip-remove:hover { color: #dc3545; }
+        .tor-add-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            border: 1px dashed #94a3b8;
+            background: #fff;
+            color: #0f766e;
+            border-radius: 999px;
+            padding: 3px 10px;
+            margin: 0 0 6px 0;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.4;
+        }
+        .tor-add-tag:hover { background: #f0fdfa; border-color: #0f766e; }
         .tor-color-pick {
             width: 42px;
             height: 34px;
@@ -306,22 +321,21 @@
                 var columns = [
                     { title: 'Rule', field: 'name', minWidth: 160, headerFilter: 'input' },
                     {
-                        title: 'Color', field: 'color', width: 130, hozAlign: 'left',
-                        formatter: function (cell) {
-                            var color = cell.getValue() || '#dc3545';
-                            return '<span class="tor-swatch" style="background:' + esc(color) + '"></span>' + esc(color);
-                        }
-                    },
-                    {
                         title: 'Tagged executives', field: 'executives', minWidth: 280,
                         formatter: function (cell) {
+                            var data = cell.getRow().getData();
                             var rows = cell.getValue() || [];
-                            if (!rows.length) return '<span class="text-muted">None</span>';
-                            return rows.map(function (row) {
-                                var days = parseInt(row.allowed_days, 10);
-                                return '<span class="tor-chip" style="margin-bottom:4px;">' + esc(row.name) +
-                                    ' <strong>' + days + 'd</strong></span>';
-                            }).join('');
+                            var chips = rows.length
+                                ? rows.map(function (row) {
+                                    var days = parseInt(row.allowed_days, 10);
+                                    return '<span class="tor-chip" style="margin-bottom:4px;">' + esc(row.name) +
+                                        ' <strong>' + days + 'd</strong></span>';
+                                }).join('')
+                                : '<span class="text-muted me-2">None</span>';
+                            var add = canEdit
+                                ? '<button type="button" class="tor-add-tag" data-id="' + data.id + '" title="Add another tag"><i class="mdi mdi-plus"></i> Tag</button>'
+                                : '';
+                            return chips + add;
                         }
                     },
                     {
@@ -461,8 +475,14 @@
             });
 
             document.addEventListener('click', function (e) {
+                var addTag = e.target.closest('.tor-add-tag');
                 var edit = e.target.closest('.tor-edit');
                 var del = e.target.closest('.tor-delete');
+                if (addTag && table) {
+                    var addId = parseInt(addTag.getAttribute('data-id'), 10);
+                    var addRow = (table.getData() || []).filter(function (r) { return parseInt(r.id, 10) === addId; })[0];
+                    if (addRow) openModal(addRow);
+                }
                 if (edit && table) {
                     var id = parseInt(edit.getAttribute('data-id'), 10);
                     var row = (table.getData() || []).filter(function (r) { return parseInt(r.id, 10) === id; })[0];

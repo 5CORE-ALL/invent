@@ -69,6 +69,11 @@ class SkuSalesByWindowService
 
     private string $l7From;
 
+    /** First Pacific day of the last-15-days and last-3-days windows (both include today). */
+    private string $l15From;
+
+    private string $l3From;
+
     /** First Pacific day of the strict 30-day unit window (today - 29 .. today = exactly 30 calendar days). */
     private string $l30QtyFrom;
 
@@ -83,7 +88,7 @@ class SkuSalesByWindowService
      */
     public function build(bool $fresh = false): array
     {
-        $key = 'sku_sales_by_window_v4_'.Carbon::now(self::TZ)->toDateString();
+        $key = 'sku_sales_by_window_v5_'.Carbon::now(self::TZ)->toDateString();
         if ($fresh) {
             Cache::forget($key);
         }
@@ -103,6 +108,8 @@ class SkuSalesByWindowService
         $this->l30From = $this->start->toDateString();
         // Last 7 Pacific days including today (used for the Projected column: L7 / 7 x 30).
         $this->l7From = $now->copy()->subDays(6)->toDateString();
+        $this->l15From = $now->copy()->subDays(14)->toDateString();
+        $this->l3From = $now->copy()->subDays(2)->toDateString();
         // Units sold: exactly 30 Pacific calendar days including today. The $ window above reaches one day further back
         // (OV L30 window), so units use their own, stricter start date.
         $this->l30QtyFrom = $now->copy()->subDays(29)->toDateString();
@@ -182,9 +189,15 @@ class SkuSalesByWindowService
     private function bump(array &$bucket, string $k, string $ymd, float $sales): void
     {
         if (! isset($bucket[$k])) {
-            $bucket[$k] = ['today' => 0.0, 'yesterday' => 0.0, 'l7' => 0.0, 'l30' => 0.0];
+            $bucket[$k] = ['today' => 0.0, 'yesterday' => 0.0, 'l3' => 0.0, 'l7' => 0.0, 'l15' => 0.0, 'l30' => 0.0];
         }
         $bucket[$k]['l30'] += $sales;
+        if ($ymd >= $this->l15From) {
+            $bucket[$k]['l15'] += $sales;
+        }
+        if ($ymd >= $this->l3From) {
+            $bucket[$k]['l3'] += $sales;
+        }
         if ($ymd >= $this->l7From) {
             $bucket[$k]['l7'] += $sales;
         }
