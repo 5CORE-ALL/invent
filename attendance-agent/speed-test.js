@@ -20,7 +20,7 @@ function createSpeedTest(api, isWorking, clock = () => performance.now()) {
         // Network failures never block attendance or cause a retry on every heartbeat.
         checkAfter = Date.now() + 15 * 60 * 1000;
         try {
-            const client = api(30000);
+            const client = api(60000);
             const post = async (path, body = {}, options = {}) => {
                 if (signal.aborted || !isWorking(sessionId)) throw new Error('Not working');
                 return client.post(`/speed-test/${path}`, body, { ...options, signal });
@@ -35,7 +35,8 @@ function createSpeedTest(api, isWorking, clock = () => performance.now()) {
             const uploadStreams = Math.min(6, Math.max(1, Number(claim.upload_streams) || 1));
             const legacy = downloadStreams === 1 && uploadStreams === 1;
             if (!run || (legacy && (down !== 2097152 || up !== 524288))) return;
-            if (!legacy && (down !== 4194304 || up !== 1048576 || downloadStreams !== 4 || uploadStreams !== 4)) return;
+            const fast = (down === 4194304 && up === 1048576) || (down === 16777216 && up === 8388608);
+            if (!legacy && (!fast || downloadStreams !== 4 || uploadStreams !== 4)) return;
 
             const samples = [];
             for (let i = 0; i < 3; i++) {
@@ -58,7 +59,7 @@ function createSpeedTest(api, isWorking, clock = () => performance.now()) {
 
             const payload = randomBytes(up);
             const upload = await transfer(uploadStreams, `${run}/upload`, payload, {
-                headers: { 'Content-Type': 'application/octet-stream' },
+                maxBodyLength: up, headers: { 'Content-Type': 'application/octet-stream' },
             });
             if (upload.responses.some(response => !response.data.ok)) return;
 

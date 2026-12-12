@@ -15,7 +15,7 @@ const { createSpeedTest } = require('./speed-test');
 
 const execFileAsync = promisify(execFile);
 const store = new Store();
-const AGENT_VERSION = '1.5.2';
+const AGENT_VERSION = '1.5.3';
 const UPDATE_SNOOZE_MS = 4 * 60 * 60 * 1000;
 let updateCheckTimer = null;
 let lastUpdatePayload = null;

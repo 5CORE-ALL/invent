@@ -848,7 +848,7 @@ class AttendanceAgentController extends Controller
 
         if ($probe === 'download') {
             $bytes = (int) $request->query('bytes', SpeedTestService::DOWNLOAD_BYTES);
-            abort_unless(in_array($bytes, [SpeedTestService::DOWNLOAD_BYTES, SpeedTestService::FAST_DOWNLOAD_BYTES], true), 422);
+            abort_unless(in_array($bytes, [SpeedTestService::DOWNLOAD_BYTES, SpeedTestService::FAST_DOWNLOAD_BYTES, SpeedTestService::FULL_DOWNLOAD_BYTES], true), 422);
 
             return response(str_repeat("\0", $bytes), 200, [
                 'Content-Type' => 'application/octet-stream',
@@ -858,7 +858,7 @@ class AttendanceAgentController extends Controller
         }
         if ($probe === 'upload') {
             $size = strlen($request->getContent());
-            abort_unless(in_array($size, [SpeedTestService::UPLOAD_BYTES, SpeedTestService::FAST_UPLOAD_BYTES], true), 422);
+            abort_unless(in_array($size, [SpeedTestService::UPLOAD_BYTES, SpeedTestService::FAST_UPLOAD_BYTES, SpeedTestService::FULL_UPLOAD_BYTES], true), 422);
         }
 
         return response()->json(['ok' => true]);

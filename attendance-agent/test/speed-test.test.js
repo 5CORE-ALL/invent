@@ -52,6 +52,24 @@ test('several streams report their combined wall-clock throughput', async () => 
     assert.equal(calls.at(-1).body.upload_mbps, 335.54);
 });
 
+test('a longer transfer is accepted and timed the same way', async () => {
+    let now = 0;
+    const full = { run_id: 'run', download_bytes: 16777216, upload_bytes: 8388608, download_streams: 4, upload_streams: 4 };
+    const calls = [];
+    const runner = createSpeedTest(() => ({
+        post: async (path, body) => {
+            calls.push({ path, body });
+            if (path.endsWith('/claim')) return { data: full };
+            if (String(path).includes('/download')) return { data: Buffer.alloc(full.download_bytes) };
+            if (path.endsWith('/complete')) return { data: { retry_after: 1296000 } };
+            return { data: { ok: true } };
+        },
+    }), () => true, () => now += 100);
+    await runner.check(1);
+    assert.equal(calls.at(-1).body.download_mbps, 5368.71);
+    assert.equal(calls.at(-1).body.upload_mbps, 2684.35);
+});
+
 test('skips idle users, respects the server delay and checks a new session independently', async () => {
     let count = 0;
     const post = async () => {

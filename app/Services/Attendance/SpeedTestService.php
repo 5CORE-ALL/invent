@@ -15,6 +15,8 @@ class SpeedTestService
     public const UPLOAD_BYTES = 524288;
     public const FAST_DOWNLOAD_BYTES = 4194304;
     public const FAST_UPLOAD_BYTES = 1048576;
+    public const FULL_DOWNLOAD_BYTES = 16777216;
+    public const FULL_UPLOAD_BYTES = 8388608;
     public const FAST_STREAMS = 4;
     public const INTERVAL_SECONDS = 15 * 86400;
 
@@ -70,12 +72,14 @@ class SpeedTestService
                 'scheduled_at' => $now->copy()->addMinutes(15),
             ]);
 
-            $fast = version_compare((string) $agentVersion, '1.5.2', '>=');
+            $version = (string) $agentVersion;
+            $full = version_compare($version, '1.5.3', '>=');
+            $fast = $full || version_compare($version, '1.5.2', '>=');
 
             return [
                 'run_id' => $run,
-                'download_bytes' => $fast ? self::FAST_DOWNLOAD_BYTES : self::DOWNLOAD_BYTES,
-                'upload_bytes' => $fast ? self::FAST_UPLOAD_BYTES : self::UPLOAD_BYTES,
+                'download_bytes' => $full ? self::FULL_DOWNLOAD_BYTES : ($fast ? self::FAST_DOWNLOAD_BYTES : self::DOWNLOAD_BYTES),
+                'upload_bytes' => $full ? self::FULL_UPLOAD_BYTES : ($fast ? self::FAST_UPLOAD_BYTES : self::UPLOAD_BYTES),
                 'download_streams' => $fast ? self::FAST_STREAMS : 1,
                 'upload_streams' => $fast ? self::FAST_STREAMS : 1,
             ];
