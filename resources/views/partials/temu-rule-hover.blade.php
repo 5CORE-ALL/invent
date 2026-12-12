@@ -878,6 +878,11 @@
                     'This SKU is on the Inv days clearance list (YES), so S PRC shows <b>C</b>. No S PRC is saved or pushed for it.'));
                 return { title: 'S PRC — (Clearance)', sub: rowSub, steps: steps, notes: notes, finalNote: '' };
             }
+            if (SB_IS_NE && window.neIsSavedIncrease?.(d)) {
+                steps.push(temuRuleStep('ok', 'Manual Increase',
+                    'Saved from Newegg Price without applying Amazon, Std or LMP limits. Clear or replace S PRC to resume rule pricing.'));
+                return { title: rowTitle, sub: sku + ' · Manual Increase', steps, notes, finalNote: '' };
+            }
 
             let base = 0;
             let n = 1;
@@ -976,6 +981,16 @@
                 const lmp = {{ $sbp }}RowLmp(d);
                 const amz = {{ $sbp }}AmzPrice(d);
                 const inv = parseFloat(d.INV != null ? d.INV : d.inv) || 0;
+                @if($temuRuleHoverKind === 'wayfair')
+                const source = temuRuleEsc(d.price_source || 'Stored price (unverified)');
+                const synced = d.price_synced_at ? ' · ' + temuRuleEsc(d.price_synced_at) : '';
+                steps.push(temuRuleStep('info', '1 · Source', source + synced
+                    + '. Compare with <b>Current Base Cost</b> in Partner Home, not the customer-facing retail price.'));
+                const matches = shown > 0 && Math.round(shown * 100) === Math.round(price * 100);
+                steps.push(temuRuleStep(matches ? 'ok' : 'info', '2 · S PRC',
+                    (shown > 0 ? 'S PRC ' + temuRuleMoney(shown) + (matches ? ' matches' : ' differs from') + ' the recorded price. ' : '')
+                    + 'Push Prc saves S PRC for upload. Price updates separately when the base cost is imported.'));
+                @else
                 steps.push(temuRuleStep('info', '1 · Source', (SB_IS_NE ? 'Price is the <b>live Newegg listing price</b>. A pushed price shows here after it is applied on Newegg.' : SB_IS_BB ? 'Price is the <b>Best Buy listed price</b> from the MCM OF21 sync. A pushed price shows here only after the next sync.' : SB_IS_SHEIN ? 'Sp. Price is the <b>live Shein special offer price</b>. It changes only when a new price is pushed to Shein.' : SB_IS_PLS ? 'Price is the <b>live ProLightSounds Shopify price</b>. It changes only when a new price is pushed to ProLightSounds.' : SB_IS_MERC ? 'Price is the <b>Mercari With Ship listing price</b> from the Mercari price / sold upload. It changes only when a new price is uploaded.' : SB_IS_TT ? 'Price is the <b>live TikTok Shop listing price</b> (TT Price). It changes only when a new price is pushed to TikTok.' : SB_IS_FAIRE ? 'Price is the <b>Faire wholesale price</b>. It changes only when a new price is pushed to Faire.' : SB_IS_AE ? 'Price is the <b>live AliExpress listing price</b>. It changes only when a new price is pushed to AliExpress.' : SB_IS_DOBA ? 'Price is the <b>Doba listing price</b> (anticipated income from the Doba sync). It changes only when a new price is pushed to Doba.' : SB_IS_TOPDAWG ? 'Price is the <b>live TopDawg listing price</b> (TD Price). A pushed price goes to TopDawg review first (1–24h) before TD Price follows.' : SB_IS_REVERB ? 'Price is the <b>live Reverb listing price</b> (RV Price). It changes only when a new price is pushed to Reverb.' : SB_IS_WAYFAIR ? 'Price is the <b>Wayfair price</b> from the uploaded price sheet. It changes only when a new price sheet is uploaded.' : SB_IS_DEPOP ? 'Price is the <b>Depop listing price</b> from the Depop upload. It changes only when a new price is uploaded.' : SB_IS_B2B ? 'Price is the <b>live website price</b> (business5core.com). It changes only when a new price is pushed to the website.' : 'Price is the <b>live Shopify B2C listing price</b>. It changes only when a new price is pushed to Shopify.')));
                 if (shown > 0) {
                     if (Math.abs(shown - price) <= 0.009) {
@@ -987,6 +1002,7 @@
                 } else {
                     steps.push(temuRuleStep('skip', '2 · S PRC', 'No S PRC yet, so there is nothing waiting to be pushed.'));
                 }
+                @endif
                 const diff = {{ $sbp }}StdPrcDiffPct(d);
                 if (diff !== null) {
                     steps.push(temuRuleStep(diff > temuRuleDiffCfg().gt_pct || diff < -5 ? 'warn' : 'ok', '3 · vs Std Prc',

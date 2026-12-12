@@ -635,7 +635,8 @@ class DilRuleSpriceApplyService
             if (is_numeric($sprice) && (float) $sprice > 0) {
                 $savedBySku[$key] = round((float) $sprice, 2);
                 // Set from the Price Increase modal (Temu 3): kept as typed, the rules do not recompute it
-                if (! empty($val['SPRICE_MANUAL'])) {
+                if (! empty($val['SPRICE_MANUAL'])
+                    || ($this->channel === 'newegg' && NeweggDataView::isSavedIncrease($val, (float) $sprice))) {
                     $manualBySku[$key] = true;
                 }
             }

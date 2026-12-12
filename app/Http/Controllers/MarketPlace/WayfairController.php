@@ -547,44 +547,8 @@ class WayfairController extends Controller
 
             if (in_array($extension, ['xlsx', 'xls'], true) || $this->isExcelFileForWayfairPricing($path)) {
                 $spreadsheet = IOFactory::load($path);
-                $sheetRows = $spreadsheet->getActiveSheet()->toArray();
-                $sheetRows = $this->dropWayfairPricingHeaderRows($sheetRows);
-                if (empty($sheetRows)) {
-                    return response()->json(['success' => false, 'message' => 'No data rows after headers.'], 422, [], JSON_INVALID_UTF8_SUBSTITUTE);
-                }
-                $headerRow = array_shift($sheetRows);
-                $indexes = $this->resolveWayfairPricingColumnIndexes($headerRow);
-                $skuIndex = $indexes['sku'];
-                $priceIndex = $indexes['price'];
-                $stockIndex = $indexes['stock'];
-
-                if ($skuIndex === false || $priceIndex === false) {
-                    $preview = implode(', ', array_slice(array_map(
-                        fn ($h) => $this->normalizeWayfairPricingHeaderCell($h),
-                        $headerRow
-                    ), 0, 30));
-
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Could not find Supplier Part Number (or SKU) and price columns. Expected Wayfair pricing sheet (Supplier Part Number, New Base Cost / Current Base Cost). Seen: [' . $preview . '].',
-                    ], 422, [], JSON_INVALID_UTF8_SUBSTITUTE);
-                }
-
-                $updated = 0;
-                foreach ($sheetRows as $row) {
-                    $sku = $this->normalizeWayfairPricingSku(trim((string) ($row[$skuIndex] ?? '')));
-                    if ($sku === '') {
-                        continue;
-                    }
-                    $rawPrice = trim((string) ($row[$priceIndex] ?? ''));
-                    $price = (float) preg_replace('/[^0-9.\-]/', '', $rawPrice);
-                    $wfStock = $stockIndex !== false ? (int) preg_replace('/[^0-9\-]/', '', trim((string) ($row[$stockIndex] ?? '0'))) : 0;
-                    WayfairPricingPrice::updateOrCreate(
-                        ['sku' => $sku],
-                        ['price' => max(0, $price), 'wayfair_stock' => max(0, $wfStock)]
-                    );
-                    $updated++;
-                }
+                $allRows = ($spreadsheet->getSheetByName('Pricing') ?? $spreadsheet->getActiveSheet())->toArray();
+                $spreadsheet->disconnectWorksheets();
             } else {
                 $handle = fopen($path, 'r');
                 if (!$handle) {
@@ -605,52 +569,46 @@ class WayfairController extends Controller
                 $delimiter = (substr_count($firstLine, "\t") > substr_count($firstLine, ',')) ? "\t" : ',';
 
                 $allRows = [];
-                while (($row = fgetcsv($handle, 0, $delimiter)) !== false) {
+                while (($row = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
                     $allRows[] = $row;
                 }
                 fclose($handle);
+            }
 
-                $allRows = $this->dropWayfairPricingHeaderRows($allRows);
-                if (empty($allRows)) {
-                    return response()->json(['success' => false, 'message' => 'Price sheet is empty.'], 422, [], JSON_INVALID_UTF8_SUBSTITUTE);
+            $allRows = $this->dropWayfairPricingHeaderRows($allRows);
+            $indexes = $this->resolveWayfairPricingColumnIndexes(array_shift($allRows) ?? []);
+            if ($indexes['sku'] === false || $indexes['price'] === false) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Expected Supplier Part Number (or SKU) and Current Base Cost (or price). New Base Cost is a proposed change.',
+                ], 422);
+            }
+
+            $updated = 0;
+            $trackSource = \Illuminate\Support\Facades\Schema::hasColumns('wayfair_pricing_prices', ['price_po_number', 'price_po_date', 'price_synced_at']);
+            foreach ($allRows as $row) {
+                $sku = $this->normalizeWayfairPricingSku(trim((string) ($row[$indexes['sku']] ?? '')));
+                $raw = trim((string) ($row[$indexes['price']] ?? ''));
+                if ($sku === '' || !preg_match('/^\$?\s*(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/', $raw)) {
+                    continue;
                 }
-
-                $headerRow = array_shift($allRows);
-                $indexes = $this->resolveWayfairPricingColumnIndexes($headerRow);
-                $skuIndex = $indexes['sku'];
-                $priceIndex = $indexes['price'];
-                $stockIndex = $indexes['stock'];
-
-                if ($skuIndex === false || $priceIndex === false) {
-                    $preview = implode(', ', array_slice(array_map(
-                        fn ($h) => $this->normalizeWayfairPricingHeaderCell($h),
-                        $headerRow
-                    ), 0, 30));
-
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Could not find Supplier Part Number (or SKU) and price columns. Seen: [' . $preview . '].',
-                    ], 422, [], JSON_INVALID_UTF8_SUBSTITUTE);
+                $price = round((float) str_replace(['$', ','], '', $raw), 2);
+                if ($price <= 0) {
+                    continue;
                 }
-
-                $updated = 0;
-                foreach ($allRows as $row) {
-                    if (!$row || count(array_filter($row, fn ($v) => $v !== '' && $v !== null)) === 0) {
-                        continue;
-                    }
-                    $sku = $this->normalizeWayfairPricingSku(trim((string) ($row[$skuIndex] ?? '')));
-                    if ($sku === '') {
-                        continue;
-                    }
-                    $rawPrice = trim((string) ($row[$priceIndex] ?? ''));
-                    $price = (float) preg_replace('/[^0-9.\-]/', '', $rawPrice);
-                    $wfStock = $stockIndex !== false ? (int) preg_replace('/[^0-9\-]/', '', trim((string) ($row[$stockIndex] ?? '0'))) : 0;
-                    WayfairPricingPrice::updateOrCreate(
-                        ['sku' => $sku],
-                        ['price' => max(0, $price), 'wayfair_stock' => max(0, $wfStock)]
-                    );
-                    $updated++;
+                $attrs = ['price' => $price];
+                $stock = $indexes['stock'] !== false ? trim((string) ($row[$indexes['stock']] ?? '')) : '';
+                if (is_numeric($stock)) {
+                    $attrs['wayfair_stock'] = max(0, (int) $stock);
                 }
+                if ($trackSource) {
+                    $attrs += ['price_po_number' => 'BASE_COST_SHEET', 'price_po_date' => null, 'price_synced_at' => now()];
+                }
+                WayfairPricingPrice::upsertBySku($sku, $attrs);
+                $updated++;
+            }
+            if (!$updated) {
+                return response()->json(['success' => false, 'message' => 'No valid current base costs found. No prices changed.'], 422);
             }
 
             return response()->json([
@@ -815,6 +773,13 @@ class WayfairController extends Controller
                     'is_parent'   => false,
                     'image'       => $imageSrc,
                     'price'       => round($price, 2),
+                    'price_source' => match ($priceRow?->price_po_number) {
+                        \App\Services\Wayfair\WayfairBaseCostPullService::SOURCE_MARK => 'Partner Home export',
+                        'BASE_COST_SHEET' => 'Base cost sheet',
+                        null, '' => 'Stored price (unverified)',
+                        default => 'Purchase order (may include discounts)',
+                    },
+                    'price_synced_at' => $priceRow?->price_synced_at,
                     'STANDARD_PRICE' => $amazonStandardPrices[strtoupper(trim((string) $productMaster->sku))] ?? null,
                     'lmp'         => null,
                     'lmp_link'    => null,
@@ -1191,7 +1156,9 @@ class WayfairController extends Controller
 
     private function normalizeWayfairPricingHeaderCell($value): string
     {
-        $s = strtolower(trim(preg_replace('/[^a-zA-Z0-9_ ]/', ' ', (string) $value)));
+        // Partner Home uses machine headers like SupplierPartNumber and CurrentBaseCost.
+        $value = preg_replace('/(?<=[a-z])(?=[A-Z])/', ' ', (string) $value);
+        $s = strtolower(trim(preg_replace('/[^a-zA-Z0-9_ ]/', ' ', $value)));
 
         return trim(preg_replace('/\s+/', ' ', $s));
     }
@@ -1249,25 +1216,14 @@ class WayfairController extends Controller
             }
         }
 
-        $priceNames = [
-            'new base cost',
-            'new base cost usd',
-            'current base cost',
-            'current base cost usd',
-            'new map usd',
-            'current map usd',
-            'new msrp usd',
-            'base cost',
-            'price',
-        ];
-        $priceIndex = $findExact($headers, $priceNames);
+        // Never substitute the proposed New Base Cost, MAP or MSRP for the current supplier cost.
+        $priceIndex = $findExact($headers, ['current base cost usd', 'current base cost']);
         if ($priceIndex === false) {
-            $priceIndex = $findContains($headers, [
-                'new base cost',
-                'current base cost',
-                'new map',
-                'base cost',
-            ]);
+            // BaseCost is the writable (proposed) field in a Partner Home machine header.
+            $priceIndex = $findExact($headers, ['price', 'base cost usd', 'base cost']);
+            if ($priceIndex !== false && strcasecmp(trim((string) $headerRow[$priceIndex]), 'BaseCost') === 0) {
+                $priceIndex = false;
+            }
         }
 
         $stockNames = [

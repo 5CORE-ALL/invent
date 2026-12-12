@@ -301,7 +301,7 @@
                         </a>
                     </p>
                     <input type="file" class="form-control" id="wfPriceSheetFile" accept=".xlsx,.xls,.csv,.txt">
-                    <small class="text-muted d-block mt-2">Minimum columns: <strong>Supplier Part Number</strong> (stored as <code>sku</code>) or column named <strong>sku</strong>, <strong>price</strong>, optional <strong>wayfair stock</strong> / <strong>wayfair_stock</strong>. Full Wayfair export (New Base Cost, etc.) also supported. TSV/CSV/Excel.</small>
+                    <small class="text-muted d-block mt-2">Upload a Partner Home export with <strong>Supplier Part Number</strong> and <strong>Current Base Cost</strong>, or a sheet with <strong>sku</strong>, <strong>price</strong> and optional <strong>wayfair stock</strong>. Proposed New Base Cost and blank prices are ignored. TSV/CSV/Excel.</small>
                     <div class="mt-2 small text-muted">
                         Alternate static examples:
                         <a href="{{ asset('sample_excel/wayfair_pricing_sample.csv') }}" class="text-decoration-none" download>supplier part</a>
@@ -1891,6 +1891,7 @@
                     },
                     {
                         title: 'Price', field: 'price', sorter: 'number', hozAlign: 'right',
+                        headerTooltip: 'Last recorded Wayfair supplier base cost, not storefront retail. Hover for source and sync time. Push Prc saves S PRC for the next upload.',
                         cellMouseEnter: function(e, cell) { if (typeof temuRuleTipShow === 'function') temuRuleTipShow('price', cell); },
                         cellMouseLeave: function() { if (typeof temuRuleTipScheduleHide === 'function') temuRuleTipScheduleHide(); },
                         formatter: function(cell) {

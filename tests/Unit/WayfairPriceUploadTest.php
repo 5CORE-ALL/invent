@@ -27,7 +27,7 @@ class WayfairPriceUploadTest extends TestCase
     {
         parent::setUp();
 
-        if (! extension_loaded('pdo_sqlite')) {
+        if (! in_array('sqlite', \PDO::getAvailableDrivers(), true)) {
             $this->markTestSkipped('pdo_sqlite is required for Wayfair upload tests.');
         }
 

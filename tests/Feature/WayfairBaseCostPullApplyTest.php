@@ -2,9 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\MarketPlace\CvrMasterController;
+use App\Models\WayfairDataView;
+use App\Services\ChannelLivePriceSync;
 use App\Services\Wayfair\WayfairBaseCostPullService;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 /**
@@ -62,6 +70,77 @@ class WayfairBaseCostPullApplyTest extends TestCase
     private function price(string $sku): float
     {
         return (float) DB::table('wayfair_pricing_prices')->where('sku', $sku)->value('price');
+    }
+
+    public function test_push_stages_sprice_without_changing_price_until_partner_home_import(): void
+    {
+        Http::fake();
+        Schema::create('wayfair_data_view', function ($t) {
+            $t->id();
+            $t->string('sku');
+            $t->json('value');
+            $t->timestamps();
+        });
+        $this->seedPrices(['A' => 41.98, 'B' => 15.50]);
+        $response = app(CvrMasterController::class)->pushPriceToAmazon(Request::create('/cvr-master-push-price', 'POST', [
+            'marketplace' => 'wayfair', 'sku' => 'A', 'price' => 39.99,
+        ]));
+        $this->assertTrue($response->getData(true)['staged']);
+        $this->assertSame(41.98, $this->price('A'));
+        ChannelLivePriceSync::confirmAfterPush('wayfair', 'A', 39.99);
+        ChannelLivePriceSync::writeLive('wf', 'A', 39.99);
+        $this->assertSame(41.98, $this->price('A'));
+        $this->assertSame([], ChannelLivePriceSync::skusAlreadyLive('wayfair', ['A' => 39.99]));
+        $stored = WayfairDataView::where('sku', 'A')->firstOrFail()->value;
+        $this->assertSame(39.99, $stored['SPRICE']);
+        $this->assertSame('saved', $stored['SPRICE_STATUS']);
+        $this->assertArrayNotHasKey('SPRICE_PUSHED_VALUE', $stored);
+
+        (new WayfairBaseCostPullService())->apply($this->export(['A' => 39.99, 'B' => 15.50]));
+        $this->assertSame(39.99, $this->price('A'));
+        $this->assertSame(['A'], ChannelLivePriceSync::skusAlreadyLive('wayfair', ['A' => 39.99]));
+        Http::assertNothingSent();
+    }
+
+    public function test_manual_import_prefers_current_base_cost_and_preserves_missing_cost_and_stock(): void
+    {
+        $this->withoutMiddleware();
+        $this->seedPrices(['A' => 20, 'B' => 25]);
+        DB::table('wayfair_pricing_prices')->update(['wayfair_stock' => 5]);
+        $csv = "Supplier Part Number,New Base Cost,Current Base Cost (USD),New MSRP USD\nA,39.99,41.98,60\nB,12,,20\n";
+        $this->post('/wayfair/pricing-upload-price', ['price_file' => UploadedFile::fake()->createWithContent('cost.csv', $csv)])
+            ->assertOk()->assertJsonPath('updated', 1);
+        $this->assertSame(41.98, $this->price('A'));
+        $this->assertSame(25.0, $this->price('B'));
+        $this->assertSame(5, DB::table('wayfair_pricing_prices')->where('sku', 'A')->value('wayfair_stock'));
+        $this->post('/wayfair/pricing-upload-price', [
+            'price_file' => UploadedFile::fake()->createWithContent('proposed.csv', "sku,New Base Cost,New MAP USD\nA,19,40\n"),
+        ])->assertStatus(422);
+        $this->post('/wayfair/pricing-upload-price', [
+            'price_file' => UploadedFile::fake()->createWithContent('outgoing.csv', "SupplierPartNumber,BaseCost\nA,19\n"),
+        ])->assertStatus(422);
+        $this->assertSame(41.98, $this->price('A'));
+        $this->post('/wayfair/pricing-upload-price', [
+            'price_file' => UploadedFile::fake()->createWithContent('prices.csv', "sku,price,wayfair_stock\nA,18.23,0\n"),
+        ])->assertOk();
+        $this->assertSame(18.23, $this->price('A'));
+        $this->assertSame(0, DB::table('wayfair_pricing_prices')->where('sku', 'A')->value('wayfair_stock'));
+    }
+
+    public function test_partner_home_workbook_uses_pricing_tab_even_when_not_active(): void
+    {
+        $this->withoutMiddleware();
+        $this->seedPrices(['A' => 20]);
+        $book = new Spreadsheet();
+        $sheet = $book->createSheet()->setTitle('Pricing');
+        $sheet->fromArray(['SupplierPartNumber', 'BaseCost', 'CurrentBaseCost'], null, 'A2');
+        $sheet->fromArray(['A', 39.99, 41.98], null, 'A5');
+        $book->setActiveSheetIndex(0);
+        $file = UploadedFile::fake()->create('export.xlsx');
+        (new Xlsx($book))->save($file->getPathname());
+        $this->post('/wayfair/pricing-upload-price', ['price_file' => $file])
+            ->assertOk()->assertJsonPath('updated', 1);
+        $this->assertSame(41.98, $this->price('A'));
     }
 
     public function test_changed_price_is_saved_and_unchanged_is_stamped(): void

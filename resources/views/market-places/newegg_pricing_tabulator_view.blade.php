@@ -295,7 +295,7 @@
                         <button type="button" id="sprice-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end" id="newegg-price-pct-dropdown">
                             <li><a class="dropdown-item" href="#" data-mode="decrease"><i class="fas fa-minus-circle text-warning"></i> Decrease</a></li>
-                            <li><a class="dropdown-item" href="#" data-mode="increase"><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
+                            <li><a class="dropdown-item" href="#" data-mode="increase" title="Increase from Newegg Price without matching Amazon. Clear or replace S PRC to resume rule pricing."><i class="fas fa-plus-circle text-success"></i> Increase</a></li>
                             <li><a class="dropdown-item" href="#" data-mode="same"><i class="fas fa-equals text-info"></i> Same Price</a></li>
                             <li><a class="dropdown-item" href="#" data-mode="target_snroi" title="Set S PRC so SNROI% equals the % you enter"><i class="fas fa-bullseye text-primary"></i> Target SNROI%</a></li>
                             <li><a class="dropdown-item" href="#" data-mode="target_sgroi" title="Set S PRC so SGROI% equals the % you enter"><i class="fas fa-bullseye text-danger"></i> Target SGROI%</a></li>
@@ -873,16 +873,23 @@
             return value > 0 ? Math.round(value * 100) / 100 : 0;
         }
 
-        /** Sprc Dil below A Price uses A Price. Sprc Dil at or above A Price stays. */
         function neIsClearance(data) {
             return typeof window.chStdIsClearance === 'function' && !!window.chStdIsClearance(data);
         }
+        function neIsSavedIncrease(data, price) {
+            const amount = Number(data?.increase_sprice);
+            return amount > 0 && !neIsClearance(data)
+                && Math.round(amount * 100) === Math.round(neDisplayedSpriceRaw(data) * 100)
+                && (price === undefined || Math.round(amount * 100) === Math.round(price * 100));
+        }
+        window.neIsSavedIncrease = neIsSavedIncrease;
         function neShownSprice(data) {
             // Clearance SKUs: only the Clearance Target NROI% applies (last row of the Sprc Dil modal), in either rule mode.
             // No slab, Diff, LMP, Std or A Price rule touches it. The cell shows the price with the red C.
             if (neIsClearance(data)) {
                 return typeof window.ebayClearancePriceForRow === 'function' ? window.ebayClearancePriceForRow(data) : 0;
             }
+            if (neIsSavedIncrease(data)) return Number(data.increase_sprice);
             return neApplyAmzFloor(data, neDisplayedSpriceRaw(data));
         }
         window.neShownSprice = neShownSprice;
@@ -928,7 +935,7 @@
 
         function neHasAmzFloor(data) {
             if (!data || !data.sku) return false;
-            if (neIsClearance(data)) return false;
+            if (neIsClearance(data) || neIsSavedIncrease(data)) return false;
             let discounted = 0;
             if (typeof ebayDilGroiMetaForRow === 'function') {
                 const meta = ebayDilGroiMetaForRow(data);
@@ -938,8 +945,7 @@
             if (!(discounted > 0)) discounted = nePriceBeforeAmzFloor(data);
             const amz = neAmzPrice(data);
             if (!(discounted > 0) || !(amz > 0) || discounted >= amz - 0.0001) return false;
-            const shown = neApplyAmzFloor(data, discounted);
-            return shown > 0 && Math.abs(shown - amz) <= 0.015;
+            return Math.round(neShownSprice(data) * 100) === Math.round(amz * 100);
         }
 
         function neShowAmzLabel(data) {
@@ -1907,7 +1913,7 @@
                         cellMouseLeave: function() { if (typeof temuRuleTipScheduleHide === 'function') temuRuleTipScheduleHide(); },
                         sorter: tabSortBlankLast(function(rd) { return neShownSprice(rd || {}); }, true),
                         editable: false,
-                        headerTooltip: "Not editable. If Sprc Dil is below A Price, S PRC uses A Price. If Sprc Dil is at or above A Price, S PRC keeps Sprc Dil. Blue triangle = S PRC ≠ Price. Red triangle = S PRC raised to Amz or capped at LMP.",
+                        headerTooltip: "Manual Increase uses Newegg Price without matching Amazon. Rule prices below A Price use A Price. Blue triangle = S PRC ≠ Price. Red triangle = S PRC raised to Amz or capped at LMP.",
                         formatter: function(cell) {
                             const d = cell.getRow().getData();
                             if (!neIsParentRow(d) && neIsClearance(d)) {
@@ -1927,7 +1933,7 @@
                             const live = parseFloat(d.price) || 0;
                             const lmp = parseFloat(d.lmp_price || d.lmp || d.LMP) || 0;
                             const cap = window.SpriceLmpCap ? SpriceLmpCap.apply(d, value) : null;
-                            let overLmp = cap ? cap.alert : (lmp > 0 && value + 0.0001 >= lmp);
+                            let overLmp = !neIsSavedIncrease(d) && (cap ? cap.alert : (lmp > 0 && value + 0.0001 >= lmp));
                             let redTri = overLmp ? (cap ? cap.triangleHtml : '<i class="fas fa-exclamation-triangle" style="color:#dc3545;font-size:10px;margin-left:3px;" title="S PRC capped at LMP"></i>') : '';
                             const amzFloor = neHasAmzFloor(d);
                             value = neShownSprice(d);
@@ -2262,7 +2268,7 @@
 
                 if (field === "sprice") {
                     let savePrice = parseFloat(cell.getValue()) || 0;
-                    if (typeof neApplyAmzFloor === 'function') {
+                    if (!neIsSavedIncrease(data, savePrice)) {
                         savePrice = neApplyAmzFloor(data, savePrice);
                     }
                     fetch("{{ route('newegg.pricing.save.sprice') }}", {
@@ -2273,7 +2279,7 @@
                     .then(r => r.json())
                     .then(res => {
                         if (res.success) {
-                            row.update({ spft: res.spft, sroi: res.sroi, sprice: res.sprice });
+                            row.update({ spft: res.spft, sroi: res.sroi, sprice: res.sprice, SPRICE: res.sprice, increase_sprice: res.increase_sprice ?? null });
                         } else {
                             alert(res.error || "Failed to save SPrice");
                         }
@@ -2667,6 +2673,39 @@
                     return;
                 }
 
+                if (increaseModeActive) {
+                    const $apply = $('#apply-discount-btn');
+                    if ($apply.prop('disabled')) return;
+                    const updates = [];
+                    const selected = selectedSkus.size;
+                    for (const row of table.getRows()) {
+                        const d = row.getData();
+                        if (!selectedSkus.has(d.sku) || neIsParentRow(d) || neIsClearance(d)) continue;
+                        const current = Number(d.price);
+                        if (!(current > 0)) continue;
+                        const delta = discountType === 'percentage' ? current * discountValue / 100 : discountValue;
+                        const sprice = roundToRetailPrice(current + delta);
+                        if (Number.isFinite(sprice) && sprice > current) updates.push({ sku: d.sku, sprice, from_price: current });
+                    }
+                    if (!updates.length) {
+                        showToast('No eligible Newegg prices to increase. Check price, clearance and increase amount.', 'warning');
+                        return;
+                    }
+                    // No wipe or rule caps. Paint only prices the server verified against the listing.
+                    $apply.prop('disabled', true);
+                    saveSpriceUpdates(updates, { clearFirst: false, increase: true })
+                        .done(function(res) {
+                            if (!res?.success) return;
+                            const skipped = selected - res.updated;
+                            showToast(`Increase saved for ${res.updated} SKU(s) based on Newegg Price.`
+                                + (skipped ? ` ${skipped} skipped or not saved.` : ''), skipped ? 'warning' : 'success');
+                            if (res.updated) $('#discount-percentage-input').val('');
+                            updateSummary();
+                        })
+                        .always(() => $apply.prop('disabled', false));
+                    return;
+                }
+
                 let updatedCount = 0;
                 let skippedCount = 0;
                 const updates = [];
@@ -2704,13 +2743,9 @@
                     if (samePriceModeActive) {
                         newSprice = discountValue;
                     } else if (discountType === 'percentage') {
-                        newSprice = increaseModeActive
-                            ? currentPrice * (1 + discountValue / 100)
-                            : currentPrice * (1 - discountValue / 100);
+                        newSprice = currentPrice * (1 - discountValue / 100);
                     } else {
-                        newSprice = increaseModeActive
-                            ? currentPrice + discountValue
-                            : currentPrice - discountValue;
+                        newSprice = currentPrice - discountValue;
                     }
                     newSprice = Math.max(0.99, roundToRetailPrice(newSprice));
 
@@ -2737,8 +2772,7 @@
                     return;
                 }
 
-                const action = samePriceModeActive ? 'Same Price'
-                    : (increaseModeActive ? 'Increase' : 'Decrease');
+                const action = samePriceModeActive ? 'Same Price' : 'Decrease';
                 const suffix = samePriceModeActive ? '' : ' based on Newegg Price';
                 showToast(`${action} applied to ${updatedCount} SKU(s)${suffix}`, 'success');
                 $('#discount-percentage-input').val('');
@@ -2986,7 +3020,7 @@
                     method: 'POST',
                     headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
                     contentType: 'application/json',
-                    data: JSON.stringify({ updates, suggest_amazon: !!opts.suggestAmazon }),
+                    data: JSON.stringify({ updates, suggest_amazon: !!opts.suggestAmazon, increase: !!opts.increase }),
                     success: function(res) {
                         if (!res || !res.success) {
                             showToast(res?.error || 'Failed to save SPRICE updates', 'error');
@@ -2997,12 +3031,12 @@
                         (res.results || []).forEach(r => {
                             const row = rows.get(r.sku);
                             if (!row) return;
-                            const patch = { SPRICE: r.sprice, sprice: r.sprice, spft: r.spft, sroi: r.sroi };
-                            if (opts.suggestAmazon) Object.assign(patch, {
+                            const patch = { SPRICE: r.sprice, sprice: r.sprice, spft: r.spft, sroi: r.sroi, increase_sprice: r.increase_sprice ?? null };
+                            if (opts.suggestAmazon || opts.increase) Object.assign(patch, {
                                 push_status: 'saved', SPRICE_STATUS: 'saved', SPRICE_ERROR: null,
                             });
                             row.update(patch);
-                            if (opts.suggestAmazon) row.reformat();
+                            if (opts.suggestAmazon || opts.increase) row.reformat();
                         });
                         if (res.errors && res.errors.length) {
                             console.warn('Newegg SPRICE bulk save partial errors:', res.errors);

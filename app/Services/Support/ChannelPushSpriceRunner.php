@@ -250,6 +250,7 @@ class ChannelPushSpriceRunner
             $ok = false;
             $error = null;
             $live = null;
+            $staged = false;
             $alreadyLive = false;
             $negSnroi = false;
             $dupSkip = false;
@@ -323,13 +324,14 @@ class ChannelPushSpriceRunner
                             throw new \RuntimeException($block);
                         }
                     }
-                    if (in_array($this->channel, ['macys', 'macy', 'purchasing_power', 'bestbuy', 'newegg'], true)) {
+                    // Newegg checks its saved manual Increase and applies the floor in pushPriceToNewegg.
+                    if (in_array($this->channel, ['macys', 'macy', 'purchasing_power', 'bestbuy'], true)) {
                         $floored = MacysAmazonPriceCap::capForSku(
                             $sku,
                             $price,
                             // Clearance SKUs are priced only by the Clearance Target NROI% (no A Price floor), so the
                             // push must not raise them either, else the live price never matches the page.
-                            in_array($this->channel, ['macys', 'macy', 'purchasing_power', 'newegg'], true)
+                            in_array($this->channel, ['macys', 'macy', 'purchasing_power'], true)
                         );
                         if ($floored > 0 && abs($floored - $price) >= 0.005) {
                             $logger->info('S PRC raised to Amazon price', [
@@ -376,7 +378,10 @@ class ChannelPushSpriceRunner
                         $live = $this->pullEbayLivePrice($sku, (float) $price, is_numeric($live) ? (float) $live : (float) $price);
                     }
                     $stamp = (float) $price;
-                    if ($this->channel === 'newtemuone') {
+                    if ($this->channel === 'wayfair') {
+                        $staged = true;
+                        $live = null; // S PRC saved for the upload, not a Partner Home read-back.
+                    } elseif ($this->channel === 'newtemuone') {
                         NewTemuoneSuggestedPriceStore::markPushed($sku, $stamp, $task['sprice'] ?? null);
                         $live = null; // Temu accepted the request, not necessarily the price.
                     } elseif ($this->channel === 'newtemutwo') {
@@ -450,7 +455,7 @@ class ChannelPushSpriceRunner
                 }
             }
 
-            $store->update(function (array $state) use ($index, $sku, $ok, $error, $live, $alreadyLive, $negSnroi, $dupSkip, $pendingReview) {
+            $store->update(function (array $state) use ($index, $sku, $ok, $error, $live, $alreadyLive, $negSnroi, $dupSkip, $pendingReview, $staged) {
                 if (! isset($state['tasks'][$index]) || ! is_array($state['tasks'][$index])) {
                     return $state;
                 }
@@ -460,7 +465,10 @@ class ChannelPushSpriceRunner
                     $state['tasks'][$index]['message'] = $negSnroi
                         ? 'negative SNROI'
                         : ($pendingReview ? 'waiting for Temu review' : ($dupSkip ? 'already pushed' : ($alreadyLive ? 'already live' : 'pushed')));
-                    if ($live !== null) {
+                    if ($staged) {
+                        $state['tasks'][$index]['message'] = 'Saved for Wayfair upload';
+                        unset($state['tasks'][$index]['ebay_price']);
+                    } elseif ($live !== null) {
                         $state['tasks'][$index]['ebay_price'] = $live;
                     }
                     $state['ok_count'] = ((int) ($state['ok_count'] ?? 0)) + 1;

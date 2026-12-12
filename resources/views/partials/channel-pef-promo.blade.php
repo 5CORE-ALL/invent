@@ -9857,6 +9857,9 @@
          * With a switch on, it is the live rule price. Alibaba reads window.abPushPrice on /alibaba-analytics.
          */
         function chPromoPushSpriceAmount(d) {
+            if (CHANNEL_PROMO_CHANNEL === 'newegg' && window.neIsSavedIncrease?.(d)) {
+                return window.neShownSprice(d);
+            }
             if (CHANNEL_PROMO_CHANNEL === 'alibaba') {
                 if (typeof window.abPushPrice === 'function') {
                     const shown = Number(window.abPushPrice(d)) || 0;
@@ -10033,6 +10036,7 @@
 
         window.bulkPushChannelSpriceManual = window.AnalyticsPricePush?.bind({
             label: chPromoCfg.label,
+            staged: CHANNEL_PROMO_CHANNEL === 'wayfair',
             live: window.chManualPricePushAllowed,
             rows(selected) {
                 if (!table) return [];

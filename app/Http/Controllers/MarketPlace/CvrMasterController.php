@@ -10802,11 +10802,7 @@ class CvrMasterController extends Controller
     }
 
     /**
-     * "Push" a Wayfair price.
-     *
-     * Wayfair has no live price API for us (the old pricing-feed endpoint returns 404), so a push
-     * saves the S PRC the upload file is built from and updates the Price column right away.
-     * wayfair:daily-price-upload (every 30 min) then sends the changed prices to Partner Home.
+     * Stage S PRC for the Wayfair file. Only a base-cost import can confirm what Partner Home applied.
      */
     private function pushToWayfair($sku, $price)
     {
@@ -10821,22 +10817,18 @@ class CvrMasterController extends Controller
                 ->whereRaw('UPPER(TRIM(sku)) = ?', [strtoupper(trim((string) $sku))])
                 ->first() ?: new \App\Models\WayfairDataView(['sku' => $sku]);
             $stored = is_array($view->value) ? $view->value : (json_decode((string) $view->value, true) ?: []);
-            if (! isset($stored['SPRICE']) || abs((float) $stored['SPRICE'] - $price) >= 0.005) {
-                $stored['SPRICE'] = $price;
-                $view->value = $stored;
-                $view->save();
-            }
-
-            // Price column = wayfair_pricing_prices.price. Keep the Wayfair stock already stored.
-            \App\Models\WayfairPricingPrice::upsertBySku((string) $sku, ['price' => $price]);
-
-            $this->savePricePushStatus($sku, 'wayfair', 'pushed', $price);
+            $stored['SPRICE'] = $price;
+            $stored['SPRICE_STATUS'] = 'saved';
+            $stored['SPRICE_STATUS_UPDATED_AT'] = now()->toDateTimeString();
+            unset($stored['SPRICE_CLEARED']);
+            $view->value = $stored;
+            $view->save();
 
             return response()->json([
                 'success' => true,
-                'price' => $price,
-                'message' => 'Price $' . number_format($price, 2) . ' saved for Wayfair SKU: ' . $sku
-                    . '. It goes to Wayfair in the next price upload (every 30 min).',
+                'sprice' => $price,
+                'staged' => true,
+                'message' => 'S PRC $' . number_format($price, 2) . ' saved for the next Wayfair upload. Partner Home has not confirmed this change.',
             ]);
         } catch (\Throwable $e) {
             $this->savePricePushStatus($sku, 'wayfair', 'error', $price);

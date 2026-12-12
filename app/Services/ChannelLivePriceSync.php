@@ -85,6 +85,10 @@ class ChannelLivePriceSync
     public static function confirmAfterPush(string $channel, string $sku, float $sprice): void
     {
         $channel = self::normalize($channel);
+        // Wayfair stages a file, not a confirmed listing update. Do not stamp it as pushed.
+        if ($channel === 'wayfair') {
+            return;
+        }
         $sku = strtoupper(trim(str_replace("\xc2\xa0", ' ', $sku)));
         $sprice = round($sprice, 2);
         if ($sku === '' || $sprice <= 0) {
@@ -215,6 +219,9 @@ class ChannelLivePriceSync
     public static function writeLive(string $channel, string $sku, float $sprice): void
     {
         $channel = self::normalize($channel);
+        if ($channel === 'wayfair') {
+            return;
+        }
         $sku = strtoupper(trim(str_replace(["\xc2\xa0", "\xC2\xA0"], ' ', $sku)));
         $sprice = round($sprice, 2);
         if ($sku === '' || $sprice <= 0) {
@@ -493,6 +500,9 @@ class ChannelLivePriceSync
     public static function preferIncoming(string $channel, string $sku, ?float $incoming, ?array $lookup = null): ?float
     {
         $channel = self::normalize($channel);
+        if ($channel === 'wayfair') {
+            return $incoming;
+        }
         $keys = self::skuLookupKeys($sku);
         $pushed = null;
         if (is_array($lookup)) {

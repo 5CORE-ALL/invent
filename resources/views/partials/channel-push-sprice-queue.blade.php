@@ -86,9 +86,11 @@
             })[CH_PUSH_SPRICE_CHANNEL] === 1;
             global.chManualPricePushAllowed = () => CH_PUSH_SPRICE_LIVE && CH_PUSH_SPRICE_CAN_LIVE && CH_PUSH_SPRICE_CHANNEL !== 'ebay2op';
             global.chManualPricePushBusy = () => chPushSpriceFlushing || chPushSpriceExpecting;
-            // Shein / Alibaba put a price change under review: a push must not overwrite the Price column.
+            const CH_PUSH_SPRICE_STAGED = CH_PUSH_SPRICE_CHANNEL === 'wayfair';
+            const CH_PUSH_SPRICE_DONE = CH_PUSH_SPRICE_STAGED ? 'S PRC saved for upload' : 'S PRC pushed';
+            // Shein / Alibaba review changes; Wayfair only stages a file. Never paint these as live.
             // It only moves when a live pull / sync reads the new price.
-            const CH_PUSH_SPRICE_UNDER_REVIEW = /^(shein|alibaba)$/.test(CH_PUSH_SPRICE_CHANNEL);
+            const CH_PUSH_SPRICE_UNDER_REVIEW = CH_PUSH_SPRICE_STAGED || /^(shein|alibaba)$/.test(CH_PUSH_SPRICE_CHANNEL);
             function chPushStripPriceKeys(patch) {
                 if (!patch || !CH_PUSH_SPRICE_UNDER_REVIEW) return patch;
                 [CH_PUSH_SPRICE_PRICE_FIELD, 'eBay Price', 'price', 'special_offer', 'sku_price', 'base_price', 'temu_price'].forEach(function(k) {
@@ -162,9 +164,13 @@
                 if (!d) return 0;
                 return chPushSpriceRound2(d['A Price'] != null ? d['A Price'] : (d.a_price || d.amazon_price));
             }
+            function chPushIsNeweggIncrease(d, price) {
+                return CH_PUSH_SPRICE_CHANNEL === 'newegg' && typeof global.neIsSavedIncrease === 'function'
+                    && global.neIsSavedIncrease(d, price);
+            }
             function chPushSpriceCapMacysToAmz(d, price) {
                 if (CH_PUSH_SPRICE_CHANNEL !== 'macys' && CH_PUSH_SPRICE_CHANNEL !== 'macy'
-                    && CH_PUSH_SPRICE_CHANNEL !== 'newegg') {
+                    && (CH_PUSH_SPRICE_CHANNEL !== 'newegg' || chPushIsNeweggIncrease(d, price))) {
                     return chPushSpriceRound2(price);
                 }
                 const p = chPushSpriceRound2(price);
@@ -365,7 +371,7 @@
                 else $box.removeClass('active');
                 $box.toggleClass('done', finished || (!active && pct >= 100));
                 $box.toggleClass('has-fail', fail > 0);
-                $('#ch-promo-push-sprice-title').text(opts.title || (finished ? (fail && !ok ? 'S PRC failed' : 'S PRC pushed') : 'S PRC queue'));
+                $('#ch-promo-push-sprice-title').text(opts.title || (finished ? (fail && !ok ? 'S PRC failed' : CH_PUSH_SPRICE_DONE) : 'S PRC queue'));
                 $('#ch-promo-push-sprice-pct').text(pct + '%');
                 $('#ch-promo-push-sprice-bar').css('width', pct + '%');
                 $('#ch-promo-push-sprice-cancel').toggle(!!active);
@@ -425,7 +431,12 @@
                     const pushedMark = live;
                     const patch = {};
                     let priceChanged = false;
-                    if (st === 'ok') {
+                    if (st === 'ok' && CH_PUSH_SPRICE_STAGED) {
+                        for (const key of ['SPRICE_STATUS', 'push_status', 'PUSH_PRC_STATUS', 'push_prc']) {
+                            if (d[key] !== 'saved') patch[key] = 'saved';
+                        }
+                        if (d.PUSH_PRC_ERROR) patch.PUSH_PRC_ERROR = '';
+                    } else if (st === 'ok') {
                         if (d.SPRICE_STATUS !== 'pushed') patch.SPRICE_STATUS = 'pushed';
                         if (d.push_status !== 'pushed') patch.push_status = 'pushed';
                         if (d.PUSH_PRC_STATUS !== 'pushed') patch.PUSH_PRC_STATUS = 'pushed';
@@ -860,7 +871,7 @@
                         ok: Number(resp.ok_count) || 0,
                         fail: Number(resp.fail_count) || 0,
                         pct: Number(resp.pct) || 0,
-                        title: active ? 'S PRC queue' : ((Number(resp.fail_count) || 0) && !(Number(resp.ok_count) || 0) ? 'S PRC failed' : 'S PRC pushed'),
+                        title: active ? 'S PRC queue' : ((Number(resp.fail_count) || 0) && !(Number(resp.ok_count) || 0) ? 'S PRC failed' : CH_PUSH_SPRICE_DONE),
                         msg: active ? '' : (resp.message || ''),
                     });
                     if (!active) {
@@ -1093,7 +1104,7 @@
                 const force = opts.force === true || (isTemu && opts.force !== false);
                 const d = chPushSpriceDataForSku(sku, row);
                 let p = chPushSpriceRound2(price);
-                if (!force) {
+                if (!force && !chPushIsNeweggIncrease(d, p)) {
                     if (typeof chPromoCapSpriceToLmp === 'function') p = chPromoCapSpriceToLmp(d, p);
                     else if (window.SpriceLmpCap && d) p = SpriceLmpCap.prepare(d, p);
                     if (typeof chPromoFloorShopifySpriceToAmz === 'function') {
@@ -1182,7 +1193,10 @@
             function chPushClientApplyResult(item, ok, livePrice, errMsg) {
                 const live = chPushSpriceRound2(livePrice != null ? livePrice : item.price);
                 const patch = {};
-                if (ok) {
+                if (ok && CH_PUSH_SPRICE_STAGED) {
+                    patch.SPRICE_STATUS = patch.push_status = patch.PUSH_PRC_STATUS = patch.push_prc = 'saved';
+                    patch.PUSH_PRC_ERROR = '';
+                } else if (ok) {
                     patch.SPRICE_STATUS = 'pushed';
                     patch.push_status = 'pushed';
                     patch.PUSH_PRC_STATUS = 'pushed';

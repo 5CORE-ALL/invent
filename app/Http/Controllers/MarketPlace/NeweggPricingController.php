@@ -50,26 +50,7 @@ class NeweggPricingController extends Controller
         $shopifyData = ShopifySku::mapByProductSkus($skus);
 
         // 3) Newegg pricing — exact SKU first, then normalized (keep "." so 1.5FT ≠ 15FT).
-        $neweggByExact = [];
-        $neweggByNorm = [];
-        foreach (NeweggPricing::query()->select([
-            'seller_part_number',
-            'newegg_item_number',
-            'selling_price',
-            'map',
-            'available_quantity',
-            'currency',
-            'active',
-        ])->get() as $p) {
-            $exact = $this->exactSkuKey($p->seller_part_number);
-            $norm = $this->normalizeSkuKey($p->seller_part_number);
-            if ($exact !== '' && ! isset($neweggByExact[$exact])) {
-                $neweggByExact[$exact] = $p;
-            }
-            if ($norm !== '' && !isset($neweggByNorm[$norm])) {
-                $neweggByNorm[$norm] = $p;
-            }
-        }
+        [$neweggByExact, $neweggByNorm] = $this->neweggPricingIndex();
 
         // 4) Newegg catalog titles + item # keyed by exact then normalized SKU.
         $titleByExact = [];
@@ -363,7 +344,8 @@ class NeweggPricingController extends Controller
             // grid shows (saved SPRICE, else Std, then Amz floor). Same $ as Price
             // → copy GPFT / GROI so the pairs cannot drift.
             $shownSprice = $sprice !== null && $sprice > 0 ? $sprice : $stdPrc;
-            if ($shownSprice !== null && $shownSprice > 0 && $aPrice !== null && $shownSprice < $aPrice) {
+            $isIncrease = NeweggDataView::isSavedIncrease($dvValue, (float) $sprice);
+            if (!$isIncrease && $shownSprice !== null && $shownSprice > 0 && $aPrice !== null && $shownSprice < $aPrice) {
                 $shownSprice = $aPrice;
             }
             if ($shownSprice !== null && $shownSprice > 0) {
@@ -409,6 +391,7 @@ class NeweggPricingController extends Controller
                     : null,
                 'on_newegg'          => $newegg ? true : false,
                 'sprice'             => $sprice,
+                'increase_sprice'    => $isIncrease ? $sprice : null,
                 'spft'               => $spft,
                 'sroi'               => $sroi,
                 'push_status'        => $pushStatus,
@@ -476,6 +459,10 @@ class NeweggPricingController extends Controller
 
             $dv     = NeweggDataView::firstOrNew(['sku' => $sku]);
             $values = is_array($dv->value) ? $dv->value : [];
+            $isIncrease = NeweggDataView::isSavedIncrease($values, (float) $sprice);
+            if (!$isIncrease) {
+                unset($values['SPRICE_INCREASE']);
+            }
 
             if ($sprice === null || $sprice === '' || (float) $sprice === 0.0) {
                 unset($values['SPRICE'], $values['SPFT'], $values['SROI'], $values['SGPFT'], $values['SGROI']);
@@ -483,7 +470,7 @@ class NeweggPricingController extends Controller
                     $values['SPRICE'] = 0;
                 }
             } else {
-                $sprice = $this->applyAmazonFloor((string) $sku, (float) $sprice);
+                $sprice = $isIncrease ? round((float) $sprice, 2) : $this->applyAmazonFloor((string) $sku, (float) $sprice);
                 $profit = ($sprice * $factor) - $lp - $ship;
                 $values['SPRICE'] = round($sprice, 2);
                 $values['SPFT']   = $sprice > 0 ? round(($profit / $sprice) * 100, 1) : 0;
@@ -496,6 +483,7 @@ class NeweggPricingController extends Controller
             return response()->json([
                 'success' => true,
                 'sprice'  => $values['SPRICE'] ?? null,
+                'increase_sprice' => $values['SPRICE_INCREASE'] ?? null,
                 'spft'    => $values['SPFT'] ?? null,
                 'sroi'    => $values['SROI'] ?? null,
                 'sgpft_percent' => $values['SPFT'] ?? null,
@@ -551,7 +539,14 @@ class NeweggPricingController extends Controller
                 ->get()
                 ->keyBy('sku');
             $suggestAmazon = $request->boolean('suggest_amazon');
+            $increase = $request->boolean('increase');
+            if ($increase && $suggestAmazon) {
+                return response()->json(['success' => false, 'error' => 'Choose only one price mode'], 422);
+            }
             $amazonBySku = $suggestAmazon ? $this->amazonPricesBySku(array_keys($bulkSkus)) : null;
+            if ($increase) {
+                [$neweggByExact, $neweggByNorm] = $this->neweggPricingIndex();
+            }
 
             foreach ($updates as $u) {
                 $sku = $u['sku'] ?? null;
@@ -570,8 +565,21 @@ class NeweggPricingController extends Controller
                     $hasTargetRoi  = array_key_exists('target_roi', $u) && $u['target_roi'] !== null && $u['target_roi'] !== '';
                     $hasTargetGpft = array_key_exists('target_gpft', $u) && $u['target_gpft'] !== null && $u['target_gpft'] !== '';
                     $sprice        = $u['sprice'] ?? null;
+                    unset($values['SPRICE_INCREASE']);
 
-                    if ($suggestAmazon) {
+                    if ($increase) {
+                        // Only an explicit increase above the current Newegg listing may bypass the rule floor.
+                        $listing = $neweggByExact[$this->exactSkuKey($sku)] ?? $neweggByNorm[$this->normalizeSkuKey($sku)] ?? null;
+                        $live = round((float) ($listing->selling_price ?? 0), 2);
+                        $sprice = is_numeric($sprice) ? round((float) $sprice, 2) : 0;
+                        if ($live <= 0 || round((float) ($u['from_price'] ?? 0), 2) !== $live
+                            || !is_finite($sprice) || $sprice <= $live || $hasTargetRoi || $hasTargetGpft
+                            || str_contains(strtoupper($sku), 'PARENT') || MacysAmazonPriceCap::isClearanceSku($sku)) {
+                            $errors[] = ['sku' => $sku, 'error' => 'Ineligible SKU, invalid increase or changed Newegg price'];
+                            continue;
+                        }
+                        $values['SPRICE_INCREASE'] = $sprice;
+                    } elseif ($suggestAmazon) {
                         // Only copy the displayed A Prc. Never clear a missing price or silently use a changed one.
                         $key = $this->exactSkuKey((string) $sku);
                         $amazonPrice = round((float) ($amazonBySku->get($key)?->price ?? 0), 2);
@@ -582,9 +590,6 @@ class NeweggPricingController extends Controller
                         }
                         $sprice = $amazonPrice;
                         $hasTargetRoi = $hasTargetGpft = false;
-                        $values['SPRICE_STATUS'] = 'saved';
-                        $values['SPRICE_STATUS_UPDATED_AT'] = now()->toDateTimeString();
-                        unset($values['SPRICE_ERROR']);
                     } elseif ($hasTargetRoi) {
                         $sprice = $this->spriceForTargetRoi($lp, $ship, $factor, (float) $u['target_roi']);
                         if ($sprice === null) {
@@ -599,6 +604,12 @@ class NeweggPricingController extends Controller
                         }
                     }
 
+                    if ($increase || $suggestAmazon) {
+                        $values['SPRICE_STATUS'] = 'saved';
+                        $values['SPRICE_STATUS_UPDATED_AT'] = now()->toDateTimeString();
+                        unset($values['SPRICE_ERROR']);
+                    }
+
                     if ($sprice === null || $sprice === '' || (float) $sprice === 0.0) {
                         unset($values['SPRICE'], $values['SPFT'], $values['SROI']);
                         $values['SPRICE'] = $sprice === null || $sprice === '' ? null : 0;
@@ -606,7 +617,7 @@ class NeweggPricingController extends Controller
                             unset($values['SPRICE']);
                         }
                     } else {
-                        $spriceF = $suggestAmazon ? $sprice : $this->applyAmazonFloor((string) $sku, (float) $sprice);
+                        $spriceF = ($increase || $suggestAmazon) ? $sprice : $this->applyAmazonFloor((string) $sku, (float) $sprice);
                         $profit  = ($spriceF * $factor) - $lp - $ship;
                         $values['SPRICE'] = $spriceF;
                         $values['SPFT']   = $spriceF > 0 ? round(($profit / $spriceF) * 100, 1) : 0;
@@ -629,6 +640,7 @@ class NeweggPricingController extends Controller
                     $results[] = [
                         'sku'    => $sku,
                         'sprice' => $values['SPRICE'] ?? null,
+                        'increase_sprice' => $values['SPRICE_INCREASE'] ?? null,
                         'spft'   => $values['SPFT']   ?? null,
                         'sroi'   => $values['SROI']   ?? null,
                         'sgpft_percent' => $values['SPFT'] ?? null,
@@ -797,6 +809,7 @@ class NeweggPricingController extends Controller
             $items = [];   // Newegg payload rows (one PUT covers them all)
             $skuBySpn = []; // SPN → local sku, for mapping results back
             $errors = [];
+            $savedPrices = NeweggDataView::whereIn('sku', array_column($updates, 'sku'))->get(['sku', 'value'])->keyBy('sku');
             foreach ($updates as $u) {
                 $sku   = trim((string) ($u['sku'] ?? ''));
                 $price = isset($u['price']) ? (float) $u['price'] : 0.0;
@@ -808,7 +821,9 @@ class NeweggPricingController extends Controller
                     $errors[] = ['sku' => $sku, 'success' => false, 'error' => 'Price must be > 0'];
                     continue;
                 }
-                $price = $this->applyAmazonFloor($sku, $price);
+                if (!NeweggDataView::isSavedIncrease($savedPrices->get($sku)?->value ?? [], $price)) {
+                    $price = $this->applyAmazonFloor($sku, $price);
+                }
                 $exact = $this->exactSkuKey($sku);
                 $norm = $this->normalizeSkuKey($sku);
                 $spn = $spnByExact[$exact] ?? $spnByNorm[$norm] ?? null;
@@ -1038,6 +1053,25 @@ class NeweggPricingController extends Controller
             Log::error('Error saving Newegg B/S links: ' . $e->getMessage());
             return response()->json(['success' => false, 'error' => 'Failed to save'], 500);
         }
+    }
+
+    private function neweggPricingIndex(): array
+    {
+        $byExact = $byNorm = [];
+        foreach (NeweggPricing::get([
+            'seller_part_number', 'newegg_item_number', 'selling_price', 'map', 'available_quantity', 'currency', 'active',
+        ]) as $listing) {
+            $exact = $this->exactSkuKey($listing->seller_part_number);
+            $norm = $this->normalizeSkuKey($listing->seller_part_number);
+            if ($exact !== '') {
+                $byExact[$exact] ??= $listing;
+            }
+            if ($norm !== '') {
+                $byNorm[$norm] ??= $listing;
+            }
+        }
+
+        return [$byExact, $byNorm];
     }
 
     private function amazonPricesBySku(array $skus): \Illuminate\Support\Collection

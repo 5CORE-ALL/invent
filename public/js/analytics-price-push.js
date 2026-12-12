@@ -16,7 +16,7 @@ window.AnalyticsPricePush = (() => {
         document.getElementById('ch-manual-sprice-push-count').textContent = skus.size || 'All';
     }
 
-    function bind({ label, live, rows, sku, price, inventory, blocked, queue, notify, priceName = 'S PRC' }) {
+    function bind({ label, live, rows, sku, price, inventory, blocked, queue, notify, priceName = 'S PRC', staged = false }) {
         async function push() {
             if (button.disabled) return;
             if (!live()) return notify('error', 'Live price pushes are disabled here.');
@@ -51,9 +51,10 @@ window.AnalyticsPricePush = (() => {
                 return notify('error', `No eligible ${selected ? 'selected ' : ''}SKUs. Check inventory, ${priceName} and listing rules.`);
             }
             const scope = selected ? `${items.length} selected SKU(s)` : `ALL ${items.length} eligible SKU(s) in the current filtered view`;
-            const prompt = (selected ? '' : 'Nothing is selected.\n') + `Push ${priceName} to ${label} for ${scope}?`
+            const prompt = (selected ? '' : 'Nothing is selected.\n')
+                + (staged ? `Save ${priceName} for the next ${label} upload for ${scope}?` : `Push ${priceName} to ${label} for ${scope}?`)
                 + (skipped ? `\n${skipped} skipped due to inventory, price or listing rules.` : '')
-                + '\nThis updates live listings, even if the price already matches.';
+                + (staged ? '\nPrice stays unchanged until a base cost import confirms the change.' : '\nThis updates live listings, even if the price already matches.');
             if (!window.confirm(prompt)) return;
 
             button.disabled = true;
