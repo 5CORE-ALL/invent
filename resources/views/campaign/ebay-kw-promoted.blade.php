@@ -275,19 +275,18 @@ function metricCols(prefix) {
 
 function bgtUtilCol(prefix, times, label, tip) {
     return {
-        title: 'Bgt Util ' + label,
+        title: 'UB' + label,
         field: 'bgt_util_' + prefix,
         headerTooltip: tip,
         formatter: bgtUtilFmt(prefix, times),
         sorter: bgtUtilSort(prefix, times),
-        width: 110,
-        headerWordWrap: true,
+        width: 70,
     };
 }
 const EKP_UTIL = {
-    l1: bgtUtilCol('l1', 1, '1', 'Bgt Utilization 1: (L1 spend ÷ daily budget) × 1'),
-    l2: bgtUtilCol('l2', 2, '2', 'Bgt Utilization 2: (L2 spend ÷ daily budget) × 2'),
-    l7: bgtUtilCol('l7', 7, '7', 'Bgt Utilization 7: (L7 spend ÷ daily budget) × 7'),
+    l1: bgtUtilCol('l1', 1, '1', 'UB1: (L1 spend ÷ daily budget) × 1'),
+    l2: bgtUtilCol('l2', 2, '2', 'UB2: (L2 spend ÷ daily budget) × 2'),
+    l7: bgtUtilCol('l7', 7, '7', 'UB7: (L7 spend ÷ daily budget) × 7'),
 };
 const EKP_UTIL_AFTER_BGT = @json(! empty($utilAfterBgt));
 
@@ -453,7 +452,7 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         { title: 'INV', field: 'inv', formatter: invFmt, sorter: 'number', width: 70, headerTooltip: 'Shopify INV of the parent, summed across its child SKUs.' },
         { title: 'Dil', field: 'dil', formatter: dilFmt, sorter: 'number', width: 70, headerTooltip: 'Dil = OV L30 ÷ Shopify INV. Red under 25% · Green 25–50% · Pink 50%+.' },
         { title: 'Bgt', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
-        ...(EKP_UTIL_AFTER_BGT ? [EKP_UTIL.l1, EKP_UTIL.l2, EKP_UTIL.l7] : []),
+        ...(EKP_UTIL_AFTER_BGT ? [EKP_UTIL.l1, EKP_UTIL.l7, EKP_UTIL.l2] : []),
         metricGroup('l30', 'L30', 'ekp-h-l30'),
         metricGroup('l7', 'L7', 'ekp-h-l7'),
         metricGroup('l2', 'L2', 'ekp-h-l2'),
