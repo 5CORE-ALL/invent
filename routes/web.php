@@ -319,6 +319,7 @@ use App\Http\Controllers\Attendance\AttendanceLiveController;
 use App\Http\Controllers\Attendance\AttendanceMonitorController;
 use App\Http\Controllers\Attendance\AttendancePayrollController;
 use App\Http\Controllers\Attendance\AttendanceSummaryController;
+use App\Http\Controllers\Attendance\SpeedTestController;
 use App\Http\Controllers\ResourcesMasterController;
 use App\Http\Controllers\RoutingController;
 use App\Http\Controllers\Sales\AmazonSalesController;
@@ -8946,6 +8947,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/monitor/team-data', [AttendanceMonitorController::class, 'teamData'])->name('monitor.team-data');
         Route::get('/summary', [AttendanceSummaryController::class, 'index'])->name('summary');
         Route::get('/summary/data', [AttendanceSummaryController::class, 'data'])->name('summary.data');
+        Route::get('/speed-test', [SpeedTestController::class, 'index'])->name('speed-test');
         Route::get('/team-video', [AttendanceLiveController::class, 'teamWall'])->name('live.team');
         Route::get('/live/session/{liveSession}/frame', [AttendanceLiveController::class, 'frame'])->name('live.frame');
         Route::post('/live/session/{liveSession}/ping', [AttendanceLiveController::class, 'ping'])->name('live.ping');

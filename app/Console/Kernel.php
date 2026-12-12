@@ -4710,6 +4710,11 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo($log);
 
+        $schedule->command('attendance:speed-test-alerts')
+            ->everyFiveMinutes()
+            ->withoutOverlapping(30)
+            ->appendOutputTo($log);
+
         $schedule->command('attendance:analyze')
             ->dailyAt('23:30')
             ->timezone('Asia/Kolkata')

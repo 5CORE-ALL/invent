@@ -460,6 +460,13 @@
                         <p class="da-feature-desc">Which program is in focus (e.g. Excel, Chrome) — not what you type.</p>
                     </div>
                 </div>
+                <div class="da-feature">
+                    <div class="da-feature-icon blue"><i class="ri-speed-up-line"></i></div>
+                    <div>
+                        <div class="da-feature-title">Connection speed</div>
+                        <p class="da-feature-desc">From v1.5.1, a random check every 15 days while working uses about 2.5 MB of test data. Download, upload and latency are shared with Team Monitoring and emailed to the president.</p>
+                    </div>
+                </div>
                 @if($screenshots_enabled)
                 <div class="da-feature">
                     <div class="da-feature-icon amber"><i class="ri-screenshot-2-line"></i></div>

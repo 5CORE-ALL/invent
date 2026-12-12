@@ -1571,14 +1571,12 @@
                 });
                 const valueEl = el.querySelector('[data-role="value"]');
                 const metaEl  = el.querySelector('[data-role="meta"]');
-                if (valueEl) valueEl.textContent = total.toLocaleString('en-US');
-                if (metaEl) {
-                    metaEl.textContent = 'across ' + channels + ' channel' + (channels === 1 ? '' : 's')
-                        + (missing > 0 ? ' · ' + missing + ' not loaded' : '');
-                }
-                el.title = 'Total pending marketplace messages from ' + (channels - missing)
-                    + ' of ' + channels + ' channels that have a message API.'
-                    + (missing > 0 ? ' ' + missing + ' channel(s) failed or are still loading and are not included.' : '');
+                const count = total.toLocaleString('en-US');
+                const coverage = `Channels reporting: ${channels - missing} of ${channels}`;
+                if (valueEl) valueEl.textContent = count;
+                if (metaEl) metaEl.textContent = coverage;
+                el.title = `Pending messages: ${count}\n${coverage}`
+                    + (missing > 0 ? '\nFailed or loading channels are excluded.' : '');
             }
 
             function refreshAvgTatBadges() {

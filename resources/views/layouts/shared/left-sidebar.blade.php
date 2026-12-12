@@ -3833,6 +3833,7 @@
                     || request()->routeIs('attendance.monitor*')
                     || request()->routeIs('attendance.employee')
                     || request()->routeIs('attendance.summary*')
+                    || request()->routeIs('attendance.speed-test')
                     || request()->routeIs('attendance.payroll*')
                     || request()->routeIs('attendance.agent')
                     || request()->routeIs('indeed')
@@ -3872,6 +3873,11 @@
                         <li>
                             <a href="{{ route('attendance.summary') }}" class="{{ request()->routeIs('attendance.summary*') || request()->routeIs('attendance.monitor*') || request()->routeIs('attendance.employee') || request()->routeIs('attendance.live.team') ? 'active' : '' }}">
                                 <i class="ri-group-line me-2"></i>Team Monitoring
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('attendance.speed-test') }}" class="{{ request()->routeIs('attendance.speed-test') ? 'active' : '' }}">
+                                <i class="ri-speed-up-line me-2"></i>Speed Test
                             </a>
                         </li>
                         @endif

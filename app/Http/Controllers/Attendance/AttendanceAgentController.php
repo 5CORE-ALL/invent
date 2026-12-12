@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Attendance;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceDevice;
 use App\Models\AttendanceScreenshot;
+use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Services\Attendance\AttendanceCameraAccess;
 use App\Services\Attendance\AttendanceDarService;
@@ -12,6 +13,7 @@ use App\Services\Attendance\AttendanceDeviceService;
 use App\Services\Attendance\AttendanceLiveWatchService;
 use App\Services\Attendance\AttendanceScreenshotService;
 use App\Services\Attendance\AttendanceService;
+use App\Services\Attendance\SpeedTestService;
 use App\Support\AttendanceAccess;
 use App\Support\AttendanceForceLogout;
 use App\Support\UserAccountStatus;
@@ -809,6 +811,54 @@ class AttendanceAgentController extends Controller
         $type = $request->query('type') === 'thumb' ? 'thumb' : 'full';
 
         return $this->screenshotService->stream($screenshot, $type);
+    }
+
+    private function speedTestSession(Request $request): AttendanceSession
+    {
+        $device = $this->resolveDevice($request, true);
+        $session = $this->attendanceService->onDutySession($request->user(), $device);
+        abort_unless($session && (int) $session->attendance_device_id === (int) $device->id
+            && ! $session->ended_at && $session->last_activity_state === 'working'
+            && $session->heartbeat_count > 0 && $session->updated_at?->gt(now()->subMinutes(2)), 403);
+
+        return $session;
+    }
+
+    public function claimSpeedTest(Request $request, SpeedTestService $tests): JsonResponse
+    {
+        return response()->json($tests->claim($this->speedTestSession($request)));
+    }
+
+    public function speedTestProbe(Request $request, SpeedTestService $tests, string $run, string $probe)
+    {
+        abort_unless($tests->currentRun($this->speedTestSession($request), $run)->exists(), 409);
+
+        if ($probe === 'download') {
+            return response(random_bytes(SpeedTestService::DOWNLOAD_BYTES), 200, [
+                'Content-Type' => 'application/octet-stream',
+                'Cache-Control' => 'private, no-store, no-transform',
+            ]);
+        }
+        if ($probe === 'upload') {
+            abort_unless(strlen($request->getContent()) === SpeedTestService::UPLOAD_BYTES, 422);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function completeSpeedTest(Request $request, SpeedTestService $tests, string $run): JsonResponse
+    {
+        $session = $this->speedTestSession($request);
+        $metrics = $request->validate([
+            'download_mbps' => 'required|numeric|between:0.01,1000000',
+            'upload_mbps' => 'required|numeric|between:0.01,1000000',
+            'latency_ms' => 'required|numeric|between:0,60000',
+        ]);
+        // A single conditional write also makes the alert eligible exactly once.
+        $updated = $tests->currentRun($session, $run)->update($metrics + ['completed_at' => now('UTC')]);
+        abort_unless($updated === 1, 409);
+
+        return response()->json(['retry_after' => SpeedTestService::INTERVAL_SECONDS]);
     }
 
     private function resolveDevice(Request $request, bool $required = false): ?AttendanceDevice

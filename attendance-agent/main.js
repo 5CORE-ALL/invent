@@ -11,10 +11,11 @@ const { promisify } = require('util');
 const axios = require('axios');
 const FormData = require('form-data');
 const Store = require('electron-store');
+const { createSpeedTest } = require('./speed-test');
 
 const execFileAsync = promisify(execFile);
 const store = new Store();
-const AGENT_VERSION = '1.5.0';
+const AGENT_VERSION = '1.5.1';
 const UPDATE_SNOOZE_MS = 4 * 60 * 60 * 1000;
 let updateCheckTimer = null;
 let lastUpdatePayload = null;
@@ -808,6 +809,7 @@ function setActivityState(next) {
         lastSessionMeta.activity_state = next;
     }
     if (next === 'idle') {
+        speedTest.stop();
         updateTrayTooltip('IDLE');
     } else if (next === 'working') {
         updateTrayTooltip('Tracking active');
@@ -1038,7 +1040,13 @@ function scheduleUpdateChecks() {
     }, 6 * 60 * 60 * 1000);
 }
 
+const speedTest = createSpeedTest(jsonApi, sessionId =>
+    isOnDuty() && lastSessionMeta.id === sessionId && activityState === 'working'
+    && powerMonitor.getSystemIdleTime() < (config.idle_threshold_seconds || 30)
+);
+
 function stopMonitoring() {
+    speedTest.stop();
     if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
     if (screenshotTimer) { clearInterval(screenshotTimer); screenshotTimer = null; }
     if (windowPollTimer) { clearInterval(windowPollTimer); windowPollTimer = null; }
@@ -1105,6 +1113,12 @@ async function sendHeartbeat(force = false) {
             applyCameraAccess(data);
             if (data.agent_update) {
                 applyAgentUpdateInfo(data.agent_update);
+            }
+            if (isWorking && data.ok && data.activity_state === 'working' && !data.paused && !data.camera_paused) {
+                // Separate from the heartbeat queue so clock actions never wait for the transfer.
+                void speedTest.check(data.session_id);
+            } else {
+                speedTest.stop();
             }
             // Keep local idle in sync when server classifies idle from OS idle time.
             if (data.activity_state === 'idle' && activityState === 'working' && lastSessionMeta?.status === 'active') {

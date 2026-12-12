@@ -46,6 +46,12 @@ Route::prefix('attendance/desktop-api')->name('attendance.desktop-api.')->group(
         Route::post('/dar/skip', [AttendanceAgentController::class, 'darSkip'])->name('dar.skip');
         Route::post('/pause', [AttendanceAgentController::class, 'pause'])->name('pause');
         Route::post('/resume', [AttendanceAgentController::class, 'resume'])->name('resume');
+        Route::prefix('speed-test')->middleware('throttle:15,1,speed-test')->group(function () {
+            Route::post('/claim', [AttendanceAgentController::class, 'claimSpeedTest']);
+            Route::post('/{run}/complete', [AttendanceAgentController::class, 'completeSpeedTest'])->whereUuid('run');
+            Route::post('/{run}/{probe}', [AttendanceAgentController::class, 'speedTestProbe'])
+                ->whereUuid('run')->whereIn('probe', ['ping', 'download', 'upload']);
+        });
         Route::post('/screenshot', [AttendanceAgentController::class, 'screenshot'])->name('screenshot');
         Route::post('/live-frame', [AttendanceAgentController::class, 'liveFrame'])->name('live-frame');
         // Employee-initiated webcam (President-only viewing, nothing stored).
