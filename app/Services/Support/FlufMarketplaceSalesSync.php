@@ -2,6 +2,7 @@
 
 namespace App\Services\Support;
 
+use App\Services\DepopSheetSales;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -140,6 +141,13 @@ class FlufMarketplaceSalesSync
                     unset($row['sku_code'], $row['sku_source']);
                 }
                 DB::table($table)->where('id', $existing->id)->update($row + ['updated_at' => now()]);
+                $result['updated']++;
+            } elseif ($channel === 'depop' && DepopSheetSales::claimExportRow(
+                (string) ($row['sku_code'] ?? ''),
+                (float) $row['item_price'],
+                (string) $row['sale_date'],
+                $key + ['shopify_order_number' => $row['shopify_order_number'] ?? null]
+            )) {
                 $result['updated']++;
             } else {
                 DB::table($table)->insert($row + $key + ['created_at' => now(), 'updated_at' => now()]);

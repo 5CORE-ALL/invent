@@ -131,6 +131,8 @@ class DepopAdsSheetImporter
             }
         });
 
+        DepopSheetSales::ensureExportOnSheet(true);
+
         return [
             'rows' => count($batch),
             'inserted' => $inserted,

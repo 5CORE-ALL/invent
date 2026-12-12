@@ -20,6 +20,7 @@ use App\Models\Temu2Order;
 use App\Models\TemuOrder;
 use App\Models\Tiktok2Order;
 use App\Models\TiktokOrder;
+use App\Services\DepopSheetSales;
 use App\Services\ReverbDaySales;
 use App\Services\TemuShopifySalesService;
 use App\Support\ProductMasterShipBb;
@@ -1270,6 +1271,8 @@ class YesterdayMarketplaceMetricsService
         if (! Schema::hasTable('depop_sales_data')) {
             return [0.0, 0, 0];
         }
+
+        DepopSheetSales::ensureExportOnSheet();
 
         $latest = DB::table('depop_sales_data')->whereNotNull('sale_date')->max('sale_date');
         $window = $this->latestCompleteDay($latest, 'naive');

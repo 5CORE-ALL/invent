@@ -11,6 +11,7 @@ use App\Models\MiraklDailyData;
 use App\Models\FacebookMarketplaceSale;
 use App\Models\Tiktok2Order;
 use App\Models\TiktokOrder;
+use App\Services\DepopSheetSales;
 use App\Services\EbayChannelMetricsService;
 use App\Services\ReverbDaySales;
 use App\Services\TemuShopifySalesService;
@@ -538,6 +539,8 @@ class ChannelTodaySalesService
         if (! Schema::hasTable('depop_sales_data')) {
             return null;
         }
+
+        DepopSheetSales::ensureExportOnSheet();
 
         return round((float) DB::table('depop_sales_data')
             ->whereDate('sale_date', $ymd)

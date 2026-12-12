@@ -8,6 +8,7 @@ use App\Models\DepopSalesData;
 use App\Models\MarketplacePercentage;
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
+use App\Services\DepopSheetSales;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -602,6 +603,8 @@ class DepopController extends Controller
         if (! Schema::hasTable('depop_sales_data')) {
             return [];
         }
+
+        DepopSheetSales::ensureExportOnSheet();
 
         $latestSaleDate = DepopSalesData::whereNotNull('sale_date')->max('sale_date');
         if (! $latestSaleDate) {

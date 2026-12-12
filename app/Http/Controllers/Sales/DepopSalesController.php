@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 use App\Http\Controllers\MarketPlace\DepopController;
 use App\Models\DepopSalesData;
 use App\Models\ProductMaster;
+use App\Services\DepopSheetSales;
 
 class DepopSalesController extends Controller
 {
@@ -30,6 +31,7 @@ class DepopSalesController extends Controller
     public function getData(Request $request)
     {
         try {
+            DepopSheetSales::ensureExportOnSheet();
             $rows = DepopSalesData::orderBy('sale_date', 'desc')->get();
             if ($rows->isEmpty()) {
                 return response()->json([]);
@@ -71,7 +73,11 @@ class DepopSalesController extends Controller
                     'sale_amount' => round($saleAmount, 2),
                     'sale_date' => $row->sale_date?->format('Y-m-d'),
                     'buyer' => $row->buyer,
-                    'source' => ($row->source ?? 'upload') === 'shopify' ? 'Shopify (Fluf)' : 'Upload',
+                    'source' => match ($row->source ?? 'upload') {
+                        'shopify' => 'Shopify (Fluf)',
+                        'export' => 'Depop export',
+                        default => 'Upload',
+                    },
                     'lp' => round($lp, 2),
                     'ship' => 0,
                     'ship_cost' => 0,

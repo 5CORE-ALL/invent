@@ -152,6 +152,7 @@ use App\Models\WalmartMetrics;
 use App\Models\AmazonListingStatus;
 use App\Models\EbayListingStatus;
 use App\Models\TemuListingStatus;
+use App\Services\DepopSheetSales;
 use App\Services\EbayChannelMetricsService;
 use App\Services\ReverbDaySales;
 use App\Services\LmpSkuGroupService;
@@ -10350,6 +10351,8 @@ class ChannelMasterController extends Controller
             return null;
         }
 
+        DepopSheetSales::ensureExportOnSheet();
+
         $sum = (float) DB::table('depop_sales_data')
             ->whereDate('sale_date', $ymd)
             ->selectRaw('COALESCE(SUM(item_price * GREATEST(COALESCE(NULLIF(quantity, 0), 1), 1)), 0) as revenue')
@@ -11065,6 +11068,8 @@ class ChannelMasterController extends Controller
         if (! Schema::hasTable('depop_sales_data')) {
             return null;
         }
+
+        DepopSheetSales::ensureExportOnSheet();
 
         $yesterday = Carbon::yesterday('America/Los_Angeles');
         $l7StartDate = $yesterday->copy()->subDays(6)->toDateString();
@@ -23072,6 +23077,8 @@ class ChannelMasterController extends Controller
         if (! Schema::hasTable('depop_sales_data')) {
             return $out;
         }
+
+        DepopSheetSales::ensureExportOnSheet();
 
         $rows = DB::table('depop_sales_data')
             ->whereDate('sale_date', '>=', $start->toDateString())
