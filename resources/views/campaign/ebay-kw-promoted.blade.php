@@ -839,25 +839,60 @@ function ekpBgtRender(panel) {
     ekpBgtPaintCounts(panel);
 }
 function ekpBgtAdd(panel) {
+    if (!Array.isArray(panel.bands)) panel.bands = [];
+    panel.dirty = true;
     ekpBgtRead(panel);
     const last = panel.bands[panel.bands.length - 1];
     const from = last ? parseFloat(last[panel.to]) : 0;
     const prevFrom = last ? parseFloat(last[panel.from]) : 0;
-    const span = (isFinite(from) && isFinite(prevFrom) && from > prevFrom && from < 9999) ? (from - prevFrom) : 10;
-    const start = isFinite(from) ? from : 0;
+    let span = (isFinite(from) && isFinite(prevFrom) && from > prevFrom && from < 9999) ? (from - prevFrom) : 10;
+    if (!isFinite(span) || span <= 0) span = 10;
+    let start = isFinite(from) ? from : 0;
+    if (last && start >= 9999) {
+        start = isFinite(prevFrom) ? prevFrom + span : span;
+        last[panel.to] = start;
+    }
     const amt = last && isFinite(parseFloat(last[panel.amt])) ? parseFloat(last[panel.amt]) + 1 : 1;
     const band = { label: '', color: EKP_BGT_COLORS[panel.bands.length % EKP_BGT_COLORS.length] };
     band[panel.from] = start;
-    band[panel.to] = start >= 9999 ? 9999 : start + span;
+    band[panel.to] = start + span;
     band[panel.amt] = amt;
     panel.bands.push(band);
     ekpBgtRender(panel);
 }
+function ekpBgtLoad() {
+    const st = document.getElementById('amz-bgt-status');
+    EKP_BGT_PANELS.forEach(function (panel) {
+        if (!Array.isArray(panel.bands)) panel.bands = [];
+        ekpJson(panel.get).then(function (body) {
+            if (panel.dirty) return;
+            const bands = (body.rule && body.rule.bands) || body.bands || [];
+            panel.bands = bands.map(function (b) { return Object.assign({}, b); });
+            ekpBgtRender(panel);
+            ekpBgtPaintSum();
+        }).catch(function (e) {
+            if (st) st.textContent = e.message || 'Could not load rules.';
+            ekpBgtRender(panel);
+        });
+    });
+}
 const ekpBgtModal = document.getElementById('amazonAdsBgtRulesModal');
 if (ekpBgtModal) {
+    EKP_BGT_PANELS.forEach(function (panel) { panel.bands = []; });
     ekpBgtModal.addEventListener('click', function (e) {
-        const min = e.target.closest('.amz-bgt-min-btn');
-        const exp = e.target.closest('.amz-bgt-exp-btn');
+        const t = e.target && e.target.closest ? e.target : (e.target && e.target.parentElement);
+        if (!t || !t.closest) return;
+        const addBtn = t.closest('.amz-bgt-add');
+        if (addBtn) {
+            const panel = EKP_BGT_PANELS.filter(function (p) { return p.add === addBtn.id; })[0];
+            if (panel) {
+                ekpBgtAdd(panel);
+                ekpBgtPaintSum();
+            }
+            return;
+        }
+        const min = t.closest('.amz-bgt-min-btn');
+        const exp = t.closest('.amz-bgt-exp-btn');
         if (min) {
             const col = min.closest('.amz-bgt-col');
             if (col) col.classList.toggle('is-min');
@@ -872,24 +907,8 @@ if (ekpBgtModal) {
             col.classList.toggle('is-max', on);
         }
     });
-    ekpBgtModal.addEventListener('show.bs.modal', function () {
-        const st = document.getElementById('amz-bgt-status');
-        if (st) st.textContent = '';
-        Promise.all(EKP_BGT_PANELS.map(function (panel) { return ekpJson(panel.get); })).then(function (bodies) {
-            bodies.forEach(function (body, i) {
-                const panel = EKP_BGT_PANELS[i];
-                panel.bands = ((body.rule || {}).bands || []).map(function (b) { return Object.assign({}, b); });
-                ekpBgtRender(panel);
-            });
-            ekpBgtPaintSum();
-        }).catch(function (e) {
-            if (st) st.textContent = e.message;
-        });
-    });
-    EKP_BGT_PANELS.forEach(function (panel) {
-        const btn = document.getElementById(panel.add);
-        if (btn) btn.addEventListener('click', function () { ekpBgtAdd(panel); ekpBgtPaintSum(); });
-    });
+    ekpBgtModal.addEventListener('show.bs.modal', ekpBgtLoad);
+    ekpBgtLoad();
     const saveBtn = document.getElementById('amazonAdsBgtSaveApplyBtn');
     if (saveBtn) saveBtn.addEventListener('click', function () {
         const st = document.getElementById('amz-bgt-status');
