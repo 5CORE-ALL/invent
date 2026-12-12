@@ -311,6 +311,10 @@ class VeeqoBillingSync
         if ($this->customerZipColumn()) {
             $row['customer_zip'] = VeeqoBillingCustomerZone::zipFromOrder($order);
         }
+        if ($this->labelSourceColumn()) {
+            $row['label_source'] = 'Veeqo';
+            $row['external_key'] = 'veeqo:'.$row['shipment_id'];
+        }
 
         return $row;
     }
@@ -320,6 +324,16 @@ class VeeqoBillingSync
         static $has = null;
         if ($has === null) {
             $has = Schema::hasTable('veeqo_billing_shipments') && Schema::hasColumn('veeqo_billing_shipments', 'customer_zip');
+        }
+
+        return $has;
+    }
+
+    private function labelSourceColumn(): bool
+    {
+        static $has = null;
+        if ($has === null) {
+            $has = Schema::hasTable('veeqo_billing_shipments') && Schema::hasColumn('veeqo_billing_shipments', 'label_source');
         }
 
         return $has;

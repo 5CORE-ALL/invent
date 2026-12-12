@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Channels;
 
 use App\Http\Controllers\Controller;
 use App\Models\VeeqoBillingShipment;
+use App\Services\Veeqo\LabelSourceSpendSync;
 use App\Services\Veeqo\OrderSkuLookup;
 use App\Services\Veeqo\VeeqoBillingCustomerZone;
 use App\Services\Veeqo\VeeqoBillingOrderWeight;
@@ -21,7 +22,7 @@ class VeeqoBillingController extends Controller
 {
     /** Sortable / filterable table columns (field => column). */
     private const COLUMNS = [
-        'shipment_id', 'allocation_id', 'order_id', 'order_number', 'order_status', 'channel_name', 'channel_type',
+        'shipment_id', 'label_source', 'allocation_id', 'order_id', 'order_number', 'order_status', 'channel_name', 'channel_type',
         'warehouse_name', 'order_created_at', 'order_shipped_at', 'shipment_created_at', 'outbound_shipment_date',
         'carrier_id', 'carrier_name', 'carrier_slug', 'provider_type', 'sub_carrier_id', 'service_type', 'service_name',
         'short_service_name', 'service_carrier_name', 'tracking_number', 'tracking_status', 'tracking_billed',
@@ -47,6 +48,8 @@ class VeeqoBillingController extends Controller
         if (! Schema::hasTable('veeqo_billing_shipments')) {
             return response()->json(['last_page' => 1, 'data' => [], 'total' => 0]);
         }
+
+        $this->refreshLocalSources();
 
         $size = (int) $request->input('size', 100);
         $size = $size > 0 ? min($size, 5000) : 100;
@@ -114,6 +117,7 @@ class VeeqoBillingController extends Controller
             return response()->json(['totals' => [], 'charge_ids' => [], 'sync' => []]);
         }
 
+        $this->refreshLocalSources();
         $filtered = $this->filtered($request);
         $totals = (clone $filtered)
             ->selectRaw('COUNT(*) as shipments')
@@ -213,6 +217,19 @@ class VeeqoBillingController extends Controller
                 $query->where($column, $value);
             }
         }
+        $source = trim((string) $request->input('source', ''));
+        if ($source !== '' && Schema::hasColumn('veeqo_billing_shipments', 'label_source')) {
+            if ($source === 'GOFO') {
+                $query->where(function (Builder $q) {
+                    $q->where('label_source', 'GOFO')
+                        ->orWhere('carrier_name', 'GOFO')
+                        ->orWhere('sub_carrier_id', 'GOFO')
+                        ->orWhere('service_carrier_name', 'like', '%GOFO%');
+                });
+            } elseif (in_array($source, LabelSourceSpendSync::SOURCES, true)) {
+                $query->where('label_source', $source);
+            }
+        }
         $label = (string) $request->input('label', '');
         if ($label === 'with') {
             $query->whereNotNull('label_cost');
@@ -254,11 +271,18 @@ class VeeqoBillingController extends Controller
      */
     private function shippingReceived(Builder $filtered): float
     {
-        $perOrder = (clone $filtered)
-            ->reorder()
-            ->select('order_id')
-            ->selectRaw('MAX(order_delivery_cost) as delivery')
-            ->groupBy('order_id');
+        $perOrder = (clone $filtered)->reorder();
+        if (Schema::hasColumn('veeqo_billing_shipments', 'label_source')) {
+            $orderKey = "CASE WHEN label_source IS NULL OR label_source = '' OR label_source = 'Veeqo' THEN CONCAT('veeqo:', order_id) WHEN order_number IS NULL OR order_number = '' THEN CONCAT('row:', id) ELSE CONCAT(label_source, ':', order_number) END";
+            $perOrder = $perOrder
+                ->selectRaw('MAX(order_delivery_cost) as delivery')
+                ->groupBy(DB::raw($orderKey));
+        } else {
+            $perOrder = $perOrder
+                ->select('order_id')
+                ->selectRaw('MAX(order_delivery_cost) as delivery')
+                ->groupBy('order_id');
+        }
 
         $sum = DB::query()
             ->fromSub($perOrder->toBase(), 'ship_orders')
@@ -295,6 +319,31 @@ class VeeqoBillingController extends Controller
 
             return $ids;
         });
+    }
+
+    /**
+     * Shopify, GoShippo and 4Seller rows are already in the database. Copy them in
+     * before the table and the badges are built. ShipStation and the GoShippo API
+     * run from Sync now, because those calls leave the server.
+     */
+    private function refreshLocalSources(): void
+    {
+        $sync = app(LabelSourceSpendSync::class);
+        if (! $sync->ready() || Cache::has('label_source_spend_done')) {
+            return;
+        }
+        $lock = Cache::lock('label_source_spend', 180);
+        if (! $lock->get()) {
+            return;
+        }
+        try {
+            if (! Cache::has('label_source_spend_done')) {
+                $sync->syncLocal();
+                Cache::put('label_source_spend_done', 1, 600);
+            }
+        } finally {
+            $lock->release();
+        }
     }
 
     /**

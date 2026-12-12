@@ -2,6 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Veeqo\GoShippoLabelSync;
+use App\Services\Veeqo\LabelSourceSpendSync;
+use App\Services\Veeqo\ShipStationLabelSync;
 use App\Services\Veeqo\VeeqoBillingSync;
 use Illuminate\Console\Command;
 
@@ -21,6 +24,7 @@ class SyncVeeqoBillingCommand extends Command
         @ini_set('memory_limit', '1024M');
 
         $log = fn (string $line) => $this->line($line);
+        $this->syncOtherSources($log);
 
         if ($this->option('backfill')) {
             $max = $this->option('max-pages');
@@ -37,5 +41,24 @@ class SyncVeeqoBillingCommand extends Command
         $this->{$result['done'] ? 'info' : 'warn'}($result['message']);
 
         return $result['done'] ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * @param  callable(string): void  $log
+     */
+    private function syncOtherSources(callable $log): void
+    {
+        $local = app(LabelSourceSpendSync::class)->syncLocal();
+        $log('Shopify '.$local['shopify'].', GoShippo CSV '.$local['goshippo'].', 4Seller '.$local['fourseller']);
+
+        $shipstation = app(ShipStationLabelSync::class);
+        $log($shipstation->isConfigured()
+            ? 'ShipStation '.$shipstation->sync().' labels'
+            : 'ShipStation skipped (SHIPSTATION_API_KEY is not set)');
+
+        $goshippo = app(GoShippoLabelSync::class);
+        $log($goshippo->isConfigured()
+            ? 'GoShippo API '.$goshippo->sync().' labels'
+            : 'GoShippo API skipped (GOSHIPPO_API_TOKEN is not set)');
     }
 }

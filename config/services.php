@@ -531,6 +531,23 @@ return [
     ],
 
     /*
+    | ShipStation label purchases (Basic auth). Leave blank to skip.
+    */
+    'shipstation' => [
+        'api_key'    => env('SHIPSTATION_API_KEY', ''),
+        'api_secret' => env('SHIPSTATION_API_SECRET', ''),
+        'api_base'   => env('SHIPSTATION_API_BASE', 'https://ssapi.shipstation.com'),
+    ],
+
+    /*
+    | GoShippo label purchases. CSV surcharges are imported on Shipping Chargebacks.
+    */
+    'goshippo' => [
+        'api_token' => env('GOSHIPPO_API_TOKEN', env('SHIPPO_API_TOKEN', '')),
+        'api_base'  => env('GOSHIPPO_API_BASE', 'https://api.goshippo.com'),
+    ],
+
+    /*
     |--------------------------------------------------------------------------
     | Amazon SP-API
     |--------------------------------------------------------------------------

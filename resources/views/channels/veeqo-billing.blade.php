@@ -41,7 +41,7 @@
 
     @include('layouts.shared/page-title', [
         'page_title' => 'Shipping Received vs Spent',
-        'sub_title' => 'Veeqo',
+        'sub_title' => 'Label Spent',
     ])
 
     <div class="row">
@@ -65,14 +65,25 @@
                     <div class="vb-toolbar">
                         <label>From <input type="date" id="vbFrom" class="form-control form-control-sm" style="width:125px;"></label>
                         <label>To <input type="date" id="vbTo" class="form-control form-control-sm" style="width:125px;"></label>
+                        <label>Source
+                            <select id="vbSource" class="form-select form-select-sm" style="width:110px;">
+                                <option value="">All</option>
+                                <option value="Veeqo">Veeqo</option>
+                                <option value="Shopify">Shopify</option>
+                                <option value="ShipStation">ShipStation</option>
+                                <option value="GOFO">GOFO</option>
+                                <option value="4Seller">4Seller</option>
+                                <option value="GoShippo">GoShippo</option>
+                            </select>
+                        </label>
                         <label>Carrier <select id="vbCarrier" class="form-select form-select-sm" style="width:90px;"><option value="">All</option></select></label>
                         <label>Channel <select id="vbChannel" class="form-select form-select-sm" style="width:100px;"><option value="">All</option></select></label>
                         <label>Tracking status <select id="vbStatus" class="form-select form-select-sm" style="width:105px;"><option value="">All</option></select></label>
                         <label>Label
                             <select id="vbLabel" class="form-select form-select-sm" style="width:150px;">
                                 <option value="">All shipments</option>
-                                <option value="with" selected>Bought in Veeqo</option>
-                                <option value="without">No Veeqo label</option>
+                                <option value="with" selected>With a label cost</option>
+                                <option value="without">No label cost</option>
                             </select>
                         </label>
                         <label style="min-width:160px;flex:1;">Search
@@ -160,6 +171,7 @@
                 return {
                     from: document.getElementById('vbFrom').value,
                     to: document.getElementById('vbTo').value,
+                    source: document.getElementById('vbSource').value,
                     carrier: document.getElementById('vbCarrier').value,
                     channel: document.getElementById('vbChannel').value,
                     status: document.getElementById('vbStatus').value,
@@ -205,6 +217,7 @@
                     },
                     col('Shipped<br>(label)', 'shipment_created_at', { frozen: true, width: 140, minWidth: 140 }),
                     col('Order<br>#', 'order_number', { frozen: true, width: 120, minWidth: 120 }),
+                    col('Source', 'label_source', { minWidth: 100, headerTooltip: 'Where the label was bought: Veeqo, Shopify, ShipStation, GOFO, 4Seller, or GoShippo.' }),
                     col('SKU', 'sku', { minWidth: 140, headerSort: false, headerTooltip: 'SKU on the order.' }),
                     col('QTY', 'qty', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 70, headerTooltip: 'Quantity on the order.' }),
                     col('ACT<br>wt', 'act_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Actual weight (lb) of the SKU from Shipping Master.' }),
@@ -289,7 +302,7 @@
 
             // Headers in the box (names as before). Fields not listed (and charge_* columns) are placed by rule below.
             const PICKER_GROUPS = [
-                ['Basic', ['shipment_created_at', 'order_number', 'sku', 'qty', 'act_wt', 'decl_wt', 'total_weight', 'cust_pin', 'zone',
+                ['Basic', ['shipment_created_at', 'order_number', 'label_source', 'sku', 'qty', 'act_wt', 'decl_wt', 'total_weight', 'cust_pin', 'zone',
                     'channel_name', 'channel_type', 'warehouse_name',
                     'order_status', 'skus', 'line_item_count', 'shipped_by', 'order_created_at', 'order_shipped_at',
                     'outbound_shipment_date', 'delivery_method']],
@@ -437,7 +450,7 @@
                 document.getElementById('vbBadges').innerHTML =
                     badge('Shipments', Number(t.shipments || 0).toLocaleString()) +
                     badge('Orders', Number(t.orders || 0).toLocaleString()) +
-                    badge('Veeqo labels', Number(t.labelled || 0).toLocaleString()) +
+                    badge('Labels', Number(t.labelled || 0).toLocaleString()) +
                     badge('Buyer paid', moneyWhole(received), 'vb-money', 'Shipping the buyer paid. Counted once per order, even when the order has more than one label.') +
                     badge('Ship spent', moneyWhole(spent), 'vb-money', 'Label cost plus carrier fees (total billed).') +
                     badge('Diff', moneyWhole(diff), diff < 0 ? 'vb-loss' : 'vb-money', 'Buyer paid minus ship spent.') +
@@ -535,7 +548,7 @@
                 document.getElementById('vbFrom').value = iso(from);
                 document.getElementById('vbTo').value = iso(today);
 
-                ['vbFrom', 'vbTo', 'vbCarrier', 'vbChannel', 'vbStatus', 'vbLabel'].forEach(id => document.getElementById(id).addEventListener('change', refresh));
+                ['vbFrom', 'vbTo', 'vbSource', 'vbCarrier', 'vbChannel', 'vbStatus', 'vbLabel'].forEach(id => document.getElementById(id).addEventListener('change', refresh));
                 let timer = null;
                 document.getElementById('vbSearch').addEventListener('input', function () {
                     clearTimeout(timer);
