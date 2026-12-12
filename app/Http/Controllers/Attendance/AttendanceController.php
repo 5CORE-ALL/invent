@@ -31,6 +31,8 @@ class AttendanceController extends Controller
         $data = $this->attendanceService->employeeDashboardData($user, $date);
 
         $agentStatus = $this->attendanceService->desktopAgentStatusForUser($user);
+        $isMac = preg_match('/^(darwin|mac)/i', (string) $agentStatus['os_name']) === 1;
+        $macReady = $isMac && isset(\App\Support\AttendanceMacBuilds::located()['universal']);
 
         return view('attendance.index', array_merge($data, [
             'title' => 'My Attendance',
@@ -38,7 +40,9 @@ class AttendanceController extends Controller
             'agent_has_installed' => $agentStatus['has_installed'],
             'agent_installed_version' => $agentStatus['installed_version'],
             'agent_latest_version' => $agentStatus['latest_version'],
-            'agent_download_url' => route('attendance.agent.download'),
+            'agent_platform' => $isMac ? 'mac' : 'windows',
+            'agent_mac_download_available' => $macReady,
+            'agent_download_url' => $macReady ? route('attendance.agent.download.mac', ['arch' => 'universal']) : route('attendance.agent.download'),
         ]));
     }
 

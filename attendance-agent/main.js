@@ -41,7 +41,11 @@ if (!gotTheLock) {
     requestAppQuit({ disableAutoLaunch: true });
 }
 
-const MACHINE_ID = store.get('machineId') || `${os.hostname()}-${os.userInfo().username}`.slice(0, 120);
+// The same installer must work on machines whose local account name is not HTTP-header safe.
+const savedMachineId = store.get('machineId') || `${os.hostname()}-${os.userInfo().username}`.slice(0, 120);
+const MACHINE_ID = /^[\x20-\x7e]+$/.test(savedMachineId)
+    ? savedMachineId
+    : `desktop-${crypto.createHash('sha256').update(savedMachineId).digest('hex')}`;
 store.set('machineId', MACHINE_ID);
 
 const IGNORED_PROCESSES = new Set([
@@ -946,11 +950,15 @@ function compareVersions(a, b) {
 function pushUpdateToUi(payload, { forceShow = false } = {}) {
     if (!win || win.isDestroyed()) return;
     lastUpdatePayload = payload;
+    // Never cover the pause, resume or clock-out controls during an existing shift.
+    const required = !!payload?.required && !lastSessionMeta;
+    const duringShift = !!payload?.required && !!lastSessionMeta;
     // Always send — renderer shows a small banner even when the modal is snoozed.
     win.webContents.send('update-available', {
         ...(payload || { available: false }),
-        force_show: !!forceShow,
-        snoozed: !forceShow && !!payload && Date.now() < Number(store.get('updateSnoozeUntil') || 0),
+        required,
+        force_show: required || (forceShow && !duringShift),
+        snoozed: duringShift || (!required && !forceShow && !!payload && Date.now() < Number(store.get('updateSnoozeUntil') || 0)),
     });
 }
 
@@ -976,6 +984,8 @@ function applyAgentUpdateInfo(update, { forceShow = false, bringToFront = true }
 
     const payload = {
         available: true,
+        required: update.required === true || (!!config.minimum_agent_version
+            && compareVersions(config.minimum_agent_version, AGENT_VERSION) > 0),
         current_version: AGENT_VERSION,
         latest_version: remoteVersion,
         download_page_url: config.download_page_url || `${getApiBase()}/attendance/agent`,
@@ -986,7 +996,7 @@ function applyAgentUpdateInfo(update, { forceShow = false, bringToFront = true }
     };
 
     const snoozeUntil = Number(store.get('updateSnoozeUntil') || 0);
-    const snoozed = !forceShow && Date.now() < snoozeUntil;
+    const snoozed = payload.required ? !!lastSessionMeta : !forceShow && Date.now() < snoozeUntil;
     // Bring the window forward only for callers that are not themselves part of showing the window
     // (showWindow -> fetchSessionState -> applyAgentUpdateInfo -> showWindow looped forever), and
     // at most once per cooldown so a pending update cannot keep stealing focus from other apps.
@@ -1442,6 +1452,9 @@ function buildTrayMenu() {
                     updateTray();
                     pushStatsToUi();
                 } catch (err) {
+                    if (err.response?.data?.agent_update) {
+                        applyAgentUpdateInfo(err.response.data.agent_update, { forceShow: true });
+                    }
                     if (isAuthFailure(err)) {
                         forceRemoteSignOut(err.response?.data?.message);
                     }
@@ -1855,6 +1868,9 @@ ipcMain.handle('clockIn', async (_e, { work_location } = {}) => {
         if (isAuthFailure(err)) {
             forceRemoteSignOut(err.response?.data?.message);
         }
+        if (err.response?.data?.agent_update) {
+            applyAgentUpdateInfo(err.response.data.agent_update, { forceShow: true });
+        }
         const msg = err.response?.data?.message || err.message || 'Clock in failed';
         return { ok: false, message: msg };
     }
@@ -2102,6 +2118,7 @@ ipcMain.handle('openUpdateDownload', async () => {
 });
 
 ipcMain.handle('snoozeUpdate', () => {
+    if (lastUpdatePayload?.required) return { ok: false };
     store.set('updateSnoozeUntil', Date.now() + UPDATE_SNOOZE_MS);
     if (lastUpdatePayload) {
         pushUpdateToUi(lastUpdatePayload, { forceShow: false });

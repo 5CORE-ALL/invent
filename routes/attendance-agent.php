@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Attendance\AttendanceAgentController;
+use App\Support\AttendanceAgentRelease;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -18,7 +19,8 @@ Route::prefix('attendance/desktop-api')->name('attendance.desktop-api.')->group(
         return response()->json([
             'ok' => true,
             'service' => '5core-attendance-agent',
-            'version' => config('attendance.agent_version', '1.0.0'),
+            'version' => AttendanceAgentRelease::latest(),
+            'minimum_agent_version' => AttendanceAgentRelease::published()['version'] ?? null,
             'download_page_url' => $base.'/attendance/agent',
             'download_url' => $base.'/attendance/agent/download',
             'update_message' => 'A new version of 5Core Attendance is available. Run the installer to update — no uninstall needed.',

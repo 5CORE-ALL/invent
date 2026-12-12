@@ -9,6 +9,7 @@ use App\Models\AttendancePolicy;
 use App\Models\AttendanceSession;
 use App\Models\User;
 use App\Support\AttendanceAccess;
+use App\Support\AttendanceAgentRelease;
 use App\Support\AttendanceForceLogout;
 use App\Support\UserAccountStatus;
 use Carbon\Carbon;
@@ -403,22 +404,25 @@ class AttendanceService
     }
 
     /**
-     * @return array{available: bool, current_version: string|null, latest_version: string, download_page_url: string, download_url: string, message: string}
+     * @return array{available: bool, required: bool, current_version: string|null, latest_version: string, download_page_url: string, download_url: string, message: string}
      */
     public function agentUpdatePayload(?string $installedVersion): array
     {
         $base = rtrim((string) config('app.url'), '/');
-        $latest = (string) config('attendance.agent_version', '1.0.0');
+        $latest = AttendanceAgentRelease::latest();
         $current = $installedVersion !== null && $installedVersion !== '' ? (string) $installedVersion : null;
-        $available = $current !== null && version_compare($latest, $current, '>');
+        $required = AttendanceAgentRelease::requiresUpdate($current);
 
         return [
-            'available' => $available,
+            'available' => $required || ($current !== null && version_compare($latest, $current, '>')),
+            'required' => $required,
             'current_version' => $current,
             'latest_version' => $latest,
             'download_page_url' => $base.'/attendance/agent',
             'download_url' => $base.'/attendance/agent/download',
-            'message' => 'A required 5Core Attendance update is available. Download and run the installer — it closes the old app and updates the same install. You do not need to quit first.',
+            'message' => $required
+                ? "Update 5Core Attendance to v{$latest} before your next clock-in: {$base}/attendance/agent. You can finish your current shift first."
+                : 'A new version of 5Core Attendance is available. Download the installer to update.',
         ];
     }
 
@@ -437,7 +441,7 @@ class AttendanceService
      */
     public function desktopAgentStatusForUser(User $user): array
     {
-        $latest = (string) config('attendance.agent_version', '1.0.0');
+        $latest = AttendanceAgentRelease::latest();
 
         // Only treat as installed if the desktop agent was seen recently and not
         // marked uninstalled. Stale DB rows after uninstall must not keep showing Update.
@@ -453,10 +457,11 @@ class AttendanceService
         $hasInstalled = $device !== null;
         $installed = $device?->agent_version ? (string) $device->agent_version : null;
 
-        $updateAvailable = $hasInstalled && (
+        $required = $hasInstalled && AttendanceAgentRelease::requiresUpdate($installed);
+        $updateAvailable = $required || ($hasInstalled && (
             $installed === null || version_compare($latest, $installed, '>')
-        );
-        $upToDate = $hasInstalled && $installed !== null && version_compare($latest, $installed, '<=');
+        ));
+        $upToDate = $hasInstalled && ! $updateAvailable;
 
         return [
             'has_installed' => $hasInstalled,

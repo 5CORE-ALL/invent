@@ -13,6 +13,7 @@ use App\Services\Attendance\AttendanceCheckupService;
 use App\Services\Attendance\AttendanceService;
 use App\Services\Attendance\AttendanceTimelineService;
 use App\Support\AttendanceAccess;
+use App\Support\AttendanceAgentRelease;
 use App\Support\AttendanceFraudAlerts;
 use App\Support\AttendanceMacBuilds;
 use Carbon\Carbon;
@@ -293,9 +294,9 @@ class AttendanceMonitorController extends Controller
         $macForUpdate = $agentIsMac && $macDownloads !== [] ? $macDownloads[0] : null;
 
         return view('attendance.agent-download', [
-            'china_download_url' => is_file($chinaInstaller)
-                ? asset('downloads/5core-attendance-setup-cn.exe').'?v='.filemtime($chinaInstaller)
-                : null,
+            'china_download_url' => AttendanceAgentRelease::published()
+                ? route('attendance.agent.download')
+                : (is_file($chinaInstaller) ? asset('downloads/5core-attendance-setup-cn.exe').'?v='.filemtime($chinaInstaller) : null),
             'title' => 'Desktop Agent',
             'agent_version' => $agentStatus['latest_version'],
             'server_url' => rtrim((string) config('app.url'), '/'),
@@ -325,6 +326,7 @@ class AttendanceMonitorController extends Controller
         return response()->download(
             $installer,
             (string) config('attendance.agent_download_filename', '5Core-Attendance-Setup.exe'),
+            ['Cache-Control' => 'private, no-store'],
         );
     }
 
@@ -374,6 +376,10 @@ class AttendanceMonitorController extends Controller
 
     private function resolveAgentInstaller(): ?string
     {
+        if ($release = AttendanceAgentRelease::published()) {
+            return $release['windows'];
+        }
+
         $configured = config('attendance.agent_installer_path');
         if (is_string($configured) && $configured !== '' && is_file($configured)) {
             return $configured;

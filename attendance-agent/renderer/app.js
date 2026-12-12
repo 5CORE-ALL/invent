@@ -381,6 +381,7 @@ function showUpdateOverlay(payload) {
         return;
     }
 
+    if ($('btnUpdateLater')) $('btnUpdateLater').hidden = payload.required === true;
     if ($('updateCurrent')) $('updateCurrent').textContent = `v${payload.current_version || '—'}`;
     if ($('updateLatest')) $('updateLatest').textContent = `v${payload.latest_version || '—'}`;
     if ($('updateMessage') && payload.message) $('updateMessage').textContent = payload.message;

@@ -54,6 +54,10 @@ class AttendanceMacBuilds
      */
     public static function located(): array
     {
+        if ($release = AttendanceAgentRelease::published()) {
+            return self::discover(null, null, [$release['mac']]);
+        }
+
         return self::discover(
             public_path('downloads'),
             base_path('attendance-agent/dist'),

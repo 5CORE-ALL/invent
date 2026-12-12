@@ -114,6 +114,8 @@ return [
     */
     // Set only after the corresponding installers have been published.
     'agent_version' => env('ATTENDANCE_AGENT_VERSION', '1.4.8'),
+    // Activated only by a verified installer pair in storage/app/attendance-releases/<version>.
+    'required_agent_version' => env('ATTENDANCE_REQUIRED_AGENT_VERSION', '1.5.1'),
     'agent_installer_path' => env('ATTENDANCE_AGENT_INSTALLER_PATH'),
     'agent_download_filename' => env('ATTENDANCE_AGENT_DOWNLOAD_FILENAME', '5Core-Attendance-Setup.exe'),
     'agent_mac_installer_path' => env('ATTENDANCE_AGENT_MAC_INSTALLER_PATH'),

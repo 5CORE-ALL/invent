@@ -5,6 +5,7 @@
     $latest = $agent_latest_version ?? config('attendance.agent_version', '1.0.0');
     $dl = $download_url ?? ($agent_download_url ?? route('attendance.agent.download'));
     $showAuto = !empty($agent_update_available);
+    $required = $showAuto && \App\Support\AttendanceAgentRelease::requiresUpdate($installed);
     $agentPlatform = $agent_platform ?? 'windows';
     $macReady = $agentPlatform !== 'mac' || !empty($agent_mac_download_available) || !empty($mac_downloads);
 @endphp
@@ -77,6 +78,7 @@
 
 <div id="agentUpdateModal" class="att-upd-modal" aria-hidden="true" role="dialog" aria-labelledby="agentUpdateModalLabel"
      data-auto-open="{{ $showAuto ? '1' : '0' }}"
+     data-required="{{ $required ? '1' : '0' }}"
      data-snooze-key="att_agent_update_snooze_{{ $latest }}">
     <div class="att-upd-backdrop" data-att-upd-close></div>
     <div class="att-upd-dialog">
@@ -86,7 +88,12 @@
             Update 5Core Attendance
         </h5>
         <p class="mb-0" style="color:#334155;font-size:.9rem">
-            A newer desktop app is available. This updates your <strong>existing</strong> install —
+            @if($required)
+                <strong>You must update before your next clock-in.</strong> You can finish your current shift first.
+            @else
+                A newer desktop app is available.
+            @endif
+            This updates your <strong>existing</strong> install —
             it does <strong>not</strong> create a second app.
         </p>
         <div class="att-upd-versions">
@@ -111,7 +118,9 @@
             </ol>
         @endif
         <div class="att-upd-actions">
-            <button type="button" class="btn btn-light" data-att-upd-close>Later</button>
+            @unless($required)
+                <button type="button" class="btn btn-light" data-att-upd-close>Later</button>
+            @endunless
             @if($agentPlatform === 'mac' && empty($macReady))
                 <a href="{{ route('attendance.agent') }}" class="btn btn-primary">View download page</a>
             @elseif(!empty($dl))
@@ -122,6 +131,7 @@
                 <a href="{{ route('attendance.agent') }}" class="btn btn-primary">Go to download page</a>
             @endif
         </div>
+        @unless($required)
         <form method="POST" action="{{ route('attendance.agent.mark-uninstalled') }}" class="mt-3 mb-0 text-center">
             @csrf
             <button type="submit" class="btn btn-link btn-sm text-muted p-0"
@@ -129,6 +139,7 @@
                 I uninstalled / app is not installed on this PC
             </button>
         </form>
+        @endunless
     </div>
 </div>
 
@@ -141,6 +152,7 @@
     ready(function () {
         var modal = document.getElementById('agentUpdateModal');
         if (!modal) return;
+        var required = modal.getAttribute('data-required') === '1';
         var snoozeKey = modal.getAttribute('data-snooze-key') || 'att_agent_update_snooze';
 
         function openModal() {
@@ -152,7 +164,7 @@
             modal.classList.remove('is-open');
             modal.setAttribute('aria-hidden', 'true');
             document.body.classList.remove('att-upd-open');
-            if (snooze) {
+            if (snooze && !required) {
                 try { localStorage.setItem(snoozeKey, String(Date.now() + 4 * 60 * 60 * 1000)); } catch (e) {}
             }
         }
@@ -169,7 +181,7 @@
         if (!auto) return;
         var snoozeUntil = 0;
         try { snoozeUntil = Number(localStorage.getItem(snoozeKey) || 0); } catch (e) {}
-        if (Date.now() > snoozeUntil) {
+        if (required || Date.now() > snoozeUntil) {
             setTimeout(openModal, 250);
         }
     });

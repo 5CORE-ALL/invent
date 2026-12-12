@@ -275,6 +275,7 @@
                         <strong>Run the installer as-is.</strong>
                         You do not need to quit the app first — the installer closes it and updates the same install (same Start Menu entry). It does not add a second copy.
                     </div>
+                    @unless(\App\Support\AttendanceAgentRelease::requiresUpdate($agent_installed_version))
                     <form method="POST" action="{{ route('attendance.agent.mark-uninstalled') }}" class="mt-3 position-relative" style="z-index:1">
                         @csrf
                         <button type="submit" class="btn btn-link btn-sm text-muted p-0"
@@ -282,6 +283,7 @@
                             I uninstalled / app is not installed — hide Update
                         </button>
                     </form>
+                    @endunless
                 @elseif($upToDate)
                     <a href="{{ $download_url }}" class="btn btn-outline-primary da-download-btn">
                         <i class="ri-download-cloud-2-line" style="font-size:1.2rem"></i>

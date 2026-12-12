@@ -44,6 +44,7 @@
                     <button type="button" class="btn btn-sm btn-warning text-dark fw-semibold" onclick="window.showAttendanceAgentUpdateModal && window.showAttendanceAgentUpdateModal()">
                         Update now
                     </button>
+                    @unless(\App\Support\AttendanceAgentRelease::requiresUpdate($agent_installed_version))
                     <form method="POST" action="{{ route('attendance.agent.mark-uninstalled') }}" class="d-inline">
                         @csrf
                         <button type="submit" class="btn btn-sm btn-outline-secondary"
@@ -51,6 +52,7 @@
                             Not installed
                         </button>
                     </form>
+                    @endunless
                 </div>
             </div>
         </div>

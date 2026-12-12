@@ -15,6 +15,7 @@ use App\Services\Attendance\AttendanceScreenshotService;
 use App\Services\Attendance\AttendanceService;
 use App\Services\Attendance\SpeedTestService;
 use App\Support\AttendanceAccess;
+use App\Support\AttendanceAgentRelease;
 use App\Support\AttendanceForceLogout;
 use App\Support\UserAccountStatus;
 use Illuminate\Http\JsonResponse;
@@ -348,6 +349,18 @@ class AttendanceAgentController extends Controller
     {
         $user = $request->user();
         $device = $this->resolveDevice($request);
+
+        // Gate new shifts only. Heartbeat, break/resume, DAR and clock-out stay available.
+        // Check the running executable rather than the last version stored for this PC.
+        $update = $this->attendanceService->agentUpdatePayload($request->header('X-Agent-Version'));
+        if ($update['required']) {
+            return response()->json([
+                'ok' => false,
+                'code' => 'agent_update_required',
+                'message' => $update['message'],
+                'agent_update' => $update,
+            ], 426);
+        }
 
         $validated = $request->validate([
             'work_location' => 'nullable|in:wfh,office,hybrid',
@@ -932,10 +945,13 @@ class AttendanceAgentController extends Controller
             'live_watch_enabled' => (bool) config('attendance.live_watch_enabled', true),
             'live_fps' => max(1, (int) config('attendance.live_fps', 5)),
             'live_quality' => max(30, min(80, (int) config('attendance.live_quality', 55))),
-            'agent_version' => (string) config('attendance.agent_version', '1.0.0'),
+            'agent_version' => AttendanceAgentRelease::latest(),
+            'minimum_agent_version' => AttendanceAgentRelease::published()['version'] ?? null,
             'download_page_url' => $base.'/attendance/agent',
             'download_url' => $base.'/attendance/agent/download',
-            'update_message' => 'A required 5Core Attendance update is available. Download and run the installer — it closes the old app and updates the same install. You do not need to quit first.',
+            'update_message' => AttendanceAgentRelease::published()
+                ? 'Update 5Core Attendance before your next clock-in. You can finish your current shift first.'
+                : 'A new version of 5Core Attendance is available.',
         ];
     }
 
