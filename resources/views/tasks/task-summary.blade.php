@@ -714,6 +714,15 @@
         #ts-user-panel-table.table-hover tbody tr.ts-user-panel-row-automated-alt:hover td {
             background-color: #fef3c7 !important;
         }
+        #ts-user-panel-table tbody tr.ts-user-panel-row-ate td {
+            background-color: #ffe4ef !important;
+        }
+        #ts-user-panel-table tbody tr.ts-user-panel-row-ate td:first-child {
+            box-shadow: inset 4px 0 0 #ec4899;
+        }
+        #ts-user-panel-table.table-hover tbody tr.ts-user-panel-row-ate:hover td {
+            background-color: #ffc9de !important;
+        }
         .ts-user-panel-status {
             font-size: 0.7rem;
             font-weight: 600;
@@ -3398,9 +3407,12 @@
                 if (emptyEl) emptyEl.classList.add('d-none');
                 var tsAutomatedVisualIndex = 0;
                 list.forEach(function (t) {
-                    var isAutoTask = t.is_automate_task == 1 || t.is_automate_task === true || String(t.is_automate_task) === '1';
+                    var isAteTask = t.is_ate_task == 1 || t.is_ate_task === true || String(t.is_ate_task) === '1';
+                    var isAutoTask = !isAteTask && (t.is_automate_task == 1 || t.is_automate_task === true || String(t.is_automate_task) === '1');
                     var tr = document.createElement('tr');
-                    if (isAutoTask) {
+                    if (isAteTask) {
+                        tr.classList.add('ts-user-panel-row-ate');
+                    } else if (isAutoTask) {
                         tr.classList.add('ts-user-panel-row-automated');
                         if (tsAutomatedVisualIndex % 2 === 1) {
                             tr.classList.add('ts-user-panel-row-automated-alt');
@@ -3411,12 +3423,16 @@
                     tdTitle.className = 'fw-medium';
                     var titleText = document.createTextNode(t.title || '—');
                     tdTitle.appendChild(titleText);
-                    if (isAutoTask) {
+                    if (isAteTask || isAutoTask) {
                         tdTitle.appendChild(document.createTextNode(' '));
                         var auto = document.createElement('span');
-                        auto.className = 'badge bg-warning text-dark ms-1';
+                        auto.className = isAteTask ? 'badge ms-1' : 'badge bg-warning text-dark ms-1';
                         auto.style.fontSize = '0.65rem';
-                        auto.textContent = 'Auto';
+                        if (isAteTask) {
+                            auto.style.background = '#ec4899';
+                            auto.style.color = '#fff';
+                        }
+                        auto.textContent = isAteTask ? 'ATE' : 'Auto';
                         tdTitle.appendChild(auto);
                     }
                     var tdSt = document.createElement('td');

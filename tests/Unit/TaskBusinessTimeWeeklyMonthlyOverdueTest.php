@@ -137,6 +137,24 @@ class TaskBusinessTimeWeeklyMonthlyOverdueTest extends TestCase
         }
     }
 
+    public function test_allowed_days_turn_overdue_on_the_anchor_plus_days(): void
+    {
+        $tz = TaskBusinessTime::overdueTz();
+        $start = '2026-09-01 10:00:00';
+
+        try {
+            \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-09-02 09:00:00', $tz));
+            $this->assertFalse(TaskBusinessTime::isOverdueOnOrAfterAllowedDays($start, 2));
+
+            \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-09-03 09:00:00', $tz));
+            $this->assertTrue(TaskBusinessTime::isOverdueOnOrAfterAllowedDays($start, 2));
+            $this->assertSame($start, TaskBusinessTime::executiveRuleAnchor($start, '2026-09-01 08:00:00', 'daily', true));
+            $this->assertSame('2026-09-01 08:00:00', TaskBusinessTime::executiveRuleAnchor($start, '2026-09-01 08:00:00', 'weekly', true));
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
+    }
+
     public function test_weekly_and_monthly_due_window_is_six_days(): void
     {
         $this->assertSame(6, TaskBusinessTime::completionWindowDays('weekly'));

@@ -509,8 +509,15 @@ class AceEngine
 
         try {
             $tasks = self::createTasks($ace, $row ?? [], $ctx ?? [], $label);
-            // task_id = first task created (null when only recurring templates were scheduled).
+            // task_id stays the first task (older readers). Every copy — one per executive
+            // when the rule splits — is stamped so each row can be colored light pink.
             $run->forceFill(['task_id' => $tasks[0]->id ?? null])->save();
+            if ($tasks !== [] && Schema::hasColumn('tasks', 'ace_run_id')) {
+                $taskIds = array_values(array_filter(array_map(fn ($task) => (int) ($task->id ?? 0), $tasks)));
+                if ($taskIds !== []) {
+                    DB::table('tasks')->whereIn('id', $taskIds)->update(['ace_run_id' => $run->id]);
+                }
+            }
             $ace->forceFill(['last_run_at' => now()])->save();
 
             return true;

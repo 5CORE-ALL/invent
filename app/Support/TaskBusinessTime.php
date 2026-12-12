@@ -264,14 +264,15 @@ class TaskBusinessTime
         mixed $createdAt = null,
         mixed $scheduleType = null,
         bool $isAutomateTask = false,
-        mixed $group = null
+        mixed $group = null,
+        array $assigneeEmails = []
     ): bool {
         $status = (string) $status;
         if ($status === 'Archived') {
             return false;
         }
 
-        return static::isOverdueByTiming($startDate, $createdAt, $scheduleType, $isAutomateTask, $group);
+        return static::isOverdueByTiming($startDate, $createdAt, $scheduleType, $isAutomateTask, $group, $assigneeEmails);
     }
 
     /**
@@ -285,13 +286,45 @@ class TaskBusinessTime
         mixed $createdAt = null,
         mixed $scheduleType = null,
         bool $isAutomateTask = false,
-        mixed $group = null
+        mixed $group = null,
+        array $assigneeEmails = []
     ): bool {
         if ((string) $status !== 'Done') {
             return false;
         }
 
-        return static::isOverdueByTiming($startDate, $createdAt, $scheduleType, $isAutomateTask, $group);
+        return static::isOverdueByTiming($startDate, $createdAt, $scheduleType, $isAutomateTask, $group, $assigneeEmails);
+    }
+
+    /**
+     * Date a Task Overdue Rule counts from: created date for weekly/monthly automated tasks, otherwise TID.
+     */
+    public static function executiveRuleAnchor(
+        mixed $startDate,
+        mixed $createdAt,
+        mixed $scheduleType,
+        bool $isAutomateTask
+    ): mixed {
+        if ($isAutomateTask && static::isWeeklyOrMonthly((string) $scheduleType) && $createdAt !== null && $createdAt !== '') {
+            return $createdAt;
+        }
+
+        return $startDate;
+    }
+
+    /** True once the California date is on or after the anchor plus the allowed days. */
+    public static function isOverdueOnOrAfterAllowedDays(mixed $anchorRaw, int $days): bool
+    {
+        $anchor = static::businessDateFromStart($anchorRaw);
+        if ($anchor === null) {
+            return false;
+        }
+
+        try {
+            return static::overdueToday()->toDateString() >= static::parse($anchor)->addDays(max(0, $days))->toDateString();
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**
@@ -301,8 +334,37 @@ class TaskBusinessTime
      * Every other task is overdue once the business date is after TID + 1 day.
      * Tasks in a long-overdue group (Sourcing / Purchase) are overdue on TID + 15 days
      * (created date + 15 days for weekly/monthly automated tasks), whatever their type.
+     * When assignee emails are passed and one of them is on an active Task Overdue Rule,
+     * that executive's allowed days replace the default window.
+     *
+     * @param  list<string>  $assigneeEmails
      */
     public static function isOverdueByTiming(
+        mixed $startDate,
+        mixed $createdAt = null,
+        mixed $scheduleType = null,
+        bool $isAutomateTask = false,
+        mixed $group = null,
+        array $assigneeEmails = []
+    ): bool {
+        if ($assigneeEmails !== []) {
+            $override = TaskOverdueRules::timingOverride(
+                $assigneeEmails,
+                $startDate,
+                $createdAt,
+                $scheduleType,
+                $isAutomateTask,
+                $group
+            );
+            if ($override !== null) {
+                return $override;
+            }
+        }
+
+        return static::defaultOverdueByTiming($startDate, $createdAt, $scheduleType, $isAutomateTask, $group);
+    }
+
+    public static function defaultOverdueByTiming(
         mixed $startDate,
         mixed $createdAt = null,
         mixed $scheduleType = null,

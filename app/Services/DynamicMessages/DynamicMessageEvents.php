@@ -145,7 +145,6 @@ class DynamicMessageEvents
                 ->cursor();
 
             foreach ($tasks as $task) {
-                $overdue = null;
                 foreach (explode(',', (string) $task->assign_to) as $email) {
                     $email = strtolower(trim($email));
                     if ($email === '' || ! isset($byEmail[$email])) {
@@ -163,15 +162,15 @@ class DynamicMessageEvents
                         $byEmail[$email]['rework_count']++;
                     }
 
-                    $overdue ??= TaskBusinessTime::isTaskOverdue(
+                    if (TaskBusinessTime::isTaskOverdue(
                         $status,
                         $task->getRawOriginal('start_date') ?? $task->start_date,
                         $task->getRawOriginal('created_at') ?? $task->created_at,
                         $task->schedule_type ?? '',
                         ! empty($task->is_automate_task),
-                        $task->group ?? null
-                    );
-                    if ($overdue) {
+                        $task->group ?? null,
+                        [$email]
+                    )) {
                         $byEmail[$email]['overdue_count']++;
                     }
                 }
@@ -201,7 +200,8 @@ class DynamicMessageEvents
                     $task->getRawOriginal('created_at') ?? $task->created_at,
                     $task->schedule_type ?? '',
                     ! empty($task->is_automate_task),
-                    $task->group ?? null
+                    $task->group ?? null,
+                    [$assignor]
                 )) {
                     $byEmail[$assignor]['overdue_count']++;
                 }

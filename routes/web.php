@@ -8532,6 +8532,10 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/tasks/summary', [\App\Http\Controllers\TaskController::class, 'taskSummary'])->name('tasks.summary');
     Route::get('/tasks/score-history', [\App\Http\Controllers\TaskController::class, 'scoreHistory'])->name('tasks.scoreHistory');
     Route::get('/tasks/overdue-history', [\App\Http\Controllers\TaskController::class, 'overdueHistory'])->name('tasks.overdueHistory');
+    Route::get('/tasks/overdue-rules', [\App\Http\Controllers\TaskOverdueRuleController::class, 'index'])->name('tasks.overdueRules');
+    Route::post('/tasks/overdue-rules', [\App\Http\Controllers\TaskOverdueRuleController::class, 'store'])->name('tasks.overdueRules.store');
+    Route::put('/tasks/overdue-rules/{rule}', [\App\Http\Controllers\TaskOverdueRuleController::class, 'update'])->whereNumber('rule')->name('tasks.overdueRules.update');
+    Route::delete('/tasks/overdue-rules/{rule}', [\App\Http\Controllers\TaskOverdueRuleController::class, 'destroy'])->whereNumber('rule')->name('tasks.overdueRules.destroy');
     Route::get('/tasks/summary-stats', [\App\Http\Controllers\TaskController::class, 'taskSummaryStats'])->name('tasks.summaryStats');
     // Chat Rules (directors only; the controller checks) — bot messages on conditions from the Task Summary columns.
     Route::get('/chat-rules', [\App\Http\Controllers\ChatRuleController::class, 'index'])->name('chat.rules.index');

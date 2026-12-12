@@ -421,6 +421,7 @@ class TaskController extends Controller
      * Daily automated tasks are overdue the day after TID.
      * Weekly/monthly automated tasks are overdue 6 days after created_at.
      * Sourcing / Purchase group tasks are overdue 15 days after TID (created_at for weekly/monthly).
+     * An active Task Overdue Rule replaces that window for the tagged executive.
      */
     protected function whereOverdueByBusinessTid(Builder $query): Builder
     {
@@ -431,9 +432,7 @@ class TaskController extends Controller
         // California calendar date (not the DB session / business timezone).
         $today = "'".TaskBusinessTime::overdueToday()->toDateString()."'";
 
-        return $query->whereNotNull('start_date')
-            ->whereRaw(
-                "(CASE
+        $default = "(CASE
                     WHEN LOWER(TRIM(COALESCE(`group`, ''))) IN ({$longGroups})
                     THEN DATE_ADD(
                         DATE(CASE
@@ -450,8 +449,10 @@ class TaskController extends Controller
                          AND LOWER(COALESCE(schedule_type, '')) = 'daily'
                     THEN DATE(start_date) < {$today}
                     ELSE DATE(DATE_ADD(DATE(start_date), INTERVAL 1 DAY)) < {$today}
-                END)"
-            );
+                END)";
+
+        return $query->whereNotNull('start_date')
+            ->whereRaw(\App\Support\TaskOverdueRules::sqlWrapDefault($default, $today));
     }
 
     /**
@@ -570,7 +571,8 @@ class TaskController extends Controller
                     $task->getRawOriginal('created_at') ?? $task->created_at,
                     $task->schedule_type ?? '',
                     ! empty($task->is_automate_task),
-                    $task->group ?? null
+                    $task->group ?? null,
+                    [$assignorEmail]
                 )) {
                     if (!isset($byEmail[$assignorEmail])) {
                         $byEmail[$assignorEmail] = $defaultCounts;
@@ -606,7 +608,8 @@ class TaskController extends Controller
                     $task->getRawOriginal('created_at') ?? $task->created_at,
                     $task->schedule_type ?? '',
                     ! empty($task->is_automate_task),
-                    $task->group ?? null
+                    $task->group ?? null,
+                    [$email]
                 )) {
                     $byEmail[$email]['overdue']++;
                 }
@@ -2578,17 +2581,28 @@ class TaskController extends Controller
 
         // Return raw DB attributes (not casted UTC ISO datetimes) so date filters/display
         // align with local task dates in the blade.
-        // Tasks created by an ATE (Auto Task Event) rule: the grid shows them on a light pink background.
-        $ateTaskIds = [];
-        if (\Illuminate\Support\Facades\Schema::hasTable('auto_chat_event_runs')) {
-            $ateTaskIds = array_flip(
-                DB::table('auto_chat_event_runs')->whereNotNull('task_id')->pluck('task_id')->map(fn ($id) => (int) $id)->all()
-            );
-        }
+        // Pink = every task an ATE rule created (not only the first executive's copy).
+        // Yellow = automated tasks, including split copies and subtasks whose flag was cleared.
+        $displayFlags = \App\Support\AteTaskLinks::forGrid($tasks);
 
-        $responseRows = $tasks->map(function ($task) use ($ateTaskIds) {
+        $responseRows = $tasks->map(function ($task) use ($displayFlags) {
             $row = $task->getAttributes(); // raw DB values (e.g. "Y-m-d H:i:s")
-            $row['is_ate_task'] = isset($ateTaskIds[(int) $task->id]) ? 1 : 0;
+            $taskId = (int) $task->id;
+            $row['is_ate_task'] = isset($displayFlags['ate'][$taskId]) ? 1 : 0;
+            $autoOn = ($row['is_automate_task'] ?? null) === true
+                || ($row['is_automate_task'] ?? null) === 1
+                || (string) ($row['is_automate_task'] ?? '') === '1'
+                || (int) ($row['automate_task_id'] ?? 0) > 0;
+            if ($row['is_ate_task'] !== 1 && ($autoOn || array_key_exists($taskId, $displayFlags['auto']))) {
+                $row['is_automate_task'] = 1;
+                $ownSchedule = trim((string) ($row['schedule_type'] ?? ''));
+                $inherited = trim((string) ($displayFlags['auto'][$taskId] ?? ''));
+                if ($ownSchedule === '' && $inherited !== '') {
+                    $row['schedule_type'] = $inherited;
+                }
+            } else {
+                $row['is_automate_task'] = $autoOn ? 1 : 0;
+            }
 
             foreach ([
                 'assignor_name',
@@ -3494,12 +3508,18 @@ class TaskController extends Controller
                 'link8' => '',
                 'link9' => '',
                 'is_data_from' => 0,
-                'is_automate_task' => 0,
-                'task_type' => 'manual',
+                'is_automate_task' => ! empty($parent->is_automate_task) ? 1 : 0,
+                'task_type' => ! empty($parent->is_automate_task) ? 'automate_task' : 'manual',
+                'schedule_type' => $parent->schedule_type,
                 'rework_reason' => '',
                 'delete_rating' => 0,
                 'delete_feedback' => '',
             ]);
+            $aceRunId = \App\Support\AteTaskLinks::runIdFor($parent);
+            if ($aceRunId && \Illuminate\Support\Facades\Schema::hasColumn('tasks', 'ace_run_id')) {
+                $subtask->ace_run_id = $aceRunId;
+                $subtask->save();
+            }
 
             return response()->json([
                 'success' => true,
@@ -3788,9 +3808,13 @@ class TaskController extends Controller
                 $clone->is_missed = 0;
                 $clone->is_missed_track = 0;
                 $clone->split_tasks = 1;
-                $clone->is_automate_task = 0;
-                $clone->task_type = 'manual';
+                // Keep the automated / ATE identity. Clearing it left every executive
+                // except the one who stayed on the original row with a plain white task.
                 $clone->automate_task_id = null;
+                $aceRunId = \App\Support\AteTaskLinks::runIdFor($task);
+                if ($aceRunId && \Illuminate\Support\Facades\Schema::hasColumn('tasks', 'ace_run_id')) {
+                    $clone->ace_run_id = $aceRunId;
+                }
                 $clone->report = '';
                 $clone->rework_reason = '';
                 $clone->save();

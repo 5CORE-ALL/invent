@@ -40,19 +40,20 @@ class TaskOverdueHistoryService
             ->orderBy('id')
             ->chunkById(2000, function ($tasks) use (&$byEmail) {
                 foreach ($tasks as $task) {
-                    $overdue = TaskBusinessTime::isTaskOverdue(
-                        $task->status ?? '',
-                        $task->getRawOriginal('start_date') ?? $task->start_date,
-                        $task->getRawOriginal('created_at') ?? $task->created_at,
-                        $task->schedule_type ?? '',
-                        ! empty($task->is_automate_task),
-                        $task->group ?? null
-                    );
-                    if (! $overdue) {
-                        continue;
-                    }
                     foreach (array_map('trim', explode(',', (string) $task->assign_to)) as $email) {
-                        if ($email !== '') {
+                        if ($email === '') {
+                            continue;
+                        }
+                        $overdue = TaskBusinessTime::isTaskOverdue(
+                            $task->status ?? '',
+                            $task->getRawOriginal('start_date') ?? $task->start_date,
+                            $task->getRawOriginal('created_at') ?? $task->created_at,
+                            $task->schedule_type ?? '',
+                            ! empty($task->is_automate_task),
+                            $task->group ?? null,
+                            [$email]
+                        );
+                        if ($overdue) {
                             $byEmail[$email] = ($byEmail[$email] ?? 0) + 1;
                         }
                     }
@@ -69,15 +70,16 @@ class TaskOverdueHistoryService
             ->orderBy('id')
             ->chunkById(2000, function ($tasks) use (&$byEmail) {
                 foreach ($tasks as $task) {
+                    $assignor = trim((string) $task->assignor);
                     $overdue = TaskBusinessTime::isDoneUncheckedOverdue(
                         $task->status ?? '',
                         $task->getRawOriginal('start_date') ?? $task->start_date,
                         $task->getRawOriginal('created_at') ?? $task->created_at,
                         $task->schedule_type ?? '',
                         ! empty($task->is_automate_task),
-                        $task->group ?? null
+                        $task->group ?? null,
+                        $assignor !== '' ? [$assignor] : []
                     );
-                    $assignor = trim((string) $task->assignor);
                     $assignees = array_map('strtolower', array_map('trim', explode(',', (string) $task->assign_to)));
                     if ($overdue && $assignor !== '' && ! in_array(strtolower($assignor), $assignees, true)) {
                         $byEmail[$assignor] = ($byEmail[$assignor] ?? 0) + 1;

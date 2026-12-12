@@ -43,6 +43,7 @@ class Task extends Model
         'is_missed',
         'is_missed_track',
         'is_automate_task',
+        'ace_run_id',
         'completion_date',
         'completion_day',
         'start_date',

@@ -59,7 +59,7 @@
             @endforeach
 
             {{-- Tasks --}}
-            @php $tasksMenuOpen = request()->routeIs('incentives.*') || request()->routeIs('meetings.*'); @endphp
+            @php $tasksMenuOpen = request()->routeIs('incentives.*') || request()->routeIs('meetings.*') || request()->routeIs('tasks.overdueRules'); @endphp
             <li class="side-nav-item">
                 <a data-bs-toggle="collapse" href="#actionManager" aria-expanded="{{ $tasksMenuOpen ? 'true' : 'false' }}" aria-controls="actionManager"
                     class="side-nav-link {{ $tasksMenuOpen ? 'active' : '' }}">
@@ -78,6 +78,11 @@
                         <li>
                             <a href="{{ url('tasks') }}">
                                 <i class="ri-task-line me-2"></i>Tasks Manager
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('tasks.overdueRules') }}" class="{{ request()->routeIs('tasks.overdueRules') ? 'active' : '' }}">
+                                <i class="ri-alarm-warning-line me-2"></i>Task Overdue Rules
                             </a>
                         </li>
                         <li>

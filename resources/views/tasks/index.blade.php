@@ -581,6 +581,15 @@
         .mobile-task-card.status-overdue {
             border-left-color: #dc3545;
         }
+
+        .mobile-task-card.mobile-task-card-auto {
+            background: #fffbea;
+            border-left-color: #ffc107;
+        }
+        .mobile-task-card.mobile-task-card-ate {
+            background: #ffe4ef;
+            border-left-color: #ec4899;
+        }
         
         .mobile-task-header {
             display: flex;
@@ -1190,45 +1199,45 @@
         }
         
         /* Automated task rows - alternating yellow/light-yellow background */
-        .tabulator-row.automated-task {
+        #tasks-table .tabulator-row.automated-task {
             background-color: #fffbea !important;
         }
 
-        .tabulator-row.automated-task.alt,
-        .tabulator-row.automated-task.tabulator-row-even {
+        #tasks-table .tabulator-row.automated-task.alt,
+        #tasks-table .tabulator-row.automated-task.tabulator-row-even {
             background-color: #fff7cc !important;
         }
 
-        .tabulator-row.automated-task .tabulator-cell {
+        #tasks-table .tabulator-row.automated-task .tabulator-cell {
             background-color: #fffbea !important;
         }
 
-        .tabulator-row.automated-task.alt .tabulator-cell,
-        .tabulator-row.automated-task.tabulator-row-even .tabulator-cell {
+        #tasks-table .tabulator-row.automated-task.alt .tabulator-cell,
+        #tasks-table .tabulator-row.automated-task.tabulator-row-even .tabulator-cell {
             background-color: #fff7cc !important;
         }
         
-        .tabulator-row.automated-task:hover {
+        #tasks-table .tabulator-row.automated-task:hover {
             background-color: #fef3c7 !important;
         }
 
-        .tabulator-row.automated-task:hover .tabulator-cell {
+        #tasks-table .tabulator-row.automated-task:hover .tabulator-cell {
             background-color: #fef3c7 !important;
         }
 
         /* Tasks created by an ATE (Auto Task Event) rule - light pink */
-        .tabulator-row.ate-task,
-        .tabulator-row.ate-task .tabulator-cell {
+        #tasks-table .tabulator-row.ate-task,
+        #tasks-table .tabulator-row.ate-task .tabulator-cell {
             background-color: #ffe4ef !important;
         }
 
-        .tabulator-row.ate-task.tabulator-row-even,
-        .tabulator-row.ate-task.tabulator-row-even .tabulator-cell {
+        #tasks-table .tabulator-row.ate-task.tabulator-row-even,
+        #tasks-table .tabulator-row.ate-task.tabulator-row-even .tabulator-cell {
             background-color: #ffd9e8 !important;
         }
 
-        .tabulator-row.ate-task:hover,
-        .tabulator-row.ate-task:hover .tabulator-cell {
+        #tasks-table .tabulator-row.ate-task:hover,
+        #tasks-table .tabulator-row.ate-task:hover .tabulator-cell {
             background-color: #ffc9de !important;
         }
 
@@ -2175,6 +2184,14 @@
             border-radius: 16px;
             box-shadow: none;
             padding: 14px 14px 10px;
+        }
+        .mobile-task-card.mobile-task-card-auto {
+            background: #fffbea;
+            border-left-color: #ffc107;
+        }
+        .mobile-task-card.mobile-task-card-ate {
+            background: #ffe4ef;
+            border-left-color: #ec4899;
         }
         .mobile-task-title { font-size: 15px; font-weight: 600; color: #1f2937; }
         .mobile-task-badge { font-size: 10.5px; padding: 3px 9px; }
@@ -4017,6 +4034,8 @@
             /** Groups (Sourcing / Purchase) that get a longer overdue window, and how many days */
             var taskLongOverdueGroups = @json(\App\Support\TaskBusinessTime::longOverdueGroups());
             var taskLongOverdueDays = {{ (int) \App\Support\TaskBusinessTime::longOverdueDays() }};
+            var taskOverdueRulesByUser = @json(\App\Support\TaskOverdueRules::mapByUserId());
+            var taskOverdueRulesByEmail = @json(\App\Support\TaskOverdueRules::mapByEmail());
             var taskBusinessTzShort = @json($taskBusinessTzShort ?? 'PT');
             var taskBusinessTzLabel = @json($taskBusinessTzLabel ?? 'California (PT)');
 
@@ -4067,7 +4086,7 @@
                 if (!rowData) return false;
                 if (rowData.is_automate_task == 1 || rowData.is_automate_task === true || rowData.is_automate_task === '1') return false;
                 if (rowData.automate_task_id) return false;
-                if (rowData.is_ate_task == 1) return false;
+                if (rowData.is_ate_task == 1 || rowData.is_ate_task === true || String(rowData.is_ate_task) === '1') return false;
                 if (rowData.parent_task_id && parseInt(rowData.parent_task_id, 10) > 0) return false;
                 return canDeleteAnyTask || currentUserIsAssignorOnTask(rowData);
             }
@@ -4304,9 +4323,9 @@
             function taskTypeBadgeHtml(rowData) {
                 if (!rowData) return '';
                 var label = '', title = '', bg = '';
-                if (rowData.is_ate_task == 1) {
+                if (rowData.is_ate_task == 1 || rowData.is_ate_task === true || String(rowData.is_ate_task) === '1') {
                     label = 'ATE'; title = 'Auto Task Event'; bg = '#ec4899';
-                } else if (rowData.is_automate_task == 1) {
+                } else if (isAutomatedTask(rowData)) {
                     var freq = String(rowData.schedule_type || '').toLowerCase();
                     if (freq === 'daily') { label = 'D'; title = 'Daily'; bg = '#0d6efd'; }
                     else if (freq === 'weekly') { label = 'W'; title = 'Weekly'; bg = '#6f42c1'; }
@@ -4369,21 +4388,94 @@
                 return rowData.tid_business_date || null;
             }
 
-            function overdueIconTitle(rowData) {
-                return rowData && rowData.status === 'Done'
-                    ? 'Overdue - Done, waiting for the assignor to check and delete'
-                    : 'Overdue';
+            function taskAssigneeIds(rowData) {
+                var ids = [];
+                if (rowData && rowData.assignee_ids && rowData.assignee_ids.length) {
+                    ids = rowData.assignee_ids.slice();
+                } else if (rowData && rowData.assignee_id) {
+                    ids = [rowData.assignee_id];
+                }
+                return ids;
             }
 
-            function isOverdueByBusinessTid(rowData) {
-                // A Done task still in the list = the assignor has not checked and deleted it,
-                // so it is overdue by the same timing as any other task (it counts against the assignor).
-                if (!rowData || rowData.status === 'Archived') {
-                    return false;
+            function taskAssigneeEmails(rowData) {
+                var raw = rowData && (rowData.assignee_email || rowData.assign_to)
+                    ? String(rowData.assignee_email || rowData.assign_to)
+                    : '';
+                if (!raw) return [];
+                return raw.split(',').map(function (email) {
+                    return email.trim().toLowerCase();
+                }).filter(Boolean);
+            }
+
+            function overdueRuleMatch(rowData) {
+                var ids = taskAssigneeIds(rowData);
+                var emails = taskAssigneeEmails(rowData);
+                var rules = [];
+                var unruled = false;
+                var saw = false;
+                if (ids.length) {
+                    ids.forEach(function (id) {
+                        saw = true;
+                        var rule = taskOverdueRulesByUser[String(id)];
+                        if (rule) rules.push(rule);
+                        else unruled = true;
+                    });
+                } else if (emails.length) {
+                    emails.forEach(function (email) {
+                        saw = true;
+                        var rule = taskOverdueRulesByEmail[email];
+                        if (rule) rules.push(rule);
+                        else unruled = true;
+                    });
                 }
-                if (!taskOverdueToday) {
-                    return false;
+                if (!saw || !rules.length) return null;
+                var best = rules[0];
+                rules.forEach(function (rule) {
+                    if (Number(rule.days) < Number(best.days)) best = rule;
+                });
+                return { best: best, unruled: unruled };
+            }
+
+            function executiveRuleAnchorYmd(rowData) {
+                if (isWeeklyOrMonthlyAutoTask(rowData)) {
+                    return createdBusinessDate(rowData);
                 }
+                var bd = rowData.tid_business_date || (rowData.start_date ? String(rowData.start_date).slice(0, 10) : '');
+                return /^\d{4}-\d{2}-\d{2}$/.test(bd) ? bd : null;
+            }
+
+            function isOverdueByAllowedDays(rowData, days) {
+                var anchor = executiveRuleAnchorYmd(rowData);
+                if (!anchor || !taskOverdueToday) return false;
+                return taskOverdueToday >= addDaysYmd(anchor, Number(days) || 0);
+            }
+
+            function safeOverdueColor(color) {
+                return /^#[0-9A-Fa-f]{6}$/.test(String(color || '')) ? String(color) : '#dc3545';
+            }
+
+            function overdueDateColor(rowData) {
+                if (!isOverdueByBusinessTid(rowData)) return '#0d6efd';
+                var match = overdueRuleMatch(rowData);
+                if (match && isOverdueByAllowedDays(rowData, match.best.days)) {
+                    return safeOverdueColor(match.best.color);
+                }
+                return '#dc3545';
+            }
+
+            function overdueIconTitle(rowData) {
+                var base = rowData && rowData.status === 'Done'
+                    ? 'Overdue - Done, waiting for the assignor to check and delete'
+                    : 'Overdue';
+                var match = overdueRuleMatch(rowData);
+                if (match && match.best && match.best.name) {
+                    base += ' — ' + match.best.name + ' (' + match.best.days + ' days allowed)';
+                }
+                return base;
+            }
+
+            function isOverdueByDefaultTiming(rowData) {
                 // Sourcing / Purchase group: overdue 15 days after TID (created date for weekly/monthly auto).
                 var grpName = String(rowData.group || '').trim().toLowerCase();
                 if (grpName && taskLongOverdueGroups.indexOf(grpName) !== -1) {
@@ -4414,6 +4506,24 @@
                     return taskOverdueToday > bd;
                 }
                 return taskOverdueToday > addDaysYmd(bd, 1);
+            }
+
+            function isOverdueByBusinessTid(rowData) {
+                // A Done task still in the list = the assignor has not checked and deleted it,
+                // so it is overdue by the same timing as any other task (it counts against the assignor).
+                if (!rowData || rowData.status === 'Archived') {
+                    return false;
+                }
+                if (!taskOverdueToday) {
+                    return false;
+                }
+                var match = overdueRuleMatch(rowData);
+                if (match) {
+                    var byRule = isOverdueByAllowedDays(rowData, match.best.days);
+                    if (!match.unruled) return byRule;
+                    return byRule || isOverdueByDefaultTiming(rowData);
+                }
+                return isOverdueByDefaultTiming(rowData);
             }
 
             // Missed applies to every task, not only rows already stamped status "Missed".
@@ -4704,11 +4814,14 @@
                     }
                     
                     const overdueAlert = isOverdueByBusinessTid(task)
-                        ? '<i class="mdi mdi-alert" title="' + overdueIconTitle(task) + '" style="color:#dc3545;font-size:16px;margin-right:4px;vertical-align:middle;"></i>'
+                        ? '<i class="mdi mdi-alert" title="' + escAttr(overdueIconTitle(task)) + '" style="color:' + overdueDateColor(task) + ';font-size:16px;margin-right:4px;vertical-align:middle;"></i>'
                         : '';
 
+                    var mobileCardKind = (task.is_ate_task == 1 || task.is_ate_task === true || String(task.is_ate_task) === '1')
+                        ? ' mobile-task-card-ate'
+                        : (isAutomatedTask(task) ? ' mobile-task-card-auto' : '');
                     html += `
-                        <div class="mobile-task-card ${statusClass}">
+                        <div class="mobile-task-card ${statusClass}${mobileCardKind}">
                             <div class="mobile-task-header">
                                 <div style="flex: 1;">
                                     <div class="mobile-task-title">${overdueAlert}${taskTypeBadgeHtml(task)}${task.title || 'No Title'}</div>
@@ -5034,11 +5147,11 @@
                     // - Automated tasks: always yellow (even if overdue)
                     // - Non-automated overdue tasks: red highlight
                     // Do not scan other rows here — that is O(n²) on every filter/redraw.
-                    if (data.is_ate_task == 1) {
+                    if (data.is_ate_task == 1 || data.is_ate_task === true || String(data.is_ate_task) === '1') {
                         // Created by an ATE (Auto Task Event) rule: light pink, even if overdue.
                         row.getElement().classList.add('ate-task');
                         row.getElement().style.borderLeft = "4px solid #ec4899";
-                    } else if (data.is_automate_task == 1) {
+                    } else if (isAutomatedTask(data)) {
                         row.getElement().classList.add('automated-task');
                         row.getElement().style.borderLeft = "4px solid #ffc107";
                     } else if (isOverdue) {
@@ -5297,9 +5410,9 @@
                                 var label = fp.label;
                                 var titleFull = fp.title + ' (' + taskBusinessTzShort + ')';
                                 var overdue = isOverdueByBusinessTid(rowData);
-                                var textColor = overdue ? '#dc3545' : '#0d6efd';
+                                var textColor = overdueDateColor(rowData);
                                 var overdueIcon = overdue
-                                    ? '<i class="mdi mdi-alert" title="' + overdueIconTitle(rowData) + '" style="color:#dc3545;font-size:12px;margin-right:2px;vertical-align:middle;"></i>'
+                                    ? '<i class="mdi mdi-alert" title="' + escAttr(overdueIconTitle(rowData)) + '" style="color:' + textColor + ';font-size:12px;margin-right:2px;vertical-align:middle;"></i>'
                                     : '';
                                 return overdueIcon + '<span style="color: ' + textColor + '; font-weight: 600; font-size: 11px;" title="' + titleFull + '">' + label + '</span>';
                             }

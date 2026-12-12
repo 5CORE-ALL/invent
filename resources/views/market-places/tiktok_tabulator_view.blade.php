@@ -1596,7 +1596,15 @@
             if (!(price > 0) || !isFinite(lp) || lp <= 0) return sgroi;
             return sgroi - (price * (ads / 100) / lp) * 100;
         }
-        /** NROI = (gross PFT$ − live TT Price × Ads%/100) / LP × 100 — same Ads% as SNROI. */
+        /**
+         * Channel Ads% on this row (the Ads% column). Same figure NPFT% subtracts.
+         * TikTok 2 is 0. Listing TACOS% stays on SNROI / Sprc Dil only.
+         */
+        function ttChannelAdsPct(rowData) {
+            const ads = parseFloat(rowData && rowData['Ads%']);
+            return (isFinite(ads) && ads > 0 && ads < 100) ? ads : 0;
+        }
+        /** NROI = (gross PFT$ − TT Price × channel Ads%/100) / LP × 100 — same cut as Amazon / eBay. */
         function ttComputeNroi(rowData) {
             if (!rowData || ttIsParentRow(rowData)) return null;
             const price = ttLivePrice(rowData);
@@ -1604,11 +1612,10 @@
             if (!(price > 0) || !isFinite(lp) || lp <= 0) return null;
             const ship = parseFloat(rowData.Ship_productmaster) || 0;
             const margin = getRowMarginFactor(rowData);
-            const groi = (((price * margin) - ship - lp) / lp) * 100;
-            if (!isFinite(groi)) return null;
-            const ads = ttDilAdsPct(rowData);
-            if (!(ads > 0)) return groi;
-            return groi - (price * (ads / 100) / lp) * 100;
+            const gross = (price * margin) - ship - lp;
+            if (!isFinite(gross)) return null;
+            const adSpend = price * (ttChannelAdsPct(rowData) / 100);
+            return ((gross - adSpend) / lp) * 100;
         }
         /** SNPFT = live S GPFT − Dil Ads% (TikTok 2 Ads% = 0 → SNPFT = SGPFT). */
         function ttComputeSgpft(rowData) {
@@ -4082,7 +4089,7 @@
                         },
                         headerTooltip: (TTP_CFG.summaryChannel === 'tiktok2')
                             ? "NROI% on current TT Price. TikTok 2 Ads% = 0, so NROI = GROI."
-                            : "NROI% on current TT Price: (gross PFT$ − TT Price × TACOS%/100) / LP × 100. Same formula as SNROI.",
+                            : "NROI% on current TT Price: (gross PFT$ − TT Price × Ads%/100) / LP × 100. Ads% is the channel Ads% in the Ads% column, same cut as Amazon. NPFT% = GPFT% − that Ads%.",
                         formatter: function(cell) {
                             const percent = ttComputeNroi(cell.getRow().getData());
                             if (percent === null || !isFinite(percent)) {

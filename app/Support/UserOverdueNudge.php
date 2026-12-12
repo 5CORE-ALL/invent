@@ -36,7 +36,7 @@ final class UserOverdueNudge
         }
 
         $minOverdueDays = max(0, $minOverdueDays);
-        $cacheKey = 'overdue_nudge_count_v6_'.$user->id.'_'.$minOverdueDays.'_'.TaskBusinessTime::overdueToday()->toDateString();
+        $cacheKey = 'overdue_nudge_count_v7_'.$user->id.'_'.$minOverdueDays.'_'.TaskBusinessTime::overdueToday()->toDateString();
 
         return (int) Cache::remember($cacheKey, now()->addMinutes(2), function () use ($email, $minOverdueDays) {
             TaskBusinessTime::applyDatabaseSession();
@@ -44,6 +44,14 @@ final class UserOverdueNudge
             $longDays = (int) TaskBusinessTime::longOverdueDays();
             $longGroups = TaskBusinessTime::longOverdueGroupsSql();
             $today = "'".TaskBusinessTime::overdueToday()->toDateString()."'";
+            $ruleDays = TaskOverdueRules::allowedDaysForEmail($email);
+            if ($ruleDays !== null) {
+                $anchor = "DATE(CASE WHEN COALESCE(is_automate_task, 0) = 1 AND LOWER(COALESCE(schedule_type, '')) IN ('weekly', 'monthly') THEN COALESCE(created_at, start_date) ELSE start_date END)";
+                $due = "DATE_ADD({$anchor}, INTERVAL {$ruleDays} DAY)";
+                $overdueCase = $minOverdueDays > 0
+                    ? "{$due} < DATE_SUB({$today}, INTERVAL {$minOverdueDays} DAY)"
+                    : "{$due} <= {$today}";
+            } else {
             // Sourcing / Purchase group: TID + 15 days (created_at + 15 for weekly/monthly automated).
             $longDue = "DATE_ADD(DATE(CASE WHEN COALESCE(is_automate_task, 0) = 1 AND LOWER(COALESCE(schedule_type, '')) IN ('weekly', 'monthly') THEN COALESCE(created_at, start_date) ELSE start_date END), INTERVAL {$longDays} DAY)";
             $long = $minOverdueDays > 0
@@ -70,6 +78,7 @@ final class UserOverdueNudge
                         THEN {$daily}
                         ELSE {$regular}
                     END)";
+            }
 
             // Tasks assigned to this user: any status (Done included) stays overdue until it is deleted.
             $assigneeOverdue = (int) Task::query()
