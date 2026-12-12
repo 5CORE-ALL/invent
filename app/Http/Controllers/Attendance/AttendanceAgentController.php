@@ -850,6 +850,11 @@ class AttendanceAgentController extends Controller
             $bytes = (int) $request->query('bytes', SpeedTestService::DOWNLOAD_BYTES);
             abort_unless(in_array($bytes, [SpeedTestService::DOWNLOAD_BYTES, SpeedTestService::FAST_DOWNLOAD_BYTES, SpeedTestService::FULL_DOWNLOAD_BYTES], true), 422);
 
+            $sample = public_path('downloads/speed-sample-16mb.bin');
+            if ($bytes === SpeedTestService::FULL_DOWNLOAD_BYTES && is_file($sample) && filesize($sample) === $bytes) {
+                return redirect('/downloads/speed-sample-16mb.bin?r='.Str::random(12));
+            }
+
             return response(str_repeat("\0", $bytes), 200, [
                 'Content-Type' => 'application/octet-stream',
                 'Cache-Control' => 'private, no-store, no-transform',
