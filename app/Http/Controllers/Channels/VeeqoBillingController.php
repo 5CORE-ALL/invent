@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Channels;
 use App\Http\Controllers\Controller;
 use App\Models\VeeqoBillingShipment;
 use App\Services\Veeqo\OrderSkuLookup;
+use App\Services\Veeqo\VeeqoBillingOrderWeight;
 use App\Services\Veeqo\VeeqoBillingSync;
 use App\Support\BackgroundArtisan;
 use Carbon\Carbon;
@@ -67,6 +68,9 @@ class VeeqoBillingController extends Controller
         $page = $query->paginate($size, ['*'], 'page', max(1, (int) $request->input('page', 1)));
         $rows = collect($page->items())->map(function (VeeqoBillingShipment $row) {
             $out = $row->only(self::COLUMNS);
+            if (is_array($row->order_lines ?? null) && $row->order_lines !== []) {
+                $out['order_lines'] = $row->order_lines;
+            }
             foreach ((array) ($row->charges ?? []) as $charge) {
                 $id = strtoupper(trim((string) ($charge['chargeId'] ?? '')));
                 if ($id !== '') {
@@ -76,9 +80,6 @@ class VeeqoBillingController extends Controller
             foreach (['order_created_at', 'order_shipped_at', 'shipment_created_at', 'outbound_shipment_date', 'in_transit_at', 'delivered_at', 'cancelled_at', 'returned_to_sender_at', 'veeqo_updated_at'] as $date) {
                 $out[$date] = $row->{$date}?->format('Y-m-d H:i');
             }
-            $received = is_numeric($out['order_delivery_cost'] ?? null) ? (float) $out['order_delivery_cost'] : null;
-            $spent = is_numeric($out['total_cost'] ?? null) ? (float) $out['total_cost'] : null;
-            $out['ship_diff'] = $spent === null ? null : round(($received ?? 0) - $spent, 2);
 
             return $out;
         });
@@ -94,6 +95,8 @@ class VeeqoBillingController extends Controller
                 return $r;
             });
         }
+
+        $rows = app(VeeqoBillingOrderWeight::class)->apply($rows->all());
 
         return response()->json([
             'last_page' => $page->lastPage(),
@@ -225,7 +228,15 @@ class VeeqoBillingController extends Controller
         foreach ((array) $request->input('filter', []) as $filter) {
             $field = (string) ($filter['field'] ?? '');
             $value = $filter['value'] ?? null;
-            if (! in_array($field, self::COLUMNS, true) || $value === null || $value === '') {
+            if ($value === null || $value === '') {
+                continue;
+            }
+            if ($field === 'sku') {
+                $query->where('skus', 'like', '%'.$value.'%');
+
+                continue;
+            }
+            if (! in_array($field, self::COLUMNS, true)) {
                 continue;
             }
             $query->where($field, 'like', '%'.$value.'%');

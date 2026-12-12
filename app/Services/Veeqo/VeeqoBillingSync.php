@@ -6,6 +6,7 @@ use App\Models\VeeqoBillingShipment;
 use App\Services\VeeqoApiService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Copies the label charges on Veeqo order shipments into veeqo_billing_shipments.
@@ -229,20 +230,26 @@ class VeeqoBillingSync
         )));
         $feeTotal = $this->sum($fees);
 
-        $skus = [];
+        $lines = [];
         foreach ((array) ($order['line_items'] ?? []) as $line) {
             $sku = trim((string) ($line['sellable']['sku_code'] ?? ''));
-            if ($sku !== '') {
-                $skus[$sku] = $sku;
+            if ($sku === '') {
+                continue;
             }
+            $qty = (int) ($line['quantity'] ?? 0);
+            if (! isset($lines[$sku])) {
+                $lines[$sku] = ['sku' => $sku, 'qty' => 0];
+            }
+            $lines[$sku]['qty'] += $qty < 1 ? 1 : $qty;
         }
-        $skuText = implode(', ', $skus);
+        $lines = array_values($lines);
+        $skuText = implode(', ', array_column($lines, 'sku'));
 
         $raw = $shipment;
         unset($raw['shipped_by']['email']);
         $now = now()->format('Y-m-d H:i:s');
 
-        return [
+        $row = [
             'shipment_id' => (int) $shipment['id'],
             'allocation_id' => $this->int($allocation['id'] ?? $shipment['allocation_id'] ?? null),
             'order_id' => (int) ($order['id'] ?? $shipment['order_id'] ?? 0),
@@ -298,6 +305,21 @@ class VeeqoBillingSync
             'created_at' => $now,
             'updated_at' => $now,
         ];
+        if ($this->orderLinesColumn()) {
+            $row['order_lines'] = json_encode($lines);
+        }
+
+        return $row;
+    }
+
+    private function orderLinesColumn(): bool
+    {
+        static $has = null;
+        if ($has === null) {
+            $has = Schema::hasTable('veeqo_billing_shipments') && Schema::hasColumn('veeqo_billing_shipments', 'order_lines');
+        }
+
+        return $has;
     }
 
     /**

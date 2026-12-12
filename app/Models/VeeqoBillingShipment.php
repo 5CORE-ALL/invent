@@ -12,6 +12,7 @@ class VeeqoBillingShipment extends Model
 
     protected $casts = [
         'charges' => 'array',
+        'order_lines' => 'array',
         'carrier_fees' => 'array',
         'raw_shipment' => 'array',
         'tracking_billed' => 'boolean',

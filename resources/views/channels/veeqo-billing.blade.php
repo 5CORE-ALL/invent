@@ -31,6 +31,7 @@
         #veeqo-billing-table .tabulator-cell { font-size:12.5px; color:#334155; }
         #veeqo-billing-table .tabulator-row:nth-child(even) { background:#f8fafc; }
         #veeqo-billing-table .tabulator-row:hover { background:#e8f0fe !important; }
+        #veeqo-billing-table .vb-ship-alert { color:#dc3545; margin-left:3px; font-size:11px; }
         #vbRaw { white-space:pre-wrap; word-break:break-word; font-family:ui-monospace,Consolas,monospace; font-size:12px; max-height:65vh; overflow:auto; }
     </style>
 @endsection
@@ -119,6 +120,17 @@
                 return (n < 0 ? '-$' : '$') + abs;
             }
             function moneyCell(cell) { return money(cell.getValue()); }
+            function shipRecdCell(cell) {
+                const html = money(cell.getValue());
+                if (!html) return '';
+                const data = cell.getRow().getData();
+                const tip = data.ship_recd_tip ? ' title="' + esc(data.ship_recd_tip) + '"' : '';
+                let out = '<span' + tip + '>' + html + '</span>';
+                if (data.ship_short) {
+                    out += ' <i class="fas fa-exclamation-triangle vb-ship-alert" title="Ship Recd is less than Ship Spent"></i>';
+                }
+                return out;
+            }
             function signedMoneyCell(cell) {
                 const v = cell.getValue();
                 if (v === null || v === undefined || v === '') return '';
@@ -170,14 +182,23 @@
                     },
                     col('Shipped (label)', 'shipment_created_at', { frozen: true, width: 140, minWidth: 140 }),
                     col('Order #', 'order_number', { frozen: true, width: 120, minWidth: 120 }),
-                    col('Ship rec', 'order_delivery_cost', {
-                        hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 90,
-                        headerTooltip: 'Shipping the buyer paid on this order.',
+                    col('SKU', 'sku', { minWidth: 140, headerSort: false, headerTooltip: 'SKU on the order.' }),
+                    col('QTY', 'qty', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 70, headerTooltip: 'Quantity on the order.' }),
+                    col('ACT wt', 'act_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Actual weight (lb) of the SKU from Shipping Master.' }),
+                    col('Decl wt', 'decl_wt', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 80, headerTooltip: 'Declared weight (lb) of the SKU from Shipping Master.' }),
+                    col('Total Weight', 'total_weight', { hozAlign: 'right', headerFilter: false, headerSort: false, minWidth: 110, headerTooltip: 'Qty × ACT wt, added across every SKU on the order.' }),
+                    col('Ship Recd', 'ship_recd', {
+                        hozAlign: 'right', formatter: shipRecdCell, headerFilter: false, headerSort: false, minWidth: 110,
+                        headerTooltip: 'Shipping Master ship rate for Total Weight. Red triangle when this is less than Ship Spent.',
                     }),
                     moneyCol('Ship spent', 'total_cost'),
                     col('Diff', 'ship_diff', {
-                        hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, minWidth: 90,
-                        headerTooltip: 'Ship rec minus this shipment\'s total billed. Green means the buyer paid more shipping than the label cost.',
+                        hozAlign: 'right', formatter: signedMoneyCell, headerFilter: false, headerSort: false, minWidth: 90,
+                        headerTooltip: 'Ship Recd minus this shipment\'s total billed. Green means the Shipping Master rate is higher than the label cost.',
+                    }),
+                    col('Buyer paid', 'order_delivery_cost', {
+                        hozAlign: 'right', formatter: moneyCell, headerFilter: false, minWidth: 100,
+                        headerTooltip: 'Shipping the buyer paid on this order.',
                     }),
                     moneyCol('Label Cost', 'label_cost'),
                     moneyCol('Surcharges', 'surcharge_total'),
@@ -243,10 +264,11 @@
 
             // Headers in the box (names as before). Fields not listed (and charge_* columns) are placed by rule below.
             const PICKER_GROUPS = [
-                ['Basic', ['shipment_created_at', 'order_number', 'channel_name', 'channel_type', 'warehouse_name',
+                ['Basic', ['shipment_created_at', 'order_number', 'sku', 'qty', 'act_wt', 'decl_wt', 'total_weight',
+                    'channel_name', 'channel_type', 'warehouse_name',
                     'order_status', 'skus', 'line_item_count', 'shipped_by', 'order_created_at', 'order_shipped_at',
                     'outbound_shipment_date', 'delivery_method']],
-                ['Money', ['order_delivery_cost', 'total_cost', 'ship_diff', 'label_cost', 'surcharge_total',
+                ['Money', ['ship_recd', 'total_cost', 'ship_diff', 'order_delivery_cost', 'label_cost', 'surcharge_total',
                     'carrier_fee_total', 'label_currency', 'insured_value', 'order_total_price', 'order_subtotal_price',
                     'order_currency']],
                 ['Carrier & Tracking', ['sub_carrier_id', 'service_name', 'short_service_name', 'service_carrier_name',
@@ -385,9 +407,9 @@
                     badge('Shipments', Number(t.shipments || 0).toLocaleString()) +
                     badge('Orders', Number(t.orders || 0).toLocaleString()) +
                     badge('Veeqo labels', Number(t.labelled || 0).toLocaleString()) +
-                    badge('Ship rec', money(received), 'vb-money', 'Shipping the buyer paid. Counted once per order, even when the order has more than one label.') +
+                    badge('Buyer paid', money(received), 'vb-money', 'Shipping the buyer paid. Counted once per order, even when the order has more than one label.') +
                     badge('Ship spent', money(spent), 'vb-money', 'Label cost plus carrier fees (total billed).') +
-                    badge('Diff', money(diff), diff < 0 ? 'vb-loss' : 'vb-money', 'Ship rec minus ship spent.') +
+                    badge('Diff', money(diff), diff < 0 ? 'vb-loss' : 'vb-money', 'Buyer paid minus ship spent.') +
                     badge('Label cost', money(t.label_cost || 0), 'vb-money') +
                     badge('Surcharges', money(t.surcharge_total || 0), 'vb-money') +
                     badge('Carrier fees', money(t.carrier_fee_total || 0), 'vb-money');
