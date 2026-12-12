@@ -116,6 +116,12 @@
             color: #212529 !important;
         }
 
+        /* Match the TikTok dashboard's L30 All Ads% badge. */
+        #tiktok-table .tabulator-cell[tabulator-field="Ads%"] {
+            background-color: #e0f2fe !important;
+            color: #075985 !important;
+        }
+
         /* Column visibility dropdown — 4 category panels (basics · pricing · advt · other) */
         #column-dropdown-menu.show {
             display: block;
