@@ -552,48 +552,79 @@
         .amz-metric-block-label {
             font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #334155;
         }
-        /* Summary tiles sit on one wrapping row. */
+        /* Yellow period cards, same layout as /ebay2/kw-promoted. */
         .amz-cards {
-            display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .35rem;
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: .5rem;
+            zoom: .78;
+            margin-bottom: .35rem;
         }
-        .amz-card, .amz-card-tiles { display: contents; }
-        .amz-card-title { display: none; }
-        .amz-kpi-tile.amz-sbgt-group { flex-direction: row; gap: 6px; }
+        .amz-card {
+            min-width: 0;
+            border-radius: 12px;
+            padding: .55rem .6rem .65rem;
+            background: #fef9c3;
+            border: 1px solid #facc15;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+        }
+        .amz-card-title {
+            display: block;
+            font-size: .68rem;
+            font-weight: 800;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            line-height: 1;
+            margin: 0 0 .35rem;
+            color: #854d0e;
+        }
+        .amz-card-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; }
+        .amz-card--util .amz-card-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .amz-card--sbgt .amz-card-tiles { display: flex; flex-wrap: wrap; align-items: center; }
+        .amz-kpi-tile.amz-sbgt-group { flex-direction: row; gap: 6px; flex: 1 1 100%; }
         .amz-bgt-refresh-btn { cursor: pointer; gap: 4px; font-weight: 700; }
         .amz-bgt-refresh-btn:disabled { cursor: progress; opacity: .75; }
         .amz-bgt-refresh-btn.is-busy i { animation: amzBgtSpin 0.9s linear infinite; }
         @keyframes amzBgtSpin { to { transform: rotate(360deg); } }
         .amz-kpi-tile {
-            display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; text-align: center;
-            column-gap: 4px; width: auto; min-width: 0; min-height: 0; box-sizing: border-box; white-space: nowrap;
-            font-size: 12px; font-weight: 700; line-height: 1.2; padding: .25rem .4rem; border-radius: 6px;
-            background: #fff; color: #111827; border: 1px solid #e5e7eb;
+            display: inline-flex; align-items: center; justify-content: center; text-align: center;
+            column-gap: 4px; min-width: 0; min-height: 31px; box-sizing: border-box; white-space: nowrap;
+            font-size: .92rem; font-weight: 700; line-height: 1; padding: .1rem .25rem; border-radius: .375rem;
+            background: #6c757d; color: #fff; border: 0;
         }
+        .amz-kpi-tile[data-kpi$="_sales"] { background: #198754; }
+        .amz-card--yesterday .amz-kpi-tile[data-kpi$="_sales"] { background: #17a2b8; }
+        .amz-kpi-tile[data-kpi$="_sold"],
+        .amz-kpi-tile[data-kpi$="_clicks"] { background: #0dcaf0; color: #111; }
+        .amz-kpi-tile[data-kpi$="_spend"] { background: #6c757d; }
+        .amz-kpi-tile[data-kpi$="_acos"],
+        .amz-kpi-tile[data-kpi$="_tacos"] { background: #d63384; }
+        .amz-kpi-tile[data-kpi$="_cvr"] { background: #0d6efd; }
+        .amz-card--yesterday .amz-kpi-tile[data-kpi$="_cvr"] { background: #6f42c1; }
+        .amz-kpi-tile[data-kpi$="_bid"] { background: #f59e0b; color: #111; }
+        .amz-kpi-tile[data-kpi$="_bgt"],
+        .amz-kpi-tile[data-kpi$="_util"] { background: #7c3aed; }
+        .amz-kpi-tile[data-kpi$="_bgt_total"] { background: #0f766e; }
         .amz-kpi-tile .amz-badge-history-dot { margin-right: 2px; flex: 0 0 auto; }
-        .amz-kpi-tile > .amz-kpi-val { margin-left: 0; font-size: 1.08em; font-weight: 800; white-space: nowrap; }
+        .amz-kpi-tile > .amz-kpi-val { margin-left: 0; font-weight: 800; white-space: nowrap; }
         .amz-kpi-tile > .amz-kpi-pct { margin-left: 0; white-space: nowrap; font-size: 0.75rem; font-weight: 700; opacity: 0.95; }
-        .amz-kpi-tile.amz-cmp-better { background: #22c55e; color: #052e16; border-color: #16a34a; }
-        .amz-kpi-tile.amz-cmp-worse { background: #ef4444; color: #fff; border-color: #dc2626; }
-        button.amz-kpi-tile.amz-acos-flag-btn { cursor: pointer; background: #f0fdf4; color: #166534; border-color: #86efac; }
-        button.amz-kpi-tile.amz-acos-flag-btn:hover { background: #dcfce7; }
-        button.amz-kpi-tile.amz-acos-flag-btn.is-active { background: #16a34a; color: #fff; border-color: #15803d; box-shadow: 0 0 0 2px #86efac; }
-        button.amz-kpi-tile.amz-acos-flag-btn .fa-flag { color: #16a34a; }
+        .amz-kpi-tile.amz-cmp-better { background: #198754 !important; color: #fff !important; }
+        .amz-kpi-tile.amz-cmp-worse { background: #dc3545 !important; color: #fff !important; }
+        button.amz-kpi-tile.amz-acos-flag-btn { cursor: pointer; background: #16a34a; color: #fff; }
+        button.amz-kpi-tile.amz-acos-flag-btn:hover { background: #15803d; }
+        button.amz-kpi-tile.amz-acos-flag-btn.is-active { background: #166534; box-shadow: 0 0 0 2px #86efac; }
+        button.amz-kpi-tile.amz-acos-flag-btn .fa-flag,
         button.amz-kpi-tile.amz-acos-flag-btn.is-active .fa-flag { color: #fff; }
-        .amz-kpi-tile.amz-kpi-campaign { background: #4c7ed8; color: #fff; border-color: #3b6cc4; }
-        .amz-kpi-tile.amz-kpi-active { background: #16a34a; color: #fff; border-color: #15803d; }
-        .amz-kpi-tile.amz-util-red { background: #dc2626; color: #fff; border-color: #b91c1c; }
-        .amz-kpi-tile.amz-util-green { background: #16a34a; color: #fff; border-color: #15803d; }
-        .amz-kpi-tile.amz-util-pink { background: #db2777; color: #fff; border-color: #be185d; }
-        .amz-kpi-tile.amz-util-total { background: #8b5cf6; color: #fff; border-color: #7c3aed; }
-        @media (max-width: 1399.98px) {
-            .amz-card--yesterday, .amz-card--l30, .amz-card--projected, .amz-card--util, .amz-card--sbgt { grid-column: span 6; }
-            .amz-card--util .amz-card-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        }
-        @media (max-width: 991.98px) {
-            .amz-card--yesterday, .amz-card--l30, .amz-card--projected, .amz-card--util, .amz-card--sbgt { grid-column: span 12; }
-        }
-        @media (max-width: 575.98px) {
-            .amz-card-tiles, .amz-card--util .amz-card-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .amz-kpi-tile.amz-kpi-campaign { background: #4c7ed8; color: #fff; }
+        .amz-kpi-tile.amz-kpi-active { background: #059669; color: #fff; }
+        .amz-kpi-tile.amz-util-red { background: #dc2626; color: #fff; }
+        .amz-kpi-tile.amz-util-green { background: #16a34a; color: #fff; }
+        .amz-kpi-tile.amz-util-pink { background: #db2777; color: #fff; }
+        .amz-kpi-tile.amz-util-total { background: #8b5cf6; color: #fff; }
+        #amazonAdsDailyBudgetBadgeWrap { background: #0f766e; }
+        #amazonAdsMonthlyBudgetBadgeWrap { background: #0e7490; }
+        @media (max-width: 1200px) {
+            .amz-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
         #amz-ads-raw-wrap #amazonAdsU7Pie { width: 100%; min-height: 400px; }
 
@@ -1237,6 +1268,17 @@
                                 ['y_sales', 'Y SALES', 'Yesterday ads sales (Amazon L1).', ['amazonAdsYesterdaySalesBadgeDot', 'ysales', 'Ads Sales']],
                                 ['y_spend', 'Y SPEND', 'Yesterday spend (Amazon L1).', ['amazonAdsYesterdaySpendBadgeDot', 'yspend', 'Spend']],
                             ]],
+                            ['tag' => 'L7', 'title' => 'L7', 'items' => [
+                                ['l7_bid', 'AVG BID', 'L7 avg bid = 7-day spend ÷ clicks (avg CPC).', null],
+                                ['l7_cvr', 'CVR%', 'L7 CVR% = 7-day sold ÷ clicks.', null],
+                                ['l7_acos', 'ACOS%', 'L7 ACOS% = 7-day spend ÷ 7-day ads sales.', null],
+                                ['l7_tacos', 'TACOS%', 'L7 TACOS% = 7-day ad spend ÷ 7-day TOTAL Amazon sales.', null],
+                                ['l7_clicks', 'CLICKS', 'Clicks (L7).', null],
+                                ['l7_sold', 'SOLD', 'Sold (L7).', null],
+                                ['l7_sales', 'SALES', 'Ads sales (L7).', null],
+                                ['l7_spend', 'SPEND', 'Amazon L7 spend for the selected table (SP+SB on All).', null],
+                                ['l7_bgt_total', 'BGT × 7', 'CURRENT daily budget (Amazon, L7 row) × 7.', null],
+                            ]],
                             ['tag' => 'L30', 'title' => 'L30', 'items' => [
                                 ['l30_bid', 'AVG BID', 'L30 avg bid = 30-day spend ÷ clicks (avg CPC).', null],
                                 ['l30_cvr', 'CVR%', 'Ads CVR = ads sold ÷ ads clicks (L30).', null],
@@ -1247,7 +1289,7 @@
                                 ['l30_spend', 'SPEND', 'Amazon L30 spend for the selected table (SP+SB on All).', null],
                                 ['l30_bgt_total', 'BGT × 30', 'CURRENT daily budget (Amazon) × 30.', null],
                             ]],
-                            ['tag' => 'Projected', 'title' => 'Projected · L7 ÷ 7 × 30', 'items' => [
+                            ['tag' => 'Projected', 'title' => 'Projected', 'items' => [
                                 ['p_bid', 'AVG BID', 'L7 avg bid = 7-day spend ÷ clicks (avg CPC).', null],
                                 ['p_cvr', 'CVR%', 'L7 CVR% = 7-day sold ÷ clicks.', null],
                                 ['p_acos', 'ACOS%', 'Projected ACOS% = projected spend ÷ projected ads sales.', null],
@@ -4833,7 +4875,9 @@
                     var tsb = json.kpiTotalSales || {};
                     var y = amzWindowKpis(b.y, 1, json.yesterdayAcosPercent, tsb.y);
                     var l30 = amzWindowKpis(b.l30, 30, json.overallAcosPercent, tsb.l30);
-                    var p = amzWindowKpis(b.l7, 7, json.projectedAcosPercent, tsb.l7);
+                    var l7 = amzWindowKpis(b.l7, 7, json.projectedAcosPercent, tsb.l7);
+                    l7.bgt_total = l7.bgt === null ? null : l7.bgt * 7;
+                    var p = l7;
                     // Projected volume tiles = L7 ÷ 7 × 30 (same formula as the existing projected spend / sales).
                     var proj = function (v) { return v === null ? null : v / 7 * 30; };
                     var pv = {
@@ -4844,11 +4888,12 @@
                     };
                     l30.bgt_total = l30.bgt === null ? null : l30.bgt * 30;
                     Object.keys(y).forEach(function (k) { vals['y_' + k] = y[k]; });
+                    Object.keys(l7).forEach(function (k) { vals['l7_' + k] = l7[k]; });
                     Object.keys(l30).forEach(function (k) { vals['l30_' + k] = l30[k]; });
                     Object.keys(pv).forEach(function (k) { vals['p_' + k] = pv[k]; });
                     // Yesterday and Projected vs L30: better = green, otherwise red (one day vs the L30 per-day average for volume tiles).
                     Object.keys(vals).forEach(function (key) {
-                        if (key.indexOf('l30_') === 0) return;
+                        if (key.indexOf('l30_') === 0 || key.indexOf('l7_') === 0) return;
                         var kind = key.replace(/^(y|p)_/, '');
                         var cur = vals[key];
                         var ref = l30[kind];
@@ -4861,7 +4906,7 @@
                 }
                 document.querySelectorAll('#amzSummaryCards .amz-kpi-tile[data-kpi]').forEach(function (el) {
                     var key = el.getAttribute('data-kpi');
-                    var kind = key.replace(/^(y|p|l30)_/, '');
+                    var kind = key.replace(/^(y|p|l7|l30)_/, '');
                     var v = vals[key];
                     var valEl = el.querySelector('.amz-kpi-val');
                     if (valEl) valEl.textContent = (v === null || v === undefined || !AMZ_KPI_KIND[kind]) ? '—' : AMZ_KPI_KIND[kind].fmt(v);
@@ -4906,7 +4951,7 @@
             // The three original Yesterday dots (Spend / Sales / ACOS) keep their own tones and history.
             var AMZ_KPI_EPS = { bgt: 0.5, bgt_total: 0.5, clicks: 0.5, sold: 0.5, sales: 0.5, spend: 0.5, util: 0.05, bid: 0.005, cvr: 0.05, acos: 0.05, tacos: 0.05 };
             var AMZ_KPI_OLD_DOTS = { y_spend: 1, y_sales: 1, y_acos: 1 };
-            function amzKpiKind(key) { return key.replace(/^(y|p|l30)_/, ''); }
+            function amzKpiKind(key) { return key.replace(/^(y|p|l7|l30)_/, ''); }
             function amzKpiUtilKey(key) { return /^u[17]_/.test(key); }
             function amzKpiFmt(key, v) {
                 if (amzKpiUtilKey(key)) return /_avg$/.test(key) ? v.toFixed(1) + '%' : Math.round(v).toLocaleString('en-US');

@@ -5673,6 +5673,11 @@ class AmazonAdsController extends Controller
             foreach ($derive($window($tot, $day, 30), 30, false) as $k => $v) {
                 $vals['l30_'.$k] = $v;
             }
+            $l7w = $derive($window($tot, $day, 7), 7, false);
+            foreach ($l7w as $k => $v) {
+                $vals['l7_'.$k] = $v;
+            }
+            $vals['l7_bgt_total'] = $l7w['bgt'] === null ? null : $l7w['bgt'] * 7;
             foreach ($derive($window($tot, $day, 7), 7, true) as $k => $v) {
                 $vals['p_'.$k] = $v;
             }
@@ -5814,6 +5819,10 @@ class AmazonAdsController extends Controller
             $out['l30_'.$k] = $v;
         }
         $out['l30_bgt_total'] = $l30['budget'] * 30;
+        foreach ($derive($l7, 7, self::overallAcosPercentFromAggregatedSums($l7['spend'], $l7['sales'])) as $k => $v) {
+            $out['l7_'.$k] = $v;
+        }
+        $out['l7_bgt_total'] = $l7['budget'] * 7;
 
         // Projected: spend / sales = L7 ÷ 7 × 30 (rounded like the Projected badges); clicks / sold the same; ratios from L7.
         $pSpend = self::projectMonthFromLast7($l7['spend']);
@@ -5846,13 +5855,15 @@ class AmazonAdsController extends Controller
     {
         $kinds = ['bgt', 'util', 'bid', 'cvr', 'acos', 'clicks', 'sold', 'sales', 'spend'];
         $keys = [];
-        foreach (['y', 'l30', 'p'] as $w) {
+        foreach (['y', 'l7', 'l30', 'p'] as $w) {
             foreach ($kinds as $k) {
                 $keys[] = $w.'_'.$k;
             }
         }
         $keys[] = 'y_tacos';
+        $keys[] = 'l7_tacos';
         $keys[] = 'p_tacos';
+        $keys[] = 'l7_bgt_total';
         $keys[] = 'l30_bgt_total';
         $keys[] = 'p_bgt_total';
         foreach (['u1', 'u7'] as $u) {
