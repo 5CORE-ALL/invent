@@ -1080,37 +1080,59 @@
             return String(url).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
         }
 
-        function saveFaireSpriceUpdates(updates, opts) {
-            opts = opts || {};
-            if (typeof chPromoBatchClearThenSave === 'function' && opts.clearFirst !== false) {
-                chPromoBatchClearThenSave(updates, function(next) {
-                    saveFaireSpriceUpdates(next, Object.assign({}, opts, { clearFirst: false }));
-                }, {
-                    paint: true,
-                    wipeFn: function(zeros) {
-                        return $.ajax({
-                            url: '{{ route("faire.pricing.save.sprice") }}',
-                            method: 'POST',
-                            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
-                            data: { _token: '{{ csrf_token() }}', updates: zeros }
-                        });
-                    }
-                });
+        let frSavingPrices = false;
+        function frPriceNotice(type, text) {
+            if (window.toastr) toastr[type](text);
+            else alert(text);
+        }
+
+        async function saveFaireSpriceUpdates(updates, note = '') {
+            if (frSavingPrices || !updates.length) return;
+            const bySku = new Map(table.getRows().map(row => [row.getData().sku, row]));
+            if (updates.some(u => !bySku.has(u.sku) || !Number.isFinite(u.sprice) || u.sprice < 0)) {
+                frPriceNotice('error', 'Invalid SKU or S PRC. No prices saved.');
                 return;
             }
-            frUpdatePushButtonVisibility();
-            $.ajax({
-                url: '{{ route("faire.pricing.save.sprice") }}',
-                method: 'POST',
-                headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
-                data: { _token: '{{ csrf_token() }}', updates: updates },
-                success: function(res) {
-                    if (res.success) console.log('Faire SPRICE saved:', res.updated);
-                },
-                error: function(xhr) {
-                    console.error('Faire SPRICE save error:', xhr.responseJSON);
-                }
-            });
+            // Send the final prices once. A separate zero-price request can erase the old batch on failure.
+            const prices = updates.map(({ sku, sprice }) => ({
+                sku,
+                sprice: sprice > 0 ? chPromoFinalSpriceToSave(bySku.get(sku).getData(), sprice) : 0,
+            }));
+            if (prices.some((p, i) => !Number.isFinite(p.sprice) || (updates[i].sprice > 0 && p.sprice <= 0))) {
+                frPriceNotice('error', 'Invalid S PRC. No prices saved.');
+                return;
+            }
+            frSavingPrices = true;
+            const controls = $('#fr-apply-discount-btn, #fr-clear-sprice-btn, #fr-discount-input, #ch-manual-sprice-push-btn').filter(':enabled');
+            controls.prop('disabled', true);
+            $('#fr-push-to-faire-btn').prop('disabled', true);
+            try {
+                await saveChannelSpriceBatch(prices, { skip_push: true, queue_push: false });
+                const patches = new Map();
+                prices.forEach(({ sku, sprice }) => {
+                    const metrics = frFaireSpriceMetrics(bySku.get(sku).getData(), sprice);
+                    patches.set(sku, { ...metrics, SNPFT: metrics.sgpft, sprice, SPRICE: sprice, push_status: null });
+                });
+                await Promise.all(table.getRows().map(row => {
+                    const patch = patches.get(row.getData().sku);
+                    if (patch) return row.update(patch);
+                }));
+                // Row-type filters can rebuild the grid from allTableData while the request is in flight.
+                allTableData.forEach(d => {
+                    if (patches.has(d.sku)) Object.assign(d, patches.get(d.sku));
+                });
+                frRefreshSpriceCells();
+                updateSummary();
+                $('#fr-discount-input').val('');
+                frPriceNotice(note ? 'warning' : 'success', `Saved S PRC for ${prices.length} SKU(s).${note}`);
+            } catch (err) {
+                console.error('Faire SPRICE save or refresh failed:', err);
+                frPriceNotice('error', 'Could not confirm all Faire prices. Reload before retrying or pushing.');
+            } finally {
+                frSavingPrices = false;
+                controls.prop('disabled', false);
+                frUpdatePushButtonVisibility();
+            }
         }
 
         function frSavePushStatus(sku, pushStatus, sprice) {
@@ -1209,7 +1231,7 @@
         }
 
         function frRunPushForRow(row) {
-            if (!row) return;
+            if (!row || frSavingPrices) return;
             const d = row.getData();
             if (d.is_parent) return;
             const sku = d.sku;
@@ -1272,16 +1294,13 @@
         function frUpdatePushButtonVisibility() {
             const $btn = $('#fr-push-to-faire-btn');
             if (!$btn.length || !table) return;
-            const selectedPushable = frCollectPushableRows(true);
-            const allPushable = selectedPushable.length > 0
-                ? selectedPushable
-                : frCollectPushableRows(false);
-            const count = allPushable.length;
+            const selected = frSelectedSkus.size > 0;
+            const count = frCollectPushableRows(selected).length;
             if (count > 0) {
-                const label = selectedPushable.length > 0
+                const label = selected
                     ? ('Push to Faire (' + count + ')')
                     : ('Push all Sprice (' + count + ')');
-                $btn.show().prop('disabled', false).html('<i class="fas fa-upload"></i> ' + label);
+                $btn.show().prop('disabled', frSavingPrices).html('<i class="fas fa-upload"></i> ' + label);
             } else {
                 $btn.hide();
             }
@@ -1372,11 +1391,9 @@
             });
 
             $(document).off('click.frBulkPush', '#fr-push-to-faire-btn').on('click.frBulkPush', '#fr-push-to-faire-btn', function() {
-                if (!table) return;
-                const selectedPushable = frCollectPushableRows(true);
-                const skusWithSprice = selectedPushable.length > 0
-                    ? selectedPushable
-                    : frCollectPushableRows(false);
+                if (!table || frSavingPrices) return;
+                const selected = frSelectedSkus.size > 0;
+                const skusWithSprice = frCollectPushableRows(selected);
 
                 if (!skusWithSprice.length) {
                     if (window.toastr) toastr.warning('No SKUs with SPRICE found. Set SPRICE first.');
@@ -1384,7 +1401,7 @@
                     return;
                 }
 
-                const scope = selectedPushable.length > 0 ? 'selected' : 'all';
+                const scope = selected ? 'selected' : 'all';
                 if (!confirm('Push SPRICE for ' + skusWithSprice.length + ' ' + scope + ' SKU(s) to Faire?')) {
                     return;
                 }
@@ -1461,60 +1478,32 @@
         function frApplyDiscount() {
             const discountType = $('#fr-discount-type').val();
             const discountVal = parseFloat($('#fr-discount-input').val());
-
-            if (frUniformPriceModeActive) {
-                if (isNaN(discountVal) || discountVal <= 0 || !table) return;
-                const newSprice = frRoundToRetailPrice(Math.max(0.99, discountVal));
-                const updates = [];
-                table.getRows().forEach(function(row) {
-                    const d = row.getData();
-                    if (d.is_parent) return;
-                    const margin = parseFloat(d._margin) || 0.75;
-                    const lp = parseFloat(d.lp) || 0;
-                    const sgpft = newSprice > 0 ? Math.round(((newSprice * margin - lp) / newSprice) * 100) : 0;
-                    const sroi = lp > 0 ? Math.round(((newSprice * margin - lp) / lp) * 100) : 0;
-                    row.update({ sprice: newSprice, sgpft: sgpft, sroi: sroi, push_status: null });
-                    updates.push({ sku: d.sku, sprice: newSprice });
-                });
-                if (updates.length) saveFaireSpriceUpdates(updates);
-                $('#fr-discount-input').val('');
-                return;
-            }
-
-            if (isNaN(discountVal) || discountVal === 0 || frSelectedSkus.size === 0) return;
+            if (!table || frSavingPrices || !Number.isFinite(discountVal) || discountVal <= 0) return;
+            if (!frUniformPriceModeActive && !frSelectedSkus.size) return;
 
             const updates = [];
-            frSelectedSkus.forEach(function(sku) {
-                const rows = table.searchRows('sku', '=', sku);
-                if (!rows.length) return;
-                const row = rows[0];
-                const rowData = row.getData();
-                const currentPrice = parseFloat(rowData.price) || 0;
-                if (currentPrice <= 0) return;
-
-                let newSprice;
-                if (discountType === 'percentage') {
-                    newSprice = frIncreaseModeActive
-                        ? currentPrice * (1 + discountVal / 100)
-                        : currentPrice * (1 - discountVal / 100);
-                } else {
-                    newSprice = frIncreaseModeActive
-                        ? currentPrice + discountVal
-                        : currentPrice - discountVal;
+            table.getRows().forEach(row => {
+                const d = row.getData();
+                if (frIsParentRow(d) || !d.sku) return;
+                if (frUniformPriceModeActive) {
+                    updates.push({ sku: d.sku, sprice: frRoundToRetailPrice(Math.max(0.99, discountVal)) });
+                    return;
                 }
-                newSprice = frRoundToRetailPrice(Math.max(0.99, newSprice));
-
-                const margin = parseFloat(rowData._margin) || 0.75;
-                const lp = parseFloat(rowData.lp) || 0;
-                const sgpft = newSprice > 0 ? Math.round(((newSprice * margin - lp) / newSprice) * 100) : 0;
-                const sroi = lp > 0 ? Math.round(((newSprice * margin - lp) / lp) * 100) : 0;
-
-                row.update({ sprice: newSprice, sgpft: sgpft, sroi: sroi, push_status: null });
-                updates.push({ sku: sku, sprice: newSprice });
+                if (!frSelectedSkus.has(d.sku)) return;
+                const current = Number(d.price);
+                if (!Number.isFinite(current) || current <= 0) return;
+                const delta = discountType === 'percentage' ? current * discountVal / 100 : discountVal;
+                const raw = Math.max(0.99, frIncreaseModeActive ? current + delta : current - delta);
+                let sprice = frRoundToRetailPrice(raw);
+                // A small discount must not be rounded back to the original price (or higher) by .99 pricing.
+                if (!frIncreaseModeActive && sprice >= current) sprice = +raw.toFixed(2);
+                if (!frIncreaseModeActive && sprice >= current) return;
+                updates.push({ sku: d.sku, sprice });
             });
-
-            if (updates.length) saveFaireSpriceUpdates(updates);
-            $('#fr-discount-input').val('');
+            const skipped = frUniformPriceModeActive ? 0 : frSelectedSkus.size - updates.length;
+            const note = skipped ? ` ${skipped} skipped: missing row, no price or minimum price reached.` : '';
+            if (!updates.length) return frPriceNotice('warning', 'No prices changed.' + note);
+            return saveFaireSpriceUpdates(updates, note);
         }
 
         function frClearSpriceForSelected() {
@@ -1524,7 +1513,6 @@
                 table.getRows().forEach(function(row) {
                     const d = row.getData();
                     if (!d.is_parent) {
-                        row.update({ sprice: 0, sgpft: 0, sroi: 0, push_status: null });
                         updates.push({ sku: d.sku, sprice: 0 });
                     }
                 });
@@ -1537,7 +1525,6 @@
             table.getRows().forEach(function(row) {
                 const d = row.getData();
                 if (frSelectedSkus.has(d.sku) && !d.is_parent) {
-                    row.update({ sprice: 0, sgpft: 0, sroi: 0, push_status: null });
                     updates.push({ sku: d.sku, sprice: 0 });
                 }
             });
@@ -2695,7 +2682,6 @@
                     frApplyTargetBackSolve(function (lp, margin) {
                         return (lp * (1 + t / 100)) / margin;
                     }, 'Target ' + (frTargetSnroiModeActive ? 'SNROI' : 'SGROI') + ' ' + t + '%');
-                    $('#fr-discount-input').val('');
                     return;
                 }
                 frApplyDiscount();
@@ -2726,9 +2712,7 @@
              *     SROI%  = ((sprice * margin − lp) / lp)     * 100
              *   → sprice = lp * (1 + ROI%/100) / margin
              *   → sprice = lp / (margin − GPFT%/100)
-             * Optimistic SGPFT / SROI written client-side (matching frApplyDiscount's
-             * same no-ship formula), then the existing /faire/pricing-save-sprice
-             * endpoint reconciles them server-side. Plain 2-decimal rounding — no .99
+             * Metrics are refreshed after the batch is saved. Plain 2-decimal rounding — no .99
              * snapping — because snapping would shift the achieved SROI / SGPFT off
              * the user-typed target.
              */
@@ -2739,7 +2723,6 @@
                 }
 
                 const updates     = [];
-                let updatedCount  = 0;
                 let skippedNoLp   = 0;
                 const skippedHigh = [];
 
@@ -2760,12 +2743,7 @@
                     const newSprice = +computed.toFixed(2);
                     if (!isFinite(newSprice) || newSprice <= 0) return;
 
-                    const sgpft = newSprice > 0 ? Math.round(((newSprice * margin - lp) / newSprice) * 100) : 0;
-                    const sroi  = lp > 0       ? Math.round(((newSprice * margin - lp) / lp)     * 100) : 0;
-
-                    row.update({ sprice: newSprice, sgpft: sgpft, sroi: sroi, push_status: null });
                     updates.push({ sku: sku, sprice: newSprice });
-                    updatedCount++;
                 });
 
                 if (updates.length === 0) {
@@ -2777,11 +2755,10 @@
                     return;
                 }
 
-                saveFaireSpriceUpdates(updates);
                 let note = '';
                 if (skippedNoLp > 0)    note += ' (' + skippedNoLp + ' skipped — no LP)';
                 if (skippedHigh.length) note += ' (' + skippedHigh.length + ' skipped — target ≥ margin)';
-                if (window.toastr) toastr.success(labelPrefix + ' applied to ' + updatedCount + ' SKU(s)' + note);
+                saveFaireSpriceUpdates(updates, note);
             }
 
             $(document).on('change', '#fr-select-all', function() {

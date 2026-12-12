@@ -6989,12 +6989,22 @@
             const queueEnabled = chPromoEbayStdMinusPrmtCpnEnabled()
                 && typeof enqueueChannelPushSprice === 'function';
             if (queueEnabled || extra.skip_push) data.skip_push = 1;
-            return $.ajax({
+            // A form with two fields per SKU can be silently truncated by PHP at 499 complete rows.
+            const faire = chPromoIsFairePromoChannel();
+            if (faire) data.expected_count = updates.length;
+            const request = $.ajax({
                 url: url,
                 method: 'POST',
                 headers: { 'X-CSRF-TOKEN': chPromoCsrf(), 'Accept': 'application/json' },
-                data: data,
-            }).done(function() {
+                ...(faire ? { contentType: 'application/json', data: JSON.stringify(data) } : { data: data }),
+            });
+            const saved = faire ? request.then(function(res) {
+                if (!res || !res.success || res.updated !== updates.length) {
+                    return $.Deferred().reject('Incomplete Faire price save').promise();
+                }
+                return res;
+            }) : request;
+            return saved.done(function() {
                 const shouldQueue = extra.queue_push === true
                     || (extra.queue_push !== false
                         && typeof chPromoPageReloadPushAllowed === 'function'

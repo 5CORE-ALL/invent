@@ -1241,89 +1241,90 @@ class FaireController extends Controller
     public function saveFaireSpriceUpdates(Request $request)
     {
         try {
-            $updates = $request->input('updates', []);
-            if (empty($updates) && $request->has('sku')) {
-                $updates = [[
-                    'sku' => $request->input('sku'),
-                    'sprice' => $request->input('sprice'),
-                    'push_status' => $request->input('push_status'),
-                ]];
+            $updates = $request->input('updates', [$request->only('sku', 'sprice', 'push_status')]);
+            if (! is_array($updates) || ! $updates || (int) $request->input('expected_count', count($updates)) !== count($updates)) {
+                return response()->json(['success' => false, 'error' => 'Incomplete Faire price batch.'], 422);
             }
 
-            $marketplaceData = MarketplacePercentage::where('marketplace', 'Faire')->first();
-            $percentage = $marketplaceData ? (float) ($marketplaceData->percentage ?? 75) : 75;
-            $margin = $percentage / 100;
-
-            $updatedCount = 0;
+            $batch = [];
+            $needsPrices = false;
             foreach ($updates as $update) {
                 $sku = $update['sku'] ?? null;
-                if (! $sku) {
-                    continue;
+                $price = $update['sprice'] ?? null;
+                $hasPrice = $price !== null && $price !== '';
+                if (! is_string($sku) || trim($sku) === ''
+                    || ($hasPrice && (! is_numeric($price) || ! is_finite((float) $price) || $price < 0))
+                    || (! $hasPrice && ! array_key_exists('push_status', $update))
+                    || (isset($update['push_status']) && ! is_string($update['push_status']))) {
+                    return response()->json(['success' => false, 'error' => 'Invalid or incomplete Faire price update.'], 422);
                 }
-
-                $hasSprice = array_key_exists('sprice', $update) && $update['sprice'] !== null && $update['sprice'] !== '';
-                $hasPushStatus = array_key_exists('push_status', $update);
-
-                if (! $hasSprice && ! $hasPushStatus) {
-                    continue;
+                $key = $this->normalizeFaireSkuExact($sku);
+                if (isset($batch[$key])) {
+                    return response()->json(['success' => false, 'error' => 'Duplicate Faire SKU in price batch.'], 422);
                 }
-
-                $view = FaireDataView::firstOrNew(['sku' => $sku]);
-                $stored = is_array($view->value) ? $view->value
-                    : (json_decode($view->value, true) ?: []);
-
-                if ($hasSprice) {
-                    $sprice = (float) $update['sprice'];
-
-                    // Robust SKU match — exact `WHERE sku = ?` misses NBSP / multi-space variants
-                    // that frequently exist between faire_data_views and product_masters.
-                    $normalizedSku = $this->normalizeFaireSkuExact((string) $sku);
-                    $productMaster = ProductMaster::query()
-                        ->whereNotNull('sku')->where('sku', '!=', '')
-                        ->get()
-                        ->first(fn ($r) => $this->normalizeFaireSkuExact((string) $r->sku) === $normalizedSku);
-                    $lp = 0;
-                    if ($productMaster) {
-                        $values = is_array($productMaster->Values)
-                            ? $productMaster->Values
-                            : (is_string($productMaster->Values) ? json_decode($productMaster->Values, true) : []);
-                        $lp = isset($values['lp']) ? (float) $values['lp'] : 0;
-                    }
-
-                    $sgpft = $sprice > 0 ? (int) round((($sprice * $margin - $lp) / $sprice) * 100) : 0;
-                    $sroi = $lp > 0 ? (int) round((($sprice * $margin - $lp) / $lp) * 100) : 0;
-
-                    $stored['SPRICE'] = $sprice;
-                    $stored['SGPFT'] = $sgpft;
-                    $stored['SNPFT'] = $sgpft;
-                    $stored['SROI'] = $sroi;
-
-                    // New SPRICE invalidates prior push success (unless this save also sets push_status).
-                    if (! $hasPushStatus) {
-                        unset($stored['PUSH_STATUS'], $stored['PUSH_STATUS_UPDATED_AT']);
-                    }
-                }
-
-                if ($hasPushStatus) {
-                    $pushStatus = $update['push_status'];
-                    if ($pushStatus === null || $pushStatus === '') {
-                        unset($stored['PUSH_STATUS'], $stored['PUSH_STATUS_UPDATED_AT']);
-                    } else {
-                        $stored['PUSH_STATUS'] = (string) $pushStatus;
-                        $stored['PUSH_STATUS_UPDATED_AT'] = now()->format('Y-m-d H:i:s');
-                    }
-                }
-
-                $view->value = $stored;
-                $view->save();
-                $updatedCount++;
+                $batch[$key] = $update;
+                $needsPrices = $needsPrices || $hasPrice;
             }
 
-            return response()->json(['success' => true, 'updated' => $updatedCount]);
-        } catch (\Exception $e) {
+            // Match the grid's whitespace-normalized SKU keys, scanning costs once per batch, not once per SKU.
+            $costs = [];
+            $margin = 0.75;
+            if ($needsPrices) {
+                $margin = (float) (MarketplacePercentage::where('marketplace', 'Faire')->value('percentage') ?? 75) / 100;
+                foreach (ProductMaster::get(['sku', 'Values']) as $product) {
+                    $key = $this->normalizeFaireSkuExact((string) $product->sku);
+                    if (isset($batch[$key])) {
+                        $values = $product->Values;
+                        if (is_string($values)) {
+                            $values = json_decode($values, true);
+                        }
+                        $costs[$key] = (float) ($values['lp'] ?? 0);
+                    }
+                }
+            }
+
+            DB::transaction(function () use ($batch, $costs, $margin) {
+                $ids = FaireDataView::pluck('sku', 'id')->filter(
+                    fn ($sku) => isset($batch[$this->normalizeFaireSkuExact((string) $sku)])
+                )->keys();
+                $views = FaireDataView::whereKey($ids)->lockForUpdate()->get()
+                    ->keyBy(fn ($view) => $this->normalizeFaireSkuExact($view->sku));
+
+                foreach ($batch as $key => $update) {
+                    $view = $views->get($key) ?? new FaireDataView(['sku' => $update['sku']]);
+                    $stored = $view->value ?? [];
+                    if (is_string($stored)) {
+                        $stored = json_decode($stored, true) ?: [];
+                    }
+                    if (isset($update['sprice']) && $update['sprice'] !== '') {
+                        $sprice = round((float) $update['sprice'], 2);
+                        $lp = $costs[$key] ?? 0;
+                        $profit = $sprice * $margin - $lp;
+                        $stored['SPRICE'] = $sprice;
+                        if (array_key_exists('sprice', $stored)) {
+                            $stored['sprice'] = $sprice;
+                        }
+                        $stored['SGPFT'] = $stored['SNPFT'] = $sprice > 0 ? (int) round($profit / $sprice * 100) : 0;
+                        $stored['SROI'] = $lp > 0 ? (int) round($profit / $lp * 100) : 0;
+                    }
+                    if (($update['push_status'] ?? '') !== '') {
+                        $stored['PUSH_STATUS'] = $update['push_status'];
+                        $stored['PUSH_STATUS_UPDATED_AT'] = now()->format('Y-m-d H:i:s');
+                    } else {
+                        unset($stored['PUSH_STATUS'], $stored['PUSH_STATUS_UPDATED_AT']);
+                    }
+                    $view->value = $stored;
+                    if (! $view->save()) {
+                        throw new \RuntimeException('Failed to save Faire price batch.');
+                    }
+                }
+            });
+
+            return response()->json(['success' => true, 'updated' => count($batch)]);
+        } catch (\Throwable $e) {
             Log::error('Faire SPRICE save failed: ' . $e->getMessage());
 
-            return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
+            return response()->json(['success' => false, 'error' => 'Unable to save Faire prices.'], 500);
         }
     }
 

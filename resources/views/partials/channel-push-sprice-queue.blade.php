@@ -925,7 +925,10 @@
                     url: CH_PUSH_SPRICE_URL,
                     method: 'POST',
                     headers: { 'X-CSRF-TOKEN': chPushSpriceCsrf(), 'Accept': 'application/json' },
-                    data: payload,
+                    // A catalog replacement is one request, even for hundreds of Faire SKUs.
+                    ...(CH_PUSH_SPRICE_CHANNEL === 'faire'
+                        ? { contentType: 'application/json', data: JSON.stringify(payload) }
+                        : { data: payload }),
                     timeout: 60000,
                 }).done(function(resp) {
                     chPushSpriceExpecting = false;
