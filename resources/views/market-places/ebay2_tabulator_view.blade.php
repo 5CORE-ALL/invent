@@ -1024,7 +1024,7 @@
             return (isFinite(n) && n > 0) ? Math.round(n * 100) / 100 : 0;
         }
         /** The rule price before the LMP cap and the Std Prc maximum: Sprc Dil price (switch ON) or the Std prc vs dil price. 0 when none. */
-        /** SKUs cleared with the Clear SPRICE button stay blank (no rule repaint) until reload or a rule switch (the switch script empties the Set). Upper-case SKU keys. */
+        /** Keep cleared SKUs blank until a successful new save, reload or rule switch. */
         window.amzSpriceClearedSkus = window.amzSpriceClearedSkus || new Set();
         function ebay2SpriceIsCleared(rowData) {
             if (!rowData || !window.amzSpriceClearedSkus || window.amzSpriceClearedSkus.size === 0) return false;
@@ -2713,7 +2713,7 @@
                 const isChecked = $(this).prop('checked');
                 
                 // Get all filtered data (excluding parent rows)
-                const filteredData = table.getData('active').filter(row => !(row.Parent && row.Parent.startsWith('PARENT')));
+                const filteredData = table.getData('active').filter(row => !isEbay2TabulatorParentRow(row));
                 
                 // Add or remove all filtered SKUs from the selected set
                 filteredData.forEach(row => {
@@ -2729,7 +2729,7 @@
                 
                 // Update all visible checkboxes
                 $('.sku-select-checkbox').each(function() {
-                    const sku = $(this).data('sku');
+                    const sku = $(this).attr('data-sku');
                     $(this).prop('checked', selectedSkus.has(sku));
                 });
                 
@@ -2738,7 +2738,7 @@
 
             // Individual checkbox handler
             $(document).on('change', '.sku-select-checkbox', function() {
-                const sku = $(this).data('sku');
+                const sku = $(this).attr('data-sku');
                 if ($(this).prop('checked')) {
                     selectedSkus.add(sku);
                 } else {
@@ -2765,6 +2765,28 @@
                 clearSpriceForSelected();
             });
 
+            function ebay2ApplySavedSprice(row, sku, price, response) {
+                const key = chPromoSkuKey(sku);
+                const saved = Number(price) > 0 ? Number(price) : 0;
+                if (saved) window.amzSpriceClearedSkus.delete(key);
+                else window.amzSpriceClearedSkus.add(key);
+
+                const patch = {
+                    SPRICE: saved, sprice: saved, SPRICE_SERVER: saved,
+                    has_custom_sprice: saved > 0, SPRICE_STATUS: saved ? 'saved' : null,
+                    SPFT: saved ? response.spft_percent : 0,
+                    'Spft%': saved ? response.spft_percent : 0,
+                    SROI: saved ? response.sroi_percent : 0,
+                    SGROI: saved ? response.sgroi_percent : 0,
+                    SGPFT: saved ? response.sgpft_percent : 0
+                };
+                chPromoPatchDatasetSprice(sku, patch);
+                if (!row) return;
+                ebay2SafeRowUpdate(row, patch);
+                // The safe update mutates row data without running the S PRC formatter.
+                try { row.reformat(); } catch (e) { /* row filtered out during save */ }
+            }
+
             function clearSpriceForSelected() {
                 if (!table || selectedSkus.size === 0) {
                     showToast('error', 'Please select SKUs first (pick a Prc Mode to show the checkboxes)');
@@ -2774,39 +2796,15 @@
                     return;
                 }
 
-                // The S PRC cell repaints the live rule price when nothing is stored, so remember the cleared SKUs:
-                // they stay blank until the page reloads or the ON rule is switched.
-                const clearedSet = window.amzSpriceClearedSkus || (window.amzSpriceClearedSkus = new Set());
                 const updates = [];
+                const rows = new Map();
 
                 table.getRows('all').forEach(function(row) {
                     const rowData = row.getData() || {};
                     if (isEbay2TabulatorParentRow(rowData)) return;
                     const sku = rowData['(Child) sku'];
                     if (!sku || !selectedSkus.has(sku)) return;
-                    const key = String(sku).trim().toUpperCase();
-                    clearedSet.add(key);
-                    // Also the full-data copy the page re-reads when it redraws.
-                    (typeof allTableData !== 'undefined' && allTableData ? allTableData : []).some(function(r) {
-                        if (String((r && r['(Child) sku']) || '').trim().toUpperCase() !== key) return false;
-                        r.SPRICE = 0; r.SPRICE_SERVER = 0; r.has_custom_sprice = false; r.SPRICE_STATUS = null;
-                        return true;
-                    });
-                    if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
-                    try {
-                        row.update({
-                            SPRICE: 0,
-                            SPRICE_SERVER: 0,
-                            SPFT: 0,
-                            'Spft%': 0,
-                            SROI: 0,
-                            SGROI: 0,
-                            SGPFT: 0,
-                            SPRICE_STATUS: null,
-                            has_custom_sprice: false
-                        });
-                    } catch (e) { ebay2SafeRowUpdate(row, { SPRICE: 0, SPRICE_SERVER: 0, SPRICE_STATUS: null, has_custom_sprice: false }); }
-                    try { row.reformat(); } catch (e) { /* ignore */ }
+                    rows.set(sku, row);
                     updates.push({ sku: sku, sprice: 0 });
                 });
 
@@ -2820,10 +2818,21 @@
                     url: '/save-ebay2-sprice',
                     method: 'POST',
                     headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
-                    data: { updates: updates, _token: '{{ csrf_token() }}' },
+                    // Avoid PHP truncating large selections at max_input_vars.
+                    contentType: 'application/json',
+                    dataType: 'json',
+                    data: JSON.stringify({ updates: updates }),
                     success: function(res) {
-                        const n = (res && res.saved != null) ? res.saved : updates.length;
-                        const skipped = (res && res.skipped) ? res.skipped : 0;
+                        const n = Number(res.saved);
+                        const skipped = Number(res.skipped);
+                        if (!res.success || n + skipped !== updates.length || (res.skipped_skus || []).length !== skipped) {
+                            showToast('warning', 'Could not confirm all SPRICE clears. Reload to check saved prices.');
+                            return;
+                        }
+                        const failed = new Set((res.skipped_skus || []).map(chPromoSkuKey));
+                        rows.forEach(function(row, sku) {
+                            if (!failed.has(chPromoSkuKey(sku))) ebay2ApplySavedSprice(row, sku, 0);
+                        });
                         showToast(skipped > 0 ? 'warning' : 'success',
                             'SPRICE cleared for ' + n + ' SKU(s)' + (skipped > 0 ? (', ' + skipped + ' failed') : ''));
                     },
@@ -2946,7 +2955,7 @@
                 if (!table) return;
                 
                 // Get all filtered data (excluding parent rows)
-                const filteredData = table.getData('active').filter(row => !(row.Parent && row.Parent.startsWith('PARENT')));
+                const filteredData = table.getData('active').filter(row => !isEbay2TabulatorParentRow(row));
                 
                 if (filteredData.length === 0) {
                     $('#select-all-checkbox').prop('checked', false);
@@ -2965,27 +2974,16 @@
 
 
             // Retry function for saving SPRICE (only 1 retry for eBay)
-            function saveSpriceWithRetry(sku, sprice, row, retryCount = 0, skipClear) {
-                if (row && Number(sprice) > 0) {
+            function saveSpriceWithRetry(sku, sprice, row, retryCount = 0) {
+                if (row && retryCount === 0 && Number(sprice) > 0) {
                     sprice = (typeof chPromoFinalSpriceToSave === 'function')
                         ? chPromoFinalSpriceToSave(row.getData(), sprice)
                         : (typeof ebay2CapSpriceToLmp === 'function'
                             ? ebay2CapSpriceToLmp(row.getData(), sprice)
                             : (window.SpriceLmpCap ? SpriceLmpCap.prepare(row.getData(), sprice) : sprice));
                 }
-                if (!skipClear && retryCount === 0 && Number(sprice) > 0) {
-                    if (typeof chPromoWipeSpriceRow === 'function') chPromoWipeSpriceRow(row);
-                    else if (row) ebay2SafeRowUpdate(row, { SPRICE: 0, has_custom_sprice: false, SGPFT: 0, SGROI: 0 });
-                    return new Promise((resolve, reject) => {
-                        $.ajax({
-                            url: '/save-ebay2-sprice',
-                            method: 'POST',
-                            data: { sku: sku, sprice: 0, skip_push: 1, _token: '{{ csrf_token() }}' }
-                        }).always(function() {
-                            saveSpriceWithRetry(sku, sprice, row, 0, true).then(resolve).catch(reject);
-                        });
-                    });
-                }
+                // The endpoint replaces SPRICE in one save. Never clear a valid price before attempting it.
+                if (!(Number(sprice) > 0)) return Promise.reject(new Error('A positive S PRC is required'));
                 return new Promise((resolve, reject) => {
                     // Update status to processing
                     if (row) {
@@ -2995,6 +2993,7 @@
                     $.ajax({
                         url: '/save-ebay2-sprice',
                         method: 'POST',
+                        dataType: 'json',
                         data: {
                             sku: sku,
                             sprice: sprice,
@@ -3004,17 +3003,7 @@
                             _token: '{{ csrf_token() }}'
                         },
                         success: function(response) {
-                            // Update calculated fields instantly
-                            if (row) {
-                                ebay2SafeRowUpdate(row, {
-                                    SPRICE: sprice,
-                                    SPRICE_SERVER: Number(sprice) > 0 ? Number(sprice) : 0,
-                                    SPFT: response.spft_percent,
-                                    SROI: response.sroi_percent,
-                                    SGPFT: response.sgpft_percent,
-                                    SPRICE_STATUS: 'saved'
-                                });
-                            }
+                            ebay2ApplySavedSprice(row, sku, sprice, response);
                             if (typeof enqueueChannelPushSpriceAfterSave === 'function') {
                                 enqueueChannelPushSpriceAfterSave(sku, sprice, row);
                             }
@@ -3028,7 +3017,7 @@
                             if (retryCount < 1) {
                                 console.log(`Retrying SKU ${sku} in 2 seconds...`);
                                 setTimeout(() => {
-                                    saveSpriceWithRetry(sku, sprice, row, retryCount + 1, true)
+                                    saveSpriceWithRetry(sku, sprice, row, retryCount + 1)
                                         .then(resolve)
                                         .catch(reject);
                                 }, 2000);
@@ -3083,8 +3072,7 @@
                 const appliedAsTarget = targetModeOn;
 
                 allData.forEach(row => {
-                    const isParent = row.Parent && row.Parent.startsWith('PARENT');
-                    if (isParent) return;
+                    if (isEbay2TabulatorParentRow(row)) return;
 
                     const sku = row['(Child) sku'];
                     if (selectedSkus.has(sku)) {
@@ -3122,19 +3110,10 @@
                             newSPrice = Math.max(0.01, newSPrice);
                         }
 
-                        const originalSPrice = parseFloat(row['SPRICE']) || 0;
-
                         const tableRow = table.getRows().find(r => {
                             const rowData = r.getData();
                             return rowData['(Child) sku'] === sku;
                         });
-
-                        if (tableRow) {
-                            tableRow.update({
-                                SPRICE: newSPrice,
-                                SPRICE_STATUS: 'processing'
-                            });
-                        }
 
                         saveSpriceWithRetry(sku, newSPrice, tableRow)
                             .then((response) => {
@@ -3161,9 +3140,6 @@
                             })
                             .catch((error) => {
                                 errorCount++;
-                                if (tableRow) {
-                                    tableRow.update({ SPRICE: originalSPrice });
-                                }
                                 if (updatedCount + errorCount === totalSkus) {
                                     showToast(
                                         (appliedAsSamePrice || appliedAsTarget)
@@ -5573,7 +5549,7 @@
                 // Refresh checkboxes to reflect selectedSkus set (matching Amazon approach)
                 setTimeout(function() {
                     $('.sku-select-checkbox').each(function() {
-                        const sku = $(this).data('sku');
+                        const sku = $(this).attr('data-sku');
                         $(this).prop('checked', selectedSkus.has(sku));
                     });
                     updateSelectAllCheckbox();
@@ -5591,7 +5567,7 @@
                 setTimeout(function() {
                     // Refresh checkboxes to reflect selectedSkus set
                     $('.sku-select-checkbox').each(function() {
-                        const sku = $(this).data('sku');
+                        const sku = $(this).attr('data-sku');
                         $(this).prop('checked', selectedSkus.has(sku));
                     });
                     updateSelectAllCheckbox();
@@ -5606,7 +5582,7 @@
             table.on('pageLoaded', function() {
                 if (typeof ebay2UpdatePaginationCounter === 'function') ebay2UpdatePaginationCounter();
                 $('.sku-select-checkbox').each(function() {
-                    const sku = $(this).data('sku');
+                    const sku = $(this).attr('data-sku');
                     $(this).prop('checked', selectedSkus.has(sku));
                 });
                 updateSelectAllCheckbox();

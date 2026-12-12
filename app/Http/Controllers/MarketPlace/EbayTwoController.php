@@ -695,11 +695,7 @@ class EbayTwoController extends Controller
             }
         }
 
-        $nrValues = EbayTwoDataView::whereIn("sku", $skus)
-            ->get(['sku', 'value'])
-            ->mapWithKeys(function ($row) {
-                return [strtoupper(trim((string) $row->sku)) => $row->value];
-            });
+        $nrValues = EbayTwoDataView::analyticsValues($skus, $ebayMetrics);
         
         // Fetch listing status data for nr_req field
         // Key listing status by lowercase SKU for case-insensitive lookup (UI sends upper/lower mixed)
@@ -1124,20 +1120,10 @@ class EbayTwoController extends Controller
             }
 
             // NRL from data view — also drives nr_req for Missing L (same as /listing-ebaytwo)
-            $row['NRL'] = '';
-            $dataViewSkuKey = strtoupper(trim((string) $pm->sku));
-            if ($nrValues->has($dataViewSkuKey)) {
-                $raw = $nrValues->get($dataViewSkuKey);
-                if (!is_array($raw)) {
-                    $raw = json_decode($raw, true);
-                }
-                if (is_array($raw)) {
-                    $row['NRL'] = $raw['NRL'] ?? '';
-                }
-            }
-            $row['nr_req'] = \App\Support\Marketplace\EbayTwoListingCounts::nrReqFromDataView(
-                $nrValues->has($dataViewSkuKey) ? $nrValues->get($dataViewSkuKey) : null
-            );
+            $dataViewSkuKey = EbayTwoDataView::analyticsSkuKey((string) $pm->sku);
+            $raw = $nrValues->get($dataViewSkuKey);
+            $row['NRL'] = $raw['NRL'] ?? '';
+            $row['nr_req'] = \App\Support\Marketplace\EbayTwoListingCounts::nrReqFromDataView($raw);
 
             // PMT + ES BID / C BID / PROMOTE — same local ebay2_campaign_ads source as /ebay2/campaign-ads.
             // Matched by listing_id (= ebay_2_metrics.item_id, i.e. SKU-wise via the metric row).
@@ -1244,28 +1230,22 @@ class EbayTwoController extends Controller
             $row['Listed'] = null;
             $row['Live'] = null;
             $row['APlus'] = null;
-            if ($nrValues->has($dataViewSkuKey)) {
-                $raw = $nrValues->get($dataViewSkuKey);
-                if (!is_array($raw)) {
-                    $raw = json_decode($raw, true);
+            if ($raw !== null) {
+                $row['NR'] = $raw['NR'] ?? null;
+                $row['SPRICE'] = $raw['SPRICE'] ?? null;
+                $row['SPRICE_MANUAL_PENDING'] = \App\Support\EbayManualSprice::isPending($raw);
+                $spriceSaved = floatval($raw['SPRICE'] ?? 0);
+                if ($spriceSaved > 0) {
+                    $row['SGPFT'] = round((($spriceSaved * $percentage - $ship - $lp) / $spriceSaved) * 100, 2);
+                    $row['SGROI'] = $lp > 0
+                        ? round((($spriceSaved * $percentage - $lp - $ship) / $lp) * 100, 2)
+                        : 0;
+                    $row['SROI'] = $row['SGROI'];
+                    $row['SPFT'] = $row['SGPFT'];
                 }
-                if (is_array($raw)) {
-                    $row['NR'] = $raw['NR'] ?? null;
-                    $row['SPRICE'] = $raw['SPRICE'] ?? null;
-                    $row['SPRICE_MANUAL_PENDING'] = \App\Support\EbayManualSprice::isPending($raw);
-                    $spriceSaved = floatval($raw['SPRICE'] ?? 0);
-                    if ($spriceSaved > 0) {
-                        $row['SGPFT'] = round((($spriceSaved * $percentage - $ship - $lp) / $spriceSaved) * 100, 2);
-                        $row['SGROI'] = $lp > 0
-                            ? round((($spriceSaved * $percentage - $lp - $ship) / $lp) * 100, 2)
-                            : 0;
-                        $row['SROI'] = $row['SGROI'];
-                        $row['SPFT'] = $row['SGPFT'];
-                    }
-                    $row['Listed'] = isset($raw['Listed']) ? filter_var($raw['Listed'], FILTER_VALIDATE_BOOLEAN) : null;
-                    $row['Live'] = isset($raw['Live']) ? filter_var($raw['Live'], FILTER_VALIDATE_BOOLEAN) : null;
-                    $row['APlus'] = isset($raw['APlus']) ? filter_var($raw['APlus'], FILTER_VALIDATE_BOOLEAN) : null;
-                }
+                $row['Listed'] = isset($raw['Listed']) ? filter_var($raw['Listed'], FILTER_VALIDATE_BOOLEAN) : null;
+                $row['Live'] = isset($raw['Live']) ? filter_var($raw['Live'], FILTER_VALIDATE_BOOLEAN) : null;
+                $row['APlus'] = isset($raw['APlus']) ? filter_var($raw['APlus'], FILTER_VALIDATE_BOOLEAN) : null;
             }
 
             // Image
@@ -1458,32 +1438,24 @@ class EbayTwoController extends Controller
                 }
                 $row['nrp'] = $nrpOutOb;
 
-                $dvKeyOrphan = $normKey;
-                if ($nrValues->has($dvKeyOrphan)) {
-                    $rawOb = $nrValues->get($dvKeyOrphan);
-                    if (! is_array($rawOb)) {
-                        $rawOb = json_decode($rawOb, true);
-                    }
-                    if (is_array($rawOb)) {
-                        $row['NR'] = $rawOb['NR'] ?? $row['NR'];
-                        $row['SPRICE'] = $rawOb['SPRICE'] ?? null;
-                        $row['SPRICE_MANUAL_PENDING'] = \App\Support\EbayManualSprice::isPending($rawOb);
-                        $row['SGPFT'] = $rawOb['SGPFT'] ?? null;
-                        $row['SPFT'] = $rawOb['SPFT'] ?? null;
-                        $row['SROI'] = $rawOb['SROI'] ?? null;
-                        $row['SGROI'] = $rawOb['SGROI'] ?? null;
-                        $row['Listed'] = isset($rawOb['Listed']) ? filter_var($rawOb['Listed'], FILTER_VALIDATE_BOOLEAN) : null;
-                        $row['Live'] = isset($rawOb['Live']) ? filter_var($rawOb['Live'], FILTER_VALIDATE_BOOLEAN) : null;
-                        $row['APlus'] = isset($rawOb['APlus']) ? filter_var($rawOb['APlus'], FILTER_VALIDATE_BOOLEAN) : null;
-                        if (! empty($rawOb['NRL'] ?? '')) {
-                            $row['NRL'] = $rawOb['NRL'];
-                        }
+                $rawOb = $nrValues->get(EbayTwoDataView::analyticsSkuKey($displaySku));
+                if ($rawOb !== null) {
+                    $row['NR'] = $rawOb['NR'] ?? $row['NR'];
+                    $row['SPRICE'] = $rawOb['SPRICE'] ?? null;
+                    $row['SPRICE_MANUAL_PENDING'] = \App\Support\EbayManualSprice::isPending($rawOb);
+                    $row['SGPFT'] = $rawOb['SGPFT'] ?? null;
+                    $row['SPFT'] = $rawOb['SPFT'] ?? null;
+                    $row['SROI'] = $rawOb['SROI'] ?? null;
+                    $row['SGROI'] = $rawOb['SGROI'] ?? null;
+                    $row['Listed'] = isset($rawOb['Listed']) ? filter_var($rawOb['Listed'], FILTER_VALIDATE_BOOLEAN) : null;
+                    $row['Live'] = isset($rawOb['Live']) ? filter_var($rawOb['Live'], FILTER_VALIDATE_BOOLEAN) : null;
+                    $row['APlus'] = isset($rawOb['APlus']) ? filter_var($rawOb['APlus'], FILTER_VALIDATE_BOOLEAN) : null;
+                    if (! empty($rawOb['NRL'] ?? '')) {
+                        $row['NRL'] = $rawOb['NRL'];
                     }
                 }
                 // Missing L / nr_req — same source as /listing-ebaytwo
-                $row['nr_req'] = \App\Support\Marketplace\EbayTwoListingCounts::nrReqFromDataView(
-                    $nrValues->has($dvKeyOrphan) ? $nrValues->get($dvKeyOrphan) : null
-                );
+                $row['nr_req'] = \App\Support\Marketplace\EbayTwoListingCounts::nrReqFromDataView($rawOb);
 
                 $result[] = (object) $row;
         }
@@ -2380,7 +2352,7 @@ class EbayTwoController extends Controller
     private function saveEbay2SpriceUpdates(array $updates)
     {
         $saved = 0;
-        $skipped = 0;
+        $skippedSkus = [];
         $this->ebay2BatchAdsPercent = (float) app(ChannelMasterController::class)->getEbaytwoMasterAdsPercent();
         try {
             foreach ($updates as $update) {
@@ -2388,7 +2360,7 @@ class EbayTwoController extends Controller
                 $sku = trim((string) ($update['sku'] ?? ''));
                 $sprice = $update['sprice'] ?? $update['price'] ?? null;
                 if ($sku === '' || $sprice === null || $sprice === '') {
-                    $skipped++;
+                    $skippedSkus[] = $sku;
                     continue;
                 }
                 $sub = Request::create('/save-ebay2-sprice', 'POST', [
@@ -2400,7 +2372,7 @@ class EbayTwoController extends Controller
                 if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
                     $saved++;
                 } else {
-                    $skipped++;
+                    $skippedSkus[] = $sku;
                 }
             }
         } finally {
@@ -2411,7 +2383,8 @@ class EbayTwoController extends Controller
             'success' => true,
             'message' => 'SPRICE saved for '.$saved.' SKU(s)',
             'saved' => $saved,
-            'skipped' => $skipped,
+            'skipped' => count($skippedSkus),
+            'skipped_skus' => $skippedSkus,
         ]);
     }
 
@@ -2501,11 +2474,14 @@ class EbayTwoController extends Controller
                     $values['Live'] = filter_var($data['live'], FILTER_VALIDATE_BOOLEAN);
                 }
 
-                // Update or create record
-                EbayTwoDataView::updateOrCreate(
-                    ['sku' => $data['sku']],
-                    ['value' => $values]
-                );
+                // This import owns only Listed/Live. Replacing the JSON also erased saved S PRC.
+                $view = EbayTwoDataView::firstOrNew(['sku' => $data['sku']]);
+                $existing = $view->value;
+                if (is_string($existing)) {
+                    $existing = json_decode($existing, true);
+                }
+                $view->value = array_replace(is_array($existing) ? $existing : [], $values);
+                $view->save();
 
                 $importCount++;
             }
