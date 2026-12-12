@@ -7905,6 +7905,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::controller(EbayKwPromotedController::class)->group(function () {
         Route::get('/ebay2/kw-promoted', 'index')->defaults('account', 'ebay2')->name('ebay2.kw.promoted');
         Route::get('/ebay2/kw-promoted/data', 'data')->defaults('account', 'ebay2')->name('ebay2.kw.promoted.data');
+        Route::post('/ebay2/kw-promoted/budget-cap', 'saveBudgetCap')->defaults('account', 'ebay2')->name('ebay2.kw.promoted.budget-cap');
         Route::post('/ebay2/kw-promoted/pull', 'pull')->defaults('account', 'ebay2')->name('ebay2.kw.promoted.pull');
         Route::get('/ebay2/kw-promoted/pull-status', 'pullStatus')->defaults('account', 'ebay2')->name('ebay2.kw.promoted.pull.status');
     });

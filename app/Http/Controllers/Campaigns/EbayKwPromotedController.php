@@ -12,8 +12,10 @@ use App\Support\AmazonAcosSbgtRule;
 use App\Support\AmazonAdsBgtCvrRule;
 use App\Support\AmazonAdsBgtDilRule;
 use App\Support\AmazonAdsSbgt;
+use App\Support\Ebay2PromotedBudgetCap;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -32,7 +34,25 @@ class EbayKwPromotedController extends Controller
             'statusRoute' => $cfg['status_route'],
             'acosBands' => $this->acosBands(),
             'utilAfterBgt' => $this->account() === 'ebay2',
+            'budgetCap' => $this->account() === 'ebay2' ? Ebay2PromotedBudgetCap::load() : null,
         ]);
+    }
+
+    public function saveBudgetCap(Request $request): JsonResponse
+    {
+        $rule = $request->validate([
+            'enabled' => 'required|boolean',
+            'acos_from' => 'required|numeric|between:0,100000',
+            'acos_cap' => 'required|integer|between:0,9999',
+            'high_acos_from' => 'required|numeric|between:0,100000|gt:acos_from',
+            'high_acos_cap' => 'required|integer|between:0,9999',
+            'dil_above' => 'required|numeric|between:0,100000',
+            'dil_cap' => 'required|integer|between:0,9999',
+        ], ['high_acos_from.gt' => 'The second ACOS threshold must be higher than the first.']);
+        $rule['enabled'] = $request->boolean('enabled');
+        Ebay2PromotedBudgetCap::save($rule);
+
+        return response()->json(['rule' => $rule]);
     }
 
     /**
@@ -345,6 +365,7 @@ class EbayKwPromotedController extends Controller
      */
     private function attachSuggested(array $rows): array
     {
+        $cap = $this->account() === 'ebay2' ? Ebay2PromotedBudgetCap::load() : null;
         foreach ($rows as &$row) {
             $budget = (float) ($row['daily_budget'] ?? 0);
             $util = function (string $key, int $times) use ($row, $budget): float {
@@ -371,12 +392,14 @@ class EbayKwPromotedController extends Controller
 
             try {
                 $l30 = $row['l30'] ?? [];
-                $acosPart = ! empty($l30['present'])
-                    ? AmazonAcosSbgtRule::bgtAcosDecimal((float) ($l30['acos'] ?? 0))
-                    : null;
+                $acos = ! empty($l30['present']) ? (float) $l30['acos'] : null;
+                $acosPart = $acos !== null ? AmazonAcosSbgtRule::bgtAcosDecimal($acos) : null;
                 $cvrPart = AmazonAdsBgtCvrRule::apply((float) ($l30['cvr'] ?? 0))['bgt'] ?? null;
                 $dilPart = AmazonAdsBgtDilRule::apply(isset($row['dil']) ? (float) $row['dil'] : null)['bgt'] ?? null;
-                $row['sbgt'] = AmazonAdsSbgt::sumFromParts(null, $cvrPart, $acosPart, null, null, $dilPart);
+                $sbgt = AmazonAdsSbgt::sumFromParts(null, $cvrPart, $acosPart, null, null, $dilPart);
+                $row['sbgt'] = $cap === null ? $sbgt : Ebay2PromotedBudgetCap::apply(
+                    $cap, $sbgt, $acos, $row['inv'] > 0 ? $row['dil'] : null
+                );
             } catch (\Throwable $e) {
                 $row['sbgt'] = null;
             }

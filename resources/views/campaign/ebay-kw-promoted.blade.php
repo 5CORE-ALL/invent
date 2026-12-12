@@ -121,86 +121,49 @@
     </div>
 </div>
 @include('amazon_ads.partials.bgt-rules-modal', ['amzBgtAutoPush' => false])
-<div class="modal fade" id="ekpBgtCapModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
+@isset($budgetCap)
+<div class="modal fade" id="ekpBgtCapModal" tabindex="-1" aria-labelledby="ekpCapTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content" id="ekpCapForm" action="{{ route('ebay2.kw.promoted.budget-cap') }}" method="post">
             <div class="modal-header py-2">
-                <h6 class="modal-title mb-0">BGT CAP rules</h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h6 class="modal-title mb-0" id="ekpCapTitle">BGT CAP · eBay 2</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                    <p class="small text-muted mb-0">Same BGT CAP rule as Amazon Ads. A cap of $0 pauses. Saving here updates Amazon Ads too.</p>
+                    <strong>All promoted campaigns</strong>
                     <div class="form-check form-switch mb-0">
-                        <input class="form-check-input" type="checkbox" role="switch" id="ekpBgtCapEnabled" style="width:2.6em;height:1.3em;cursor:pointer;" aria-label="BGT CAP rule on or off">
+                        <input class="form-check-input" type="checkbox" role="switch" id="ekpBgtCapEnabled" aria-label="Enable campaign budget caps">
                         <label class="form-check-label small fw-semibold" for="ekpBgtCapEnabled"><span class="badge bg-secondary" id="ekpBgtCapEnabledLbl">OFF</span></label>
                     </div>
                 </div>
+                <p class="small text-muted">Use the highest L30 ACOS threshold reached. If the Dil cap also applies, use the lower cap.</p>
                 <table class="table table-sm align-middle mb-2">
-                    <thead><tr class="small text-muted"><th>Slab</th><th>Yellow cap $</th><th>Red cap $</th></tr></thead>
+                    <thead><tr><th>Condition</th><th>Threshold %</th><th>Daily cap $</th></tr></thead>
                     <tbody>
-                        @foreach (['kw' => 'KW', 'pt' => 'PT', 'hl' => 'HL'] as $capKey => $capLabel)
+                        @foreach ([
+                            ['L30 ACOS ≥', 'acos_from', 'acos_cap'],
+                            ['High L30 ACOS ≥', 'high_acos_from', 'high_acos_cap'],
+                            ['Inventory Dil >', 'dil_above', 'dil_cap'],
+                        ] as [$label, $threshold, $cap])
                         <tr>
-                            <td class="fw-semibold small">{{ $capLabel }}</td>
-                            <td><input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" data-cap="{{ $capKey }}" data-colour="yellow" style="max-width:100px"></td>
-                            <td><input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" data-cap="{{ $capKey }}" data-colour="red" style="max-width:100px"></td>
+                            <th scope="row" class="small text-nowrap">{{ $label }}</th>
+                            <td><input type="number" name="{{ $threshold }}" aria-label="{{ $label }} threshold %" min="0" max="100000" step="any" required class="form-control form-control-sm"></td>
+                            <td><input type="number" name="{{ $cap }}" aria-label="{{ $label }} daily cap $" min="0" max="9999" step="1" required class="form-control form-control-sm"></td>
                         </tr>
                         @endforeach
                     </tbody>
                 </table>
-                <div class="border rounded p-2 mb-2">
-                    <div class="small fw-semibold mb-1">Inv Dil%</div>
-                    <div class="d-flex gap-2 align-items-center">
-                        <span class="small">Above</span>
-                        <input type="number" min="0" step="any" class="form-control form-control-sm" id="ekpCapDilAbove" style="max-width:90px">
-                        <span class="small">cap $</span>
-                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapDilCap" style="max-width:90px">
-                    </div>
-                </div>
-                <div class="border rounded p-2 mb-2">
-                    <div class="small fw-semibold mb-1">Reviews</div>
-                    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
-                        <span class="small">Below</span>
-                        <input type="number" min="0" max="5" step="any" class="form-control form-control-sm" id="ekpCapRevLowBelow" style="max-width:80px">
-                        <span class="small">cap $</span>
-                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapRevLowCap" style="max-width:80px">
-                    </div>
-                    <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <span class="small">From</span>
-                        <input type="number" min="0" max="5" step="any" class="form-control form-control-sm" id="ekpCapRevMidFrom" style="max-width:80px">
-                        <span class="small">to</span>
-                        <input type="number" min="0" max="5" step="any" class="form-control form-control-sm" id="ekpCapRevMidTo" style="max-width:80px">
-                        <span class="small">cap $</span>
-                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapRevMidCap" style="max-width:80px">
-                    </div>
-                </div>
-                <div class="border rounded p-2">
-                    <div class="small fw-semibold mb-1">Price</div>
-                    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
-                        <span class="small">Up to $</span>
-                        <input type="number" min="0" step="any" class="form-control form-control-sm" id="ekpCapPriceLowUpto" style="max-width:80px">
-                        <span class="small">cap $</span>
-                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapPriceLowCap" style="max-width:80px">
-                    </div>
-                    <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
-                        <span class="small">Up to $</span>
-                        <input type="number" min="0" step="any" class="form-control form-control-sm" id="ekpCapPriceMidUpto" style="max-width:80px">
-                        <span class="small">cap $</span>
-                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapPriceMidCap" style="max-width:80px">
-                    </div>
-                    <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <span class="small">Above that, cap $</span>
-                        <input type="number" min="0" max="9999" step="1" class="form-control form-control-sm" id="ekpCapPriceHighCap" style="max-width:80px">
-                    </div>
-                </div>
-                <p class="small text-danger mb-0 mt-2" id="ekp-bgt-cap-err"></p>
+                <p class="small text-muted mb-0">Caps only lower suggested budgets (SBGT). $0 suggests a pause. Saving does not change live campaigns or Amazon settings.</p>
+                <p class="small text-danger mb-0 mt-2" role="alert" id="ekp-bgt-cap-err"></p>
             </div>
             <div class="modal-footer py-2">
-                <button type="button" class="btn btn-sm btn-primary" id="ekp-bgt-cap-save">Save</button>
+                <button type="submit" class="btn btn-sm btn-primary" id="ekp-bgt-cap-save">Save</button>
             </div>
-        </div>
+        </form>
     </div>
 </div>
+@endisset
 @include('partials.tabulator-column-box-auto')
 @endsection
 
@@ -590,7 +553,7 @@ let table = new Tabulator('#ebay-kw-promoted-table', {
         { title: 'Dil', field: 'dil', formatter: dilFmt, sorter: 'number', width: 70, headerTooltip: 'Dil = OV L30 ÷ Shopify INV. Red under 25% · Green 25–50% · Pink 50%+.' },
         { title: 'Bgt', field: 'daily_budget', formatter: money, sorter: 'number', width: 100 },
         ...(EKP_UTIL_AFTER_BGT ? [EKP_UTIL.l1, EKP_UTIL.l7, EKP_UTIL.l2] : []),
-        { title: 'SBGT', field: 'sbgt', formatter: sbgtFmt, sorter: 'number', width: 80, headerTooltip: 'Same as Amazon Ads SBGT: BGT ACOS + Bgt CVR + Bgt Dil, then floored. Views, price, reviews, GPFT, and flag are not on this page.' },
+        { title: 'SBGT', field: 'sbgt', formatter: sbgtFmt, sorter: 'number', width: 80, headerTooltip: 'BGT ACOS + Bgt CVR + Bgt Dil, then floored.' + (EKP_UTIL_AFTER_BGT ? ' BGT CAP can lower this suggestion based on L30 ACOS or Dil.' : '') },
         { title: 'SBID', field: 'sbid', formatter: sbidFmt, sorter: 'number', width: 80, headerTooltip: 'Same as Amazon Ads SBID: UB7 and UB1 against the SBID rule, then L1, L2, or L7 CPC.' },
         metricGroup('l30', 'L30', 'ekp-h-l30'),
         metricGroup('l7', 'L7', 'ekp-h-l7'),
@@ -932,7 +895,12 @@ if (ekpBgtModal) {
     });
 }
 
-let ekpCapSaved = false;
+@isset($budgetCap)
+let ekpCapSaved = @json($budgetCap);
+const ekpCapForm = document.getElementById('ekpCapForm');
+const ekpCapModal = document.getElementById('ekpBgtCapModal');
+const ekpCapOn = document.getElementById('ekpBgtCapEnabled');
+const ekpCapError = document.getElementById('ekp-bgt-cap-err');
 function ekpPaintCapState(on) {
     const lbl = document.getElementById('ekpBgtCapEnabledLbl');
     if (lbl) {
@@ -952,80 +920,40 @@ function ekpPaintCapState(on) {
         btn.classList.toggle('btn-outline-primary', !on);
     }
 }
-const ekpCapOn = document.getElementById('ekpBgtCapEnabled');
+ekpPaintCapState(ekpCapSaved.enabled);
 ekpCapOn.addEventListener('change', function () {
     ekpPaintCapState(ekpCapOn.checked);
 });
-ekpJson(@json(route('amazon.ads.bgt-cap-rule'))).then(function (body) {
-    ekpCapSaved = !!(body.rule && body.rule.enabled);
-    ekpPaintCapState(ekpCapSaved);
-}).catch(function () {});
-document.getElementById('ekpBgtCapModal').addEventListener('show.bs.modal', function () {
-    const err = document.getElementById('ekp-bgt-cap-err');
-    const modal = document.getElementById('ekpBgtCapModal');
-    err.textContent = '';
-    modal.dataset.ready = '';
-    ekpJson(@json(route('amazon.ads.bgt-cap-rule'))).then(function (body) {
-        const rule = body.rule || {};
-        ekpCapOn.checked = !!rule.enabled;
-        ekpCapSaved = ekpCapOn.checked;
-        ekpPaintCapState(ekpCapSaved);
-        document.querySelectorAll('#ekpBgtCapModal [data-cap]').forEach(function (el) {
-            const row = (rule.caps || {})[el.dataset.cap] || {};
-            el.value = row[el.dataset.colour] ?? '';
-        });
-        const dil = rule.dil || {};
-        const low = rule.rev_low || {};
-        const mid = rule.rev_mid || {};
-        const price = rule.price || {};
-        document.getElementById('ekpCapDilAbove').value = dil.above ?? '';
-        document.getElementById('ekpCapDilCap').value = dil.cap ?? '';
-        document.getElementById('ekpCapRevLowBelow').value = low.below ?? '';
-        document.getElementById('ekpCapRevLowCap').value = low.cap ?? '';
-        document.getElementById('ekpCapRevMidFrom').value = mid.from ?? '';
-        document.getElementById('ekpCapRevMidTo').value = mid.to ?? '';
-        document.getElementById('ekpCapRevMidCap').value = mid.cap ?? '';
-        document.getElementById('ekpCapPriceLowUpto').value = price.low_upto ?? '';
-        document.getElementById('ekpCapPriceLowCap').value = price.low_cap ?? '';
-        document.getElementById('ekpCapPriceMidUpto').value = price.mid_upto ?? '';
-        document.getElementById('ekpCapPriceMidCap').value = price.mid_cap ?? '';
-        document.getElementById('ekpCapPriceHighCap').value = price.high_cap ?? '';
-        modal.dataset.ready = '1';
-    }).catch(function (e) { err.textContent = e.message; });
-});
-document.getElementById('ekp-bgt-cap-save').addEventListener('click', function () {
-    const modal = document.getElementById('ekpBgtCapModal');
-    const err = document.getElementById('ekp-bgt-cap-err');
-    if (modal.dataset.ready !== '1') return;
-    const caps = {};
-    document.querySelectorAll('#ekpBgtCapModal [data-cap]').forEach(function (el) {
-        caps[el.dataset.cap] = caps[el.dataset.cap] || {};
-        caps[el.dataset.cap][el.dataset.colour] = el.value;
+ekpCapModal.addEventListener('show.bs.modal', function () {
+    ekpCapError.textContent = '';
+    ekpCapOn.checked = ekpCapSaved.enabled;
+    ekpCapForm.querySelectorAll('input[name]').forEach(function (input) {
+        input.value = ekpCapSaved[input.name];
     });
-    err.textContent = '';
-    ekpJson(@json(route('amazon.ads.bgt-cap-rule.save')), {
-        enabled: ekpCapOn.checked,
-        caps: caps,
-        dil: { above: document.getElementById('ekpCapDilAbove').value, cap: document.getElementById('ekpCapDilCap').value },
-        rev_low: { below: document.getElementById('ekpCapRevLowBelow').value, cap: document.getElementById('ekpCapRevLowCap').value },
-        rev_mid: { from: document.getElementById('ekpCapRevMidFrom').value, to: document.getElementById('ekpCapRevMidTo').value, cap: document.getElementById('ekpCapRevMidCap').value },
-        price: {
-            low_upto: document.getElementById('ekpCapPriceLowUpto').value,
-            low_cap: document.getElementById('ekpCapPriceLowCap').value,
-            mid_upto: document.getElementById('ekpCapPriceMidUpto').value,
-            mid_cap: document.getElementById('ekpCapPriceMidCap').value,
-            high_cap: document.getElementById('ekpCapPriceHighCap').value,
-        },
-    }).then(function () {
-        ekpCapSaved = ekpCapOn.checked;
-        ekpPaintCapState(ekpCapSaved);
-        bootstrap.Modal.getInstance(modal).hide();
+});
+ekpCapForm.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    const save = document.getElementById('ekp-bgt-cap-save');
+    if (save.disabled) return;
+    const payload = Object.fromEntries(new FormData(ekpCapForm));
+    payload.enabled = ekpCapOn.checked;
+    ekpCapError.textContent = '';
+    save.disabled = true;
+    try {
+        const body = await ekpJson(ekpCapForm.action, payload);
+        ekpCapSaved = body.rule;
+        ekpPaintCapState(ekpCapSaved.enabled);
+        bootstrap.Modal.getInstance(ekpCapModal)?.hide();
         table.setData();
-    }).catch(function (e) { err.textContent = e.message; });
+    } catch (e) {
+        ekpCapError.textContent = e.message;
+    } finally {
+        save.disabled = false;
+    }
 });
-document.getElementById('ekpBgtCapModal').addEventListener('hidden.bs.modal', function () {
-    ekpCapOn.checked = ekpCapSaved;
-    ekpPaintCapState(ekpCapSaved);
+ekpCapModal.addEventListener('hidden.bs.modal', function () {
+    ekpPaintCapState(ekpCapSaved.enabled);
 });
+@endisset
 </script>
 @endsection

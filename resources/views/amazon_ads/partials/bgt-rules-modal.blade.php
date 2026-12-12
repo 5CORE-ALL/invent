@@ -409,7 +409,11 @@
                 <div class="modal-header">
                     <div>
                         <h5 class="modal-title fs-6 mb-0" id="amazonAdsBgtRulesModalLabel">BGT Rules</h5>
+                        @isset($budgetCap)
+                        <div class="amz-bgt-sub" id="amazonAdsBgtRulesModalSub">eBay 2 uses L30 ACOS, L30 CVR and inventory Dil for SBGT, then applies its own BGT CAP. Save and apply updates the shared Amazon bands.</div>
+                        @else
                         <div class="amz-bgt-sub" id="amazonAdsBgtRulesModalSub">SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + Bgt Reviews + Bgt Dil + Bgt GPFT + Bgt FLAG. Save and apply writes every rule, then refreshes the page. Auto Push &amp; Pull, when on, pulls live Amazon BGT and BID and pushes only mismatches.</div>
+                        @endisset
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -417,7 +421,7 @@
                     <div class="amz-bgt-col amz-bgt-sumbar" data-amz-bgt-panel="sum">
                             <div class="amz-bgt-col-head">
                                 <div>
-                                    <div class="amz-bgt-title" title="SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + Bgt Reviews + Bgt Dil + Bgt GPFT + Bgt FLAG. The total is floored. A total of 0 pauses the campaign.">Sum</div>
+                                    <div class="amz-bgt-title" title="{{ isset($budgetCap) ? 'Suggested eBay 2 budgets after any enabled caps.' : 'SBGT = Bgt Views + Bgt Cvr + BGT ACOS + BGT PRC + Bgt Reviews + Bgt Dil + Bgt GPFT + Bgt FLAG. The total is floored. A total of 0 pauses the campaign.' }}">Sum</div>
                                     <div class="amz-bgt-sum-sub">Each badge is one daily budget: campaign count, and what that group costs per day. Daily budget is the sum.</div>
                                 </div>
                                 <span class="amz-bgt-head-actions"><button type="button" class="amz-bgt-min-btn" title="Minimize Sum" aria-label="Minimize Sum">−</button></span>
