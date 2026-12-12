@@ -515,7 +515,7 @@
                             const v = num(r.dil_7d), diff = num(r.dil) - v;
                             const tip = 'Dil % on ' + (r.dil_7d_date || '') + ': ' + v.toFixed(2) + '% (INV ' + num(r.inv_7d) + ', L30 ' + num(r.l30_7d) + '). Now: '
                                 + num(r.dil).toFixed(2) + '% (' + (diff >= 0 ? '+' : '') + diff.toFixed(2) + ' pts)';
-                            return '<span title="' + esc(tip) + '" style="color:' + slabColor(v) + ';font-weight:700;">' + v.toFixed(2) + '%</span>' + dot;
+                            return '<span title="' + esc(tip) + '" style="color:' + slabColor(v) + ';font-weight:700;">' + Math.round(v) + '%</span>' + dot;
                         },
                     },
                     {
