@@ -287,6 +287,10 @@
                     @include('partials.ebay-sprc-dil', ['ebaySprcDilPart' => 'buttons', 'ebaySprcDilChannel' => 'newegg'])
                     @include('partials.channel-pef-promo', ['channelPromoPart' => 'buttons', 'channelPromoChannel' => 'newegg'])
 
+                    <button type="button" id="sugg-amz-prc-btn" class="btn btn-sm btn-info flex-shrink-0"
+                        title="Suggest Amazon Price: copy A Prc to S PRC for checked SKUs. Skips clearance and missing prices.">
+                        <i class="fas fa-copy"></i> Sugg Amz Prc
+                    </button>
                     <div class="btn-group flex-shrink-0" id="sprice-mode-dropdown">
                         <button type="button" id="sprice-mode-btn" class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Prc Mode" aria-label="Prc Mode"><i class="fas fa-percent"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end" id="newegg-price-pct-dropdown">
@@ -1546,7 +1550,7 @@
                             const sku = cell.getRow().getData().sku;
                             if (!sku) return '';
                             const isChecked = selectedSkus.has(sku);
-                            return `<input type="checkbox" class="sku-select-checkbox" data-sku="${sku}" ${isChecked ? 'checked' : ''}>`;
+                            return `<input type="checkbox" class="sku-select-checkbox" data-sku="${escapeHtmlAttr(sku)}" ${isChecked ? 'checked' : ''}>`;
                         }
                     },
                     {
@@ -2514,6 +2518,9 @@
                 const count = selectedSkus.size;
                 $('#selected-skus-count').text(`${count} SKU${count !== 1 ? 's' : ''} selected`);
                 $('#discount-input-container').toggle(count > 0);
+                const editing = decreaseModeActive || increaseModeActive || samePriceModeActive || targetSnroiModeActive || targetSgroiModeActive;
+                $('#discount-percentage-input, #apply-discount-btn').toggle(editing);
+                if (!editing) $('#discount-type-select-wrap').hide();
             }
 
             function updateSelectAllCheckbox() {
@@ -2543,10 +2550,10 @@
                     } else {
                         selCol.hide();
                         selectedSkus.clear();
-                        updateSelectedCount();
                     }
                 }
                 syncDiscountInputUi();
+                updateSelectedCount();
                 table.redraw(true);
             }
 
@@ -2572,10 +2579,48 @@
 
             // Per-row checkbox.
             $(document).on('change', '.sku-select-checkbox', function() {
-                const sku = $(this).data('sku');
+                const sku = $(this).attr('data-sku');
                 if ($(this).prop('checked')) selectedSkus.add(sku); else selectedSkus.delete(sku);
                 updateSelectedCount();
                 updateSelectAllCheckbox();
+            });
+
+            $('#sugg-amz-prc-btn').on('click', function() {
+                if (!table || this.disabled) return;
+                if (!selectedSkus.size) {
+                    table.getColumn('_select')?.show();
+                    showToast('Check SKUs in the left column, then click Sugg Amz Prc again.', 'info');
+                    return;
+                }
+                const updates = [];
+                for (const row of table.getRows()) {
+                    const d = row.getData();
+                    if (!selectedSkus.has(d.sku) || neIsParentRow(d) || neIsClearance(d)) continue;
+                    const price = Math.round(neAmzPrice(d) * 100) / 100;
+                    if (Number.isFinite(price) && price > 0) updates.push({ sku: d.sku, sprice: price });
+                }
+                if (!updates.length) {
+                    showToast('No selected non-clearance SKUs have a valid Amazon price.', 'warning');
+                    return;
+                }
+
+                const skipped = selectedSkus.size - updates.length;
+                const $btn = $(this);
+                const label = $btn.html();
+                $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Saving…');
+                // Copy exact cents without clearing S PRC first, applying retail rounding, or queuing a push.
+                saveSpriceUpdates(updates, { clearFirst: false, suggestAmazon: true })
+                    .done(function(res) {
+                        if (!res || !res.success) return;
+                        const saved = res.updated;
+                        const failed = updates.length - saved;
+                        let message = `Amazon price saved to S PRC for ${saved} SKU(s).`;
+                        if (skipped) message += ` ${skipped} skipped (missing A Prc, clearance or unavailable).`;
+                        if (failed) message += ` ${failed} not saved. Refresh and check A Prc before retrying.`;
+                        showToast(message, failed || skipped ? 'warning' : 'success');
+                        updateSummary();
+                    })
+                    .always(() => $btn.prop('disabled', false).html(label));
             });
 
             // Apply on click / Enter.
@@ -2929,32 +2974,35 @@
                                 url: "{{ route('newegg.pricing.save.sprice.bulk') }}",
                                 method: 'POST',
                                 headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
-                                data: { updates: zeros }
+                                contentType: 'application/json',
+                                data: JSON.stringify({ updates: zeros })
                             });
                         }
                     });
                     return;
                 }
-                $.ajax({
+                return $.ajax({
                     url: "{{ route('newegg.pricing.save.sprice.bulk') }}",
                     method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
-                    data: { updates: updates },
+                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
+                    contentType: 'application/json',
+                    data: JSON.stringify({ updates, suggest_amazon: !!opts.suggestAmazon }),
                     success: function(res) {
-                        if (!res.success) {
-                            showToast(res.error || 'Failed to save SPRICE updates', 'error');
+                        if (!res || !res.success) {
+                            showToast(res?.error || 'Failed to save SPRICE updates', 'error');
                             return;
                         }
                         // Reconcile each row with the server's authoritative SPFT/SROI/SPRICE.
+                        const rows = new Map(table.getRows().map(row => [row.getData().sku, row]));
                         (res.results || []).forEach(r => {
-                            const rows = table.searchRows('sku', '=', r.sku);
-                            if (rows.length) {
-                                rows[0].update({
-                                    sprice: r.sprice,
-                                    spft:   r.spft,
-                                    sroi:   r.sroi,
-                                });
-                            }
+                            const row = rows.get(r.sku);
+                            if (!row) return;
+                            const patch = { SPRICE: r.sprice, sprice: r.sprice, spft: r.spft, sroi: r.sroi };
+                            if (opts.suggestAmazon) Object.assign(patch, {
+                                push_status: 'saved', SPRICE_STATUS: 'saved', SPRICE_ERROR: null,
+                            });
+                            row.update(patch);
+                            if (opts.suggestAmazon) row.reformat();
                         });
                         if (res.errors && res.errors.length) {
                             console.warn('Newegg SPRICE bulk save partial errors:', res.errors);

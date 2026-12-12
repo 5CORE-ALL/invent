@@ -200,9 +200,7 @@ class NeweggPricingController extends Controller
 
         // 7) Amazon live selling price keyed by uppercased SKU (same source the
         //    Purchasing-Power / Macys / etc. pages use for the "A Price" column).
-        $amazonBySku = AmazonDatasheet::whereIn('sku', $skus)
-            ->get(['sku', 'price'])
-            ->keyBy(fn ($r) => $this->exactSkuKey((string) $r->sku));
+        $amazonBySku = $this->amazonPricesBySku($skus);
 
         $promoService = app(ChannelPromoPricingService::class);
         $promoMap = $promoService->mapForSkus('newegg', $skus);
@@ -552,6 +550,8 @@ class NeweggPricingController extends Controller
                 ->whereIn('sku', array_keys($bulkSkus))
                 ->get()
                 ->keyBy('sku');
+            $suggestAmazon = $request->boolean('suggest_amazon');
+            $amazonBySku = $suggestAmazon ? $this->amazonPricesBySku(array_keys($bulkSkus)) : null;
 
             foreach ($updates as $u) {
                 $sku = $u['sku'] ?? null;
@@ -571,7 +571,21 @@ class NeweggPricingController extends Controller
                     $hasTargetGpft = array_key_exists('target_gpft', $u) && $u['target_gpft'] !== null && $u['target_gpft'] !== '';
                     $sprice        = $u['sprice'] ?? null;
 
-                    if ($hasTargetRoi) {
+                    if ($suggestAmazon) {
+                        // Only copy the displayed A Prc. Never clear a missing price or silently use a changed one.
+                        $key = $this->exactSkuKey((string) $sku);
+                        $amazonPrice = round((float) ($amazonBySku->get($key)?->price ?? 0), 2);
+                        if (str_contains($key, 'PARENT') || MacysAmazonPriceCap::isClearanceSku((string) $sku)
+                            || $amazonPrice <= 0 || !is_numeric($sprice) || round((float) $sprice, 2) !== $amazonPrice) {
+                            $errors[] = ['sku' => $sku, 'error' => 'Ineligible SKU or missing/changed Amazon price'];
+                            continue;
+                        }
+                        $sprice = $amazonPrice;
+                        $hasTargetRoi = $hasTargetGpft = false;
+                        $values['SPRICE_STATUS'] = 'saved';
+                        $values['SPRICE_STATUS_UPDATED_AT'] = now()->toDateTimeString();
+                        unset($values['SPRICE_ERROR']);
+                    } elseif ($hasTargetRoi) {
                         $sprice = $this->spriceForTargetRoi($lp, $ship, $factor, (float) $u['target_roi']);
                         if ($sprice === null) {
                             $errors[] = ['sku' => $sku, 'error' => 'Cannot solve Target ROI (need LP > 0)'];
@@ -592,7 +606,7 @@ class NeweggPricingController extends Controller
                             unset($values['SPRICE']);
                         }
                     } else {
-                        $spriceF = $this->applyAmazonFloor((string) $sku, (float) $sprice);
+                        $spriceF = $suggestAmazon ? $sprice : $this->applyAmazonFloor((string) $sku, (float) $sprice);
                         $profit  = ($spriceF * $factor) - $lp - $ship;
                         $values['SPRICE'] = $spriceF;
                         $values['SPFT']   = $spriceF > 0 ? round(($profit / $spriceF) * 100, 1) : 0;
@@ -1024,6 +1038,15 @@ class NeweggPricingController extends Controller
             Log::error('Error saving Newegg B/S links: ' . $e->getMessage());
             return response()->json(['success' => false, 'error' => 'Failed to save'], 500);
         }
+    }
+
+    private function amazonPricesBySku(array $skus): \Illuminate\Support\Collection
+    {
+        // keyBy keeps the last row, so the latest datasheet price wins as it does for the push floor.
+        return AmazonDatasheet::whereIn('sku', $skus)
+            ->orderBy('updated_at')
+            ->get(['sku', 'price'])
+            ->keyBy(fn ($row) => $this->exactSkuKey((string) $row->sku));
     }
 
     /**
