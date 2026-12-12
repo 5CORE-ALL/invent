@@ -27,6 +27,7 @@ class EbayKwPromotedController extends Controller
             'pullRoute' => $cfg['pull_route'],
             'statusRoute' => $cfg['status_route'],
             'acosBands' => $this->acosBands(),
+            'utilAfterBgt' => $this->account() === 'ebay2',
         ]);
     }
 
