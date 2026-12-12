@@ -200,6 +200,29 @@
 const money = (cell) => '$' + Number(cell.getValue() || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = (cell) => Number(cell.getValue() || 0).toLocaleString();
 const pct = (cell) => Number(cell.getValue() || 0).toFixed(1) + '%';
+const EKP_ACOS_BANDS = @json($acosBands ?? []);
+function acosTierColor(v) {
+    const a = Math.round(Number(v) || 0);
+    let hit = null;
+    let highest = null;
+    let lowest = null;
+    EKP_ACOS_BANDS.forEach(function (b) {
+        let from = parseFloat(b.acos_from);
+        let to = parseFloat(b.acos_to);
+        if (!isFinite(from)) from = 0;
+        if (!isFinite(to)) to = 9999;
+        if (a >= from && a <= to) hit = b;
+        if (!highest || from > parseFloat(highest.acos_from)) highest = b;
+        if (!lowest || from < parseFloat(lowest.acos_from)) lowest = b;
+    });
+    if (!hit && highest && a >= parseFloat(highest.acos_from || 0)) hit = highest;
+    if (!hit) hit = lowest;
+    return (hit && hit.color) ? hit.color : '#6b7280';
+}
+const acosFmt = (cell) => {
+    const r = Math.round(Number(cell.getValue() || 0));
+    return '<span style="color:' + acosTierColor(r) + ';font-weight:600;">' + r + '%</span>';
+};
 const dec = (cell) => Number(cell.getValue() || 0).toFixed(2);
 function cvrColor(v) {
     if (v <= 4) return '#a00211';
@@ -238,7 +261,7 @@ function metricCols(prefix) {
         { title: 'Sold', field: prefix + '.sold', formatter: num, sorter: 'number', width: 80 },
         { title: 'Sales', field: prefix + '.sales', formatter: money, sorter: 'number', width: 100 },
         { title: 'Spend', field: prefix + '.spend', formatter: money, sorter: 'number', width: 100 },
-        { title: 'ACOS', field: prefix + '.acos', formatter: pct, sorter: 'number', width: 80, visible: false },
+        { title: 'ACOS', field: prefix + '.acos', formatter: acosFmt, sorter: 'number', width: 80, visible: false },
         { title: 'ROAS', field: prefix + '.roas', formatter: dec, sorter: 'number', width: 80, visible: false },
         { title: 'CPC', field: prefix + '.cpc', formatter: money, sorter: 'number', width: 80, visible: false },
         { title: 'CTR', field: prefix + '.ctr', formatter: pct, sorter: 'number', width: 75, visible: false },
@@ -248,15 +271,19 @@ function metricCols(prefix) {
 
 function metricGroup(prefix, label, cls) {
     const cols = metricCols(prefix);
-    const util = { l1: [1, 'L1 spend ÷ daily budget'], l2: [1, 'L2 spend ÷ daily budget'], l7: [7, '(L7 spend ÷ daily budget) × 7'] };
+    const util = {
+        l1: [1, '(L1 spend ÷ daily budget) × 1'],
+        l2: [2, '(L2 spend ÷ daily budget) × 2'],
+        l7: [7, '(L7 spend ÷ daily budget) × 7'],
+    };
     if (util[prefix]) {
         cols.push({
-            title: 'Bgt Util',
+            title: 'Bgt Util ' + label.replace('L', ''),
             field: 'bgt_util_' + prefix,
-            headerTooltip: 'Bgt Utilization ' + label + ': ' + util[prefix][1],
+            headerTooltip: 'Bgt Utilization ' + label.replace('L', '') + ': ' + util[prefix][1],
             formatter: bgtUtilFmt(prefix, util[prefix][0]),
             sorter: bgtUtilSort(prefix, util[prefix][0]),
-            width: 90,
+            width: 100,
             headerWordWrap: true,
         });
     }

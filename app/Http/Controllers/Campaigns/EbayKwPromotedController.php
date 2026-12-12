@@ -7,6 +7,7 @@ use App\Models\Ebay2PriorityReport;
 use App\Models\EbayPriorityReport;
 use App\Models\ProductMaster;
 use App\Models\ShopifySku;
+use App\Support\AmazonAcosSbgtRule;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -25,7 +26,31 @@ class EbayKwPromotedController extends Controller
             'dataRoute' => $cfg['data_route'],
             'pullRoute' => $cfg['pull_route'],
             'statusRoute' => $cfg['status_route'],
+            'acosBands' => $this->acosBands(),
         ]);
+    }
+
+    /**
+     * Same ACOS bands and colors as /amazon-ads/all (BGT Vs ACOS).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function acosBands(): array
+    {
+        try {
+            $bands = AmazonAcosSbgtRule::resolvedRule()['bands'] ?? [];
+        } catch (\Throwable $e) {
+            $bands = AmazonAcosSbgtRule::defaultSbgtBands();
+        }
+
+        return array_values(array_map(static function ($band) {
+            return [
+                'acos_from' => (float) ($band['acos_from'] ?? 0),
+                'acos_to' => (float) ($band['acos_to'] ?? 9999),
+                'color' => (string) ($band['color'] ?? '#6b7280'),
+                'label' => (string) ($band['label'] ?? ''),
+            ];
+        }, is_array($bands) ? $bands : []));
     }
 
     /**
