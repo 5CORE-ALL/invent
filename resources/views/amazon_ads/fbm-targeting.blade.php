@@ -195,8 +195,8 @@
                             <option value="sku">SKU</option>
                         </select>
                         <span class="text-muted small text-nowrap flex-shrink-0" id="aft-count"></span>
-                        <span class="badge bg-danger text-nowrap flex-shrink-0" id="aft-missing-titles" style="font-size:.72rem;"
-                              title="M = Missing: parents with no title in Product Master">M Titles: 0</span>
+                        <span class="badge bg-danger text-nowrap flex-shrink-0" id="aft-missing-titles" role="button" tabindex="0" style="font-size:.72rem;cursor:pointer;"
+                              title="Missing titles. Click to see which title is missing.">M Titles: 0</span>
                         <span class="badge bg-danger text-nowrap flex-shrink-0" id="aft-missing-cousins" style="font-size:.72rem;"
                               title="M = Missing: parents with no KW cousins">M KW cousins: 0</span>
                         <span class="badge bg-primary aft-low-badge text-nowrap flex-shrink-0" role="button" tabindex="0" data-low="kw" id="aft-low-kw"
@@ -470,6 +470,19 @@
         </div>
     </div>
 </div>
+<div class="modal fade" id="aftMissingTitlesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Missing titles</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="aft-missing-titles-body" class="small text-muted">Loading…</div>
+            </div>
+        </div>
+    </div>
+</div>
 @include('partials.tabulator-column-box-auto')
 @endsection
 
@@ -478,6 +491,7 @@
 <script>
 (function () {
     const dataUrl = @json(route('amazon.ads.fbm-targeting.data'));
+    const missingTitlesUrl = @json(route('amazon.ads.fbm-targeting.missing-titles'));
     const searchEl = document.getElementById('aft-search');
     const scopeEl = document.getElementById('aft-scope');
     const statusEl = document.getElementById('aft-status');
@@ -691,6 +705,40 @@
             .finally(function () { row.normalizeHeight(); });
     }
 
+    function openMissingTitles() {
+        const body = document.getElementById('aft-missing-titles-body');
+        const modalEl = document.getElementById('aftMissingTitlesModal');
+        if (!body || !modalEl || typeof bootstrap === 'undefined') return;
+        body.innerHTML = '<span class="text-muted">Loading…</span>';
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        fetch(missingTitlesUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) { return res.json().then(function (b) { return { ok: res.ok, body: b }; }); })
+            .then(function (r) {
+                const rows = (r.ok && r.body && Array.isArray(r.body.missing)) ? r.body.missing : null;
+                if (!rows) {
+                    body.innerHTML = '<span class="text-danger">' + escapeHtml((r.body && r.body.message) || 'Could not load missing titles.') + '</span>';
+                    return;
+                }
+                if (!rows.length) {
+                    body.innerHTML = '<span class="text-success">Every parent has a title in Product Master.</span>';
+                    return;
+                }
+                body.innerHTML = '<div class="mb-2 text-muted">' + rows.length.toLocaleString() + ' missing</div>' +
+                    '<ul class="list-unstyled mb-0">' + rows.map(function (row) {
+                        const names = Array.isArray(row.missing) && row.missing.length ? row.missing.join(', ') : 'Title';
+                        return '<li class="mb-2"><span class="fw-semibold">' + escapeHtml(row.parent || '') + '</span>' +
+                            '<div class="text-danger">' + escapeHtml(names) + '</div></li>';
+                    }).join('') + '</ul>';
+            })
+            .catch(function () { body.innerHTML = '<span class="text-danger">Could not load missing titles.</span>'; });
+    }
+    if (missingTitlesEl) {
+        missingTitlesEl.addEventListener('click', openMissingTitles);
+        missingTitlesEl.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMissingTitles(); }
+        });
+    }
+
     // Floating tooltip with the full product title (the Title column is narrow and clamped to 2 lines).
     let titleTipEl = null;
     function showTitleTip(text, e) {
@@ -725,9 +773,8 @@
             missingTitlesEl.textContent = 'M Titles: ' + mt.toLocaleString();
             missingTitlesEl.classList.toggle('bg-danger', mt > 0);
             missingTitlesEl.classList.toggle('bg-success', mt === 0);
-            const names = Array.isArray(response.missing_title_parents) ? response.missing_title_parents : [];
             missingTitlesEl.title = mt > 0
-                ? 'Parents with no title in Product Master: ' + names.join(', ') + (mt > names.length ? ' …' : '')
+                ? 'Click to see which title is missing'
                 : 'Every parent has a title in Product Master';
         }
         if (missingCousinsEl) {

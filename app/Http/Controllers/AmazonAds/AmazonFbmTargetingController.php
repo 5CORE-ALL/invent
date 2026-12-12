@@ -486,7 +486,7 @@ class AmazonFbmTargetingController extends Controller
             'last_page' => max(1, (int) ceil($total / $size)),
             'total' => $total,
             'missing_titles' => count($missingTitles),
-            'missing_title_parents' => array_slice($missingTitles, 0, 40),
+            'missing_title_parents' => array_slice(array_map(static fn ($row) => is_array($row) ? ($row['parent'] ?? '') : (string) $row, $missingTitles), 0, 40),
             'low_counts' => $lowTotals,
             'low_limits' => self::LOW_LIMITS,
             'missing_cousins' => count($missingCousins),
@@ -536,7 +536,7 @@ class AmazonFbmTargetingController extends Controller
         ];
     }
 
-    private const BADGE_CACHE_KEY = 'amz_kw_targeting_badges_v3';
+    private const BADGE_CACHE_KEY = 'amz_kw_targeting_badges_v4';
 
     protected function forgetBadges(): void
     {
@@ -548,7 +548,7 @@ class AmazonFbmTargetingController extends Controller
      * and each part is isolated so a failure only blanks that badge instead of failing the whole grid.
      *
      * @param  list<array{parent: string, campaign_name: string, campaign_id: string}>  $campaigns
-     * @return array{missing_titles: list<string>, missing_cousins: list<string>, counts: array<string, array{kw: int, neg: int, spec: int, sneg: int}>}
+     * @return array{missing_titles: list<array{parent: string, missing: list<string>}>, missing_cousins: list<string>, counts: array<string, array{kw: int, neg: int, spec: int, sneg: int}>}
      */
     protected function badgeFigures(array $campaigns, bool $fresh = false): array
     {
@@ -561,7 +561,7 @@ class AmazonFbmTargetingController extends Controller
             return Cache::remember(self::BADGE_CACHE_KEY, now()->addMinutes(15), function () use ($campaigns, $empty) {
                 $out = $empty;
                 foreach ([
-                    'missing_titles' => fn () => $this->missingTitleParents($campaigns),
+                    'missing_titles' => fn () => $this->missingTitles($campaigns),
                     'missing_cousins' => fn () => $this->missingCousinParents($campaigns),
                     'counts' => fn () => $this->keywordCountsByCampaign(),
                 ] as $key => $fn) {
@@ -698,16 +698,18 @@ class AmazonFbmTargetingController extends Controller
     }
 
     /**
-     * Parents (of every campaign on this page, ignoring filters) that have no title in the Product Master.
+     * The missing-title list behind the M Titles badge and the click that opens it.
+     * One parent is missing when Product Master has no title for it. Each row names the empty title
+     * (Title 170, Title 105, …) or says the parent is not in Product Master.
      *
      * @param  list<array{parent: string}>  $campaigns
-     * @return list<string>
+     * @return list<array{parent: string, missing: list<string>}>
      */
-    protected function missingTitleParents(array $campaigns): array
+    protected function missingTitles(array $campaigns): array
     {
         $parents = [];
         foreach ($campaigns as $c) {
-            $p = trim((string) $c['parent']);
+            $p = trim((string) ($c['parent'] ?? ''));
             if ($p !== '') {
                 $parents[$this->parentKey($p)] = $p;
             }
@@ -716,16 +718,35 @@ class AmazonFbmTargetingController extends Controller
             return [];
         }
 
-        $titles = $this->parentTitles(array_values($parents));
+        $details = $this->parentTitleDetails(array_values($parents));
         $missing = [];
         foreach ($parents as $key => $label) {
-            if (($titles[$key] ?? '') === '') {
-                $missing[] = $label;
+            $row = $details[$key] ?? null;
+            if ($row !== null && ($row['title'] ?? '') !== '') {
+                continue;
             }
+            $missing[] = [
+                'parent' => $label,
+                'missing' => $row['missing'] ?? ['Not in Product Master'],
+            ];
         }
-        sort($missing, SORT_NATURAL | SORT_FLAG_CASE);
+        usort($missing, static fn (array $a, array $b) => strnatcasecmp($a['parent'], $b['parent']));
 
         return $missing;
+    }
+
+    /**
+     * Click on M Titles: the same missingTitles() list the badge counts.
+     */
+    public function missingTitlesList(): \Illuminate\Http\JsonResponse
+    {
+        $campaigns = $this->withoutArchived($this->campaignsGroupedByParent());
+        $missing = $this->badgeFigures($campaigns)['missing_titles'] ?? [];
+
+        return response()->json([
+            'success' => true,
+            'missing' => $missing,
+        ]);
     }
 
     /**
@@ -3845,13 +3866,50 @@ class AmazonFbmTargetingController extends Controller
     }
 
     /**
-     * Product Master title for each parent (autofill). The parent's own "PARENT …" row wins when it has a
-     * title; otherwise the first child SKU of that parent that has one. Prefers the 150-char title.
+     * Product Master title slots, longest first. Labels are what a click on Missing shows.
+     *
+     * @return array<string, string> column => label
+     */
+    protected function titleSlots(): array
+    {
+        $slots = [
+            'title150' => 'Title 170',
+            'title100' => 'Title 105',
+            'title80' => 'Title 80',
+            'title75' => 'Title 75',
+            'title60' => 'Title 60',
+        ];
+
+        return array_filter($slots, fn (string $col) => $this->hasColumn('product_master', $col), ARRAY_FILTER_USE_KEY);
+    }
+
+    /**
+     * Product Master title for each parent (autofill). Same rows as missingTitles().
      *
      * @param  list<string>  $parents
      * @return array<string, string> normalized parent => title
      */
     protected function parentTitles(array $parents): array
+    {
+        $out = [];
+        foreach ($this->parentTitleDetails($parents) as $key => $row) {
+            if (($row['title'] ?? '') !== '') {
+                $out[$key] = $row['title'];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Title plus the empty title names for each parent. The PARENT sku wins over a child SKU.
+     * The parent key collapses spaces the same way parentKey() does, so a title is not reported missing
+     * just because the stored parent has a double space or a non-breaking space.
+     *
+     * @param  list<string>  $parents
+     * @return array<string, array{title: string, missing: list<string>}>
+     */
+    protected function parentTitleDetails(array $parents): array
     {
         $keys = [];
         foreach ($parents as $p) {
@@ -3864,46 +3922,48 @@ class AmazonFbmTargetingController extends Controller
             return [];
         }
 
-        $cols = array_values(array_filter(
-            ['title150', 'title100', 'title80', 'title60'],
-            fn (string $c) => $this->hasColumn('product_master', $c)
-        ));
-        if ($cols === []) {
+        $slots = $this->titleSlots();
+        if ($slots === []) {
             return [];
         }
+        $cols = array_keys($slots);
 
         $out = [];
-        $rank = [];
         foreach (array_chunk(array_keys($keys), 500) as $chunk) {
             $ph = implode(',', array_fill(0, count($chunk), '?'));
+            $match = 'UPPER(TRIM(REGEXP_REPLACE(REPLACE(parent, ?, " "), "[[:space:]]+", " ")))';
             $rows = DB::table('product_master')
                 ->whereNull('deleted_at')
-                // A plain bound string (U+00A0) takes the column's collation; CHAR(160) / UNHEX() would not convert or would clash.
-                ->whereRaw('UPPER(TRIM(REPLACE(parent, ?, " "))) IN ('.$ph.')', array_merge(["\u{00A0}"], $chunk))
+                ->whereRaw($match.' IN ('.$ph.')', array_merge(["\u{00A0}"], $chunk))
                 ->orderBy('sku')
                 ->get(array_merge(['parent', 'sku'], $cols));
 
             foreach ($rows as $r) {
                 $title = '';
-                foreach ($cols as $c) {
-                    $t = trim((string) ($r->{$c} ?? ''));
-                    if ($t !== '') {
+                $empty = [];
+                foreach ($slots as $col => $label) {
+                    $t = trim((string) ($r->{$col} ?? ''));
+                    if ($t === '') {
+                        $empty[] = $label;
+                    } elseif ($title === '') {
                         $title = $t;
-                        break;
                     }
                 }
-                if ($title === '') {
+                $key = $this->parentKey((string) $r->parent);
+                if ($key === '' || ! isset($keys[$key])) {
                     continue;
                 }
-                $key = $this->parentKey((string) $r->parent);
                 $isParentRow = str_starts_with(strtoupper(trim((string) $r->sku)), 'PARENT');
-                // 2 = the PARENT row itself, 1 = first child with a title.
                 $score = $isParentRow ? 2 : 1;
-                if (! isset($out[$key]) || $score > $rank[$key]) {
-                    $out[$key] = $title;
-                    $rank[$key] = $score;
+                $current = $out[$key]['score'] ?? 0;
+                if (! isset($out[$key]) || $score > $current || ($score === $current && $out[$key]['title'] === '' && $title !== '')) {
+                    $out[$key] = ['title' => $title, 'missing' => $empty, 'score' => $score];
                 }
             }
+        }
+
+        foreach ($out as $key => $row) {
+            unset($out[$key]['score']);
         }
 
         return $out;
