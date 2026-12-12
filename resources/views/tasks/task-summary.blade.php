@@ -3216,6 +3216,42 @@
                 return str.length >= 10 ? str.slice(0, 10) : str;
             }
 
+            function tsFormatDoneWhen(raw) {
+                if (!raw || raw === '0000-00-00' || raw === '0000-00-00 00:00:00') return '';
+                var s = String(raw).trim();
+                var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                var wall = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+                var hasZone = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(s);
+                var day, month, hh, mm;
+                if (wall && !hasZone) {
+                    day = parseInt(wall[3], 10);
+                    month = months[parseInt(wall[2], 10) - 1] || '';
+                    hh = wall[4];
+                    mm = wall[5];
+                } else {
+                    var date = new Date(s);
+                    if (isNaN(date.getTime())) return '';
+                    var parts = {};
+                    new Intl.DateTimeFormat('en-US', {
+                        timeZone: 'America/Los_Angeles',
+                        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+                    }).formatToParts(date).forEach(function (part) {
+                        if (part.type !== 'literal') parts[part.type] = part.value;
+                    });
+                    day = parseInt(parts.day, 10);
+                    month = parts.month || '';
+                    hh = parts.hour;
+                    mm = parts.minute;
+                }
+                if (!day || !month) return '';
+                if (hh == null || hh === '' || (hh === '00' && mm === '00')) return day + ' ' + month;
+                var hour = parseInt(hh, 10);
+                var ampm = hour >= 12 ? 'PM' : 'AM';
+                var h12 = hour % 12;
+                if (h12 === 0) h12 = 12;
+                return day + ' ' + month + ', ' + h12 + ':' + mm + ' ' + ampm;
+            }
+
             function tsTaskIsOverdueForPanel(t) {
                 // Any status (Done included) stays overdue until the task is deleted.
                 if (!t || t.status === 'Archived') {
@@ -3388,6 +3424,26 @@
                     badge.className = 'ts-user-panel-status ' + tsStatusBadgeClass(t.status);
                     badge.textContent = t.status || '—';
                     tdSt.appendChild(badge);
+                    if (String(t.status || '').trim() === 'Done') {
+                        var doneWhen = tsFormatDoneWhen((function () {
+                            var completion = t.completion_date ? String(t.completion_date).trim() : '';
+                            var updated = t.updated_at ? String(t.updated_at).trim() : '';
+                            var clock = completion.match(/[ T](\d{2}):(\d{2})/);
+                            if (clock && !(clock[1] === '00' && clock[2] === '00')) return completion;
+                            var updatedClock = updated.match(/[ T](\d{2}):(\d{2})/);
+                            if (completion && updatedClock && !(updatedClock[1] === '00' && updatedClock[2] === '00')) {
+                                return completion.slice(0, 10) + ' ' + updatedClock[1] + ':' + updatedClock[2] + ':00';
+                            }
+                            return completion || updated;
+                        })());
+                        if (doneWhen) {
+                            var whenEl = document.createElement('span');
+                            whenEl.className = 'ms-1';
+                            whenEl.style.cssText = 'font-size:11px;font-weight:650;color:#166534;white-space:nowrap;';
+                            whenEl.textContent = doneWhen;
+                            tdSt.appendChild(whenEl);
+                        }
+                    }
                     var tdAsg = document.createElement('td');
                     tdAsg.className = 'd-none d-md-table-cell';
                     tdAsg.textContent = t.assignee_name || '—';

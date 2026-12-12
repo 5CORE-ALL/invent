@@ -1584,6 +1584,26 @@
             padding: 10px;
         }
 
+        .task-status-wrap {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            max-width: 100%;
+        }
+        .task-status-wrap .status-select {
+            width: auto;
+            min-width: 78px;
+            flex: 0 0 auto;
+        }
+        .task-done-when {
+            font-size: 11px;
+            font-weight: 650;
+            color: #166534;
+            white-space: nowrap;
+            line-height: 1.15;
+        }
+
         /* Task playback (Assignor / Assignee step-through - above filters) */
         .task-playback-group .btn {
             display: inline-flex;
@@ -3816,7 +3836,10 @@
                  Dependent / Need Help / Need Approval open their own modal). --}}
             <div class="mb-2" id="tf-status-wrap" style="display: none;">
                 <label for="tf_status" class="form-label fw-bold" style="font-size: 12px;">Status</label>
-                <select class="form-select form-select-sm status-select" id="tf_status" data-task-id="" data-current-status=""></select>
+                <div class="d-flex align-items-center gap-2">
+                    <select class="form-select form-select-sm status-select" id="tf_status" data-task-id="" data-current-status=""></select>
+                    <span id="tf-done-when" class="task-done-when" style="display: none;"></span>
+                </div>
             </div>
             <div class="mb-2">
                 <label for="tf_description" class="form-label fw-bold" style="font-size: 12px;">Description</label>
@@ -4495,6 +4518,65 @@
             });
             $(document).on('mouseleave', '#tasks-table .task-auto-del-hit', hideAutoDelFloatTip);
 
+            function formatDoneWhen(raw) {
+                if (!raw || raw === '0000-00-00' || raw === '0000-00-00 00:00:00') return '';
+                var s = String(raw).trim();
+                var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                var wall = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+                var hasZone = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(s);
+                var day, month, hh, mm;
+                if (wall && !hasZone) {
+                    day = parseInt(wall[3], 10);
+                    month = months[parseInt(wall[2], 10) - 1] || '';
+                    hh = wall[4];
+                    mm = wall[5];
+                } else {
+                    var date = new Date(s);
+                    if (isNaN(date.getTime())) return '';
+                    var parts = {};
+                    new Intl.DateTimeFormat('en-US', {
+                        timeZone: 'America/Los_Angeles',
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hourCycle: 'h23'
+                    }).formatToParts(date).forEach(function (part) {
+                        if (part.type !== 'literal') parts[part.type] = part.value;
+                    });
+                    day = parseInt(parts.day, 10);
+                    month = parts.month || '';
+                    hh = parts.hour;
+                    mm = parts.minute;
+                }
+                if (!day || !month) return '';
+                if (hh == null || hh === '' || (hh === '00' && mm === '00')) return day + ' ' + month;
+                var hour = parseInt(hh, 10);
+                var ampm = hour >= 12 ? 'PM' : 'AM';
+                var h12 = hour % 12;
+                if (h12 === 0) h12 = 12;
+                return day + ' ' + month + ', ' + h12 + ':' + mm + ' ' + ampm;
+            }
+
+            function doneWhenSource(row) {
+                var completion = row && row.completion_date ? String(row.completion_date).trim() : '';
+                var updated = row && row.updated_at ? String(row.updated_at).trim() : '';
+                var clock = completion.match(/[ T](\d{2}):(\d{2})/);
+                if (clock && !(clock[1] === '00' && clock[2] === '00')) return completion;
+                var updatedClock = updated.match(/[ T](\d{2}):(\d{2})/);
+                if (completion && updatedClock && !(updatedClock[1] === '00' && updatedClock[2] === '00')) {
+                    return completion.slice(0, 10) + ' ' + updatedClock[1] + ':' + updatedClock[2] + ':00';
+                }
+                return completion || updated;
+            }
+
+            function doneWhenHtml(row) {
+                if (!row || row.status !== 'Done') return '';
+                var stamp = formatDoneWhen(doneWhenSource(row));
+                if (!stamp) return '';
+                return '<span class="task-done-when">' + stamp + '</span>';
+            }
+
             function formatTidCellParts(value) {
                 if (!value) {
                     return null;
@@ -4632,6 +4714,7 @@
                                     <div class="mobile-task-title">${overdueAlert}${taskTypeBadgeHtml(task)}${task.title || 'No Title'}</div>
                                     <div class="mobile-task-meta">
                                         <span class="badge ${statusBadge} mobile-task-badge">${statusText}</span>
+                                        ${task.status === 'Done' && formatDoneWhen(doneWhenSource(task)) ? '<span class="task-done-when">' + formatDoneWhen(doneWhenSource(task)) + '</span>' : ''}
                                         <span class="badge ${priorityClass} mobile-task-badge">${priorityLabel}</span>
                                     </div>
                                 </div>
@@ -5405,7 +5488,7 @@
                     cols.push({
                         title: "STATUS", 
                         field: "status", 
-                        width: 118,
+                        width: 228,
                         hozAlign: "center",
                         cellClick: function(e) {
                             e.stopPropagation();
@@ -5438,11 +5521,13 @@
                             };
                             var currentStatus = statuses[value] || {bg: '#6c757d', text: '#fff'};
                             
+                            var doneWhen = doneWhenHtml(rowData);
                             if (!canUpdateStatus) {
-                                return '<span style="background: ' + currentStatus.bg + '; color: ' + currentStatus.text + '; padding: 4.8px 9.6px; border-radius: 16px; font-size: 8.8px; font-weight: 700; display: inline-block; white-space: nowrap;">' + displayText + '</span>';
+                                return '<span class="task-status-wrap"><span style="background: ' + currentStatus.bg + '; color: ' + currentStatus.text + '; padding: 4.8px 9.6px; border-radius: 16px; font-size: 8.8px; font-weight: 700; display: inline-block; white-space: nowrap;">' + displayText + '</span>' + doneWhen + '</span>';
                             }
                             
                             return `
+                                <span class="task-status-wrap">
                                 <select class="form-select form-select-sm status-select" 
                                         data-task-id="${taskId}" 
                                         data-current-status="${value}"
@@ -5460,6 +5545,8 @@
                                     <option value="Rework" ${value === 'Rework' ? 'selected' : ''}>Rework</option>
                                     ${value === 'Missed' ? '<option value="Missed" selected>Missed</option>' : ''}
                                 </select>
+                                ${doneWhen}
+                                </span>
                             `;
                         }
                     });
@@ -8583,6 +8670,19 @@
                     .attr('data-current-status', status).data('current-status', status)
                     .val(status)
                     .css({background: c.bg, color: c.text});
+                var $when = $('#tf-done-when');
+                if (status !== 'Done') {
+                    $when.text('').hide();
+                    return;
+                }
+                var row = (typeof table !== 'undefined' && table) ? (table.getRow(taskId) || table.getRow(parseInt(taskId, 10))) : null;
+                var d = row ? row.getData() : null;
+                var stamp = formatDoneWhen(d && doneWhenSource(d));
+                if (!stamp) {
+                    $when.text('').hide();
+                    return;
+                }
+                $when.text(stamp).show();
             }
 
             // After a status change (table reloaded) keep an open panel's Status in step with the row.

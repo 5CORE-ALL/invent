@@ -776,6 +776,18 @@
                 });
             }
 
+            function doneWhenRaw(row) {
+                var completion = row && row.completion_date ? String(row.completion_date).trim() : '';
+                var updated = row && row.updated_at ? String(row.updated_at).trim() : '';
+                var clock = completion.match(/[ T](\d{2}):(\d{2})/);
+                if (clock && !(clock[1] === '00' && clock[2] === '00')) return completion;
+                var updatedClock = updated.match(/[ T](\d{2}):(\d{2})/);
+                if (completion && updatedClock && !(updatedClock[1] === '00' && updatedClock[2] === '00')) {
+                    return completion.slice(0, 10) + ' ' + updatedClock[1] + ':' + updatedClock[2] + ':00';
+                }
+                return completion || updated;
+            }
+
             function formatOfficePst(value) {
                 if (!value || value === '0000-00-00 00:00:00' || value === '0000-00-00') return '';
                 var raw = String(value).trim();
@@ -1012,14 +1024,18 @@
                     {
                         title: "STATUS",
                         field: "status",
-                        minWidth: 64,
+                        minWidth: 160,
                         hozAlign: "center",
                         formatter: function(cell) {
                             var value = (cell.getValue() || '').trim();
                             // Done when deleted as Done; otherwise Missed (deleted without completing)
                             var display = (value.toLowerCase() === 'done') ? 'Done' : 'Missed';
                             if (display === 'Done') {
-                                return '<span style="font-weight: 600; color: #6c757d;">Done</span>';
+                                var when = formatOfficePst(doneWhenRaw(cell.getRow().getData() || {}))
+                                    .replace(/<br\s*\/?>/gi, ' ')
+                                    .replace(/<\/?small[^>]*>/gi, '');
+                                return '<span style="font-weight: 600; color: #6c757d;">Done</span>'
+                                    + (when ? ' <span style="font-weight: 650; color: #166534; white-space: nowrap;">' + when + '</span>' : '');
                             }
                             return '<span style="font-weight: 600; color: #dc3545;">Missed</span>';
                         }
