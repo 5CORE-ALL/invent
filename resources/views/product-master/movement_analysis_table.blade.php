@@ -49,6 +49,11 @@
                             <option value="gt0">INV &gt; 0</option>
                             <option value="0">INV = 0</option>
                         </select>
+                        <select id="mat-growth-filter" class="form-select form-select-sm" aria-label="Growth" title="Filter by P Qty Growth %">
+                            <option value="">Growth: All</option>
+                            <option value="pos">Growth: Positive (+)</option>
+                            <option value="neg">Growth: Negative (-)</option>
+                        </select>
                         <select id="mat-days-filter" class="form-select form-select-sm" aria-label="Days" title="Show sales in the badges and table for this many days">
                             <option value="">Days: All</option>
                             <option value="30">Days: 30 Days</option>
@@ -357,6 +362,8 @@
                     r.l7_qty = s ? num(s.l7_qty) : null;
                     // Projected 30-day units = (units sold in 7 days / 7) x 30.
                     r.p_qty = s ? (r.l7_qty / 7) * 30 : null;
+                    // Growth of the projected units vs 30D Sold, in %. Blank when there were no sales in the last 30 days.
+                    r.p_growth = (s && r.l30_qty > 0) ? (r.p_qty - r.l30_qty) / r.l30_qty * 100 : null;
                     r.l15_sales = s ? num(s.l15_sales) : null;
                     r.l7_sales = s ? num(s.l7_sales) : null;
                     r.l3_sales = s ? num(s.l3_sales) : null;
@@ -398,6 +405,12 @@
                 const inv = document.getElementById('mat-inv-filter').value;
                 if (inv === 'gt0' && num(d.INV) <= 0) return false;
                 if (inv === '0' && num(d.INV) > 0) return false;
+                const growth = document.getElementById('mat-growth-filter').value;
+                if (growth) {
+                    const g = d.p_growth == null ? null : Math.round(num(d.p_growth));
+                    if (growth === 'pos' && !(g !== null && g > 0)) return false;
+                    if (growth === 'neg' && !(g !== null && g < 0)) return false;
+                }
                 if (q && (String(d.parent || '') + ' ' + String(d.sku || '')).toLowerCase().indexOf(q) === -1) return false;
                 return true;
             }
@@ -427,22 +440,25 @@
                         + '<span class="mat-snum" title="INV x Std Prc">' + money(a.sp) + '</span>'
                         + '<span class="mat-snum" title="INV x LP">' + money(a.lp) + '</span>'
                         + '<span class="mat-snum">' + share(a.sp) + '</span>'
-                        + '<span class="mat-snum">' + sales(a.today) + '</span>'
-                        + '<span class="mat-snum">' + sales(a.yest) + '</span>'
-                        + '<span class="mat-snum">' + sales(a.l30) + '</span>'
-                        + '<span class="mat-snum">' + ratio(a.yest, a.sp) + '</span>'
-                        + '<span class="mat-snum">' + ratio(a.today, a.sp) + '</span>'
-                        + (dc ? '<span class="mat-snum">' + sales(a.days) + '</span><span class="mat-snum">' + ratio(a.days, a.sp) + '</span>' : '')
+                        + (dc
+                            // A Days option is chosen: the sales columns follow that window only.
+                            ? '<span class="mat-snum">' + sales(a.days) + '</span><span class="mat-snum">' + ratio(a.days, a.sp) + '</span>'
+                            : '<span class="mat-snum">' + sales(a.today) + '</span>'
+                                + '<span class="mat-snum">' + sales(a.yest) + '</span>'
+                                + '<span class="mat-snum">' + sales(a.l30) + '</span>'
+                                + '<span class="mat-snum">' + ratio(a.yest, a.sp) + '</span>'
+                                + '<span class="mat-snum">' + ratio(a.today, a.sp) + '</span>')
                         + '<span class="mat-sdot" style="' + (color ? 'background:' + color + ';' : 'visibility:hidden;') + '"></span></div>';
                 }
                 let html = '<div class="mat-srow mat-shead">'
                     + '<span class="mat-sname">Dil slab</span><span class="mat-scnt">SKU</span>'
                     + '<span class="mat-snum">Inv@SP $</span><span class="mat-snum">Inv@LP $</span><span class="mat-snum">% of total</span>'
-                    + '<span class="mat-snum">Today Sales</span><span class="mat-snum">Y Sales</span><span class="mat-snum">L30 Sales</span>'
-                    + '<span class="mat-snum" title="Yesterday sales / Inv@SP $">Y Sales Inv %</span>'
-                    + '<span class="mat-snum" title="Today sales / Inv@SP $">T Sales Inv %</span>'
-                    + (dc ? '<span class="mat-snum" title="Sales for the selected Days filter">' + esc(dc.label) + ' Sales</span>'
-                        + '<span class="mat-snum" title="Selected Days sales / Inv@SP $">' + esc(dc.label) + ' Inv %</span>' : '')
+                    + (dc
+                        ? '<span class="mat-snum" title="Sales for the selected Days filter">' + esc(dc.label) + ' Sales</span>'
+                            + '<span class="mat-snum" title="Selected Days sales / Inv@SP $">' + esc(dc.label) + ' Inv %</span>'
+                        : '<span class="mat-snum">Today Sales</span><span class="mat-snum">Y Sales</span><span class="mat-snum">L30 Sales</span>'
+                            + '<span class="mat-snum" title="Yesterday sales / Inv@SP $">Y Sales Inv %</span>'
+                            + '<span class="mat-snum" title="Today sales / Inv@SP $">T Sales Inv %</span>')
                     + '<span class="mat-sdot" style="visibility:hidden;"></span></div>';
                 SLABS.forEach(function (s) {
                     html += line(s.label, acc[s.key], 'is-filterable' + (activeBand === s.key ? ' is-active' : ''), s.color, s.key);
@@ -566,6 +582,17 @@
                             return '<span style="font-weight:700;' + color + '">' + p.toLocaleString('en-US') + '</span> ' + arrow;
                         },
                     },
+                    {
+                        title: 'P Qty Growth %', field: 'p_growth', sorter: 'number',
+                        headerTooltip: 'Growth of P Sales Qty vs 30D Sold = (P Sales Qty - 30D Sold) / 30D Sold x 100. Blank when 30D Sold is 0.',
+                        formatter: function (c) {
+                            const v = c.getValue();
+                            if (v == null) return '<span class="text-muted" title="No sales in the last 30 days">—</span>';
+                            const g = Math.round(num(v));
+                            const color = g > 0 ? '#16a34a' : (g < 0 ? '#dc2626' : '#6b7280');
+                            return '<span style="font-weight:700;color:' + color + ';">' + (g > 0 ? '+' : '') + g.toLocaleString('en-US') + '%</span>';
+                        },
+                    },
                     { title: 'Y Sales Inv %', field: 'y_pct', sorter: 'number', headerTooltip: 'Yesterday sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
                     { title: 'T Sales Inv %', field: 't_pct', sorter: 'number', headerTooltip: 'Today sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
                     { title: 'Days Sales', field: 'days_sales', sorter: 'number', visible: false, headerTooltip: 'Sales for the selected Days filter', formatter: function (c) { return c.getValue() == null ? '' : usd(c.getValue()); } },
@@ -592,6 +619,7 @@
 
             document.getElementById('mat-search').addEventListener('input', applyFilters);
             document.getElementById('mat-inv-filter').addEventListener('change', applyFilters);
+            document.getElementById('mat-growth-filter').addEventListener('change', applyFilters);
             document.getElementById('mat-days-filter').addEventListener('change', function (e) {
                 activeDays = e.target.value;
                 const dc = daysCfg();
