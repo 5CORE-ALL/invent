@@ -14,8 +14,17 @@
         #movement-analysis-table .tabulator-col .tabulator-col-content { padding: 4px 3px; }
         .mat-img { width: 36px; height: 36px; object-fit: contain; border-radius: 4px; background: #f1f5f9; }
 
+        /* Row count sits to the left of the Dil slab badge; both follow the filters. */
+        .mat-badge-row { display: flex; align-items: stretch; gap: 10px; margin: 0 0 14px; }
+        .mat-rows-badge {
+            flex: 0 0 92px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            border: 1px solid #e2e8f0; border-radius: 8px; background: #eef2ff; color: #312e81; padding: 6px 8px;
+        }
+        .mat-rows-badge .lbl { font-size: 11px; font-weight: 600; color: #6366f1; text-transform: uppercase; letter-spacing: .03em; }
+        .mat-rows-badge .num { font-size: 1.35rem; font-weight: 800; line-height: 1.15; }
+        .mat-rows-badge .sub { font-size: 10px; color: #64748b; text-align: center; }
         /* Inventory / sales badge per Dil slab (Inv@SP, Inv@LP, sales and sales ÷ Inv@SP) */
-        .mat-sbadge { border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; padding: 6px 10px; margin: 0 0 14px; overflow-x: auto; }
+        .mat-sbadge { flex: 1 1 auto; min-width: 0; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; padding: 6px 10px; margin: 0; overflow-x: auto; }
         .mat-srow { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.3; padding: 2px 0; min-width: 960px; }
         .mat-srow.is-filterable { cursor: pointer; }
         .mat-srow.is-filterable:hover { background: #eef2ff; border-radius: 4px; }
@@ -78,7 +87,14 @@
                         <span class="text-muted small ms-auto" id="mat-count"></span>
                     </div>
 
-                    <div class="mat-sbadge" id="mat-sales-badge"></div>
+                    <div class="mat-badge-row">
+                        <div class="mat-rows-badge" id="mat-rows-badge" title="Rows in the table after the current filters">
+                            <span class="lbl">Rows</span>
+                            <span class="num" id="mat-rows-num">0</span>
+                            <span class="sub" id="mat-rows-sub"></span>
+                        </div>
+                        <div class="mat-sbadge" id="mat-sales-badge"></div>
+                    </div>
 
                     <div id="movement-analysis-table"></div>
                 </div>
@@ -415,10 +431,13 @@
                     // Units on real order lines, last 30 Pacific days. A SKU with no orders is 0 once sales have loaded.
                     r.l30_qty = s ? num(s.l30_qty) : null;
                     r.l7_qty = s ? num(s.l7_qty) : null;
-                    // Projected 30-day units = (units sold in 7 days / 7) x 30.
+                    r.l15_qty = s ? num(s.l15_qty) : null;
+                    // Projected 30-day units = (units sold in the window / days) x 30.
                     r.p_qty = s ? (r.l7_qty / 7) * 30 : null;
+                    r.p_qty_15 = s ? (r.l15_qty / 15) * 30 : null;
                     // Growth of the projected units vs 30D Sold, in %. Blank when there were no sales in the last 30 days.
                     r.p_growth = (s && r.l30_qty > 0) ? (r.p_qty - r.l30_qty) / r.l30_qty * 100 : null;
+                    r.p_growth_15 = (s && r.l30_qty > 0) ? (r.p_qty_15 - r.l30_qty) / r.l30_qty * 100 : null;
                     r.l15_sales = s ? num(s.l15_sales) : null;
                     r.l7_sales = s ? num(s.l7_sales) : null;
                     r.l3_sales = s ? num(s.l3_sales) : null;
@@ -664,6 +683,35 @@
                             return '<span style="font-weight:700;color:' + color + ';">' + (g > 0 ? '+' : '') + g.toLocaleString('en-US') + '%</span>';
                         },
                     },
+                    {
+                        title: '15D Sold', field: 'l15_qty', sorter: 'number',
+                        headerTooltip: 'Units on actual order lines in the last 15 days (today and the 14 days before, Pacific time).',
+                        formatter: function (c) { return c.getValue() == null ? '' : Math.round(num(c.getValue())).toLocaleString('en-US'); },
+                    },
+                    {
+                        title: 'P Sales Qty 15', field: 'p_qty_15', sorter: 'number',
+                        headerTooltip: 'Projected 30-day units = (15D Sold / 15) x 30. Arrow compares it with 30D Sold: up = selling faster than the last 30 days, down = slower.',
+                        formatter: function (c) {
+                            const v = c.getValue();
+                            if (v == null) return '';
+                            const p = Math.round(num(v)), r = c.getRow().getData(), base = Math.round(num(r.l30_qty));
+                            let arrow = '<span class="text-muted" title="Same as 30D Sold">&#8211;</span>', color = '';
+                            if (p > base) { arrow = '<span style="color:#16a34a;" title="Up vs 30D Sold (' + base + ')">&#9650;</span>'; color = 'color:#16a34a;'; }
+                            else if (p < base) { arrow = '<span style="color:#dc2626;" title="Down vs 30D Sold (' + base + ')">&#9660;</span>'; color = 'color:#dc2626;'; }
+                            return '<span style="font-weight:700;' + color + '">' + p.toLocaleString('en-US') + '</span> ' + arrow;
+                        },
+                    },
+                    {
+                        title: 'P Qty Growth % 15', field: 'p_growth_15', sorter: 'number',
+                        headerTooltip: 'Growth of P Sales Qty 15 vs 30D Sold = (P Sales Qty 15 - 30D Sold) / 30D Sold x 100. Blank when 30D Sold is 0.',
+                        formatter: function (c) {
+                            const v = c.getValue();
+                            if (v == null) return '<span class="text-muted" title="No sales in the last 30 days">—</span>';
+                            const g = Math.round(num(v));
+                            const color = g > 0 ? '#16a34a' : (g < 0 ? '#dc2626' : '#6b7280');
+                            return '<span style="font-weight:700;color:' + color + ';">' + (g > 0 ? '+' : '') + g.toLocaleString('en-US') + '%</span>';
+                        },
+                    },
                     { title: 'Y Sales Inv %', field: 'y_pct', sorter: 'number', headerTooltip: 'Yesterday sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
                     { title: 'T Sales Inv %', field: 't_pct', sorter: 'number', headerTooltip: 'Today sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
                     { title: 'Days Sales', field: 'days_sales', sorter: 'number', visible: false, headerTooltip: 'Sales for the selected Days filter', formatter: function (c) { return c.getValue() == null ? '' : usd(c.getValue()); } },
@@ -682,7 +730,10 @@
                 updateRangeButton();
                 document.getElementById('mat-clear-band').style.display = activeBand ? '' : 'none';
                 document.getElementById('mat-filter').value = activeBand || '';
-                document.getElementById('mat-count').textContent = table.getDataCount('active') + ' of ' + allRows.length + ' SKUs';
+                const shown = table.getDataCount('active');
+                document.getElementById('mat-count').textContent = shown + ' of ' + allRows.length + ' SKUs';
+                document.getElementById('mat-rows-num').textContent = shown.toLocaleString('en-US');
+                document.getElementById('mat-rows-sub').textContent = shown === allRows.length ? 'all SKUs' : 'of ' + allRows.length.toLocaleString('en-US');
             }
             function setBand(key) {
                 activeBand = (key && activeBand === key) ? null : (key || null);

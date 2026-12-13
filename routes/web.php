@@ -713,6 +713,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/veeqo-billing', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'index'])->name('veeqo.billing');
     Route::get('/veeqo-billing/data', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'data'])->name('veeqo.billing.data');
     Route::get('/veeqo-billing/summary', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'summary'])->name('veeqo.billing.summary');
+    Route::get('/veeqo-billing/ship-recd-total', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'shipRecdTotal'])->name('veeqo.billing.ship-recd-total');
     Route::get('/veeqo-billing/shipment/{shipmentId}', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'show'])->name('veeqo.billing.show')->whereNumber('shipmentId');
     Route::post('/veeqo-billing/sync', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'syncNow'])->name('veeqo.billing.sync');
     Route::post('/veeqo-billing/auto-sync', [\App\Http\Controllers\Channels\VeeqoBillingController::class, 'autoSync'])->name('veeqo.billing.auto-sync');

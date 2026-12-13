@@ -437,6 +437,26 @@
                 return '<div class="vb-badge ' + (cls || '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="vb-k">' + esc(k) + '</div><div class="vb-v">' + v + '</div></div>';
             }
 
+            async function loadShipRecdTotal(query) {
+                try {
+                    const res = await fetch('{{ route('veeqo.billing.ship-recd-total') }}?' + query, { headers: { Accept: 'application/json' } });
+                    const json = await res.json();
+                    if (query !== summaryFilterKey) return; // a newer filter is already loading
+                    const el = document.getElementById('vbRecdVal');
+                    if (!el) return;
+                    el.textContent = moneyWhole(Number(json.ship_recd_total || 0)).replace(/<[^>]*>/g, '');
+                    const badgeEl = el.closest('.vb-badge');
+                    if (badgeEl) {
+                        badgeEl.title = 'Total of the Ship 2B Recd column for every row these filters match. ' +
+                            Number(json.priced || 0).toLocaleString() + ' of ' + Number(json.rows || 0).toLocaleString() +
+                            ' shipments have a price (the rest have no ACT wt). ' + Number(json.short || 0).toLocaleString() + ' are below Ship spent.';
+                    }
+                } catch (e) {
+                    const el = document.getElementById('vbRecdVal');
+                    if (el) el.textContent = 'n/a';
+                }
+            }
+
             let summaryFilterKey = '';
             async function loadSummary(rebuildIfChargesChange) {
                 const query = summaryQuery();
@@ -452,11 +472,14 @@
                     badge('Orders', Number(t.orders || 0).toLocaleString()) +
                     badge('Labels', Number(t.labelled || 0).toLocaleString()) +
                     badge('Buyer paid', moneyWhole(received), 'vb-money', 'Shipping the buyer paid. Counted once per order, even when the order has more than one label.') +
+                    badge('Ship 2B Recd', '<span id="vbRecdVal">…</span>', 'vb-money', 'Total of the Ship 2B Recd column for every row these filters match.') +
                     badge('Ship spent', moneyWhole(spent), 'vb-money', 'Label cost plus carrier fees (total billed).') +
                     badge('Diff', moneyWhole(diff), diff < 0 ? 'vb-loss' : 'vb-money', 'Buyer paid minus ship spent.') +
                     badge('Label cost', moneyWhole(t.label_cost || 0), 'vb-money') +
                     badge('Surcharges', moneyWhole(t.surcharge_total || 0), 'vb-money') +
                     badge('Carrier fees', moneyWhole(t.carrier_fee_total || 0), 'vb-money');
+
+                loadShipRecdTotal(summaryFilterKey);
 
                 const f = json.filters || {};
                 setOptions('vbCarrier', f.carriers);

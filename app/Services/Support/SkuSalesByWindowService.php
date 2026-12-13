@@ -65,6 +65,13 @@ class SkuSalesByWindowService
      */
     private array $unitsL7BySku = [];
 
+    /**
+     * Units on actual order lines in the last 15 Pacific days (today included), per SKU key.
+     *
+     * @var array<string, int>
+     */
+    private array $unitsL15BySku = [];
+
     /** @var list<string> */
     private array $errors = [];
 
@@ -95,7 +102,7 @@ class SkuSalesByWindowService
      */
     public function build(bool $fresh = false): array
     {
-        $key = 'sku_sales_by_window_v6_'.Carbon::now(self::TZ)->toDateString();
+        $key = 'sku_sales_by_window_v7_'.Carbon::now(self::TZ)->toDateString();
         if ($fresh) {
             Cache::forget($key);
         }
@@ -126,6 +133,7 @@ class SkuSalesByWindowService
         $this->unitsBySku = [];
         $this->unitsByChannel = [];
         $this->unitsL7BySku = [];
+        $this->unitsL15BySku = [];
         $this->errors = [];
 
         $this->run('Amazon', fn () => $this->amazon());
@@ -149,7 +157,7 @@ class SkuSalesByWindowService
         return [
             'skus' => $this->skus,
             'channels' => $this->channels,
-            'units' => ['skus' => $this->unitsBySku, 'channels' => $this->unitsByChannel, 'l7_skus' => $this->unitsL7BySku],
+            'units' => ['skus' => $this->unitsBySku, 'channels' => $this->unitsByChannel, 'l7_skus' => $this->unitsL7BySku, 'l15_skus' => $this->unitsL15BySku],
             'errors' => $this->errors,
             'as_of' => $now->toDateTimeString(),
             'today' => $this->today,
@@ -187,6 +195,9 @@ class SkuSalesByWindowService
         }
         if ($qty > 0 && $ymd >= $this->l7From && $ymd <= $this->today) {
             $this->unitsL7BySku[$key] = ($this->unitsL7BySku[$key] ?? 0) + $qty;
+        }
+        if ($qty > 0 && $ymd >= $this->l15From && $ymd <= $this->today) {
+            $this->unitsL15BySku[$key] = ($this->unitsL15BySku[$key] ?? 0) + $qty;
         }
         // Sales $ (unchanged): lines with no price are not sales.
         if ($sales <= 0 || $ymd < $this->l30From || $ymd > $this->today) {

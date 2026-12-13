@@ -151,6 +151,78 @@ class VeeqoBillingController extends Controller
         ]);
     }
 
+    /**
+     * Sum of the Ship 2B Recd column for every row the filters match (not just the page).
+     * Each row is priced like the table: Shipping Master slab rate for the order's total weight.
+     */
+    public function shipRecdTotal(Request $request)
+    {
+        if (! Schema::hasTable('veeqo_billing_shipments')) {
+            return response()->json(['ship_recd_total' => 0, 'priced' => 0, 'short' => 0, 'rows' => 0]);
+        }
+
+        $this->refreshLocalSources();
+        $key = 'veeqo_billing_ship_recd_total:'.md5(json_encode($request->query()));
+        $result = Cache::remember($key, 120, function () use ($request) {
+            @set_time_limit(300);
+
+            return $this->computeShipRecdTotal($this->filtered($request));
+        });
+
+        return response()->json($result);
+    }
+
+    /**
+     * @return array{ship_recd_total: float, priced: int, short: int, rows: int}
+     */
+    private function computeShipRecdTotal(Builder $filtered): array
+    {
+        $columns = ['id', 'order_number', 'skus', 'total_cost'];
+        if (Schema::hasColumn('veeqo_billing_shipments', 'order_lines')) {
+            $columns[] = 'order_lines';
+        }
+
+        $weights = app(VeeqoBillingOrderWeight::class);
+        $total = 0.0;
+        $priced = 0;
+        $short = 0;
+        $rows = 0;
+        (clone $filtered)
+            ->reorder()
+            ->select($columns)
+            ->toBase()
+            ->orderBy('id')
+            ->chunkById(2500, function ($chunk) use ($weights, &$total, &$priced, &$short, &$rows) {
+                $batch = [];
+                foreach ($chunk as $row) {
+                    $batch[] = [
+                        'order_number' => $row->order_number,
+                        'skus' => $row->skus,
+                        'order_lines' => $row->order_lines ?? null,
+                        'total_cost' => $row->total_cost,
+                    ];
+                }
+                foreach ($weights->apply($batch) as $row) {
+                    $rows++;
+                    if ($row['ship_recd'] === null) {
+                        continue;
+                    }
+                    $priced++;
+                    $total += (float) $row['ship_recd'];
+                    if (! empty($row['ship_short'])) {
+                        $short++;
+                    }
+                }
+            }, 'id');
+
+        return [
+            'ship_recd_total' => round($total, 2),
+            'priced' => $priced,
+            'short' => $short,
+            'rows' => $rows,
+        ];
+    }
+
     public function show(int $shipmentId)
     {
         $row = VeeqoBillingShipment::query()->where('shipment_id', $shipmentId)->firstOrFail();
