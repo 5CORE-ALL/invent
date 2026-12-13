@@ -354,6 +354,9 @@
                     r.l30_sales = s ? num(s.l30_sales) : null;
                     // Units on real order lines, last 30 Pacific days. A SKU with no orders is 0 once sales have loaded.
                     r.l30_qty = s ? num(s.l30_qty) : null;
+                    r.l7_qty = s ? num(s.l7_qty) : null;
+                    // Projected 30-day units = (units sold in 7 days / 7) x 30.
+                    r.p_qty = s ? (r.l7_qty / 7) * 30 : null;
                     r.l15_sales = s ? num(s.l15_sales) : null;
                     r.l7_sales = s ? num(s.l7_sales) : null;
                     r.l3_sales = s ? num(s.l3_sales) : null;
@@ -544,6 +547,24 @@
                         title: '30D Sold', field: 'l30_qty', sorter: 'number',
                         headerTooltip: 'Units on actual order lines in the last 30 days (today and the 29 days before, Pacific time). Not inventory movement.',
                         formatter: function (c) { return c.getValue() == null ? '' : Math.round(num(c.getValue())).toLocaleString('en-US'); },
+                    },
+                    {
+                        title: '7D Sold', field: 'l7_qty', sorter: 'number',
+                        headerTooltip: 'Units on actual order lines in the last 7 days (today and the 6 days before, Pacific time).',
+                        formatter: function (c) { return c.getValue() == null ? '' : Math.round(num(c.getValue())).toLocaleString('en-US'); },
+                    },
+                    {
+                        title: 'P Sales Qty', field: 'p_qty', sorter: 'number',
+                        headerTooltip: 'Projected 30-day units = (7D Sold / 7) x 30. Arrow compares it with 30D Sold: up = selling faster than the last 30 days, down = slower.',
+                        formatter: function (c) {
+                            const v = c.getValue();
+                            if (v == null) return '';
+                            const p = Math.round(num(v)), r = c.getRow().getData(), base = Math.round(num(r.l30_qty));
+                            let arrow = '<span class="text-muted" title="Same as 30D Sold">&#8211;</span>', color = '';
+                            if (p > base) { arrow = '<span style="color:#16a34a;" title="Up vs 30D Sold (' + base + ')">&#9650;</span>'; color = 'color:#16a34a;'; }
+                            else if (p < base) { arrow = '<span style="color:#dc2626;" title="Down vs 30D Sold (' + base + ')">&#9660;</span>'; color = 'color:#dc2626;'; }
+                            return '<span style="font-weight:700;' + color + '">' + p.toLocaleString('en-US') + '</span> ' + arrow;
+                        },
                     },
                     { title: 'Y Sales Inv %', field: 'y_pct', sorter: 'number', headerTooltip: 'Yesterday sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
                     { title: 'T Sales Inv %', field: 't_pct', sorter: 'number', headerTooltip: 'Today sales / Inv@SP $', formatter: function (c) { return pctText(c.getValue()); } },
