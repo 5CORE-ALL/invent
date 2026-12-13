@@ -31,6 +31,13 @@
         #matHistModal.modal { --tz-modal-width: 100%; --tz-modal-margin: 0.5rem 0; padding-left: 0 !important; padding-right: 0 !important; z-index: 10800; }
         #matHistModal .modal-dialog { width: 100% !important; max-width: none !important; margin: 0.5rem 0 0 0 !important; }
         #matHistModal .modal-content { border-radius: 0; width: 100%; max-width: 100%; }
+        #matRangeModal.modal { z-index: 10800; }
+        .mat-rtbl { width: 100%; font-size: 12px; }
+        .mat-rtbl th { color: #64748b; font-weight: 600; font-size: 11px; text-align: right; padding: 4px 8px; border-bottom: 1px solid #e2e8f0; }
+        .mat-rtbl td { text-align: right; padding: 4px 8px; }
+        .mat-rtbl th:first-child, .mat-rtbl td:first-child { text-align: left; font-weight: 600; color: #334155; }
+        .mat-rtbl tr.mat-rtot td { border-top: 1px dashed #cbd5e1; font-weight: 700; }
+        .mat-rchip { cursor: pointer; }
         .mat-sdot { display: inline-block; width: 14px; height: 14px; flex: 0 0 14px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12); }
     </style>
 @endsection
@@ -49,6 +56,7 @@
                             <option value="gt0">INV &gt; 0</option>
                             <option value="0">INV = 0</option>
                         </select>
+                        <button type="button" id="mat-range-btn" class="btn btn-sm btn-outline-primary" title="Pick a 7-day units sold range (with stock) and see it slab by slab"><i class="fas fa-sliders-h me-1"></i><span id="mat-range-btn-text">Sold Range</span></button>
                         <select id="mat-growth-filter" class="form-select form-select-sm" aria-label="Growth" title="Filter by P Qty Growth %">
                             <option value="">Growth: All</option>
                             <option value="pos">Growth: Positive (+)</option>
@@ -73,6 +81,53 @@
                     <div class="mat-sbadge" id="mat-sales-badge"></div>
 
                     <div id="movement-analysis-table"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal fade" id="matRangeModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header py-2 px-3" style="background:#4f46e5;color:#fff;">
+                    <h6 class="modal-title mb-0" style="font-size:13px;"><i class="fas fa-sliders-h me-1"></i> Items Sold Range with Stock &mdash; 7 Days, Dil slab wise</h6>
+                    <button type="button" class="btn-close btn-close-white" style="font-size:10px;" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex flex-wrap align-items-end gap-3 mb-2">
+                        <div>
+                            <label class="form-label small mb-1 fw-semibold">7D Sold (units) from</label>
+                            <input type="number" min="0" step="1" id="mat-r-min" class="form-control form-control-sm" style="width:110px;" placeholder="Min">
+                        </div>
+                        <div>
+                            <label class="form-label small mb-1 fw-semibold">to</label>
+                            <input type="number" min="0" step="1" id="mat-r-max" class="form-control form-control-sm" style="width:110px;" placeholder="Max">
+                        </div>
+                        <div>
+                            <label class="form-label small mb-1 fw-semibold">Stock (INV) from</label>
+                            <input type="number" min="0" step="1" id="mat-r-imin" class="form-control form-control-sm" style="width:110px;" placeholder="Min">
+                        </div>
+                        <div>
+                            <label class="form-label small mb-1 fw-semibold">to</label>
+                            <input type="number" min="0" step="1" id="mat-r-imax" class="form-control form-control-sm" style="width:110px;" placeholder="Max">
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-1 mb-3">
+                        <span class="small text-muted me-1">Quick sold range:</span>
+                        <span class="badge bg-light text-dark border mat-rchip" data-min="0" data-max="0">0 (no sale)</span>
+                        <span class="badge bg-light text-dark border mat-rchip" data-min="1" data-max="5">1 &ndash; 5</span>
+                        <span class="badge bg-light text-dark border mat-rchip" data-min="6" data-max="20">6 &ndash; 20</span>
+                        <span class="badge bg-light text-dark border mat-rchip" data-min="21" data-max="50">21 &ndash; 50</span>
+                        <span class="badge bg-light text-dark border mat-rchip" data-min="51" data-max="100">51 &ndash; 100</span>
+                        <span class="badge bg-light text-dark border mat-rchip" data-min="101" data-max="">101+</span>
+                        <span class="badge bg-light text-dark border mat-rchip" data-min="1" data-max="">Sold &ge; 1</span>
+                    </div>
+                    <div id="mat-r-note" class="small text-muted mb-1"></div>
+                    <div style="overflow-x:auto;"><table class="mat-rtbl" id="mat-r-table"></table></div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary me-auto" id="mat-r-reset">Reset</button>
+                    <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="mat-r-apply">Apply to table</button>
                 </div>
             </div>
         </div>
@@ -400,7 +455,23 @@
 
             // Filters coming from the toolbar (search + INV). The Dil band is applied on top for the table only,
             // so the badges still show every band while one is selected.
+            // Items-sold range (7D Sold units) with a stock (INV) range, set from the "Sold Range" modal.
+            let soldRange = { min: null, max: null, invMin: null, invMax: null };
+            function inRange(v, min, max) {
+                if (min != null && v < min) return false;
+                if (max != null && v > max) return false;
+                return true;
+            }
+            function rangeActive(r) { return r.min != null || r.max != null || r.invMin != null || r.invMax != null; }
+            function passesRange(d, r) {
+                // Sold units only exist once the sales load has finished, so that part waits for it.
+                if (salesLoaded && !inRange(num(d.l7_qty), r.min, r.max)) return false;
+                return inRange(num(d.INV), r.invMin, r.invMax);
+            }
             function passesToolbar(d) {
+                return passesBase(d) && passesRange(d, soldRange);
+            }
+            function passesBase(d) {
                 const q = String(document.getElementById('mat-search').value || '').toLowerCase().trim();
                 const inv = document.getElementById('mat-inv-filter').value;
                 if (inv === 'gt0' && num(d.INV) <= 0) return false;
@@ -608,6 +679,7 @@
                     return true;
                 });
                 drawSalesBadge();
+                updateRangeButton();
                 document.getElementById('mat-clear-band').style.display = activeBand ? '' : 'none';
                 document.getElementById('mat-filter').value = activeBand || '';
                 document.getElementById('mat-count').textContent = table.getDataCount('active') + ' of ' + allRows.length + ' SKUs';
@@ -616,6 +688,92 @@
                 activeBand = (key && activeBand === key) ? null : (key || null);
                 applyFilters();
             }
+
+            // ---- "Sold Range" modal: 7D Sold range + stock range, previewed slab by slab before it is applied ----
+            function rangeLabel(lo, hi, unit) {
+                if (lo != null && hi != null) return lo + '\u2013' + hi + unit;
+                if (lo != null) return '\u2265 ' + lo + unit;
+                if (hi != null) return '\u2264 ' + hi + unit;
+                return '';
+            }
+            function updateRangeButton() {
+                const btn = document.getElementById('mat-range-btn'), txt = document.getElementById('mat-range-btn-text');
+                const parts = [];
+                const sold = rangeLabel(soldRange.min, soldRange.max, ''), stock = rangeLabel(soldRange.invMin, soldRange.invMax, '');
+                if (sold) parts.push('Sold ' + sold);
+                if (stock) parts.push('INV ' + stock);
+                txt.textContent = parts.length ? parts.join(' · ') : 'Sold Range';
+                btn.className = 'btn btn-sm ' + (parts.length ? 'btn-primary' : 'btn-outline-primary');
+            }
+            function readRange() {
+                const val = function (id) {
+                    const v = document.getElementById(id).value;
+                    if (v === '' || !isFinite(parseFloat(v))) return null;
+                    return Math.max(0, parseFloat(v));
+                };
+                return { min: val('mat-r-min'), max: val('mat-r-max'), invMin: val('mat-r-imin'), invMax: val('mat-r-imax') };
+            }
+            function writeRange(r) {
+                const set = function (id, v) { document.getElementById(id).value = v == null ? '' : v; };
+                set('mat-r-min', r.min); set('mat-r-max', r.max); set('mat-r-imin', r.invMin); set('mat-r-imax', r.invMax);
+            }
+            // Live preview: in-stock SKUs per Dil slab that match the draft range (other toolbar filters still apply).
+            function drawRangePreview() {
+                const r = readRange();
+                const zero = function () { return { n: 0, inv: 0, sold: 0, sp: 0, lp: 0 }; };
+                const acc = {}, tot = zero();
+                SLABS.forEach(function (s) { acc[s.key] = zero(); });
+                allRows.forEach(function (d) {
+                    if (num(d.INV) <= 0 || !passesBase(d) || !passesRange(d, r)) return;
+                    const a = acc[slabKey(d.dil)];
+                    [a, tot].forEach(function (t) {
+                        t.n += 1; t.inv += num(d.INV); t.sold += num(d.l7_qty); t.sp += num(d.inv_sp); t.lp += num(d.inv_lp);
+                    });
+                });
+                const fmt = function (v) { return Math.round(v).toLocaleString('en-US'); };
+                const sold = function (v) { return salesLoaded ? fmt(v) : '\u2026'; };
+                const share = function (sp) { return tot.sp > 0 ? Math.round(sp / tot.sp * 100) + '%' : '\u2014'; };
+                const row = function (label, a, color, cls) {
+                    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>'
+                        + (color ? '<span class="mat-sdot me-1" style="background:' + color + ';vertical-align:middle;"></span>' : '') + esc(label) + '</td>'
+                        + '<td>' + a.n.toLocaleString('en-US') + '</td><td>' + fmt(a.inv) + '</td><td>' + sold(a.sold) + '</td>'
+                        + '<td>' + money(a.sp) + '</td><td>' + money(a.lp) + '</td><td>' + share(a.sp) + '</td></tr>';
+                };
+                let html = '<thead><tr><th>Dil slab</th><th>SKU</th><th>Stock (INV)</th><th>7D Sold</th><th>Inv@SP $</th><th>Inv@LP $</th><th>% of total</th></tr></thead><tbody>';
+                SLABS.forEach(function (s) { html += row(s.label, acc[s.key], s.color, ''); });
+                html += row('Total', tot, null, 'mat-rtot') + '</tbody>';
+                document.getElementById('mat-r-table').innerHTML = html;
+                document.getElementById('mat-r-note').textContent = salesLoaded
+                    ? '7D Sold = units on real order lines, last 7 days (today + 6 days, Pacific). Leave a box empty for no limit.'
+                    : 'Sales are still loading \u2013 the sold range is applied once they arrive. Leave a box empty for no limit.';
+            }
+            document.getElementById('mat-range-btn').addEventListener('click', function () {
+                writeRange(soldRange);
+                drawRangePreview();
+                const modalEl = document.getElementById('matRangeModal');
+                if (modalEl.parentElement !== document.body) document.body.appendChild(modalEl);
+                if (typeof bootstrap !== 'undefined' && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            });
+            ['mat-r-min', 'mat-r-max', 'mat-r-imin', 'mat-r-imax'].forEach(function (id) {
+                document.getElementById(id).addEventListener('input', drawRangePreview);
+            });
+            document.querySelectorAll('#matRangeModal .mat-rchip').forEach(function (chip) {
+                chip.addEventListener('click', function () {
+                    document.getElementById('mat-r-min').value = chip.getAttribute('data-min');
+                    document.getElementById('mat-r-max').value = chip.getAttribute('data-max');
+                    drawRangePreview();
+                });
+            });
+            document.getElementById('mat-r-reset').addEventListener('click', function () {
+                writeRange({ min: null, max: null, invMin: null, invMax: null });
+                drawRangePreview();
+            });
+            document.getElementById('mat-r-apply').addEventListener('click', function () {
+                soldRange = readRange();
+                const modalEl = document.getElementById('matRangeModal');
+                if (typeof bootstrap !== 'undefined' && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                applyFilters();
+            });
 
             document.getElementById('mat-search').addEventListener('input', applyFilters);
             document.getElementById('mat-inv-filter').addEventListener('change', applyFilters);
