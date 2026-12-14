@@ -439,25 +439,38 @@
             white-space: nowrap;
         }
 
-        /* Summary badges — full-width row above filters, autosize left to right */
+        /* Summary badges + filters on ONE row; wraps (filters drop below) on narrow screens */
+        .toa-top-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px 12px;
+            margin-bottom: 8px;
+        }
         .toa-summary {
             display: flex;
             flex-wrap: nowrap;
             align-items: stretch;
             gap: 6px;
-            width: 100%;
-            margin-bottom: 12px;
+            flex: 1 1 760px;
+            min-width: 0;
         }
+        .toa-top-filters { gap: 0.5rem; padding: 0; flex: 0 0 auto; }
+        .toa-top-filters .filter-item .form-select,
+        .toa-top-filters .filter-item .form-control { min-height: 34px; font-size: 0.88rem; padding: 0.25rem 0.5rem; }
+        .toa-top-filters .filter-item .form-select { min-width: 130px; }
+        .toa-top-filters .filter-item .toa-search-input { min-width: 100px; max-width: 120px; }
+        .toa-top-row .toa-columns-menu { left: auto; right: 0; }
         .toa-summary-badge {
             flex: 1 1 0;
             min-width: 0;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: clamp(4px, 0.8vw, 10px);
-            padding: clamp(10px, 1.2vw, 14px) clamp(8px, 1vw, 16px);
-            border-radius: 10px;
-            font-size: clamp(0.78rem, 1.1vw, 1.05rem);
+            gap: clamp(3px, 0.5vw, 8px);
+            padding: 7px clamp(6px, 0.7vw, 12px);
+            border-radius: 8px;
+            font-size: clamp(0.72rem, 0.9vw, 0.92rem);
             font-weight: 600;
             color: #fff;
             line-height: 1.2;
@@ -488,6 +501,25 @@
         .toa-badge--days.is-red    { background: #dc2626; }
         .toa-badge--cbm     { background: #16a34a; }
 
+        /* History dot on every summary badge (standard summary-trend-dot: green up / red down / grey none). */
+        .toa-summary-badge .toa-hist-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            min-width: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            cursor: pointer;
+            background: #9ca3af;
+            box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+            transition: transform 0.12s;
+        }
+        .toa-summary-badge .toa-hist-dot.up { background: #22c55e; }
+        .toa-summary-badge .toa-hist-dot.down { background: #ef4444; }
+        .toa-summary-badge .toa-hist-dot.flat,
+        .toa-summary-badge .toa-hist-dot.none { background: #9ca3af; }
+        .toa-summary-badge .toa-hist-dot:hover { transform: scale(1.3); }
+
         /* Days history graph — same full-width layout as /all-marketplace-master */
         #toaDaysChartModal.modal {
             --tz-modal-width: 100%;
@@ -507,6 +539,7 @@
         }
         @media (max-width: 1100px) {
             .toa-summary {
+                flex: 1 1 100%;
                 overflow-x: auto;
                 scrollbar-width: thin;
             }
@@ -514,7 +547,7 @@
                 flex: 0 0 auto;
                 min-width: max-content;
                 font-size: 0.78rem;
-                padding: 10px 12px;
+                padding: 7px 12px;
             }
         }
 
@@ -758,31 +791,38 @@
 
     <div class="row">
         <div class="col-12">
-            {{-- Summary badges — full-width row above the card --}}
+            {{-- Summary badges + filters share ONE row to save vertical space (wraps on narrow screens) --}}
+            <div class="toa-top-row">
             <div class="toa-summary" aria-label="Summary">
                 <span class="toa-summary-badge toa-badge--pending" title="Pending items in current view">
+                    <span class="summary-trend-dot none toa-hist-dot" data-metric="pending" role="button" tabindex="0" title="Pending history" aria-label="Pending history"></span>
                     <span class="label">🕒 Pending</span>
                     <span class="value" id="pendingItemsCount">00</span>
                 </span>
                 <span class="toa-summary-badge toa-badge--suppliers" id="toaSupplierBadge" title="Distinct suppliers in current view">
+                    <span class="summary-trend-dot none toa-hist-dot" data-metric="suppliers" role="button" tabindex="0" title="Suppliers history" aria-label="Suppliers history"></span>
                     <span class="label">🏭 Suppliers</span>
                     <span class="value" id="toaSupplierCount">00</span>
                 </span>
                 <span class="toa-summary-badge toa-badge--findsup" id="toaFindSupplierBadge" role="button" tabindex="0"
                       title="Items with no supplier — click to show only these (click again to clear)">
+                    <span class="summary-trend-dot none toa-hist-dot" data-metric="find_supplier" role="button" tabindex="0" title="Find Supplier history" aria-label="Find Supplier history"></span>
                     <span class="label">🔍 Find Supplier</span>
                     <span class="value" id="toaFindSupplierCount">00</span>
                 </span>
                 <span class="toa-summary-badge toa-badge--linkm" id="toaLinkMBadge" role="button" tabindex="0"
                       title="Items with no Sourcing link — click to show only these (click again to clear)">
+                    <span class="summary-trend-dot none toa-hist-dot" data-metric="link_m" role="button" tabindex="0" title="Link M history" aria-label="Link M history"></span>
                     <span class="label">🔗 Link M</span>
                     <span class="value" id="toaLinkMCount">00</span>
                 </span>
                 <span class="toa-summary-badge toa-badge--categories" id="toaCategoryBadge" title="Distinct categories in current view">
+                    <span class="summary-trend-dot none toa-hist-dot" data-metric="categories" role="button" tabindex="0" title="Categories history" aria-label="Categories history"></span>
                     <span class="label">🗂️ Categories</span>
                     <span class="value" id="toaCategoryCount">00</span>
                 </span>
                 <span class="toa-summary-badge toa-badge--value" title="Order value — sum of CP × MOQ for visible rows">
+                    <span class="summary-trend-dot none toa-hist-dot" data-metric="value" role="button" tabindex="0" title="$ Value history" aria-label="Value history"></span>
                     <span class="label">$ Value</span>
                     <span class="value" id="totalOrderValue">0</span>
                 </span>
@@ -790,55 +830,59 @@
                       role="button" tabindex="0"
                       title="Average days since DOA for visible rows. Click for history graph."
                       data-exact-value="">
+                    <span class="summary-trend-dot none toa-hist-dot" data-metric="days" role="button" tabindex="0" title="Days history" aria-label="Days history"></span>
                     <span class="label">Days</span>
                     <span class="value" id="toaAverageDays">00</span>
                 </span>
                 <span class="toa-summary-badge toa-badge--cbm" title="Total CBM for visible rows">
+                    <span class="summary-trend-dot none toa-hist-dot" data-metric="cbm" role="button" tabindex="0" title="CBM history" aria-label="CBM history"></span>
                     <span class="label">📦 CBM</span>
                     <span class="value" id="totalCBM">00</span>
                 </span>
             </div>
+
+            {{-- Filters + search (labels live in placeholders / default options) --}}
+            <div class="d-flex flex-nowrap align-items-center to-order-filter-row toa-top-filters">
+                <div class="filter-item">
+                    <input type="text" id="toa-search-parent" class="form-control toa-search-input border border-primary" placeholder="Parent" aria-label="Parent">
+                </div>
+                <div class="filter-item">
+                    <input type="text" id="toa-search-sku" class="form-control toa-search-input border border-primary" placeholder="SKU" aria-label="SKU">
+                </div>
+                <div class="filter-item" title="Navigation — play by supplier">
+                    <div class="d-flex align-items-center gap-1">
+                        <div class="btn-group" role="group" aria-label="Navigation">
+                            <button id="play-backward" class="btn btn-light rounded-circle shadow-sm" style="width: 34px; height: 34px; padding: 0;" title="Previous supplier"><i class="fas fa-step-backward"></i></button>
+                            <button id="play-pause" class="btn btn-warning rounded-circle shadow-sm" style="width: 34px; height: 34px; padding: 0; display: none;" title="Stop supplier play"><i class="fas fa-pause"></i></button>
+                            <button id="play-auto" class="btn btn-primary rounded-circle shadow-sm" style="width: 34px; height: 34px; padding: 0;" title="Play by supplier"><i class="fas fa-play"></i></button>
+                            <button id="play-forward" class="btn btn-light rounded-circle shadow-sm" style="width: 34px; height: 34px; padding: 0;" title="Next supplier"><i class="fas fa-step-forward"></i></button>
+                        </div>
+                        <span class="badge bg-warning text-dark" id="toa-supplier-play-label" style="font-size:0.7rem;display:none;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title=""></span>
+                    </div>
+                </div>
+                <div class="filter-item">
+                    <select id="supplier-filter" class="form-select border border-primary exec-typeahead" title="Supplier" aria-label="Supplier" data-eta-placeholder="Supplier">
+                        <option value="">Supplier</option>
+                        <option value="__blank__">Blank / No supplier</option>
+                        @foreach($allSuppliers ?? [] as $s)
+                        <option value="{{ $s }}">{{ $s }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="filter-item toa-columns-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="toa-columns-btn" title="Show / hide columns" aria-label="Show / hide columns">
+                        <i class="fas fa-table-columns"></i>
+                    </button>
+                    <div id="toa-columns-menu" class="toa-columns-menu" style="display:none;"></div>
+                </div>
+            </div>
+            </div>{{-- /.toa-top-row --}}
             <span id="totalApprovedQty" class="d-none">00</span>
         </div>
         <div class="col-12">
             <div class="card shadow-sm">
                 <div class="card-body">
 
-                    {{-- Filters + search row (labels live in placeholders / default options) --}}
-                    <div class="d-flex flex-wrap align-items-center to-order-filter-row mb-3">
-                        <div class="filter-item">
-                            <input type="text" id="toa-search-parent" class="form-control toa-search-input border border-primary" placeholder="Parent" aria-label="Parent">
-                        </div>
-                        <div class="filter-item">
-                            <input type="text" id="toa-search-sku" class="form-control toa-search-input border border-primary" placeholder="SKU" aria-label="SKU">
-                        </div>
-                        <div class="filter-item" title="Navigation — play by supplier">
-                            <div class="d-flex align-items-center gap-1">
-                                <div class="btn-group" role="group" aria-label="Navigation">
-                                    <button id="play-backward" class="btn btn-light rounded-circle shadow-sm" style="width: 38px; height: 38px;" title="Previous supplier"><i class="fas fa-step-backward"></i></button>
-                                    <button id="play-pause" class="btn btn-warning rounded-circle shadow-sm" style="width: 38px; height: 38px; display: none;" title="Stop supplier play"><i class="fas fa-pause"></i></button>
-                                    <button id="play-auto" class="btn btn-primary rounded-circle shadow-sm" style="width: 38px; height: 38px;" title="Play by supplier"><i class="fas fa-play"></i></button>
-                                    <button id="play-forward" class="btn btn-light rounded-circle shadow-sm" style="width: 38px; height: 38px;" title="Next supplier"><i class="fas fa-step-forward"></i></button>
-                                </div>
-                                <span class="badge bg-warning text-dark" id="toa-supplier-play-label" style="font-size:0.7rem;display:none;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title=""></span>
-                            </div>
-                        </div>
-                        <div class="filter-item">
-                            <select id="supplier-filter" class="form-select border border-primary exec-typeahead" title="Supplier" aria-label="Supplier" data-eta-placeholder="Supplier">
-                                <option value="">Supplier</option>
-                                <option value="__blank__">Blank / No supplier</option>
-                                @foreach($allSuppliers ?? [] as $s)
-                                <option value="{{ $s }}">{{ $s }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="filter-item toa-columns-wrap">
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="toa-columns-btn" title="Show / hide columns" aria-label="Show / hide columns">
-                                <i class="fas fa-table-columns"></i>
-                            </button>
-                            <div id="toa-columns-menu" class="toa-columns-menu" style="display:none;"></div>
-                        </div>
-                    </div>
                     <div id="toa-bulk-edit-badge" class="d-none mb-2 p-2 rounded border bg-light align-items-center gap-2 flex-wrap" style="min-height: 40px;">
                         <span class="fw-semibold text-dark" id="toa-bulk-edit-count">0 selected</span>
                         <span class="text-muted small">Select rows with checkboxes, then use <strong>Action</strong> for bulk field edits or <strong>CL Bulk Edit</strong> for the pre-order checklist.</span>
@@ -5131,10 +5175,20 @@
                         daysBadge.title = 'Average days since DOA (' + totalOrderDays + ' ÷ ' + pendingItems +
                             ' = ' + days + '). Green < 7 · Yellow 7–15 · Red > 15. Click for history.';
                     }
-                    // Persist today's Days snapshot for the history graph (debounced).
-                    if (typeof persistToaDaysSnapshot === 'function') {
-                        persistToaDaysSnapshot(days);
-                    }
+                }
+
+                // History dots: remember exact live values, colour dots vs yesterday, persist today's snapshot.
+                if (typeof toaBadgeLiveUpdate === 'function') {
+                    toaBadgeLiveUpdate({
+                        pending: pendingItems,
+                        suppliers: supplierSet.size,
+                        find_supplier: noSupplierItems,
+                        link_m: noSourcingItems,
+                        categories: categorySet.size,
+                        value: totalOrderValue,
+                        days: pendingItems > 0 ? Math.round(totalOrderDays / pendingItems) : 0,
+                        cbm: totalCBM,
+                    });
                 }
             }
 
@@ -6042,21 +6096,89 @@
             let toaDaysChartInstance = null;
             let toaDaysChartDays = 30;
             let toaDaysChartAjax = null;
-            let toaDaysPersistTimer = null;
-            let toaDaysLastPersisted = null;
+            var toaDaysPersistTimer = null;
+            var toaBadgeLastPersistedJson = '';
+            var toaBadgePrev = null;        // previous-day value per badge (from /badge-trends)
+            var toaBadgeTrendsLoading = false;
+            var toaBadgeLive = {};          // exact live value per badge
+            var toaHistMetric = 'days';
 
-            function persistToaDaysSnapshot(days) {
-                const n = Number(days);
-                if (!Number.isFinite(n)) return;
-                if (toaDaysLastPersisted === n) return;
+            // One entry per summary badge. `lower` = a lower value is the good direction
+            // (dot / chart colours flip, like ACOS elsewhere).
+            var TOA_BADGE_METRICS = {
+                pending:       { label: 'Pending',       lower: true  },
+                suppliers:     { label: 'Suppliers',     lower: false },
+                find_supplier: { label: 'Find Supplier', lower: true  },
+                link_m:        { label: 'Link M',        lower: true  },
+                categories:    { label: 'Categories',    lower: false },
+                value:         { label: '$ Value',       lower: false },
+                days:          { label: 'Days',          lower: true  },
+                cbm:           { label: 'CBM',           lower: false },
+            };
+
+            /** Dot colour vs yesterday: green = moved in the good direction, red = bad, grey = same / no history. */
+            function toaPaintHistDots() {
+                document.querySelectorAll('.toa-hist-dot[data-metric]').forEach(function (dot) {
+                    const metric = dot.getAttribute('data-metric');
+                    const cfg = TOA_BADGE_METRICS[metric];
+                    const live = toaBadgeLive[metric];
+                    const prev = toaBadgePrev ? toaBadgePrev[metric] : null;
+                    let cls = 'none';
+                    let tip = (cfg ? cfg.label : metric) + ' history';
+                    if (cfg && Number.isFinite(live) && prev !== null && prev !== undefined && Number.isFinite(Number(prev))) {
+                        const diff = live - Number(prev);
+                        if (Math.abs(diff) < 0.05) {
+                            cls = 'flat';
+                            tip += ' — same as yesterday (' + Math.round(prev).toLocaleString('en-US') + ')';
+                        } else {
+                            const good = cfg.lower ? diff < 0 : diff > 0;
+                            cls = good ? 'up' : 'down';
+                            tip += ' — ' + (diff > 0 ? '▲' : '▼') + ' ' + Math.round(Math.abs(diff)).toLocaleString('en-US') +
+                                ' vs yesterday (' + Math.round(prev).toLocaleString('en-US') + ')';
+                        }
+                    }
+                    dot.classList.remove('up', 'down', 'flat', 'none');
+                    dot.classList.add(cls);
+                    dot.title = tip;
+                });
+            }
+
+            function toaLoadBadgeTrends() {
+                if (toaBadgeTrendsLoading) return;
+                toaBadgeTrendsLoading = true;
+                fetch('/to-order-analysis/badge-trends', {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                })
+                    .then(function (r) { return r.json(); })
+                    .then(function (res) {
+                        toaBadgeTrendsLoading = false;
+                        if (res && res.success && res.prev) {
+                            toaBadgePrev = res.prev;
+                            toaPaintHistDots();
+                        }
+                    })
+                    .catch(function () { toaBadgeTrendsLoading = false; });
+            }
+
+            /** Called from updateCounts(): store exact values, repaint dots, persist today's snapshot (debounced). */
+            function toaBadgeLiveUpdate(values) {
+                const metrics = {};
+                Object.keys(values).forEach(function (k) {
+                    const n = Number(values[k]);
+                    if (!Number.isFinite(n)) return;
+                    toaBadgeLive[k] = n;
+                    metrics[k] = Math.round(n * 10) / 10;
+                });
+                if (toaBadgePrev === null) toaLoadBadgeTrends(); else toaPaintHistDots();
+
+                const json = JSON.stringify(metrics);
+                if (json === toaBadgeLastPersistedJson) return;
                 clearTimeout(toaDaysPersistTimer);
                 toaDaysPersistTimer = setTimeout(function () {
-                    toaDaysLastPersisted = n;
-                    fetch('/to-order-analysis/days-history?' + new URLSearchParams({
-                        days: '1',
-                        badge_value: String(n),
-                        persist_only: '1',
-                    }).toString(), {
+                    toaBadgeLastPersistedJson = json;
+                    const params = new URLSearchParams({ days: '1', persist_only: '1' });
+                    Object.keys(metrics).forEach(function (k) { params.set('metrics[' + k + ']', String(metrics[k])); });
+                    fetch('/to-order-analysis/days-history?' + params.toString(), {
                         headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
                     }).catch(function () {});
                 }, 1500);
@@ -6067,14 +6189,18 @@
                 return days + ' Days';
             }
 
-            function showToaDaysChart() {
+            function toaHistTitle() {
+                const cfg = TOA_BADGE_METRICS[toaHistMetric] || { label: toaHistMetric };
+                return 'Order — ' + cfg.label + ' (Rolling ' + toaDaysRangeLabel(toaDaysChartDays) + ')';
+            }
+
+            function showToaDaysChart(metric) {
+                toaHistMetric = TOA_BADGE_METRICS[metric] ? metric : 'days';
                 toaDaysChartDays = 30;
                 const rangeEl = document.getElementById('toaDaysChartRange');
                 if (rangeEl) rangeEl.value = '30';
                 const titleEl = document.getElementById('toaDaysChartTitle');
-                if (titleEl) {
-                    titleEl.textContent = 'Order — Days (Rolling ' + toaDaysRangeLabel(toaDaysChartDays) + ')';
-                }
+                if (titleEl) titleEl.textContent = toaHistTitle();
                 const modalEl = document.getElementById('toaDaysChartModal');
                 if (!modalEl) return;
                 bootstrap.Modal.getOrCreateInstance(modalEl).show();
@@ -6092,14 +6218,11 @@
                 if (container) container.style.display = 'none';
                 if (noData) noData.style.display = 'none';
 
-                const badge = document.getElementById('toaDaysBadge');
-                let badgeValue = parseFloat(badge && badge.getAttribute('data-exact-value'));
-                if (!Number.isFinite(badgeValue)) {
-                    badgeValue = parseFloat((document.getElementById('toaAverageDays')?.textContent || '').trim());
-                }
+                const badgeValue = toaBadgeLive[toaHistMetric];
                 const params = new URLSearchParams();
                 params.set('days', String(toaDaysChartDays));
-                if (Number.isFinite(badgeValue)) params.set('badge_value', String(badgeValue));
+                params.set('metric', toaHistMetric);
+                if (Number.isFinite(badgeValue)) params.set('badge_value', String(Math.round(badgeValue * 10) / 10));
 
                 const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
                 toaDaysChartAjax = controller || null;
@@ -6151,10 +6274,13 @@
                 const fmtVal = function (v) { return Math.round(v).toLocaleString('en-US'); };
 
                 // Reference panel — same colors as /all-marketplace-master
-                // (positive = red, zero = green). Days: lower is better.
-                const refRed = '#dc3545';
+                // (positive = red, zero = green) for lower-is-better badges (Days, Pending, Find Supplier, Link M).
+                // Higher-is-better badges (Suppliers, Categories, $ Value, CBM) flip: positive = green, zero = grey.
+                const histCfg = TOA_BADGE_METRICS[toaHistMetric] || { label: toaHistMetric, lower: true };
+                const lowerBetter = !!histCfg.lower;
+                const refRed = lowerBetter ? '#dc3545' : '#198754';
                 const refGray = '#6c757d';
-                const refGreen = '#198754';
+                const refGreen = lowerBetter ? '#198754' : '#dc3545';
                 const highestEl = document.getElementById('toaDaysHighest');
                 const medianEl = document.getElementById('toaDaysMedian');
                 const lowestEl = document.getElementById('toaDaysLowest');
@@ -6172,14 +6298,17 @@
                 }
 
                 // Dot colors inverted (like ACOS): lower vs yesterday = green (good), higher = red.
+                // Higher-is-better badges flip the colours.
+                const goodColor = '#28a745';
+                const badColor = '#dc3545';
                 const dotColors = values.map(function (v, i) {
                     if (i === 0) return '#6c757d';
-                    return v < values[i - 1] ? '#28a745'
-                         : v > values[i - 1] ? '#dc3545'
-                         : '#6c757d';
+                    if (v === values[i - 1]) return '#6c757d';
+                    const down = v < values[i - 1];
+                    return (down === lowerBetter) ? goodColor : badColor;
                 });
                 const labelColors = values.map(function (v) {
-                    return v === 0 ? '#198754' : v > 0 ? '#dc3545' : '#6c757d';
+                    return v === 0 ? refGreen : v > 0 ? refRed : refGray;
                 });
 
                 const medianLinePlugin = {
@@ -6224,7 +6353,7 @@
                     data: {
                         labels: labels,
                         datasets: [{
-                            label: 'Days',
+                            label: histCfg.label,
                             data: values,
                             backgroundColor: 'rgba(108,117,125,0.08)',
                             borderColor: '#adb5bd',
@@ -6297,18 +6426,33 @@
                 toaDaysChartDays = days;
                 const titleEl = document.getElementById('toaDaysChartTitle');
                 if (titleEl) {
-                    titleEl.textContent = 'Order — Days (Rolling ' + toaDaysRangeLabel(days) + ')';
+                    titleEl.textContent = toaHistTitle();
                 }
                 loadToaDaysChart();
             });
 
+            // History dots on every summary badge. stopPropagation so the Find Supplier / Link M
+            // filter toggles and the Days badge click don't also fire.
+            document.querySelectorAll('.toa-hist-dot[data-metric]').forEach(function (dot) {
+                const open = function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showToaDaysChart(dot.getAttribute('data-metric'));
+                };
+                dot.addEventListener('click', open);
+                dot.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter' || e.key === ' ') open(e);
+                });
+            });
+
+            // Days badge keeps its existing "click for history" behaviour.
             const toaDaysBadgeEl = document.getElementById('toaDaysBadge');
             if (toaDaysBadgeEl) {
-                toaDaysBadgeEl.addEventListener('click', function () { showToaDaysChart(); });
+                toaDaysBadgeEl.addEventListener('click', function () { showToaDaysChart('days'); });
                 toaDaysBadgeEl.addEventListener('keydown', function (e) {
-                    if (e.key === 'Enter' || e.key === ' ') {
+                    if ((e.key === 'Enter' || e.key === ' ') && e.target === toaDaysBadgeEl) {
                         e.preventDefault();
-                        showToaDaysChart();
+                        showToaDaysChart('days');
                     }
                 });
             }

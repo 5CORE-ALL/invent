@@ -38,6 +38,11 @@ class ToOrderAnalysisController extends Controller
 
     private const DAYS_HISTORY_TZ = 'America/Los_Angeles';
 
+    /** Summary badges that have a history dot. Allowed `metric` values for the history endpoints. */
+    private const BADGE_HISTORY_METRICS = [
+        'days', 'pending', 'suppliers', 'find_supplier', 'link_m', 'categories', 'value', 'cbm',
+    ];
+
     protected $apiController;
 
     public function __construct(ApiController $apiController)
@@ -2303,30 +2308,80 @@ class ToOrderAnalysisController extends Controller
      */
     private function persistDaysSnapshot(float $days): void
     {
+        $this->persistBadgeSnapshot('days', $days);
+    }
+
+    /** channel + JSON key where a badge metric's daily snapshot is stored. */
+    private function badgeHistoryStore(string $metric): array
+    {
+        if ($metric === 'days') {
+            return [self::DAYS_HISTORY_CHANNEL, 'avg_days'];
+        }
+
+        return ['to_order_badge_'.$metric, 'value'];
+    }
+
+    /**
+     * Persist today's snapshot of one summary badge (Pacific day) for its history graph.
+     */
+    private function persistBadgeSnapshot(string $metric, float $value): void
+    {
+        if (! in_array($metric, self::BADGE_HISTORY_METRICS, true)) {
+            return;
+        }
         try {
             if (! Schema::hasTable('channel_master_daily_data')) {
                 return;
             }
 
+            [$channel, $key] = $this->badgeHistoryStore($metric);
             $today = Carbon::now(self::DAYS_HISTORY_TZ)->toDateString();
             $existing = ChannelMasterSummary::query()
-                ->where('channel', self::DAYS_HISTORY_CHANNEL)
+                ->where('channel', $channel)
                 ->whereDate('snapshot_date', $today)
                 ->first();
             $sd = is_array($existing?->summary_data) ? $existing->summary_data : [];
-            $sd['avg_days'] = round($days, 1);
+            $sd[$key] = round($value, 1);
             $sd['captured_at'] = Carbon::now(self::DAYS_HISTORY_TZ)->toDateTimeString();
 
             ChannelMasterSummary::updateOrCreate(
-                ['channel' => self::DAYS_HISTORY_CHANNEL, 'snapshot_date' => $today],
+                ['channel' => $channel, 'snapshot_date' => $today],
                 [
                     'summary_data' => $sd,
-                    'notes' => 'Order page average Days since DOA snapshot (Pacific)',
+                    'notes' => 'Order page badge snapshot: '.$metric.' (Pacific)',
                 ]
             );
         } catch (\Throwable $e) {
-            Log::warning('persistDaysSnapshot failed: '.$e->getMessage());
+            Log::warning('persistBadgeSnapshot failed: '.$e->getMessage());
         }
+    }
+
+    /**
+     * Previous-day value per badge (latest snapshot before today) — drives the history dot colour.
+     * GET /to-order-analysis/badge-trends
+     */
+    public function getBadgeTrends()
+    {
+        $prev = [];
+        try {
+            if (Schema::hasTable('channel_master_daily_data')) {
+                $today = Carbon::now(self::DAYS_HISTORY_TZ)->toDateString();
+                foreach (self::BADGE_HISTORY_METRICS as $metric) {
+                    [$channel, $key] = $this->badgeHistoryStore($metric);
+                    $row = ChannelMasterSummary::query()
+                        ->where('channel', $channel)
+                        ->whereDate('snapshot_date', '<', $today)
+                        ->orderBy('snapshot_date', 'desc')
+                        ->first(['snapshot_date', 'summary_data']);
+                    $sd = is_array($row?->summary_data) ? $row->summary_data : [];
+                    $prev[$metric] = isset($sd[$key]) && is_numeric($sd[$key]) ? (float) $sd[$key] : null;
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('getBadgeTrends failed: '.$e->getMessage());
+        }
+
+        return response()->json(['success' => true, 'prev' => $prev]);
     }
 
     /**
@@ -2336,14 +2391,29 @@ class ToOrderAnalysisController extends Controller
     public function getDaysHistory(Request $request)
     {
         $days = (int) $request->input('days', 30);
+        $metric = (string) $request->input('metric', 'days');
+        if (! in_array($metric, self::BADGE_HISTORY_METRICS, true)) {
+            return response()->json(['success' => false, 'message' => 'Unknown metric'], 422);
+        }
+        [$historyChannel, $historyKey] = $this->badgeHistoryStore($metric);
         $badgeValue = $request->input('badge_value');
         $live = ($badgeValue !== null && $badgeValue !== '' && is_numeric($badgeValue))
             ? round((float) $badgeValue, 1)
             : 0.0;
 
-        // Lightweight persist-only ping from the badge (no chart payload needed).
+        // Lightweight persist-only ping from the badges (no chart payload needed).
+        // `metrics[name]=value` persists several badges in one request.
         if ($request->boolean('persist_only')) {
-            $this->persistDaysSnapshot($live);
+            $batch = $request->input('metrics');
+            if (is_array($batch)) {
+                foreach ($batch as $name => $val) {
+                    if (is_numeric($val)) {
+                        $this->persistBadgeSnapshot((string) $name, (float) $val);
+                    }
+                }
+            } else {
+                $this->persistBadgeSnapshot($metric, $live);
+            }
 
             return response()->json(['success' => true]);
         }
@@ -2351,7 +2421,7 @@ class ToOrderAnalysisController extends Controller
         $chartData = [];
         if (Schema::hasTable('channel_master_daily_data')) {
             $query = ChannelMasterSummary::query()
-                ->where('channel', self::DAYS_HISTORY_CHANNEL)
+                ->where('channel', $historyChannel)
                 ->orderBy('snapshot_date', 'asc');
 
             if ($days > 0) {
@@ -2366,7 +2436,7 @@ class ToOrderAnalysisController extends Controller
                 $chartData[] = [
                     'date' => Carbon::parse($dateKey, self::DAYS_HISTORY_TZ)->format('M d'),
                     'date_key' => $dateKey,
-                    'value' => round((float) ($sd['avg_days'] ?? 0), 1),
+                    'value' => round((float) ($sd[$historyKey] ?? 0), 1),
                 ];
             }
         }
@@ -2390,7 +2460,7 @@ class ToOrderAnalysisController extends Controller
             ];
         }
 
-        $this->persistDaysSnapshot($live);
+        $this->persistBadgeSnapshot($metric, $live);
 
         return response()->json([
             'success' => true,

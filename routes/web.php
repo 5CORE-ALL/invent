@@ -6477,6 +6477,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/to-order-analysis-new', 'toOrderAnalysisNew')->name('to.order.analysis.new');
         Route::get('/to-order-analysis/data', 'getToOrderAnalysis')->name('to.order.analysis.data');
         Route::get('/to-order-analysis/days-history', 'getDaysHistory')->name('to.order.analysis.days.history');
+        Route::get('/to-order-analysis/badge-trends', 'getBadgeTrends')->name('to.order.analysis.badge.trends');
         Route::post('/update-link', 'updateLink')->name('update.rfq.link');
         Route::post('/to-order-analysis/bulk-update-supplier', 'bulkUpdateSupplier')->name('to.order.analysis.bulk.supplier');
         Route::post('/to-order-analysis/bulk-update-category', 'bulkUpdateCategory')->name('to.order.analysis.bulk.category');
