@@ -1954,13 +1954,13 @@
                 if (r.forwarder_id && byId[String(r.forwarder_id)] !== undefined) return Number(byId[String(r.forwarder_id)]);
                 return Number(byName[String(r.forwarder || '').trim().toLowerCase()] || 0);
             }
-            // Clear column: "C" wipes this forwarder's submitted quote so a fresh one can be requested (not for approved quotes).
+            // Clear column: "C" wipes this forwarder's (or manual) quote so a fresh one can be requested (not for approved quotes).
             function clearCell(r) {
-                if (r.manual) return '<td class="text-center"><span class="text-muted">—</span></td>';
                 const has = r.total !== null && r.total !== undefined && r.total !== '';
                 const off = !canEdit || !has || !!r.approved_at;
-                const tip = !has ? 'No quote to clear' : (r.approved_at ? 'Approved quote cannot be cleared' : 'Clear ' + (r.forwarder || '') + '\'s quote so a fresh one can be requested');
-                return '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger qf-clear fw-bold" data-id="' + r.id + '" style="min-width:30px;padding:1px 8px;"' +
+                const who = r.manual ? (r.forwarder || 'this') + ' (manual)' : (r.forwarder || '');
+                const tip = !has ? 'No quote to clear' : (r.approved_at ? 'Approved quote cannot be cleared' : 'Clear ' + who + '\'s quote so a fresh one can be requested');
+                return '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger qf-clear fw-bold" data-id="' + esc(String(r.id)) + '" style="min-width:30px;padding:1px 8px;"' +
                     (off ? ' disabled' : '') + ' title="' + esc(tip) + '">C</button></td>';
             }
             function histCell(r) {
@@ -2109,17 +2109,21 @@
             });
             // Clear (C): single row button, or bulk for every ticked forwarder that has a quote (approved ones are skipped).
             function qfClearable() {
-                return (qfAllReqs || []).filter(r => !r.manual && qfSel.has(String(r.id)) && !r.approved_at &&
+                return (qfAllReqs || []).filter(r => qfSel.has(String(r.id)) && !r.approved_at &&
                     r.total !== null && r.total !== undefined && r.total !== '');
             }
             async function qfClear(list) {
                 if (!list.length) return;
-                const names = list.map(r => r.forwarder).join(', ');
-                if (!confirm('Clear the submitted quote of: ' + names + '?\n\nTheir form becomes blank again so you can send it to them for fresh data. ' +
+                const names = list.map(r => r.forwarder + (r.manual ? ' (manual)' : '')).join(', ');
+                if (!confirm('Clear the submitted quote of: ' + names + '?\n\nThe form becomes blank again so you can request fresh data. ' +
                     'A copy of the cleared quote is kept in the log.')) return;
                 const cn = document.getElementById('qfContainer').textContent;
                 try {
-                    const j = await api(urls.clear, 'POST', { container_number: cn, request_ids: list.map(r => Number(r.id)) });
+                    const j = await api(urls.clear, 'POST', {
+                        container_number: cn,
+                        request_ids: list.filter(r => !r.manual).map(r => Number(r.id)),
+                        quote_ids: list.filter(r => r.manual).map(r => Number(r.quote_id)),
+                    });
                     table.updateData([{ container_number: j.container_number, quotes: j.quotes, requests: j.requests }]);
                     reformatContainer(j.container_number);
                     qfManual = (j.quotes || []).filter(q => q.manual);

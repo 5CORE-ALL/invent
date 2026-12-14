@@ -248,9 +248,14 @@ class ContainerQuotationController extends Controller
 
         $data = $request->validate([
             'container_number' => 'required|string|max:255',
-            'request_ids' => 'required|array|min:1|max:100',
+            'request_ids' => 'nullable|array|max:100',
             'request_ids.*' => 'integer',
+            'quote_ids' => 'nullable|array|max:100',   // manual quotes (entered by hand, no forwarder request)
+            'quote_ids.*' => 'integer',
         ]);
+        if (empty($data['request_ids']) && empty($data['quote_ids'])) {
+            return response()->json(['success' => false, 'message' => 'Nothing selected to clear.'], 422);
+        }
 
         $container = trim($data['container_number']);
         if (! in_array($container, $this->readyToShipContainers(), true)) {
@@ -269,9 +274,32 @@ class ContainerQuotationController extends Controller
         $skipped = [];
 
         $reqs = ContainerQuoteRequest::where('container_number', $container)
-            ->whereIn('id', array_map('intval', $data['request_ids']))->orderBy('id')->get();
+            ->whereIn('id', array_map('intval', $data['request_ids'] ?? []))->orderBy('id')->get();
+        $manual = ContainerQuoteReceived::where('container_number', $container)->whereNull('request_id')
+            ->whereIn('id', array_map('intval', $data['quote_ids'] ?? []))->orderBy('id')->get();
 
-        DB::transaction(function () use ($reqs, $container, $user, $hasRevs, &$cleared, &$skipped) {
+        DB::transaction(function () use ($reqs, $manual, $container, $user, $hasRevs, &$cleared, &$skipped) {
+            // Manual quotes: a copy goes to the log, then the row is removed (its screenshot file is kept for the log).
+            foreach ($manual as $q) {
+                $label = trim((string) $q->forwarder) !== '' ? $q->forwarder : 'Manual quote';
+                if (! empty($q->approved_at)) {
+                    $skipped[] = $label.' (manual): approved quote cannot be cleared';
+                    continue;
+                }
+                DB::table('container_quote_clear_log')->insert([
+                    'request_id' => 0,
+                    'container_number' => $container,
+                    'forwarder' => $label.' (manual)',
+                    'snapshot' => json_encode(['quote' => $q->toArray(), 'manual' => true], JSON_UNESCAPED_UNICODE),
+                    'cleared_by' => $user,
+                    'cleared_at' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                $q->delete();
+                $cleared[] = $label.' (manual)';
+            }
+
             foreach ($reqs as $req) {
                 $quote = ContainerQuoteReceived::where('request_id', $req->id)->first();
                 if (! $quote) {
