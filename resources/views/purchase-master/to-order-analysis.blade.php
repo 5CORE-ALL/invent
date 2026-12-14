@@ -446,6 +446,7 @@
         .toa-badge--pending { background: #2563eb; }
         .toa-badge--value   { background: #0891b2; }
         .toa-badge--suppliers { background: #7c3aed; }
+        .toa-badge--categories { background: #db2777; }
         .toa-badge--days    { background: #16a34a; cursor: pointer; transition: background 0.2s, transform 0.12s; }
         .toa-badge--days:hover { transform: translateY(-1px); filter: brightness(1.05); }
         .toa-badge--days.is-green  { background: #16a34a; }
@@ -732,6 +733,10 @@
                 <span class="toa-summary-badge toa-badge--suppliers" id="toaSupplierBadge" title="Distinct suppliers in current view">
                     <span class="label">🏭 Suppliers</span>
                     <span class="value" id="toaSupplierCount">00</span>
+                </span>
+                <span class="toa-summary-badge toa-badge--categories" id="toaCategoryBadge" title="Distinct categories in current view">
+                    <span class="label">🗂️ Categories</span>
+                    <span class="value" id="toaCategoryCount">00</span>
                 </span>
                 <span class="toa-summary-badge toa-badge--value" title="Order value — sum of CP × MOQ for visible rows">
                     <span class="label">$ Value</span>
@@ -4926,8 +4931,9 @@
             // Update counts & totals based on filtered rows
             function updateCounts() {
                 const tableData = table.getData("active");
-                let totalApproved=0, pendingItems=0, totalCBM=0, totalOrderDays=0, totalOrderValue=0, noSupplierItems=0;
+                let totalApproved=0, pendingItems=0, totalCBM=0, totalOrderDays=0, totalOrderValue=0, noSupplierItems=0, noCategoryItems=0;
                 const supplierSet = new Set();
+                const categorySet = new Set();
 
                 tableData.forEach(row => {
                     const qty = parseFloat(row["approved_qty"]) || 0;
@@ -4939,6 +4945,10 @@
                     const supplierName = String(row.Supplier || '').trim();
                     if (supplierName && supplierName !== '-') supplierSet.add(supplierName.toLowerCase());
                     else noSupplierItems++;
+
+                    const categoryName = String(row.Category || '').trim();
+                    if (categoryName && categoryName !== '-') categorySet.add(categoryName.toLowerCase());
+                    else noCategoryItems++;
 
                     const days = getDaysSinceDoa(row);
                     if (days !== null) totalOrderDays += days;
@@ -4953,6 +4963,15 @@
                 // Update the display counts immediately
                 document.getElementById("pendingItemsCount").innerText = pendingItems.toString();
                 document.getElementById("totalApprovedQty").innerText = totalApproved.toString();
+                const categoryCountEl = document.getElementById("toaCategoryCount");
+                if (categoryCountEl) {
+                    categoryCountEl.textContent = categorySet.size.toString();
+                    const categoryBadgeEl = document.getElementById("toaCategoryBadge");
+                    if (categoryBadgeEl) {
+                        categoryBadgeEl.title = 'Distinct categories in current view' +
+                            (noCategoryItems ? ' (' + noCategoryItems + ' item(s) without a category)' : '');
+                    }
+                }
                 const supplierCountEl = document.getElementById("toaSupplierCount");
                 if (supplierCountEl) {
                     supplierCountEl.textContent = supplierSet.size.toString();
