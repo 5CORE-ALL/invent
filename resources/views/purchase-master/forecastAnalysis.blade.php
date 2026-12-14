@@ -4156,6 +4156,9 @@
                 {
                     title: "MSL",
                     field: "msl",
+                    headerTooltip: "MSL = sum of the TOP 4 highest-selling months of all previous data\n" +
+                        "(all older months + last 12 months of Shopify sales; current month uses the higher of month-to-date and L30)\n" +
+                        "Click the green dot in a cell for the SKU breakdown.",
                     accessor: row => (row && (row["msl"] !== undefined && row["msl"] !== null)) ? row["msl"] : 0,
                     formatter: function(cell) {
                         const value = cell.getValue() || 0;
@@ -4192,6 +4195,7 @@
                                 activeMonths: row.msl_basis_months ?? 0,
                                 msl:         row["msl"]          ?? 0,
                                 mAvg:        row["m_avg"]        ?? 0,
+                                topMonths:   row.msl_top_months  ?? [],
                             };
                             openMonthModal(monthData, sku, mslInfo, row["L30"] ?? 0);
                         }
@@ -7140,10 +7144,12 @@
             l30Card.title = "Last 30 days";
             l30Card.querySelector(".month-title").title = "Last 30 days";
 
-            // MSL (lifetime) = (all sales: older months + last 12 months + L30) ÷ months inventory was available × 4.
+            // MSL = sum of the TOP 4 highest-selling months of all previous data.
             if (mslInfo) {
                 const shopifyTotal        = parseFloat(mslInfo.total)        || 0;
                 const shopifyActiveMonths = parseFloat(mslInfo.activeMonths) || 0;
+                const topMonthsList       = Array.isArray(mslInfo.topMonths) ? mslInfo.topMonths : [];
+                const topMonthsStr        = topMonthsList.length ? topMonthsList.join(' + ') : '0';
                 const shopifyMsl          = parseFloat(mslInfo.msl) || 0;
                 const mAvg                = parseFloat(mslInfo.mAvg)         || 0;
                 const shopifyMslStr  = String(Math.round(shopifyMsl));
@@ -7167,9 +7173,9 @@
                 formulaEl.innerHTML = `
                     <span style="font-weight:700; color:#047857; font-size:0.88rem; margin-right:4px;">MSL Formula</span>
 
-                    <span style="display:inline-flex; align-items:center; gap:6px;" title="Lifetime sales (older months + last 12 months + L30), divided by months inventory was available.">
-                        <span style="background:#dbeafe; color:#1d4ed8; font-size:0.7rem; font-weight:600; padding:1px 7px; border-radius:20px;">Shopify</span>
-                        <span style="color:#374151;"><strong>${shopifyTotal}</strong> ÷ <strong>${shopifyActiveMonths}</strong> mo × 4</span>
+                    <span style="display:inline-flex; align-items:center; gap:6px;" title="Sum of the 4 highest-selling months across all previous data (older months + last 12 months; current month = max of month-to-date and L30).">
+                        <span style="background:#dbeafe; color:#1d4ed8; font-size:0.7rem; font-weight:600; padding:1px 7px; border-radius:20px;">Top 4 months</span>
+                        <span style="color:#374151;"><strong>${topMonthsStr}</strong></span>
                         <span style="color:#6b7280;">=</span>
                         <span style="background:#065f46; color:#fff; font-weight:700; padding:3px 12px; border-radius:20px; font-size:0.9rem;">MSL: ${shopifyMslStr}</span>
                     </span>

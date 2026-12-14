@@ -152,6 +152,34 @@
             font-size: 0.875rem;
         }
 
+        /* Bulk Edit — right-side, full-height panel (--toa-inv-zoom compensates the 80% body zoom) */
+        #toaActionModal {
+            width: calc(var(--toa-inv-zoom, 1) * 100vw);
+            height: calc(var(--toa-inv-zoom, 1) * 100vh);
+            overflow: hidden;
+        }
+        #toaActionModal .modal-dialog.toa-modal-right {
+            position: fixed;
+            top: 0;
+            right: 0;
+            margin: 0;
+            width: 640px;
+            max-width: calc(var(--toa-inv-zoom, 1) * 100vw);
+            height: calc(var(--toa-inv-zoom, 1) * 100vh);
+            max-height: none;
+            transform: translateX(100%);
+            transition: transform 0.3s ease-out;
+        }
+        #toaActionModal.show .modal-dialog.toa-modal-right { transform: none; }
+        #toaActionModal .modal-dialog.toa-modal-right .modal-content {
+            height: 100%;
+            border: 0;
+            border-radius: 0;
+            box-shadow: -8px 0 28px rgba(0, 0, 0, 0.25);
+        }
+        #toaActionModal .modal-dialog.toa-modal-right .modal-header { border-radius: 0; }
+        #toaActionModal .modal-dialog.toa-modal-right .modal-body { overflow-y: auto; }
+
         .tabulator .tabulator-header {
             background: linear-gradient(90deg, #D8F3F3 0%, #D8F3F3 100%);
             border-bottom: 1px solid #403f3f;
@@ -1269,7 +1297,7 @@
          checkbox-selected rows. Only fields with a non-empty value are
          applied; leave any field blank to skip it. --}}
     <div class="modal fade" id="toaActionModal" tabindex="-1" aria-labelledby="toaActionModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-dialog toa-modal-right modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title fw-bold d-flex align-items-center m-0" id="toaActionModalLabel">
@@ -1622,6 +1650,10 @@
                     if (!el) return;
                     if (el.parentElement !== document.body) {
                         document.body.appendChild(el);
+                    }
+                    if (id === 'toaActionModal') {
+                        const z = parseFloat(document.body.style.zoom) || 1;
+                        el.style.setProperty('--toa-inv-zoom', z > 0 ? String(1 / z) : '1');
                     }
                     el.addEventListener('shown.bs.modal', fixBackdrop);
                     el.addEventListener('hidden.bs.modal', cleanupBackdrop);
@@ -2885,6 +2917,10 @@
                     },
                     {
                         title: "Sourcing Link",
+                        titleFormatter: function () {
+                            return '<span style="display:inline-block;text-align:center;">Sourcing<br>Link</span>';
+                        },
+                        headerHozAlign: "center",
                         field: "Sourcing",
                         width: 78,
                         minWidth: 64,
@@ -3325,6 +3361,8 @@
                     {
                         title: "Rating",
                         field: "rating",
+                        width: 62,
+                        minWidth: 56,
                         hozAlign: "center",
                         headerSort: true,
                         sorter: "number",

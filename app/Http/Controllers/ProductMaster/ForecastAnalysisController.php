@@ -1209,55 +1209,42 @@ class ForecastAnalysisController extends Controller
                 $item->{'Total'} = $totalSum;
                 $item->{'Total month'} = $totalMonthCount;
 
-                // MSL (lifetime) = (all sales: older months + last 12 months + L30) /
-                // months inventory was available × 4.
-                $invSlots = $invMonthsBySku[$sheetSku]
-                    ?? $invMonthsBySkuNoSp[str_replace(' ', '', $sheetSku)]
-                    ?? $invMonthsByCanonical[$canonicalSku($sheetSku)]
-                    ?? [];
+                // MSL = sum of the TOP 4 highest-selling months across ALL previous data
+                // (every month older than the 12-month window + the trailing 12 months).
+                // The current month is partial, so its candidate is max(month-to-date, L30)
+                // — L30 is a full 30-day sample and must not be counted on top of it.
                 $l30Qty = (int) ($item->L30 ?? 0);
-                $invNow = (int) ($item->INV ?? 0);
                 $shopifyMonthSum = 0;
-                $invAvailableMonths = 0;
+                $monthlyCandidates = [];
                 foreach ($mslWindow as $wm) {
-                    $month = $wm['name'];
-                    $shopifyVal = isset($months[$month]) && is_numeric($months[$month]) ? (int) $months[$month] : 0;
+                    $shopifyVal = isset($months[$wm['name']]) && is_numeric($months[$wm['name']]) ? (int) $months[$wm['name']] : 0;
                     $shopifyMonthSum += $shopifyVal;
-
-                    $slot = $wm['y'].'-'.$wm['m'];
-                    $hadInv = isset($invSlots[$slot]) || $shopifyVal > 0;
-                    if (! $hadInv && $wm['y'] === $mslCurrentY && $wm['m'] === $mslCurrentM && $invNow > 0) {
-                        $hadInv = true;
+                    if ($wm['y'] === $mslCurrentY && $wm['m'] === $mslCurrentM) {
+                        $shopifyVal = max($shopifyVal, $l30Qty);
                     }
-                    if ($hadInv) {
-                        $invAvailableMonths++;
-                    }
-                }
-                if ($invNow > 0 || $l30Qty > 0) {
-                    $invAvailableMonths++;
+                    $monthlyCandidates[] = $shopifyVal;
                 }
 
                 // Trailing-12-month basis (kept for Return Rate, whose returns are also 12 months).
                 $item->return_basis_qty = $shopifyMonthSum + $l30Qty;
 
-                // Lifetime: add every month older than the 12-month window. A month counts
-                // toward the divisor when stock was on hand or the SKU sold in it.
                 $olderQtySlots = $lookupOlderSlots($olderQtyBySku, $olderQtyByNoSp, $olderQtyByCanon, $sheetSku);
-                $olderInvSlots = $lookupOlderSlots($olderInvBySku, $olderInvByNoSp, $olderInvByCanon, $sheetSku);
-                $olderQty = (int) array_sum($olderQtySlots);
-                $olderSlotSet = $olderInvSlots;
-                foreach ($olderQtySlots as $olderSlot => $olderSlotQty) {
-                    if ((int) $olderSlotQty > 0) {
-                        $olderSlotSet[$olderSlot] = 0;
-                    }
+                foreach ($olderQtySlots as $olderSlotQty) {
+                    $monthlyCandidates[] = (int) $olderSlotQty;
                 }
-                $invAvailableMonths += count($olderSlotSet);
 
-                $shopifyBasisQty = $shopifyMonthSum + $l30Qty + $olderQty;
-                $msl = $invAvailableMonths > 0 ? ($shopifyBasisQty / $invAvailableMonths) * 4 : 0;
+                rsort($monthlyCandidates);
+                $topMonths = array_values(array_filter(
+                    array_slice($monthlyCandidates, 0, 4),
+                    fn ($qty) => $qty > 0
+                ));
+                $shopifyBasisQty = (int) array_sum($topMonths);
+                $invAvailableMonths = count($topMonths);
+                $msl = $shopifyBasisQty;
                 $item->msl_shopify = (int) round($msl);
                 $item->msl_basis_qty = $shopifyBasisQty;
                 $item->msl_basis_months = $invAvailableMonths;
+                $item->msl_top_months = $topMonths;
                 $item->msl = (int) round($msl);
 
                 $lp = is_numeric($item->{'LP'}) ? (float)$item->{'LP'} : 0;
@@ -1268,7 +1255,8 @@ class ForecastAnalysisController extends Controller
                 $item->amz_prc = $amzPrc;
                 $item->{'MSL_SP_AMZ'} = round($msl * $amzPrc / 4, 2);
 
-                $mAvg = $invAvailableMonths > 0 ? ($shopifyBasisQty / $invAvailableMonths) : 0.0;
+                // Monthly average = MSL ÷ 4 (MSL is the sum of 4 peak months).
+                $mAvg = $msl / 4;
                 $item->m_avg = round($mAvg, 6);
                 $moqVal = is_numeric($item->{'MOQ'} ?? null) ? (float) $item->{'MOQ'} : (float) preg_replace('/[^0-9.\-]/', '', (string) ($item->{'MOQ'} ?? ''));
                 $item->TAT = $mAvg > 0 ? (int) round($moqVal / $mAvg) : null;
@@ -1276,13 +1264,16 @@ class ForecastAnalysisController extends Controller
                 $l30Qty = (int) ($item->L30 ?? 0);
                 $invNow = (int) ($item->INV ?? 0);
                 $basisMonths = ($invNow > 0 || $l30Qty > 0) ? 1 : 0;
+                // Only L30 exists: the single known month is the top month.
+                $item->return_basis_qty = $l30Qty;
                 $item->msl_basis_qty = $l30Qty;
-                $item->msl_basis_months = $basisMonths;
-                $item->msl_shopify = $basisMonths > 0 ? (int) round(($l30Qty / $basisMonths) * 4) : 0;
+                $item->msl_basis_months = $l30Qty > 0 ? 1 : 0;
+                $item->msl_top_months = $l30Qty > 0 ? [$l30Qty] : [];
+                $item->msl_shopify = $l30Qty;
                 $item->msl = $item->msl_shopify;
                 $item->amz_prc = $resolveAmazonPrice($sheetSku);
                 $item->{'MSL_SP_AMZ'} = 0;
-                $item->m_avg = $basisMonths > 0 ? round($l30Qty / $basisMonths, 6) : 0.0;
+                $item->m_avg = round($l30Qty / 4, 6);
                 $item->TAT = null;
             }
 
