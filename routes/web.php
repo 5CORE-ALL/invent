@@ -726,6 +726,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/veeqo-chargebacks/sync-tiktok', [\App\Http\Controllers\Channels\VeeqoChargebackController::class, 'syncTikTok'])->name('veeqo.chargebacks.sync-tiktok');
     Route::post('/veeqo-chargebacks/fill-osize', [\App\Http\Controllers\Channels\VeeqoChargebackController::class, 'fillOsize'])->name('veeqo.chargebacks.fill-osize');
     Route::post('/veeqo-chargebacks/import', [\App\Http\Controllers\Channels\VeeqoChargebackController::class, 'import'])->name('veeqo.chargebacks.import');
+    Route::get('/return-label-pricing-check', [\App\Http\Controllers\Channels\ReturnLabelPricingCheckController::class, 'index'])->name('return.label.pricing.check');
+    Route::get('/return-label-pricing-check/data', [\App\Http\Controllers\Channels\ReturnLabelPricingCheckController::class, 'data'])->name('return.label.pricing.check.data');
+    Route::post('/return-label-pricing-check/save', [\App\Http\Controllers\Channels\ReturnLabelPricingCheckController::class, 'save'])->name('return.label.pricing.check.save');
     Route::get('/fourseller-orders-upload', [\App\Http\Controllers\Channels\FourSellerOrderUploadController::class, 'index'])->name('fourseller.orders.upload');
     Route::get('/fourseller-orders-upload/data', [\App\Http\Controllers\Channels\FourSellerOrderUploadController::class, 'data'])->name('fourseller.orders.upload.data');
     Route::get('/fourseller-orders-upload/summary', [\App\Http\Controllers\Channels\FourSellerOrderUploadController::class, 'summary'])->name('fourseller.orders.upload.summary');

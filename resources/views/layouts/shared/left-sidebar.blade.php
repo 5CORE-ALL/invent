@@ -285,7 +285,7 @@
             </li>
 
             @php
-                $ofNavOpen = request()->routeIs('order.fulfillment') || request()->routeIs('order.fulfillment.delivered') || request()->routeIs('order.fulfillment.transit') || request()->routeIs('order.fulfillment.scan-pending') || request()->routeIs('order.fulfillment.unpaid') || request()->routeIs('order.fulfillment.pending') || request()->routeIs('order.fulfillment.create-orders') || request()->routeIs('veeqo.chargebacks');
+                $ofNavOpen = request()->routeIs('order.fulfillment') || request()->routeIs('order.fulfillment.delivered') || request()->routeIs('order.fulfillment.transit') || request()->routeIs('order.fulfillment.scan-pending') || request()->routeIs('order.fulfillment.unpaid') || request()->routeIs('order.fulfillment.pending') || request()->routeIs('order.fulfillment.create-orders') || request()->routeIs('veeqo.chargebacks') || request()->routeIs('return.label.pricing.check');
             @endphp
             <li class="side-nav-item">
                 <a data-bs-toggle="collapse" href="#orderFulfillmentNav" aria-expanded="{{ $ofNavOpen ? 'true' : 'false' }}"
@@ -319,6 +319,9 @@
                         </li>
                         <li>
                             <a href="{{ route('veeqo.chargebacks') }}" class="{{ request()->routeIs('veeqo.chargebacks') ? 'active' : '' }}">Shipping Chargebacks</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('return.label.pricing.check') }}" class="{{ request()->routeIs('return.label.pricing.check') ? 'active' : '' }}">Return Label Pricing Check</a>
                         </li>
                     </ul>
                 </div>
