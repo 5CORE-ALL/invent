@@ -22,6 +22,7 @@ class ToOrderAnalysis extends Model
         'stage',
         'nrl',
         'sheet_link',
+        'sourcing_link',
         'supplier_name',
         'category_name',
         'exec',

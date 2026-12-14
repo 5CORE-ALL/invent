@@ -1307,13 +1307,24 @@
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold">Category</label>
+                            <div class="d-flex align-items-center justify-content-between">
+                                <label class="form-label fw-semibold mb-1">Category</label>
+                                <button type="button" id="toa-add-category-toggle" class="btn btn-link btn-sm p-0 mb-1 text-decoration-none fw-semibold">
+                                    <i class="mdi mdi-plus"></i> Add category
+                                </button>
+                            </div>
                             <select id="toa-action-category" class="form-select form-select-sm toa-action-select2" data-placeholder="— Keep current —">
                                 <option value="">— Keep current —</option>
                                 @foreach($allCategories ?? [] as $catName)
                                     <option value="{{ $catName }}">{{ $catName }}</option>
                                 @endforeach
                             </select>
+                            <div id="toa-add-category-box" class="input-group input-group-sm mt-2" style="display:none;">
+                                <input type="text" id="toa-add-category-name" class="form-control" maxlength="255" placeholder="New category name" autocomplete="off">
+                                <button type="button" id="toa-add-category-save" class="btn btn-primary">Add</button>
+                                <button type="button" id="toa-add-category-cancel" class="btn btn-outline-secondary">Cancel</button>
+                            </div>
+                            <div id="toa-add-category-msg" class="small mt-1" style="display:none;"></div>
                             <div class="form-text small">Type to search categories. Applies only to the selected row(s).</div>
                         </div>
                         <div class="col-md-6">
@@ -1350,6 +1361,10 @@
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">C link</label>
                             <input type="text" id="toa-action-clink" class="form-control form-control-sm" maxlength="500" placeholder="— Keep current —">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Sourcing link</label>
+                            <input type="url" id="toa-action-sourcing" class="form-control form-control-sm" maxlength="1000" placeholder="— Keep current —">
                         </div>
                         <div class="col-12">
                             <label class="form-label fw-semibold">Reviews (improvement note)</label>
@@ -2842,6 +2857,23 @@
                         width: 180,
                         headerTooltip: "Short name of product",
                     },
+                    {
+                        title: "Sourcing",
+                        field: "Sourcing",
+                        width: 78,
+                        minWidth: 64,
+                        hozAlign: "center",
+                        headerSort: false,
+                        download: false,
+                        headerTooltip: "Sourcing link — add/edit with the Action (edit) button",
+                        formatter: function (cell) {
+                            const url = String(cell.getValue() || '').trim();
+                            if (!url) return '<span class="text-muted">-</span>';
+                            return `<a href="${escapeHtmlAttr(url)}" target="_blank" rel="noopener noreferrer"
+                                class="btn btn-sm btn-outline-primary py-0 px-1" title="${escapeHtmlAttr(url)}" aria-label="Open sourcing link">
+                                <i class="mdi mdi-link"></i></a>`;
+                        },
+                    },
                     window.QcIssueCol.column('SKU'),
                     {
                         title: "Specs",
@@ -4020,6 +4052,7 @@
                     'Date of Appr': 'Date of Appr',
                     'Adv date': 'Adv date',
                     'Clink': 'Clink',
+                    'Sourcing': 'Sourcing',
                     'Reviews': 'Reviews'
                 };
                 const dataField = fieldMap[column] || column;
@@ -4052,7 +4085,7 @@
                         if (!res.ok || !data.success) {
                             throw new Error(data.message || 'Save failed');
                         }
-                        row.update({ [dataField]: value }, true);
+                        row.update({ [dataField]: (column === 'Sourcing' && data.value != null) ? data.value : value }, true);
                         if (column === 'Date of Appr') row.reformat();
                         ok++;
                     } catch (e) {
@@ -4086,7 +4119,86 @@
                 return { ok: ok, skipped: skipped, failed: failed };
             }
 
+            // Bulk Edit → "Add category": saves into the existing `categories` table
+            // (same endpoint as the Category list page) and selects it in the dropdown.
+            function toaAddCategoryMsg(text, isError) {
+                const $m = $('#toa-add-category-msg');
+                if (!text) { $m.hide().text(''); return; }
+                $m.text(text).removeClass('text-danger text-success').addClass(isError ? 'text-danger' : 'text-success').show();
+            }
+
+            function toaAddCategoryClose() {
+                $('#toa-add-category-box').hide();
+                $('#toa-add-category-name').val('');
+            }
+
+            $(document).on('click', '#toa-add-category-toggle', function () {
+                toaAddCategoryMsg('');
+                $('#toa-add-category-box').toggle();
+                if ($('#toa-add-category-box').is(':visible')) {
+                    $('#toa-add-category-name').trigger('focus');
+                }
+            });
+
+            $(document).on('click', '#toa-add-category-cancel', function () {
+                toaAddCategoryClose();
+                toaAddCategoryMsg('');
+            });
+
+            $(document).on('keydown', '#toa-add-category-name', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    $('#toa-add-category-save').trigger('click');
+                }
+            });
+
+            $(document).on('click', '#toa-add-category-save', async function () {
+                const $btn = $(this);
+                const name = ($('#toa-add-category-name').val() || '').trim();
+                if (!name) {
+                    toaAddCategoryMsg('Enter a category name.', true);
+                    return;
+                }
+                $btn.prop('disabled', true);
+                toaAddCategoryMsg('');
+                try {
+                    const res = await fetch('{{ route('category.create') }}', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                        },
+                        body: JSON.stringify({ category_name: name })
+                    });
+                    const data = await res.json().catch(function () { return {}; });
+                    if (!res.ok || data.success === false) {
+                        const msg = (data.errors && Object.values(data.errors).flat()[0]) || data.message || 'Could not add category.';
+                        throw new Error(msg);
+                    }
+                    const savedName = String((data.category && data.category.name) || name).trim();
+                    const $sel = $('#toa-action-category');
+                    const exists = $sel.find('option').filter(function () {
+                        return String(this.value).toLowerCase() === savedName.toLowerCase();
+                    }).length > 0;
+                    if (!exists) {
+                        $sel.append(new Option(savedName, savedName, false, false));
+                    }
+                    $sel.val(savedName).trigger('change');
+                    toaAddCategoryClose();
+                    toaAddCategoryMsg('Category "' + savedName + '" added and selected.', false);
+                } catch (err) {
+                    toaAddCategoryMsg(err.message || 'Could not add category.', true);
+                } finally {
+                    $btn.prop('disabled', false);
+                }
+            });
+
             function resetToaActionModalFields() {
+                toaAddCategoryClose();
+                toaAddCategoryMsg('');
                 const selectIds = ['#toa-action-supplier', '#toa-action-executive', '#toa-action-stage', '#toa-action-nrp', '#toa-action-category'];
                 selectIds.forEach(function (sel) {
                     const $el = $(sel);
@@ -4095,7 +4207,7 @@
                         $el.trigger('change');
                     }
                 });
-                $('#toa-action-moq, #toa-action-doa, #toa-action-clink, #toa-action-reviews').val('');
+                $('#toa-action-moq, #toa-action-doa, #toa-action-clink, #toa-action-sourcing, #toa-action-reviews').val('');
             }
 
             function initToaActionSelect2Search() {
@@ -4129,7 +4241,7 @@
                 const checks = [
                     '#toa-action-moq', '#toa-action-doa', '#toa-action-supplier', '#toa-action-category',
                     '#toa-action-executive', '#toa-action-nrp', '#toa-action-stage',
-                    '#toa-action-clink', '#toa-action-reviews'
+                    '#toa-action-clink', '#toa-action-sourcing', '#toa-action-reviews'
                 ];
                 return checks.some(function (sel) {
                     const el = document.querySelector(sel);
@@ -4313,6 +4425,7 @@
                     const nrpVal      = ($('#toa-action-nrp').val() || '').trim();
                     const stageVal    = ($stageSel.val() || '').trim();
                     const clinkVal    = ($('#toa-action-clink').val() || '').trim();
+                    const sourcingVal = ($('#toa-action-sourcing').val() || '').trim();
                     const reviewsVal  = ($('#toa-action-reviews').val() || '').trim();
 
                     const summary = [];
@@ -4368,6 +4481,12 @@
                         if (clinkVal) {
                             const res = await applyLinkColumnToRows(currentRows, 'Clink', clinkVal);
                             let line = 'C link: ' + res.ok + ' row(s)';
+                            if (res.failed.length) line += ' • errors: ' + res.failed.join('; ');
+                            summary.push(line);
+                        }
+                        if (sourcingVal) {
+                            const res = await applyLinkColumnToRows(currentRows, 'Sourcing', sourcingVal);
+                            let line = 'Sourcing link: ' + res.ok + ' row(s)';
                             if (res.failed.length) line += ' • errors: ' + res.failed.join('; ');
                             summary.push(line);
                         }
@@ -5141,7 +5260,7 @@
                 const TOA_COL_GROUP_KEYS = ['basic', 'grp1', 'grp2', 'others'];
                 const TOA_COL_GROUP_LABELS = { basic: 'basic', grp1: 'GRP1', grp2: 'GRP2', others: 'Others' };
                 const TOA_COL_GROUPS = {
-                    basic: ['Image', 'Parent', 'SKU', 'Supplier', 'Category', 'category_supplier_count', 'stage', 'Exec'],
+                    basic: ['Image', 'Parent', 'SKU', 'Sourcing', 'Supplier', 'Category', 'category_supplier_count', 'stage', 'Exec'],
                     grp1: ['msl', 'approved_qty', 'Date of Appr', 'doa_days', 'nr', 'pre_order_checklist_status'],
                     grp2: ['pkg_view', 'fix_view'],
                     others: [], // remainder

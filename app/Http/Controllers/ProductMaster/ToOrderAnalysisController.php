@@ -651,6 +651,7 @@ class ToOrderAnalysisController extends Controller
                     'rating'          => $rr['rating'],
                     'reviews'         => $rr['reviews'],
                     'sheet_link'      => $toOrder->sheet_link ?? '',
+                    'Sourcing'        => $toOrder->sourcing_link ?? '',
                     'Rfq Report Link' => $toOrder->rfq_report_link ?? '',
                     'stage'           => strtolower(trim((string) ($faItem->stage ?? ($forecast?->stage ?? '')))),
                     'nr'              => ($forecast ? ($forecast->nr ?? '') : ''),
@@ -1288,6 +1289,7 @@ class ToOrderAnalysisController extends Controller
             'date_apprvl' => $forecast?->date_apprvl ?? null,
             'rfq_form_link' => $forecast?->rfq_form_link ?? null,
             'sheet_link' => null,
+            'sourcing_link' => null,
             'rfq_report_link' => $forecast?->rfq_report ?? null,
             'supplier_name' => null,
             'exec' => null,
@@ -1310,8 +1312,18 @@ class ToOrderAnalysisController extends Controller
             return response()->json(['success' => false, 'message' => 'SKU is required']);
         }
 
-        if (!in_array($column, ['approved_qty','Date of Appr', 'RFQ Form Link', 'Rfq Report Link', 'sheet_link', 'Stage', 'nrl', 'Supplier', 'Category', 'order_qty', 'Adv date', 'Clink', 'Reviews', 'Exec'])) {
+        if (!in_array($column, ['approved_qty','Date of Appr', 'RFQ Form Link', 'Rfq Report Link', 'sheet_link', 'Stage', 'nrl', 'Supplier', 'Category', 'order_qty', 'Adv date', 'Clink', 'Reviews', 'Exec', 'Sourcing'])) {
             return response()->json(['success' => false, 'message' => 'Invalid column']);
+        }
+
+        if ($column === 'Sourcing') {
+            $value = trim((string) $value);
+            if ($value !== '' && ! preg_match('#^https?://#i', $value)) {
+                $value = 'https://'.$value;
+            }
+            if ($value !== '' && ! filter_var($value, FILTER_VALIDATE_URL)) {
+                return response()->json(['success' => false, 'message' => 'Enter a valid link.'], 422);
+            }
         }
 
         // DOA (Date of Approval) may only be edited by the president account.
@@ -1426,8 +1438,13 @@ class ToOrderAnalysisController extends Controller
                 'RFQ Form Link' => ToOrderSkuFieldSync::upsertToOrderField($sku, 'rfq_form_link', $value, $parentArg),
                 'Rfq Report Link' => ToOrderSkuFieldSync::upsertToOrderField($sku, 'rfq_report_link', $value, $parentArg),
                 'sheet_link' => ToOrderSkuFieldSync::upsertToOrderField($sku, 'sheet_link', $value, $parentArg),
+                'Sourcing' => ToOrderSkuFieldSync::upsertToOrderField($sku, 'sourcing_link', $value !== '' ? $value : null, $parentArg),
                 default => null,
             };
+
+            if ($column === 'Sourcing') {
+                return response()->json(['success' => true, 'value' => $value]);
+            }
 
             return response()->json(['success' => true]);
         } catch (\Throwable $e) {
