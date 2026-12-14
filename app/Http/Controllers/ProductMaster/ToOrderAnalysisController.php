@@ -377,6 +377,43 @@ class ToOrderAnalysisController extends Controller
     }
 
     /**
+     * "Itm pkg Cover" as shown on /dim-wt-master (item masters): Values.item_pkg_cover,
+     * else the first packing image. Returned as a site-root URL (or full URL), '' when none.
+     */
+    private function itemPkgCoverUrl($product): string
+    {
+        if (! $product || empty($product->Values)) {
+            return '';
+        }
+        $values = is_array($product->Values) ? $product->Values : json_decode((string) $product->Values, true);
+        if (! is_array($values)) {
+            return '';
+        }
+
+        $path = trim((string) ($values['item_pkg_cover'] ?? ''));
+        if ($path === '') {
+            $first = ($values['packing_images'] ?? [])[0] ?? null;
+            if (is_string($first)) {
+                $path = trim($first);
+            } elseif (is_array($first)) {
+                $path = trim((string) ($first['path'] ?? ''));
+            }
+        }
+        if ($path === '') {
+            return '';
+        }
+        if (preg_match('/^https?:\/\//i', $path)) {
+            return $path;
+        }
+
+        return '/'.ltrim($path, '/');
+    }
+
+    /**
+     * Specs + barcode data, resolved the same way as the Masters Barcode page (/masters-barcode):
+     * barcode code = product_master.barcode, falling back to the UPC; barcode image = Values.barcode_image
+     * (served from the site root, like the Masters page).
+     *
      * @return array{specs: string, barcode: string, barcode_image: string}
      */
     private function productMasterSpecsAndBarcode($product): array
@@ -390,13 +427,35 @@ class ToOrderAnalysisController extends Controller
         }
 
         $barcode = trim((string) ($product->barcode ?? ''));
+        $upc = '';
 
         if (! empty($product->Values)) {
             $valuesArray = is_array($product->Values) ? $product->Values : json_decode($product->Values, true);
             if (is_array($valuesArray)) {
                 $specs = isset($valuesArray['specs']) ? trim((string) $valuesArray['specs']) : '';
                 $barcodeImage = trim((string) ($valuesArray['barcode_image'] ?? $valuesArray['barcode_sku'] ?? ''));
+                foreach (['upc', 'UPC', 'gtin', 'ean', 'EAN'] as $key) {
+                    $raw = trim((string) ($valuesArray[$key] ?? ''));
+                    if ($raw === '' || $raw === '-') {
+                        continue;
+                    }
+                    if (is_numeric($raw)) {
+                        $raw = preg_replace('/\D/', '', (string) $raw) ?? '';
+                    }
+                    $raw = preg_replace('/\s+/', '', $raw) ?? '';
+                    if ($raw !== '') {
+                        $upc = $raw;
+                        break;
+                    }
+                }
             }
+        }
+
+        if ($barcode === '') {
+            $barcode = $upc;
+        }
+        if ($barcodeImage !== '' && ! preg_match('/^https?:\/\//i', $barcodeImage) && ! str_starts_with($barcodeImage, 'data:')) {
+            $barcodeImage = '/'.ltrim($barcodeImage, '/');
         }
 
         return ['specs' => $specs, 'barcode' => $barcode, 'barcode_image' => $barcodeImage];
@@ -658,6 +717,7 @@ class ToOrderAnalysisController extends Controller
                     'packing_instructions' => $packingInstructions,
                     'packing_cdr_path' => $packingCdrPath,
                     'instructions_item_pkg' => $instructionsItemPkg,
+                    'item_pkg_cover' => $this->itemPkgCoverUrl($product),
                     'instructions_carton_design' => $instructionsCartonDesign,
                     // Prefer to_order DOA; fall back to forecast_analysis.date_apprvl; else auto-stamped today.
                     'Date of Appr'    => $doaValue,
@@ -870,6 +930,7 @@ class ToOrderAnalysisController extends Controller
                     'packing_instructions' => $packing,
                     'packing_cdr_path' => $cdr,
                     'instructions_item_pkg' => $pkgRow && $pkgRow->instructions !== null ? (string) $pkgRow->instructions : '',
+                    'item_pkg_cover' => $this->itemPkgCoverUrl($product),
                     'instructions_carton_design' => $designRow && $designRow->instructions !== null ? (string) $designRow->instructions : '',
                     'issues' => $qcIssuesBySku[$sku] ?? '',
                     'qc_rating' => $rr['rating'],

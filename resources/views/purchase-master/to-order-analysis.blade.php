@@ -180,6 +180,226 @@
         #toaActionModal .modal-dialog.toa-modal-right .modal-header { border-radius: 0; }
         #toaActionModal .modal-dialog.toa-modal-right .modal-body { overflow-y: auto; }
 
+        /* ---------- Packaging & QC — full-height right-side panel ---------- */
+        #pkgModal {
+            width: calc(var(--toa-inv-zoom, 1) * 100vw);
+            height: calc(var(--toa-inv-zoom, 1) * 100vh);
+            overflow: hidden;
+        }
+        #pkgModal .modal-dialog.toa-pq-panel {
+            position: fixed;
+            top: 0;
+            right: 0;
+            margin: 0;
+            width: 1240px;
+            max-width: calc(var(--toa-inv-zoom, 1) * 100vw);
+            height: calc(var(--toa-inv-zoom, 1) * 100vh);
+            max-height: none;
+            transform: translateX(100%);
+            transition: transform 0.3s ease-out;
+        }
+        #pkgModal.show .modal-dialog.toa-pq-panel { transform: none; }
+        #pkgModal .modal-content {
+            height: 100%;
+            border: 0;
+            border-radius: 0;
+            background: #f4f6fb;
+            box-shadow: -12px 0 36px rgba(15, 23, 42, 0.28);
+        }
+        #pkgModal .pq-header {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #334155 100%);
+            color: #fff;
+            padding: 14px 20px;
+            border: 0;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        #pkgModal .pq-title { font-size: 1.05rem; font-weight: 700; margin: 0; letter-spacing: .2px; }
+        #pkgModal .pq-sku-chip {
+            display: inline-block;
+            margin-left: 10px;
+            padding: 3px 12px;
+            border-radius: 999px;
+            background: rgba(255,255,255,.14);
+            border: 1px solid rgba(255,255,255,.25);
+            font-size: .8rem;
+            font-weight: 600;
+        }
+        #pkgModal .pq-tabs { display: flex; gap: 6px; margin-left: auto; }
+        #pkgModal .pq-tab {
+            border: 0;
+            border-radius: 999px;
+            padding: 5px 14px;
+            font-size: .78rem;
+            font-weight: 700;
+            color: #fff;
+            cursor: pointer;
+            opacity: .92;
+            transition: transform .15s, opacity .15s;
+        }
+        #pkgModal .pq-tab:hover { opacity: 1; transform: translateY(-1px); }
+        #pkgModal .pq-tab-pkg { background: #2563eb; }
+        #pkgModal .pq-tab-qc  { background: #d97706; }
+        #pkgModal .pq-body {
+            padding: 14px 16px;
+            overflow: hidden;
+            min-height: 0;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            grid-template-rows: minmax(0, 1fr);
+            gap: 16px;
+        }
+
+        #pkgModal .pq-section {
+            --pq: #2563eb; --pq-soft: #eff6ff; --pq-line: #bfdbfe; --pq-ink: #1e3a8a;
+            background: #fff;
+            border: 1px solid var(--pq-line);
+            border-top: 4px solid var(--pq);
+            border-radius: 16px;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, .06);
+            margin: 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        #pkgModal .pq-section.pq-qc {
+            --pq: #d97706; --pq-soft: #fffbeb; --pq-line: #fde68a; --pq-ink: #92400e;
+        }
+        #pkgModal .pq-section-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 16px;
+            background: var(--pq-soft);
+            color: var(--pq-ink);
+            font-weight: 800;
+            font-size: .95rem;
+            letter-spacing: .3px;
+            border-bottom: 1px solid var(--pq-line);
+        }
+        #pkgModal .pq-section-icon {
+            width: 30px; height: 30px; border-radius: 10px;
+            display: inline-flex; align-items: center; justify-content: center;
+            background: var(--pq); color: #fff; font-size: .9rem;
+        }
+        #pkgModal .pq-section-body { padding: 12px 16px 10px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+
+        #pkgModal .pq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+        #pkgModal .pq-full { grid-column: 1 / -1; }
+        #pkgModal .pq-field label,
+        #pkgModal .pq-tile-label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: .7rem;
+            font-weight: 800;
+            letter-spacing: .6px;
+            text-transform: uppercase;
+            color: var(--pq);
+        }
+        #pkgModal .pq-section .form-control {
+            border-radius: 10px;
+            border: 1px solid var(--pq-line);
+            background: #fff;
+            font-size: .85rem;
+            padding: 6px 10px;
+            box-shadow: none;
+        }
+        #pkgModal .pq-section .form-control:focus {
+            border-color: var(--pq);
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--pq) 22%, transparent);
+        }
+        #pkgModal .pq-ro {
+            border: 1px dashed var(--pq-line);
+            background: var(--pq-soft);
+            color: #334155;
+            border-radius: 10px;
+            padding: 6px 10px;
+            font-size: .82rem;
+            white-space: pre-wrap;
+            word-break: break-word;
+            max-height: 110px;
+            overflow-y: auto;
+        }
+        #pkgModal .pq-ro a { color: var(--pq); font-weight: 600; text-decoration: none; }
+        #pkgModal .pq-barcode-preview {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 60px;
+            margin-bottom: 6px;
+            padding: 6px;
+            background: #fff;
+            border: 1px dashed var(--pq-line);
+            border-radius: 12px;
+        }
+        #pkgModal .pq-barcode-preview img { max-width: 100%; max-height: 80px; object-fit: contain; }
+        #pkgModal .pq-cover-box {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-top: 6px;
+            padding: 6px 10px;
+            background: var(--pq-soft);
+            border: 1px dashed var(--pq-line);
+            border-radius: 12px;
+        }
+        #pkgModal .pq-cover-label {
+            font-size: .68rem;
+            font-weight: 800;
+            letter-spacing: .6px;
+            text-transform: uppercase;
+            color: var(--pq);
+        }
+        #pkgModal .pq-cover-link img {
+            height: auto;
+            max-height: 90px;
+            max-width: 100%;
+            min-height: 40px;
+            object-fit: contain;
+            border-radius: 8px;
+            background: #fff;
+            border: 1px solid var(--pq-line);
+        }
+        #pkgModal .pq-tile { margin-bottom: 0; min-width: 0; }
+        #pkgModal .pq-section table { font-size: .8rem; }
+        #pkgModal .pq-section thead th {
+            background: var(--pq-soft) !important;
+            color: var(--pq-ink);
+            border-color: var(--pq-line) !important;
+            font-weight: 700;
+        }
+        #pkgModal .pq-section td { border-color: var(--pq-line) !important; }
+        #pkgModal .pq-section .btn-outline-primary {
+            --bs-btn-color: var(--pq); --bs-btn-border-color: var(--pq);
+            --bs-btn-hover-bg: var(--pq); --bs-btn-hover-border-color: var(--pq); --bs-btn-hover-color: #fff;
+            --bs-btn-active-bg: var(--pq); --bs-btn-active-border-color: var(--pq);
+            border-radius: 10px; font-weight: 600; font-size: .8rem;
+        }
+        #pkgModal .pq-footer {
+            background: #fff;
+            border-top: 1px solid #e2e8f0;
+            padding: 12px 20px;
+            gap: 8px;
+        }
+        #pkgModal #pkgModalSaveBtn {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            border: 0;
+            border-radius: 10px;
+            padding: 8px 22px;
+            font-weight: 700;
+            box-shadow: 0 6px 14px rgba(37, 99, 235, .35);
+        }
+        #pkgModal .pq-footer .btn-light { border-radius: 10px; font-weight: 600; }
+        /* Narrow screens: stack Packaging over QC and let the body scroll. */
+        @media (max-width: 900px) {
+            #pkgModal .pq-body { grid-template-columns: 1fr; grid-template-rows: none; overflow-y: auto; }
+            #pkgModal .pq-section { overflow: visible; }
+            #pkgModal .pq-section-body { overflow: visible; }
+            #pkgModal .pq-grid { grid-template-columns: 1fr; }
+        }
+
         .tabulator .tabulator-header {
             background: linear-gradient(90deg, #D8F3F3 0%, #D8F3F3 100%);
             border-bottom: 1px solid #403f3f;
@@ -1135,64 +1355,58 @@
         </div>
     </div>
 
-    <!-- PKG details modal: packaging / design / barcode / CDR / issues for a SKU -->
+    <!-- PKG & QC modal (merged): packaging / design / barcode / CDR + Issues, IR, Amz., LMP & Review for a SKU -->
     <div class="modal fade" id="pkgModal" tabindex="-1" aria-labelledby="pkgModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg">
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title fw-bold" id="pkgModalLabel">
-                        <i class="fas fa-box-open me-2"></i> Packaging Details <span id="pkgModalSku" class="ms-2 fw-normal"></span>
+        <div class="modal-dialog toa-pq-panel">
+            <div class="modal-content d-flex flex-column">
+                <div class="pq-header justify-content-between">
+                    <h5 class="pq-title" id="pkgModalLabel">
+                        <i class="fas fa-layer-group me-2"></i>Packaging &amp; QC<span id="pkgModalSku" class="pq-sku-chip"></span>
                     </h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body" id="pkgModalBody" style="background-color:#fff;"></div>
-                <div class="modal-footer">
+                <div class="pq-body flex-grow-1" id="pkgModalScroll">
+                    <section class="pq-section pq-pkg" id="pqPackagingSection">
+                        <div class="pq-section-head"><span class="pq-section-icon"><i class="fas fa-box-open"></i></span> Packaging</div>
+                        <div class="pq-section-body">
+                            <div class="pq-grid" id="pkgModalBody"></div>
+                        </div>
+                    </section>
+
+                    <section class="pq-section pq-qc" id="pqQcSection">
+                        <div class="pq-section-head"><span class="pq-section-icon"><i class="fas fa-wrench"></i></span> QC</div>
+                        <div class="pq-section-body">
+                            <div class="pq-grid">
+                                <div class="pq-tile">
+                                    <span class="pq-tile-label">Issues</span>
+                                    <div id="toaFixIssues"></div>
+                                </div>
+                                <div class="pq-tile">
+                                    <span class="pq-tile-label">Amz.</span>
+                                    <div id="toaFixAmz"></div>
+                                </div>
+                                <div class="pq-tile pq-full">
+                                    <span class="pq-tile-label">IR</span>
+                                    <div id="toaFixIr"></div>
+                                </div>
+                                <div class="pq-tile">
+                                    <span class="pq-tile-label">LMP</span>
+                                    <div id="toaFixLmp"></div>
+                                </div>
+                                <div class="pq-tile pq-full">
+                                    <span class="pq-tile-label">Review</span>
+                                    <div id="toaFixReview"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+                <div class="modal-footer pq-footer">
                     <span id="pkgModalStatus" class="me-auto small text-muted"></span>
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
                     <button type="button" class="btn btn-primary" id="pkgModalSaveBtn">
                         <i class="fas fa-save me-1"></i> Save
                     </button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Fix modal: Issues, IR, Amz., LMP & Review for a SKU -->
-    <div class="modal fade" id="toaFixModal" tabindex="-1" aria-labelledby="toaFixModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg">
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title fw-bold" id="toaFixModalLabel">
-                        <i class="fas fa-wrench me-2"></i> Fix <span id="toaFixModalSku" class="ms-2 fw-normal"></span>
-                    </h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body" style="background-color:#fff;">
-                    <div class="row g-4">
-                        <div class="col-lg-6">
-                            <h6 class="fw-bold text-secondary border-bottom pb-2 mb-3">Issues</h6>
-                            <div id="toaFixIssues"></div>
-                        </div>
-                        <div class="col-lg-6">
-                            <h6 class="fw-bold text-secondary border-bottom pb-2 mb-3">IR</h6>
-                            <div id="toaFixIr"></div>
-                        </div>
-                        <div class="col-lg-6">
-                            <h6 class="fw-bold text-secondary border-bottom pb-2 mb-3">Amz.</h6>
-                            <div id="toaFixAmz"></div>
-                        </div>
-                        <div class="col-lg-6">
-                            <h6 class="fw-bold text-secondary border-bottom pb-2 mb-3">LMP</h6>
-                            <div id="toaFixLmp"></div>
-                        </div>
-                        <div class="col-12">
-                            <h6 class="fw-bold text-secondary border-bottom pb-2 mb-3">Review</h6>
-                            <div id="toaFixReview"></div>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>
@@ -1681,6 +1895,15 @@
         @include('partials.lmp-ignore', ['lmpIgnorePart' => 'script'])
         document.addEventListener("DOMContentLoaded", function() {
             document.body.style.zoom = "80%";
+            // Browsers may report body.style.zoom as "80%" or "0.8" — normalise to a factor (0.8).
+            // (parseFloat("80%") is 80, which made the Bulk Edit panel / backdrop collapse to ~1% size.)
+            function toaBodyZoom() {
+                const raw = String(document.body.style.zoom || '').trim();
+                let z = parseFloat(raw);
+                if (!isFinite(z) || z <= 0) return 1;
+                if (raw.indexOf('%') !== -1 || z > 5) z = z / 100;
+                return z;
+            }
 
             document.documentElement.setAttribute("data-sidenav-size", "condensed");
 
@@ -1689,11 +1912,11 @@
                 const modalIds = [
                     'toaActionModal', 'toaPreOrderClModal', 'reviewModal', 'monthModal',
                     'toaLmpModal', 'toaMoqModal', 'toaDataModal', 'supplierCategoryModal',
-                    'pkgModal', 'toaFixModal', 'qcIssueModal', 'addSupplierModal'
+                    'pkgModal', 'qcIssueModal', 'addSupplierModal'
                 ];
 
                 function fixBackdrop() {
-                    const zoom = parseFloat(document.body.style.zoom) || 1;
+                    const zoom = toaBodyZoom();
                     const inv = zoom > 0 ? (1 / zoom) : 1;
                     document.querySelectorAll('.modal-backdrop').forEach(function (bd) {
                         bd.style.position = 'fixed';
@@ -1722,8 +1945,8 @@
                     if (el.parentElement !== document.body) {
                         document.body.appendChild(el);
                     }
-                    if (id === 'toaActionModal') {
-                        const z = parseFloat(document.body.style.zoom) || 1;
+                    if (id === 'toaActionModal' || id === 'pkgModal') {
+                        const z = toaBodyZoom();
                         el.style.setProperty('--toa-inv-zoom', z > 0 ? String(1 / z) : '1');
                     }
                     el.addEventListener('shown.bs.modal', fixBackdrop);
@@ -1951,7 +2174,11 @@
                 if (saveBtn) saveBtn.disabled = false;
                 activePkgTabulatorRow = tabulatorRow || null;
 
-                const html = Object.keys(TOA_DATA_FIELD_META).map(function(fieldKey) {
+                // Issues is shown in the QC half; order so short fields pair up two-per-row (fits the screen height).
+                const pkgOrder = ['barcode', 'instructions_item_pkg', 'ctn_instructions', 'packing_cdr_path', 'packing_instructions', 'instructions_carton_design'];
+                const pkgKeys = pkgOrder.filter(function (k) { return TOA_DATA_FIELD_META[k]; })
+                    .concat(Object.keys(TOA_DATA_FIELD_META).filter(function (k) { return k !== 'issues' && pkgOrder.indexOf(k) === -1; }));
+                const html = pkgKeys.map(function(fieldKey) {
                     const meta = TOA_DATA_FIELD_META[fieldKey] || { title: fieldKey };
                     const raw = String(rowData[fieldKey] ?? "").trim();
                     const title = escapeHtmlAttr(meta.title || fieldKey);
@@ -1960,7 +2187,7 @@
                     if (meta.editable) {
                         if (meta.multiline) {
                             valueHtml = `<textarea class="form-control pkg-modal-input" data-field="${escapeHtmlAttr(fieldKey)}"
-                                rows="3" maxlength="${meta.maxLength || 2000}"
+                                rows="2" maxlength="${meta.maxLength || 2000}"
                                 placeholder="Enter ${title}…">${escapeHtml(raw)}</textarea>`;
                         } else {
                             valueHtml = `<input type="text" class="form-control pkg-modal-input" data-field="${escapeHtmlAttr(fieldKey)}"
@@ -1968,26 +2195,66 @@
                                 placeholder="Enter ${title}…">`;
                         }
                     } else if (!raw) {
-                        valueHtml = '<div class="border rounded p-2 bg-light" style="font-size:13px;"><span class="text-danger fst-italic">No data</span></div>';
+                        valueHtml = '<div class="pq-ro"><span class="text-danger fst-italic">No data</span></div>';
                     } else if (meta.isFilePath) {
                         const url = toaFileUrl(raw);
                         const name = raw.split(/[/\\]/).pop() || raw;
-                        valueHtml = `<div class="border rounded p-2 bg-light" style="font-size:13px;">
-                            <a href="${escapeHtmlAttr(url)}" target="_blank" rel="noopener noreferrer">
-                            <i class="fas fa-file-arrow-down me-1"></i>${escapeHtmlAttr(name)}</a></div>`;
+                        valueHtml = `<div class="pq-ro"><a href="${escapeHtmlAttr(url)}" target="_blank" rel="noopener noreferrer"><i class="fas fa-file-arrow-down me-1"></i>${escapeHtmlAttr(name)}</a></div>`;
                     } else {
-                        valueHtml = `<div class="border rounded p-2 bg-light" style="font-size:13px;white-space:pre-wrap;">${escapeHtml(raw)}</div>`;
+                        valueHtml = `<div class="pq-ro">${escapeHtml(raw)}</div>`;
                     }
 
-                    return `<div class="pkg-modal-item mb-3">
-                        <label class="fw-bold text-primary mb-1 d-block">${title}</label>
+                    // Barcode: show the Masters-page barcode image (stored image, else rendered from the code).
+                    if (fieldKey === 'barcode') {
+                        const imgUrl = String(rowData.barcode_image || '').trim();
+                        const code = raw;
+                        let src = imgUrl;
+                        if (!src && code) {
+                            src = 'https://bwipjs-api.metafloor.com/?bcid=code128&text=' + encodeURIComponent(code)
+                                + '&scale=2&height=10&includetext&backgroundcolor=ffffff';
+                        }
+                        const preview = src
+                            ? `<div class="pq-barcode-preview"><img src="${escapeHtmlAttr(src)}" alt="Barcode" loading="lazy"
+                                onerror="this.closest('.pq-barcode-preview').innerHTML='<span class=&quot;text-muted small&quot;>Barcode image unavailable</span>'"></div>`
+                            : '<div class="pq-barcode-preview"><span class="text-muted small fst-italic">No barcode image on Masters page</span></div>';
+                        valueHtml = preview + valueHtml;
+                    }
+
+                    // Item Pkg.: text + "Itm pkg Cover" image, both from the Dim Wt Master (item masters) page.
+                    if (fieldKey === 'instructions_item_pkg') {
+                        const cover = String(rowData.item_pkg_cover || '').trim();
+                        // Item Masters stores either an image path/URL or free text in this field.
+                        const coverIsImage = /^https?:\/\//i.test(cover) || /\.(png|jpe?g|gif|webp|svg|bmp|avif)(\?.*)?$/i.test(cover);
+                        const coverHtml = (cover && !coverIsImage)
+                            ? `<span class="small fw-semibold" style="color:var(--pq-ink);">${escapeHtml(cover.replace(/^\//, ''))}</span>`
+                            : cover
+                            ? `<a href="${escapeHtmlAttr(cover)}" target="_blank" rel="noopener noreferrer" class="pq-cover-link" title="Open Itm pkg Cover">
+                                    <img src="${escapeHtmlAttr(cover)}" alt="Itm pkg Cover" loading="lazy"
+                                        onerror="this.closest('.pq-cover-link').outerHTML='<span class=&quot;text-muted small&quot;>Cover image unavailable</span>'">
+                               </a>`
+                            : '<span class="text-muted small fst-italic">No Itm pkg Cover on Item Masters page</span>';
+                        valueHtml += `<div class="pq-cover-box"><span class="pq-cover-label">Itm pkg Cover</span>${coverHtml}</div>`;
+                    }
+
+                    const fullWidth = fieldKey === 'barcode' || fieldKey === 'instructions_item_pkg';
+                    return `<div class="pkg-modal-item pq-field${fullWidth ? ' pq-full' : ''}">
+                        <label>${title}</label>
                         ${valueHtml}
                     </div>`;
                 }).join("");
 
                 body.innerHTML = html;
+                fillToaQcSections(rowData);
                 bootstrap.Modal.getOrCreateInstance(document.getElementById("pkgModal")).show();
             }
+
+            // Header pills scroll the panel to the Packaging / QC section.
+            document.addEventListener('click', function (e) {
+                const jump = e.target.closest('[data-pq-jump]');
+                if (!jump) return;
+                const target = document.getElementById(jump.getAttribute('data-pq-jump'));
+                if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
 
             async function savePkgModalBarcode(sku, value) {
                 const res = await fetch('/product_master/update-field', {
@@ -2072,9 +2339,9 @@
             function toaFixTextBlock(label, value) {
                 const raw = String(value ?? '').trim();
                 const body = raw
-                    ? `<div class="border rounded p-2 bg-light" style="font-size:13px;white-space:pre-wrap;">${escapeHtml(raw)}</div>`
+                    ? `<div class="pq-ro">${escapeHtml(raw)}</div>`
                     : '<span class="text-muted">—</span>';
-                return `<div class="mb-3"><div class="fw-semibold small mb-1">${escapeHtml(label)}</div>${body}</div>`;
+                return `<div class="mb-3"><div class="fw-semibold small mb-1" style="color:var(--pq-ink);">${escapeHtml(label)}</div>${body}</div>`;
             }
 
             function renderToaFixAmzHtml(row) {
@@ -2160,8 +2427,8 @@
                     </tr>`;
                 }).join('');
                 el.innerHTML = `<div class="table-responsive">
-                    <table class="table table-sm table-bordered align-middle mb-0" style="font-size:13px;">
-                        <thead class="table-light">
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead>
                             <tr>
                                 <th>Issue?</th><th class="text-center">RC Found</th><th>Root Cause Found</th>
                                 <th class="text-center">RC Fixed</th><th>Root Cause Fixed</th>
@@ -2172,21 +2439,19 @@
                 </div>`;
             }
 
-            function openToaFixModal(rowData) {
+            // QC half of the merged "Packaging & QC" modal: Issues, IR, Amz., LMP & Review.
+            function fillToaQcSections(rowData) {
                 const sku = String(rowData.SKU || '').trim();
-                document.getElementById('toaFixModalSku').textContent = sku ? `( ${sku} )` : '';
 
                 const issuesRaw = String(rowData.issues || '').trim();
                 document.getElementById('toaFixIssues').innerHTML = issuesRaw
-                    ? `<div class="border rounded p-2 bg-light" style="font-size:13px;white-space:pre-wrap;">${escapeHtml(issuesRaw)}</div>`
+                    ? `<div class="pq-ro">${escapeHtml(issuesRaw)}</div>`
                     : '<span class="text-muted">No issues text on this row.</span>';
 
                 document.getElementById('toaFixIr').innerHTML = '<div class="text-center py-3"><i class="fas fa-spinner fa-spin text-primary"></i></div>';
                 document.getElementById('toaFixAmz').innerHTML = renderToaFixAmzHtml(rowData);
                 document.getElementById('toaFixLmp').innerHTML = renderToaFixLmpHtml(rowData);
                 document.getElementById('toaFixReview').innerHTML = renderToaFixReviewHtml(rowData);
-
-                bootstrap.Modal.getOrCreateInstance(document.getElementById('toaFixModal')).show();
 
                 if (!sku) {
                     document.getElementById('toaFixIr').innerHTML = '<span class="text-muted">—</span>';
@@ -2949,7 +3214,7 @@
             // topbar / summary above it) never scroll out of view — rows scroll inside the grid.
             function toaFitTableHeight() {
                 const el = document.getElementById('toOrderAnalysis-table');
-                let z = parseFloat(document.body.style.zoom) || 1;
+                let z = toaBodyZoom();
                 if (z > 3) z = z / 100; // "80%" → 0.8
                 if (!el || !(z > 0)) return 700;
                 const topAtPageTop = el.getBoundingClientRect().top + window.scrollY;
@@ -3113,7 +3378,7 @@
                                 <span style="${dotStyle}background-color:#22c55e;"></span></a>`;
                         },
                     },
-                    window.QcIssueCol.column('SKU'),
+                    window.QcIssueCol.column('SKU', { showCount: true }),
                     {
                         title: "Specs",
                         field: "specs",
@@ -3395,22 +3660,31 @@
                         }
                     },
                     {
-                        title: "PKG",
+                        // Merged PKG + QC column: one icon opens the combined "Packaging & QC" modal.
+                        title: "PKG/QC",
                         field: "pkg_view",
                         hozAlign: "center",
                         vertAlign: "middle",
                         width: 70,
                         minWidth: 60,
                         headerSort: false,
-                        headerTooltip: "View all packaging / design / CDR / issues details",
+                        headerTooltip: "Packaging / design / CDR details + Issues, IR, Amz., LMP & Review",
                         formatter: function(cell) {
                             const row = cell.getRow().getData();
                             if (row.is_parent) {
                                 return '<span class="text-muted small">—</span>';
                             }
+                            const pkgMissing = toaPkgDataMissing(row);
+                            const qcMissing = toaQcDataMissing(row);
+                            const parts = [];
+                            if (pkgMissing) parts.push('packaging');
+                            if (qcMissing) parts.push('QC');
+                            const tip = parts.length
+                                ? ('View packaging & QC details — missing: ' + parts.join(', '))
+                                : 'View packaging & QC details';
                             return toaSearchIconHtml(
-                                toaPkgDataMissing(row),
-                                'View packaging details',
+                                pkgMissing || qcMissing,
+                                tip,
                                 'toa-pkg-view-btn'
                             );
                         },
@@ -3420,34 +3694,6 @@
                                 const row = tRow.getData();
                                 if (row.is_parent) return;
                                 openPkgModal(row, tRow);
-                            }
-                        }
-                    },
-                    {
-                        title: "QC",
-                        field: "fix_view",
-                        hozAlign: "center",
-                        vertAlign: "middle",
-                        width: 60,
-                        minWidth: 50,
-                        headerSort: false,
-                        headerTooltip: "Issues, IR, Amz., LMP & Review",
-                        formatter: function (cell) {
-                            const row = cell.getRow().getData();
-                            if (row.is_parent) {
-                                return '<span class="text-muted small">—</span>';
-                            }
-                            return toaSearchIconHtml(
-                                toaQcDataMissing(row),
-                                'View Issues, IR, Amz, LMP & Review',
-                                'toa-fix-view-btn'
-                            );
-                        },
-                        cellClick: function (e, cell) {
-                            if (e.target.closest('.toa-fix-view-btn')) {
-                                const row = cell.getRow().getData();
-                                if (row.is_parent) return;
-                                openToaFixModal(row);
                             }
                         }
                     },
@@ -3660,28 +3906,18 @@
                         }
                     },
                     {
-                        title: "BL",
-                        field: "buyer_link",
-                        hozAlign: "center",
-                        headerTooltip: "Buyer link (Amz product link)",
-                        formatter: function(cell) {
-                            const buyerLink = (cell.getRow().getData().buyer_link || "").trim();
-
-                            if (!buyerLink) {
-                                return '<span class="text-muted">-</span>';
-                            }
-
-                            return `<a href="${escapeHtmlAttr(buyerLink)}" target="_blank" rel="noopener noreferrer"
-                                class="toa-bl-dot-link" title="Open buyer link" aria-label="Open buyer link">
-                                <span class="toa-bl-dot"></span>
-                            </a>`;
-                        },
-                    },
-                    {
                         title: "C link",
                         field: "Clink",
                         headerTooltip: "Comparison link",
-                        formatter: linkFormatter,
+                        // Green dot when a link is available (click opens it); empty cell otherwise.
+                        formatter: function (cell) {
+                            const url = String(cell.getValue() || "").trim();
+                            if (!url) return "";
+                            return `<a href="${escapeHtmlAttr(url)}" target="_blank" rel="noopener noreferrer"
+                                class="toa-bl-dot-link" title="${escapeHtmlAttr(url)}" aria-label="Open comparison link">
+                                <span class="toa-bl-dot"></span>
+                            </a>`;
+                        },
                         editor: "input",
                         hozAlign: "center",
                         cellEdited: function(cell) {
@@ -5596,7 +5832,7 @@
                 // Permanently hidden — also stripped from column picker / saved visibility / "Show all".
                 const TOA_FORCE_HIDDEN_FIELDS = [
                     'specs', 'barcode',
-                    'issues', 'Reviews', 'lmp_price', 'Review', 'RFQ Form Link',
+                    'issues', 'qc_issue_what', 'stage', 'nr', 'Reviews', 'lmp_price', 'Review', 'RFQ Form Link',
                     'Adv date',
                     'instructions_item_pkg', 'ctn_instructions', 'packing_instructions',
                     'instructions_carton_design', 'packing_cdr_path',
@@ -5606,7 +5842,7 @@
                 const TOA_COL_GROUPS = {
                     basic: ['Image', 'Parent', 'SKU', 'Sourcing', 'Supplier', 'Category', 'category_supplier_count', 'stage', 'Exec'],
                     grp1: ['msl', 'approved_qty', 'Date of Appr', 'doa_days', 'nr', 'pre_order_checklist_status'],
-                    grp2: ['pkg_view', 'fix_view'],
+                    grp2: ['pkg_view'],
                     others: [], // remainder
                 };
 
