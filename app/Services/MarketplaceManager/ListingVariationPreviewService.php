@@ -715,7 +715,32 @@ class ListingVariationPreviewService
         $text = '';
         try {
             if (Schema::hasTable('amazon_metrics') && Schema::hasColumn('amazon_metrics', 'description_master')) {
-                $text = trim((string) DB::table('amazon_metrics')->where('sku', $sku)->value('description_master'));
+                // Description Master saves under the SKU exactly as Product Master spells it (it can hold a
+                // non-breaking space or stray spaces); the publish modal sends the cleaned SKU. Try both spellings,
+                // then a whitespace-insensitive match, so a saved description is never reported as missing.
+                $nbsp = "\u{00a0}";
+                $spellings = array_values(array_unique(array_filter([
+                    $sku,
+                    trim((string) ($pm['sku'] ?? '')),
+                    str_replace(' ', $nbsp, $sku),
+                ], static fn ($s) => $s !== '')));
+                foreach ($spellings as $spelling) {
+                    $text = trim((string) DB::table('amazon_metrics')
+                        ->where('sku', $spelling)
+                        ->whereNotNull('description_master')
+                        ->where('description_master', '!=', '')
+                        ->value('description_master'));
+                    if ($text !== '') {
+                        break;
+                    }
+                }
+                if ($text === '') {
+                    $text = trim((string) DB::table('amazon_metrics')
+                        ->whereRaw('TRIM(REPLACE(sku, ?, ?)) = ?', [$nbsp, ' ', trim(str_replace($nbsp, ' ', $sku))])
+                        ->whereNotNull('description_master')
+                        ->where('description_master', '!=', '')
+                        ->value('description_master'));
+                }
             }
         } catch (\Throwable) {
             $text = '';
