@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ContainerQuotation;
 use App\Models\ContainerQuoteReceived;
 use App\Models\ContainerQuoteRequest;
+use App\Models\ContainerQuoteResubmission;
 use App\Models\Supplier;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
@@ -687,6 +688,8 @@ class ContainerQuoteRequestController extends Controller
             'container' => 'required|string|max:255',
             'request_id' => 'required|integer',
             'sender' => 'nullable|string|max:40',
+            'draft_id' => 'nullable|integer|min:0',
+            'allow_resubmission' => 'nullable|boolean',
         ]);
 
         $container = trim($data['container']);
@@ -696,7 +699,12 @@ class ContainerQuoteRequestController extends Controller
         }
 
         $emails = $this->requestEmails($req);
-        $text = $this->mailText();
+        // A draft picked in the Show draft popup (0 = Default); otherwise the one ticked in the Draft emails list.
+        $draftId = isset($data['draft_id']) ? (int) $data['draft_id'] : $this->activeDraftId();
+        if ($draftId > 0 && ! (Schema::hasTable('container_quote_drafts') && DB::table('container_quote_drafts')->where('id', $draftId)->exists())) {
+            return response()->json(['success' => false, 'message' => 'Draft not found.'], 404);
+        }
+        $text = $this->mailText($draftId);
         $url = route('container.quote.form', $req->token);
         $d = $this->containerDetails($container);
         $map = $this->placeholderMap($req->forwarder_name, $container, $d, $url);
@@ -706,6 +714,13 @@ class ContainerQuoteRequestController extends Controller
         // (so there is no way to submit a new one), and no blank form PDF.
         $quote = ContainerQuoteReceived::where('request_id', $req->id)->first();
         $hasQuote = $quote && $quote->total !== null;
+        // "Allow resubmission" is off unless 5Core switched it on for this request. An approved quote is locked.
+        $locked = $hasQuote && ! empty($quote->approved_at);
+        // When the popup switches draft it passes the current state of its "Allow resubmission" switch.
+        $wantsResubmit = array_key_exists('allow_resubmission', $data) && $data['allow_resubmission'] !== null
+            ? (bool) $data['allow_resubmission'] : (bool) $req->allow_resubmission;
+        $allowed = $hasQuote && ! $locked && $wantsResubmit;
+        $resubmitText = $this->resubmitText($url);
         if ($hasQuote) {
             $rawBody = $this->replaceLinkParagraph($text['body'], '{QUOTE_BLOCK}');
             $body = $this->fillText($rawBody, $map, (string) $req->forwarder_name);
@@ -713,6 +728,9 @@ class ContainerQuoteRequestController extends Controller
             $body = str_contains($body, '{QUOTE_BLOCK}')
                 ? str_replace('{QUOTE_BLOCK}', $block, $body)
                 : rtrim($body)."\n\n".$block;
+            if ($allowed) {
+                $body = rtrim($body)."\n\n".$resubmitText;
+            }
         } else {
             $body = $this->draftBody($this->fillText($text['body'], $map, (string) $req->forwarder_name), $url, (string) $req->forwarder_name, $container);
         }
@@ -725,9 +743,19 @@ class ContainerQuoteRequestController extends Controller
             'from' => $from['name'].' <'.$from['email'].'>',
             'subject' => $this->fillText($text['subject'], $map, (string) $req->forwarder_name),
             'body' => $body,
+            'draft_id' => $draftId,
             'has_quote' => (bool) $hasQuote,
+            'quote_locked' => (bool) $locked,
+            'allow_resubmission' => (bool) $allowed,
+            'resubmit_text' => $resubmitText,
             'has_details' => $d['has_details'],
         ]);
+    }
+
+    /** The paragraph added to the email when resubmission is switched on (the toggle in the draft adds / removes it). */
+    private function resubmitText(string $url): string
+    {
+        return "If you would like to revise your quotation, please submit the revised quote using this secure form:\n".$url;
     }
 
     /**
@@ -746,7 +774,16 @@ class ContainerQuoteRequestController extends Controller
             'mails.*.request_id' => 'required|integer',
             'mails.*.subject' => 'required|string|max:255',
             'mails.*.body' => 'required|string|max:20000',
+            'mails.*.allow_resubmission' => 'nullable|boolean',
         ]);
+
+        if (collect($data['mails'])->contains(fn ($m) => ! empty($m['allow_resubmission']))
+            && ! (Schema::hasColumn('container_quote_requests', 'allow_resubmission') && Schema::hasTable('container_quote_resubmissions'))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Resubmission is not set up on the server yet — run: php artisan migrate',
+            ], 500);
+        }
 
         $container = trim($data['container_number']);
         if (! in_array($container, app(ContainerQuotationController::class)->readyToShipContainers(), true)) {
@@ -780,7 +817,10 @@ class ContainerQuoteRequestController extends Controller
             $url = route('container.quote.form', $req->token);
             $body = (string) $m['body'];
             // The text is exactly what the user edited; nothing is added or forced back in.
-            $answered = ContainerQuoteReceived::where('request_id', $req->id)->whereNotNull('total')->exists();
+            $quote = ContainerQuoteReceived::where('request_id', $req->id)->whereNotNull('total')->first();
+            $answered = (bool) $quote;
+            // Resubmission only applies to a forwarder who already quoted, and never to an approved (locked) quote.
+            $allowResubmit = $answered && empty($quote->approved_at) && ! empty($m['allow_resubmission']);
             $emails = $this->requestEmails($req);
             if (! $emails) {
                 $results[] = [
@@ -796,10 +836,20 @@ class ContainerQuoteRequestController extends Controller
                 $this->sendOne($sender, $emails, $req->forwarder_name, $container, $details, [], $url, [
                     'subject' => trim((string) $m['subject']),
                     'body' => $body,
-                    // already quoted: no blank form PDF (it carries the link to submit a new quote)
-                    'no_pdf' => $answered,
+                    // already quoted: no blank form PDF (it carries the link to submit a new quote),
+                    // unless 5Core allowed resubmission
+                    'no_pdf' => $answered && ! $allowResubmit,
                 ]);
-                $req->update(['sent_at' => now(), 'sent_by' => $user, 'last_error' => null]);
+                $update = ['sent_at' => now(), 'sent_by' => $user, 'last_error' => null];
+                if ($answered && Schema::hasColumn('container_quote_requests', 'allow_resubmission')) {
+                    // The toggle in the draft is the state: on = the link accepts one revised quote, off = it stays locked.
+                    $update['allow_resubmission'] = $allowResubmit;
+                    if ($allowResubmit && ! $req->allow_resubmission) {
+                        $update['resubmission_allowed_by'] = $user;
+                        $update['resubmission_allowed_at'] = now();
+                    }
+                }
+                $req->update($update);
                 $results[] = ['forwarder' => $req->forwarder_name, 'email' => implode(', ', $emails), 'ok' => true];
             } catch (\Throwable $e) {
                 Log::warning('Quote request mail failed: '.$e->getMessage());
@@ -1022,11 +1072,24 @@ class ContainerQuoteRequestController extends Controller
 
         $open = in_array($req->container_number, app(ContainerQuotationController::class)->readyToShipContainers(), true);
         $existing = ContainerQuoteReceived::where('request_id', $req->id)->first();
+        $answered = $existing && $existing->total !== null;
+        $locked = $answered && ! empty($existing->approved_at);
+        // Once a quote is in, the form stays closed unless 5Core switched "Allow resubmission" on for this request.
+        $canResubmit = $answered && ! $locked && (bool) $req->allow_resubmission;
+        $revisions = Schema::hasTable('container_quote_resubmissions')
+            ? ContainerQuoteResubmission::where('request_id', $req->id)->orderBy('revision_no')->get()
+            : collect();
+        // A revised quote starts from the latest figures the forwarder gave.
+        $latest = $revisions->last() ?: $existing;
 
         return view('purchase-master.container_quotations.public-form', [
             'req' => $req,
             'details' => $this->containerDetails($req->container_number),
             'existing' => $existing,
+            'answered' => (bool) $answered,
+            'canResubmit' => $canResubmit,
+            'revisions' => $revisions,
+            'latest' => $latest,
             'open' => $open,
             'saved' => session('quote_saved', false),
         ]);
@@ -1046,6 +1109,11 @@ class ContainerQuoteRequestController extends Controller
         $current = ContainerQuoteReceived::where('request_id', $req->id)->first();
         if ($current && ! empty($current->approved_at)) {
             return back()->withErrors(['quote' => 'This quotation has been approved and is now locked — it can no longer be changed.']);
+        }
+        // A quote is already in: a new one is only accepted when 5Core allowed resubmission for this request.
+        $answered = $current && $current->total !== null;
+        if ($answered && ! $req->allow_resubmission) {
+            return back()->withErrors(['quote' => 'Your quotation has already been received. To revise it, please ask 5Core to enable resubmission.']);
         }
 
         $data = $request->validate([
@@ -1086,9 +1154,40 @@ class ContainerQuoteRequestController extends Controller
             $values['landing_sea_port'] = $port === '' ? null : $port;
         }
 
-        DB::transaction(function () use ($req, $values) {
+        DB::transaction(function () use ($req, $values, $answered, $current) {
             $row = ContainerQuoteReceived::where('request_id', $req->id)->first();
-            if ($row) {
+            if ($answered && $current) {
+                // Resubmission: keep the original quote as it is and store the revised one as its own record,
+                // with a snapshot of the quote it replaces, so both can be compared.
+                $latest = ContainerQuoteResubmission::where('request_id', $req->id)->orderByDesc('revision_no')->first();
+                $prev = $latest ?: $current;
+                $fields = ['shipping_line', 'landing_sea_port', 'est_dt_sail', 'pickup_charges', 'document_charges', 'freight', 'total'];
+                $snapshot = ['source' => $latest ? 'revision '.$latest->revision_no : 'original'];
+                foreach ($fields as $f) {
+                    $snapshot[$f] = $prev->{$f};
+                }
+                ContainerQuoteResubmission::create([
+                    'request_id' => $req->id,
+                    'container_number' => $req->container_number,
+                    'revision_no' => $latest ? ((int) $latest->revision_no + 1) : 1,
+                    'forwarder' => $req->forwarder_name,
+                    'shipping_line' => $values['shipping_line'],
+                    'landing_sea_port' => $values['landing_sea_port'] ?? null,
+                    'est_dt_sail' => $values['est_dt_sail'],
+                    'pickup_charges' => $values['pickup_charges'],
+                    'document_charges' => $values['document_charges'],
+                    'freight' => $values['freight'],
+                    'total' => $values['total'],
+                    'previous_values' => json_encode($snapshot, JSON_UNESCAPED_UNICODE),
+                    'submitted_by' => $values['updated_by'],
+                    'submitted_at' => now(),
+                ]);
+                // Red alert for 5Core, compared with the quote this revision replaces.
+                $this->flagChanges($req, $prev, $values);
+                // One revised quote per permission: the link locks again until it is allowed once more.
+                $req->allow_resubmission = false;
+                $req->save();
+            } elseif ($row) {
                 $this->flagChanges($req, $row, $values);
                 $row->update($values);
             } else {
@@ -1097,7 +1196,9 @@ class ContainerQuoteRequestController extends Controller
                     'request_id' => $req->id,
                 ]);
             }
-            $req->update(['submitted_at' => now()]);
+            if (! $answered) {
+                $req->update(['submitted_at' => now()]); // a resubmission keeps the original submission time
+            }
         });
 
         return redirect()->route('container.quote.form', $token)->with('quote_saved', true);
@@ -1136,7 +1237,7 @@ class ContainerQuoteRequestController extends Controller
      * difference so 5Core sees a red alert. Unacknowledged changes accumulate: the
      * original "old" value is kept and the newest "new" value wins.
      */
-    private function flagChanges(ContainerQuoteRequest $req, ContainerQuoteReceived $row, array $values): void
+    private function flagChanges(ContainerQuoteRequest $req, object $row, array $values): void
     {
         $labels = [
             'shipping_line' => 'Shipping Line',
@@ -1285,9 +1386,9 @@ class ContainerQuoteRequestController extends Controller
         return array_values(array_unique($out));
     }
     /** The text actually sent: the ticked draft, or the default text when none is ticked. @return array{subject: string, body: string} */
-    private function mailText(): array
+    private function mailText(?int $draftId = null): array
     {
-        $id = $this->activeDraftId();
+        $id = $draftId ?? $this->activeDraftId();
         if ($id > 0) {
             $d = DB::table('container_quote_drafts')->where('id', $id)->first();
             if ($d) {
@@ -1332,9 +1433,12 @@ class ContainerQuoteRequestController extends Controller
     {
         $quotes = ContainerQuoteReceived::where('container_number', $container)
             ->whereNotNull('request_id')->get()->keyBy('request_id');
+        $revisions = Schema::hasTable('container_quote_resubmissions')
+            ? ContainerQuoteResubmission::where('container_number', $container)->orderBy('revision_no')->get()->groupBy('request_id')
+            : collect();
 
         return ContainerQuoteRequest::where('container_number', $container)
-            ->orderBy('id')->get()->map(function ($r) use ($quotes, $withLinks) {
+            ->orderBy('id')->get()->map(function ($r) use ($quotes, $withLinks, $revisions) {
                 $q = $quotes->get($r->id);
 
                 return [
@@ -1363,6 +1467,18 @@ class ContainerQuoteRequestController extends Controller
                     'changes' => $r->quote_changed_at && $r->quote_changes
                         ? array_values((array) json_decode((string) $r->quote_changes, true)) : [],
                     'url' => $withLinks ? route('container.quote.form', $r->token) : null,
+                    'allow_resubmission' => (bool) ($r->allow_resubmission ?? false),
+                    'resubmissions' => ($revisions->get($r->id) ?? collect())->map(fn ($v) => [
+                        'revision_no' => (int) $v->revision_no,
+                        'submitted_at' => $v->submitted_at ? $v->submitted_at->format('d M Y, H:i') : null,
+                        'shipping_line' => trim((string) $v->shipping_line) !== '' ? $v->shipping_line : null,
+                        'landing_sea_port' => trim((string) $v->landing_sea_port) !== '' ? $v->landing_sea_port : null,
+                        'est_dt_sail' => $v->est_dt_sail ? substr((string) $v->est_dt_sail, 0, 10) : null,
+                        'pickup_charges' => $v->pickup_charges !== null ? (float) $v->pickup_charges : null,
+                        'document_charges' => $v->document_charges !== null ? (float) $v->document_charges : null,
+                        'freight' => $v->freight !== null ? (float) $v->freight : null,
+                        'total' => $v->total !== null ? (float) $v->total : null,
+                    ])->values()->all(),
                 ];
             })->values()->all();
     }

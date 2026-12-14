@@ -734,7 +734,12 @@
                     <div class="alert alert-danger py-2 d-none" id="sdError"></div>
                     <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
                         <span class="small text-muted">Edit this email if you like — changes apply to this email only and are not saved to the Draft emails list.</span>
-                        <select id="sdWho" class="form-select form-select-sm ms-auto" style="max-width: 300px;"></select>
+                        <select id="sdWho" class="form-select form-select-sm ms-auto" style="max-width: 300px;" title="Forwarder"></select>
+                    </div>
+                    {{-- Pick any saved draft for this forwarder's email; each forwarder can use a different one --}}
+                    <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                        <label class="small fw-semibold mb-0" for="sdDraft"><i class="fas fa-file-lines me-1"></i>Draft</label>
+                        <select id="sdDraft" class="form-select form-select-sm" style="max-width: 360px;" title="Choose which saved draft to use for this email"></select>
                     </div>
                     <div class="border rounded px-3 py-2 small">
                         <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
@@ -755,6 +760,12 @@
                             <textarea id="sdBody" class="form-control form-control-sm" rows="16" maxlength="20000"></textarea>
                         </div>
                         <div class="text-muted mt-2"><i class="fas fa-file-pdf text-danger"></i> <span id="sdAttach"></span></div>
+                        {{-- Only for a forwarder who already quoted. Off by default; on = the link accepts one revised quote. --}}
+                        <div class="form-check form-switch mt-2 d-none" id="sdResubWrap">
+                            <input class="form-check-input" type="checkbox" role="switch" id="sdResub">
+                            <label class="form-check-label fw-semibold" for="sdResub">Allow resubmission</label>
+                            <div class="text-muted" id="sdResubHint">Off: the forwarder cannot submit a new quote. On: their link accepts one revised quote, which is saved separately so you can compare it with the previous quotation.</div>
+                        </div>
                     </div>
                     <div id="sdResults" class="mt-3"></div>
                 </div>
@@ -1842,6 +1853,34 @@
                               '<span class="me-3">' + esc(c.label) + ': <s>' + show(c.label, c.old) + '</s> → <b>' + show(c.label, c.new) + '</b></span>').join('') + '</div>' +
                           '<button type="button" class="btn btn-sm btn-outline-danger mt-1 qf-ack" data-id="' + r.id + '"><i class="fas fa-check me-1"></i>Acknowledge</button></td></tr>'
                         : '';
+                    // Resubmitted quotes are separate records: shown here next to the original quote, with the change vs the previous one.
+                    const revs = r.resubmissions || [];
+                    const revRow = revs.length ? (function () {
+                        const versions = [{ label: 'Original', submitted_at: r.submitted_at, q: r }].concat(revs.map(v => ({ label: 'Revision ' + v.revision_no, submitted_at: v.submitted_at, q: v })));
+                        const num = v => (v === null || v === undefined || v === '') ? null : Number(v);
+                        const money = v => num(v) === null ? '—' : '$' + num(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                        const diff = function (cur, prev) {
+                            if (prev === undefined || num(cur) === null || num(prev) === null) return '';
+                            const d = Math.round((num(cur) - num(prev)) * 100) / 100;
+                            if (d === 0) return '<div class="small text-muted">no change</div>';
+                            return '<div class="small fw-semibold ' + (d < 0 ? 'text-success' : 'text-danger') + '">' + (d > 0 ? '+' : '−') + '$' + Math.abs(d).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</div>';
+                        };
+                        const txt = (cur, prev, fmt) => {
+                            const changed = prev !== undefined && String(cur || '') !== String(prev || '');
+                            return '<td' + (changed ? ' class="table-warning"' : '') + '>' + (cur ? esc(fmt ? fmt(cur) : cur) : '—') + '</td>';
+                        };
+                        const amtCell = (k, i, cls) => '<td class="text-end ' + (cls || '') + '">' + money(versions[i].q[k]) + diff(versions[i].q[k], i ? versions[i - 1].q[k] : undefined) + '</td>';
+                        return '<tr class="qf-rev-row"><td colspan="15" style="background:#fffbeb;text-align:left !important;">' +
+                            '<div class="fw-semibold mb-1"><i class="fas fa-code-compare me-1"></i>' + esc(r.forwarder) + ' resubmitted — comparison with the previous quotation</div>' +
+                            '<table class="table table-sm table-bordered align-middle mb-0 bg-white"><thead><tr><th>Version</th><th>Submitted</th><th>Shipping Line</th><th>Landing Sea Port</th><th>Est Dt Sail</th>' +
+                            '<th class="text-end">Pickup</th><th class="text-end">Document</th><th class="text-end">Freight</th><th class="text-end">Total</th></tr></thead><tbody>' +
+                            versions.map(function (v, i) {
+                                const p = i ? versions[i - 1].q : undefined;
+                                return '<tr><td class="fw-semibold text-nowrap">' + esc(v.label) + '</td><td class="small text-nowrap">' + (v.submitted_at ? esc(dayOf(v.submitted_at)) : '—') + '</td>' +
+                                    txt(v.q.shipping_line, p && p.shipping_line) + txt(v.q.landing_sea_port, p && p.landing_sea_port) + txt(v.q.est_dt_sail, p && p.est_dt_sail, fmtDate) +
+                                    amtCell('pickup_charges', i) + amtCell('document_charges', i) + amtCell('freight', i) + amtCell('total', i, 'fw-bold') + '</tr>';
+                            }).join('') + '</tbody></table></td></tr>';
+                    })() : '';
                     const apprCell = r.approved_at
                         ? '<td class="text-center" style="line-height:1.25" title="Approved — locked"><input type="checkbox" class="form-check-input" checked disabled style="opacity:1;accent-color:#16a34a;">' +
                             '<div class="small fw-semibold">' + esc(r.approved_by || '') + '</div><div class="small text-muted">' + esc(dayOf(r.approved_at, true)) + '</div></td>'
@@ -1861,11 +1900,13 @@
                     return '<tr' + (r.approved_at ? ' class="qf-approved"' : (isL1 ? ' class="table-success"' : (r.changed ? ' class="table-danger"' : ''))) + '><td><input type="checkbox" class="form-check-input qf-sel" data-key="' + esc(String(r.id)) + '"' + (qfSel.has(String(r.id)) ? ' checked' : '') + '></td><td>' + rank + '</td><td class="text-nowrap">' + esc(r.forwarder) +
                         (canEdit ? ' <button type="button" class="btn btn-sm btn-link p-0 ms-1 qf-fw-edit" data-key="' + esc(String(r.id)) + '" data-fid="' + (r.forwarder_id || '') + '" data-name="' + esc(r.forwarder) + '" title="Edit forwarder name / company / email"><i class="fas fa-pen" style="font-size:.7rem"></i></button>' : '') +
                         '</td><td>' + (String(r.email || '').trim() ? '<span class="qc-addr-dot" title="' + esc(r.email) + '"></span><button type="button" class="qc-copy-btn" data-copy="' + esc(r.email) + '" title="Copy email"><i class="far fa-copy"></i></button>' : '<span class="text-muted">—</span>') + '</td>' +
-                        '<td class="small text-nowrap">' + (r.sent_at ? '<span title="' + esc(r.sent_at) + '">' + esc(dayOf(r.sent_at)) + '</span>' : '—') + '</td><td>' + status + '</td>' +
+                        '<td class="small text-nowrap">' + (r.sent_at ? '<span title="' + esc(r.sent_at) + '">' + esc(dayOf(r.sent_at)) + '</span>' : '—') + '</td><td>' + status +
+                        (r.allow_resubmission ? '<div><span class="badge bg-info text-dark" title="This forwarder\'s link accepts one revised quote">Resubmission on</span></div>' : '') +
+                        ((r.resubmissions || []).length ? '<div><span class="badge bg-secondary" title="Revised quotes received">' + r.resubmissions.length + ' revision' + (r.resubmissions.length === 1 ? '' : 's') + '</span></div>' : '') + '</td>' +
                         '<td>' + (r.shipping_line ? esc(r.shipping_line) : '—') + (r.landing_sea_port ? '<div class="small text-muted" title="Landing sea port"><i class="fas fa-anchor me-1"></i>' + esc(r.landing_sea_port) + '</div>' : '') + '</td>' +
                         '<td class="text-nowrap">' + (r.est_dt_sail ? esc(fmtDate(r.est_dt_sail)) : '—') + '</td>' +
                         amt(r, 'pickup_charges') + amt(r, 'document_charges') + amt(r, 'freight') + amt(r, 'total', 'fw-bold') +
-                        linkCell + apprCell + histCell(r) + '</tr>' + fwEditRow + alertRow + extraRow;
+                        linkCell + apprCell + histCell(r) + '</tr>' + fwEditRow + alertRow + revRow + extraRow;
                 }).join('');
                 qfSelSync();
             }
@@ -2632,10 +2673,64 @@
                 document.getElementById('sdTo').innerHTML = it.to ? esc(it.to) : '<span class="text-danger">No email address saved for ' + esc(it.forwarder) + '</span>';
                 document.getElementById('sdSubject').value = it.subject;
                 document.getElementById('sdBody').value = it.body;
+                document.getElementById('sdDraft').value = String(it.draft_id || 0);
+                const wrap = document.getElementById('sdResubWrap');
+                const tog = document.getElementById('sdResub');
+                // Resubmission can only be switched on for a forwarder who already quoted, and not for an approved (locked) quote.
+                wrap.classList.toggle('d-none', !it.has_quote || !!it.quote_locked);
+                tog.checked = !!it.allow_resubmission;
                 document.getElementById('sdAttach').textContent = it.has_quote
-                    ? 'This forwarder has already submitted a quote — it is shown in the email. No form link and no blank form PDF are sent, so they cannot submit a new quote.'
+                    ? (it.allow_resubmission
+                        ? 'This forwarder has already submitted a quote — it is shown in the email. Resubmission is on: the form link and the form PDF are sent so they can submit one revised quote.'
+                        : 'This forwarder has already submitted a quote — it is shown in the email. No form link and no blank form PDF are sent, so they cannot submit a new quote.')
                     : 'Attachment: Quotation-Form-' + (sdContainer.replace(/[^A-Za-z0-9_-]+/g, '-') || 'container') + '.pdf (sent with this email)';
+                if (it.quote_locked) {
+                    document.getElementById('sdAttach').textContent += ' This quote is approved and locked, so it cannot be resubmitted.';
+                }
             }
+            // Allow resubmission: adds / removes the form-link paragraph in this email; stays off unless ticked.
+            document.getElementById('sdResub').addEventListener('change', function () {
+                sdSaveCurrent();
+                const it = sdItems[sdCur];
+                if (!it) return;
+                it.allow_resubmission = this.checked;
+                const unedited = it.body === it.orig_body && it.subject === it.orig_subject;
+                const text = it.resubmit_text || '';
+                if (text) {
+                    if (this.checked && !it.body.includes(text)) {
+                        it.body = it.body.replace(/\s+$/, '') + '\n\n' + text;
+                    } else if (!this.checked && it.body.includes(text)) {
+                        it.body = it.body.replace('\n\n' + text, '').replace(text, '');
+                    }
+                }
+                if (unedited) it.orig_body = it.body;
+                sdShow(sdCur);
+            });
+            // Draft picker: load another saved draft (or the Default) into the email of the forwarder shown.
+            let sdDrafts = [];
+            function sdFillDrafts() {
+                document.getElementById('sdDraft').innerHTML = sdDrafts.map(d =>
+                    '<option value="' + d.id + '">' + esc(d.name || d.subject) + (d.builtin ? ' (Default)' : '') + '</option>').join('');
+            }
+            document.getElementById('sdDraft').addEventListener('change', async function () {
+                sdSaveCurrent();
+                const it = sdItems[sdCur];
+                if (!it) return;
+                const sel = this;
+                const edited = it.body !== it.orig_body || it.subject !== it.orig_subject;
+                if (edited && !confirm('Replace your edits to this email with the selected draft?')) { sel.value = String(it.draft_id || 0); return; }
+                showMsg(sdErr, '');
+                sel.disabled = true;
+                try {
+                    const j = await api(urls.requestDraft + '?container=' + encodeURIComponent(sdContainer) + '&request_id=' + encodeURIComponent(it.request_id) +
+                        '&sender=' + encodeURIComponent(document.getElementById('sdFrom').value) + '&draft_id=' + encodeURIComponent(sel.value) +
+                        '&allow_resubmission=' + (it.allow_resubmission ? 1 : 0));
+                    it.subject = j.subject; it.body = j.body; it.draft_id = j.draft_id;
+                    it.orig_subject = j.subject; it.orig_body = j.body;
+                } catch (err) { showMsg(sdErr, err.message); sel.value = String(it.draft_id || 0); }
+                finally { sel.disabled = false; }
+                sdShow(sdCur);
+            });
             function sdLabel() {
                 document.getElementById('sdCount').textContent = sdItems.length + ' forwarder' + (sdItems.length === 1 ? '' : 's') + ' selected';
                 document.getElementById('sdSendLabel').textContent = 'Send to ' + (sdItems.length === 1 ? sdItems[0].forwarder : sdItems.length + ' selected');
@@ -2655,9 +2750,11 @@
                 bootstrap.Modal.getOrCreateInstance(sdModalEl).show();
                 try {
                     const from = document.getElementById('sdFrom').value;
+                    sdDrafts = (await api(urls.drafts)).drafts || [];
+                    sdFillDrafts();
                     for (const id of ids) {
                         const j = await api(urls.requestDraft + '?container=' + encodeURIComponent(sdContainer) + '&request_id=' + encodeURIComponent(id) + '&sender=' + encodeURIComponent(from));
-                        sdItems.push({ request_id: j.request_id, forwarder: j.forwarder, to: j.to, subject: j.subject, body: j.body, has_quote: !!j.has_quote });
+                        sdItems.push({ request_id: j.request_id, forwarder: j.forwarder, to: j.to, subject: j.subject, body: j.body, has_quote: !!j.has_quote, quote_locked: !!j.quote_locked, allow_resubmission: !!j.allow_resubmission, resubmit_text: j.resubmit_text || '', draft_id: j.draft_id || 0, orig_subject: j.subject, orig_body: j.body });
                     }
                     sdWho.innerHTML = sdItems.map((it, i) => '<option value="' + i + '">' + esc(it.forwarder) + '</option>').join('');
                     sdLabel();
@@ -2682,7 +2779,7 @@
                     const j = await api(urls.sendDraft, 'POST', {
                         container_number: sdContainer,
                         sender: fromSel.value,
-                        mails: sdItems.map(it => ({ request_id: it.request_id, subject: it.subject, body: it.body })),
+                        mails: sdItems.map(it => ({ request_id: it.request_id, subject: it.subject, body: it.body, allow_resubmission: !!it.allow_resubmission })),
                     });
                     document.getElementById('sdResults').innerHTML = (j.results || []).map(r =>
                         '<div class="small ' + (r.ok ? 'text-success' : 'text-danger') + '"><i class="fas ' + (r.ok ? 'fa-check' : 'fa-triangle-exclamation') + ' me-1"></i>' +

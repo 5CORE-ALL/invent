@@ -12,9 +12,12 @@ class ContainerQuoteRequest extends Model
         'container_number', 'forwarder_id', 'forwarder_name', 'forwarder_email',
         'token', 'sent_by', 'sent_at', 'submitted_at', 'last_error',
         'quote_changed_at', 'quote_changes', 'change_ack_by', 'change_ack_at',
+        'allow_resubmission', 'resubmission_allowed_by', 'resubmission_allowed_at',
     ];
 
     protected $casts = [
+        'allow_resubmission' => 'boolean',
+        'resubmission_allowed_at' => 'datetime',
         'sent_at' => 'datetime',
         'submitted_at' => 'datetime',
         'quote_changed_at' => 'datetime',

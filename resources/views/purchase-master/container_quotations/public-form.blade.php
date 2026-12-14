@@ -45,10 +45,16 @@
             @if (! $open)
                 <div class="alert alert-warning mb-0">This quotation request is now closed.</div>
             @else
-                @if ($existing && ! $saved)
+                @if ($canResubmit)
                     <div class="alert alert-info py-2">
                         You submitted a quote on {{ optional($req->submitted_at)->format('d M Y, H:i') }}.
-                        You can update it below.
+                        5Core has allowed you to submit a revised quotation below. Your earlier quotation is kept on record
+                        and the new one is added next to it.
+                    </div>
+                @elseif ($answered && ! $saved)
+                    <div class="alert alert-info py-2">
+                        You submitted a quote on {{ optional($req->submitted_at)->format('d M Y, H:i') }}.
+                        It is shown below and can no longer be changed here. If you need to revise it, please ask 5Core to enable resubmission.
                     </div>
                 @endif
                 @if ($errors->any())
@@ -78,9 +84,36 @@
                     </div>
                 </div>
 
+                @if ($answered && ! $canResubmit)
+                    @php
+                        $usd = fn ($v) => $v === null || $v === '' ? '-' : '$'.number_format((float) $v, 2);
+                        $versions = collect([['title' => 'Your quotation', 'q' => $existing]])
+                            ->concat($revisions->map(fn ($r) => ['title' => 'Revised quotation '.$r->revision_no, 'q' => $r]));
+                    @endphp
+                    @foreach ($versions as $v)
+                        @php $q = $v['q']; @endphp
+                        <div class="qf-section mb-2 {{ $loop->first ? '' : 'mt-3' }}">{{ $v['title'] }}</div>
+                        <div class="row g-3">
+                            @foreach ([
+                                'Shipping Line' => $q->shipping_line ?: '-',
+                                'Landing Sea Port' => $q->landing_sea_port ?: '-',
+                                'Est Dt Sail' => $q->est_dt_sail ? date('d M Y', strtotime((string) $q->est_dt_sail)) : '-',
+                                'Pickup Charges' => $usd($q->pickup_charges),
+                                'Document Charges' => $usd($q->document_charges),
+                                'Freight' => $usd($q->freight),
+                                'Total' => $usd($q->total),
+                            ] as $label => $value)
+                                <div class="col-md-3">
+                                    <label class="form-label fw-semibold small">{{ $label }}</label>
+                                    <input type="text" class="form-control qf-locked {{ $label === 'Total' ? 'fw-bold' : '' }}" value="{{ $value }}" readonly disabled>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endforeach
+                @else
                 <form method="POST" action="{{ route('container.quote.form.submit', $req->token) }}" autocomplete="off">
                     @csrf
-                    <div class="qf-section mb-2">Your quotation</div>
+                    <div class="qf-section mb-2">{{ $canResubmit ? 'Your revised quotation' : 'Your quotation' }}</div>
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small">Forwarder</label>
@@ -89,46 +122,47 @@
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small">Shipping Line <span class="text-danger">*</span></label>
                             <input type="text" name="shipping_line" class="form-control" maxlength="255" required
-                                value="{{ old('shipping_line', $existing->shipping_line ?? '') }}">
+                                value="{{ old('shipping_line', $latest->shipping_line ?? '') }}">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small">Est Dt Sail <span class="text-danger">*</span></label>
                             <input type="date" name="est_dt_sail" class="form-control" required
-                                value="{{ old('est_dt_sail', $existing && $existing->est_dt_sail ? substr((string) $existing->est_dt_sail, 0, 10) : '') }}">
+                                value="{{ old('est_dt_sail', $latest && $latest->est_dt_sail ? substr((string) $latest->est_dt_sail, 0, 10) : '') }}">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small">Landing Sea Port <span class="text-danger">*</span></label>
                             <input type="text" name="landing_sea_port" class="form-control" maxlength="255" required
-                                value="{{ old('landing_sea_port', $existing->landing_sea_port ?? '') }}">
+                                value="{{ old('landing_sea_port', $latest->landing_sea_port ?? '') }}">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-semibold small">Pickup Charges ($) <span class="text-danger">*</span></label>
                             <input type="number" step="0.01" min="0" name="pickup_charges" id="qfPickup" class="form-control" required
-                                value="{{ old('pickup_charges', $existing->pickup_charges ?? '') }}">
+                                value="{{ old('pickup_charges', $latest->pickup_charges ?? '') }}">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-semibold small">Document Charges ($)</label>
                             <input type="number" step="0.01" min="0" name="document_charges" id="qfDocument" class="form-control"
-                                value="{{ old('document_charges', $existing->document_charges ?? '') }}">
+                                value="{{ old('document_charges', $latest->document_charges ?? '') }}">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-semibold small">Freight ($) <span class="text-danger">*</span></label>
                             <input type="number" step="0.01" min="0" name="freight" id="qfFreight" class="form-control" required
-                                value="{{ old('freight', $existing->freight ?? '') }}">
+                                value="{{ old('freight', $latest->freight ?? '') }}">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-semibold small">Total ($) <span class="text-danger">*</span></label>
                             <input type="number" step="0.01" min="0" name="total" id="qfTotal" class="form-control fw-bold" required
-                                value="{{ old('total', $existing->total ?? '') }}">
+                                value="{{ old('total', $latest->total ?? '') }}">
                             <div class="form-text">Incl. of all charges</div>
                         </div>
                     </div>
                     <div class="mt-4 d-flex justify-content-end">
                         <button type="submit" class="btn btn-primary px-4" style="background:#3bc0c3;border-color:#3bc0c3;">
-                            {{ $existing ? 'Update quotation' : 'Submit quotation' }}
+                            {{ $canResubmit ? 'Submit revised quotation' : 'Submit quotation' }}
                         </button>
                     </div>
                 </form>
+                @endif
             @endif
         </div>
     </div>
