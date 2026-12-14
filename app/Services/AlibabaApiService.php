@@ -646,6 +646,18 @@ class AlibabaApiService extends AliExpressApiService
             ])) : $node;
         }, is_array($resolved['nodes'] ?? null) ? $resolved['nodes'] : []);
 
+        // The product as Alibaba returns it, long text cut short, so the SKU / stock fields can be read.
+        $info = $this->getProductInfo($productId);
+        $shorten = function ($v) use (&$shorten) {
+            if (is_array($v)) {
+                return array_map($shorten, array_slice($v, 0, 25, true));
+            }
+
+            return is_string($v) && mb_strlen($v) > 80 ? mb_substr($v, 0, 80).'...' : $v;
+        };
+        $out['product_info_success'] = ! empty($info['success']);
+        $out['product_info'] = $shorten($info['data'] ?? ($info['message'] ?? $info));
+
         sleep(1);
         $before = $this->callRestGateway('/icbu/product/inventory/get', ['product_id' => $productId, 'language' => 'ENGLISH']);
         $out['inventory_get_before'] = $before['data'] ?? $before;
@@ -1299,6 +1311,16 @@ class AlibabaApiService extends AliExpressApiService
         }
 
         $data = is_array($raw['data'] ?? null) ? $raw['data'] : [];
+
+        // HTTP 200 with a gateway error body, e.g. {"type":"ISP","message":"Inventory is invalid."}.
+        // A real answer carries "code":"0" and a "result" object, so this is a refusal, not a success.
+        $gatewayType = strtoupper(trim((string) ($data['type'] ?? '')));
+        if (in_array($gatewayType, ['ISP', 'ISV', 'SYSTEM', 'ERROR'], true) && ! isset($data['result'])) {
+            $message = trim((string) ($data['message'] ?? $data['msg'] ?? ''));
+
+            return $message !== '' ? $message : 'Alibaba refused the inventory update ('.$gatewayType.').';
+        }
+
         $flag = $data['success'] ?? null;
         if ($flag === false || $flag === 'false' || $flag === 0 || $flag === '0') {
             $message = trim((string) ($data['message'] ?? $data['msg'] ?? ''));
