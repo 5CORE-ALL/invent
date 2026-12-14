@@ -1070,10 +1070,11 @@ class ToOrderAnalysisController extends Controller
             }
             if ($totalMonthCount > 0) {
                 $msl = ($totalSum / $totalMonthCount) * 4;
-                return (int) round($msl);
+                return max(1, (int) round($msl));
             }
         }
-        return 0;
+        // No MSL available → default 1.
+        return 1;
     }
 
     private function forecastNullOrDashQtyForYellow(mixed $value): bool

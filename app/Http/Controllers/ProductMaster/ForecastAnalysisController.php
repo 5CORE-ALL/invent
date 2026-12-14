@@ -452,13 +452,16 @@ class ForecastAnalysisController extends Controller
         // Lifetime MSL: everything older than the trailing-12-month window.
         // Sales come from sku_monthly_orders (closed months), stock-on-hand months from
         // shopifysku_inventory_history. Both are limited to whatever history exists.
-        $olderHistRows = $this->cachedOrRun('fa_sku_monthly_orders_older:'.$monthCacheKey, 1800, function () use ($shopifyWindowStart) {
+        // MSL looks at the last 2 YEARS only: the 12-month window plus the 12 months before it.
+        $mslTwoYearStart = Carbon::create($mslWindow[0]['y'], $mslWindow[0]['m'], 1)->subMonths(12)->toDateString();
+        $olderHistRows = $this->cachedOrRun('fa_sku_monthly_orders_older_2y:'.$monthCacheKey, 1800, function () use ($shopifyWindowStart, $mslTwoYearStart) {
             if (! Schema::hasTable('sku_monthly_orders')) {
                 return collect();
             }
 
             return DB::table('sku_monthly_orders')
                 ->whereRaw("STR_TO_DATE(CONCAT(year,'-',month,'-01'), '%Y-%c-%d') < ?", [$shopifyWindowStart])
+                ->whereRaw("STR_TO_DATE(CONCAT(year,'-',month,'-01'), '%Y-%c-%d') >= ?", [$mslTwoYearStart])
                 ->get(['sku', 'year', 'month', 'order_count']);
         });
         $olderInvRows = $this->cachedOrRun('fa_inv_available_months_older:'.$monthCacheKey, 1800, function () use ($shopifyWindowStart) {
@@ -1220,8 +1223,8 @@ class ForecastAnalysisController extends Controller
                 $item->{'Total'} = $totalSum;
                 $item->{'Total month'} = $totalMonthCount;
 
-                // MSL = sum of the TOP 4 highest-selling months across ALL previous data
-                // (every month older than the 12-month window + the trailing 12 months).
+                // MSL = sum of the TOP 4 highest-selling months of the LAST 2 YEARS
+                // (the 12 months before the trailing window + the trailing 12 months).
                 // The current month is partial, so its candidate is max(month-to-date, L30)
                 // — L30 is a full 30-day sample and must not be counted on top of it.
                 $l30Qty = (int) ($item->L30 ?? 0);
@@ -1286,6 +1289,14 @@ class ForecastAnalysisController extends Controller
                 $item->{'MSL_SP_AMZ'} = 0;
                 $item->m_avg = round($l30Qty / 4, 6);
                 $item->TAT = null;
+            }
+
+            // No MSL available (no sales in the 2-year window, no L30) → default MSL = 1 for child SKUs.
+            // `msl_default` flags these rows so "No sales" warnings still work on the real (0) value.
+            $item->msl_default = false;
+            if (! $item->is_parent && (! is_numeric($item->msl ?? null) || (float) $item->msl <= 0)) {
+                $item->msl = 1;
+                $item->msl_default = true;
             }
 
             // Return Rate = returned qty (last 12 months) ÷ units sold over the MSL basis window.

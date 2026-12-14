@@ -190,10 +190,10 @@
             text-align: center;
             background: #D8F3F3;
             border-right: 1px solid #262626;
-            padding: 16px 10px;
+            padding: 13px 8px;
             font-weight: 700;
             color: #1e293b;
-            font-size: 1.08rem;
+            font-size: 0.86rem;
             letter-spacing: 0.02em;
             transition: background 0.2s;
         }
@@ -214,10 +214,10 @@
 
         .tabulator .tabulator-cell {
             text-align: center;
-            padding: 14px 10px;
+            padding: 11px 8px;
             border-right: 1px solid #262626;
             border-bottom: 1px solid #262626;
-            font-size: 1rem;
+            font-size: 0.8rem;
             color: #22223b;
             vertical-align: middle;
             transition: background 0.18s, color 0.18s;
@@ -235,6 +235,21 @@
 
         .tabulator-row:hover {
             background-color: #dbeafe !important;
+        }
+
+        /* Frozen columns: checkbox + SKU stay on the left, Action stays on the right while scrolling. */
+        .tabulator .tabulator-cell.tabulator-frozen,
+        .tabulator .tabulator-header .tabulator-col.tabulator-frozen {
+            z-index: 3;
+        }
+        .tabulator .tabulator-cell.tabulator-frozen { background-color: inherit; }
+        .tabulator .tabulator-cell.tabulator-frozen.tabulator-frozen-left,
+        .tabulator .tabulator-header .tabulator-col.tabulator-frozen.tabulator-frozen-left {
+            box-shadow: 3px 0 5px -2px rgba(15, 23, 42, 0.22);
+        }
+        .tabulator .tabulator-cell.tabulator-frozen.tabulator-frozen-right,
+        .tabulator .tabulator-header .tabulator-col.tabulator-frozen.tabulator-frozen-right {
+            box-shadow: -3px 0 5px -2px rgba(15, 23, 42, 0.22);
         }
 
         .parent-row {
@@ -367,7 +382,7 @@
             display: flex;
             flex-direction: column;
             align-items: stretch;
-            justify-content: flex-start;
+            justify-content: center;
             gap: 4px;
             min-height: 65px;
             padding: 4px 3px;
@@ -393,6 +408,19 @@
             font-size: 0.68rem;
             line-height: 1.1;
             letter-spacing: 0.02em;
+            text-align: center;
+        }
+        /* Header names truly centred: drop the space Tabulator reserves for the sort arrow
+           (padding-right on sortable titles) which pushed every title off-centre. */
+        #toOrderAnalysis-table.tabulator .tabulator-header .tabulator-col .tabulator-col-title,
+        #toOrderAnalysis-table.tabulator .tabulator-header .tabulator-col.tabulator-sortable .tabulator-col-title {
+            padding: 0 !important;
+            margin: 0 auto;
+            text-align: center;
+            width: auto;
+        }
+        #toOrderAnalysis-table.tabulator .tabulator-header .tabulator-col .tabulator-col-title-holder {
+            justify-content: center;
             text-align: center;
         }
         #toOrderAnalysis-table.tabulator .tabulator-header .tabulator-col:first-child .tabulator-col-content {
@@ -2582,10 +2610,10 @@
                 l30Card.title = "Last 30 days";
                 l30Card.querySelector(".month-title").title = "Last 30 days";
 
-                // MSL = sum of the TOP 4 highest-selling months of all previous data.
+                // MSL = sum of the TOP 4 highest-selling months of the last 2 years.
                 if (mslInfo) {
                     const topMonthsList = Array.isArray(mslInfo.topMonths) ? mslInfo.topMonths : [];
-                    const topMonthsStr  = topMonthsList.length ? topMonthsList.join(' + ') : '0';
+                    const topMonthsStr  = topMonthsList.length ? topMonthsList.join(' + ') : 'No sales (default 1)';
                     const mslNum        = parseFloat(mslInfo.msl) || 0;
                     const mAvg          = parseFloat(mslInfo.mAvg) || 0;
 
@@ -2607,7 +2635,7 @@
                     formulaEl.innerHTML = `
                         <span style="font-weight:700; color:#047857; font-size:0.88rem; margin-right:4px;">MSL Formula</span>
 
-                        <span style="display:inline-flex; align-items:center; gap:6px;" title="Sum of the 4 highest-selling months across all previous data (older months + last 12 months; current month = max of month-to-date and L30).">
+                        <span style="display:inline-flex; align-items:center; gap:6px;" title="Sum of the 4 highest-selling months across the last 2 years (24 months; current month = max of month-to-date and L30).">
                             <span style="background:#dbeafe; color:#1d4ed8; font-size:0.7rem; font-weight:600; padding:1px 7px; border-radius:20px;">Top 4 months</span>
                             <span style="color:#374151;"><strong>${topMonthsStr}</strong></span>
                             <span style="color:#6b7280;">=</span>
@@ -2965,6 +2993,7 @@
                         titleFormatter: "rowSelection",
                         titleFormatterParams: { rowRange: "active" },
                         hozAlign: "center",
+                        frozen: true,
                         width: 50,
                         headerSort: false,
                         cellClick: function (e, cell) {
@@ -2973,6 +3002,52 @@
                             if (!isToaSelectableRow(row)) return;
                             row.toggleSelect();
                         }
+                    },
+                    {
+                        title: "SKU",
+                        field: "SKU",
+                        frozen: true,
+                        width: 200,
+                        headerTooltip: "Short name of product",
+                        formatter: function (cell) {
+                            const sku = String(cell.getValue() ?? '').trim();
+                            if (!sku) return '';
+                            return `<span style="display:inline-flex;align-items:center;justify-content:center;gap:6px;max-width:100%;">
+                                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtmlAttr(sku)}">${escapeHtml(sku)}</span>
+                                <button type="button" class="toa-sku-copy btn btn-sm btn-link p-0 text-secondary" style="line-height:1;flex-shrink:0;" title="Copy SKU" aria-label="Copy SKU">
+                                    <i class="mdi mdi-content-copy" style="font-size:14px;"></i>
+                                </button>
+                            </span>`;
+                        },
+                        cellClick: function (e, cell) {
+                            const btn = e.target.closest('.toa-sku-copy');
+                            if (!btn) return;
+                            e.stopPropagation();
+                            const text = String(cell.getValue() ?? '').trim();
+                            if (!text) return;
+                            const done = function () {
+                                const icon = btn.querySelector('i');
+                                if (!icon) return;
+                                icon.className = 'mdi mdi-check';
+                                icon.style.color = '#16a34a';
+                                btn.title = 'Copied!';
+                                setTimeout(function () {
+                                    icon.className = 'mdi mdi-content-copy';
+                                    icon.style.color = '';
+                                    btn.title = 'Copy SKU';
+                                }, 1200);
+                            };
+                            if (navigator.clipboard && navigator.clipboard.writeText) {
+                                navigator.clipboard.writeText(text).then(done).catch(function () {});
+                            } else {
+                                const tmp = document.createElement('textarea');
+                                tmp.value = text;
+                                document.body.appendChild(tmp);
+                                tmp.select();
+                                try { document.execCommand('copy'); done(); } catch (err) {}
+                                document.body.removeChild(tmp);
+                            }
+                        },
                     },
                     {
                         title: "#",
@@ -3007,12 +3082,6 @@
                         title: "Parent",
                         field: "Parent",
                         width: 180,
-                    },
-                    {
-                        title: "SKU",
-                        field: "SKU",
-                        width: 180,
-                        headerTooltip: "Short name of product",
                     },
                     {
                         title: "Sourcing Link",
@@ -3118,7 +3187,7 @@
                         hozAlign: "center",
                         headerSort: true,
                         width: 90,
-                        headerTooltip: "MSL = sum of the TOP 4 highest-selling months of all previous data (same as /forecast.analysis)",
+                        headerTooltip: "MSL = sum of the TOP 4 highest-selling months of the last 2 years (same as /forecast.analysis)",
                         formatter: function(cell) {
                             const msl = cell.getValue();
                             const val = msl != null && msl !== '' ? parseInt(msl, 10) : 0;
@@ -3179,9 +3248,26 @@
                             const hasVal = val !== "" && val != null && !isNaN(num);
                             const display = hasVal ? num : "—";
                             const sku = escapeHtmlAttr(row.SKU || "");
+
+                            // Cell background: green when MOQ < MSL, red when MOQ > MSL (equal / missing = none).
+                            const mslNum = parseFloat(row.msl);
+                            let cellBg = '';
+                            let cellTip = 'Click to edit MOQ';
+                            if (hasVal && Number.isFinite(mslNum)) {
+                                if (num < mslNum) {
+                                    cellBg = '#bbf7d0';
+                                    cellTip = 'MOQ ' + num + ' < MSL ' + mslNum + ' — click to edit MOQ';
+                                } else if (num > mslNum) {
+                                    cellBg = '#fecaca';
+                                    cellTip = 'MOQ ' + num + ' > MSL ' + mslNum + ' — click to edit MOQ';
+                                }
+                            }
+                            const cellEl = cell.getElement();
+                            if (cellEl) cellEl.style.backgroundColor = cellBg;
+
                             return `<div class="d-flex justify-content-center align-items-center w-100">
                                 <button type="button" class="toa-moq-btn btn btn-link p-0 border-0 text-dark fw-semibold"
-                                    data-sku="${sku}" title="Click to edit MOQ">${display}</button>
+                                    data-sku="${sku}" title="${escapeHtmlAttr(cellTip)}">${display}</button>
                             </div>`;
                         }
                     },
@@ -3263,7 +3349,17 @@
                         widthGrow: 0,
                         hozAlign: "center",
                         formatter: function (cell) {
-                            return formatToaSupplierCell(cell.getValue());
+                            // Supplier colour fills the whole cell background (not a text pill).
+                            const v = String(cell.getValue() || '').trim();
+                            const colors = toaSupplierColors(v);
+                            const el = cell.getElement();
+                            if (el) {
+                                el.style.backgroundColor = colors ? colors.bg : '';
+                                el.style.color = colors ? colors.text : '';
+                            }
+                            if (!v) return '<span class="text-muted">—</span>';
+                            const full = toNameCase(v);
+                            return `<span style="font-weight:700;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtmlAttr(full)}">${escapeHtml(toaSupplierFirstName(v))}</span>`;
                         }
                     },
                     {
@@ -3777,37 +3873,6 @@
                         }
                     },
                     {
-                        // Action column — opens the shared bulk-edit modal.
-                        // Targets = {clicked row} ∪ {checkbox-selected rows},
-                        // so a single click works for one row OR for many.
-                        title: "Action",
-                        field: "_action",
-                        hozAlign: "center",
-                        headerSort: false,
-                        download: false,
-                        width: 72,
-                        minWidth: 64,
-                        frozen: false,
-                        headerTooltip: "Edit Supplier / Executive / Stage for this row (or all selected rows)",
-                        formatter: function (cell) {
-                            const row = cell.getRow().getData();
-                            const sku = (row.SKU || '').toString().replace(/"/g, '&quot;');
-                            return '<button type="button" class="toa-row-action-btn" ' +
-                                'data-sku="' + sku + '" title="Edit this row (or all selected rows)">' +
-                                '<i class="mdi mdi-square-edit-outline"></i></button>';
-                        },
-                        cellClick: function (e, cell) {
-                            if (!e.target.closest('.toa-row-action-btn')) return;
-                            e.stopPropagation();
-                            e.preventDefault();
-                            openToaActionModal(cell.getRow());
-                        },
-                        cellMouseDown: function (e, cell) {
-                            if (!e.target.closest('.toa-row-action-btn')) return;
-                            e.stopPropagation();
-                        }
-                    },
-                    {
                         title: "TM",
                         field: "_tm",
                         width: 56,
@@ -3827,6 +3892,37 @@
                             if (!isToaSelectableRow(cell.getRow())) return;
                             openToaTmModal(cell.getRow().getData());
                         },
+                    },
+                    {
+                        // Action column — opens the shared bulk-edit modal.
+                        // Targets = {clicked row} ∪ {checkbox-selected rows},
+                        // so a single click works for one row OR for many.
+                        title: "Action",
+                        field: "_action",
+                        hozAlign: "center",
+                        headerSort: false,
+                        download: false,
+                        width: 72,
+                        minWidth: 64,
+                        frozen: true,
+                        headerTooltip: "Edit Supplier / Executive / Stage for this row (or all selected rows)",
+                        formatter: function (cell) {
+                            const row = cell.getRow().getData();
+                            const sku = (row.SKU || '').toString().replace(/"/g, '&quot;');
+                            return '<button type="button" class="toa-row-action-btn" ' +
+                                'data-sku="' + sku + '" title="Edit this row (or all selected rows)">' +
+                                '<i class="mdi mdi-square-edit-outline"></i></button>';
+                        },
+                        cellClick: function (e, cell) {
+                            if (!e.target.closest('.toa-row-action-btn')) return;
+                            e.stopPropagation();
+                            e.preventDefault();
+                            openToaActionModal(cell.getRow());
+                        },
+                        cellMouseDown: function (e, cell) {
+                            if (!e.target.closest('.toa-row-action-btn')) return;
+                            e.stopPropagation();
+                        }
                     },
                 ],
                 ajaxResponse: (url, params, response) => {
