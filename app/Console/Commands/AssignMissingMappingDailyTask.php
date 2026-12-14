@@ -6,6 +6,7 @@ use App\Console\Commands\Concerns\MonitorsCronExecution;
 use App\Models\Task;
 use App\Services\CronMonitor\CronExecutionContext;
 use App\Services\TaskWhatsAppNotificationService;
+use App\Support\AutomatedTaskSundayRule;
 use App\Support\Marketplace\MappingChannelCounts;
 use App\Support\TaskBusinessTime;
 use Illuminate\Console\Command;
@@ -64,6 +65,16 @@ class AssignMissingMappingDailyTask extends Command
             $this->warn('DRY RUN — no task will be inserted');
         }
         $this->info('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
+        // No automated tasks on Sunday, except for China users, Candy and Sruthi.
+        if (! $force && ! AutomatedTaskSundayRule::allows(self::ASSIGN_TO, $now)) {
+            $this->info('⊘ Skipped — no automated tasks on Sunday (use --force to create anyway)');
+            $monitor->markApiConnected();
+            $monitor->setSkipped(1);
+            $monitor->setProcessed(1);
+
+            return self::SUCCESS;
+        }
 
         // Fresh recount of every channel (same rows /map-issues shows), so the task never carries an older number.
         $rows = MappingChannelCounts::masterRows(false);

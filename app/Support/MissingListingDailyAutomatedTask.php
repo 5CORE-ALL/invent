@@ -124,6 +124,10 @@ class MissingListingDailyAutomatedTask
 
         TaskBusinessTime::applyDatabaseSession();
         $now = TaskBusinessTime::now();
+        // No automated tasks on Sunday, except for China users, Candy and Sruthi.
+        if (! AutomatedTaskSundayRule::allows(self::ASSIGN_TO, $now)) {
+            return null;
+        }
         $dayStart = TaskBusinessTime::todayStart()->format('Y-m-d H:i:s');
         $dayEnd = TaskBusinessTime::todayEnd()->format('Y-m-d H:i:s');
 

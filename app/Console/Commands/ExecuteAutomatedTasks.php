@@ -6,6 +6,7 @@ use App\Models\Task;
 use App\Services\TaskWhatsAppNotificationService;
 use App\Support\AutomatedTaskChecklistIds;
 use App\Support\AutomatedTaskSchedule;
+use App\Support\AutomatedTaskSundayRule;
 use App\Support\AutomatedTaskSubtaskFirer;
 use App\Support\TaskBusinessTime;
 use Carbon\Carbon;
@@ -115,6 +116,12 @@ class ExecuteAutomatedTasks extends Command
                     }
                 }
                 
+                // No automated tasks on Sunday, except for China users, Candy and Sruthi.
+                if (! AutomatedTaskSundayRule::allows($assignTo, $now)) {
+                    $this->info("⊘ Skipped (Sunday, assignee not exempt): {$task->title}");
+                    continue;
+                }
+
                 // Keep task timing anchored to configured schedule_time (not command runtime).
                 $scheduleTime = $task->schedule_time ?? '00:00:00';
                 $timeParts = array_map('intval', explode(':', (string) $scheduleTime));

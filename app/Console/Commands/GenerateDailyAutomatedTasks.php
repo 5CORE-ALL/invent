@@ -6,6 +6,7 @@ use App\Models\Task;
 use App\Services\TaskWhatsAppNotificationService;
 use App\Support\AutomatedTaskChecklistIds;
 use App\Support\AutomatedTaskSchedule;
+use App\Support\AutomatedTaskSundayRule;
 use App\Support\AutomatedTaskSubtaskFirer;
 use App\Support\Ebay1RedTextReviewAutomatedTask;
 use App\Support\LmpMissingDailyAutomatedTask;
@@ -155,6 +156,14 @@ class GenerateDailyAutomatedTasks extends Command
                                         'assign_to' => $assignTo,
                                     ]);
                                 }
+                            }
+
+                            // No automated tasks on Sunday, except for China users, Candy and Sruthi.
+                            if (! AutomatedTaskSundayRule::allows($assignTo, $now)) {
+                                $skipped++;
+                                $this->line("⊘ Skipped (Sunday, assignee not exempt): {$autoTask->title}");
+
+                                continue;
                             }
 
                             $title = $autoTask->title . ' [Auto: ' . $now->format('d-M-y') . ']';

@@ -7,6 +7,7 @@ use App\Http\Controllers\MarketPlace\AmzListingVariationVerifyController;
 use App\Models\Task;
 use App\Services\CronMonitor\CronExecutionContext;
 use App\Services\TaskWhatsAppNotificationService;
+use App\Support\AutomatedTaskSundayRule;
 use App\Support\TaskBusinessTime;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -64,6 +65,16 @@ class AssignAmzListingVariationVerifyDailyTask extends Command
             $this->warn('DRY RUN — no task will be inserted');
         }
         $this->info('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
+        // No automated tasks on Sunday, except for China users, Candy and Sruthi.
+        if (! $force && ! AutomatedTaskSundayRule::allows(self::ASSIGN_TO, $now)) {
+            $this->info('⊘ Skipped — no automated tasks on Sunday (use --force to create anyway)');
+            $monitor->markApiConnected();
+            $monitor->setSkipped(1);
+            $monitor->setProcessed(1);
+
+            return self::SUCCESS;
+        }
 
         $mismatchCount = AmzListingVariationVerifyController::freshMismatchCount();
         $this->info("MISMATCH count: {$mismatchCount}");

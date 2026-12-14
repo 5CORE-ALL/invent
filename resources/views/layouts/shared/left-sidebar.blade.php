@@ -3426,7 +3426,7 @@
                             <a href="{{ route('bullet.points') }}">Bullet Points Master</a>
                         </li>
                         <li>
-                            <a href="{{ route('videos.master') }}">Videos</a>
+                            <a href="{{ route('videos.master') }}">Videos Master</a>
                         </li>
                         <li>
                             <a href="{{ route('videos.for.ads') }}">Videos for Ads</a>

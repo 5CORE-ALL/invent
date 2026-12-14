@@ -56,6 +56,11 @@ class AutomatedTaskSubtaskFirer
                     $assignTo = trim((string) ($child->assignor ?? ''));
                 }
 
+                // No automated tasks on Sunday, except for China users, Candy and Sruthi.
+                if (! AutomatedTaskSundayRule::allows($assignTo, $now)) {
+                    continue;
+                }
+
                 $taskData = [
                     'task_id' => null,
                     'title' => ($child->title ?? 'Subtask') . ' [Auto: ' . $now->format('d-M-y') . ']',
