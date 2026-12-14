@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\MarketPlace;
 
 use App\Http\Controllers\Controller;
-use App\Jobs\RunMapIssuesPushJob;
 use App\Services\MarketplaceManager\MapIssuesPushRun;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * /map-issues "Push Shopify inventory": start, watch and cancel the background run.
+ * The run itself is done by the scheduler command mm:run-map-issues-push (every minute).
  */
 class MapIssuesPushController extends Controller
 {
@@ -29,7 +29,6 @@ class MapIssuesPushController extends Controller
 
             $user = $request->user();
             $run = MapIssuesPushRun::create($channels, (string) ($user->name ?? $user->email ?? 'someone'));
-            RunMapIssuesPushJob::dispatchStep($run, -1);
 
             return response()->json(['success' => true, 'already_running' => false, 'run' => $run]);
         } catch (\Throwable $e) {
@@ -44,7 +43,9 @@ class MapIssuesPushController extends Controller
         $run = MapIssuesPushRun::current();
         if ($run !== null) {
             $run['active'] = MapIssuesPushRun::isActive($run);
-            $run['stalled'] = in_array($run['status'], ['preparing', 'running'], true) && ! $run['active'];
+            $run['stalled'] = in_array($run['status'], ['queued', 'running'], true) && ! $run['active'];
+            // queued for a while: the scheduler (cron) has not picked it up
+            $run['waiting_long'] = $run['status'] === 'queued' && (time() - (int) $run['created_at']) > 150;
         }
 
         return response()->json(['success' => true, 'run' => $run, 'now' => time()]);
@@ -53,10 +54,19 @@ class MapIssuesPushController extends Controller
     public function cancel(): JsonResponse
     {
         $run = MapIssuesPushRun::current();
-        if ($run === null || ! in_array($run['status'], ['preparing', 'running'], true)) {
+        if ($run === null || ! in_array($run['status'], ['queued', 'running'], true)) {
             return response()->json(['success' => false, 'message' => 'No run is in progress.'], 422);
         }
         MapIssuesPushRun::requestCancel((string) $run['id']);
+        if ($run['status'] === 'queued') {
+            // not picked up yet: close it right away
+            $run['status'] = 'cancelled';
+            $run['finished_at'] = time();
+            foreach ($run['channels'] as $i => $ch) {
+                $run['channels'][$i]['status'] = 'cancelled';
+            }
+            MapIssuesPushRun::save($run);
+        }
 
         return response()->json(['success' => true]);
     }

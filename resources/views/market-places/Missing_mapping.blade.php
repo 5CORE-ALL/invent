@@ -186,6 +186,19 @@
         .gz-btn.primary { background: linear-gradient(90deg,#8b5cf6,#ec4899); box-shadow: 0 8px 24px rgba(236,72,153,.35); }
         .gz-btn.ghost { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); }
         .gz-btn.danger { background: rgba(248,113,113,.2); border: 1px solid rgba(248,113,113,.5); color: #fecaca; }
+        .gz-now { margin-top: 14px; display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 18px; position: relative; overflow: hidden;
+            background: linear-gradient(100deg, rgba(139,92,246,.22), rgba(236,72,153,.2), rgba(34,211,238,.16)); border: 1px solid rgba(244,114,182,.45); box-shadow: 0 0 28px rgba(236,72,153,.2); }
+        .gz-now::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.12) 50%, transparent 70%); background-size: 200% 100%; animation: gzShine 2.4s linear infinite; pointer-events: none; }
+        .gz-now .gz-logo, .gz-now .gz-logo-ph { width: 46px; height: 46px; }
+        .gz-now-main { flex: 1 1 auto; min-width: 0; position: relative; z-index: 1; }
+        .gz-now-title { font-weight: 800; font-size: 1.02rem; }
+        .gz-now-sub { font-size: .8rem; color: #d9d6ff; margin-top: 2px; }
+        .gz-now-skus { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; }
+        .gz-now-skus span { font-size: .68rem; padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.18); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .gz-live { position: relative; z-index: 1; text-align: right; font-size: .7rem; color: #c7c4ee; white-space: nowrap; }
+        .gz-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #34d399; margin-right: 6px; box-shadow: 0 0 0 0 rgba(52,211,153,.7); animation: gzDot 1.4s infinite; vertical-align: middle; }
+        .gz-dot.slow { background: #fbbf24; box-shadow: 0 0 0 0 rgba(251,191,36,.7); }
+        @keyframes gzDot { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,.7); } 70% { box-shadow: 0 0 0 10px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
         .gz-empty { text-align: center; padding: 50px 10px; color: #a5a3c9; }
         .gz-empty .gz-big { font-size: 2.6rem; display: block; animation: gzRocket 2s infinite; }
         .gz-warn { margin: 6px 0 0; padding: 9px 13px; border-radius: 13px; font-size: .78rem; background: rgba(250,204,21,.12); border: 1px solid rgba(250,204,21,.35); color: #fde68a; display: none; }
@@ -236,6 +249,7 @@
                     <div class="gz-stat s-time"><b id="gz-n-time">0:00</b><span>⏱ Time</span></div>
                 </div>
                 <div class="gz-bar is-idle" id="gz-bar"><i id="gz-bar-fill"></i></div>
+                <div class="gz-now" id="gz-now" style="display:none;"></div>
                 <div class="gz-warn" id="gz-warn"></div>
             </div>
             <div class="gz-body" id="gz-body">
@@ -481,7 +495,11 @@
         }).then((r) => r.json().catch(() => ({ success: false, message: 'Bad response (' + r.status + ')' })));
     }
 
-    const isActive = (run) => !!run && (run.status === 'preparing' || run.status === 'running') && !run.stalled;
+    const isActive = (run) => !!run && (run.status === 'queued' || run.status === 'running') && !run.stalled;
+    const PHASE = {
+        loading: ['🔎', 'Finding which SKUs are off'], checking: ['🧐', 'Checking what the marketplace holds now'],
+        sending: ['⚡', 'Sending Shopify qty'], verifying: ['🔁', 'Verifying the new qty'], waiting: ['😴', 'Short wait (rate limit or retry)'],
+    };
     const nowSrv = () => Date.now() / 1000 + S.offset;
 
     function counts(run) {
@@ -507,7 +525,46 @@
         const r = S.run;
         if (!r) return;
         const end = r.finished_at || (isActive(r) ? nowSrv() : r.updated_at);
-        $id('gz-n-time').textContent = fmtTime(end - r.created_at);
+        $id('gz-n-time').textContent = fmtTime(end - (r.started_at || r.created_at));
+        const age = $id('gz-live-age');
+        if (age && isActive(r)) {
+            const s = Math.max(0, Math.floor(nowSrv() - (r.updated_at || nowSrv())));
+            age.textContent = s < 3 ? 'live, just updated' : 'last update ' + s + 's ago';
+            const dot = $id('gz-live-dot');
+            if (dot) dot.classList.toggle('slow', s > 45);
+        }
+    }
+
+    function renderNow(run) {
+        const el = $id('gz-now');
+        if (!isActive(run)) { el.style.display = 'none'; el.dataset.sig = ''; return; }
+        el.style.display = 'flex';
+        const n = run.now;
+        const ch = n ? (run.channels || []).find((c) => c.slug === n.slug) : null;
+        let sig; let html;
+        const logo = (c) => (c && c.image)
+            ? '<img class="gz-logo" src="' + esc(mmLogoSrc(c.image)) + '" alt="">'
+            : '<span class="gz-logo-ph"><i class="fas ' + (run.status === 'queued' ? 'fa-hourglass-start' : 'fa-store') + '"></i></span>';
+        const live = '<div class="gz-live"><span class="gz-dot" id="gz-live-dot"></span><span id="gz-live-age">live</span></div>';
+        if (run.status === 'queued') {
+            sig = 'queued';
+            html = logo(null) + '<div class="gz-now-main"><div class="gz-now-title">⏳ Waiting for the server to start this run</div>' +
+                '<div class="gz-now-sub">It picks the run up within a minute, then updates one marketplace at a time.</div></div>';
+        } else if (!n) {
+            sig = 'between';
+            html = logo(null) + '<div class="gz-now-main"><div class="gz-now-title">➡️ Moving to the next marketplace…</div></div>' + live;
+        } else {
+            const ph = PHASE[n.phase] || ['⚡', 'Working'];
+            const pos = (run.channels || []).findIndex((c) => c.slug === n.slug) + 1;
+            sig = [n.slug, n.phase, (n.skus || []).join(',')].join('|');
+            const chips = (n.skus || []).map((s) => '<span title="' + esc(s) + '">' + esc(s) + '</span>').join('') +
+                ((n.sku_total || 0) > (n.skus || []).length ? '<span>+' + (n.sku_total - n.skus.length) + ' more</span>' : '');
+            html = logo(ch) + '<div class="gz-now-main"><div class="gz-now-title">' + ph[0] + ' Now updating: ' + esc(n.label) +
+                ' <span style="font-weight:600;color:#c7c4ee;font-size:.78rem;">(marketplace ' + pos + ' of ' + (run.channels || []).length + ')</span></div>' +
+                '<div class="gz-now-sub">' + esc(ph[1]) + (n.sku_total ? ' · ' + n.sku_total + ' SKU' + (n.sku_total === 1 ? '' : 's') : '') + '</div>' +
+                (chips ? '<div class="gz-now-skus">' + chips + '</div>' : '') + '</div>' + live;
+        }
+        if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.innerHTML = html; }
     }
 
     function renderButton() {
@@ -519,7 +576,7 @@
             const c = counts(r);
             const done = c.ok + c.bad;
             btn.classList.add('gz-running');
-            lbl.textContent = r.status === 'preparing' ? 'Getting SKUs…' : 'Pushing… ' + done + '/' + c.total;
+            lbl.textContent = r.status === 'queued' ? 'Starting…' : 'Pushing… ' + done + '/' + c.total;
         } else {
             btn.classList.remove('gz-running');
             lbl.textContent = 'Push Shopify inventory';
@@ -570,9 +627,7 @@
         pEl.textContent = pill[0];
 
         let note = ch.note || '';
-        if (ch.status === 'queued' && run.queued_at && nowSrv() - run.queued_at > 120) {
-            note = 'Still waiting for this channel\'s queue worker to pick it up…';
-        } else if (!note && ch.status === 'loading') {
+        if (!note && ch.status === 'loading') {
             note = 'Looking up which SKUs are off…';
         } else if (!note && ch.status === 'waiting') {
             note = total + ' SKU' + (total === 1 ? '' : 's') + ' waiting for their turn';
@@ -589,7 +644,7 @@
 
         const grid = el.querySelector('.gz-skus-grid');
         if (!ch.skus) {
-            if (!grid.dataset.ph) { grid.dataset.ph = '1'; grid.innerHTML = '<div class="gz-ch-note">SKU list loads when the run reaches the setup step…</div>'; }
+            if (!grid.dataset.ph) { grid.dataset.ph = '1'; grid.innerHTML = '<div class="gz-ch-note">The SKU list loads when this marketplace gets its turn…</div>'; }
         } else {
             if (grid.dataset.ph) { grid.dataset.ph = ''; grid.innerHTML = ''; }
             ch.skus.forEach((s, k) => {
@@ -637,13 +692,14 @@
         const pct = c.total ? Math.round(((c.ok + c.bad) / c.total) * 100) : 0;
         $id('gz-bar-fill').style.width = (isActive(run) && pct < 3 ? 3 : pct) + '%';
         $id('gz-bar').classList.toggle('is-idle', !isActive(run));
+        renderNow(run);
         renderTime();
 
         const st = $id('gz-state');
         const active = isActive(run);
         let label = 'done'; let cls = 'is-done';
         if (run.stalled) { label = 'stalled'; cls = 'is-bad'; }
-        else if (run.status === 'preparing') { label = 'preparing'; cls = 'is-running'; }
+        else if (run.status === 'queued') { label = 'starting'; cls = 'is-running'; }
         else if (run.status === 'running') { label = 'running ' + pct + '%'; cls = 'is-running'; }
         else if (run.status === 'cancelled') { label = 'stopped'; cls = 'is-bad'; }
         else if (run.status === 'failed') { label = 'failed'; cls = 'is-bad'; }
@@ -659,7 +715,10 @@
         const warn = $id('gz-warn');
         if (run.stalled) {
             warn.style.display = 'block';
-            warn.textContent = '⚠️ No progress has been saved for a long time, so the queue worker may have stopped. Start the run again after the queue workers are back.';
+            warn.textContent = '⚠️ No progress has been saved for a long time, so the run may have stopped. Press "Run again". If it keeps stopping, the server scheduler (cron schedule:run) is not running.';
+        } else if (run.waiting_long) {
+            warn.style.display = 'block';
+            warn.textContent = '⚠️ The server has not started this run yet. It should within a minute. If this stays, the scheduler (cron "php artisan schedule:run" every minute) is not running.';
         } else {
             warn.style.display = 'none';
         }

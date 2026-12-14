@@ -9,14 +9,16 @@ use Illuminate\Support\Facades\Cache;
 /**
  * State of one "Push Shopify inventory" run started from /map-issues.
  *
- * A run walks the channels that /map-issues lists with a count, one after another (biggest count first),
- * and pushes Shopify qty for exactly the SKUs counted for that channel. The state lives in the cache so the
- * page can poll it, close and reopen the modal, and still see the progress of the background jobs.
+ * A run walks the channels /map-issues lists with a count, ONE channel at a time (biggest count first), and pushes
+ * Shopify qty for exactly the SKUs counted for that channel. The scheduler command mm:run-map-issues-push does the
+ * work in-process (no queue worker needed). The state lives in the cache so the page can poll it, and the modal can
+ * be closed and reopened while the run goes on.
  *
- * run = {id, status, by, created_at, updated_at, finished_at, queued_at, channels: [channel...]}
- *   status:  preparing | running | done | cancelled | failed
+ * run = {id, status, by, created_at, started_at, updated_at, finished_at, now, channels: [channel...]}
+ *   status:  queued (waiting for the scheduler) | running | done | cancelled | failed
+ *   now:     {slug, label, phase, skus: [...], at}  what is happening this second
  * channel = {slug, mm, label, image, expected, status, note, started_at, finished_at, fixed, failed, skus: [sku...]|null}
- *   status:  waiting | loading | queued | running | done | failed | empty | cancelled
+ *   status:  waiting | loading | running | done | failed | empty | cancelled
  * sku = {sku, status, message}
  *   status:  waiting | sending | verifying | success | failed | cancelled
  */
@@ -28,8 +30,8 @@ final class MapIssuesPushRun
 
     private const CANCEL_KEY = 'mm_push_all:cancel:';
 
-    /** A run that has not been written for this long is treated as dead (worker stopped). */
-    private const STALE_SECONDS = 2700;
+    /** A running run that has not been written for this long is treated as dead (its process stopped). */
+    public const STALE_SECONDS = 900;
 
     public static function current(): ?array
     {
@@ -63,13 +65,34 @@ final class MapIssuesPushRun
         Cache::put(self::CURRENT_KEY, $run['id'], now()->addDay());
     }
 
+    /** Waiting for the scheduler, or working and writing progress. */
     public static function isActive(?array $run): bool
     {
-        if ($run === null || ! in_array($run['status'] ?? '', ['preparing', 'running'], true)) {
+        if ($run === null) {
             return false;
         }
+        if (($run['status'] ?? '') === 'queued') {
+            return (time() - (int) ($run['created_at'] ?? 0)) < 1800;
+        }
+        if (($run['status'] ?? '') === 'running') {
+            return (time() - (int) ($run['updated_at'] ?? 0)) < self::STALE_SECONDS;
+        }
 
-        return (time() - (int) ($run['updated_at'] ?? 0)) < self::STALE_SECONDS;
+        return false;
+    }
+
+    /** The command may take this run: it is waiting, or its earlier process died mid-way. */
+    public static function claimable(?array $run): bool
+    {
+        if ($run === null) {
+            return false;
+        }
+        if (($run['status'] ?? '') === 'queued') {
+            return true;
+        }
+
+        return ($run['status'] ?? '') === 'running'
+            && (time() - (int) ($run['updated_at'] ?? 0)) >= self::STALE_SECONDS;
     }
 
     public static function requestCancel(string $id): void
@@ -131,37 +154,17 @@ final class MapIssuesPushRun
     {
         $run = [
             'id' => bin2hex(random_bytes(6)),
-            'status' => 'preparing',
+            'status' => 'queued',
             'by' => $by,
             'created_at' => time(),
+            'started_at' => null,
             'updated_at' => time(),
             'finished_at' => null,
-            'queued_at' => null,
+            'now' => null,
             'channels' => array_values($channels),
         ];
         self::save($run);
 
         return $run;
-    }
-
-    public static function queueFor(string $mm): string
-    {
-        if (in_array($mm, ['doba', 'tiktok', 'tiktok2'], true)) {
-            return MarketplaceManagerRegistry::listingsQueueFor($mm);
-        }
-
-        return MarketplaceManagerRegistry::queueFor($mm);
-    }
-
-    /** Index of the next channel that still has SKUs to push after $after, or null. */
-    public static function nextIndex(array $run, int $after): ?int
-    {
-        foreach ($run['channels'] as $i => $ch) {
-            if ($i > $after && ($ch['status'] ?? '') === 'waiting') {
-                return (int) $i;
-            }
-        }
-
-        return null;
     }
 }
