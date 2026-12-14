@@ -20,6 +20,7 @@ class AlibabaTestInventorySync extends Command
         {--count=5 : How many SKUs to test}
         {--sku=* : Test these SKUs instead of picking (repeat the option or comma separate)}
         {--dry-run : Only read, do not push}
+        {--wait=90 : Seconds to keep re-reading after the push until Alibaba shows the new stock}
         {--raw : Print the raw Alibaba answers (product SKU stock, inventory/get, the write) for each SKU, then stop}
         {--idle=0 : Seconds to stay silent before each push, so the write is the only call in that window}
         {--retry-wait=3 : Seconds to wait before retrying a push that Alibaba rate limited}';
@@ -83,8 +84,19 @@ class AlibabaTestInventorySync extends Command
             }
             $this->line('   push result          : '.$pushMsg);
 
+            // Alibaba applies a stock write a little later (about a minute), so poll instead of reading once.
+            $waitMax = $dry ? 0 : max(0, (int) $this->option('wait'));
+            $waited = 0;
             sleep(2);
             $after = $this->read($api, $productId, $sku);
+            while ($expected !== null && $after['ok'] && (int) $after['qty'] !== $expected && $waited < $waitMax) {
+                sleep(10);
+                $waited += 10;
+                $after = $this->read($api, $productId, $sku);
+            }
+            if ($waited > 0) {
+                $this->line('   (waited '.$waited.'s for Alibaba to apply the change)');
+            }
             $this->line('   Alibaba after        : '.$this->fmt($after));
 
             $pushedNothing = ! $dry && (int) ($this->lastPush['updated'] ?? 0) === 0 && (int) ($this->lastPush['failed'] ?? 0) === 0 && (int) ($this->lastPush['skipped'] ?? 0) > 0;
