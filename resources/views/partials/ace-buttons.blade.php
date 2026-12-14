@@ -644,6 +644,8 @@
                 (u.id === meta.me ? ' checked' : '') + (meta.is_admin ? '' : ' disabled') + '> <span>' + esc(u.name) + '</span></label>';
         }).join('');
         $('rsearch').value = '';
+        // The logged-in user is only a starting default: it is dropped as soon as another assignor is picked.
+        $('rlist').dataset.meAuto = meta.is_admin ? '1' : '0';
         $('rall').style.display = meta.is_admin ? '' : 'none';
         $('rsearch').parentNode.style.display = meta.is_admin ? '' : 'none';
         syncAssignors();
@@ -761,7 +763,10 @@
         $('alist').querySelectorAll('.ace-a').forEach(function (c) { c.checked = ids.indexOf(parseInt(c.value, 10)) !== -1; });
         (o.split ? $('ss') : $('sj')).checked = true;
         var rids = o.assignor_ids && o.assignor_ids.length ? o.assignor_ids : (o.assignor_id ? [o.assignor_id] : []);
-        if (rids.length && meta.is_admin) $('rlist').querySelectorAll('.ace-r').forEach(function (c) { c.checked = rids.indexOf(parseInt(c.value, 10)) !== -1; });
+        if (rids.length && meta.is_admin) {
+            $('rlist').querySelectorAll('.ace-r').forEach(function (c) { c.checked = rids.indexOf(parseInt(c.value, 10)) !== -1; });
+            $('rlist').dataset.meAuto = '0'; // a saved choice is kept exactly as saved
+        }
         syncAssignors();
         $('etc').value = o.etc_minutes != null ? o.etc_minutes : 10;
         $('ca').checked = !!o.is_corrective_action;
@@ -985,7 +990,18 @@
         vis.forEach(function (l) { l.querySelector('input').checked = !all; });
         syncAssign();
     });
-    $('rlist').addEventListener('change', syncAssignors);
+    $('rlist').addEventListener('change', function (e) {
+        var t = e.target;
+        if ($('rlist').dataset.meAuto === '1' && t && t.classList && t.classList.contains('ace-r')) {
+            if (parseInt(t.value, 10) !== meta.me && t.checked) {
+                // Picking someone else replaces the default (the logged-in user), so tasks are not also created from them.
+                var me = $('rlist').querySelector('.ace-r[value="' + meta.me + '"]');
+                if (me) me.checked = false;
+            }
+            $('rlist').dataset.meAuto = '0';
+        }
+        syncAssignors();
+    });
     $('rsearch').addEventListener('input', function () {
         var q = this.value.trim().toLowerCase();
         $('rlist').querySelectorAll('.ace-pick-item').forEach(function (l) { l.style.display = !q || l.getAttribute('data-name').indexOf(q) !== -1 ? '' : 'none'; });
@@ -994,6 +1010,7 @@
         var vis = Array.prototype.filter.call($('rlist').querySelectorAll('.ace-pick-item'), function (l) { return l.style.display !== 'none'; });
         var all = vis.every(function (l) { return l.querySelector('input').checked; });
         vis.forEach(function (l) { l.querySelector('input').checked = !all; });
+        $('rlist').dataset.meAuto = '0';
         syncAssignors();
     });
     $('moreBtn').addEventListener('click', function () {
