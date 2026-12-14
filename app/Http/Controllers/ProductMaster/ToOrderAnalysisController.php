@@ -586,7 +586,7 @@ class ToOrderAnalysisController extends Controller
                 $reviewKey = strtoupper(trim($sheetSku)) . '|' . strtoupper(trim($parent));
                 $review = $allReviews->get($reviewKey);
                 $rr = $ratingReviewsMap[$sheetSku] ?? ['rating' => null, 'reviews' => null];
-                $mslValue = $this->computeMslForSku($sheetSku, $movementMap, $forecast);
+                $mslValue = $this->computeMslForSku($sheetSku, $movementMap, $forecast, $faItem);
                 $lpMsl = ($mslValue > 0 && $lp > 0) ? round($mslValue * $lp / 4, 2) : null;
 
                 $instructionsItemPkg = '';
@@ -1027,10 +1027,16 @@ class ToOrderAnalysisController extends Controller
     }
 
     /**
-     * Compute MSL for a SKU the same way as forecast page: from movement_analysis (Total/Total month)*4.
+     * MSL for a SKU. When the Forecast Analysis row is supplied, use its MSL directly
+     * (sum of top 4 highest-selling months) so both pages always show the same value.
+     * Falls back to movement_analysis (Total/Total month)*4 only when no forecast row exists.
      */
-    private function computeMslForSku(string $sheetSku, $movementMap, $forecast): int
+    private function computeMslForSku(string $sheetSku, $movementMap, $forecast, ?object $faItem = null): int
     {
+        if ($faItem !== null && isset($faItem->msl) && is_numeric($faItem->msl)) {
+            return (int) round((float) $faItem->msl);
+        }
+
         if ($movementMap->has($sheetSku)) {
             $movement = $movementMap->get($sheetSku);
             $months = json_decode($movement->months ?? '{}', true);
