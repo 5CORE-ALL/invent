@@ -1457,42 +1457,6 @@
         </div>
     </div>
 
-    <div class="modal fade" id="toaTmModal" tabindex="-1" aria-labelledby="toaTmModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header py-2">
-                    <h6 class="modal-title mb-0" id="toaTmModalLabel">Assign Task</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <form id="toa-tm-form">
-                    <div class="modal-body">
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold" for="toa-tm-supplier">Supplier (Group)</label>
-                            <input type="text" class="form-control" id="toa-tm-supplier" readonly>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold" for="toa-tm-sku">SKU</label>
-                            <input type="text" class="form-control" id="toa-tm-sku" readonly>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold" for="toa-tm-title">Task <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="toa-tm-title" placeholder="Enter Task" maxlength="1000" autocomplete="off" required>
-                        </div>
-                        <div class="mb-0">
-                            <label class="form-label fw-semibold">Assign</label>
-                            <div class="input-group">
-                                <span class="form-control bg-light">Sruti &rarr; Jack</span>
-                                <button type="submit" class="btn btn-primary" id="toa-tm-assign">Assign</button>
-                            </div>
-                        </div>
-                        <p class="text-danger small mb-0 mt-2 d-none" id="toa-tm-error"></p>
-                        <p class="text-success small mb-0 mt-2 d-none" id="toa-tm-success"></p>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
 @endsection
 @section('script')
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
@@ -3741,71 +3705,41 @@
                 return sku && !sku.startsWith('PARENT');
             }
 
-            // TM column: task assigned from Sruti to Jack, grouped under the row's supplier.
-            function openToaTmModal(rowData) {
-                const supplier = String((rowData && rowData.Supplier) || '').trim();
-                const sku = String((rowData && rowData.SKU) || '').trim();
-                document.getElementById('toa-tm-supplier').value = supplier;
-                document.getElementById('toa-tm-sku').value = sku;
-                document.getElementById('toa-tm-title').value = '';
-                const err = document.getElementById('toa-tm-error');
-                const ok = document.getElementById('toa-tm-success');
-                err.textContent = ''; err.classList.add('d-none');
-                ok.textContent = ''; ok.classList.add('d-none');
-                const modalEl = document.getElementById('toaTmModal');
-                bootstrap.Modal.getOrCreateInstance(modalEl).show();
-                setTimeout(function () { document.getElementById('toa-tm-title').focus(); }, 150);
+            // TM column: open the shared quick-task side panel pre-filled with
+            // Group = row supplier, Assignor = Sruti, Assignee = Jack.
+            function findToaTmUserId(needles) {
+                try {
+                    const el = document.getElementById('quick-assignee-users-data');
+                    const users = el ? JSON.parse(el.textContent || '[]') : [];
+                    const hit = users.find(function (u) {
+                        const name = String(u.name || '').toLowerCase();
+                        return needles.some(function (n) { return name.indexOf(n) !== -1; });
+                    });
+                    return hit ? hit.id : 0;
+                } catch (e) {
+                    return 0;
+                }
             }
 
-            document.getElementById('toa-tm-form').addEventListener('submit', function (e) {
-                e.preventDefault();
-                const err = document.getElementById('toa-tm-error');
-                const ok = document.getElementById('toa-tm-success');
-                const btn = document.getElementById('toa-tm-assign');
-                const title = document.getElementById('toa-tm-title').value.trim();
-                err.classList.add('d-none'); ok.classList.add('d-none');
-                if (!title) {
-                    err.textContent = 'Task is required.';
-                    err.classList.remove('d-none');
+            function openToaTmModal(rowData) {
+                if (typeof window.openQuickTaskForm !== 'function') {
+                    alert('Task Manager form is not available on this page.');
                     return;
                 }
-                btn.disabled = true; btn.textContent = 'Assigning…';
-                fetch(@json(route('to.order.analysis.tm.task')), {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    body: JSON.stringify({
-                        sku: document.getElementById('toa-tm-sku').value,
-                        supplier: document.getElementById('toa-tm-supplier').value,
-                        title: title
-                    })
-                })
-                    .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
-                    .then(function (res) {
-                        if (!res.ok || !res.data || res.data.success === false) {
-                            const msg = (res.data && (res.data.message || (res.data.errors && Object.values(res.data.errors).flat()[0]))) || 'Could not assign task.';
-                            throw new Error(msg);
-                        }
-                        ok.textContent = res.data.message || 'Task assigned.';
-                        ok.classList.remove('d-none');
-                        setTimeout(function () {
-                            const inst = bootstrap.Modal.getInstance(document.getElementById('toaTmModal'));
-                            if (inst) inst.hide();
-                        }, 800);
-                    })
-                    .catch(function (ex) {
-                        err.textContent = ex.message || 'Could not assign task.';
-                        err.classList.remove('d-none');
-                    })
-                    .finally(function () {
-                        btn.disabled = false; btn.textContent = 'Assign';
-                    });
-            });
+                const supplier = String((rowData && rowData.Supplier) || '').trim();
+                const srutiId = findToaTmUserId(['sruti', 'sruthi']);
+                const jackId = findToaTmUserId(['jack']);
+                window.openQuickTaskForm({
+                    group: supplier,
+                    assignorId: srutiId || undefined,
+                    assigneeIds: jackId ? [jackId] : [],
+                    referenceLink: window.location.origin + window.location.pathname
+                });
+                setTimeout(function () {
+                    const t = document.getElementById('quick_title');
+                    if (t) t.focus();
+                }, 350);
+            }
 
             function getToaActiveSelectedRows() {
                 if (!table) return [];

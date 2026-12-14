@@ -6486,7 +6486,6 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/to-order-analysis/qc-issues', 'qcIssuesForSku')->name('to.order.analysis.qc.issues');
         Route::get('/forecast-analysis/pkg-qc-data', 'forecastPkgQcData')->name('forecast.analysis.pkg.qc.data');
         Route::post('/to-order-analysis/bulk-update-exec', 'bulkUpdateExec')->name('to.order.analysis.bulk.exec');
-        Route::post('/to-order-analysis/tm-task', 'storeTmTask')->name('to.order.analysis.tm.task');
         Route::get('/to-order-analysis/pre-order-checklist', 'getPreOrderChecklist')->name('to.order.analysis.pre.checklist.get');
         Route::post('/to-order-analysis/pre-order-checklist', 'savePreOrderChecklist')->name('to.order.analysis.pre.checklist.save');
         Route::post('/to-order-analysis/pre-order-checklist/bulk', 'bulkSavePreOrderChecklist')->name('to.order.analysis.pre.checklist.bulk');
