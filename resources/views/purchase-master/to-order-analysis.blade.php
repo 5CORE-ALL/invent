@@ -445,6 +445,7 @@
         }
         .toa-badge--pending { background: #2563eb; }
         .toa-badge--value   { background: #0891b2; }
+        .toa-badge--suppliers { background: #7c3aed; }
         .toa-badge--days    { background: #16a34a; cursor: pointer; transition: background 0.2s, transform 0.12s; }
         .toa-badge--days:hover { transform: translateY(-1px); filter: brightness(1.05); }
         .toa-badge--days.is-green  { background: #16a34a; }
@@ -727,6 +728,10 @@
                 <span class="toa-summary-badge toa-badge--pending" title="Pending items in current view">
                     <span class="label">🕒 Pending</span>
                     <span class="value" id="pendingItemsCount">00</span>
+                </span>
+                <span class="toa-summary-badge toa-badge--suppliers" id="toaSupplierBadge" title="Distinct suppliers in current view">
+                    <span class="label">🏭 Suppliers</span>
+                    <span class="value" id="toaSupplierCount">00</span>
                 </span>
                 <span class="toa-summary-badge toa-badge--value" title="Order value — sum of CP × MOQ for visible rows">
                     <span class="label">$ Value</span>
@@ -3109,11 +3114,11 @@
                             const row = cell.getRow().getData();
                             const cat = (row.Category || "").trim();
                             if (!cat) {
-                                return '<span class="text-muted">—</span>';
+                                return '<span class="text-muted">0</span>';
                             }
                             const count = parseInt(cell.getValue(), 10);
                             if (!Number.isFinite(count)) {
-                                return '<span class="text-muted">—</span>';
+                                return '<span class="text-muted">0</span>';
                             }
                             const catEsc = escapeHtmlAttr(cat);
                             return `<button type="button" class="btn btn-link btn-sm p-0 border-0 toa-supplier-cat-btn toa-supplier-count" data-category="${catEsc}" title="View ${count} supplier(s) in ${catEsc}">${count}</button>`;
@@ -4921,7 +4926,8 @@
             // Update counts & totals based on filtered rows
             function updateCounts() {
                 const tableData = table.getData("active");
-                let totalApproved=0, pendingItems=0, totalCBM=0, totalOrderDays=0, totalOrderValue=0;
+                let totalApproved=0, pendingItems=0, totalCBM=0, totalOrderDays=0, totalOrderValue=0, noSupplierItems=0;
+                const supplierSet = new Set();
 
                 tableData.forEach(row => {
                     const qty = parseFloat(row["approved_qty"]) || 0;
@@ -4929,6 +4935,10 @@
                     // Every visible row on this page is an item still pending to be ordered,
                     // regardless of whether an MOQ has been set yet.
                     pendingItems++;
+
+                    const supplierName = String(row.Supplier || '').trim();
+                    if (supplierName && supplierName !== '-') supplierSet.add(supplierName.toLowerCase());
+                    else noSupplierItems++;
 
                     const days = getDaysSinceDoa(row);
                     if (days !== null) totalOrderDays += days;
@@ -4943,6 +4953,15 @@
                 // Update the display counts immediately
                 document.getElementById("pendingItemsCount").innerText = pendingItems.toString();
                 document.getElementById("totalApprovedQty").innerText = totalApproved.toString();
+                const supplierCountEl = document.getElementById("toaSupplierCount");
+                if (supplierCountEl) {
+                    supplierCountEl.textContent = supplierSet.size.toString();
+                    const supplierBadgeEl = document.getElementById("toaSupplierBadge");
+                    if (supplierBadgeEl) {
+                        supplierBadgeEl.title = 'Distinct suppliers in current view' +
+                            (noSupplierItems ? ' (' + noSupplierItems + ' item(s) without a supplier)' : '');
+                    }
+                }
                 document.getElementById("totalCBM").innerText = totalCBM.toFixed(0);
                 const orderValueEl = document.getElementById("totalOrderValue");
                 if (orderValueEl) {
@@ -5003,10 +5022,8 @@
             // Supplier play navigation (mirrors MIP / forecast supplier play)
             document.getElementById("play-auto").addEventListener("click", function () {
                 const list = getToaSupplierList();
-                if (!list.length) {
-                    alert('No supplier data available to play through.');
-                    return;
-                }
+                // Rows without a supplier are skipped; if nothing has a supplier, just do nothing.
+                if (!list.length) return;
                 startToaSupplierPlay(list, 0);
             });
             document.getElementById("play-pause").addEventListener("click", stopToaSupplierPlay);
