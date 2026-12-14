@@ -605,7 +605,7 @@
                             title="Click to filter: has spend/sales">Avg ACOS: 0%</span>
                         <span class="badge fs-6 p-2 ads-section-badge" id="roas-badge" data-ads-filter="roas"
                             style="color: black; font-weight: bold; background-color: #a3cfbb; cursor: pointer;"
-                            title="Click to filter: has spend/sales">ROAS: 0.00</span>
+                            title="Click to filter: has spend/sales">ROAS: 0</span>
                     </div>
                     <div class="d-flex align-items-center gap-2 mt-2 pt-2 border-top">
                         <label class="form-label mb-0 me-1 text-nowrap" style="font-size: 0.8rem;"><i
@@ -730,11 +730,11 @@
                                 <span class="badge fs-6 p-2 tt-badge-chart" data-metric="ads_roas"
                                     id="tt-ads-roas-badge"
                                     style="color: black; font-weight: bold; cursor: pointer; background-color: #a3cfbb;"
-                                    title="ROAS = L30 ad revenue / L30 spend. Click for daily trend.">ROAS: 0.00</span>
+                                    title="ROAS = L30 ad revenue / L30 spend. Click for daily trend.">ROAS: 0</span>
                                 <span class="badge fs-6 p-2 tt-badge-chart" data-metric="avg_target_roas"
                                     id="tt-target-roas-badge"
                                     style="color: black; font-weight: bold; cursor: pointer; background-color: #cfe2ff;"
-                                    title="Average target ROAS (in_roas). Click for daily trend.">Target ROAS: 0.00</span>
+                                    title="Average target ROAS (in_roas). Click for daily trend.">Target ROAS: 0</span>
                                 <span class="badge fs-6 p-2 tt-badge-chart" data-metric="ads_acos_pct"
                                     id="tt-ads-acos-badge"
                                     style="color: black; font-weight: bold; cursor: pointer; background-color: #f8d7da;"
@@ -2673,6 +2673,25 @@
                 const channelLabel = (TTP_CFG.summaryChannel === 'tiktok2') ? 'TikTok 2' : 'TikTok';
                 $('#bulkPushTiktokLabel').text(channelLabel);
             }
+
+            // /tiktok-pricing shows whole numbers: round the shared Dil% badge text (e.g. 17.6% -> 18%)
+            window.ttRoundDilBadge = function () {
+                var el = document.getElementById('analytics-dil-badge');
+                if (!el) return;
+                el.childNodes.forEach(function (n) {
+                    if (n.nodeType !== 3) return;
+                    var t = n.nodeValue.replace(/(-?\d+\.\d+)%/g, function (m, v) { return Math.round(parseFloat(v)) + '%'; });
+                    if (t !== n.nodeValue) n.nodeValue = t;
+                });
+            };
+            (function () {
+                var el = document.getElementById('analytics-dil-badge');
+                if (el && window.MutationObserver) {
+                    new MutationObserver(function () { window.ttRoundDilBadge(); })
+                        .observe(el, { childList: true, characterData: true, subtree: true });
+                }
+                window.ttRoundDilBadge();
+            })();
 
             // Visible (filtered) SKU row count — same as eBay / Amazon rows-count badge
             function updateRowsCountBadge() {
@@ -5703,7 +5722,7 @@
                 $('#total-sales-amt-badge').text(`Sales: $${Math.round(totalSales).toLocaleString()}`);
                 $('#avg-gpft-badge').text(`GPFT: ${Math.round(avgGpft)}%`);
                 $('#total-l30-badge').text(`L30: ${totalL30.toLocaleString()}`);
-                $('#tt-cvr-badge').text('CVR%: ' + listingCvr.toFixed(1) + '%');
+                $('#tt-cvr-badge').text('CVR%: ' + Math.round(listingCvr) + '%');
                 $('#zero-sold-count-badge').text(`0 Sold: ${zeroSoldCount}`);
                 $('#more-sold-count-badge').text(`> 0 Sold: ${moreSoldCount}`);
                 $('#roi-percent-badge').text(`GROI%: ${Math.round(avgRoi)}%`);
@@ -5747,7 +5766,7 @@
                 $('#tt-ads-clicks-30-badge').text('ads Clicks 30: ' + sumAdsClicks30.toLocaleString());
                 $('#tt-ads-views-1-badge').text('ads view1: ' + sumAdsViews1.toLocaleString());
                 $('#tt-ads-clicks-1-badge').text('ads clicks 1: ' + sumAdsClicks1.toLocaleString());
-                $('#tt-ads-cvr-30-badge').text('ads CVR 30: ' + adsCvr30.toFixed(2) + '%');
+                $('#tt-ads-cvr-30-badge').text('ads CVR 30: ' + Math.round(adsCvr30) + '%');
 
                 let sumAdsRevenue30 = 0,
                     sumTargetRoas = 0,
@@ -5763,9 +5782,9 @@
                 const adsRoas = sumSpend30 > 0 ? sumAdsRevenue30 / sumSpend30 : 0;
                 const adsAcos = sumAdsRevenue30 > 0 ? (sumSpend30 / sumAdsRevenue30) * 100 : 0;
                 const avgTargetRoas = targetRoasCount > 0 ? sumTargetRoas / targetRoasCount : 0;
-                $('#tt-ads-roas-badge').text('ROAS: ' + adsRoas.toFixed(2));
-                $('#tt-target-roas-badge').text('Target ROAS: ' + avgTargetRoas.toFixed(2));
-                $('#tt-ads-acos-badge').text('Acos%: ' + adsAcos.toFixed(2) + '%');
+                $('#tt-ads-roas-badge').text('ROAS: ' + Math.round(adsRoas));
+                $('#tt-target-roas-badge').text('Target ROAS: ' + Math.round(avgTargetRoas));
+                $('#tt-ads-acos-badge').text('Acos%: ' + Math.round(adsAcos) + '%');
 
                 let sumGmvAdSoldL30 = 0,
                     sumGmvAdSoldL1 = 0,
@@ -5797,6 +5816,7 @@
                         : (typeof table !== 'undefined' && table && typeof table.getData === 'function') ? (function () { try { return table.getData() || []; } catch (e) { return []; } })()
                         : (typeof tableData !== 'undefined' && Array.isArray(tableData) ? tableData : []);
                     AnalyticsDilBadge.paintFromRows(__dilRows);
+                    if (window.ttRoundDilBadge) window.ttRoundDilBadge();
                 }
             }
 
@@ -5886,7 +5906,7 @@
                 $('#total-ad-clicks-badge').text('Ad Clicks: ' + totalAdClicks.toLocaleString());
                 $('#avg-clicks-badge').text('Avg Clicks: ' + Math.round(avgClicks).toLocaleString());
                 $('#avg-acos-badge').text('Avg ACOS: ' + Math.round(avgAcos) + '%');
-                $('#roas-badge').text('ROAS: ' + roas.toFixed(2));
+                $('#roas-badge').text('ROAS: ' + Math.round(roas));
             }
 
             // Build Column Visibility Dropdown — 4 groups: basics · pricing · advt · other
