@@ -168,20 +168,26 @@ class AlibabaInventorySyncService
         $invResult = $this->aliExpressApi->batchUpdateInventory($inventoryRows);
         $pushed = (int) ($invResult['updated'] ?? 0);
         $failedSkus = array_fill_keys(array_map('strval', $invResult['failed_skus'] ?? []), true);
+        // Listings that hold no stock on Alibaba (made-to-order products): nothing to write, not a failure.
+        $noStock = array_fill_keys(array_map('strval', $invResult['unsupported_skus'] ?? []), true);
+        $skipped += count($noStock);
         if ($pushed > 0) {
             $okRows = array_values(array_filter(
                 $inventoryRows,
                 static fn (array $row): bool => ! isset($failedSkus[(string) ($row['sku_code'] ?? '')])
+                    && ! isset($noStock[(string) ($row['sku_code'] ?? '')])
             ));
             $this->updateLocalStock($okRows);
             $this->updateLocalPlatformQuantities($okRows);
         }
         if (! empty($invResult['success'])) {
+            $synced = count($inventoryRows) - count($noStock);
             $result = [
-                'updated' => count($inventoryRows),
+                'updated' => $synced,
                 'failed' => 0,
                 'skipped' => $skipped,
-                'message' => 'Synced '.count($inventoryRows).' SKU(s) to Alibaba and local platform.',
+                'message' => 'Synced '.$synced.' SKU(s) to Alibaba and local platform.'
+                    .($noStock !== [] ? ' '.count($noStock).' SKU(s) skipped: the Alibaba listing keeps no stock ('.implode(', ', array_slice(array_keys($noStock), 0, 5)).').' : ''),
             ];
             self::rememberSyncResult($result);
 
@@ -399,12 +405,15 @@ class AlibabaInventorySyncService
             ]);
             $invResult = $this->aliExpressApi->batchUpdateInventory($inventoryRows);
             $updated = (int) ($invResult['updated'] ?? 0);
-            $failed = count($inventoryRows) - $updated;
+            $noStock = array_fill_keys(array_map('strval', $invResult['unsupported_skus'] ?? []), true);
+            $skipped += count($noStock);
+            $failed = max(0, count($inventoryRows) - $updated - count($noStock));
             if ($updated > 0) {
                 $failedSkus = array_fill_keys(array_map('strval', $invResult['failed_skus'] ?? []), true);
                 $okRows = array_values(array_filter(
                     $inventoryRows,
                     static fn (array $row): bool => ! isset($failedSkus[(string) ($row['sku_code'] ?? '')])
+                        && ! isset($noStock[(string) ($row['sku_code'] ?? '')])
                 ));
                 $this->updateLocalStock($okRows);
                 $this->updateLocalPlatformQuantities($okRows);

@@ -26,6 +26,9 @@ class AlibabaTestInventorySync extends Command
 
     protected $description = 'Push Shopify qty to Alibaba for a few SKUs and verify Alibaba now holds that qty';
 
+    /** @var array<string, mixed> */
+    private array $lastPush = [];
+
     public function handle(AlibabaApiService $api, AlibabaInventorySyncService $sync): int
     {
         $skus = $this->pickSkus();
@@ -42,6 +45,7 @@ class AlibabaTestInventorySync extends Command
         $shopifyMap = MarketplaceListingStockResolver::liveSkuShopifyQtyMapForSkus($skus);
         $rows = [];
         $pass = 0;
+        $skippedCount = 0;
 
         foreach ($skus as $sku) {
             $metric = AlibabaMetric::query()->where('sku', $sku)->whereNotNull('product_id')->first();
@@ -65,6 +69,7 @@ class AlibabaTestInventorySync extends Command
             $before = $this->read($api, $productId, $sku);
             $this->line('   Alibaba before       : '.$this->fmt($before));
 
+            $this->lastPush = [];
             $pushMsg = 'not pushed (dry run)';
             if (! $dry) {
                 $idle = max(0, (int) $this->option('idle'));
@@ -80,7 +85,11 @@ class AlibabaTestInventorySync extends Command
             $after = $this->read($api, $productId, $sku);
             $this->line('   Alibaba after        : '.$this->fmt($after));
 
-            if (! $after['ok']) {
+            $noStock = ! $dry && (int) ($this->lastPush['updated'] ?? 0) === 0 && (int) ($this->lastPush['failed'] ?? 0) === 0 && (int) ($this->lastPush['skipped'] ?? 0) > 0;
+            if ($noStock) {
+                $verdict = 'SKIPPED (this Alibaba listing keeps no stock, nothing to write)';
+                $skippedCount++;
+            } elseif (! $after['ok']) {
                 $verdict = 'FAIL (could not read Alibaba: '.mb_substr($after['error'], 0, 120).')';
             } elseif ($expected === null) {
                 $verdict = 'UNKNOWN (no Shopify qty)';
@@ -104,7 +113,7 @@ class AlibabaTestInventorySync extends Command
         $this->table(['SKU', 'Shopify', 'Expected', 'Alibaba before', 'Alibaba after', 'Result'], $rows);
         $this->line("Passed {$pass} of ".count($skus).'.');
 
-        return $pass === count($skus) ? self::SUCCESS : self::FAILURE;
+        return ($pass + $skippedCount) === count($skus) ? self::SUCCESS : self::FAILURE;
     }
 
     /**
@@ -189,6 +198,8 @@ class AlibabaTestInventorySync extends Command
             $this->line('   (Alibaba rate limit, waiting '.$wait.'s then retrying '.($i + 1).'/3)');
             sleep($wait);
         }
+
+        $this->lastPush = $res;
 
         return json_encode($res, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: 'no result';
     }

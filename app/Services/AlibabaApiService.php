@@ -406,10 +406,18 @@ class AlibabaApiService extends AliExpressApiService
         $errors = [];
         $failedSkus = [];
         $rateLimited = false;
+        $unsupported = [];
         $productIds = array_keys($byProduct);
 
         foreach ($productIds as $index => $productId) {
             $group = $byProduct[$productId];
+            if (\Illuminate\Support\Facades\Cache::has(self::NO_STOCK_PREFIX.$productId)) {
+                foreach ($group as $item) {
+                    $unsupported[] = $item['sku_code'];
+                }
+
+                continue;
+            }
             $resolved = $this->icbuInventoryItems((string) $productId, $group);
             if (! empty($resolved['rate_limited'])) {
                 $this->httpTimeout = $savedTimeout;
@@ -482,8 +490,29 @@ class AlibabaApiService extends AliExpressApiService
                         break;
                     }
                 }
+                // A listing with no SKU variations and no stock fields at all (e.g. a made-to-order "sourcing"
+                // product) has nowhere to hold stock: Alibaba answers "Inventory is invalid." to a product-level
+                // write. That is not a failure to retry every few minutes, so remember it and skip the product.
+                $holdsNoStock = $failure !== null
+                    && $built['list'] === []
+                    && $built['product_level'] !== null
+                    && ($resolved['nodes'] ?? []) === []
+                    && stripos($failure, 'inventory is invalid') !== false;
                 if ($failure === null) {
                     $updated += count($built['sent']);
+                } elseif ($holdsNoStock) {
+                    try {
+                        \Illuminate\Support\Facades\Cache::put(self::NO_STOCK_PREFIX.$productId, 1, now()->addDays(7));
+                    } catch (\Throwable) {
+                        // Cache is optional.
+                    }
+                    foreach ($built['sent'] as $skuCode) {
+                        $unsupported[] = (string) $skuCode;
+                    }
+                    \Illuminate\Support\Facades\Log::info('Alibaba inventory: listing keeps no stock, skipped', [
+                        'product_id' => (string) $productId,
+                        'skus' => $built['sent'],
+                    ]);
                 } else {
                     if (($resolved['product_found'] ?? true) === false && stripos($failure, 'does not exist') !== false) {
                         $failure .= ' Alibaba has no product '.$productId.' (deleted or the id changed) - re-sync the Alibaba link map.';
@@ -536,9 +565,13 @@ class AlibabaApiService extends AliExpressApiService
             'updated' => $updated,
             'errors' => $errors,
             'failed_skus' => $failedSkus,
+            'unsupported_skus' => array_values(array_unique($unsupported)),
             'rate_limited' => $rateLimited,
         ];
     }
+
+    /** Cache key prefix: product ids whose listing holds no stock at all (stock writes are skipped for a week). */
+    public const NO_STOCK_PREFIX = 'alibaba.inventory.no_stock.';
 
     /** Cache key of the last Alibaba inventory-write rejection (shown as a banner). */
     public const WRITE_BLOCK_KEY = 'alibaba.inventory.write_block';
