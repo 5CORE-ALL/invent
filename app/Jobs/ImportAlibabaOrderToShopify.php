@@ -54,6 +54,18 @@ class ImportAlibabaOrderToShopify implements ShouldQueue
             return;
         }
 
+        // Jobs queued before the cutoff moved forward must not import old orders.
+        $orderDate = substr((string) $order->getRawOriginal('order_date'), 0, 19);
+        if ($orderDate !== '' && $orderDate < \App\Services\MarketplaceManager\AlibabaOrderSyncService::MIN_ORDER_DATE) {
+            $order->update(['import_status' => 'skipped_old']);
+            Log::info('ImportAlibabaOrderToShopify: skipped, order is before the sync start', [
+                'order_id' => $order->order_id,
+                'order_date' => $orderDate,
+            ]);
+
+            return;
+        }
+
         $shopifyOrderId = $pushService->importToShopify($order);
 
         if ($shopifyOrderId) {

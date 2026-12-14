@@ -20,21 +20,21 @@ class AlibabaOrderSyncService
     private const MAX_LOOKBACK_DAYS = 730;
 
     /**
-     * Hard cutoff: never fetch/store/auto-import Alibaba orders created before this date (America/Los_Angeles).
-     * Orders before this date are not synced (sync was down; start fresh from the day it was fixed).
+     * Hard cutoff: never fetch/store/auto-import Alibaba orders created before this moment (America/Los_Angeles).
+     * 2026-12-13 10:30 LA = 2026-12-14 00:00 IST: only orders from 14 Dec 2026 (IST) onward are synced.
      */
-    public const MIN_ORDER_DATE = '2026-10-24';
+    public const MIN_ORDER_DATE = '2026-12-13 10:30:00';
 
     public function __construct(
         protected AlibabaApiService $aliExpressApi
     ) {}
 
     /**
-     * Earliest allowed order create time (start of day, AE seller timezone).
+     * Earliest allowed order create time (AE seller timezone).
      */
     public function minOrderDate(): Carbon
     {
-        return Carbon::parse(self::MIN_ORDER_DATE, 'America/Los_Angeles')->startOfDay();
+        return Carbon::parse(self::MIN_ORDER_DATE, 'America/Los_Angeles');
     }
     /**
      * Fetch orders from Alibaba and upsert into alibaba_order_metrics.
@@ -452,7 +452,7 @@ class AlibabaOrderSyncService
             AlibabaOrderMetric::class,
             $queue,
             function ($q) {
-                $q->where('order_date', '>=', self::MIN_ORDER_DATE.' 00:00:00');
+                $q->where('order_date', '>=', self::MIN_ORDER_DATE);
             }
         );
 
@@ -460,7 +460,7 @@ class AlibabaOrderSyncService
             ->where(function ($q) {
                 $q->whereNull('shopify_order_id')->orWhere('shopify_order_id', '');
             })
-            ->where('order_date', '>=', self::MIN_ORDER_DATE.' 00:00:00')
+            ->where('order_date', '>=', self::MIN_ORDER_DATE)
             ->where(function ($q) {
                 $q->whereNull('import_status')
                     ->orWhereIn('import_status', MarketplaceShopifyImportQueue::DISPATCHABLE_IMPORT_STATUSES);
