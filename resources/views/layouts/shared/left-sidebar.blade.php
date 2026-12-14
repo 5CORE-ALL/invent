@@ -3585,6 +3585,9 @@
                             <a href="{{ route('china.load') }}">Purchase China Load</a>
                         </li>
                         <li>
+                            <a href="{{ route('china.inventory.followup') }}">China Inventory Followup</a>
+                        </li>
+                        <li>
                             <a href="{{ route('transit.container.details') }}">Transit Container INV</a>
                         </li>
                         <li>

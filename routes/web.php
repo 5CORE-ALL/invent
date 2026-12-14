@@ -6681,6 +6681,13 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/china-load', [ChinaLoadController::class, 'index'])->name('china.load');
     Route::post('/china-load/inline-update-by-sl', [ChinaLoadController::class, 'inlineUpdateBySl']);
 
+    // China Inventory Followup (Tabulator: Image, Parent, SKU, Supplier)
+    Route::get('/china-inventory-followup', [\App\Http\Controllers\PurchaseMaster\ChinaInventoryFollowupController::class, 'index'])->name('china.inventory.followup');
+    Route::get('/china-inventory-followup/data', [\App\Http\Controllers\PurchaseMaster\ChinaInventoryFollowupController::class, 'data'])->name('china.inventory.followup.data');
+    Route::post('/china-inventory-followup/store', [\App\Http\Controllers\PurchaseMaster\ChinaInventoryFollowupController::class, 'store'])->name('china.inventory.followup.store');
+    Route::post('/china-inventory-followup/{id}/received', [\App\Http\Controllers\PurchaseMaster\ChinaInventoryFollowupController::class, 'markReceived'])->whereNumber('id')->name('china.inventory.followup.received');
+    Route::get('/china-inventory-followup/{id}/history', [\App\Http\Controllers\PurchaseMaster\ChinaInventoryFollowupController::class, 'history'])->whereNumber('id')->name('china.inventory.followup.history');
+
     // On Sea Transit
     Route::get('/on-sea-transit', [OnSeaTransitController::class, 'index'])->name('on.sea.transit');
     Route::post('/on-sea-transit/inline-update-or-create', [OnSeaTransitController::class, 'inlineUpdateOrCreate']);

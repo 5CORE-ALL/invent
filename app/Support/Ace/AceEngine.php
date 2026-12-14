@@ -666,7 +666,7 @@ class AceEngine
 
             if ($recurring !== [] && Schema::hasTable('automate_tasks')) {
                 foreach ($recurring as $freq) {
-                    self::scheduleRecurring($freq, $titles, $assignees, $split, $joinedEmails, $assignor->email, $base, $links, $description, $etc ?: 10, $priority, $ace->task_group ?: null);
+                    self::scheduleRecurring($freq, $titles, $assignees, $split, $joinedEmails, $assignor->email, $base, $links, $description, $etc ?: 10, $priority, $ace->task_group ?: null, (int) $ace->id);
                 }
             }
         }
@@ -703,7 +703,7 @@ class AceEngine
      * @param  array<string, mixed>  $base
      * @param  array<string, string>  $links
      */
-    private static function scheduleRecurring(string $freq, array $titles, array $assignees, bool $split, string $joinedEmails, string $assignorEmail, array $base, array $links, ?string $description, int $etc, string $priority, ?string $group): void
+    private static function scheduleRecurring(string $freq, array $titles, array $assignees, bool $split, string $joinedEmails, string $assignorEmail, array $base, array $links, ?string $description, int $etc, string $priority, ?string $group, int $aceId = 0): void
     {
         $tpl = $links + [
             'group' => $group,
@@ -722,6 +722,10 @@ class AceEngine
             'created_at' => now(),
             'updated_at' => now(),
         ];
+        // Marks the template as auto-generated so the Automated Tasks page hides it.
+        if ($aceId > 0 && Schema::hasColumn('automate_tasks', 'ace_id')) {
+            $tpl['ace_id'] = $aceId;
+        }
 
         $targets = $split ? array_map(fn ($u) => [$u->email, 1], $assignees) : [[$joinedEmails, 0]];
         foreach ($titles as $title) {

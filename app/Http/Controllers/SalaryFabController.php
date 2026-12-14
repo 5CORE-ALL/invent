@@ -16,6 +16,7 @@ use App\Services\PayrollService;
 use App\Support\AttendanceAccess;
 use App\Support\Badges\BadgeDataCatalog;
 use App\Support\DarL30Metrics;
+use App\Support\MissedPeriodMetrics;
 use App\Support\TaskBusinessTime;
 use App\Support\UserOverdueNudge;
 use Illuminate\Http\JsonResponse;
@@ -208,6 +209,8 @@ class SalaryFabController extends Controller
             'dar_band' => 'low',
             'overdue' => 0,
             'overdue_avg' => null,
+            'missed_l30' => 0,
+            'missed_p30' => 0,
             'tat' => null,
             'si_count' => 0,
             'incentive_total' => 0.0,
@@ -296,6 +299,14 @@ class SalaryFabController extends Controller
         } catch (\Throwable $e) {
         }
 
+        // Missed tasks: same numbers as the "Miss" column on the Task Summary page.
+        try {
+            $missed = $this->missedCounts($user);
+            $out['missed_l30'] = $missed['l30'];
+            $out['missed_p30'] = $missed['p30'];
+        } catch (\Throwable $e) {
+        }
+
         // TAT = average days from task start to completion for the user's Done tasks of the last 30 days.
         try {
             $series = $this->tatSeries($user, 1);
@@ -308,6 +319,83 @@ class SalaryFabController extends Controller
         try {
             $out['overdue_avg'] = $this->overdueAverageL30($user, (int) $out['overdue']);
         } catch (\Throwable $e) {
+        }
+
+        return $out;
+    }
+
+    /**
+     * One user's missed-task counts, using the same rules as the Task Summary page
+     * (TaskController::getTaskSummaryMemberRows): live tasks flagged is_missed plus archived
+     * (deleted) tasks that were flagged missed or never finished, keyed by start_date
+     * (deleted_at when there is no start date) and split into the last 30 days vs days 31-60.
+     * The Task Summary "Miss" column shows the days 31-60 figure ("p30").
+     *
+     * @return array{l30: int, p30: int}
+     */
+    protected function missedCounts(User $user): array
+    {
+        $out = ['l30' => 0, 'p30' => 0];
+        $email = strtolower(trim((string) $user->email));
+        if ($email === '') {
+            return $out;
+        }
+
+        $now = \Carbon\Carbon::now();
+        $lookback = $now->copy()->subDays(MissedPeriodMetrics::LOOKBACK_DAYS);
+        $assignedToUser = function (?string $assignTo) use ($email): bool {
+            foreach (explode(',', (string) $assignTo) as $part) {
+                if (strtolower(trim($part)) === $email) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        $count = function (mixed $when) use (&$out, $now): void {
+            $bucket = MissedPeriodMetrics::bucket($when, $now);
+            if ($bucket !== null) {
+                $out[$bucket]++;
+            }
+        };
+
+        // Live rows still flagged missed (rare once the nightly expire has run).
+        if (Schema::hasColumn('tasks', 'is_missed')) {
+            Task::query()
+                ->where('is_missed', 1)
+                ->where('assign_to', 'LIKE', '%'.$email.'%')
+                ->get(['assign_to', 'start_date'])
+                ->each(function ($task) use ($assignedToUser, $count) {
+                    if ($assignedToUser($task->assign_to)) {
+                        $count($task->start_date);
+                    }
+                });
+        }
+
+        // Archived tasks: missed unless they were already Done.
+        if (Schema::hasTable('deleted_tasks')) {
+            DeletedTask::query()
+                ->where('assign_to', 'LIKE', '%'.$email.'%')
+                ->where(function ($q) use ($lookback) {
+                    $q->where('start_date', '>=', $lookback)
+                        ->orWhere(function ($q2) use ($lookback) {
+                            $q2->where(function ($q3) {
+                                $q3->whereNull('start_date')->orWhere('start_date', '');
+                            })->where('deleted_at', '>=', $lookback);
+                        });
+                })
+                ->where(function ($q) {
+                    $q->where('is_missed', 1)
+                        ->orWhereNull('status')
+                        ->orWhere('status', '')
+                        ->orWhere('status', '!=', 'Done');
+                })
+                ->get(['assign_to', 'deleted_at', 'start_date'])
+                ->each(function ($row) use ($assignedToUser, $count) {
+                    if ($assignedToUser($row->assign_to)) {
+                        $count($row->start_date ?: $row->deleted_at);
+                    }
+                });
         }
 
         return $out;

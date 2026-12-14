@@ -539,6 +539,11 @@
             var si = Number(p.si_count) || 0;
             var odCls = od === 0 ? 'zero' : (od < 5 ? 'some' : 'many');
             var odMsg = od === 0 ? 'All clear, nice 🎉' : (od < 5 ? 'Close them to stay on track' : 'Clear these to protect your raise');
+            // Missed tasks as shown in the Task Summary "Miss" column (days 31–60), plus the last 30 days.
+            var missed = Number(p.missed_p30) || 0;
+            var missedL30 = Number(p.missed_l30) || 0;
+            var missCls = missed === 0 ? 'zero' : (missed < 5 ? 'some' : 'many');
+            var missMsg = missed === 0 ? 'No missed tasks 🎉' : (missed < 5 ? 'Plan ahead so none slip' : 'Too many missed, finish tasks on time');
             var hasTat = p.tat !== null && p.tat !== undefined && !isNaN(Number(p.tat));
             var tatTxt = hasTat ? Number(p.tat).toFixed(1) : '–';
             var tatCls = !hasTat ? 'zero' : (Number(p.tat) <= 2 ? 'zero' : (Number(p.tat) <= 5 ? 'some' : 'many'));
@@ -573,6 +578,12 @@
                     : '')
                 + '</div>'
                 + '<button type="button" class="sal-hist-dot" data-metric="overdue" title="Overdue history (L30)" aria-label="Open overdue history"></button></div>'
+                // Missed tasks: same number as the "Miss" column on the Task Summary page
+                + '<div class="sal-tile" title="Same number as the Miss column on the Task Summary page"><div class="sal-badge-num ' + missCls + '">' + missed + '</div>'
+                + '<div><div class="sal-tile-label">Missed tasks</div>'
+                + '<div class="sal-tile-main">' + (missed === 1 ? '1 task' : missed + ' tasks') + '</div>'
+                + '<div class="sal-tile-sub">' + missMsg + '</div>'
+                + '<div class="sal-tile-sub" style="margin-top:2px;font-weight:700;">Days 31–60 · Task Summary · Last 30 days: ' + missedL30 + '</div></div></div>'
                 // TAT badge: task accomplished time (avg days start → done, last 30 days) + history dot
                 + '<div class="sal-tile sal-tile-rel" title="TAT Should Be Less Than 1.0"><div class="sal-badge-num tat ' + tatCls + '">' + tatTxt + '</div>'
                 + '<div><div class="sal-tile-label">TAT · Task accomplished time</div>'

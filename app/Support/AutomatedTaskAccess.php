@@ -30,7 +30,8 @@ class AutomatedTaskAccess
      */
     public static function filterVisible(User $user, iterable $tasks): Collection
     {
-        $tasks = collect($tasks)->values();
+        // Templates written by an ATE rule are auto-generated: they are not listed on this page.
+        $tasks = collect($tasks)->filter(fn ($task) => empty($task->ace_id))->values();
         if (TaskPolicy::userHasAutomatedTaskAdminAccess($user)) {
             return $tasks;
         }

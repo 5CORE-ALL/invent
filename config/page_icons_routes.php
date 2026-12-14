@@ -69,6 +69,7 @@ return [
     'mfrg.*' => 'sidebar_purchase',
     'ready.to.*' => 'sidebar_purchase',
     'china.load' => 'sidebar_purchase',
+    'china.inventory.followup' => 'sidebar_purchase',
     'arrived.container' => 'sidebar_purchase',
     'qc.container' => 'sidebar_purchase',
     'pricing.container' => 'sidebar_purchase',
