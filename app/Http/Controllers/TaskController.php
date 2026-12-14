@@ -509,6 +509,88 @@ class TaskController extends Controller
     }
 
     /**
+     * Today's TAT for every assignee, matching the Salary tab badge.
+     *
+     * Calendar days from start_date to completion (start of day to start of day),
+     * averaged over Done tasks closed in the last 30 days. Includes archived
+     * tasks. An empty or zero completion date uses updated_at.
+     *
+     * @return array<string, array{days: float, count: int}>
+     */
+    protected function salaryTatByAssignee(): array
+    {
+        $today = now()->startOfDay();
+        $since = $today->copy()->subDays(29);
+        $from = $since->toDateString();
+        $to = $today->toDateString();
+        $sinceSql = $since->toDateTimeString();
+
+        $buckets = [];
+        foreach ([Task::query(), DeletedTask::query()] as $query) {
+            try {
+                $rows = $query->where('status', 'Done')
+                    ->whereNotNull('start_date')
+                    ->where(function ($q) use ($sinceSql) {
+                        $q->where('completion_date', '>=', $sinceSql)
+                            ->orWhere(function ($b) use ($sinceSql) {
+                                $b->where(function ($c) {
+                                    $c->whereNull('completion_date')->orWhere('completion_date', '<', '1000-01-01');
+                                })->where('updated_at', '>=', $sinceSql);
+                            });
+                    })
+                    ->toBase()
+                    ->get(['assign_to', 'start_date', 'completion_date', 'updated_at']);
+            } catch (\Throwable $e) {
+                continue;
+            }
+
+            foreach ($rows as $row) {
+                try {
+                    $start = \Carbon\Carbon::parse($row->start_date)->startOfDay();
+                    $rawEnd = $row->completion_date;
+                    $end = ($rawEnd && ! str_starts_with((string) $rawEnd, '0000'))
+                        ? \Carbon\Carbon::parse($rawEnd)
+                        : \Carbon\Carbon::parse($row->updated_at);
+                    $end = $end->startOfDay();
+                } catch (\Throwable $e) {
+                    continue;
+                }
+
+                $day = $end->toDateString();
+                if ($day < $from || $day > $to) {
+                    continue;
+                }
+
+                $tat = abs($end->getTimestamp() - $start->getTimestamp()) / 86400;
+                $emails = array_unique(array_filter(array_map(
+                    fn ($part) => strtolower(trim($part)),
+                    explode(',', (string) ($row->assign_to ?? ''))
+                )));
+                foreach ($emails as $email) {
+                    if (! isset($buckets[$email])) {
+                        $buckets[$email] = ['sum' => 0.0, 'count' => 0];
+                    }
+                    $buckets[$email]['sum'] += $tat;
+                    $buckets[$email]['count']++;
+                }
+            }
+        }
+
+        $out = [];
+        foreach ($buckets as $email => $bucket) {
+            if ($bucket['count'] < 1) {
+                continue;
+            }
+            $out[$email] = [
+                'days' => round($bucket['sum'] / $bucket['count'], 1),
+                'count' => $bucket['count'],
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * Per–team-member task counts (assignee-based), matching Task Manager visibility for the viewer only.
      * Does not apply {@see Session::get('selected_user_name')} — Task Summary stays global within that visibility;
      * the /tasks page keeps its own session + UI filters.
@@ -521,9 +603,6 @@ class TaskController extends Controller
 
         $tasks = (clone $tasksQuery)->get(['id', 'assign_to', 'assignor', 'status', 'start_date', 'created_at', 'updated_at', 'completion_date', 'is_automate_task', 'is_missed', 'eta_time', 'etc_done', 'schedule_type', 'group']);
 
-        // tat_sum_days + tat_count are used to compute the average L30 TAT
-        // (Turn-Around Time, in calendar days) for tasks the user closed
-        // (status=Done) in the last 30 days.
         // Missed is last 30 days vs days 31–60, keyed by start_date.
         // A deleted task counts as missed unless it was already Done
         // (same rule as /tasks/deleted). Live is_missed rows are included too.
@@ -533,7 +612,6 @@ class TaskController extends Controller
         $defaultCounts = [
             'task' => 0, 'overdue' => 0, 'a_task' => 0, 'a_task_h' => 0,
             'need_approval' => 0, 'assignor_task' => 0, 'done' => 0,
-            'tat_sum_days' => 0.0, 'tat_count' => 0,
             'missed_l30' => 0, 'missed_p30' => 0,
             'etc_l30' => 0.0, 'atc_l30' => 0.0, 'etc_pending' => 0.0,
         ];
@@ -618,31 +696,6 @@ class TaskController extends Controller
                 }
                 if (! in_array((string) ($task->status ?? ''), ['Done', 'Archived'], true)) {
                     $byEmail[$email]['etc_pending'] += (float) ($task->eta_time ?? 0);
-                }
-
-                // L30 TAT: tasks the assignee completed (Done) in the last 30
-                // days, measuring days from start_date → completion_date.
-                if (
-                    ($task->status ?? '') === 'Done'
-                    && !empty($task->start_date)
-                    && !empty($task->completion_date)
-                ) {
-                    try {
-                        $start = \Carbon\Carbon::parse($task->start_date);
-                        $end = \Carbon\Carbon::parse($task->completion_date);
-                        if ($end->greaterThanOrEqualTo($tatCutoff) && $end->greaterThanOrEqualTo($start)) {
-                            // Wall-clock days (fractional). Works on any
-                            // Carbon version without needing floatDiffInDays.
-                            $days = ($end->getTimestamp() - $start->getTimestamp()) / 86400.0;
-                            if ($days < 0) {
-                                $days = 0.0;
-                            }
-                            $byEmail[$email]['tat_sum_days'] += $days;
-                            $byEmail[$email]['tat_count']++;
-                        }
-                    } catch (\Throwable $e) {
-                        // Malformed timestamp — silently skip this row's TAT.
-                    }
                 }
 
                 // L30 ETC / ATC: live Done tasks closed in the last 30 days.
@@ -768,6 +821,10 @@ class TaskController extends Controller
                 });
         }
 
+        // Same TAT as the Salary tab: calendar days, start → done, last 30 days,
+        // live Done tasks plus archived ones.
+        $tatByEmail = $this->salaryTatByAssignee();
+
         $rows = [];
         foreach ($members as $member) {
             $email = $member->email;
@@ -775,9 +832,10 @@ class TaskController extends Controller
             
             $attMetrics = AttL30Metrics::forHours((float) ($attHoursByUser[(int) $member->id] ?? 0));
             $l30Hours = $attMetrics['att_l30_hours'];
-            
-            $tatCount = (int) $counts['tat_count'];
-            $tatAvgDays = $tatCount > 0 ? round($counts['tat_sum_days'] / $tatCount, 1) : null;
+
+            $tat = $tatByEmail[strtolower(trim((string) $email))] ?? null;
+            $tatCount = (int) ($tat['count'] ?? 0);
+            $tatAvgDays = $tat['days'] ?? null;
 
             // Resolve can_manage in PHP using the prefetched index, so a 50-
             // row table doesn't issue 50 extra junior lookups.

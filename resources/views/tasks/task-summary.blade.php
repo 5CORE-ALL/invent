@@ -1744,7 +1744,7 @@
                                     <th scope="col" class="task-summary-th-sort" data-sort-key="dar_l30" data-sort-type="number" title="DAR — unique daily reports submitted in the last 30 days, as a % of the 25-day target" role="button" tabindex="0">
                                         DAR <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
-                                    <th scope="col" class="task-summary-th-sort" data-sort-key="tat_l30" data-sort-type="float" title="TAT — average Turn-Around Time in days (task start → completion) over the last 30 days" role="button" tabindex="0">
+                                    <th scope="col" class="task-summary-th-sort" data-sort-key="tat_l30" data-sort-type="float" title="TAT — same as the Salary tab: average calendar days from start → done over the last 30 days" role="button" tabindex="0">
                                         TAT <i class="task-summary-sort-icon ri-arrow-up-down-line" aria-hidden="true"></i>
                                     </th>
                                     <th scope="col" class="task-summary-th-sort" data-sort-key="etc_pending" data-sort-type="number" title="ETC P — pending estimated hours for open assignee tasks (not Done or Archived)" role="button" tabindex="0">
@@ -2194,10 +2194,7 @@
                                             $tatDisplay = '—';
                                             if ($tat !== null) {
                                                 $tatVal = (float) $tat;
-                                                // > 2 days is shown as a rounded integer; anything ≤ 2 keeps one decimal.
-                                                $tatDisplay = ($tatVal > 2)
-                                                    ? ((string) (int) round($tatVal)) . 'd'
-                                                    : number_format($tatVal, 1) . 'd';
+                                                $tatDisplay = number_format($tatVal, 1) . 'd';
                                                 if ($tatVal >= 3) {
                                                     $tatClass = 'task-summary-tat-high';   // red text
                                                 } elseif ($tatVal < 1) {
@@ -2208,7 +2205,7 @@
                                             }
                                         @endphp
                                         <td class="task-summary-num {{ $tatClass }}"
-                                            @if($tat !== null) title="Avg TAT over last 30 days · based on {{ (int) ($row['tat_l30_count'] ?? 0) }} completed task{{ ((int) ($row['tat_l30_count'] ?? 0) === 1) ? '' : 's' }} · raw {{ number_format((float) $tat, 1) }}d" @else title="No tasks completed in the last 30 days" @endif>
+                                            @if($tat !== null) title="Avg start → done · last 30 days · {{ (int) ($row['tat_l30_count'] ?? 0) }} completed task{{ ((int) ($row['tat_l30_count'] ?? 0) === 1) ? '' : 's' }}" @else title="No tasks completed in the last 30 days" @endif>
                                             {{ $tatDisplay }}
                                         </td>
                                         @php
