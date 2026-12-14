@@ -62,7 +62,8 @@ class PricingMasterExtraChannels
         }
 
         $rows = [];
-        $rows[] = self::styleRow('Vinted', $key, $lookups['vinted_price'], $lookups['vinted_sales'], $lp, $ship, (float) $lookups['vinted_margin']);
+        // Vinted never uses ship (same as /vinted/analytics, /vinted/sheet and Channel Master).
+        $rows[] = self::styleRow('Vinted', $key, $lookups['vinted_price'], $lookups['vinted_sales'], $lp, 0.0, (float) $lookups['vinted_margin']);
         $rows[] = self::styleRow('Instagram Shop', $key, $lookups['ig_price'], $lookups['ig_sales'], $lp, 0.0, (float) $lookups['ig_margin']);
         $rows[] = self::wayfairRow($key, $lp, $lookups);
         $rows[] = self::temu3Row($key, $lp, $temuShip, $lookups);
