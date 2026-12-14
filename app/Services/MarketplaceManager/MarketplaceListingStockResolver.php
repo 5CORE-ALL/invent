@@ -783,7 +783,7 @@ final class MarketplaceListingStockResolver
      * @param  array{mismatch?: list<string>, linked_mismatch?: list<string>}  $classified
      * @return list<string>
      */
-    public static function qtyListForSyncScope(array $classified, string $scope): array
+    public static function qtyListForSyncScope(array $classified, string $scope, ?string $marketplace = null): array
     {
         $scope = strtolower(trim($scope));
         if (in_array($scope, ['mismatch_inactive', 'inactive', 'matched_inactive'], true)) {
@@ -793,7 +793,27 @@ final class MarketplaceListingStockResolver
             return array_values($classified['linked_mismatch'] ?? []);
         }
 
-        return array_values($classified['mismatch'] ?? []);
+        $list = array_values($classified['mismatch'] ?? []);
+        if ($marketplace === null || trim($marketplace) === '') {
+            return $list;
+        }
+
+        // Also push what the Inv SKU Mismatch tab showed (it checks the marketplace's live qty; this second pass can
+        // come back empty and then the button said "No mismatch SKUs to sync" while the tab listed SKUs).
+        $seen = [];
+        foreach ($list as $sku) {
+            $seen[ShopifySku::normalizeSkuForShopifyLookup((string) $sku) ?: strtoupper((string) $sku)] = true;
+        }
+        foreach (\App\Support\Marketplace\MarketplacePageMismatchList::recall($marketplace) as $sku) {
+            $key = ShopifySku::normalizeSkuForShopifyLookup($sku) ?: strtoupper($sku);
+            if ($key === '' || isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $list[] = $sku;
+        }
+
+        return $list;
     }
 
     /**

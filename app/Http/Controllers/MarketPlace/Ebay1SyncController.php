@@ -957,7 +957,7 @@ class Ebay1SyncController extends Controller
         );
         $classified = $catalog->classifyLinkedInventoryMatch($linkedSkus, $mpStock, marketplace: 'ebay1');
 
-        return MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope);
+        return MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope, 'ebay1');
     }
 
     public function pushOrderToShopify(Request $request): JsonResponse

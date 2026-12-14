@@ -108,6 +108,17 @@ final class MarketplaceListingQtyMatchService
         }
 
         $mismatch = $this->mismatchSkus($mmChannel);
+
+        // The saved-qty classification above misses a SKU whose local qty was already set to an earlier push
+        // target while the marketplace itself still shows another qty (the listings tab shows it, the push button
+        // and the automatic push saw nothing). Add every linked SKU whose LIVE marketplace qty is off.
+        $rows = app(MarketplaceMismatchInventoryPass::class)->localRowsForStateSplit($mmChannel, false);
+        $liveRows = is_array($rows) ? $rows : null;
+        try {
+            $mismatch = array_values(array_merge($mismatch, $this->liveQtyMismatchSkus($mmChannel, $liveRows)));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('live qty mismatch discovery failed: '.$e->getMessage(), ['channel' => $mmChannel]);
+        }
         if ($mismatch === []) {
             return [];
         }
@@ -129,8 +140,6 @@ final class MarketplaceListingQtyMatchService
 
         // Same qty the listings tab shows. A local mapping qty here kept SKUs on
         // /map-issues after the marketplace page had already matched them.
-        $rows = app(MarketplaceMismatchInventoryPass::class)->localRowsForStateSplit($mmChannel, false);
-        $liveRows = is_array($rows) ? $rows : null;
         $shopify = MarketplaceListingStockResolver::liveSkuShopifyQtyMapForSkus($out);
         $mp = MarketplaceListingStockResolver::stockMapFromLiveListingRows($liveRows);
         if ($mp === []) {
@@ -147,6 +156,47 @@ final class MarketplaceListingQtyMatchService
         }
 
         return MarketplacePortalStatusTabs::withoutInactiveSkus($real, $liveRows);
+    }
+
+    /**
+     * Linked SKUs whose live marketplace qty (the qty the listings tab shows) is outside tolerance of Shopify.
+     * Empty when the live listing rows are missing or too few to trust.
+     *
+     * @param  array<int, mixed>|null  $liveRows
+     * @return list<string>
+     */
+    protected function liveQtyMismatchSkus(string $mmChannel, ?array $liveRows): array
+    {
+        if ($liveRows === null || count($liveRows) < 20) {
+            return [];
+        }
+        $mp = MarketplaceListingStockResolver::stockMapFromLiveListingRows($liveRows);
+        if ($mp === []) {
+            return [];
+        }
+        $linked = app(MarketplaceMismatchInventoryPass::class)->linkedSkus(strtolower(trim($mmChannel)));
+        if ($linked === []) {
+            return [];
+        }
+        $held = strtolower(trim($mmChannel)) === 'temu2' ? Temu2LowNroiAutoPush::lowSkuSet() : [];
+        $shopify = MarketplaceListingStockResolver::liveSkuShopifyQtyMapForSkus($linked);
+        $out = [];
+        foreach ($linked as $sku) {
+            $sku = (string) $sku;
+            if ($held !== [] && isset($held[strtoupper(trim($sku))])) {
+                continue;
+            }
+            $shopifyQty = MarketplaceListingStockResolver::qtyFromMap($shopify, $sku);
+            $liveQty = MarketplaceListingStockResolver::qtyFromMap($mp, $sku);
+            if ($shopifyQty === null || $liveQty === null) {
+                continue;
+            }
+            if (! MarketplaceLiveInventoryRules::qtyWithinMismatchTolerance((int) $shopifyQty, (int) $liveQty, $mmChannel)) {
+                $out[] = $sku;
+            }
+        }
+
+        return $out;
     }
 
     /**

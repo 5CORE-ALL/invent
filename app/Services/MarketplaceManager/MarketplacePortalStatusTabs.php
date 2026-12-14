@@ -159,6 +159,12 @@ final class MarketplacePortalStatusTabs
         $counts['linked_with_inv'] = $counts['matched'];
         $counts['linked_zero_inv'] = $counts['zero'];
 
+        // Leave the Inv SKU Mismatch list this page shows for its "Push Shopify inventory" button.
+        \App\Support\Marketplace\MarketplacePageMismatchList::remember(
+            ShopifyLiveVerifiedCatalogService::lastMarketplace(),
+            $mismatchActive
+        );
+
         return [
             'counts' => $counts,
             'matchedActive' => $matchedQty,

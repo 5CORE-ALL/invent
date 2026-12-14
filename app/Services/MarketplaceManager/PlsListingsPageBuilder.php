@@ -757,7 +757,7 @@ class PlsListingsPageBuilder
             $this->stockMapForSkus($verified)
         );
         $classified = $catalog->classifyLinkedInventoryMatch($linkedSkus, $mpStock, marketplace: 'pls') ?? [];
-        $mismatch = MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope);
+        $mismatch = MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope, 'pls');
         if ($scope !== 'linked_mismatch') {
             $this->rememberMismatchSkus($mismatch);
         }
