@@ -447,6 +447,12 @@
         .toa-badge--value   { background: #0891b2; }
         .toa-badge--suppliers { background: #7c3aed; }
         .toa-badge--categories { background: #db2777; }
+        .toa-badge--linkm { background: #0f766e; cursor: pointer; transition: transform 0.12s, filter 0.2s; }
+        .toa-badge--linkm:hover { transform: translateY(-1px); filter: brightness(1.05); }
+        .toa-badge--linkm.is-active { box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.35); }
+        .toa-badge--findsup { background: #ea580c; cursor: pointer; transition: transform 0.12s, filter 0.2s; }
+        .toa-badge--findsup:hover { transform: translateY(-1px); filter: brightness(1.05); }
+        .toa-badge--findsup.is-active { box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.35); }
         .toa-badge--days    { background: #16a34a; cursor: pointer; transition: background 0.2s, transform 0.12s; }
         .toa-badge--days:hover { transform: translateY(-1px); filter: brightness(1.05); }
         .toa-badge--days.is-green  { background: #16a34a; }
@@ -734,6 +740,16 @@
                     <span class="label">🏭 Suppliers</span>
                     <span class="value" id="toaSupplierCount">00</span>
                 </span>
+                <span class="toa-summary-badge toa-badge--findsup" id="toaFindSupplierBadge" role="button" tabindex="0"
+                      title="Items with no supplier — click to show only these (click again to clear)">
+                    <span class="label">🔍 Find Supplier</span>
+                    <span class="value" id="toaFindSupplierCount">00</span>
+                </span>
+                <span class="toa-summary-badge toa-badge--linkm" id="toaLinkMBadge" role="button" tabindex="0"
+                      title="Items with no Sourcing link — click to show only these (click again to clear)">
+                    <span class="label">🔗 Link M</span>
+                    <span class="value" id="toaLinkMCount">00</span>
+                </span>
                 <span class="toa-summary-badge toa-badge--categories" id="toaCategoryBadge" title="Distinct categories in current view">
                     <span class="label">🗂️ Categories</span>
                     <span class="value" id="toaCategoryCount">00</span>
@@ -762,7 +778,6 @@
 
                     {{-- Filters + search row (labels live in placeholders / default options) --}}
                     <div class="d-flex flex-wrap align-items-center to-order-filter-row mb-3">
-                        @include('purchase-master.partials.page-info-toolbar', ['pageKey' => 'to_order'])
                         <div class="filter-item">
                             <input type="text" id="toa-search-parent" class="form-control toa-search-input border border-primary" placeholder="Parent" aria-label="Parent">
                         </div>
@@ -781,23 +796,6 @@
                             </div>
                         </div>
                         <div class="filter-item">
-                            <select id="executive-filter" class="form-select border border-primary exec-typeahead" title="Executive" aria-label="Executive" data-eta-placeholder="Executive">
-                                <option value="" selected>Executive</option>
-                                <option value="__unassigned__">— Unassigned —</option>
-                                @foreach (($execUsers ?? []) as $execName)
-                                    <option value="{{ $execName }}">{{ $execName }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="filter-item">
-                            <select id="stage-filter" class="form-select" title="Stage" aria-label="Stage">
-                                <option value="">Stage</option>
-                                <option value="to_order_analysis" selected>Order</option>
-                                <option value="mip">MIP</option>
-                                <option value="r2s">R2S</option>
-                            </select>
-                        </div>
-                        <div class="filter-item">
                             <select id="supplier-filter" class="form-select border border-primary exec-typeahead" title="Supplier" aria-label="Supplier" data-eta-placeholder="Supplier">
                                 <option value="">Supplier</option>
                                 <option value="__blank__">Blank / No supplier</option>
@@ -805,13 +803,6 @@
                                 <option value="{{ $s }}">{{ $s }}</option>
                                 @endforeach
                             </select>
-                        </div>
-                        <div class="filter-item">
-                            <button type="button" id="toa-export-btn" class="btn btn-sm btn-success fw-semibold d-flex align-items-center"
-                                title="Export filtered rows: Image, SKU, MOQ, PKG, QC, CP, Amount (MOQ × CP)"
-                                aria-label="Export filtered rows">
-                                <i class="fas fa-download me-1"></i> Export
-                            </button>
                         </div>
                         <div class="filter-item toa-columns-wrap">
                             <button type="button" class="btn btn-sm btn-outline-secondary" id="toa-columns-btn" title="Show / hide columns" aria-label="Show / hide columns">
@@ -2893,7 +2884,7 @@
                         headerTooltip: "Short name of product",
                     },
                     {
-                        title: "Sourcing",
+                        title: "Sourcing Link",
                         field: "Sourcing",
                         width: 78,
                         minWidth: 64,
@@ -2904,8 +2895,10 @@
                         formatter: function (cell) {
                             const url = String(cell.getValue() || '').trim();
                             if (!url) return '<span class="text-muted">-</span>';
+                            const auto = !!cell.getRow().getData().sourcing_is_auto;
+                            const tip = (auto ? 'Auto-filled from Shopify buyer link\n' : '') + url;
                             return `<a href="${escapeHtmlAttr(url)}" target="_blank" rel="noopener noreferrer"
-                                class="btn btn-sm btn-outline-primary py-0 px-1" title="${escapeHtmlAttr(url)}" aria-label="Open sourcing link">
+                                class="btn btn-sm ${auto ? 'btn-outline-secondary' : 'btn-outline-primary'} py-0 px-1" title="${escapeHtmlAttr(tip)}" aria-label="Open sourcing link">
                                 <i class="mdi mdi-link"></i></a>`;
                         },
                     },
@@ -3661,73 +3654,6 @@
                             if (!e.target.closest('.toa-row-action-btn')) return;
                             e.stopPropagation();
                         }
-                    },
-                    {
-                        title: "Executive",
-                        titleFormatter: function() {
-                            return '<img src="{{ asset('assets/images/executive.png') }}" alt="Executive" title="Executive" style="width:26px;height:26px;object-fit:contain;vertical-align:middle;">';
-                        },
-                        field: "Exec",
-                        hozAlign: "center",
-                        width: 72,
-                        minWidth: 60,
-                        headerSort: true,
-                        headerTooltip: "Executive assigned",
-                        cssClass: "toa-exec-cell",
-                        editor: "list",
-                        editorParams: {
-                            values: TOA_EXEC_EDITOR_VALUES,
-                            defaultValue: "",
-                            autocomplete: true,
-                            listOnEmpty: true,
-                            freetext: false,
-                            allowEmpty: true,
-                            clearable: true,
-                            placeholderEmpty: "No executive found",
-                            verticalNavigation: "editor",
-                        },
-                        editable: function(cell) {
-                            return isToaSelectableRow(cell.getRow());
-                        },
-                        cellClick: function(e, cell) {
-                            e.stopPropagation();
-                            if (!isToaSelectableRow(cell.getRow())) return;
-                            cell.edit();
-                        },
-                        cellEditing: function(cell) {
-                            cell._execPrev = cell.getValue();
-                        },
-                        cellEdited: async function(cell) {
-                            const row = cell.getRow();
-                            if (!isToaSelectableRow(row)) return;
-                            const next = String(cell.getValue() || '').trim();
-                            const prev = String(cell._execPrev || '').trim();
-                            delete cell._execPrev;
-                            if (next === prev) return;
-                            const sku = String(row.getData().SKU || '').trim().toUpperCase();
-                            const targets = getToaBulkTargetRows(sku);
-                            if (!targets.length) return;
-                            targets.forEach(function (r) { r.update({ Exec: next || '' }, true); });
-                            try {
-                                await applyExecutiveToRows(targets, next || '__unassigned__');
-                            } catch (err) {
-                                cell.setValue(prev, true);
-                                alert("Could not save executive: " + (err.message || 'Save failed'));
-                                table.replaceData();
-                            }
-                        },
-                        formatter: function(cell) {
-                            if (!isToaSelectableRow(cell.getRow())) {
-                                return '<span style="display:block;text-align:center;color:#6c757d;">-</span>';
-                            }
-                            const value = String(cell.getValue() || "").trim();
-                            if (!value) {
-                                return '<span style="display:inline-block;padding:2px 6px;border-radius:6px;background:#e5e7eb;color:#6b7280;font-size:0.72rem;font-weight:600;cursor:pointer;white-space:nowrap;" title="Click to assign">NA</span>';
-                            }
-                            const firstName = value.split(/\s+/)[0] || value;
-                            const c = (window.ExecColors ? window.ExecColors.get(value) : { bg: '#6b7280', text: '#fff' });
-                            return `<span style="display:inline-block;padding:2px 6px;border-radius:6px;background:${c.bg};color:${c.text};font-size:0.72rem;font-weight:700;cursor:pointer;white-space:nowrap;" title="${escapeHtmlAttr(value)}">${escapeHtml(firstName)}</span>`;
-                        },
                     },
                     {
                         title: "TM",
@@ -4840,12 +4766,13 @@
                 });
             });
 
+            let toaLinkMissingOnly = false; // "Link M" badge: only rows with no Sourcing link
             let isSupplierPlaying = false;
             let supplierPlayIndex = 0;
             let currentSupplierFilter = null;
 
             function rowPassesToaFilters(row, skipSupplierFilters) {
-                const stage = document.getElementById("stage-filter").value.toLowerCase().trim();
+                const stage = '';
                 const supplierFilterEl = document.getElementById("supplier-filter");
                 const manualSupplierFilter = supplierFilterEl ? supplierFilterEl.value.trim() : '';
                 const executiveFilterEl = document.getElementById("executive-filter");
@@ -4866,6 +4793,7 @@
                 }
 
                 if (stage) keep = keep && (row.stage || '').toLowerCase() === stage;
+                if (toaLinkMissingOnly) keep = keep && !String(row.Sourcing || '').trim();
 
                 // When building the supplier play list, skip ALL supplier filters
                 // (dropdown is synced to current supplier during play and would collapse the list).
@@ -5008,7 +4936,7 @@
             // Update counts & totals based on filtered rows
             function updateCounts() {
                 const tableData = table.getData("active");
-                let totalApproved=0, pendingItems=0, totalCBM=0, totalOrderDays=0, totalOrderValue=0, noSupplierItems=0, noCategoryItems=0;
+                let totalApproved=0, pendingItems=0, totalCBM=0, totalOrderDays=0, totalOrderValue=0, noSupplierItems=0, noCategoryItems=0, noSourcingItems=0;
                 const supplierSet = new Set();
                 const categorySet = new Set();
 
@@ -5022,6 +4950,8 @@
                     const supplierName = String(row.Supplier || '').trim();
                     if (supplierName && supplierName !== '-') supplierSet.add(supplierName.toLowerCase());
                     else noSupplierItems++;
+
+                    if (!String(row.Sourcing || '').trim()) noSourcingItems++;
 
                     const categoryName = String(row.Category || '').trim();
                     if (categoryName && categoryName !== '-') categorySet.add(categoryName.toLowerCase());
@@ -5040,6 +4970,19 @@
                 // Update the display counts immediately
                 document.getElementById("pendingItemsCount").innerText = pendingItems.toString();
                 document.getElementById("totalApprovedQty").innerText = totalApproved.toString();
+                const linkMEl = document.getElementById("toaLinkMCount");
+                if (linkMEl) linkMEl.textContent = noSourcingItems.toString();
+                const linkMBadge = document.getElementById("toaLinkMBadge");
+                if (linkMBadge) linkMBadge.classList.toggle('is-active', toaLinkMissingOnly);
+                const findSupEl = document.getElementById("toaFindSupplierCount");
+                if (findSupEl) {
+                    findSupEl.textContent = noSupplierItems.toString();
+                }
+                const findSupBadge = document.getElementById("toaFindSupplierBadge");
+                if (findSupBadge) {
+                    const supFilter = document.getElementById("supplier-filter");
+                    findSupBadge.classList.toggle('is-active', !!supFilter && supFilter.value === '__blank__');
+                }
                 const categoryCountEl = document.getElementById("toaCategoryCount");
                 if (categoryCountEl) {
                     categoryCountEl.textContent = categorySet.size.toString();
@@ -5146,14 +5089,42 @@
 
             table.on('dataLoaded', function () {
                 if (isSupplierPlaying) stopToaSupplierPlay();
-                document.getElementById("stage-filter").value = "to_order_analysis";
                 applyFilters();
             });
 
             // Filter change events
-            document.getElementById("stage-filter").addEventListener("change", () => applyToolbarFilters());
             document.getElementById("toa-search-parent")?.addEventListener("input", debounce(() => applyFilters(), 300));
             document.getElementById("toa-search-sku")?.addEventListener("input", debounce(() => applyFilters(), 300));
+            // Find Supplier badge: toggle the "Blank / No supplier" filter.
+            (function () {
+                const badge = document.getElementById("toaFindSupplierBadge");
+                if (!badge) return;
+                function toggleFindSupplier() {
+                    const sel = document.getElementById("supplier-filter");
+                    if (!sel) return;
+                    if (isSupplierPlaying) stopToaSupplierPlay();
+                    sel.value = (sel.value === '__blank__') ? '' : '__blank__';
+                    sel.dispatchEvent(new Event('eta:sync')); // refresh the type-to-search box
+                    sel.dispatchEvent(new Event('change'));
+                }
+                badge.addEventListener('click', toggleFindSupplier);
+                badge.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleFindSupplier(); }
+                });
+            })();
+            // Link M badge: toggle "no Sourcing link" filter.
+            (function () {
+                const badge = document.getElementById("toaLinkMBadge");
+                if (!badge) return;
+                function toggleLinkM() {
+                    toaLinkMissingOnly = !toaLinkMissingOnly;
+                    applyToolbarFilters();
+                }
+                badge.addEventListener('click', toggleLinkM);
+                badge.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleLinkM(); }
+                });
+            })();
             document.getElementById("supplier-filter").addEventListener("change", function () {
                 if (isSupplierPlaying) stopToaSupplierPlay();
                 else applyFilters();
@@ -5280,8 +5251,6 @@
                 document.body.removeChild(link);
                 URL.revokeObjectURL(url);
             }
-
-            document.getElementById("stage-filter").value = "to_order_analysis";
 
             // Export filtered rows: Image, SKU, MOQ, PKG, QC, CP, Amount (MOQ × CP)
             (function () {

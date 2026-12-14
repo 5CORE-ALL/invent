@@ -459,6 +459,7 @@ class ToOrderAnalysisController extends Controller
                 ->keyBy(fn($item) => strtoupper(trim($item->sku)));
 
             $shopifySkus = ShopifySku::all()->keyBy(fn($item) => strtoupper(trim($item->sku)));
+            $shopifyBuyerLinks = $this->shopifyBuyerLinksBySku($allSkus);
             $lmpLookups = AmazonSkuCompetitor::buildGroupedLookup('amazon');
             $lmpDetailsLookup = $lmpLookups['details'];
             $lmpLowestLookup = $lmpLookups['lowest'];
@@ -654,7 +655,11 @@ class ToOrderAnalysisController extends Controller
                     'rating'          => $rr['rating'],
                     'reviews'         => $rr['reviews'],
                     'sheet_link'      => $toOrder->sheet_link ?? '',
-                    'Sourcing'        => $toOrder->sourcing_link ?? '',
+                    // Saved sourcing link wins; otherwise autofill the Shopify buyer link when the SKU matches.
+                    'Sourcing'        => trim((string) ($toOrder->sourcing_link ?? '')) !== ''
+                        ? (string) $toOrder->sourcing_link
+                        : ($shopifyBuyerLinks[$sheetSku] ?? ''),
+                    'sourcing_is_auto' => trim((string) ($toOrder->sourcing_link ?? '')) === '' && isset($shopifyBuyerLinks[$sheetSku]),
                     'Rfq Report Link' => $toOrder->rfq_report_link ?? '',
                     'stage'           => strtolower(trim((string) ($faItem->stage ?? ($forecast?->stage ?? '')))),
                     'nr'              => ($forecast ? ($forecast->nr ?? '') : ''),
@@ -701,6 +706,38 @@ class ToOrderAnalysisController extends Controller
                 'error'   => $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Shopify B2C listing "buyer_link" per upper-case SKU (used to autofill the Sourcing column).
+     *
+     * @param  list<string>  $skus  upper-case SKUs
+     * @return array<string, string>
+     */
+    private function shopifyBuyerLinksBySku(array $skus): array
+    {
+        $map = [];
+        try {
+            if ($skus === [] || ! Schema::hasTable('shopify_b2c_listing_statuses')) {
+                return [];
+            }
+            foreach (array_chunk($skus, 500) as $chunk) {
+                $rows = \App\Models\ShopifyB2CListingStatus::query()
+                    ->whereIn(DB::raw('UPPER(TRIM(sku))'), $chunk)
+                    ->get(['sku', 'value']);
+                foreach ($rows as $row) {
+                    $val = is_array($row->value) ? $row->value : (json_decode((string) $row->value, true) ?: []);
+                    $link = trim((string) ($val['buyer_link'] ?? ''));
+                    if ($link !== '') {
+                        $map[strtoupper(trim((string) $row->sku))] = $link;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('ToOrderAnalysis shopify buyer link lookup failed: '.$e->getMessage());
+        }
+
+        return $map;
     }
 
     /**
