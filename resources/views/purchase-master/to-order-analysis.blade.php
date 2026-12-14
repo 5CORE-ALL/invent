@@ -385,6 +385,11 @@
         #pkgModal .pq-dim-input { min-width: 0; text-align: center; padding: 4px 6px !important; }
         #pkgModal .pq-dim-input.is-changed { border-color: #16a34a; background: #f0fdf4; }
         #pkgModal .pq-dims .pq-copy-btn { width: 28px; height: 28px; }
+        #pkgModal .pq-dims-ctn { margin-top: 6px; }
+        #pkgModal .pq-siblings { margin: 6px 0 0 2px; padding-left: 1.6em; }
+        #pkgModal .pq-siblings .form-check-input { border-color: #198754; accent-color: #198754; cursor: pointer; }
+        #pkgModal .pq-siblings .form-check-label { display: inline; margin: 0; font-size: .82rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: #198754 !important; cursor: pointer; }
+        #pkgModal .pq-ctn-cbm { background: #f1f5f9 !important; text-align: center; padding: 4px 6px !important; min-width: 0; }
         #pkgModal .pq-cover-box {
             display: flex;
             align-items: center;
@@ -489,16 +494,18 @@
         #toaIssueModal .toa-issue-hist-new { color: #15803d; font-weight: 600; }
         #pkgModal .pq-issue-summary { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
         #pkgModal .pq-issue-summary:empty { display: none; }
-        #pkgModal .pq-is-card { background: #fff; border: 1px solid var(--pq-line); border-left: 4px solid var(--pq); border-radius: 10px; padding: 8px 10px; }
+        #pkgModal .pq-is-card { background: #fee2e2; border: 1px solid #fca5a5; border-left: 4px solid #dc2626; border-radius: 10px; padding: 8px 10px; }
         #pkgModal .pq-is-meta { font-size: .72rem; color: #64748b; margin-bottom: 4px; }
         #pkgModal .pq-is-sec { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; }
-        #pkgModal .pq-is-sec + .pq-is-sec { border-top: 1px dashed var(--pq-line); }
+        #pkgModal .pq-is-sec + .pq-is-sec { border-top: 1px dashed #fca5a5; }
         #pkgModal .pq-is-body { flex: 1 1 auto; min-width: 0; }
         #pkgModal .pq-is-lbl { font-size: .66rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--pq-ink); }
         #pkgModal .pq-is-text { font-size: .82rem; color: #1e293b; white-space: pre-wrap; word-break: break-word; }
         #pkgModal .pq-is-body img { max-width: 160px; max-height: 90px; border-radius: 6px; border: 1px solid var(--pq-line); display: block; margin-top: 2px; }
         #pkgModal .pq-is-body video { max-width: 220px; max-height: 120px; border-radius: 6px; display: block; margin-top: 2px; }
         #pkgModal .pq-is-sec .pq-copy-btn { width: 28px; height: 28px; border-radius: 8px; }
+        #pkgModal .pq-is-card .pq-copy-btn { border-color: #fca5a5; }
+        #pkgModal .pq-is-card .pq-is-lbl { color: #991b1b; }
         #pkgModal .pq-is-sec .pq-copy-btn i { font-size: 14px; }
         #pkgModal .pq-issue-pen {
             display: inline-flex; align-items: center; gap: 8px;
@@ -2396,21 +2403,51 @@
                             : '<span class="text-muted small fst-italic">No Itm pkg Cover on Item Masters page</span>';
                         valueHtml += `<div class="pq-cover-box"><span class="pq-cover-label">Itm pkg Cover</span>${coverHtml}</div>`;
 
-                        // Item pkg size in inches and cm (Item L/W/H on the Item Masters / Dim & Wt page) - editable.
+                        // Item pkg size + Outer CTN size in inches and cm (Dim & Wt Master fields) - editable.
+                        // Item L/W/H are stored in inches (+ cm); CTN L/W/H are stored in cm (inches derived).
                         const dimsDisabled = /PARENT/i.test(identSku) ? ' disabled' : '';
-                        const dimInput = function (unit, k) {
-                            const v = String(rowData['item_' + k + (unit === 'cm' ? '_cm' : '')] ?? '').trim();
+                        const fmtDim = function (n) { return isFinite(n) ? String(+n.toFixed(2)) : ''; };
+                        const dimStored = function (grp, unit, k) {
+                            if (grp === 'item') return String(rowData['item_' + k + (unit === 'cm' ? '_cm' : '')] ?? '').trim();
+                            const cm = parseFloat(rowData['ctn_' + k]);
+                            if (!isFinite(cm)) return '';
+                            return unit === 'cm' ? fmtDim(cm) : fmtDim(cm / 2.54);
+                        };
+                        const dimInput = function (grp, unit, k) {
+                            const v = dimStored(grp, unit, k);
                             return `<div class="pq-dim-cell"><span class="pq-dim-k">${k.toUpperCase()}</span>
                                 <input type="number" min="0" step="0.01" inputmode="decimal" class="form-control pq-dim-input"
-                                    data-dim="${k}" data-unit="${unit}" data-initial="${escapeHtmlAttr(v)}" value="${escapeHtmlAttr(v)}"${dimsDisabled}></div>`;
+                                    data-grp="${grp}" data-dim="${k}" data-unit="${unit}" data-initial="${escapeHtmlAttr(v)}" value="${escapeHtmlAttr(v)}"${dimsDisabled}></div>`;
                         };
-                        const dimRow = function (unit, label) {
+                        const dimRow = function (grp, unit, label) {
                             return `<div class="pq-dim-row"><span class="pq-dim-unit">${label}</span>
-                                ${dimInput(unit, 'l')}${dimInput(unit, 'w')}${dimInput(unit, 'h')}
-                                <button type="button" class="pq-copy-btn" data-pq-copy-dims="${unit}" title="Copy size in ${label}" aria-label="Copy size in ${label}"><i class="mdi mdi-content-copy"></i></button></div>`;
+                                ${dimInput(grp, unit, 'l')}${dimInput(grp, unit, 'w')}${dimInput(grp, unit, 'h')}
+                                <button type="button" class="pq-copy-btn" data-pq-copy-dims="${grp}:${unit}" title="Copy size in ${label}" aria-label="Copy size in ${label}"><i class="mdi mdi-content-copy"></i></button></div>`;
                         };
                         valueHtml += `<div class="pq-dims"><span class="pq-cover-label">Item pkg size</span>
-                            ${dimRow('in', 'IN')}${dimRow('cm', 'CM')}</div>`;
+                            ${dimRow('item', 'in', 'IN')}${dimRow('item', 'cm', 'CM')}</div>`;
+
+                        const ctnQty = String(rowData.ctn_qty ?? '').trim();
+                        const ctnCbm = (function () {
+                            const l = parseFloat(rowData.ctn_l), w = parseFloat(rowData.ctn_w), h = parseFloat(rowData.ctn_h);
+                            return (l > 0 && w > 0 && h > 0) ? String(+((l * w * h) / 1000000).toFixed(4)) : '';
+                        })();
+                        valueHtml += `<div class="pq-dims pq-dims-ctn"><span class="pq-cover-label">Outer CTN size</span>
+                            ${dimRow('ctn', 'in', 'IN')}${dimRow('ctn', 'cm', 'CM')}
+                            <div class="pq-dim-row">
+                                <span class="pq-dim-unit">QTY</span>
+                                <div class="pq-dim-cell"><input type="text" maxlength="100" class="form-control pq-dim-input pq-ctn-qty" data-initial="${escapeHtmlAttr(ctnQty)}" value="${escapeHtmlAttr(ctnQty)}" placeholder="pcs per carton"${dimsDisabled}></div>
+                                <span class="pq-dim-unit">CBM</span>
+                                <div class="pq-dim-cell"><input type="text" class="form-control pq-ctn-cbm" value="${escapeHtmlAttr(ctnCbm)}" readonly tabindex="-1" title="L x W x H (cm) / 1,000,000"></div>
+                                <button type="button" class="pq-copy-btn" data-pq-copy="${escapeHtmlAttr(ctnQty)}" data-pq-copy-ctnqty title="Copy CTN QTY" aria-label="Copy CTN QTY"><i class="mdi mdi-content-copy"></i></button>
+                            </div></div>`;
+
+                        // Same "save also to Siblings" option as the Dim & Wt Master edit form.
+                        const sibOn = String(rowData.save_also_to_siblings ?? '') === '1' || rowData.save_also_to_siblings === true;
+                        valueHtml += `<div class="form-check pq-siblings" title="Same as Dim & Wt Master: checked keeps this SKU in its Link SKU group with matching siblings; unchecked + save on the size removes the group. Weight and dimensions are never copied onto another SKU.">
+                            <input class="form-check-input" type="checkbox" id="pqSaveSiblings" autocomplete="off" data-initial="${sibOn ? '1' : '0'}"${sibOn ? ' checked' : ''}${dimsDisabled}>
+                            <label class="form-check-label" for="pqSaveSiblings">save also to Siblings</label>
+                        </div>`;
                     }
 
                     const fullWidth = fieldKey === 'instructions_item_pkg';
@@ -2712,21 +2749,37 @@
                 }
             });
 
-            // Item pkg size: typing inches updates cm (x 2.54) and vice versa.
+            // Item pkg / Outer CTN size: typing inches updates cm (x 2.54) and vice versa.
+            function pqDimEl(grp, k, unit) {
+                return document.querySelector('#pkgModal .pq-dim-input[data-grp="' + grp + '"][data-dim="' + k + '"][data-unit="' + unit + '"]');
+            }
+            function pqCtnCbmRefresh() {
+                const cbmEl = document.querySelector('#pkgModal .pq-ctn-cbm');
+                if (!cbmEl) return;
+                const v = ['l', 'w', 'h'].map(function (k) { const el = pqDimEl('ctn', k, 'cm'); return el ? parseFloat(el.value) : NaN; });
+                cbmEl.value = v.every(function (n) { return n > 0; }) ? String(+((v[0] * v[1] * v[2]) / 1000000).toFixed(4)) : '';
+            }
             document.addEventListener('input', function (e) {
                 const inp = e.target.closest && e.target.closest('#pkgModal .pq-dim-input');
                 if (!inp) return;
+                if (inp.classList.contains('pq-ctn-qty')) {
+                    inp.classList.toggle('is-changed', inp.value.trim() !== inp.getAttribute('data-initial'));
+                    return;
+                }
+                const grp = inp.getAttribute('data-grp');
                 const k = inp.getAttribute('data-dim');
                 const unit = inp.getAttribute('data-unit');
-                const other = document.querySelector('#pkgModal .pq-dim-input[data-dim="' + k + '"][data-unit="' + (unit === 'in' ? 'cm' : 'in') + '"]');
+                const other = pqDimEl(grp, k, unit === 'in' ? 'cm' : 'in');
                 const n = parseFloat(inp.value);
                 if (other) {
                     if (inp.value.trim() === '' || !isFinite(n)) other.value = '';
                     else other.value = String(+((unit === 'in' ? n * 2.54 : n / 2.54).toFixed(2)));
                 }
-                document.querySelectorAll('#pkgModal .pq-dim-input[data-dim="' + k + '"]').forEach(function (el) {
-                    el.classList.toggle('is-changed', el.value.trim() !== el.getAttribute('data-initial'));
+                ['in', 'cm'].forEach(function (u) {
+                    const el = pqDimEl(grp, k, u);
+                    if (el) el.classList.toggle('is-changed', el.value.trim() !== el.getAttribute('data-initial'));
                 });
+                if (grp === 'ctn') pqCtnCbmRefresh();
             });
 
             // Copy buttons inside the Packaging & QC panel (SKU text / live barcode input value).
@@ -2739,12 +2792,17 @@
                     text = inp ? inp.value : '';
                 }
                 if (btn.hasAttribute('data-pq-copy-dims')) {
-                    const unit = btn.getAttribute('data-pq-copy-dims');
+                    const parts = btn.getAttribute('data-pq-copy-dims').split(':');
+                    const grp = parts[0], unit = parts[1];
                     const vals = ['l', 'w', 'h'].map(function (k) {
-                        const el = document.querySelector('#pkgModal .pq-dim-input[data-dim="' + k + '"][data-unit="' + unit + '"]');
+                        const el = pqDimEl(grp, k, unit);
                         return el ? el.value.trim() : '';
                     });
                     text = vals.every(function (v) { return v === ''; }) ? '' : vals.join(' x ') + (unit === 'cm' ? ' cm' : ' in');
+                }
+                if (btn.hasAttribute('data-pq-copy-ctnqty')) {
+                    const q = document.querySelector('#pkgModal .pq-ctn-qty');
+                    text = q ? q.value : '';
                 }
                 text = String(text || '').trim();
                 if (!text) return;
@@ -2833,24 +2891,46 @@
                     }
                 }
 
-                // Item pkg size (IN + CM) -> Dim & Wt Master (same endpoint / fields as /dim-wt-master).
+                const sibNotes = [];
+                // Item pkg size + Outer CTN size -> Dim & Wt Master (same endpoint / fields as /dim-wt-master).
                 const dimInputs = Array.from(document.querySelectorAll('#pkgModalBody .pq-dim-input'));
                 if (dimInputs.length && !dimInputs.some(function (el) { return el.disabled; })) {
-                    const dimVal = function (k, unit) {
-                        const el = document.querySelector('#pkgModalBody .pq-dim-input[data-dim="' + k + '"][data-unit="' + unit + '"]');
+                    const dv = function (grp, k, unit) {
+                        const el = document.querySelector('#pkgModalBody .pq-dim-input[data-grp="' + grp + '"][data-dim="' + k + '"][data-unit="' + unit + '"]');
                         return el ? el.value.trim() : '';
                     };
-                    const dimChanged = dimInputs.some(function (el) { return el.value.trim() !== el.getAttribute('data-initial'); });
-                    if (dimChanged) {
+                    const grpChanged = function (grp) {
+                        return dimInputs.some(function (el) { return el.getAttribute('data-grp') === grp && el.value.trim() !== el.getAttribute('data-initial'); });
+                    };
+                    const qtyEl = document.querySelector('#pkgModalBody .pq-ctn-qty');
+                    const itemChanged = grpChanged('item');
+                    const ctnChanged = grpChanged('ctn') || (qtyEl && qtyEl.value.trim() !== qtyEl.getAttribute('data-initial'));
+                    const sibEl = document.getElementById('pqSaveSiblings');
+                    const sibNow = sibEl && sibEl.checked ? '1' : '0';
+                    const sibChanged = !!sibEl && sibNow !== sibEl.getAttribute('data-initial');
+                    if (itemChanged || ctnChanged || sibChanged) {
                         const payload = { product_id: parseInt(rowData.product_master_id, 10), sku: sku, parent: rowData.Parent || '' };
+                        if (sibEl) payload.save_also_to_siblings = sibNow === '1' ? 1 : 0;
                         let dimBad = false;
-                        ['l', 'w', 'h'].forEach(function (k) {
-                            const vin = dimVal(k, 'in');
-                            const vcm = dimVal(k, 'cm');
-                            if ((vin !== '' && !(parseFloat(vin) >= 0)) || (vcm !== '' && !(parseFloat(vcm) >= 0))) dimBad = true;
-                            payload[k] = vin === '' ? null : parseFloat(vin);
-                            payload[k + '_cm'] = vcm === '' ? null : parseFloat(vcm);
-                        });
+                        const chk = function (v) { if (v !== '' && !(parseFloat(v) >= 0)) dimBad = true; };
+                        if (itemChanged) {
+                            ['l', 'w', 'h'].forEach(function (k) {
+                                const vin = dv('item', k, 'in'), vcm = dv('item', k, 'cm');
+                                chk(vin); chk(vcm);
+                                payload[k] = vin === '' ? null : parseFloat(vin);
+                                payload[k + '_cm'] = vcm === '' ? null : parseFloat(vcm);
+                            });
+                        }
+                        if (ctnChanged) {
+                            ['l', 'w', 'h'].forEach(function (k) {
+                                const vcm = dv('ctn', k, 'cm');
+                                chk(vcm);
+                                if (vcm !== '') payload['ctn_' + k] = parseFloat(vcm);
+                            });
+                            const cl = parseFloat(dv('ctn', 'l', 'cm')), cw = parseFloat(dv('ctn', 'w', 'cm')), ch = parseFloat(dv('ctn', 'h', 'cm'));
+                            if (cl > 0 && cw > 0 && ch > 0) payload.ctn_cbm = +((cl * cw * ch) / 1000000).toFixed(6);
+                            if (qtyEl && qtyEl.value.trim() !== '') payload.ctn_qty = qtyEl.value.trim();
+                        }
                         try {
                             if (dimBad) throw new Error('Enter valid positive numbers');
                             const res = await fetch('/dim-wt-master/update', {
@@ -2864,12 +2944,21 @@
                                 if (data.errors) msg = Object.values(data.errors).map(function (a) { return a.join(' '); }).join(' ');
                                 throw new Error(msg);
                             }
-                            ['l', 'w', 'h'].forEach(function (k) {
-                                patch['item_' + k] = dimVal(k, 'in');
-                                patch['item_' + k + '_cm'] = dimVal(k, 'cm');
-                            });
+                            if (itemChanged) {
+                                ['l', 'w', 'h'].forEach(function (k) {
+                                    patch['item_' + k] = dv('item', k, 'in');
+                                    patch['item_' + k + '_cm'] = dv('item', k, 'cm');
+                                });
+                            }
+                            if (ctnChanged) {
+                                ['l', 'w', 'h'].forEach(function (k) { if (dv('ctn', k, 'cm') !== '') patch['ctn_' + k] = dv('ctn', k, 'cm'); });
+                                if (qtyEl && qtyEl.value.trim() !== '') patch.ctn_qty = qtyEl.value.trim();
+                            }
+                            if (sibEl) patch.save_also_to_siblings = sibNow;
+                            if (data.delinked) sibNotes.push('Link SKU group removed');
+                            else if (Array.isArray(data.linked_skus) && data.linked_skus.length) sibNotes.push('linked with ' + data.linked_skus.length + ' sibling SKU(s)');
                         } catch (err) {
-                            failed.push('Item pkg size: ' + (err.message || 'error'));
+                            failed.push('Pkg / CTN size: ' + (err.message || 'error'));
                         }
                     }
                 }
@@ -2890,7 +2979,7 @@
                     if (statusEl) statusEl.innerHTML = '<span class="text-muted">No changes to save.</span>';
                     return;
                 }
-                if (statusEl) statusEl.innerHTML = '<span class="text-success">Saved.</span>';
+                if (statusEl) statusEl.innerHTML = '<span class="text-success">Saved' + (sibNotes.length ? ' (' + escapeHtml(sibNotes.join(', ')) + ')' : '') + '.</span>';
                 setTimeout(function () {
                     bootstrap.Modal.getInstance(document.getElementById("pkgModal"))?.hide();
                 }, 500);

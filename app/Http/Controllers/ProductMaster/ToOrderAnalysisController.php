@@ -420,6 +420,8 @@ class ToOrderAnalysisController extends Controller
         $out = [
             'item_l' => '', 'item_w' => '', 'item_h' => '',
             'item_l_cm' => '', 'item_w_cm' => '', 'item_h_cm' => '',
+            'ctn_l' => '', 'ctn_w' => '', 'ctn_h' => '', 'ctn_qty' => '',
+            'save_also_to_siblings' => 0,
         ];
         if (! $product || empty($product->Values)) {
             return $out;
@@ -444,6 +446,13 @@ class ToOrderAnalysisController extends Controller
             $out['item_'.$k] = $in;
             $out['item_'.$k.'_cm'] = $cm;
         }
+        // Outer carton (CTN) L/W/H are stored in cm on the Dim & Wt Master; QTY is free text/number.
+        foreach (['l', 'w', 'h'] as $k) {
+            $out['ctn_'.$k] = $fmt($values['ctn_'.$k] ?? null);
+        }
+        $out['save_also_to_siblings'] = filter_var($values['save_also_to_siblings'] ?? false, FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+        $qty = $values['ctn_qty'] ?? null;
+        $out['ctn_qty'] = ($qty === null || $qty === '') ? '' : trim((string) $qty);
 
         return $out;
     }
