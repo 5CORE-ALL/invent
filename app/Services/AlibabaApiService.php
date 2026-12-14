@@ -373,6 +373,7 @@ class AlibabaApiService extends AliExpressApiService
         }
 
         $byProduct = [];
+        $seenRows = [];
         foreach ($rows as $row) {
             $productId = trim((string) ($row['product_id'] ?? ''));
             $skuCode = trim((string) ($row['sku_code'] ?? $row['sku'] ?? ''));
@@ -387,6 +388,12 @@ class AlibabaApiService extends AliExpressApiService
                     (int) $row['shopify_qty']
                 );
             }
+            // The link table can hold the same product + SKU twice; write it once.
+            $dupeKey = $productId.'|'.strtoupper($skuCode);
+            if (isset($seenRows[$dupeKey])) {
+                continue;
+            }
+            $seenRows[$dupeKey] = true;
             $byProduct[$productId][] = [
                 'sku_code' => $skuCode,
                 'inventory' => $inventory,
