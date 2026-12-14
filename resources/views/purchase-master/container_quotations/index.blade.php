@@ -2710,7 +2710,7 @@
             let sdDrafts = [];
             function sdFillDrafts() {
                 document.getElementById('sdDraft').innerHTML = sdDrafts.map(d =>
-                    '<option value="' + d.id + '">' + esc(d.name || d.subject) + (d.builtin ? ' (Default)' : '') + '</option>').join('');
+                    '<option value="' + d.id + '">' + esc(d.name || d.subject) + '</option>').join('');
             }
             document.getElementById('sdDraft').addEventListener('change', async function () {
                 sdSaveCurrent();
