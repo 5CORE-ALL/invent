@@ -2840,8 +2840,37 @@ class EbayController extends Controller
                 $selectedColumns = array_keys($columnMap);
             }
 
-            // Filter column map to only selected columns
-            $selectedColumnMap = array_intersect_key($columnMap, array_flip($selectedColumns));
+            // Header labels sent by the page (field => title) for columns that have no special formatter above.
+            $labels = [];
+            if ($request->has('labels')) {
+                $labels = json_decode((string) $request->input('labels'), true) ?: [];
+            }
+
+            // Selected columns in the order the page sent them. A field with its own formatter in $columnMap uses it;
+            // every other field on the page is exported as its raw value, so no selected column is dropped.
+            $selectedColumnMap = [];
+            foreach ($selectedColumns as $field) {
+                $field = (string) $field;
+                if ($field === '' || isset($selectedColumnMap[$field])) {
+                    continue;
+                }
+                if (isset($columnMap[$field])) {
+                    $selectedColumnMap[$field] = $columnMap[$field];
+                    continue;
+                }
+                $header = trim((string) ($labels[$field] ?? '')) ?: $field;
+                $selectedColumnMap[$field] = [$header, function ($item) use ($field) {
+                    $value = $item[$field] ?? '';
+                    if (is_bool($value)) {
+                        return $value ? 'Yes' : 'No';
+                    }
+                    if (is_array($value) || is_object($value)) {
+                        return json_encode($value, JSON_UNESCAPED_UNICODE);
+                    }
+
+                    return $value ?? '';
+                }];
+            }
 
             // Set headers for CSV download
             $fileName = 'eBay_Pricing_Data_' . date('Y-m-d_H-i-s') . '.csv';

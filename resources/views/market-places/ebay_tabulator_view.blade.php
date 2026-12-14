@@ -6785,7 +6785,10 @@
                 const l7ViewsFilter = $('#l7-views-filter').val() || 'all';
                 const viewTypeFilter = $('#view-type-filter').val() || 'all';
 
-                table.clearFilter(true);
+                // Keep the column header filters (Category / SKU / Parent search boxes). clearFilter(true) also wiped
+                // them, and because Tabulator fires "dataSorted" on every filter refresh, typing in a header filter
+                // re-ran applyFilters() and cleared the text straight away.
+                table.clearFilter();
                 if (window.chClr && chClr.filterOn()) table.addFilter(chClr.filterFn);
 
                 // Global search: matches the typed text against every column of the row
@@ -7745,29 +7748,55 @@
                 'ca_promote_with_ad': 'PROMOTE'
             };
 
+            // Fields that are not data (picture, link icons, "+" button) and header text helper
+            const exportSkipFields = ['image_path', 'links_column', 'linked_lmp_sku_add'];
+            const exportColumnLabels = {};
+            function exportColumnTitle(col) {
+                const def = (typeof col.getDefinition === 'function' ? col.getDefinition() : null) || {};
+                const t = typeof def.title === 'string' ? def.title : '';
+                return t.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+            }
+
             // Build export columns list
             function buildExportColumnsList() {
                 const container = document.getElementById('export-columns-list');
                 container.innerHTML = '';
 
-                const columns = table.getColumns().filter(col => {
+                // Every real data column of the table (shown or hidden), not only the ones in exportColumnMapping.
+                // Helper / action columns (field starts with "_", image, links, "+") are left out.
+                const seenFields = {};
+                const columns = [];
+                table.getColumns().forEach(col => {
                     const field = col.getField();
-                    return field && exportColumnMapping[field] && field !== '_select';
+                    if (!field || field.charAt(0) === '_' || seenFields[field]) return;
+                    if (exportSkipFields.indexOf(field) !== -1) return;
+                    const def = (typeof col.getDefinition === 'function' ? col.getDefinition() : null) || {};
+                    if (def.download === false) return;
+                    const title = exportColumnTitle(col);
+                    if (!exportColumnMapping[field] && !title) return;
+                    seenFields[field] = true;
+                    columns.push({ field: field, name: exportColumnMapping[field] || title });
                 });
 
-                columns.forEach(col => {
-                    const field = col.getField();
-                    const displayName = exportColumnMapping[field];
+                columns.forEach((item, idx) => {
+                    const field = item.field;
+                    const displayName = item.name;
+                    exportColumnLabels[field] = displayName;
 
                     const div = document.createElement('div');
                     div.className = 'form-check mb-2';
-                    div.innerHTML = `
-                        <input class="form-check-input export-column-checkbox" type="checkbox" 
-                               value="${field}" id="export-col-${field}" checked>
-                        <label class="form-check-label" for="export-col-${field}">
-                            ${displayName}
-                        </label>
-                    `;
+                    const input = document.createElement('input');
+                    input.className = 'form-check-input export-column-checkbox';
+                    input.type = 'checkbox';
+                    input.value = field;
+                    input.id = 'export-col-' + idx;
+                    input.checked = true;
+                    const label = document.createElement('label');
+                    label.className = 'form-check-label';
+                    label.htmlFor = input.id;
+                    label.textContent = displayName;
+                    div.appendChild(input);
+                    div.appendChild(label);
                     container.appendChild(div);
                 });
             }
@@ -7796,7 +7825,12 @@
 
                 // Build export URL with selected columns
                 const columnsParam = encodeURIComponent(JSON.stringify(selectedColumns));
-                const exportUrl = `/ebay-export?columns=${columnsParam}`;
+                // Header names for the columns the server has no special formatter for (it exports their raw value)
+                const labels = {};
+                selectedColumns.forEach(function(field) {
+                    if (exportColumnLabels[field]) labels[field] = exportColumnLabels[field];
+                });
+                const exportUrl = `/ebay-export?columns=${columnsParam}&labels=${encodeURIComponent(JSON.stringify(labels))}`;
 
                 // Close modal and trigger download
                 $('#exportModal').modal('hide');
