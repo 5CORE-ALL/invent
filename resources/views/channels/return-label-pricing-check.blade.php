@@ -48,7 +48,10 @@
         #rlTable .tabulator-tableholder { background:transparent; }
         #rlTable .tabulator-row { background:#fff; border:2px solid #f0edff; border-radius:16px; margin-bottom:8px; min-height:58px; transition:transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
         #rlTable .tabulator-row:hover { transform:translateY(-2px); border-color:#cfc6ff; box-shadow:0 12px 24px -14px rgba(124,92,255,.55); background:#fff !important; }
-        #rlTable .tabulator-row .tabulator-cell { border:0; padding:.45rem .8rem; display:flex; align-items:center; }
+        /* Cells keep Tabulator's own display so the columns stay side by side; the .rl-w wrapper centres the content. */
+        #rlTable .tabulator-row .tabulator-cell { border:0; padding:.3rem .8rem; }
+        #rlTable .rl-w { display:flex; align-items:center; min-height:44px; height:100%; overflow:hidden; }
+        #rlTable .rl-w.c { justify-content:center; }
         #rlTable .tabulator-footer { background:transparent; border:0; }
         #rlTable .tabulator-placeholder .tabulator-placeholder-contents { color:#7c6fd0; font-weight:800; }
 
@@ -192,6 +195,8 @@
                 return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             }
             function $(id) { return document.getElementById(id); }
+            // Wraps a cell's content so it is vertically centred (centred sideways too when `center` is set).
+            function W(html, center) { return '<div class="rl-w' + (center ? ' c' : '') + '">' + html + '</div>'; }
 
             var filter = '';
             var search = '';
@@ -213,39 +218,39 @@
                             var logo = d.logo
                                 ? '<img class="rl-logo" src="/storage/' + esc(d.logo) + '" alt="" onerror="this.outerHTML=\'<div class=&quot;rl-logo-ph&quot;>' + esc((d.channel || '?').charAt(0).toUpperCase()) + '</div>\'">'
                                 : '<div class="rl-logo-ph">' + esc((d.channel || '?').charAt(0).toUpperCase()) + '</div>';
-                            return '<div class="rl-ch">' + logo + '<span class="rl-ch-name" title="' + esc(d.channel) + '">' + esc(d.channel) + '</span></div>';
+                            return W('<div class="rl-ch">' + logo + '<span class="rl-ch-name" title="' + esc(d.channel) + '">' + esc(d.channel) + '</span></div>');
                         }
                     },
                     {
                         title: 'Verdict', field: 'rating', width: 170, headerSort: true,
                         formatter: function (c) {
                             var r = c.getValue();
-                            if (!r) { return '<span class="rl-pill none">👀 Not checked</span>'; }
-                            return '<span class="rl-pill ' + esc(r) + '">' + EMOJI[r] + ' ' + LABEL[r] + '</span>';
+                            if (!r) { return W('<span class="rl-pill none">👀 Not checked</span>'); }
+                            return W('<span class="rl-pill ' + esc(r) + '">' + EMOJI[r] + ' ' + LABEL[r] + '</span>');
                         }
                     },
                     {
                         title: 'Last audit', field: 'audited_at', width: 190,
                         formatter: function (c) {
                             var d = c.getData();
-                            if (!d.audited_at) { return '<span class="rl-meta">—</span>'; }
-                            return '<div class="rl-meta"><b>' + esc(d.audited_at) + '</b><br>' + (d.audited_by ? 'by ' + esc(d.audited_by) : '') + '</div>';
+                            if (!d.audited_at) { return W('<span class="rl-meta">—</span>'); }
+                            return W('<div class="rl-meta"><b>' + esc(d.audited_at) + '</b><br>' + (d.audited_by ? 'by ' + esc(d.audited_by) : '') + '</div>');
                         }
                     },
                     {
                         title: 'Note', field: 'note', widthGrow: 3, headerSort: false,
                         formatter: function (c) {
                             var v = c.getValue();
-                            return v ? '<div class="rl-note">“' + esc(v) + '”</div>' : '<span class="rl-meta">—</span>';
+                            return W(v ? '<div class="rl-note">“' + esc(v) + '”</div>' : '<span class="rl-meta">—</span>');
                         }
                     },
                     {
                         title: 'Audits', field: 'audits', width: 90, hozAlign: 'center', headerHozAlign: 'center', sorter: 'number',
-                        formatter: function (c) { return '<span class="rl-count">' + Number(c.getValue() || 0) + '</span>'; }
+                        formatter: function (c) { return W('<span class="rl-count">' + Number(c.getValue() || 0) + '</span>', true); }
                     },
                     {
                         title: '', field: 'id', width: 130, headerSort: false, hozAlign: 'center',
-                        formatter: function () { return '<button type="button" class="rl-btn">✨ Audit</button>'; },
+                        formatter: function () { return W('<button type="button" class="rl-btn">✨ Audit</button>', true); },
                         cellClick: function (e, cell) { openModal(cell.getData()); }
                     }
                 ]
