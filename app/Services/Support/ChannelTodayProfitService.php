@@ -5,7 +5,10 @@ namespace App\Services\Support;
 use App\Models\ChannelMaster;
 use App\Models\ChannelMasterCalculatedData;
 use Carbon\Carbon;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Measured "Today" margins for /all-marketplace-master (T GPFT% / T GROI% / T NPFT% / T NROI%).
@@ -58,10 +61,66 @@ class ChannelTodayProfitService
         return Carbon::now(ChannelTodaySalesService::TZ)->toDateString();
     }
 
+    public const TABLE = 'channel_today_profit';
+
     /**
-     * Saved measured margins for the current Eastern day, keyed by snapshot key. Read from disk and
-     * memoized for a few seconds per process so the per-row overlay does not re-read the file once
-     * per channel.
+     * Create the table on first use: a deploy is git pull + optimize:clear, and migrate may be skipped.
+     */
+    private static function ensureTable(): bool
+    {
+        try {
+            if (Schema::hasTable(self::TABLE)) {
+                return true;
+            }
+            Schema::create(self::TABLE, function (Blueprint $table) {
+                $table->id();
+                $table->date('ymd')->index();
+                $table->string('channel_key', 64);
+                $table->decimal('gp_pct', 12, 4)->default(0);
+                $table->decimal('cogs_pct', 12, 4)->default(0);
+                $table->decimal('sales', 15, 2)->default(0);
+                $table->unsignedInteger('orders')->default(0);
+                $table->string('basis', 16)->default('today');
+                $table->dateTime('as_of')->nullable();
+                $table->timestamps();
+                $table->unique(['ymd', 'channel_key']);
+            });
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('channel_today_profit table unavailable: '.$e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function rowsForDay(string $ymd): array
+    {
+        $out = [];
+        foreach (DB::table(self::TABLE)->where('ymd', $ymd)->get() as $r) {
+            $out[(string) $r->channel_key] = [
+                'gp_pct' => (float) $r->gp_pct,
+                'cogs_pct' => (float) $r->cogs_pct,
+                'sales' => (float) $r->sales,
+                'orders' => (int) $r->orders,
+                'as_of' => $r->as_of,
+                'basis' => (string) $r->basis,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Saved measured margins for the current Eastern day, keyed by snapshot key.
+     *
+     * Read from the database table written by channel:refresh-today-profit (no cache, so a deploy's
+     * optimize:clear cannot wipe it). Until today's run has saved anything, the newest earlier day is
+     * shown and flagged with basis = yesterday. The result is held in memory for a few seconds per
+     * process only so the per-row overlay does not query once per channel.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -71,24 +130,14 @@ class ChannelTodayProfitService
         if (self::$memo !== null && self::$memoYmd === $ymd && (time() - self::$memoAt) < 10) {
             return self::$memo;
         }
+        $map = [];
         try {
-            // Disk only (storage/app/today_profit/<date>.json). The Laravel cache is NOT used: every
-            // deploy runs optimize:clear, which wiped it and left the badges on "—".
-            $map = self::readFile($ymd);
-            // Today's entry is empty until channel:refresh-today-profit has run for this Eastern day
-            // (new day, scheduler down). Rather than show "—" everywhere, borrow the previous
-            // Eastern day's measured margins and flag them like the other "yesterday" basis.
-            if ($map === []) {
-                $prevYmd = Carbon::parse($ymd, ChannelTodaySalesService::TZ)->subDay()->toDateString();
-                $prev = self::readFile($prevYmd);
-                // Still nothing (e.g. scheduler was down for days): the newest saved day.
-                if ($prev === []) {
-                    $prev = self::readLatestFile($ymd);
-                }
-                $map = [];
-                if (is_array($prev)) {
-                    foreach ($prev as $k => $entry) {
-                        if (is_array($entry)) {
+            if (self::ensureTable()) {
+                $map = self::rowsForDay($ymd);
+                if ($map === []) {
+                    $prevYmd = DB::table(self::TABLE)->where('ymd', '<', $ymd)->max('ymd');
+                    if ($prevYmd) {
+                        foreach (self::rowsForDay((string) $prevYmd) as $k => $entry) {
                             $entry['basis'] = 'yesterday';
                             $map[$k] = $entry;
                         }
@@ -96,87 +145,49 @@ class ChannelTodayProfitService
                 }
             }
         } catch (\Throwable $e) {
+            Log::warning('Today profit read failed: '.$e->getMessage());
             $map = [];
         }
-        self::$memo = is_array($map) ? $map : [];
+        self::$memo = $map;
         self::$memoYmd = $ymd;
         self::$memoAt = time();
 
         return self::$memo;
     }
 
-    /** Disk copy of the measured map (survives php artisan cache:clear / optimize:clear on deploy). */
-    public static function filePath(string $ymd): string
-    {
-        return storage_path('app/today_profit/'.$ymd.'.json');
-    }
-
     /**
-     * @param  array<string, array<string, mixed>>  $map
-     */
-    private static function writeFile(string $ymd, array $map): void
-    {
-        try {
-            $file = self::filePath($ymd);
-            $dir = dirname($file);
-            if (! is_dir($dir)) {
-                @mkdir($dir, 0775, true);
-            }
-            file_put_contents($file, json_encode($map, JSON_UNESCAPED_SLASHES), LOCK_EX);
-            @chmod($file, 0664);
-            // Keep the folder small: the newest 7 days.
-            $files = glob($dir.'/*.json') ?: [];
-            rsort($files);
-            foreach (array_slice($files, 7) as $old) {
-                @unlink($old);
-            }
-        } catch (\Throwable $e) {
-            Log::warning('Today profit file save failed: '.$e->getMessage());
-        }
-    }
-
-    /**
-     * @return array<string, array<string, mixed>>
-     */
-    private static function readFile(string $ymd): array
-    {
-        try {
-            $file = self::filePath($ymd);
-            if (! is_file($file)) {
-                return [];
-            }
-            $data = json_decode((string) file_get_contents($file), true);
-
-            return is_array($data) ? $data : [];
-        } catch (\Throwable $e) {
-            return [];
-        }
-    }
-
-    /**
-     * Newest saved day before $beforeYmd.
+     * Save this run's measurements for the Eastern day (upsert per channel).
      *
-     * @return array<string, array<string, mixed>>
+     * @param  array<string, array<string, mixed>>  $out
      */
-    private static function readLatestFile(string $beforeYmd): array
+    private static function saveDay(string $ymd, array $out): void
     {
-        try {
-            $files = glob(dirname(self::filePath($beforeYmd)).'/*.json') ?: [];
-            rsort($files);
-            foreach ($files as $f) {
-                $day = basename($f, '.json');
-                if ($day < $beforeYmd) {
-                    $data = json_decode((string) file_get_contents($f), true);
-                    if (is_array($data) && $data !== []) {
-                        return $data;
-                    }
-                }
-            }
-        } catch (\Throwable $e) {
-            // fall through
+        if ($out === [] || ! self::ensureTable()) {
+            return;
         }
-
-        return [];
+        $now = now();
+        $rows = [];
+        foreach ($out as $key => $e) {
+            $rows[] = [
+                'ymd' => $ymd,
+                'channel_key' => (string) $key,
+                'gp_pct' => (float) $e['gp_pct'],
+                'cogs_pct' => (float) $e['cogs_pct'],
+                'sales' => (float) ($e['sales'] ?? 0),
+                'orders' => (int) ($e['orders'] ?? 0),
+                'basis' => (string) ($e['basis'] ?? 'today'),
+                'as_of' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        DB::table(self::TABLE)->upsert(
+            $rows,
+            ['ymd', 'channel_key'],
+            ['gp_pct', 'cogs_pct', 'sales', 'orders', 'basis', 'as_of', 'updated_at']
+        );
+        // Keep the table small: last 14 days.
+        DB::table(self::TABLE)->where('ymd', '<', Carbon::parse($ymd)->subDays(14)->toDateString())->delete();
     }
 
     /**
@@ -251,11 +262,8 @@ class ChannelTodayProfitService
             $out[self::keyFor($name)] = $entry;
         }
 
-        // Keep the last good measurement when a run measured nothing (e.g. a DB hiccup), so the
-        // columns do not blank out; a genuinely new Eastern day starts from an empty cache key.
-        if ($out !== []) {
-            self::writeFile($ymd, $out);
-        }
+        // A run that measured nothing (e.g. a DB hiccup) saves nothing, so the last good rows stay.
+        self::saveDay($ymd, $out);
         self::$memo = null;
         ChannelMasterCalculatedData::bumpFastPayloadCache();
 
