@@ -80,6 +80,16 @@ class AssignMissingMappingDailyTask extends Command
         $monitor->setFetched(1);
         $monitor->setExpected(1);
 
+        // Nothing is mismatched, so there is nothing for tech-support to resolve: no "Missing Mapping: 0" task.
+        if ($nmapCount === 0 && ! $force) {
+            $this->info('✓ Nothing to assign — Missing Mapping is 0 (use --force to create the task anyway)');
+            Log::info('Missing Mapping daily task skipped: count is 0', ['date' => $today]);
+            $monitor->setSkipped(1);
+            $monitor->setProcessed(1);
+
+            return self::SUCCESS;
+        }
+
         $dayStart = TaskBusinessTime::todayStart();
         $dayEnd = TaskBusinessTime::todayEnd();
         $dayStartStr = $dayStart->format('Y-m-d H:i:s');
