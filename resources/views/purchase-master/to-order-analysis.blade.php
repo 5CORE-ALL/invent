@@ -781,8 +781,8 @@
                         </div>
                         <div class="filter-item">
                             <select id="stage-filter" class="form-select" title="Stage" aria-label="Stage">
-                                <option value="" selected>Stage</option>
-                                <option value="to_order_analysis">Order</option>
+                                <option value="">Stage</option>
+                                <option value="to_order_analysis" selected>Order</option>
                                 <option value="mip">MIP</option>
                                 <option value="r2s">R2S</option>
                             </select>
@@ -1550,7 +1550,6 @@
                         }
                         const modalInst = bootstrap.Modal.getInstance($modal[0]) || new bootstrap.Modal($modal[0]);
                         modalInst.hide();
-                        alert(res.message || 'Supplier successfully created.');
                     } else {
                         alert((res && res.message) ? res.message : 'Something went wrong while saving.');
                     }
@@ -3295,12 +3294,12 @@
                         }
                     },
                     {
-                        title: "Amz.",
+                        title: "Rating",
                         field: "rating",
-                        visible: false,
                         hozAlign: "center",
-                        headerSort: false,
-                        headerTooltip: "Amz reviews",
+                        headerSort: true,
+                        sorter: "number",
+                        headerTooltip: "Amazon rating (with review count)",
                         formatter: function(cell) {
                             const rating = cell.getValue();
                             const rowData = cell.getRow().getData();
@@ -4503,7 +4502,9 @@
                         toaBulkSelectionCache = [];
                         toaActionModalState.currentRows = [];
                         updateToaBulkEditBadge();
-                        alert('Done.\n\n' + summary.join('\n'));
+                        // No success pop-up; only surface problems (failed rows / skipped).
+                        const problems = summary.filter(function (l) { return /errors:|skipped/i.test(l); });
+                        if (problems.length) alert(problems.join('\n'));
                     } catch (err) {
                         alert('Error: ' + (err.message || 'Something went wrong'));
                     } finally {
@@ -5032,7 +5033,7 @@
 
             table.on('dataLoaded', function () {
                 if (isSupplierPlaying) stopToaSupplierPlay();
-                document.getElementById("stage-filter").value = "";
+                document.getElementById("stage-filter").value = "to_order_analysis";
                 applyFilters();
             });
 
@@ -5167,7 +5168,7 @@
                 URL.revokeObjectURL(url);
             }
 
-            document.getElementById("stage-filter").value = "";
+            document.getElementById("stage-filter").value = "to_order_analysis";
 
             // Export filtered rows: Image, SKU, MOQ, PKG, QC, CP, Amount (MOQ × CP)
             (function () {
@@ -5252,7 +5253,7 @@
                 // Permanently hidden — also stripped from column picker / saved visibility / "Show all".
                 const TOA_FORCE_HIDDEN_FIELDS = [
                     'specs', 'barcode',
-                    'issues', 'Reviews', 'rating', 'lmp_price', 'Review', 'RFQ Form Link',
+                    'issues', 'Reviews', 'lmp_price', 'Review', 'RFQ Form Link',
                     'Adv date',
                     'instructions_item_pkg', 'ctn_instructions', 'packing_instructions',
                     'instructions_carton_design', 'packing_cdr_path',
@@ -5670,7 +5671,6 @@
                                     match.update(saved);
                                 }
                             }
-                            alert('Review saved successfully!');
                             bootstrap.Modal.getInstance(document.getElementById("reviewModal"))?.hide();
                         } else {
                             alert('Failed to save review: ' + (res.message || 'Unknown error'));

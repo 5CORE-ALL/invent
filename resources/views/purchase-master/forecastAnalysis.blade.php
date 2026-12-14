@@ -1021,14 +1021,14 @@
                             </select>
 
                             <div class="dropdown forecast-filter-nrp">
-                                <button class="btn btn-sm btn-light border border-primary dropdown-toggle w-100" type="button" id="nrp-filter-dropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Filter by NRP: All items (REQ / 2BDC / LATER)">
+                                <button class="btn btn-sm btn-light border border-primary dropdown-toggle w-100" type="button" id="nrp-filter-dropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Filter by NRP: REQ (REQ / 2BDC / LATER)">
                                     NRP
                                 </button>
                                 <ul class="dropdown-menu shadow-sm p-2" style="min-width:170px;" aria-labelledby="nrp-filter-dropdown">
                                     <li class="small text-muted px-2 mb-1">Show item types</li>
                                     <li><label class="dropdown-item-text mb-0 d-flex align-items-center gap-2 cursor-pointer"><input type="checkbox" class="form-check-input nrp-ms-opt flex-shrink-0" value="REQ" checked><span>REQ</span></label></li>
-                                    <li><label class="dropdown-item-text mb-0 d-flex align-items-center gap-2 cursor-pointer"><input type="checkbox" class="form-check-input nrp-ms-opt flex-shrink-0" value="NR" checked><span>2BDC</span></label></li>
-                                    <li><label class="dropdown-item-text mb-0 d-flex align-items-center gap-2 cursor-pointer"><input type="checkbox" class="form-check-input nrp-ms-opt flex-shrink-0" value="LATER" checked><span>LATER</span></label></li>
+                                    <li><label class="dropdown-item-text mb-0 d-flex align-items-center gap-2 cursor-pointer"><input type="checkbox" class="form-check-input nrp-ms-opt flex-shrink-0" value="NR"><span>2BDC</span></label></li>
+                                    <li><label class="dropdown-item-text mb-0 d-flex align-items-center gap-2 cursor-pointer"><input type="checkbox" class="form-check-input nrp-ms-opt flex-shrink-0" value="LATER"><span>LATER</span></label></li>
                                 </ul>
                             </div>
 
@@ -7924,6 +7924,7 @@
                 if (typeof setCombinedFilters === 'function') setCombinedFilters();
             })();
             restoreForecastFilterPrefs();
+            if (typeof updateNRPMultiselectLabel === 'function') updateNRPMultiselectLabel();
 
             const parentKeys = () => Object.keys(groupedSkuData);
             let currentIndex = 0;
