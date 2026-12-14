@@ -536,7 +536,7 @@ class AmazonFbmTargetingController extends Controller
         ];
     }
 
-    private const BADGE_CACHE_KEY = 'amz_kw_targeting_badges_v4';
+    private const BADGE_CACHE_KEY = 'amz_kw_targeting_badges_v5';
 
     protected function forgetBadges(): void
     {
@@ -699,8 +699,9 @@ class AmazonFbmTargetingController extends Controller
 
     /**
      * The missing-title list behind the M Titles badge and the click that opens it.
-     * One parent is missing when Product Master has no title for it. Each row names the empty title
-     * (Title 170, Title 105, …) or says the parent is not in Product Master.
+     * One function: parentTitleDetails(). A parent is listed when a title slot is empty on every
+     * SKU in that family. The click names only those empty slots (Title 75, …), or says the parent
+     * is not in Product Master.
      *
      * @param  list<array{parent: string}>  $campaigns
      * @return list<array{parent: string, missing: list<string>}>
@@ -721,13 +722,13 @@ class AmazonFbmTargetingController extends Controller
         $details = $this->parentTitleDetails(array_values($parents));
         $missing = [];
         foreach ($parents as $key => $label) {
-            $row = $details[$key] ?? null;
-            if ($row !== null && ($row['title'] ?? '') !== '') {
+            $empty = $details[$key]['missing'] ?? ['Not in Product Master'];
+            if ($empty === []) {
                 continue;
             }
             $missing[] = [
                 'parent' => $label,
-                'missing' => $row['missing'] ?? ['Not in Product Master'],
+                'missing' => $empty,
             ];
         }
         usort($missing, static fn (array $a, array $b) => strnatcasecmp($a['parent'], $b['parent']));
@@ -3902,9 +3903,9 @@ class AmazonFbmTargetingController extends Controller
     }
 
     /**
-     * Title plus the empty title names for each parent. The PARENT sku wins over a child SKU.
-     * The parent key collapses spaces the same way parentKey() does, so a title is not reported missing
-     * just because the stored parent has a double space or a non-breaking space.
+     * Title plus the empty title names for each parent. A slot is filled when any SKU in the family
+     * has it. An empty PARENT sku row does not wipe titles that the child SKUs already have; a filled
+     * PARENT sku still wins that slot. The parent key collapses spaces the same way parentKey() does.
      *
      * @param  list<string>  $parents
      * @return array<string, array{title: string, missing: list<string>}>
@@ -3938,32 +3939,45 @@ class AmazonFbmTargetingController extends Controller
                 ->orderBy('sku')
                 ->get(array_merge(['parent', 'sku'], $cols));
 
+            $grouped = [];
             foreach ($rows as $r) {
-                $title = '';
-                $empty = [];
-                foreach ($slots as $col => $label) {
-                    $t = trim((string) ($r->{$col} ?? ''));
-                    if ($t === '') {
-                        $empty[] = $label;
-                    } elseif ($title === '') {
-                        $title = $t;
-                    }
-                }
                 $key = $this->parentKey((string) $r->parent);
                 if ($key === '' || ! isset($keys[$key])) {
                     continue;
                 }
-                $isParentRow = str_starts_with(strtoupper(trim((string) $r->sku)), 'PARENT');
-                $score = $isParentRow ? 2 : 1;
-                $current = $out[$key]['score'] ?? 0;
-                if (! isset($out[$key]) || $score > $current || ($score === $current && $out[$key]['title'] === '' && $title !== '')) {
-                    $out[$key] = ['title' => $title, 'missing' => $empty, 'score' => $score];
-                }
+                $grouped[$key][] = $r;
             }
-        }
 
-        foreach ($out as $key => $row) {
-            unset($out[$key]['score']);
+            foreach ($grouped as $key => $groupRows) {
+                $filled = [];
+                $filledScore = [];
+                foreach ($groupRows as $r) {
+                    $isParentRow = str_starts_with(strtoupper(trim((string) $r->sku)), 'PARENT');
+                    $score = $isParentRow ? 2 : 1;
+                    foreach (array_keys($slots) as $col) {
+                        $t = trim((string) ($r->{$col} ?? ''));
+                        if ($t === '') {
+                            continue;
+                        }
+                        if (! isset($filled[$col]) || $score > ($filledScore[$col] ?? 0)) {
+                            $filled[$col] = $t;
+                            $filledScore[$col] = $score;
+                        }
+                    }
+                }
+                $title = '';
+                $empty = [];
+                foreach ($slots as $col => $label) {
+                    if (($filled[$col] ?? '') !== '') {
+                        if ($title === '') {
+                            $title = $filled[$col];
+                        }
+                    } else {
+                        $empty[] = $label;
+                    }
+                }
+                $out[$key] = ['title' => $title, 'missing' => $empty];
+            }
         }
 
         return $out;

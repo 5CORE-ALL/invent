@@ -720,7 +720,7 @@
                     return;
                 }
                 if (!rows.length) {
-                    body.innerHTML = '<span class="text-success">Every parent has a title in Product Master.</span>';
+                    body.innerHTML = '<span class="text-success">Every title is filled in Product Master.</span>';
                     return;
                 }
                 body.innerHTML = '<div class="mb-2 text-muted">' + rows.length.toLocaleString() + ' missing</div>' +
@@ -775,7 +775,7 @@
             missingTitlesEl.classList.toggle('bg-success', mt === 0);
             missingTitlesEl.title = mt > 0
                 ? 'Click to see which title is missing'
-                : 'Every parent has a title in Product Master';
+                : 'Every title is filled in Product Master';
         }
         if (missingCousinsEl) {
             const mc = Number(response.missing_cousins || 0);
