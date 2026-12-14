@@ -1844,8 +1844,8 @@
                 const num = Number(v) || 0;
                 if (ttBadgeDollarMetrics.includes(ttBadgeChartMetricKey)) return '$' + Math.round(num)
                     .toLocaleString('en-US');
-                if (ttBadgePercentMetrics.includes(ttBadgeChartMetricKey)) return num.toFixed(1) + '%';
-                if (ttBadgeRoasMetrics.includes(ttBadgeChartMetricKey)) return num.toFixed(2);
+                if (ttBadgePercentMetrics.includes(ttBadgeChartMetricKey)) return Math.round(num) + '%';
+                if (ttBadgeRoasMetrics.includes(ttBadgeChartMetricKey)) return String(Math.round(num));
                 return Math.round(num).toLocaleString('en-US');
             }
 
@@ -5897,10 +5897,7 @@
                 $('#ra-count').text('RA: ' + raCount);
                 $('#total-spend-l30-badge').text('L30 Spend: $' + Math.round(totalSpendL30).toLocaleString());
                 $('#total-spend-l7-badge').text('L7 Spend: $' + Math.round(totalSpendL7).toLocaleString());
-                $('#total-budget-badge').text('Budget: $' + totalBudget.toLocaleString('en-US', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2
-                }));
+                $('#total-budget-badge').text('Budget: $' + Math.round(totalBudget).toLocaleString());
                 $('#total-ad-sales-badge').text('Ad Sales: $' + Math.round(totalAdSales).toLocaleString());
                 $('#total-ad-sold-badge').text('Total L30 Ad Sold: ' + totalAdSold.toLocaleString());
                 $('#total-ad-clicks-badge').text('Ad Clicks: ' + totalAdClicks.toLocaleString());
