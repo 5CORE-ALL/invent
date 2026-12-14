@@ -150,6 +150,24 @@
     #kwc-results .kwc-item { background: #fff; border-color: #e2e8f0; cursor: pointer; justify-content: flex-start; }
     #kwc-results .kwc-item:hover { background: #f8fafc; }
     #kwc-results .kwc-parent { color: #64748b; font-size: 11px; margin-left: auto; }
+    /* Missing titles: slides in from the right, 70% of the screen, table of title slots */
+    #aftMissingTitlesModal.offcanvas-end { width: 70vw; max-width: 70vw; }
+    #aftMissingTitlesModal .offcanvas-header { border-bottom: 1px solid #e2e8f0; }
+    #aftMissingTitlesModal .offcanvas-body { padding: 0; overflow: hidden; }
+    #aft-missing-titles-body { height: 100%; overflow: auto; }
+    #aftMissingTitlesModal .aft-missing-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 0; }
+    #aftMissingTitlesModal .aft-missing-table th,
+    #aftMissingTitlesModal .aft-missing-table td { border: 1px solid #e2e8f0; padding: 6px 10px; vertical-align: middle; white-space: nowrap; }
+    #aftMissingTitlesModal .aft-missing-table thead th {
+        position: sticky; top: 0; z-index: 1; background: #e0ecff; color: #334155; font-weight: 700; text-align: center;
+    }
+    #aftMissingTitlesModal .aft-missing-table td:first-child { text-align: left; position: sticky; left: 0; background: #fff; z-index: 1; }
+    #aftMissingTitlesModal .aft-missing-table thead th:first-child { text-align: left; left: 0; top: 0; background: #e0ecff; z-index: 2; }
+    #aftMissingTitlesModal .aft-missing-table tbody tr:nth-child(even) td:first-child { background: #f8fafc; }
+    #aftMissingTitlesModal .aft-missing-table tbody tr:nth-child(even) { background: #f8fafc; }
+    #aftMissingTitlesModal .aft-missing-table td.is-missing { color: #dc2626; font-weight: 700; text-align: center; background: #fef2f2; }
+    #aftMissingTitlesModal .aft-missing-table td.is-ok { color: #94a3b8; text-align: center; }
+    #aftMissingTitlesModal .aft-missing-note { padding: 12px 16px; }
 </style>
 @endsection
 
@@ -470,17 +488,13 @@
         </div>
     </div>
 </div>
-<div class="modal fade" id="aftMissingTitlesModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Missing titles</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <div id="aft-missing-titles-body" class="small text-muted">Loading…</div>
-            </div>
-        </div>
+<div class="offcanvas offcanvas-end" tabindex="-1" id="aftMissingTitlesModal" aria-labelledby="aftMissingTitlesLabel">
+    <div class="offcanvas-header">
+        <h5 class="offcanvas-title" id="aftMissingTitlesLabel">Missing titles</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+        <div id="aft-missing-titles-body" class="small text-muted">Loading…</div>
     </div>
 </div>
 @include('partials.tabulator-column-box-auto')
@@ -705,32 +719,50 @@
             .finally(function () { row.normalizeHeight(); });
     }
 
+    const MISSING_TITLE_SLOTS = ['Title 170', 'Title 105', 'Title 80', 'Title 75', 'Title 60'];
+
+    function missingTitlesTable(rows) {
+        const head = '<thead><tr><th>Parent</th>' + MISSING_TITLE_SLOTS.map(function (slot) {
+            return '<th>' + escapeHtml(slot) + '</th>';
+        }).join('') + '</tr></thead>';
+        const bodyRows = rows.map(function (row) {
+            const names = Array.isArray(row.missing) ? row.missing : [];
+            const parent = '<td class="fw-semibold">' + escapeHtml(row.parent || '') + '</td>';
+            if (names.indexOf('Not in Product Master') !== -1) {
+                return '<tr>' + parent + '<td class="is-missing" colspan="' + MISSING_TITLE_SLOTS.length + '">Not in Product Master</td></tr>';
+            }
+            const cells = MISSING_TITLE_SLOTS.map(function (slot) {
+                return names.indexOf(slot) !== -1
+                    ? '<td class="is-missing">Missing</td>'
+                    : '<td class="is-ok">—</td>';
+            }).join('');
+            return '<tr>' + parent + cells + '</tr>';
+        }).join('');
+        return '<table class="aft-missing-table"><caption class="caption-top text-muted px-3 py-2">' +
+            rows.length.toLocaleString() + ' missing</caption>' + head + '<tbody>' + bodyRows + '</tbody></table>';
+    }
+
     function openMissingTitles() {
         const body = document.getElementById('aft-missing-titles-body');
         const modalEl = document.getElementById('aftMissingTitlesModal');
-        if (!body || !modalEl || typeof bootstrap === 'undefined') return;
-        body.innerHTML = '<span class="text-muted">Loading…</span>';
-        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        if (!body || !modalEl || typeof bootstrap === 'undefined' || !bootstrap.Offcanvas) return;
+        body.innerHTML = '<div class="aft-missing-note text-muted">Loading…</div>';
+        bootstrap.Offcanvas.getOrCreateInstance(modalEl).show();
         fetch(missingTitlesUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (res) { return res.json().then(function (b) { return { ok: res.ok, body: b }; }); })
             .then(function (r) {
                 const rows = (r.ok && r.body && Array.isArray(r.body.missing)) ? r.body.missing : null;
                 if (!rows) {
-                    body.innerHTML = '<span class="text-danger">' + escapeHtml((r.body && r.body.message) || 'Could not load missing titles.') + '</span>';
+                    body.innerHTML = '<div class="aft-missing-note text-danger">' + escapeHtml((r.body && r.body.message) || 'Could not load missing titles.') + '</div>';
                     return;
                 }
                 if (!rows.length) {
-                    body.innerHTML = '<span class="text-success">Every title is filled in Product Master.</span>';
+                    body.innerHTML = '<div class="aft-missing-note text-success">Every title is filled in Product Master.</div>';
                     return;
                 }
-                body.innerHTML = '<div class="mb-2 text-muted">' + rows.length.toLocaleString() + ' missing</div>' +
-                    '<ul class="list-unstyled mb-0">' + rows.map(function (row) {
-                        const names = Array.isArray(row.missing) && row.missing.length ? row.missing.join(', ') : 'Title';
-                        return '<li class="mb-2"><span class="fw-semibold">' + escapeHtml(row.parent || '') + '</span>' +
-                            '<div class="text-danger">' + escapeHtml(names) + '</div></li>';
-                    }).join('') + '</ul>';
+                body.innerHTML = missingTitlesTable(rows);
             })
-            .catch(function () { body.innerHTML = '<span class="text-danger">Could not load missing titles.</span>'; });
+            .catch(function () { body.innerHTML = '<div class="aft-missing-note text-danger">Could not load missing titles.</div>'; });
     }
     if (missingTitlesEl) {
         missingTitlesEl.addEventListener('click', openMissingTitles);
