@@ -279,6 +279,7 @@ use App\Http\Controllers\ProductMaster\ShortFallAnalysisController;
 use App\Http\Controllers\ProductMaster\StockAnalysisController;
 use App\Http\Controllers\ProductMaster\ToBeDCController;
 use App\Http\Controllers\ProductMaster\ToOrderAnalysisController;
+use App\Http\Controllers\ProductMaster\ToOrderIssueReportController;
 use App\Http\Controllers\PurchaseMaster\CategoryController;
 use App\Http\Controllers\PurchaseMaster\ShippingPageIssuesController;
 use App\Http\Controllers\PurchaseMaster\ChinaLoadController;
@@ -6494,6 +6495,11 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::post('/save-to-order-review', 'storeToOrderReview')->name('save.to_order_review');
         Route::post('/to-order-analysis/delete', 'deleteToOrderAnalysis')->name('delete.to_order_analysis');
     });
+
+    // To Order Analysis — issue reports (issue text, screenshot, video, corrective action + edit history)
+    Route::get('/to-order-analysis/issue-reports', [ToOrderIssueReportController::class, 'index'])->name('to.order.analysis.issue.reports');
+    Route::post('/to-order-analysis/issue-reports', [ToOrderIssueReportController::class, 'save'])->name('to.order.analysis.issue.reports.save');
+    Route::post('/to-order-analysis/issue-reports/{id}/delete', [ToOrderIssueReportController::class, 'destroy'])->whereNumber('id')->name('to.order.analysis.issue.reports.delete');
 
     // Movement Analysis
     Route::get('/movement.analysis', action: [MovementAnalysisController::class, 'movementAnalysis'])->name('movement.analysis');

@@ -323,18 +323,68 @@
             overflow-y: auto;
         }
         #pkgModal .pq-ro a { color: var(--pq); font-weight: 600; text-decoration: none; }
+        #pkgModal .pq-barcode-row { display: flex; align-items: center; gap: 10px; }
         #pkgModal .pq-barcode-preview {
+            flex: 0 0 auto;
             display: flex;
             align-items: center;
             justify-content: center;
-            min-height: 60px;
-            margin-bottom: 6px;
-            padding: 6px;
+            width: 190px;
+            height: 58px;
+            padding: 3px 6px;
             background: #fff;
             border: 1px dashed var(--pq-line);
+            border-radius: 10px;
+        }
+        #pkgModal .pq-barcode-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        #pkgModal .pq-input-copy { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; }
+        #pkgModal .pq-input-copy .form-control { flex: 1 1 auto; }
+        #pkgModal .pq-copy-btn {
+            flex: 0 0 auto;
+            width: 32px; height: 32px;
+            display: inline-flex; align-items: center; justify-content: center;
+            border: 1px solid var(--pq-line);
+            border-radius: 9px;
+            background: #fff;
+            color: var(--pq);
+            cursor: pointer;
+            transition: background .15s, color .15s;
+        }
+        #pkgModal .pq-copy-btn:hover { background: var(--pq); color: #fff; }
+        #pkgModal .pq-copy-btn.copied { background: #16a34a; border-color: #16a34a; color: #fff; }
+        #pkgModal .pq-copy-btn i { font-size: 16px; line-height: 1; }
+        #pkgModal .pq-top-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+        #pkgModal .pq-top-row .pq-ident { flex: 0 1 200px; min-width: 0; gap: 8px; padding: 6px 8px; }
+        #pkgModal .pq-top-row .pq-barcode-field { flex: 1 1 320px; min-width: 0; }
+        #pkgModal .pq-top-row .pq-barcode-preview { width: 150px; }
+        #pkgModal .pq-top-row .pq-input-copy .form-control { min-width: 60px; }
+        #pkgModal .pq-top-row .pq-barcode-field label { margin-bottom: 3px; }
+        #pkgModal .pq-ident {
+            display: flex; align-items: center; gap: 12px;
+            padding: 6px 10px;
+            background: var(--pq-soft);
+            border: 1px solid var(--pq-line);
             border-radius: 12px;
         }
-        #pkgModal .pq-barcode-preview img { max-width: 100%; max-height: 80px; object-fit: contain; }
+        #pkgModal .pq-ident-img {
+            width: 48px; height: 48px;
+            object-fit: contain;
+            border-radius: 10px;
+            background: #fff;
+            border: 1px solid var(--pq-line);
+            flex: 0 0 auto;
+        }
+        #pkgModal .pq-ident-none { display: inline-flex; align-items: center; justify-content: center; color: #94a3b8; }
+        #pkgModal .pq-ident-meta { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+        #pkgModal .pq-ident-sku { font-weight: 800; font-size: .95rem; color: var(--pq-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #pkgModal .pq-dims { margin-top: 6px; padding: 6px 10px; background: var(--pq-soft); border: 1px solid var(--pq-line); border-radius: 12px; display: flex; flex-direction: column; gap: 5px; }
+        #pkgModal .pq-dim-row { display: flex; align-items: center; gap: 8px; }
+        #pkgModal .pq-dim-unit { flex: 0 0 34px; text-align: center; font-size: .7rem; font-weight: 800; letter-spacing: .5px; color: #fff; background: var(--pq); border-radius: 7px; padding: 4px 0; }
+        #pkgModal .pq-dim-cell { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 5px; }
+        #pkgModal .pq-dim-k { font-size: .7rem; font-weight: 800; color: var(--pq-ink); }
+        #pkgModal .pq-dim-input { min-width: 0; text-align: center; padding: 4px 6px !important; }
+        #pkgModal .pq-dim-input.is-changed { border-color: #16a34a; background: #f0fdf4; }
+        #pkgModal .pq-dims .pq-copy-btn { width: 28px; height: 28px; }
         #pkgModal .pq-cover-box {
             display: flex;
             align-items: center;
@@ -392,6 +442,79 @@
             box-shadow: 0 6px 14px rgba(37, 99, 235, .35);
         }
         #pkgModal .pq-footer .btn-light { border-radius: 10px; font-weight: 600; }
+        /* ---------- Issue reports modal (opened from the pen button in the Packaging & QC panel) ---------- */
+        #toaIssueModal { z-index: 1075; }
+        #toaIssueModal .modal-content { border: 0; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(15, 23, 42, .45); }
+        #toaIssueModal .toa-issue-header {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            padding: 12px 18px; color: #fff;
+            background: linear-gradient(135deg, #92400e 0%, #d97706 100%);
+        }
+        #toaIssueModal .toa-issue-sku {
+            display: inline-block; margin-left: 8px; padding: 2px 12px; border-radius: 999px;
+            background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.3); font-size: .8rem; font-weight: 600;
+        }
+        #toaIssueModal .toa-issue-add { background: #fff; color: #92400e; font-weight: 700; border-radius: 999px; padding: 4px 14px; }
+        #toaIssueModal .toa-issue-add:hover { background: #fef3c7; }
+        #toaIssueModal .toa-issue-card {
+            background: #fff; border: 1px solid #fde68a; border-left: 5px solid #d97706; border-radius: 14px;
+            padding: 14px 16px; margin-bottom: 16px; box-shadow: 0 4px 14px rgba(146, 64, 14, .08);
+        }
+        #toaIssueModal .toa-issue-card.is-new { border-left-color: #2563eb; border-color: #bfdbfe; }
+        #toaIssueModal .toa-issue-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+        #toaIssueModal .toa-issue-full { grid-column: 1 / -1; }
+        #toaIssueModal .toa-issue-lbl {
+            display: block; margin-bottom: 4px; font-size: .7rem; font-weight: 800; letter-spacing: .6px;
+            text-transform: uppercase; color: #b45309;
+        }
+        #toaIssueModal .form-control { border-radius: 10px; border: 1px solid #fde68a; font-size: .85rem; }
+        #toaIssueModal .form-control:focus { border-color: #d97706; box-shadow: 0 0 0 3px rgba(217, 119, 6, .2); }
+        #toaIssueModal .toa-issue-media {
+            display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px;
+        }
+        #toaIssueModal .toa-issue-media img { max-height: 90px; max-width: 160px; border-radius: 8px; border: 1px solid #fde68a; object-fit: contain; background: #fff; }
+        #toaIssueModal .toa-issue-media video { max-height: 130px; max-width: 100%; border-radius: 8px; background: #000; }
+        #toaIssueModal .toa-issue-meta { font-size: .75rem; color: #64748b; }
+        #toaIssueModal .toa-issue-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+        #toaIssueModal .toa-issue-status { font-size: .8rem; margin-right: auto; }
+        #toaIssueModal .toa-issue-history {
+            margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0;
+            max-height: 220px; overflow-y: auto; font-size: .78rem;
+        }
+        #toaIssueModal .toa-issue-hist-row { padding: 6px 0; border-bottom: 1px dashed #e2e8f0; }
+        #toaIssueModal .toa-issue-hist-row:last-child { border-bottom: 0; }
+        #toaIssueModal .toa-issue-hist-user { font-weight: 700; color: #92400e; }
+        #toaIssueModal .toa-issue-hist-change { margin-left: 12px; color: #334155; word-break: break-word; }
+        #toaIssueModal .toa-issue-hist-old { color: #b91c1c; text-decoration: line-through; }
+        #toaIssueModal .toa-issue-hist-new { color: #15803d; font-weight: 600; }
+        #pkgModal .pq-issue-summary { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+        #pkgModal .pq-issue-summary:empty { display: none; }
+        #pkgModal .pq-is-card { background: #fff; border: 1px solid var(--pq-line); border-left: 4px solid var(--pq); border-radius: 10px; padding: 8px 10px; }
+        #pkgModal .pq-is-meta { font-size: .72rem; color: #64748b; margin-bottom: 4px; }
+        #pkgModal .pq-is-sec { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; }
+        #pkgModal .pq-is-sec + .pq-is-sec { border-top: 1px dashed var(--pq-line); }
+        #pkgModal .pq-is-body { flex: 1 1 auto; min-width: 0; }
+        #pkgModal .pq-is-lbl { font-size: .66rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--pq-ink); }
+        #pkgModal .pq-is-text { font-size: .82rem; color: #1e293b; white-space: pre-wrap; word-break: break-word; }
+        #pkgModal .pq-is-body img { max-width: 160px; max-height: 90px; border-radius: 6px; border: 1px solid var(--pq-line); display: block; margin-top: 2px; }
+        #pkgModal .pq-is-body video { max-width: 220px; max-height: 120px; border-radius: 6px; display: block; margin-top: 2px; }
+        #pkgModal .pq-is-sec .pq-copy-btn { width: 28px; height: 28px; border-radius: 8px; }
+        #pkgModal .pq-is-sec .pq-copy-btn i { font-size: 14px; }
+        #pkgModal .pq-issue-pen {
+            display: inline-flex; align-items: center; gap: 8px;
+            border: 1px solid var(--pq); background: #fff; color: var(--pq-ink);
+            border-radius: 999px; padding: 6px 16px; font-weight: 700; font-size: .85rem;
+            cursor: pointer; transition: background .15s, color .15s;
+        }
+        #pkgModal .pq-issue-pen:hover { background: var(--pq); color: #fff; }
+        #pkgModal .pq-issue-pen i { font-size: 16px; }
+        #pkgModal .pq-issue-count {
+            min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+            display: inline-flex; align-items: center; justify-content: center;
+            background: #dc2626; color: #fff; font-size: .72rem; font-weight: 800;
+        }
+        @media (max-width: 800px) { #toaIssueModal .toa-issue-grid { grid-template-columns: 1fr; } }
+
         /* Narrow screens: stack Packaging over QC and let the body scroll. */
         @media (max-width: 900px) {
             #pkgModal .pq-body { grid-template-columns: 1fr; grid-template-rows: none; overflow-y: auto; }
@@ -1378,24 +1501,27 @@
                         <div class="pq-section-body">
                             <div class="pq-grid">
                                 <div class="pq-tile">
-                                    <span class="pq-tile-label">Issues</span>
-                                    <div id="toaFixIssues"></div>
-                                </div>
-                                <div class="pq-tile">
                                     <span class="pq-tile-label">Amz.</span>
                                     <div id="toaFixAmz"></div>
-                                </div>
-                                <div class="pq-tile pq-full">
-                                    <span class="pq-tile-label">IR</span>
-                                    <div id="toaFixIr"></div>
                                 </div>
                                 <div class="pq-tile">
                                     <span class="pq-tile-label">LMP</span>
                                     <div id="toaFixLmp"></div>
                                 </div>
                                 <div class="pq-tile pq-full">
+                                    <span class="pq-tile-label">IR</span>
+                                    <div id="toaFixIr"></div>
+                                </div>
+                                <div class="pq-tile pq-full">
                                     <span class="pq-tile-label">Review</span>
                                     <div id="toaFixReview"></div>
+                                </div>
+                                <div class="pq-tile pq-full">
+                                    <button type="button" class="pq-issue-pen" id="toaIssuePenBtn" title="Explain an issue, add screenshot / video and a corrective action">
+                                        <i class="mdi mdi-pencil"></i> Report / edit issues
+                                        <span class="pq-issue-count d-none" id="toaIssuePenCount">0</span>
+                                    </button>
+                                    <div class="pq-issue-summary" id="toaIssueSummary"></div>
                                 </div>
                             </div>
                         </div>
@@ -1407,6 +1533,28 @@
                     <button type="button" class="btn btn-primary" id="pkgModalSaveBtn">
                         <i class="fas fa-save me-1"></i> Save
                     </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Issue reports modal: explain issue + screenshot + video + corrective action (multiple, with edit history) -->
+    <div class="modal fade" id="toaIssueModal" tabindex="-1" aria-labelledby="toaIssueModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="toa-issue-header">
+                    <h5 class="m-0 fw-bold" id="toaIssueModalLabel">
+                        <i class="mdi mdi-pencil-box-outline me-2"></i>Issues <span id="toaIssueModalSku" class="toa-issue-sku"></span>
+                    </h5>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm toa-issue-add" id="toaIssueAddBtn"><i class="mdi mdi-plus"></i> Add issue</button>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                </div>
+                <div class="modal-body" id="toaIssueList" style="background:#fffbf2;"></div>
+                <div class="modal-footer">
+                    <span class="me-auto small text-muted">Every save and delete is recorded in the issue's history with your name.</span>
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>
@@ -1912,7 +2060,7 @@
                 const modalIds = [
                     'toaActionModal', 'toaPreOrderClModal', 'reviewModal', 'monthModal',
                     'toaLmpModal', 'toaMoqModal', 'toaDataModal', 'supplierCategoryModal',
-                    'pkgModal', 'qcIssueModal', 'addSupplierModal'
+                    'pkgModal', 'toaIssueModal', 'qcIssueModal', 'addSupplierModal'
                 ];
 
                 function fixBackdrop() {
@@ -2178,7 +2326,19 @@
                 const pkgOrder = ['barcode', 'instructions_item_pkg', 'ctn_instructions', 'packing_cdr_path', 'packing_instructions', 'instructions_carton_design'];
                 const pkgKeys = pkgOrder.filter(function (k) { return TOA_DATA_FIELD_META[k]; })
                     .concat(Object.keys(TOA_DATA_FIELD_META).filter(function (k) { return k !== 'issues' && pkgOrder.indexOf(k) === -1; }));
-                const html = pkgKeys.map(function(fieldKey) {
+                const identSku = String(rowData.SKU || '').trim();
+                const identImg = String(rowData.Image || '').trim();
+                const identHtml = `<div class="pq-field pq-ident">
+                    ${identImg
+                        ? `<img src="${escapeHtmlAttr(identImg)}" alt="" class="pq-ident-img" loading="lazy" onerror="this.style.display='none'">`
+                        : '<span class="pq-ident-img pq-ident-none"><i class="fas fa-image"></i></span>'}
+                    <div class="pq-ident-meta">
+                        <span class="pq-tile-label mb-0">Product SKU</span>
+                        <span class="pq-ident-sku">${escapeHtml(identSku)}</span>
+                    </div>
+                    <button type="button" class="pq-copy-btn" data-pq-copy="${escapeHtmlAttr(identSku)}" title="Copy SKU" aria-label="Copy SKU"><i class="mdi mdi-content-copy"></i></button>
+                </div>`;
+                const fieldHtmlList = pkgKeys.map(function(fieldKey) {
                     const meta = TOA_DATA_FIELD_META[fieldKey] || { title: fieldKey };
                     const raw = String(rowData[fieldKey] ?? "").trim();
                     const title = escapeHtmlAttr(meta.title || fieldKey);
@@ -2217,7 +2377,8 @@
                             ? `<div class="pq-barcode-preview"><img src="${escapeHtmlAttr(src)}" alt="Barcode" loading="lazy"
                                 onerror="this.closest('.pq-barcode-preview').innerHTML='<span class=&quot;text-muted small&quot;>Barcode image unavailable</span>'"></div>`
                             : '<div class="pq-barcode-preview"><span class="text-muted small fst-italic">No barcode image on Masters page</span></div>';
-                        valueHtml = preview + valueHtml;
+                        valueHtml = `<div class="pq-barcode-row">${preview}<div class="pq-input-copy">${valueHtml}
+                            <button type="button" class="pq-copy-btn" data-pq-copy-input title="Copy barcode" aria-label="Copy barcode"><i class="mdi mdi-content-copy"></i></button></div></div>`;
                     }
 
                     // Item Pkg.: text + "Itm pkg Cover" image, both from the Dim Wt Master (item masters) page.
@@ -2234,19 +2395,377 @@
                                </a>`
                             : '<span class="text-muted small fst-italic">No Itm pkg Cover on Item Masters page</span>';
                         valueHtml += `<div class="pq-cover-box"><span class="pq-cover-label">Itm pkg Cover</span>${coverHtml}</div>`;
+
+                        // Item pkg size in inches and cm (Item L/W/H on the Item Masters / Dim & Wt page) - editable.
+                        const dimsDisabled = /PARENT/i.test(identSku) ? ' disabled' : '';
+                        const dimInput = function (unit, k) {
+                            const v = String(rowData['item_' + k + (unit === 'cm' ? '_cm' : '')] ?? '').trim();
+                            return `<div class="pq-dim-cell"><span class="pq-dim-k">${k.toUpperCase()}</span>
+                                <input type="number" min="0" step="0.01" inputmode="decimal" class="form-control pq-dim-input"
+                                    data-dim="${k}" data-unit="${unit}" data-initial="${escapeHtmlAttr(v)}" value="${escapeHtmlAttr(v)}"${dimsDisabled}></div>`;
+                        };
+                        const dimRow = function (unit, label) {
+                            return `<div class="pq-dim-row"><span class="pq-dim-unit">${label}</span>
+                                ${dimInput(unit, 'l')}${dimInput(unit, 'w')}${dimInput(unit, 'h')}
+                                <button type="button" class="pq-copy-btn" data-pq-copy-dims="${unit}" title="Copy size in ${label}" aria-label="Copy size in ${label}"><i class="mdi mdi-content-copy"></i></button></div>`;
+                        };
+                        valueHtml += `<div class="pq-dims"><span class="pq-cover-label">Item pkg size</span>
+                            ${dimRow('in', 'IN')}${dimRow('cm', 'CM')}</div>`;
                     }
 
-                    const fullWidth = fieldKey === 'barcode' || fieldKey === 'instructions_item_pkg';
-                    return `<div class="pkg-modal-item pq-field${fullWidth ? ' pq-full' : ''}">
+                    const fullWidth = fieldKey === 'instructions_item_pkg';
+                    return `<div class="pkg-modal-item pq-field${fullWidth ? ' pq-full' : ''}${fieldKey === 'barcode' ? ' pq-barcode-field' : ''}">
                         <label>${title}</label>
                         ${valueHtml}
                     </div>`;
-                }).join("");
+                });
+                // d-flex row: Product SKU card and Barcode side by side (wraps on narrow widths).
+                const barcodeIdx = pkgKeys.indexOf('barcode');
+                const barcodeHtml = barcodeIdx >= 0 ? fieldHtmlList.splice(barcodeIdx, 1)[0] : '';
+                const html = `<div class="pq-full pq-top-row">${identHtml}${barcodeHtml}</div>` + fieldHtmlList.join("");
 
                 body.innerHTML = html;
                 fillToaQcSections(rowData);
                 bootstrap.Modal.getOrCreateInstance(document.getElementById("pkgModal")).show();
             }
+
+            // =====================================================================
+            // Issue reports (pen button under Review in the Packaging & QC panel)
+            // =====================================================================
+            const TOA_ISSUE_URLS = {
+                list: @json(route('to.order.analysis.issue.reports')),
+                save: @json(route('to.order.analysis.issue.reports.save')),
+                del: function (id) { return @json(url('/to-order-analysis/issue-reports')) + '/' + id + '/delete'; },
+            };
+            const TOA_ISSUE_MAX_IMG = 10 * 1024 * 1024;
+            const TOA_ISSUE_MAX_VID = 100 * 1024 * 1024;
+            const toaIssueState = { sku: '', reports: [] };
+
+            function toaIssueCsrf() {
+                const m = document.querySelector('meta[name="csrf-token"]');
+                return m ? m.content : '';
+            }
+
+            function toaIssueAbsUrl(u) {
+                try { return new URL(u, window.location.origin).href; } catch (e) { return u; }
+            }
+
+            // Read-only summary of the saved issues, shown below the pen button.
+            function toaIssueRenderSummary() {
+                const box = document.getElementById('toaIssueSummary');
+                if (!box) return;
+                const copyBtn = function (text, title) {
+                    return '<button type="button" class="pq-copy-btn" data-pq-copy="' + escapeHtmlAttr(text) + '" title="' + escapeHtmlAttr(title) + '" aria-label="' + escapeHtmlAttr(title) + '"><i class="mdi mdi-content-copy"></i></button>';
+                };
+                const sec = function (label, bodyHtml, copyText, copyTitle) {
+                    return '<div class="pq-is-sec"><div class="pq-is-body"><div class="pq-is-lbl">' + label + '</div>' + bodyHtml + '</div>'
+                        + copyBtn(copyText, copyTitle) + '</div>';
+                };
+                box.innerHTML = toaIssueState.reports.map(function (r, i) {
+                    let h = '<div class="pq-is-card"><div class="pq-is-meta">Issue #' + (i + 1) + ' &middot; ' + escapeHtml(r.created_by || '')
+                        + ' &middot; ' + escapeHtml(r.created_at || '')
+                        + (r.updated_at && r.updated_at !== r.created_at ? ' &middot; edited by ' + escapeHtml(r.updated_by || '') + ' ' + escapeHtml(r.updated_at) : '') + '</div>';
+                    h += sec('Issue', '<div class="pq-is-text">' + escapeHtml(r.issue_text || '') + '</div>', r.issue_text || '', 'Copy issue');
+                    if (r.screenshot_url) {
+                        const u = toaIssueAbsUrl(r.screenshot_url);
+                        h += sec('Screenshot', '<a href="' + escapeHtmlAttr(u) + '" target="_blank" rel="noopener"><img src="' + escapeHtmlAttr(u) + '" alt="Screenshot"></a>', u, 'Copy screenshot link');
+                    }
+                    if (r.video_url) {
+                        const u = toaIssueAbsUrl(r.video_url);
+                        h += sec('Video', '<video src="' + escapeHtmlAttr(u) + '" controls preload="metadata"></video>', u, 'Copy video link');
+                    }
+                    if (r.corrective_action) {
+                        h += sec('Corrective action', '<div class="pq-is-text">' + escapeHtml(r.corrective_action) + '</div>', r.corrective_action, 'Copy corrective action');
+                    }
+                    return h + '</div>';
+                }).join('');
+            }
+
+            function toaIssueSetCount(n) {
+                const el = document.getElementById('toaIssuePenCount');
+                if (el) {
+                    el.textContent = String(n);
+                    el.classList.toggle('d-none', !(n > 0));
+                }
+                toaIssueRenderSummary();
+            }
+
+            async function toaIssueFetch(sku) {
+                const r = await fetch(TOA_ISSUE_URLS.list + '?sku=' + encodeURIComponent(sku), {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const j = await r.json();
+                if (!r.ok || !j.success) throw new Error((j && j.message) || 'Failed to load issues');
+                return j.data || [];
+            }
+
+            // Called when the Packaging & QC panel opens: remember the SKU and show how many issues exist.
+            function toaIssueOnPanelOpen(sku) {
+                toaIssueState.sku = sku;
+                toaIssueState.reports = [];
+                toaIssueSetCount(0);
+                if (!sku) return;
+                toaIssueFetch(sku).then(function (list) {
+                    if (toaIssueState.sku !== sku) return;
+                    toaIssueState.reports = list;
+                    toaIssueSetCount(list.length);
+                }).catch(function () {});
+            }
+
+            function toaIssueHistoryHtml(history) {
+                if (!history || !history.length) return '<div class="text-muted fst-italic">No history yet.</div>';
+                const verb = { created: 'Created', updated: 'Edited', deleted: 'Deleted' };
+                return history.map(function (h) {
+                    const changes = (h.changes || []).map(function (c) {
+                        const o = c.old ? '<span class="toa-issue-hist-old">' + escapeHtml(c.old) + '</span>' : '<span class="text-muted">empty</span>';
+                        const n = c.new ? '<span class="toa-issue-hist-new">' + escapeHtml(c.new) + '</span>' : '<span class="text-muted">removed</span>';
+                        return '<div class="toa-issue-hist-change"><b>' + escapeHtml(c.label) + ':</b> ' + (h.action === 'created' ? '' : o + ' &rarr; ') + n + '</div>';
+                    }).join('');
+                    return '<div class="toa-issue-hist-row"><span class="toa-issue-hist-user">' + escapeHtml(h.user) + '</span> '
+                        + (verb[h.action] || h.action).toLowerCase() + ' &middot; <span class="text-muted">' + escapeHtml(h.at) + '</span>' + changes + '</div>';
+                }).join('');
+            }
+
+            function toaIssueCardHtml(r) {
+                const isNew = !r || !r.id;
+                r = r || {};
+                const shot = r.screenshot_url
+                    ? '<div class="toa-issue-media toa-issue-existing-shot"><a href="' + escapeHtmlAttr(r.screenshot_url) + '" target="_blank" rel="noopener"><img src="' + escapeHtmlAttr(r.screenshot_url) + '" alt="Screenshot"></a>'
+                        + '<label class="small text-danger"><input type="checkbox" class="toa-issue-remove-shot"> remove</label></div>'
+                    : '';
+                const vid = r.video_url
+                    ? '<div class="toa-issue-media toa-issue-existing-vid"><video src="' + escapeHtmlAttr(r.video_url) + '" controls preload="metadata"></video>'
+                        + '<label class="small text-danger"><input type="checkbox" class="toa-issue-remove-vid"> remove</label></div>'
+                    : '';
+                const meta = isNew
+                    ? '<span class="toa-issue-meta">New issue &mdash; will be recorded under your name.</span>'
+                    : '<span class="toa-issue-meta">Added by <b>' + escapeHtml(r.created_by) + '</b> &middot; ' + escapeHtml(r.created_at)
+                        + (r.updated_at && r.updated_at !== r.created_at ? ' &nbsp;|&nbsp; Last edit by <b>' + escapeHtml(r.updated_by) + '</b> &middot; ' + escapeHtml(r.updated_at) : '')
+                        + '</span>';
+                return '<div class="toa-issue-card' + (isNew ? ' is-new' : '') + '" data-id="' + (isNew ? '' : r.id) + '">'
+                    + '<div class="mb-2">' + meta + '</div>'
+                    + '<div class="toa-issue-grid">'
+                    +   '<div class="toa-issue-full"><label class="toa-issue-lbl">Explain the issue *</label>'
+                    +     '<textarea class="form-control toa-issue-text" rows="3" maxlength="5000" placeholder="What is the problem? (you can paste a screenshot here)">' + escapeHtml(r.issue_text || '') + '</textarea></div>'
+                    +   '<div><label class="toa-issue-lbl">Screenshot</label>'
+                    +     '<input type="file" class="form-control toa-issue-shot" accept="image/*">' + shot + '</div>'
+                    +   '<div><label class="toa-issue-lbl">Video</label>'
+                    +     '<input type="file" class="form-control toa-issue-vid" accept="video/*">' + vid + '</div>'
+                    +   '<div class="toa-issue-full"><label class="toa-issue-lbl">Suggested corrective action</label>'
+                    +     '<textarea class="form-control toa-issue-action" rows="2" maxlength="5000" placeholder="What should be done to fix it?">' + escapeHtml(r.corrective_action || '') + '</textarea></div>'
+                    + '</div>'
+                    + '<div class="toa-issue-actions">'
+                    +   '<span class="toa-issue-status"></span>'
+                    +   (isNew ? '' : '<button type="button" class="btn btn-sm btn-outline-secondary toa-issue-hist-btn"><i class="mdi mdi-history"></i> History (' + ((r.history || []).length) + ')</button>')
+                    +   (isNew ? '<button type="button" class="btn btn-sm btn-outline-secondary toa-issue-discard">Discard</button>'
+                           : '<button type="button" class="btn btn-sm btn-outline-danger toa-issue-delete"><i class="mdi mdi-delete-outline"></i> Delete</button>')
+                    +   '<button type="button" class="btn btn-sm btn-warning fw-bold toa-issue-save"><i class="mdi mdi-content-save-outline"></i> Save</button>'
+                    + '</div>'
+                    + (isNew ? '' : '<div class="toa-issue-history d-none">' + toaIssueHistoryHtml(r.history) + '</div>')
+                    + '</div>';
+            }
+
+            function toaIssueRender(addBlank) {
+                const list = document.getElementById('toaIssueList');
+                if (!list) return;
+                let html = toaIssueState.reports.map(toaIssueCardHtml).join('');
+                if (addBlank || !toaIssueState.reports.length) html += toaIssueCardHtml(null);
+                list.innerHTML = html;
+                toaIssueSetCount(toaIssueState.reports.length);
+            }
+
+            async function openToaIssueModal() {
+                const sku = toaIssueState.sku;
+                if (!sku) return;
+                document.getElementById('toaIssueModalSku').textContent = '( ' + sku + ' )';
+                const list = document.getElementById('toaIssueList');
+                list.innerHTML = '<div class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x text-warning"></i></div>';
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('toaIssueModal')).show();
+                try {
+                    toaIssueState.reports = await toaIssueFetch(sku);
+                    toaIssueRender(false);
+                } catch (err) {
+                    list.innerHTML = '<div class="text-danger">' + escapeHtml(err.message || 'Failed to load issues') + '</div>';
+                }
+            }
+
+            async function toaIssueSaveCard(card) {
+                const statusEl = card.querySelector('.toa-issue-status');
+                const saveBtn = card.querySelector('.toa-issue-save');
+                const say = function (html) { if (statusEl) statusEl.innerHTML = html; };
+                const text = card.querySelector('.toa-issue-text').value.trim();
+                if (!text) { say('<span class="text-danger">Please explain the issue.</span>'); return; }
+                const shot = card.querySelector('.toa-issue-shot').files[0];
+                const vid = card.querySelector('.toa-issue-vid').files[0];
+                if (shot && shot.size > TOA_ISSUE_MAX_IMG) { say('<span class="text-danger">Screenshot is over 10 MB.</span>'); return; }
+                if (vid && vid.size > TOA_ISSUE_MAX_VID) { say('<span class="text-danger">Video is over 100 MB.</span>'); return; }
+
+                const fd = new FormData();
+                fd.append('sku', toaIssueState.sku);
+                if (card.dataset.id) fd.append('id', card.dataset.id);
+                fd.append('issue_text', text);
+                fd.append('corrective_action', card.querySelector('.toa-issue-action').value.trim());
+                if (shot) fd.append('screenshot', shot);
+                if (vid) fd.append('video', vid);
+                const rs = card.querySelector('.toa-issue-remove-shot');
+                const rv = card.querySelector('.toa-issue-remove-vid');
+                if (rs && rs.checked) fd.append('remove_screenshot', '1');
+                if (rv && rv.checked) fd.append('remove_video', '1');
+
+                saveBtn.disabled = true;
+                say('<span class="text-muted"><i class="fas fa-spinner fa-spin"></i> Saving' + (vid ? ' (uploading video…)' : '…') + '</span>');
+                try {
+                    const r = await fetch(TOA_ISSUE_URLS.save, {
+                        method: 'POST',
+                        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': toaIssueCsrf(), 'X-Requested-With': 'XMLHttpRequest' },
+                        body: fd,
+                    });
+                    let j = null;
+                    try { j = await r.json(); } catch (e) { /* non-JSON (e.g. 413) */ }
+                    if (!r.ok || !j || !j.success) {
+                        let msg = (j && j.message) || (r.status === 413 ? 'File is too large for the server upload limit.' : 'Save failed (' + r.status + ').');
+                        if (j && j.errors) msg = Object.values(j.errors).map(function (a) { return a.join(' '); }).join(' ');
+                        throw new Error(msg);
+                    }
+                    const saved = j.data;
+                    const idx = toaIssueState.reports.findIndex(function (x) { return x.id === saved.id; });
+                    if (idx >= 0) toaIssueState.reports[idx] = saved; else toaIssueState.reports.push(saved);
+                    const wrap = document.createElement('div');
+                    wrap.innerHTML = toaIssueCardHtml(saved);
+                    const fresh = wrap.firstElementChild;
+                    card.replaceWith(fresh);
+                    const fs = fresh.querySelector('.toa-issue-status');
+                    if (fs) fs.innerHTML = '<span class="text-success"><i class="fas fa-check"></i> ' + escapeHtml(j.message || 'Saved.') + '</span>';
+                    toaIssueSetCount(toaIssueState.reports.length);
+                } catch (err) {
+                    say('<span class="text-danger">' + escapeHtml(err.message || 'Save failed') + '</span>');
+                    saveBtn.disabled = false;
+                }
+            }
+
+            async function toaIssueDeleteCard(card) {
+                if (!confirm('Delete this issue? The deletion is kept in the history log.')) return;
+                const statusEl = card.querySelector('.toa-issue-status');
+                try {
+                    const r = await fetch(TOA_ISSUE_URLS.del(card.dataset.id), {
+                        method: 'POST',
+                        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': toaIssueCsrf(), 'X-Requested-With': 'XMLHttpRequest' },
+                    });
+                    const j = await r.json();
+                    if (!r.ok || !j.success) throw new Error((j && j.message) || 'Delete failed');
+                    toaIssueState.reports = toaIssueState.reports.filter(function (x) { return String(x.id) !== String(card.dataset.id); });
+                    card.remove();
+                    toaIssueSetCount(toaIssueState.reports.length);
+                    if (!document.querySelector('#toaIssueList .toa-issue-card')) toaIssueRender(true);
+                } catch (err) {
+                    if (statusEl) statusEl.innerHTML = '<span class="text-danger">' + escapeHtml(err.message || 'Delete failed') + '</span>';
+                }
+            }
+
+            document.addEventListener('click', function (e) {
+                if (e.target.closest('#toaIssuePenBtn')) { openToaIssueModal(); return; }
+                const modal = e.target.closest('#toaIssueModal');
+                if (!modal) return;
+                if (e.target.closest('#toaIssueAddBtn')) {
+                    const list = document.getElementById('toaIssueList');
+                    const wrap = document.createElement('div');
+                    wrap.innerHTML = toaIssueCardHtml(null);
+                    const card = wrap.firstElementChild;
+                    list.appendChild(card);
+                    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    const ta = card.querySelector('.toa-issue-text');
+                    if (ta) ta.focus();
+                    return;
+                }
+                const card = e.target.closest('.toa-issue-card');
+                if (!card) return;
+                if (e.target.closest('.toa-issue-save')) toaIssueSaveCard(card);
+                else if (e.target.closest('.toa-issue-delete')) toaIssueDeleteCard(card);
+                else if (e.target.closest('.toa-issue-discard')) {
+                    card.remove();
+                    if (!document.querySelector('#toaIssueList .toa-issue-card')) toaIssueRender(true);
+                } else if (e.target.closest('.toa-issue-hist-btn')) {
+                    const h = card.querySelector('.toa-issue-history');
+                    if (h) h.classList.toggle('d-none');
+                }
+            });
+
+            // Paste a screenshot straight into the issue text box.
+            document.addEventListener('paste', function (e) {
+                const ta = e.target.closest && e.target.closest('#toaIssueModal .toa-issue-card .form-control');
+                if (!ta) return;
+                const items = (e.clipboardData && e.clipboardData.items) || [];
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].kind === 'file' && /^image\//.test(items[i].type)) {
+                        const file = items[i].getAsFile();
+                        const input = ta.closest('.toa-issue-card').querySelector('.toa-issue-shot');
+                        if (file && input && window.DataTransfer) {
+                            const dt = new DataTransfer();
+                            dt.items.add(new File([file], 'pasted-screenshot.png', { type: file.type }));
+                            input.files = dt.files;
+                            const st = ta.closest('.toa-issue-card').querySelector('.toa-issue-status');
+                            if (st) st.innerHTML = '<span class="text-success">Screenshot pasted &mdash; press Save.</span>';
+                            e.preventDefault();
+                        }
+                        break;
+                    }
+                }
+            });
+
+            // Item pkg size: typing inches updates cm (x 2.54) and vice versa.
+            document.addEventListener('input', function (e) {
+                const inp = e.target.closest && e.target.closest('#pkgModal .pq-dim-input');
+                if (!inp) return;
+                const k = inp.getAttribute('data-dim');
+                const unit = inp.getAttribute('data-unit');
+                const other = document.querySelector('#pkgModal .pq-dim-input[data-dim="' + k + '"][data-unit="' + (unit === 'in' ? 'cm' : 'in') + '"]');
+                const n = parseFloat(inp.value);
+                if (other) {
+                    if (inp.value.trim() === '' || !isFinite(n)) other.value = '';
+                    else other.value = String(+((unit === 'in' ? n * 2.54 : n / 2.54).toFixed(2)));
+                }
+                document.querySelectorAll('#pkgModal .pq-dim-input[data-dim="' + k + '"]').forEach(function (el) {
+                    el.classList.toggle('is-changed', el.value.trim() !== el.getAttribute('data-initial'));
+                });
+            });
+
+            // Copy buttons inside the Packaging & QC panel (SKU text / live barcode input value).
+            document.addEventListener('click', function (e) {
+                const btn = e.target.closest('#pkgModal .pq-copy-btn');
+                if (!btn) return;
+                let text = btn.getAttribute('data-pq-copy');
+                if (btn.hasAttribute('data-pq-copy-input')) {
+                    const inp = btn.closest('.pq-input-copy').querySelector('input');
+                    text = inp ? inp.value : '';
+                }
+                if (btn.hasAttribute('data-pq-copy-dims')) {
+                    const unit = btn.getAttribute('data-pq-copy-dims');
+                    const vals = ['l', 'w', 'h'].map(function (k) {
+                        const el = document.querySelector('#pkgModal .pq-dim-input[data-dim="' + k + '"][data-unit="' + unit + '"]');
+                        return el ? el.value.trim() : '';
+                    });
+                    text = vals.every(function (v) { return v === ''; }) ? '' : vals.join(' x ') + (unit === 'cm' ? ' cm' : ' in');
+                }
+                text = String(text || '').trim();
+                if (!text) return;
+                const done = function () {
+                    const icon = btn.querySelector('i');
+                    if (!icon) return;
+                    icon.className = 'mdi mdi-check';
+                    btn.classList.add('copied');
+                    setTimeout(function () { icon.className = 'mdi mdi-content-copy'; btn.classList.remove('copied'); }, 1200);
+                };
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(done).catch(function () {});
+                } else {
+                    const tmp = document.createElement('textarea');
+                    tmp.value = text;
+                    document.body.appendChild(tmp);
+                    tmp.select();
+                    try { document.execCommand('copy'); done(); } catch (err) {}
+                    document.body.removeChild(tmp);
+                }
+            });
 
             // Header pills scroll the panel to the Packaging / QC section.
             document.addEventListener('click', function (e) {
@@ -2314,6 +2833,47 @@
                     }
                 }
 
+                // Item pkg size (IN + CM) -> Dim & Wt Master (same endpoint / fields as /dim-wt-master).
+                const dimInputs = Array.from(document.querySelectorAll('#pkgModalBody .pq-dim-input'));
+                if (dimInputs.length && !dimInputs.some(function (el) { return el.disabled; })) {
+                    const dimVal = function (k, unit) {
+                        const el = document.querySelector('#pkgModalBody .pq-dim-input[data-dim="' + k + '"][data-unit="' + unit + '"]');
+                        return el ? el.value.trim() : '';
+                    };
+                    const dimChanged = dimInputs.some(function (el) { return el.value.trim() !== el.getAttribute('data-initial'); });
+                    if (dimChanged) {
+                        const payload = { product_id: parseInt(rowData.product_master_id, 10), sku: sku, parent: rowData.Parent || '' };
+                        let dimBad = false;
+                        ['l', 'w', 'h'].forEach(function (k) {
+                            const vin = dimVal(k, 'in');
+                            const vcm = dimVal(k, 'cm');
+                            if ((vin !== '' && !(parseFloat(vin) >= 0)) || (vcm !== '' && !(parseFloat(vcm) >= 0))) dimBad = true;
+                            payload[k] = vin === '' ? null : parseFloat(vin);
+                            payload[k + '_cm'] = vcm === '' ? null : parseFloat(vcm);
+                        });
+                        try {
+                            if (dimBad) throw new Error('Enter valid positive numbers');
+                            const res = await fetch('/dim-wt-master/update', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                                body: JSON.stringify(payload),
+                            });
+                            const data = await res.json();
+                            if (!res.ok || data.success === false) {
+                                let msg = data.message || 'Save failed';
+                                if (data.errors) msg = Object.values(data.errors).map(function (a) { return a.join(' '); }).join(' ');
+                                throw new Error(msg);
+                            }
+                            ['l', 'w', 'h'].forEach(function (k) {
+                                patch['item_' + k] = dimVal(k, 'in');
+                                patch['item_' + k + '_cm'] = dimVal(k, 'cm');
+                            });
+                        } catch (err) {
+                            failed.push('Item pkg size: ' + (err.message || 'error'));
+                        }
+                    }
+                }
+
                 if (Object.keys(patch).length) {
                     activePkgTabulatorRow.update(patch, true);
                     if (typeof activePkgTabulatorRow.reformat === 'function') {
@@ -2352,11 +2912,10 @@
                 }
                 let ratingColor = '#6c757d';
                 const ratingVal = parseFloat(rating);
-                if (ratingVal < 3) ratingColor = '#a00211';
-                else if (ratingVal <= 3.5) ratingColor = '#ffc107';
-                else if (ratingVal <= 3.99) ratingColor = '#3591dc';
-                else if (ratingVal <= 4.5) ratingColor = '#28a745';
-                else ratingColor = '#e83e8c';
+                // Below 4 = red, 4 to 4.5 = dark yellow, above 4.5 = green.
+                if (ratingVal < 4) ratingColor = '#dc2626';
+                else if (ratingVal <= 4.5) ratingColor = '#b8860b';
+                else ratingColor = '#16a34a';
                 const reviewColor = reviews < 4 ? '#a00211' : '#6c757d';
                 return `<div class="d-flex flex-column align-items-start gap-1">
                     <span style="color:${ratingColor};font-weight:600;font-size:15px;"><i class="fa fa-star"></i> ${ratingVal.toFixed(1)}</span>
@@ -2408,31 +2967,35 @@
                 if (!el) return;
                 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                 const txt = v => { const s = esc(v); return s.trim() ? s : '<span class="text-muted">—</span>'; };
-                const dot = v => String(v ?? '').trim()
-                    ? '<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:#198754;"></span>'
-                    : '<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:#dc3545;"></span>';
                 if (!issues.length) {
                     el.innerHTML = '<div class="text-muted fst-italic">No QC / packing issues recorded.</div>';
                     return;
                 }
-                const rows = issues.map(function (it) {
-                    const found = [it.issue, it.issue_remark].filter(Boolean).join(': ');
-                    const fixed = [it.c_action_1, it.c_action_1_remark].filter(Boolean).join(': ');
-                    return `<tr>
-                        <td>${txt(it.what_happened)}</td>
-                        <td class="text-center">${dot(it.issue)}</td>
-                        <td>${txt(found)}</td>
-                        <td class="text-center">${dot(it.c_action_1)}</td>
-                        <td>${txt(fixed)}</td>
-                    </tr>`;
+                // Consolidate repeated issues: same "Issue?" text => one row with the count beside it.
+                const groups = [];
+                const byKey = {};
+                issues.forEach(function (it) {
+                    const label = String(it.what_happened ?? '').trim();
+                    const key = label.toLowerCase().replace(/\s+/g, ' ');
+                    let g = byKey[key];
+                    if (!g) {
+                        g = byKey[key] = { label: label, count: 0, items: [] };
+                        groups.push(g);
+                    }
+                    g.count++;
+                    g.items.push(it);
+                });
+                // RC Found / Root Cause Found / RC Fixed / Root Cause Fixed columns are intentionally hidden.
+                const rows = groups.map(function (g) {
+                    const countBadge = g.count > 1
+                        ? ` <span class="badge rounded-pill bg-danger ms-1" title="${g.count} times">&times;${g.count}</span>`
+                        : '';
+                    return `<tr><td>${txt(g.label)}${countBadge}</td></tr>`;
                 }).join('');
                 el.innerHTML = `<div class="table-responsive">
                     <table class="table table-sm table-bordered align-middle mb-0">
                         <thead>
-                            <tr>
-                                <th>Issue?</th><th class="text-center">RC Found</th><th>Root Cause Found</th>
-                                <th class="text-center">RC Fixed</th><th>Root Cause Fixed</th>
-                            </tr>
+                            <tr><th>Issue?</th></tr>
                         </thead>
                         <tbody>${rows}</tbody>
                     </table>
@@ -2442,11 +3005,7 @@
             // QC half of the merged "Packaging & QC" modal: Issues, IR, Amz., LMP & Review.
             function fillToaQcSections(rowData) {
                 const sku = String(rowData.SKU || '').trim();
-
-                const issuesRaw = String(rowData.issues || '').trim();
-                document.getElementById('toaFixIssues').innerHTML = issuesRaw
-                    ? `<div class="pq-ro">${escapeHtml(issuesRaw)}</div>`
-                    : '<span class="text-muted">No issues text on this row.</span>';
+                toaIssueOnPanelOpen(sku);
 
                 document.getElementById('toaFixIr').innerHTML = '<div class="text-center py-3"><i class="fas fa-spinner fa-spin text-primary"></i></div>';
                 document.getElementById('toaFixAmz').innerHTML = renderToaFixAmzHtml(rowData);

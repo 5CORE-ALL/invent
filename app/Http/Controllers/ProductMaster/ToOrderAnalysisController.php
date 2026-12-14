@@ -410,6 +410,45 @@ class ToOrderAnalysisController extends Controller
     }
 
     /**
+     * Item (package) dimensions as shown on /dim-wt-master: Item L/W/H IN (Values.l/w/h) and
+     * Item Length/Width/Height CM (Values.l_cm/w_cm/h_cm; derived from inches when not stored).
+     *
+     * @return array<string, string>
+     */
+    private function itemPkgDimensions($product): array
+    {
+        $out = [
+            'item_l' => '', 'item_w' => '', 'item_h' => '',
+            'item_l_cm' => '', 'item_w_cm' => '', 'item_h_cm' => '',
+        ];
+        if (! $product || empty($product->Values)) {
+            return $out;
+        }
+        $values = is_array($product->Values) ? $product->Values : json_decode((string) $product->Values, true);
+        if (! is_array($values)) {
+            return $out;
+        }
+        $fmt = static function ($v): string {
+            if ($v === null || $v === '' || ! is_numeric($v)) {
+                return '';
+            }
+
+            return rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
+        };
+        foreach (['l', 'w', 'h'] as $k) {
+            $in = $fmt($values[$k] ?? null);
+            $cm = $fmt($values[$k.'_cm'] ?? null);
+            if ($cm === '' && $in !== '') {
+                $cm = $fmt((float) $in * 2.54);
+            }
+            $out['item_'.$k] = $in;
+            $out['item_'.$k.'_cm'] = $cm;
+        }
+
+        return $out;
+    }
+
+    /**
      * Specs + barcode data, resolved the same way as the Masters Barcode page (/masters-barcode):
      * barcode code = product_master.barcode, falling back to the UPC; barcode image = Values.barcode_image
      * (served from the site root, like the Masters page).
@@ -718,6 +757,7 @@ class ToOrderAnalysisController extends Controller
                     'packing_cdr_path' => $packingCdrPath,
                     'instructions_item_pkg' => $instructionsItemPkg,
                     'item_pkg_cover' => $this->itemPkgCoverUrl($product),
+                    ...$this->itemPkgDimensions($product),
                     'instructions_carton_design' => $instructionsCartonDesign,
                     // Prefer to_order DOA; fall back to forecast_analysis.date_apprvl; else auto-stamped today.
                     'Date of Appr'    => $doaValue,
@@ -931,6 +971,7 @@ class ToOrderAnalysisController extends Controller
                     'packing_cdr_path' => $cdr,
                     'instructions_item_pkg' => $pkgRow && $pkgRow->instructions !== null ? (string) $pkgRow->instructions : '',
                     'item_pkg_cover' => $this->itemPkgCoverUrl($product),
+                    ...$this->itemPkgDimensions($product),
                     'instructions_carton_design' => $designRow && $designRow->instructions !== null ? (string) $designRow->instructions : '',
                     'issues' => $qcIssuesBySku[$sku] ?? '',
                     'qc_rating' => $rr['rating'],
