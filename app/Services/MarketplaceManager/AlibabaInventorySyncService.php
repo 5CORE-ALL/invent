@@ -25,13 +25,9 @@ class AlibabaInventorySyncService
      */
     public static function inventorySyncFailed(): bool
     {
-        if (Cache::get(self::SYNC_STATE_KEY) === 'failed') {
-            return true;
-        }
-
-        $attempts = Cache::get('mm.sku_push.attempts.alibaba', []);
-
-        return is_array($attempts) && $attempts !== [];
+        // Only the channel-wide state counts. A few SKUs waiting in retry backoff (e.g. one product Alibaba
+        // deleted) used to flag the whole channel as "Inventory push failed" and hide its real count.
+        return Cache::get(self::SYNC_STATE_KEY) === 'failed';
     }
 
     /**
@@ -43,11 +39,13 @@ class AlibabaInventorySyncService
         $failed = (int) ($result['failed'] ?? 0);
         $rateLimited = ! empty($result['rate_limited']);
         $message = strtolower((string) ($result['message'] ?? ''));
+        // Alibaba is "not accepting updates" only when the push got nothing through (or was throttled / lost
+        // its token). Some SKUs failing while others updated is a per-SKU problem, not a channel failure.
         $blocked = $rateLimited
-            || $failed > 0
+            || ($failed >= 3 && $updated === 0)
             || str_contains($message, 'frequency')
             || str_contains($message, 'access token')
-            || str_contains($message, 'inventory update failed');
+            || ($updated === 0 && str_contains($message, 'inventory update failed'));
 
         if ($updated > 0 && ! $blocked) {
             Cache::put(self::SYNC_STATE_KEY, 'ok', now()->addHours(12));
