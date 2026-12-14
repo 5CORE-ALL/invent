@@ -2158,7 +2158,21 @@
             if (e.which === 13) plsApplyDiscount();
         });
 
-        // Clear SPRICE for selected SKUs
+        // Clear SPRICE for selected SKUs. The cell reads SPRICE first (then sprice), so both must go to 0
+        // and the row must reformat now — a reload used to be the only way the blank showed.
+        function plsBlankSpricePatch() {
+            return {
+                sprice: 0,
+                SPRICE: 0,
+                SPRICE_SERVER: 0,
+                sgpft: 0,
+                sroi: 0,
+                SGPFT: 0,
+                SROI: 0,
+                SGROI: 0,
+                has_custom_sprice: false
+            };
+        }
         function plsClearSpriceForSelected() {
             if (plsSelectedSkus.size === 0) {
                 showToast('Please select SKUs first', 'error');
@@ -2166,15 +2180,37 @@
             }
             if (!confirm(`Clear SPRICE for ${plsSelectedSkus.size} selected SKU(s)?`)) return;
 
+            const blank = plsBlankSpricePatch();
+            const rowsBySku = {};
+            (table.getRows('all') || []).forEach(function(row) {
+                const sku = row.getData() && row.getData().sku;
+                if (sku) rowsBySku[String(sku)] = row;
+            });
+
             const updates = [];
-            table.getRows().forEach(function(row) {
-                const rowData = row.getData();
-                const sku = rowData.sku;
-                if (!sku || !plsSelectedSkus.has(sku)) return;
+            plsSelectedSkus.forEach(function(sku) {
+                const key = String(sku);
+                const tableRow = rowsBySku[key];
+                const rowData = tableRow
+                    ? tableRow.getData()
+                    : (allTableData || []).find(function(r) { return r && String(r.sku) === key; });
+                if (!rowData) return;
                 if (rowData.parent && String(rowData.parent).toUpperCase().startsWith('PARENT')) return;
-                row.update({ sprice: 0, sgpft: 0, sroi: 0, has_custom_sprice: false });
+
+                if (tableRow && typeof chPromoWipeSpriceRow === 'function') {
+                    chPromoWipeSpriceRow(tableRow);
+                    tableRow.update({ SPRICE_SERVER: 0 });
+                } else if (tableRow) {
+                    tableRow.update(blank);
+                    try { tableRow.reformat(); } catch (e) { /* ignore */ }
+                }
+                (allTableData || []).forEach(function(r) {
+                    if (r && String(r.sku) === key) Object.assign(r, blank);
+                });
                 updates.push({ sku: sku });
             });
+
+            if (typeof updateSummary === 'function') updateSummary();
 
             if (updates.length === 0) {
                 showToast('No SPRICE values to clear', 'error');
