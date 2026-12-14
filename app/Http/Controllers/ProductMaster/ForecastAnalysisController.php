@@ -2260,7 +2260,18 @@ class ForecastAnalysisController extends Controller
 
             $this->logForecastAnalysisChange($sku, $parent, 'mip', $oldMip, $valueNum);
 
-            return response()->json(['success' => true, 'message' => 'MIP updated successfully']);
+            // Order -> MIP: the order qty that was just placed leaves the Order column.
+            $orderRemaining = null;
+            $moveOrderQty = (float) $request->input('move_order_qty', 0);
+            if ($moveOrderQty > 0) {
+                $orderRemaining = $this->consumeOrderForMipMove($sku, $parent, $moveOrderQty);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'MIP updated successfully',
+                'order_qty' => $orderRemaining,
+            ]);
         }
 
         // Handle R2S updates: persist to ready_to_ship.qty
@@ -3000,6 +3011,60 @@ class ForecastAnalysisController extends Controller
         $this->logForecastAnalysisChange($sku, $parent, 'mip', $oldMip, $newMip);
 
         return $newMip;
+    }
+
+    /**
+     * Order -> MIP: qty that moves into MIP stops counting as Order.
+     *
+     * Takes $movedQty out of the SKU's to_order_analysis.approved_qty (rows for the same parent
+     * first, then newest first). When the Order qty reaches 0 the order is considered placed,
+     * so the Date of Approval is blanked (same as the Stage -> MIP flow).
+     *
+     * @return float Order qty still open for the SKU afterwards
+     */
+    private function consumeOrderForMipMove(string $sku, ?string $parent, float $movedQty): float
+    {
+        $skuUpper = strtoupper(trim($sku));
+        if ($skuUpper === '') {
+            return 0.0;
+        }
+        $parentNorm = strtoupper(trim((string) $parent));
+
+        $rows = DB::table('to_order_analysis')
+            ->whereNull('deleted_at')
+            ->where('approved_qty', '>', 0)
+            ->whereRaw('TRIM(UPPER(sku)) = ?', [$skuUpper])
+            ->orderByRaw('CASE WHEN TRIM(UPPER(COALESCE(parent, \'\'))) = ? THEN 0 ELSE 1 END', [$parentNorm])
+            ->orderByDesc('id')
+            ->get(['id', 'approved_qty']);
+
+        $oldOrder = (float) $rows->sum(fn ($r) => (float) ($r->approved_qty ?? 0));
+        if ($rows->isEmpty() || $movedQty <= 0) {
+            return $oldOrder;
+        }
+
+        $remaining = $movedQty;
+        foreach ($rows as $r) {
+            if ($remaining <= 0) {
+                break;
+            }
+            $rowQty = (float) $r->approved_qty;
+            $take = min($rowQty, $remaining);
+            DB::table('to_order_analysis')->where('id', $r->id)->update([
+                'approved_qty' => $rowQty - $take,
+                'updated_at' => now(),
+            ]);
+            $remaining -= $take;
+        }
+
+        $newOrder = max(0.0, $oldOrder - $movedQty);
+        $this->logForecastAnalysisChange($sku, $parent, 'order', $oldOrder, $newOrder);
+
+        if ($newOrder <= 0) {
+            $this->clearDoaWhenOrderPlaced($sku, $parent);
+        }
+
+        return $newOrder;
     }
 
     /**

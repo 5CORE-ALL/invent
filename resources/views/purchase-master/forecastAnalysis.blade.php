@@ -2279,6 +2279,7 @@
                             date_apprvl: res.date_apprvl || null,
                             doa_stamped: !!res.doa_stamped,
                             mip_qty: (res.mip_qty === undefined || res.mip_qty === null) ? null : Number(res.mip_qty),
+                            order_qty: (res.order_qty === undefined || res.order_qty === null) ? null : Number(res.order_qty),
                         });
                     } else {
                         resolve({ ok: false, payload: payload, message: (res && res.message) || 'Not saved' });
@@ -3298,6 +3299,15 @@
                 } else if (FORECAST_STAGE_QTY_MAP[stage]) {
                     const cur = parseFloat(rowData[FORECAST_STAGE_QTY_MAP[stage].field]) || 0;
                     payload = { sku: sku, parent: parent, column: FORECAST_STAGE_QTY_MAP[stage].column, value: cur > 0 ? cur : moqNum };
+                    // Order -> MIP: the Order qty moves into MIP (added to any MIP already open)
+                    // and leaves the Order column.
+                    if (stage === 'mip') {
+                        const orderQty = parseFloat(rowData.two_order_qty) || 0;
+                        if (orderQty > 0) {
+                            payload.value = cur + orderQty;
+                            payload.move_order_qty = orderQty;
+                        }
+                    }
                 } else {
                     return Promise.resolve({ ok: false, message: FORECAST_STAGE_LABELS[stage] + ' is managed elsewhere.' });
                 }
@@ -3335,6 +3345,16 @@
                     patch[FORECAST_STAGE_QTY_MAP[stage].field] = checked ? (parseFloat(payload.value) || 0) : 0;
                 }
                 if (mipPatch !== null) patch.order_given = mipPatch;
+                // Order qty moved into MIP: drop it from Order (and the Order stage if now empty).
+                if (checked && stage === 'mip' && res.order_qty !== null && res.order_qty !== undefined) {
+                    patch.two_order_qty = Math.max(0, res.order_qty);
+                    if (patch.two_order_qty <= 0) {
+                        next = next.filter(function (s) { return s !== 'to_order_analysis'; });
+                        patch.stages = next;
+                        patch.stage = next[0] || '';
+                        patch.date_apprvl = '';
+                    }
+                }
                 if (stage === 'appr_req') patch.appr_req_qty = checked ? moqNum : 0;
                 // DOA stamps automatically when Order qty goes from <1 → >0.
                 if (res.doa_stamped && res.date_apprvl) {
@@ -3378,11 +3398,48 @@
                 const stage = cb.value;
                 const checked = cb.checked;
                 cb.disabled = true;
-                applyForecastStageChange(forecastStagePopoverRow, stage, checked).then(function (res) {
+
+                // Bulk: when the clicked row is part of the checkbox selection, apply the
+                // stage change to every selected row (not just the clicked one).
+                const clickedRow = forecastStagePopoverRow;
+                let targets = [clickedRow];
+                const selected = getForecastBulkTargetRows(null, []);
+                const clickedKey = forecastArchiveKey((clickedRow.getData() || {}).SKU, (clickedRow.getData() || {}).Parent);
+                const clickedSelected = selected.some(function (r) {
+                    const d = r.getData() || {};
+                    return forecastArchiveKey(d.SKU, d.Parent) === clickedKey;
+                });
+                if (selected.length > 1 && clickedSelected) {
+                    targets = selected;
+                }
+
+                (async function () {
+                    const failed = [];
+                    let okCount = 0;
+                    for (let i = 0; i < targets.length; i++) {
+                        const t = targets[i];
+                        try {
+                            const r = await applyForecastStageChange(t, stage, checked);
+                            if (r && r.ok) {
+                                okCount++;
+                            } else {
+                                const tSku = String((t.getData() || {}).SKU || '').trim();
+                                failed.push(tSku + (r && r.message ? ': ' + r.message : ''));
+                            }
+                        } catch (err) {
+                            const tSku = String((t.getData() || {}).SKU || '').trim();
+                            failed.push(tSku + ': ' + (err && err.message ? err.message : 'error'));
+                        }
+                    }
+                    return { ok: okCount > 0, failed: failed, total: targets.length };
+                })().then(function (agg) {
                     cb.disabled = (stage === 'transit');
-                    if (!res || !res.ok) {
+                    if (agg.failed.length) {
+                        alert(agg.failed.length + ' of ' + agg.total + ' row(s) not updated:\n' + agg.failed.slice(0, 10).join('\n'));
+                    }
+                    const res = { ok: agg.ok };
+                    if (!res.ok) {
                         cb.checked = !checked;
-                        if (res && res.message) alert(res.message);
                         return;
                     }
                     if (checked && stage === 'appr_req') { const o = el.querySelector('#spm-all_good'); if (o) o.checked = false; }
