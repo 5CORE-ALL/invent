@@ -403,6 +403,26 @@
                     bottomCalc: "sum",
                 },
                 {
+                    title: "Auto push (hourly)",
+                    field: "auto_push",
+                    width: 300,
+                    headerSort: false,
+                    headerTooltip: "The automatic push runs every hour for every channel by itself. This is what its last run did.",
+                    formatter: function(cell) {
+                        const a = cell.getValue();
+                        if (!a) return '<span class="text-muted" style="font-size:.78rem;" title="No automatic run has been recorded yet since the last server restart or cache clear.">not run yet</span>';
+                        const m = Number(a.minutes_ago || 0);
+                        const ago = m < 1 ? 'just now' : (m < 60 ? m + ' min ago' : (m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'));
+                        const stale = m > 180;
+                        const sample = (a.still_sample || []).slice(0, 10).join(', ');
+                        const tip = escapeHtml('Last auto push ' + ago + ': ' + a.skus + ' SKU(s) counted, ' + a.fixed + ' fixed, ' + a.still + ' still off.'
+                            + (a.note ? ' ' + a.note : '') + (sample ? ' Still off: ' + sample : ''));
+                        const color = stale ? '#b45309' : (a.still > 0 ? '#dc3545' : '#198754');
+                        const text = a.skus === 0 ? 'nothing to push' : (a.fixed + ' fixed' + (a.still > 0 ? ', ' + a.still + ' still off' : ''));
+                        return `<span style="font-size:.8rem;color:${color};font-weight:600;" title="${tip}">${escapeHtml(ago)} &middot; ${escapeHtml(text)}${stale ? ' &#9888;' : ''}</span>`;
+                    },
+                },
+                {
                     title: "Inventory Push",
                     field: "inventory_push",
                     width: 190,

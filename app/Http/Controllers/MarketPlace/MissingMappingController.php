@@ -53,7 +53,15 @@ class MissingMappingController extends Controller
     public function masterData(Request $request)
     {
         try {
-            $data = collect(MappingChannelCounts::masterRows(true))->values();
+            $data = collect(MappingChannelCounts::masterRows(true))
+                ->map(function ($row) {
+                    if (is_array($row)) {
+                        $row['auto_push'] = $this->lastAutoPush((string) ($row['channel_slug'] ?? ''));
+                    }
+
+                    return $row;
+                })
+                ->values();
             $totalTitas = (int) $data->sum('missing_mapping_titas');
 
             MappingChannelCounts::storeTotalTitas($totalTitas);
@@ -69,6 +77,36 @@ class MissingMappingController extends Controller
             Log::error('Missing Mapping masterData failed: '.$e->getMessage());
 
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * What the hourly automatic push (inventory:push-missing-mapping) last did for this channel.
+     *
+     * @return array{minutes_ago: int, skus: int, fixed: int, still: int, note: string, still_sample: list<string>}|null
+     */
+    protected function lastAutoPush(string $slug): ?array
+    {
+        $mm = MarketplaceListingQtyMatchService::fromMapIssuesSlug($slug);
+        if ($mm === null) {
+            return null;
+        }
+        try {
+            $last = \Illuminate\Support\Facades\Cache::get(\App\Console\Commands\PushMissingMappingInventory::LAST_RUN_CACHE_PREFIX.$mm);
+            if (! is_array($last) || empty($last['at'])) {
+                return null;
+            }
+
+            return [
+                'minutes_ago' => max(0, (int) \Illuminate\Support\Carbon::parse($last['at'])->diffInMinutes(now())),
+                'skus' => (int) ($last['skus'] ?? 0),
+                'fixed' => (int) ($last['fixed'] ?? 0),
+                'still' => (int) ($last['still'] ?? 0),
+                'note' => (string) ($last['note'] ?? ''),
+                'still_sample' => array_values((array) ($last['still_sample'] ?? [])),
+            ];
+        } catch (\Throwable $e) {
+            return null;
         }
     }
 
