@@ -38,7 +38,7 @@ class PushMissingMappingInventory extends Command
      *
      * @var array<string, int>
      */
-    private const CHANNEL_CHUNK = [
+    public const CHANNEL_CHUNK = [
         'tiktok' => 1,
         'tiktok2' => 1,
         'shein' => 1,

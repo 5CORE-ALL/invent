@@ -3651,6 +3651,9 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::get('/map-issues/channels-data', [\App\Http\Controllers\MarketPlace\MissingMappingController::class, 'masterData'])->name('map.issues.channels');
     Route::get('/map-issues/channel/{channel}', [\App\Http\Controllers\MarketPlace\MissingMappingController::class, 'channel'])->name('map.issues.channel');
     Route::get('/map-issues/channel/{channel}/data', [\App\Http\Controllers\MarketPlace\MissingMappingController::class, 'channelData'])->name('map.issues.channel.data');
+    Route::post('/map-issues/push-all', [\App\Http\Controllers\MarketPlace\MapIssuesPushController::class, 'start'])->name('map.issues.push.start');
+    Route::get('/map-issues/push-all/status', [\App\Http\Controllers\MarketPlace\MapIssuesPushController::class, 'status'])->name('map.issues.push.status');
+    Route::post('/map-issues/push-all/cancel', [\App\Http\Controllers\MarketPlace\MapIssuesPushController::class, 'cancel'])->name('map.issues.push.cancel');
     Route::get('/map-issues-data', [MapIssuesController::class, 'data'])->name('map.issues.data');
     Route::post('/map-issues-update-nr', [MapIssuesController::class, 'updateNrReq'])->name('map.issues.update.nr');
 
