@@ -677,6 +677,30 @@
             border-radius: 50%;
         }
 
+        .toa-tm-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.7rem;
+            min-width: 1.7rem;
+            height: 1.4rem;
+            padding: 0;
+            margin: 0;
+            border: none;
+            border-radius: 7px;
+            background: linear-gradient(135deg, #0d9488, #14b8a6);
+            color: #fff;
+            font-size: 0.62rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .toa-tm-btn:hover {
+            background: linear-gradient(135deg, #0f766e, #0d9488);
+            color: #fff;
+        }
+
         /* Full-viewport modal overlay — avoids misaligned dark block with body zoom / nested layout */
         .modal-backdrop {
             position: fixed !important;
@@ -1429,6 +1453,42 @@
                         <p class="text-muted small mb-0">Daily Days history is not available yet.</p>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="toaTmModal" tabindex="-1" aria-labelledby="toaTmModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title mb-0" id="toaTmModalLabel">Assign Task</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="toa-tm-form">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="toa-tm-supplier">Supplier (Group)</label>
+                            <input type="text" class="form-control" id="toa-tm-supplier" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="toa-tm-sku">SKU</label>
+                            <input type="text" class="form-control" id="toa-tm-sku" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="toa-tm-title">Task <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="toa-tm-title" placeholder="Enter Task" maxlength="1000" autocomplete="off" required>
+                        </div>
+                        <div class="mb-0">
+                            <label class="form-label fw-semibold">Assign</label>
+                            <div class="input-group">
+                                <span class="form-control bg-light">Sruti &rarr; Jack</span>
+                                <button type="submit" class="btn btn-primary" id="toa-tm-assign">Assign</button>
+                            </div>
+                        </div>
+                        <p class="text-danger small mb-0 mt-2 d-none" id="toa-tm-error"></p>
+                        <p class="text-success small mb-0 mt-2 d-none" id="toa-tm-success"></p>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -3638,6 +3698,27 @@
                             return `<span style="display:inline-block;padding:2px 6px;border-radius:6px;background:${c.bg};color:${c.text};font-size:0.72rem;font-weight:700;cursor:pointer;white-space:nowrap;" title="${escapeHtmlAttr(value)}">${escapeHtml(firstName)}</span>`;
                         },
                     },
+                    {
+                        title: "TM",
+                        field: "_tm",
+                        width: 56,
+                        minWidth: 50,
+                        hozAlign: "center",
+                        headerSort: false,
+                        download: false,
+                        headerTooltip: "Assign a task (Sruti → Jack) for this SKU / supplier",
+                        formatter: function (cell) {
+                            if (!isToaSelectableRow(cell.getRow())) {
+                                return '<span class="text-muted">-</span>';
+                            }
+                            return '<button type="button" class="toa-tm-btn" title="Assign task (Sruti → Jack)" aria-label="Assign task">TM</button>';
+                        },
+                        cellClick: function (e, cell) {
+                            if (e && e.stopPropagation) e.stopPropagation();
+                            if (!isToaSelectableRow(cell.getRow())) return;
+                            openToaTmModal(cell.getRow().getData());
+                        },
+                    },
                 ],
                 ajaxResponse: (url, params, response) => {
                     let data = response.data;
@@ -3659,6 +3740,72 @@
                 const sku = String((row.getData && row.getData().SKU) || '').trim();
                 return sku && !sku.startsWith('PARENT');
             }
+
+            // TM column: task assigned from Sruti to Jack, grouped under the row's supplier.
+            function openToaTmModal(rowData) {
+                const supplier = String((rowData && rowData.Supplier) || '').trim();
+                const sku = String((rowData && rowData.SKU) || '').trim();
+                document.getElementById('toa-tm-supplier').value = supplier;
+                document.getElementById('toa-tm-sku').value = sku;
+                document.getElementById('toa-tm-title').value = '';
+                const err = document.getElementById('toa-tm-error');
+                const ok = document.getElementById('toa-tm-success');
+                err.textContent = ''; err.classList.add('d-none');
+                ok.textContent = ''; ok.classList.add('d-none');
+                const modalEl = document.getElementById('toaTmModal');
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                setTimeout(function () { document.getElementById('toa-tm-title').focus(); }, 150);
+            }
+
+            document.getElementById('toa-tm-form').addEventListener('submit', function (e) {
+                e.preventDefault();
+                const err = document.getElementById('toa-tm-error');
+                const ok = document.getElementById('toa-tm-success');
+                const btn = document.getElementById('toa-tm-assign');
+                const title = document.getElementById('toa-tm-title').value.trim();
+                err.classList.add('d-none'); ok.classList.add('d-none');
+                if (!title) {
+                    err.textContent = 'Task is required.';
+                    err.classList.remove('d-none');
+                    return;
+                }
+                btn.disabled = true; btn.textContent = 'Assigning…';
+                fetch(@json(route('to.order.analysis.tm.task')), {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({
+                        sku: document.getElementById('toa-tm-sku').value,
+                        supplier: document.getElementById('toa-tm-supplier').value,
+                        title: title
+                    })
+                })
+                    .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+                    .then(function (res) {
+                        if (!res.ok || !res.data || res.data.success === false) {
+                            const msg = (res.data && (res.data.message || (res.data.errors && Object.values(res.data.errors).flat()[0]))) || 'Could not assign task.';
+                            throw new Error(msg);
+                        }
+                        ok.textContent = res.data.message || 'Task assigned.';
+                        ok.classList.remove('d-none');
+                        setTimeout(function () {
+                            const inst = bootstrap.Modal.getInstance(document.getElementById('toaTmModal'));
+                            if (inst) inst.hide();
+                        }, 800);
+                    })
+                    .catch(function (ex) {
+                        err.textContent = ex.message || 'Could not assign task.';
+                        err.classList.remove('d-none');
+                    })
+                    .finally(function () {
+                        btn.disabled = false; btn.textContent = 'Assign';
+                    });
+            });
 
             function getToaActiveSelectedRows() {
                 if (!table) return [];
