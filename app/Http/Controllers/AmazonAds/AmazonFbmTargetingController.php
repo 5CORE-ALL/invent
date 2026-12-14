@@ -536,7 +536,7 @@ class AmazonFbmTargetingController extends Controller
         ];
     }
 
-    private const BADGE_CACHE_KEY = 'amz_kw_targeting_badges_v5';
+    private const BADGE_CACHE_KEY = 'amz_kw_targeting_badges_v6';
 
     protected function forgetBadges(): void
     {
@@ -699,9 +699,9 @@ class AmazonFbmTargetingController extends Controller
 
     /**
      * The missing-title list behind the M Titles badge and the click that opens it.
-     * One function: parentTitleDetails(). A parent is listed when a title slot is empty on every
-     * SKU in that family. The click names only those empty slots (Title 75, …), or says the parent
-     * is not in Product Master.
+     * One function: parentTitleDetails(). A family is listed when a title slot is empty on every
+     * child SKU. PARENT sku rows are not counted. The click names only those empty slots
+     * (Title 75, …), or says the family is not in Product Master.
      *
      * @param  list<array{parent: string}>  $campaigns
      * @return list<array{parent: string, missing: list<string>}>
@@ -3868,6 +3868,7 @@ class AmazonFbmTargetingController extends Controller
 
     /**
      * Product Master title slots, longest first. Labels are what a click on Missing shows.
+     * PARENT sku rows are not part of this check.
      *
      * @return array<string, string> column => label
      */
@@ -3903,9 +3904,9 @@ class AmazonFbmTargetingController extends Controller
     }
 
     /**
-     * Title plus the empty title names for each parent. A slot is filled when any SKU in the family
-     * has it. An empty PARENT sku row does not wipe titles that the child SKUs already have; a filled
-     * PARENT sku still wins that slot. The parent key collapses spaces the same way parentKey() does.
+     * Title plus the empty title names for each parent family. PARENT sku rows are ignored: a slot
+     * is filled only when a child SKU has it, and a family with no child SKU is not a missing title.
+     * The parent key collapses spaces the same way parentKey() does.
      *
      * @param  list<string>  $parents
      * @return array<string, array{title: string, missing: list<string>}>
@@ -3950,20 +3951,23 @@ class AmazonFbmTargetingController extends Controller
 
             foreach ($grouped as $key => $groupRows) {
                 $filled = [];
-                $filledScore = [];
+                $childRows = 0;
                 foreach ($groupRows as $r) {
-                    $isParentRow = str_starts_with(strtoupper(trim((string) $r->sku)), 'PARENT');
-                    $score = $isParentRow ? 2 : 1;
+                    // PARENT sku rows are not titles. Do not let them fill a slot or count as missing.
+                    if (str_contains(strtoupper(trim((string) $r->sku)), 'PARENT')) {
+                        continue;
+                    }
+                    $childRows++;
                     foreach (array_keys($slots) as $col) {
                         $t = trim((string) ($r->{$col} ?? ''));
-                        if ($t === '') {
-                            continue;
-                        }
-                        if (! isset($filled[$col]) || $score > ($filledScore[$col] ?? 0)) {
+                        if ($t !== '' && ! isset($filled[$col])) {
                             $filled[$col] = $t;
-                            $filledScore[$col] = $score;
                         }
                     }
+                }
+                if ($childRows === 0) {
+                    $out[$key] = ['title' => '', 'missing' => []];
+                    continue;
                 }
                 $title = '';
                 $empty = [];
