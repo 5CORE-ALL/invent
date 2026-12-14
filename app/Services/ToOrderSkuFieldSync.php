@@ -79,6 +79,41 @@ class ToOrderSkuFieldSync
         self::upsertToOrderField($sku, 'date_apprvl', $value !== '' && $value !== null ? $value : null, $parent);
     }
 
+    /**
+     * Blank the Date of Approval for a SKU once its order has been placed (stage moved to MIP).
+     * Clears every forecast_analysis + to_order_analysis row for the SKU so a fresh DOA is
+     * stamped the next time the SKU needs a new order (Order column red → yellow).
+     *
+     * @return string|null the previous DOA (first non-empty found), null when there was none
+     */
+    public static function clearDoaForSku(string $sku): ?string
+    {
+        $skuUpper = strtoupper(trim($sku));
+        if ($skuUpper === '') {
+            return null;
+        }
+
+        $previous = null;
+        foreach (['forecast_analysis', 'to_order_analysis'] as $tableName) {
+            if (! Schema::hasTable($tableName) || ! Schema::hasColumn($tableName, 'date_apprvl')) {
+                continue;
+            }
+            $query = DB::table($tableName)->whereRaw('TRIM(UPPER(sku)) = ?', [$skuUpper]);
+            if ($tableName === 'to_order_analysis' && Schema::hasColumn($tableName, 'deleted_at')) {
+                $query->whereNull('deleted_at');
+            }
+            if ($previous === null) {
+                $prev = (clone $query)->whereNotNull('date_apprvl')->where('date_apprvl', '!=', '')->value('date_apprvl');
+                if ($prev !== null && $prev !== '') {
+                    $previous = (string) $prev;
+                }
+            }
+            $query->update(['date_apprvl' => null, 'updated_at' => now()]);
+        }
+
+        return $previous;
+    }
+
     public static function setStageForSku(string $sku, mixed $value, ?string $parent = null): void
     {
         self::upsertToOrderField($sku, 'stage', $value !== '' && $value !== null ? $value : null, $parent);

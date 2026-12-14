@@ -619,7 +619,10 @@ class ToOrderAnalysisController extends Controller
                 $doaValue = trim((string) ($toOrder->date_apprvl ?? '')) !== ''
                     ? $toOrder->date_apprvl
                     : trim((string) ($forecast?->date_apprvl ?? ''));
-                if ($doaValue === '') {
+                // Once the order is placed (MIP / R2S / Transit / All good) the DOA stays blank until
+                // the SKU needs a new order again — only stamp while it is still waiting to be ordered.
+                $rowStageForDoa = strtolower(trim((string) ($faItem->stage ?? ($forecast?->stage ?? ''))));
+                if ($doaValue === '' && ! in_array($rowStageForDoa, ['mip', 'r2s', 'transit', 'all_good'], true)) {
                     $doaValue = $doaToday;
                     $doaToStamp[$sheetSku] = ['sku' => $sheetSku, 'parent' => $parent, 'to_order_id' => $toOrder->id ?? null];
                 }

@@ -1383,6 +1383,9 @@
                     </div>
                 </div>
                 <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-danger me-auto" id="toa-action-delete-btn" title="Delete the selected row(s)">
+                        <i class="mdi mdi-delete-outline me-1"></i> Delete
+                    </button>
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
                     <button type="button" class="btn btn-primary" id="toa-action-apply-btn">
                         <i class="mdi mdi-check-bold me-1"></i> Apply
@@ -2792,6 +2795,29 @@
                 return o;
             })();
 
+            // Frozen header: size the grid to the visible area so the column header (and the
+            // topbar / summary above it) never scroll out of view — rows scroll inside the grid.
+            function toaFitTableHeight() {
+                const el = document.getElementById('toOrderAnalysis-table');
+                let z = parseFloat(document.body.style.zoom) || 1;
+                if (z > 3) z = z / 100; // "80%" → 0.8
+                if (!el || !(z > 0)) return 700;
+                const topAtPageTop = el.getBoundingClientRect().top + window.scrollY;
+                const avail = (window.innerHeight - topAtPageTop - 12) / z;
+                return Math.max(360, Math.floor(avail));
+            }
+            let toaFitTimer = null;
+            function toaRefitTable() {
+                clearTimeout(toaFitTimer);
+                toaFitTimer = setTimeout(function () {
+                    if (typeof table === 'undefined' || !table || typeof table.setHeight !== 'function') return;
+                    try { table.setHeight(toaFitTableHeight()); } catch (e) {}
+                }, 120);
+            }
+            window.addEventListener('resize', toaRefitTable);
+            window.addEventListener('load', toaRefitTable);   // body zoom + layout are final by now
+            setTimeout(toaRefitTable, 800);
+
             const table = new Tabulator("#toOrderAnalysis-table", {
                 ajaxURL: "/to-order-analysis/data",
                 ajaxConfig: {
@@ -2804,7 +2830,7 @@
                 index: "SKU",
                 selectableRows: true,
                 layout: "fitData",
-                height: "700px",
+                height: toaFitTableHeight(),
                 initialSort: [{ column: "Date of Appr", dir: "asc" }],
                 pagination: true,
                 paginationSize: 100,
@@ -3309,7 +3335,7 @@
                         hozAlign: "center",
                         headerSort: true,
                         sorter: "number",
-                        headerTooltip: "Amazon rating (with review count)",
+                        headerTooltip: "Amazon rating (review count below)",
                         formatter: function(cell) {
                             const rating = cell.getValue();
                             const rowData = cell.getRow().getData();
@@ -3327,7 +3353,7 @@
                             const reviewColor = reviews < 4 ? '#a00211' : '#6c757d';
                             return `<div style="display: flex; flex-direction: column; align-items: center; gap: 2px;">
                                 <span style="color: ${ratingColor}; font-weight: 600;"><i class="fa fa-star"></i> ${parseFloat(rating).toFixed(1)}</span>
-                                <span style="font-size: 11px; color: ${reviewColor}; font-weight: 600;">${parseInt(reviews).toLocaleString()} reviews</span>
+                                <span style="font-size: 11px; color: ${reviewColor}; font-weight: 600;" title="${parseInt(reviews).toLocaleString()} reviews">${parseInt(reviews).toLocaleString()}</span>
                             </div>`;
                         },
                         width: 80
@@ -3860,6 +3886,7 @@
             }
 
             function updateToaBulkEditBadge() {
+                toaRefitTable(); // the bulk-edit bar above the grid shows/hides and shifts it
                 const badge = document.getElementById('toa-bulk-edit-badge');
                 const countEl = document.getElementById('toa-bulk-edit-count');
                 if (!badge || !countEl) return;
@@ -4416,6 +4443,56 @@
                         }
                         toaActionModalState.applyCompleted = false;
                     });
+
+                // Bulk delete: soft-deletes the saved to-order records of every row in this modal.
+                $('#toa-action-delete-btn').off('click.toaActionDelete').on('click.toaActionDelete', async function () {
+                    const delBtn = this;
+                    const currentRows = (toaActionModalState.currentRows || []).filter(isToaSelectableRow);
+                    if (!currentRows.length) return;
+
+                    const skus = currentRows.map(function (r) { return r.getData().SKU; });
+                    const preview = skus.length <= 6 ? skus.join(', ') : skus.slice(0, 6).join(', ') + ' (+' + (skus.length - 6) + ' more)';
+                    if (!confirm('Delete ' + currentRows.length + ' row(s)?\n\n' + preview + '\n\nThis cannot be undone from this page.')) return;
+
+                    const ids = currentRows
+                        .map(function (r) { return parseInt(r.getData().id, 10); })
+                        .filter(function (n) { return Number.isFinite(n) && n > 0; });
+                    const origHtml = delBtn.innerHTML;
+                    delBtn.disabled = true;
+                    delBtn.innerHTML = '<i class="mdi mdi-loading mdi-spin me-1"></i> Deleting...';
+                    try {
+                        if (ids.length) {
+                            const res = await fetch('{{ route('delete.to_order_analysis') }}', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'Accept': 'application/json',
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                                },
+                                body: JSON.stringify({ ids: ids })
+                            });
+                            const data = await res.json().catch(function () { return {}; });
+                            if (!res.ok || data.success === false) {
+                                throw new Error(data.message || 'Delete failed');
+                            }
+                        }
+                        toaActionModalState.applyCompleted = true;
+                        toaActionModalState.bsModal.hide();
+                        table.deselectRow();
+                        currentRows.forEach(function (r) { try { r.delete(); } catch (e) {} });
+                        toaBulkSelectionCache = [];
+                        toaActionModalState.currentRows = [];
+                        updateToaBulkEditBadge();
+                        updateCounts();
+                    } catch (err) {
+                        alert('Error: ' + (err.message || 'Delete failed'));
+                    } finally {
+                        delBtn.disabled = false;
+                        delBtn.innerHTML = origHtml;
+                    }
+                });
 
                 $(applyBtn).off('click.toaActionApply').on('click.toaActionApply', async function () {
                     const currentRows = toaActionModalState.currentRows;

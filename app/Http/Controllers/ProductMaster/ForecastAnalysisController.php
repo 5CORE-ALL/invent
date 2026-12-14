@@ -2538,6 +2538,10 @@ class ForecastAnalysisController extends Controller
                 }
 
                 if ($stageLower === 'mip') {
+                    // Order placed (Order → MIP): blank the DOA; a new one is stamped on the next order cycle.
+                    if (strtolower(trim((string) ($currentValue ?? ''))) !== 'mip') {
+                        $this->clearDoaWhenOrderPlaced($sku, $parent);
+                    }
                     // Always use resolved MOQ for MIP qty
                     $qtyToSet = (int) ($orderQty ?? 0);
                     
@@ -2636,6 +2640,8 @@ class ForecastAnalysisController extends Controller
                 }
 
                 if ($stageLower === 'mip') {
+                    // Order placed (Order → MIP): blank the DOA; a new one is stamped on the next order cycle.
+                    $this->clearDoaWhenOrderPlaced($sku, $parent);
                     // Always use resolved MOQ for MIP qty
                     $qtyToSet = (int) ($orderQty ?? 0);
                     
@@ -3634,6 +3640,23 @@ class ForecastAnalysisController extends Controller
         }
 
         return (string) $v;
+    }
+
+    /**
+     * Stage moved to MIP = the order was placed, so the Date of Approval is no longer valid.
+     * Blank it everywhere; the next time the SKU needs an order (Order column red → yellow)
+     * the existing auto-stamp logic enters a new DOA.
+     */
+    private function clearDoaWhenOrderPlaced(string $sku, ?string $parent): void
+    {
+        try {
+            $previous = \App\Services\ToOrderSkuFieldSync::clearDoaForSku($sku);
+            if ($previous !== null) {
+                $this->logForecastAnalysisChange($sku, $parent, 'date_apprvl', $previous, null);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Failed to clear DOA after MIP move: '.$e->getMessage());
+        }
     }
 
     private function logForecastAnalysisChange(string $sku, ?string $parent, string $field, $oldValue, $newValue): void
