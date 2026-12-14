@@ -353,6 +353,104 @@ class AmazonRequiredAttributes
         return $out;
     }
 
+    // ---- Publish window: ask for what Amazon said is missing, keep the answers, publish again ----
+
+    private const ASKED_CACHE = 'lm:amz-asked:v1:';
+
+    /**
+     * Questions for the fields Amazon named as missing in a publish error, in the shape the "fill the missing
+     * attributes" window takes. Empty when the error is not a "required but missing" one.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function asksFromError(string $sku, string $productType, string $error): array
+    {
+        if (self::missingTitlesFromError($error) === []) {
+            return [];
+        }
+        $fields = self::fieldsToAsk($this->definition($productType), $error, $productType);
+        $asks = [];
+        $asked = [];
+        foreach ($fields as $field) {
+            $key = (string) ($field['key'] ?? '');
+            if ($key === '' || empty($field['from_error'])) {
+                continue;
+            }
+            $title = (string) ($field['title'] ?? $key);
+            $enum = array_values(array_map('strval', (array) ($field['enum'] ?? [])));
+            $asks[] = [
+                'sku' => $sku,
+                'name' => $title,
+                'sensitive' => true,
+                'control' => $enum !== [] ? 'select' : 'text',
+                'options' => $enum,
+                'hint' => mb_substr((string) ($field['description'] ?? ''), 0, 200),
+                'unit' => '',
+            ];
+            $asked[$key] = $title;
+        }
+        if ($asks !== []) {
+            Cache::put(self::ASKED_CACHE.self::amzSkuKey($sku), [
+                'type' => strtoupper(trim($productType)),
+                'fields' => $asked,
+            ], now()->addHours(12));
+        }
+
+        return $asks;
+    }
+
+    /**
+     * Keep the answers from the window on the Amz Data page (where the publish reads them back).
+     *
+     * @param  array<string, mixed>  $values  field title => value
+     * @return int number of values kept, -1 when nothing was asked for this SKU lately
+     */
+    public function saveAnswers(string $sku, array $values): int
+    {
+        $asked = Cache::get(self::ASKED_CACHE.self::amzSkuKey($sku));
+        if (! is_array($asked) || empty($asked['type']) || ! is_array($asked['fields'] ?? null)) {
+            return -1;
+        }
+        $byTitle = [];
+        foreach ($asked['fields'] as $key => $title) {
+            $byTitle[self::normalizeTitle((string) $title)] = (string) $key;
+        }
+        $extras = [];
+        foreach ($values as $name => $value) {
+            $key = $byTitle[self::normalizeTitle((string) $name)] ?? null;
+            $text = is_scalar($value) ? trim((string) $value) : '';
+            if ($key !== null && $text !== '') {
+                $extras[$key] = $text;
+            }
+        }
+        if ($extras === []) {
+            return 0;
+        }
+        $this->definition((string) $asked['type']); // cached definition gives the stored column titles
+        self::rememberInAmzData($sku, (string) $asked['type'], $extras);
+
+        return count($extras);
+    }
+
+    /**
+     * Values to send with the listing for the fields asked before (also those the product type's field list does not hold).
+     *
+     * @return array<string, string|list<string>>
+     */
+    public static function askedExtras(string $sku): array
+    {
+        $asked = Cache::get(self::ASKED_CACHE.self::amzSkuKey($sku));
+        if (! is_array($asked) || ! is_array($asked['fields'] ?? null)) {
+            return [];
+        }
+        $fields = [];
+        foreach ($asked['fields'] as $key => $title) {
+            $fields[] = self::guessField((string) $key, (string) $title);
+        }
+
+        return self::amzValuesForFields($sku, $fields);
+    }
+
     // ---- Amz Data (amz1_item_specifics) ----
 
     private static function amzSkuKey(string $sku): string

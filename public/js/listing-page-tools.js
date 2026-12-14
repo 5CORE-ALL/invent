@@ -2598,14 +2598,17 @@
                     // Shein: category attributes the SKU has no data for are asked first (nothing was sent), saved on
                     // the SKU in Product Master, then this group is published again.
                     const body = xhr && xhr.responseJSON;
-                    if (isSheinChannel() && window.TemuMissingAttrs && body && Array.isArray(body.missing_attributes) && body.missing_attributes.length) {
+                    // Any marketplace: when the answer lists fields that are missing, ask for them in a window
+                    // instead of showing a failure, then publish the same group again.
+                    if (window.TemuMissingAttrs && body && Array.isArray(body.missing_attributes) && body.missing_attributes.length) {
                         const asked = window.TemuMissingAttrs.handle(
                             xhr,
                             function () { return publishGroup(group.skus, group.parent, payload); },
                             {
                                 title: group.parent,
-                                channelLabel: 'Shein',
-                                saveUrl: '/listing-shein-attributes/save',
+                                channelLabel: isSheinChannel() ? 'Shein' : (cfg().channelLabel || 'This marketplace'),
+                                saveUrl: String(body.attribute_save_url || '') || (isSheinChannel() ? '/listing-shein-attributes/save' : '/listing-temu-attributes/save'),
+                                note: body.attribute_note || '',
                                 hideModal: 'listingPublishModal',
                                 onSuccess: function (response) {
                                     const goodsId = String((response && response.goods_id) || '').trim();

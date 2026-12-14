@@ -8,7 +8,7 @@
     retry() must return the jqXHR of the same publish request.
 --}}
 <script>
-    window.TemuMissingAttrs = (function () {
+    window.TemuMissingAttrs = window.TemuMissingAttrs || (function () {
         const SAVE_URL = @json(url('/listing-temu-attributes/save'));
         const CSRF = @json(csrf_token());
         const MODAL_ID = 'temuMissingAttrModal';
@@ -166,9 +166,9 @@
             const el = ensureModal();
             render(list);
             document.getElementById('tmaError').textContent = '';
-            document.getElementById('tmaNote').textContent = (opts.title ? opts.title + ': ' : '') +
-                (opts.channelLabel || 'Temu') + ' requires these attributes for this category and nothing is stored for them on the SKU. ' +
-                'Pick the right value (not guessed, to avoid a wrong compliance claim). It is saved on the SKU in Product Master and the listing is published again.';
+            document.getElementById('tmaNote').textContent = (opts.title ? opts.title + ': ' : '') + (opts.note ||
+                ((opts.channelLabel || 'Temu') + ' requires these attributes for this category and nothing is stored for them on the SKU. ' +
+                'Pick the right value (not guessed, to avoid a wrong compliance claim). It is saved on the SKU and the listing is published again.'));
             const btn = document.getElementById('tmaSave');
             btn.disabled = false;
             btn.innerHTML = '<i class="fas fa-cloud-upload-alt"></i> Save and publish again';

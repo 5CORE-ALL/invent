@@ -597,6 +597,7 @@ class ListingVariationPreviewService
         $publisher = app(AmazonListingPublishService::class);
         $ok = [];
         $errors = [];
+        $missing = [];
         $last = null;
         foreach ($skus as $sku) {
             $sku = trim((string) $sku);
@@ -632,15 +633,42 @@ class ListingVariationPreviewService
             foreach ($content['bullets'] as $i => $line) {
                 $details['bullet_'.($i + 1)] = $line;
             }
+            // Fields Amazon asked for on an earlier try and the user filled in (kept on Amz Data).
+            $extras = AmazonRequiredAttributes::askedExtras($sku);
+            if ($extras !== []) {
+                $details['amazon_extra_attributes'] = $extras;
+            }
             $result = $publisher->publishSku($sku, $details, $content['title'], $qty);
             if (! ($result['success'] ?? false)) {
-                $errors[] = $sku.': '.trim((string) ($result['message'] ?? 'Amazon publish failed.'));
+                $failure = trim((string) ($result['message'] ?? 'Amazon publish failed.'));
+                // Amazon says what is missing: ask for it instead of showing a failure, then publish again.
+                try {
+                    $asks = app(AmazonRequiredAttributes::class)->asksFromError($sku, $productType, $failure);
+                } catch (\Throwable) {
+                    $asks = [];
+                }
+                if ($asks !== []) {
+                    foreach ($asks as $ask) {
+                        $missing[] = $ask;
+                    }
+                    continue;
+                }
+                $errors[] = $sku.': '.$failure;
                 continue;
             }
             $ok[] = $sku;
             $last = $result;
         }
 
+        if ($ok === [] && $missing !== []) {
+            return [
+                'success' => false,
+                'message' => 'Amazon needs more details before this can be published.',
+                'missing_attributes' => $missing,
+                'attribute_save_url' => url('/listing-amazon-attributes/save'),
+                'attribute_note' => 'Amazon needs these details for this product type. Fill them in once: they are saved on the SKU (Amz Data page) and the listing is published again.',
+            ];
+        }
         if ($ok === []) {
             return [
                 'success' => false,

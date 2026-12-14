@@ -29,6 +29,29 @@ class ListingPublishCommonController extends Controller
         return $this->saveChannelAttributes($request, 'shein_attributes');
     }
 
+    /**
+     * Amazon publish: the fields Amazon said were missing, answered in the "fill the missing attributes" window.
+     * POST { sku, values: { "Model Number": "...", ... } } — kept on the Amz Data page, read by the next publish.
+     */
+    public function saveAmazonAttributes(Request $request)
+    {
+        $data = $request->validate([
+            'sku' => 'required|string|max:191',
+            'values' => 'required|array|min:1|max:60',
+            'values.*' => 'nullable|string|max:240',
+        ]);
+        $kept = app(\App\Services\MarketplaceManager\AmazonRequiredAttributes::class)
+            ->saveAnswers(trim($data['sku']), $data['values']);
+        if ($kept < 0) {
+            return response()->json(['success' => false, 'message' => 'Click Publish again so Amazon can name the missing fields first.'], 422);
+        }
+        if ($kept === 0) {
+            return response()->json(['success' => false, 'message' => 'Nothing to save: every value is blank.'], 422);
+        }
+
+        return response()->json(['success' => true, 'saved' => $kept, 'message' => 'Saved '.$kept.' attribute(s) on '.trim($data['sku']).'.']);
+    }
+
     private function saveChannelAttributes(Request $request, string $valuesKey)
     {
         $data = $request->validate([

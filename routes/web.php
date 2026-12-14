@@ -5974,6 +5974,8 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
     Route::post('/listing-temu-attributes/save', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingPublishCommonController::class, 'saveTemuAttributes'])->name('listing.temu.attributes.save');
     // Shein: same window for category attributes the SKU has no data for.
     Route::post('/listing-shein-attributes/save', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingPublishCommonController::class, 'saveSheinAttributes'])->name('listing.shein.attributes.save');
+    // Amazon: fields Amazon said are missing, filled in the same window (kept on the Amz Data page).
+    Route::post('/listing-amazon-attributes/save', [\App\Http\Controllers\MarketPlace\ListingMarketPlace\ListingPublishCommonController::class, 'saveAmazonAttributes'])->name('listing.amazon.attributes.save');
     Route::post('/listing_temu2/publish-preview', [ListingTemu2Controller::class, 'publishPreview'])->name('listing_temu2.publish.preview');
     Route::get('/listing_temu2/export', [ListingTemu2Controller::class, 'export'])->name('listing_temu2.export');
 
