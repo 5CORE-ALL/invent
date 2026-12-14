@@ -536,7 +536,7 @@ class AmazonFbmTargetingController extends Controller
         ];
     }
 
-    private const BADGE_CACHE_KEY = 'amz_kw_targeting_badges_v6';
+    private const BADGE_CACHE_KEY = 'amz_kw_targeting_badges_v7';
 
     protected function forgetBadges(): void
     {
@@ -699,9 +699,11 @@ class AmazonFbmTargetingController extends Controller
 
     /**
      * The missing-title list behind the M Titles badge and the click that opens it.
-     * One function: parentTitleDetails(). A family is listed when a title slot is empty on every
-     * child SKU. PARENT sku rows are not counted. The click names only those empty slots
-     * (Title 75, …), or says the family is not in Product Master.
+     * One function: parentTitleDetails(). A family is listed only when none of its child SKUs has
+     * any title, the same rows whose Title column in the grid is blank. A family whose SKUs have a
+     * title is not listed, even if one slot (Title 75, …) is empty. PARENT sku rows are not counted.
+     * The click names the empty slots, or says the family is not in Product Master.
+     * The daily Auto Task Event reads this count, so a partly filled family must not raise it.
      *
      * @param  list<array{parent: string}>  $campaigns
      * @return list<array{parent: string, missing: list<string>}>
@@ -722,9 +724,13 @@ class AmazonFbmTargetingController extends Controller
         $details = $this->parentTitleDetails(array_values($parents));
         $missing = [];
         foreach ($parents as $key => $label) {
-            $empty = $details[$key]['missing'] ?? ['Not in Product Master'];
+            $row = $details[$key] ?? null;
+            if ($row !== null && ($row['title'] ?? '') !== '') {
+                continue; // at least one child SKU has a title: nothing is missing for this family
+            }
+            $empty = $row['missing'] ?? ['Not in Product Master'];
             if ($empty === []) {
-                continue;
+                continue; // only a PARENT sku row, no child SKU to check
             }
             $missing[] = [
                 'parent' => $label,
