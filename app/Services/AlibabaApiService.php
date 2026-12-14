@@ -414,6 +414,7 @@ class AlibabaApiService extends AliExpressApiService
         $failedSkus = [];
         $rateLimited = false;
         $unsupported = [];
+        $writtenSkus = [];
         $productIds = array_keys($byProduct);
 
         foreach ($productIds as $index => $productId) {
@@ -451,7 +452,8 @@ class AlibabaApiService extends AliExpressApiService
 
             foreach ($resolved['missing'] as $skuCode) {
                 $failedSkus[] = $skuCode;
-                $errors[] = $skuCode.': '.$resolved['error'];
+                $errors[] = $skuCode.': '.$resolved['error']
+                    .(($resolved['product_found'] ?? true) === false ? ' (Alibaba product '.$productId.')' : '');
             }
 
             if ($resolved['items'] !== []) {
@@ -507,6 +509,9 @@ class AlibabaApiService extends AliExpressApiService
                     && stripos($failure, 'inventory is invalid') !== false;
                 if ($failure === null) {
                     $updated += count($built['sent']);
+                    foreach ($built['sent'] as $sentSku) {
+                        $writtenSkus[strtoupper((string) $sentSku)] = true;
+                    }
                 } elseif ($holdsNoStock) {
                     try {
                         \Illuminate\Support\Facades\Cache::put(self::NO_STOCK_PREFIX.$productId, 1, now()->addDays(7));
@@ -558,6 +563,19 @@ class AlibabaApiService extends AliExpressApiService
         $this->httpTimeout = $savedTimeout;
         $this->httpConnectTimeout = $savedConnect;
 
+        // The link table can hold one SKU on two Alibaba products (one live, one deleted). When the live
+        // one took the write, the dead duplicate must not keep the SKU in the failed list.
+        if ($writtenSkus !== []) {
+            $failedSkus = array_values(array_filter(
+                $failedSkus,
+                static fn ($s): bool => ! isset($writtenSkus[strtoupper((string) $s)])
+            ));
+            $errors = array_values(array_filter($errors, static function ($e) use ($writtenSkus): bool {
+                $sku = strtoupper(trim((string) strstr((string) $e, ': ', true)));
+
+                return $sku === '' || ! isset($writtenSkus[$sku]);
+            }));
+        }
         $failedSkus = array_values(array_unique($failedSkus));
         $shown = array_slice(array_values(array_unique($errors)), 0, 2);
         $extra = count($errors) - count($shown);
