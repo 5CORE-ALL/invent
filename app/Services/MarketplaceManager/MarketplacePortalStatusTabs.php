@@ -196,6 +196,54 @@ final class MarketplacePortalStatusTabs
     }
 
     /**
+     * Drop SKUs that have no row at all in the live listings: the marketplace does not list them any more
+     * (they were listed once, so a local row and an old qty remain). Left unchanged when the live rows are
+     * empty or tiny, because then the live rows themselves are probably incomplete.
+     *
+     * @param  list<string>  $skus
+     * @param  array<int, mixed>|null  $liveRows
+     * @return list<string>
+     */
+    public static function withoutUnlistedSkus(array $skus, ?array $liveRows): array
+    {
+        $skus = array_values(array_map(static fn ($sku) => (string) $sku, $skus));
+        if ($skus === [] || $liveRows === null || $liveRows === []) {
+            return $skus;
+        }
+
+        $present = [];
+        foreach ($liveRows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $sku = trim((string) ($row['sku'] ?? ''));
+            if ($sku === '') {
+                continue;
+            }
+            $present[strtoupper($sku)] = true;
+            $norm = strtoupper(ShopifySku::normalizeSkuForShopifyLookup($sku) ?: $sku);
+            if ($norm !== '') {
+                $present[$norm] = true;
+            }
+        }
+        // A tiny live list is a half-loaded cache, not the real catalog: do not judge SKUs by it.
+        if (count($present) < 20) {
+            return $skus;
+        }
+
+        $kept = [];
+        foreach ($skus as $sku) {
+            $upper = strtoupper(trim($sku));
+            $norm = strtoupper(ShopifySku::normalizeSkuForShopifyLookup($sku) ?: $sku);
+            if (isset($present[$upper]) || ($norm !== '' && isset($present[$norm]))) {
+                $kept[] = $sku;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
      * @param  list<string>  $skus
      * @param  list<string>  $exclude
      * @return list<string>

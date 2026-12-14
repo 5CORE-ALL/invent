@@ -61,6 +61,31 @@ final class MarketplaceListingQtyMatchService
      */
     public function activeMismatchSkus(string $mmChannel, bool $fetchLiveIfCold = true): array
     {
+        $skus = $this->activeMismatchSkusRaw($mmChannel, $fetchLiveIfCold);
+        if ($skus === []) {
+            return [];
+        }
+
+        // A SKU the marketplace no longer lists (it was listed before, the local row is just old) is not a
+        // qty mismatch: nothing can be pushed to it. Drop SKUs that have no row at all in the live listings.
+        try {
+            $channel = strtolower(trim($mmChannel));
+            $pass = app(MarketplaceMismatchInventoryPass::class);
+            $live = in_array($channel, ['ebay1', 'ebay2', 'ebay3', 'shein'], true)
+                ? $pass->peekLiveRows($channel)
+                : $pass->localRowsForStateSplit($channel, false);
+
+            return MarketplacePortalStatusTabs::withoutUnlistedSkus($skus, is_array($live) ? $live : null);
+        } catch (\Throwable $e) {
+            return $skus;
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function activeMismatchSkusRaw(string $mmChannel, bool $fetchLiveIfCold = true): array
+    {
         // Shein: /map-issues must show the very list the Shein listings tab shows, so reuse the page's own logic.
         if (strtolower(trim($mmChannel)) === 'shein') {
             try {
