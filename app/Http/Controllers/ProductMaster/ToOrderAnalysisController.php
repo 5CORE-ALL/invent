@@ -614,6 +614,17 @@ class ToOrderAnalysisController extends Controller
                         }
                     }
                 }
+                // Same monthly sales as the /forecast.analysis MSL modal (trailing 12 months + L30 + top-4 basis).
+                foreach ($monthNames as $month) {
+                    if (isset($faItem->{$month}) && is_numeric($faItem->{$month})) {
+                        $monthData[$month] = (int) $faItem->{$month};
+                    }
+                }
+                $monthData['L30'] = (int) ($faItem->L30 ?? 0);
+                $monthData['msl_basis_qty'] = (int) ($faItem->msl_basis_qty ?? 0);
+                $monthData['msl_basis_months'] = (int) ($faItem->msl_basis_months ?? 0);
+                $monthData['msl_top_months'] = array_values((array) ($faItem->msl_top_months ?? []));
+                $monthData['m_avg'] = (float) ($faItem->m_avg ?? 0);
 
                 // DOA auto-fill: every SKU on this page has Order qty > 0 (2 Ord hit).
                 // If no DOA exists yet (to_order or forecast), stamp today and persist below.
@@ -695,6 +706,7 @@ class ToOrderAnalysisController extends Controller
 
             return response()->json([
                 'data' => $processedData,
+                'month_window' => app(ForecastAnalysisController::class)->getForecastMonthWindow(),
                 'exec_options' => $execService->getOptions(),
                 'page_exec' => $pageExec,
                 'exec_can_edit' => PurchasePageExecService::userCanEdit(),

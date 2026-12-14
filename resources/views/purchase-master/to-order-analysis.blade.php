@@ -938,8 +938,7 @@
                         aria-label="Close"></button>
                 </div>
                 <div class="modal-body" id="monthModalBody">
-                    <div class="d-flex justify-content-between gap-2 flex-nowrap w-100 px-3" id="monthCardWrapper"
-                        style="overflow-x: auto;">
+                    <div id="monthCardWrapper" class="px-3">
                         <!-- Month cards inserted here -->
                     </div>
                 </div>
@@ -2481,44 +2480,100 @@
                 throw new Error("This field cannot be saved here.");
             }
 
-            function openMonthModal(monthData, sku) {
+            // Server month window (Pacific), same as /forecast.analysis. Filled by ajaxResponse.
+            let toaMonthWindow = null;
+
+            // Same MONTH VIEW as /forecast.analysis: last 12 months + L30 + MSL (top 4 months) formula.
+            function openMonthModal(monthData, sku, mslInfo, l30) {
                 const wrapper = document.getElementById("monthCardWrapper");
                 if (!wrapper) return;
+
                 wrapper.innerHTML = "";
+                wrapper.style.cssText = "";
+                // Last 12 months, oldest → current, plus a Last 30 days card
+                wrapper.style.setProperty('grid-template-columns', 'repeat(13, minmax(0, 1fr))', 'important');
 
-                const monthOrder = [
-                    "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
-                    "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"
-                ];
-                const currentDate = new Date();
-                const currentYear = currentDate.getFullYear();
-                const currentMonth = currentDate.getMonth();
-                const monthIndexMap = {
-                    "JAN": 0, "FEB": 1, "MAR": 2, "APR": 3,
-                    "MAY": 4, "JUN": 5, "JUL": 6, "AUG": 7,
-                    "SEP": 8, "OCT": 9, "NOV": 10, "DEC": 11
-                };
-                const getYearForMonth = (monthIndex) => {
-                    if (monthIndex > currentMonth) return currentYear - 1;
-                    return currentYear;
-                };
+                const monthNames = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+                const monthSlots = [];
+                if (Array.isArray(toaMonthWindow) && toaMonthWindow.length) {
+                    toaMonthWindow.forEach(slot => {
+                        monthSlots.push({ key: slot.key, label: slot.label });
+                    });
+                } else {
+                    const now = new Date();
+                    for (let i = 11; i >= 0; i--) {
+                        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                        monthSlots.push({
+                            key: monthNames[d.getMonth()],
+                            label: monthNames[d.getMonth()] + ' ' + d.getFullYear(),
+                        });
+                    }
+                }
 
-                monthOrder.forEach(month => {
-                    const value = monthData[month] ?? 0;
-                    const monthIndex = monthIndexMap[month];
-                    const year = getYearForMonth(monthIndex);
+                function appendQtyCard(parent, label, value, cardStyle) {
                     const card = document.createElement("div");
                     card.className = "month-card";
+                    if (cardStyle) card.style.cssText = cardStyle;
                     const title = document.createElement("div");
                     title.className = "month-title";
-                    title.innerText = `${month} ${year}`;
+                    title.innerText = label;
                     const count = document.createElement("div");
                     count.className = "month-value";
                     count.innerText = value;
                     card.appendChild(title);
                     card.appendChild(count);
-                    wrapper.appendChild(card);
+                    parent.appendChild(card);
+                    return card;
+                }
+
+                monthSlots.forEach(slot => {
+                    appendQtyCard(wrapper, slot.label, monthData[slot.key] ?? 0);
                 });
+                const l30Card = appendQtyCard(
+                    wrapper,
+                    "L30",
+                    (l30 === null || l30 === undefined || l30 === '') ? 0 : l30,
+                    "border-top:2px solid #2563eb;"
+                );
+                l30Card.title = "Last 30 days";
+                l30Card.querySelector(".month-title").title = "Last 30 days";
+
+                // MSL = sum of the TOP 4 highest-selling months of all previous data.
+                if (mslInfo) {
+                    const topMonthsList = Array.isArray(mslInfo.topMonths) ? mslInfo.topMonths : [];
+                    const topMonthsStr  = topMonthsList.length ? topMonthsList.join(' + ') : '0';
+                    const mslNum        = parseFloat(mslInfo.msl) || 0;
+                    const mAvg          = parseFloat(mslInfo.mAvg) || 0;
+
+                    const formulaEl = document.createElement("div");
+                    formulaEl.style.cssText = `
+                        grid-column: 1 / -1;
+                        background: #f0fdf9;
+                        border: 1px solid #a7f3d0;
+                        border-radius: 8px;
+                        padding: 10px 16px;
+                        margin-top: 4px;
+                        display: flex;
+                        align-items: center;
+                        flex-wrap: wrap;
+                        gap: 6px 18px;
+                        font-size: 0.82rem;
+                        color: #065f46;
+                    `;
+                    formulaEl.innerHTML = `
+                        <span style="font-weight:700; color:#047857; font-size:0.88rem; margin-right:4px;">MSL Formula</span>
+
+                        <span style="display:inline-flex; align-items:center; gap:6px;" title="Sum of the 4 highest-selling months across all previous data (older months + last 12 months; current month = max of month-to-date and L30).">
+                            <span style="background:#dbeafe; color:#1d4ed8; font-size:0.7rem; font-weight:600; padding:1px 7px; border-radius:20px;">Top 4 months</span>
+                            <span style="color:#374151;"><strong>${topMonthsStr}</strong></span>
+                            <span style="color:#6b7280;">=</span>
+                            <span style="background:#065f46; color:#fff; font-weight:700; padding:3px 12px; border-radius:20px; font-size:0.9rem;">MSL: ${String(Math.round(mslNum))}</span>
+                        </span>
+
+                        <span style="color:#9ca3af; font-size:0.73rem;">(M.Avg: ${mAvg > 0 ? mAvg.toFixed(2) : '0'})</span>
+                    `;
+                    wrapper.appendChild(formulaEl);
+                }
 
                 document.getElementById("month-view-sku").innerText = `( ${sku} )`;
                 const modal = new bootstrap.Modal(document.getElementById("monthModal"));
@@ -2930,12 +2985,19 @@
                         headerTooltip: "Sourcing link — add/edit with the Action (edit) button",
                         formatter: function (cell) {
                             const url = String(cell.getValue() || '').trim();
-                            if (!url) return '<span class="text-muted">-</span>';
+                            const dotStyle = 'display:inline-block;width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,0.15);vertical-align:middle;';
+                            // Red dot = no sourcing link available.
+                            if (!url) {
+                                return `<span title="Sourcing link not available" aria-label="No sourcing link"
+                                    style="${dotStyle}background-color:#dc3545;"></span>`;
+                            }
+                            // Green dot = link available (click to open).
                             const auto = !!cell.getRow().getData().sourcing_is_auto;
                             const tip = (auto ? 'Auto-filled from Shopify buyer link\n' : '') + url;
                             return `<a href="${escapeHtmlAttr(url)}" target="_blank" rel="noopener noreferrer"
-                                class="btn btn-sm ${auto ? 'btn-outline-secondary' : 'btn-outline-primary'} py-0 px-1" title="${escapeHtmlAttr(tip)}" aria-label="Open sourcing link">
-                                <i class="mdi mdi-link"></i></a>`;
+                                title="${escapeHtmlAttr(tip)}" aria-label="Open sourcing link"
+                                style="display:inline-flex;align-items:center;justify-content:center;padding:4px;">
+                                <span style="${dotStyle}background-color:#22c55e;"></span></a>`;
                         },
                     },
                     window.QcIssueCol.column('SKU'),
@@ -3012,7 +3074,7 @@
                         hozAlign: "center",
                         headerSort: true,
                         width: 90,
-                        headerTooltip: "Minimum stock level (4 months requirement)",
+                        headerTooltip: "MSL = sum of the TOP 4 highest-selling months of all previous data (same as /forecast.analysis)",
                         formatter: function(cell) {
                             const msl = cell.getValue();
                             const val = msl != null && msl !== '' ? parseInt(msl, 10) : 0;
@@ -3046,7 +3108,15 @@
                                     "NOV": row["Nov"] ?? 0,
                                     "DEC": row["Dec"] ?? 0
                                 };
-                                openMonthModal(monthData, sku);
+                                // Trailing-12-month values keyed by month name (same as /forecast.analysis).
+                                const mslInfo = {
+                                    total:        row.msl_basis_qty ?? 0,
+                                    activeMonths: row.msl_basis_months ?? 0,
+                                    msl:          row["msl"] ?? 0,
+                                    mAvg:         row["m_avg"] ?? 0,
+                                    topMonths:    row.msl_top_months ?? [],
+                                };
+                                openMonthModal(monthData, sku, mslInfo, row["L30"] ?? 0);
                             }
                         }
                     },
@@ -3717,6 +3787,9 @@
                 ],
                 ajaxResponse: (url, params, response) => {
                     let data = response.data;
+                    if (Array.isArray(response.month_window)) {
+                        toaMonthWindow = response.month_window;
+                    }
 
                     // Backend already returns the Forecast yellow cohort only; do not drop MIP (or other) stage
                     // rows here — Forecast star count (e.g. 146) can include stage=mip when pipeline qty is still empty.

@@ -61,6 +61,17 @@ class ForecastAnalysisController extends Controller
         return $window;
     }
 
+    /**
+     * Public accessor so other pages (To Order Analysis) show the same month window
+     * as the /forecast.analysis MSL modal.
+     *
+     * @return list<array{y: int, m: int, name: string, key: string, label: string}>
+     */
+    public function getForecastMonthWindow(): array
+    {
+        return $this->forecastTrailingMonthWindow();
+    }
+
     /** Cache::remember with silent fallback — if cache storage fails, run the query directly. */
     private function cachedOrRun(string $key, int $ttl, callable $cb)
     {
