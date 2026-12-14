@@ -55,6 +55,8 @@ class AlibabaTestInventorySync extends Command
 
             if ($this->option('raw')) {
                 $this->line("== RAW {$sku} (Alibaba product {$productId}), write qty ".($dry || $expected === null ? 'none (read only)' : $expected));
+                $links = AlibabaMetric::query()->where('sku', $sku)->get(['id', 'sku', 'product_id'])->map(fn ($m) => $m->id.':'.$m->product_id)->all();
+                $this->line('   alibaba_metrics rows for this SKU: '.implode(', ', $links));
                 $raw = $api->debugStockWrite($productId, $sku, $dry ? null : $expected);
                 $this->line(json_encode($raw, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: 'no data');
                 $this->line('');
@@ -85,8 +87,11 @@ class AlibabaTestInventorySync extends Command
             $after = $this->read($api, $productId, $sku);
             $this->line('   Alibaba after        : '.$this->fmt($after));
 
-            $noStock = ! $dry && (int) ($this->lastPush['updated'] ?? 0) === 0 && (int) ($this->lastPush['failed'] ?? 0) === 0 && (int) ($this->lastPush['skipped'] ?? 0) > 0;
-            if ($noStock) {
+            $pushedNothing = ! $dry && (int) ($this->lastPush['updated'] ?? 0) === 0 && (int) ($this->lastPush['failed'] ?? 0) === 0 && (int) ($this->lastPush['skipped'] ?? 0) > 0;
+            $noStock = $pushedNothing && str_contains((string) ($this->lastPush['message'] ?? ''), 'keeps no stock');
+            if ($pushedNothing && ! $noStock) {
+                $verdict = 'FAIL (nothing was pushed: '.mb_substr((string) ($this->lastPush['message'] ?? 'no reason'), 0, 100).')';
+            } elseif ($noStock) {
                 $verdict = 'SKIPPED (this Alibaba listing keeps no stock, nothing to write)';
                 $skippedCount++;
             } elseif (! $after['ok']) {

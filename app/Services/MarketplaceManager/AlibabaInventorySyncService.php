@@ -568,7 +568,11 @@ class AlibabaInventorySyncService
             }
         }
 
-        return null;
+        // The map may be keyed by the normalised SKU (spaces / hyphens), as the mismatch tab reads it.
+        // Without this a SKU such as "DS CH YLW REST-LVR" counted as unknown and was never pushed.
+        $found = MarketplaceListingStockResolver::qtyFromMap($shopifyQty, $sku);
+
+        return $found === null ? null : (int) $found;
     }
 
     /**
