@@ -20,6 +20,7 @@ class AlibabaTestInventorySync extends Command
         {--count=5 : How many SKUs to test}
         {--sku=* : Test these SKUs instead of picking (repeat the option or comma separate)}
         {--dry-run : Only read, do not push}
+        {--raw : Print the raw Alibaba answers (product SKU stock, inventory/get, the write) for each SKU, then stop}
         {--idle=0 : Seconds to stay silent before each push, so the write is the only call in that window}
         {--retry-wait=3 : Seconds to wait before retrying a push that Alibaba rate limited}';
 
@@ -47,6 +48,15 @@ class AlibabaTestInventorySync extends Command
             $productId = (string) ($metric->product_id ?? '');
             $shopify = MarketplaceListingStockResolver::qtyFromMap($shopifyMap, $sku);
             $expected = $shopify === null ? null : MarketplaceLiveInventoryRules::expectedMarketplaceQty($shopify, 'alibaba');
+
+            if ($this->option('raw')) {
+                $this->line("== RAW {$sku} (Alibaba product {$productId}), write qty ".($dry || $expected === null ? 'none (read only)' : $expected));
+                $raw = $api->debugStockWrite($productId, $sku, $dry ? null : $expected);
+                $this->line(json_encode($raw, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: 'no data');
+                $this->line('');
+
+                continue;
+            }
 
             $this->line("== {$sku} (Alibaba product {$productId})");
             $this->line('   Shopify qty now      : '.($shopify === null ? 'unknown' : $shopify));
@@ -85,6 +95,10 @@ class AlibabaTestInventorySync extends Command
 
             $rows[] = [$sku, $shopify ?? '?', $expected ?? '?', $before['ok'] ? $before['qty'] : 'err', $after['ok'] ? $after['qty'] : 'err', $verdict];
             sleep(2);
+        }
+
+        if ($this->option('raw')) {
+            return self::SUCCESS;
         }
 
         $this->table(['SKU', 'Shopify', 'Expected', 'Alibaba before', 'Alibaba after', 'Result'], $rows);

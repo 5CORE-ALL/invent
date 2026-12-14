@@ -626,6 +626,47 @@ class AlibabaApiService extends AliExpressApiService
     }
 
     /**
+     * Diagnostics only: the raw Alibaba answers around one stock write, so a write that "succeeds" but
+     * does not change what we read back can be understood. Writes only when $writeQty is given.
+     *
+     * @return array<string, mixed>
+     */
+    public function debugStockWrite(string $productId, string $skuCode, ?int $writeQty = null): array
+    {
+        $this->useIcbuRest();
+        $out = ['product_id' => $productId, 'sku_code' => $skuCode];
+
+        $resolved = $this->icbuInventoryItems($productId, [['sku_code' => $skuCode, 'inventory' => (int) ($writeQty ?? 0)]]);
+        $out['resolved_items'] = $resolved['items'] ?? [];
+        $out['resolve_error'] = $resolved['error'] ?? '';
+        $out['sku_nodes_stock'] = array_map(function ($node) {
+            return is_array($node) ? array_intersect_key($node, array_flip([
+                'skuId', 'sku_id', 'skuCode', 'sku_code', 'inventory', 'inventoryList', 'inventory_list', 'stock',
+                'inventoryInfo', 'inventory_info', 'skuInventory', 'quantity',
+            ])) : $node;
+        }, is_array($resolved['nodes'] ?? null) ? $resolved['nodes'] : []);
+
+        sleep(1);
+        $before = $this->callRestGateway('/icbu/product/inventory/get', ['product_id' => $productId, 'language' => 'ENGLISH']);
+        $out['inventory_get_before'] = $before['data'] ?? $before;
+
+        if ($writeQty !== null && ($resolved['items'] ?? []) !== []) {
+            $skuId = (string) $resolved['items'][0]['skuId'];
+            $extra = $skuId === '-1'
+                ? ['inventory' => max(0, $writeQty)]
+                : ['sku_inventory' => [['sku_id' => (int) $skuId, 'inventory' => max(0, $writeQty)]]];
+            $out['write_request'] = ['product_id' => $productId] + $extra;
+            sleep(1);
+            $out['write_response'] = $this->callRestGateway(self::INVENTORY_WRITE_API, $out['write_request']);
+            sleep(3);
+            $after = $this->callRestGateway('/icbu/product/inventory/get', ['product_id' => $productId, 'language' => 'ENGLISH']);
+            $out['inventory_get_after'] = $after['data'] ?? $after;
+        }
+
+        return $out;
+    }
+
+    /**
      * @param  list<array{sku_code: string, inventory: int}>  $rows
      * @return array{items: list<array<string, mixed>>, missing: list<string>, error: string, auth: bool}
      */
