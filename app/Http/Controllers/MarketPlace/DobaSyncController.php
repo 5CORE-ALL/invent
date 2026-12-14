@@ -857,7 +857,7 @@ class DobaSyncController extends Controller
         );
         $classified = $catalog->classifyLinkedInventoryMatch($linkedSkus, $mpStock, marketplace: 'doba');
 
-        return MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope);
+        return MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope, 'doba');
     }
 
     protected function forgetDobaMismatchLiveCaches(): void

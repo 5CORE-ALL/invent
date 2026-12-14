@@ -150,20 +150,11 @@ class VeeqoChargebackController extends Controller
      */
     private function skusByTracking(array $trackingNumbers): array
     {
-        if ($trackingNumbers === [] || ! Schema::hasTable('veeqo_billing_shipments')) {
+        if ($trackingNumbers === []) {
             return [];
         }
 
-        $out = [];
-        DB::table('veeqo_billing_shipments')
-            ->whereIn('tracking_number', $trackingNumbers)
-            ->whereNotNull('skus')->where('skus', '!=', '')
-            ->get(['tracking_number', 'skus'])
-            ->each(function ($s) use (&$out) {
-                $out[(string) $s->tracking_number] = (string) $s->skus;
-            });
-
-        return $out;
+        return app(OrderSkuLookup::class)->forTrackings($trackingNumbers);
     }
 
     private function summaryResponse(Request $request)
@@ -313,9 +304,14 @@ class VeeqoChargebackController extends Controller
         $params = $request->except(['from', 'to', 'search', 'filter', 'sort', 'page', 'size']);
         $chargebacks = $this->filtered($request->duplicate($params))
             ->where('posted_at', '>=', $from)
-            ->get(['id', 'order_number', 'total_amount', 'carrier']);
+            ->get(['id', 'order_number', 'total_amount', 'carrier', 'source', 'item_types']);
 
         $skusByOrder = app(OrderSkuLookup::class)->forOrders($chargebacks->pluck('order_number')->filter()->unique()->values()->all());
+        // UPS / Shippo lines whose order has no SKU: use the tracking number (kept in item_types).
+        $trackingOf = $chargebacks
+            ->filter(fn ($c) => in_array($c->source, ['ups_csv', 'shippo_csv'], true) && $c->item_types && ! isset($skusByOrder[$c->order_number]))
+            ->pluck('item_types', 'id')->all();
+        $skusByTracking = $this->skusByTracking(array_values(array_unique(array_map('strval', $trackingOf))));
         $carrierById = $this->resolveCarriers($chargebacks);
         $carriers = $this->carrierBreakdown($chargebacks, $carrierById);
 
@@ -323,7 +319,8 @@ class VeeqoChargebackController extends Controller
         $byParent = [];
         $bySku = [];
         foreach ($chargebacks as $cb) {
-            $skus = isset($skusByOrder[$cb->order_number]) ? array_map('trim', explode(',', $skusByOrder[$cb->order_number])) : [];
+            $skuText = $skusByOrder[$cb->order_number] ?? ($skusByTracking[(string) ($trackingOf[$cb->id] ?? '')] ?? '');
+            $skus = $skuText !== '' ? array_map('trim', explode(',', $skuText)) : [];
             $skus = array_values(array_unique(array_filter($skus, fn ($s) => $s !== '')));
             if ($skus === []) {
                 $skus = ['(no SKU found)'];

@@ -177,99 +177,21 @@ class Ebay3SyncController extends Controller
         $allLinkedVerified = $catalog->filterLinkedToVerified($linkedSkus);
         // Live cache often omits inventory for inactive rows — fill gaps from local map
         // so qty-matched inactive SKUs land in Inactive & Matched (not Mismatch).
-        $mpStock = MarketplaceListingStockResolver::classifyStockMapFromLiveOrLocal(
-            $liveService->peekCached(),
-            $this->ebay3StockMapForSkus($allLinkedVerified)
-        );
-        $classified = $catalog->classifyLinkedInventoryMatch($linkedSkus, $mpStock, marketplace: 'ebay3');
-        $counts = $classified['counts'] ?? $emptyCounts;
-        $counts['all'] = $catalog->countDistinctAllSkus();
-        $counts['matched_inactive'] = 0;
-        $counts['mismatch_inactive'] = 0;
-
         if (! $catalog->hasAnyActive()) {
             $apiError = trim(($apiError ? $apiError.' ' : '').'Shared Shopify live catalog is empty — refresh Shopify from Marketplace Manager.');
         }
 
-        $matchedQty = $classified['matched'] ?? [];
-        $mismatchQty = $classified['mismatch'] ?? [];
-        $linkedMismatchQty = $classified['linked_mismatch'] ?? [];
-        $zeroQty = $classified['zero'] ?? [];
-
-        if ($mismatchQty !== []) {
-            $liveShopify = MarketplaceListingStockResolver::liveSkuShopifyQtyMapForSkus($mismatchQty);
-            if ($liveShopify === []) {
-                $liveShopify = MarketplaceListingStockResolver::catalogShopifyQtyMapForSkus($mismatchQty);
-            }
-            $metricMap = $this->ebay3MetricMapForSkus($mismatchQty);
-            $needKeys = [];
-            foreach ($mismatchQty as $sku) {
-                $metric = $metricMap[$sku] ?? null;
-                if (! $this->isShopifySkuLinkedOnEbay3($metric, (string) $sku)) {
-                    continue;
-                }
-                $needKeys[] = (string) $sku;
-                $pid = (string) ($metric->product_id ?? '');
-                if ($pid !== '') {
-                    $needKeys[] = $pid;
-                }
-            }
-            $liveMpByUpper = [];
-            $seenLiveSku = [];
-            if ($needKeys !== []) {
-                foreach ($liveService->liveDetailsByProductIds(array_slice(array_values(array_unique($needKeys)), 0, 160)) as $row) {
-                    $sku = trim((string) ($row['sku'] ?? ''));
-                    $skuKey = strtoupper($sku);
-                    if ($sku === '' || isset($seenLiveSku[$skuKey]) || ! array_key_exists('inventory', $row) || $row['inventory'] === null) {
-                        continue;
-                    }
-                    $seenLiveSku[$skuKey] = true;
-                    $qty = (int) $row['inventory'];
-                    $liveMpByUpper[$skuKey] = $qty;
-                    $norm = ShopifySku::normalizeSkuForShopifyLookup($sku);
-                    if ($norm !== '') {
-                        $liveMpByUpper[$norm] = $qty;
-                    }
-                }
-            }
-            $reconciled = MarketplaceListingStockResolver::reconcileLinkedTabsWithLiveQty(
-                $matchedQty,
-                $mismatchQty,
-                $zeroQty,
-                $liveShopify,
-                $liveMpByUpper,
-                'ebay3'
-            );
-            $matchedQty = $reconciled['matched'];
-            $mismatchQty = $reconciled['mismatch'];
-            $linkedMismatchQty = $reconciled['linked_mismatch'] ?? $linkedMismatchQty;
-            $zeroQty = $reconciled['zero'];
-            $counts['matched'] = count($matchedQty);
-            $counts['mismatch'] = count($mismatchQty);
-            $counts['zero'] = count($zeroQty);
-            $counts['linked'] = $counts['matched'] + $counts['mismatch'] + $counts['zero'];
-            $counts['linked_with_inv'] = $counts['matched'];
-            $counts['linked_zero_inv'] = $counts['zero'];
-        }
-
-        $liveRows = $liveService->peekCached();
-        if (! is_array($liveRows) || $liveRows === []) {
-            $liveRows = $liveService->all(false);
-        }
-        $overlay = MarketplacePortalStatusTabs::overlayQtyAndPortal(
-            $counts,
-            $matchedQty,
-            $mismatchQty,
-            $zeroQty,
-            $liveRows
-        );
-        $counts = $overlay['counts'];
-        $linkedMismatchQty = MarketplacePortalStatusTabs::withoutInactiveSkus($linkedMismatchQty, $liveRows ?? null);
-        $counts['linked_mismatch'] = count($linkedMismatchQty);
-        $matchedActive = $overlay['matchedActive'];
-        $matchedInactive = $overlay['matchedInactive'];
-        $mismatchActive = $overlay['mismatchActive'];
-        $mismatchInactive = $overlay['mismatchInactive'];
+        $tabs = $this->ebay3QtyTabs($liveService, $catalog, $linkedSkus, $allLinkedVerified, $emptyCounts);
+        $counts = $tabs['counts'];
+        $matchedQty = $tabs['matchedQty'];
+        $mismatchQty = $tabs['mismatchQty'];
+        $linkedMismatchQty = $tabs['linkedMismatchQty'];
+        $zeroQty = $tabs['zeroQty'];
+        $liveRows = $tabs['liveRows'];
+        $matchedActive = $tabs['matchedActive'];
+        $matchedInactive = $tabs['matchedInactive'];
+        $mismatchActive = $tabs['mismatchActive'];
+        $mismatchInactive = $tabs['mismatchInactive'];
 
         $portalTabs = ['matched_inactive', 'mismatch_inactive'];
         if (in_array($linkTab, $portalTabs, true)) {
@@ -954,7 +876,7 @@ class Ebay3SyncController extends Controller
         );
         $classified = $catalog->classifyLinkedInventoryMatch($linkedSkus, $mpStock, marketplace: 'ebay3');
 
-        return MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope);
+        return MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope, 'ebay3');
     }
 
     public function pushOrderToShopify(Request $request): JsonResponse
@@ -1283,6 +1205,133 @@ class Ebay3SyncController extends Controller
         }
 
         return $stateIndex['byNorm'][$norm] ?? null;
+    }
+
+    /**
+     * Inv SKU Mismatch / Active SKU tab lists for eBay 3. The listings page and /map-issues both read
+     * this, so the two numbers cannot differ.
+     *
+     * @param  array<int, string>  $linkedSkus
+     * @param  array<int, string>  $allLinkedVerified
+     * @param  array<string, int>  $emptyCounts
+     * @return array<string, mixed>
+     */
+    protected function ebay3QtyTabs(Ebay3LiveListingsService $liveService, ShopifyLiveVerifiedCatalogService $catalog, array $linkedSkus, array $allLinkedVerified, array $emptyCounts): array
+    {
+        $mpStock = MarketplaceListingStockResolver::classifyStockMapFromLiveOrLocal(
+            $liveService->peekCached(),
+            $this->ebay3StockMapForSkus($allLinkedVerified)
+        );
+        $classified = $catalog->classifyLinkedInventoryMatch($linkedSkus, $mpStock, marketplace: 'ebay3');
+        $counts = $classified['counts'] ?? $emptyCounts;
+        $counts['all'] = $catalog->countDistinctAllSkus();
+        $counts['matched_inactive'] = 0;
+        $counts['mismatch_inactive'] = 0;
+
+        $matchedQty = $classified['matched'] ?? [];
+        $mismatchQty = $classified['mismatch'] ?? [];
+        $linkedMismatchQty = $classified['linked_mismatch'] ?? [];
+        $zeroQty = $classified['zero'] ?? [];
+
+        if ($mismatchQty !== []) {
+            $liveShopify = MarketplaceListingStockResolver::liveSkuShopifyQtyMapForSkus($mismatchQty);
+            if ($liveShopify === []) {
+                $liveShopify = MarketplaceListingStockResolver::catalogShopifyQtyMapForSkus($mismatchQty);
+            }
+            $metricMap = $this->ebay3MetricMapForSkus($mismatchQty);
+            $needKeys = [];
+            foreach ($mismatchQty as $sku) {
+                $metric = $metricMap[$sku] ?? null;
+                if (! $this->isShopifySkuLinkedOnEbay3($metric, (string) $sku)) {
+                    continue;
+                }
+                $needKeys[] = (string) $sku;
+                $pid = (string) ($metric->product_id ?? '');
+                if ($pid !== '') {
+                    $needKeys[] = $pid;
+                }
+            }
+            $liveMpByUpper = [];
+            $seenLiveSku = [];
+            if ($needKeys !== []) {
+                foreach ($liveService->liveDetailsByProductIds(array_slice(array_values(array_unique($needKeys)), 0, 160)) as $row) {
+                    $sku = trim((string) ($row['sku'] ?? ''));
+                    $skuKey = strtoupper($sku);
+                    if ($sku === '' || isset($seenLiveSku[$skuKey]) || ! array_key_exists('inventory', $row) || $row['inventory'] === null) {
+                        continue;
+                    }
+                    $seenLiveSku[$skuKey] = true;
+                    $qty = (int) $row['inventory'];
+                    $liveMpByUpper[$skuKey] = $qty;
+                    $norm = ShopifySku::normalizeSkuForShopifyLookup($sku);
+                    if ($norm !== '') {
+                        $liveMpByUpper[$norm] = $qty;
+                    }
+                }
+            }
+            $reconciled = MarketplaceListingStockResolver::reconcileLinkedTabsWithLiveQty(
+                $matchedQty,
+                $mismatchQty,
+                $zeroQty,
+                $liveShopify,
+                $liveMpByUpper,
+                'ebay3'
+            );
+            $matchedQty = $reconciled['matched'];
+            $mismatchQty = $reconciled['mismatch'];
+            $linkedMismatchQty = $reconciled['linked_mismatch'] ?? $linkedMismatchQty;
+            $zeroQty = $reconciled['zero'];
+            $counts['matched'] = count($matchedQty);
+            $counts['mismatch'] = count($mismatchQty);
+            $counts['zero'] = count($zeroQty);
+            $counts['linked'] = $counts['matched'] + $counts['mismatch'] + $counts['zero'];
+            $counts['linked_with_inv'] = $counts['matched'];
+            $counts['linked_zero_inv'] = $counts['zero'];
+        }
+
+        $liveRows = $liveService->peekCached();
+        if (! is_array($liveRows) || $liveRows === []) {
+            $liveRows = $liveService->all(false);
+        }
+        $overlay = MarketplacePortalStatusTabs::overlayQtyAndPortal(
+            $counts,
+            $matchedQty,
+            $mismatchQty,
+            $zeroQty,
+            $liveRows
+        );
+        $counts = $overlay['counts'];
+        $linkedMismatchQty = MarketplacePortalStatusTabs::withoutInactiveSkus($linkedMismatchQty, $liveRows ?? null);
+        $counts['linked_mismatch'] = count($linkedMismatchQty);
+        $matchedActive = $overlay['matchedActive'];
+        $matchedInactive = $overlay['matchedInactive'];
+        $mismatchActive = $overlay['mismatchActive'];
+        $mismatchInactive = $overlay['mismatchInactive'];
+
+        return compact('counts', 'matchedQty', 'mismatchQty', 'linkedMismatchQty', 'zeroQty', 'liveRows', 'matchedActive', 'matchedInactive', 'mismatchActive', 'mismatchInactive');
+    }
+
+    /**
+     * SKUs on the eBay 3 Inv SKU Mismatch tab, computed by the same code as the listings page.
+     *
+     * @return list<string>
+     */
+    public function activeMismatchSkusForMapIssues(): array
+    {
+        if (! Schema::hasTable('shopify_skus')) {
+            return [];
+        }
+        $liveService = app(Ebay3LiveListingsService::class);
+        $catalog = app(ShopifyLiveVerifiedCatalogService::class);
+        if (! $catalog->tablesReady() || ! $catalog->hasAnyActive()) {
+            return [];
+        }
+        $linkedSkus = MarketplacePortalStatusTabs::withoutAbsentSkus($this->linkedEbay3Skus(), $liveService->peekCached());
+        $allLinkedVerified = $catalog->filterLinkedToVerified($linkedSkus);
+        $emptyCounts = ['all' => 0, 'matched' => 0, 'matched_inactive' => 0, 'mismatch' => 0, 'linked_mismatch' => 0, 'mismatch_inactive' => 0, 'zero' => 0, 'unlinked' => 0, 'linked' => 0];
+        $tabs = $this->ebay3QtyTabs($liveService, $catalog, $linkedSkus, $allLinkedVerified, $emptyCounts);
+
+        return array_values(array_map('strval', $tabs['mismatchActive'] ?? []));
     }
 
     /**

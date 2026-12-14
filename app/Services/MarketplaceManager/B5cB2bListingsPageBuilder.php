@@ -723,7 +723,7 @@ class B5cB2bListingsPageBuilder
             $this->stockMapForSkus($verified)
         );
         $classified = $catalog->classifyLinkedInventoryMatch($linkedSkus, $mpStock, marketplace: 'b5cb2b') ?? [];
-        $mismatch = MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope);
+        $mismatch = MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope, 'b5cb2b');
         if ($scope !== 'linked_mismatch') {
             $this->rememberMismatchSkus($mismatch);
         }

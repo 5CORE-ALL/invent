@@ -1572,7 +1572,7 @@ class ReverbSyncController extends Controller
         $mismatchQty = $classified['mismatch'] ?? [];
         $linkedMismatchQty = $classified['linked_mismatch'] ?? [];
         $scope = strtolower((string) $request->input('scope', $request->input('link', 'all')));
-        $mismatch = \App\Services\MarketplaceManager\MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope);
+        $mismatch = \App\Services\MarketplaceManager\MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope, 'reverb');
 
         $requested = $request->input('skus');
         if (is_array($requested) && $requested !== []) {

@@ -906,7 +906,7 @@ class TopDawgSyncController extends Controller
             return [];
         }
 
-        return MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope);
+        return MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope, 'topdawg');
     }
 
     public function pushOrderToShopify(Request $request): JsonResponse

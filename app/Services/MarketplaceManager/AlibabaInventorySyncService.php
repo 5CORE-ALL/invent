@@ -25,13 +25,9 @@ class AlibabaInventorySyncService
      */
     public static function inventorySyncFailed(): bool
     {
-        if (Cache::get(self::SYNC_STATE_KEY) === 'failed') {
-            return true;
-        }
-
-        $attempts = Cache::get('mm.sku_push.attempts.alibaba', []);
-
-        return is_array($attempts) && $attempts !== [];
+        // Only the channel-wide state counts. A few SKUs waiting in retry backoff (e.g. one product Alibaba
+        // deleted) used to flag the whole channel as "Inventory push failed" and hide its real count.
+        return Cache::get(self::SYNC_STATE_KEY) === 'failed';
     }
 
     /**
@@ -43,11 +39,13 @@ class AlibabaInventorySyncService
         $failed = (int) ($result['failed'] ?? 0);
         $rateLimited = ! empty($result['rate_limited']);
         $message = strtolower((string) ($result['message'] ?? ''));
+        // Alibaba is "not accepting updates" only when the push got nothing through (or was throttled / lost
+        // its token). Some SKUs failing while others updated is a per-SKU problem, not a channel failure.
         $blocked = $rateLimited
-            || $failed > 0
+            || ($failed >= 3 && $updated === 0)
             || str_contains($message, 'frequency')
             || str_contains($message, 'access token')
-            || str_contains($message, 'inventory update failed');
+            || ($updated === 0 && str_contains($message, 'inventory update failed'));
 
         if ($updated > 0 && ! $blocked) {
             Cache::put(self::SYNC_STATE_KEY, 'ok', now()->addHours(12));
@@ -168,20 +166,26 @@ class AlibabaInventorySyncService
         $invResult = $this->aliExpressApi->batchUpdateInventory($inventoryRows);
         $pushed = (int) ($invResult['updated'] ?? 0);
         $failedSkus = array_fill_keys(array_map('strval', $invResult['failed_skus'] ?? []), true);
+        // Listings that hold no stock on Alibaba (made-to-order products): nothing to write, not a failure.
+        $noStock = array_fill_keys(array_map('strval', $invResult['unsupported_skus'] ?? []), true);
+        $skipped += count($noStock);
         if ($pushed > 0) {
             $okRows = array_values(array_filter(
                 $inventoryRows,
                 static fn (array $row): bool => ! isset($failedSkus[(string) ($row['sku_code'] ?? '')])
+                    && ! isset($noStock[(string) ($row['sku_code'] ?? '')])
             ));
             $this->updateLocalStock($okRows);
             $this->updateLocalPlatformQuantities($okRows);
         }
         if (! empty($invResult['success'])) {
+            $synced = count($inventoryRows) - count($noStock);
             $result = [
-                'updated' => count($inventoryRows),
+                'updated' => $synced,
                 'failed' => 0,
                 'skipped' => $skipped,
-                'message' => 'Synced '.count($inventoryRows).' SKU(s) to Alibaba and local platform.',
+                'message' => 'Synced '.$synced.' SKU(s) to Alibaba and local platform.'
+                    .($noStock !== [] ? ' '.count($noStock).' SKU(s) skipped: the Alibaba listing keeps no stock ('.implode(', ', array_slice(array_keys($noStock), 0, 5)).').' : ''),
             ];
             self::rememberSyncResult($result);
 
@@ -399,12 +403,15 @@ class AlibabaInventorySyncService
             ]);
             $invResult = $this->aliExpressApi->batchUpdateInventory($inventoryRows);
             $updated = (int) ($invResult['updated'] ?? 0);
-            $failed = count($inventoryRows) - $updated;
+            $noStock = array_fill_keys(array_map('strval', $invResult['unsupported_skus'] ?? []), true);
+            $skipped += count($noStock);
+            $failed = max(0, count($inventoryRows) - $updated - count($noStock));
             if ($updated > 0) {
                 $failedSkus = array_fill_keys(array_map('strval', $invResult['failed_skus'] ?? []), true);
                 $okRows = array_values(array_filter(
                     $inventoryRows,
                     static fn (array $row): bool => ! isset($failedSkus[(string) ($row['sku_code'] ?? '')])
+                        && ! isset($noStock[(string) ($row['sku_code'] ?? '')])
                 ));
                 $this->updateLocalStock($okRows);
                 $this->updateLocalPlatformQuantities($okRows);
@@ -559,7 +566,11 @@ class AlibabaInventorySyncService
             }
         }
 
-        return null;
+        // The map may be keyed by the normalised SKU (spaces / hyphens), as the mismatch tab reads it.
+        // Without this a SKU such as "DS CH YLW REST-LVR" counted as unknown and was never pushed.
+        $found = MarketplaceListingStockResolver::qtyFromMap($shopifyQty, $sku);
+
+        return $found === null ? null : (int) $found;
     }
 
     /**

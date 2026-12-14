@@ -793,7 +793,7 @@ class Ebay2InventorySyncService
      * eBay 291 means this item_id is ended. Remember that so it leaves Inv SKU Mismatch
      * and the next push can use a live relist of the same SKU when one exists.
      */
-    protected function markItemEnded(string $itemId): void
+    protected function markItemEnded(string $itemId, string $reason = 'Unsold / ended'): void
     {
         $itemId = trim($itemId);
         if ($itemId === '' || ! Schema::hasTable('ebay_2_metrics') || ! Schema::hasColumn('ebay_2_metrics', 'listing_status')) {
@@ -802,7 +802,7 @@ class Ebay2InventorySyncService
 
         $update = ['listing_status' => 'ENDED'];
         if (Schema::hasColumn('ebay_2_metrics', 'inactive_reason')) {
-            $update['inactive_reason'] = 'Unsold / ended';
+            $update['inactive_reason'] = $reason;
         }
         Ebay2Metric::query()->where('item_id', $itemId)->update($update);
         try {
@@ -978,6 +978,19 @@ class Ebay2InventorySyncService
                 self::markTradingLimited();
 
                 return ['ok' => false, 'rate_limited' => true, 'message' => $lastMessage];
+            }
+            if (stripos($lastMessage, '21920397') !== false
+                || preg_match('/removed for (a )?policy violation|removed for violating/i', $lastMessage)) {
+                // eBay took this listing down; it can never be updated. Park it as ended so it
+                // leaves the mismatch tab/count instead of failing on every push.
+                $this->markItemEnded($itemId, 'Removed by eBay (policy violation)');
+
+                return [
+                    'ok' => false,
+                    'skipped' => true,
+                    'rate_limited' => false,
+                    'message' => 'Listing removed by eBay for a policy violation — skipped.',
+                ];
             }
             if (! $allowRelist && $this->ebay2Api->listingLooksEnded($lastMessage)) {
                 $this->markItemEnded($itemId);

@@ -41,13 +41,13 @@ class MappingChannelCounts
     private const INACTIVE_PAGE_CACHE_TTL_DAYS = 7;
 
     /**
-     * Channels whose inventory push is not updating the marketplace (TopDawg returns 403,
-     * Alibaba is not accepting inventory updates), so their mismatch SKUs are not counted
-     * on /map-issues or in the sidebar total.
+     * Channels whose inventory push is never counted on /map-issues or in the sidebar total
+     * (TopDawg returns 403). Alibaba is not listed: it is counted whenever its inventory push
+     * works, and withoutFailedInventorySync() flags it only while Alibaba rejects updates.
      *
      * @var list<string>
      */
-    public const NOT_COUNTED = ['topdawg', 'alibaba'];
+    public const NOT_COUNTED = ['topdawg'];
 
     public static function isNotCounted(string $slug): bool
     {
@@ -92,6 +92,14 @@ class MappingChannelCounts
             $alibabaFailed = false;
         }
         if (! $alibabaFailed) {
+            // Alibaba works again: drop the saved "push failed" flag and recount it on the next 5-minute run.
+            foreach ($rows as $i => $row) {
+                if (is_array($row) && self::normalize((string) ($row['channel_slug'] ?? '')) === 'alibaba' && ! empty($row['not_counted'])) {
+                    unset($rows[$i]['not_counted'], $rows[$i]['inventory_push'], $rows[$i]['inventory_push_label'], $rows[$i]['inventory_push_detail']);
+                    self::markChannelStale('alibaba');
+                }
+            }
+
             return $rows;
         }
 

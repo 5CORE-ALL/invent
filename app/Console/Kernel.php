@@ -82,6 +82,7 @@ class Kernel extends ConsoleKernel
         \App\Console\Commands\Ebay2SwitchAdsToLiveListings::class,
         \App\Console\Commands\AssignAmzListingVariationVerifyDailyTask::class,
         \App\Console\Commands\AssignMissingMappingDailyTask::class,
+        \App\Console\Commands\RunMapIssuesPush::class,
         \App\Console\Commands\UpdateEbayOneBudget::class,
         \App\Console\Commands\AutoUpdateAmazonFbaOverKwBids::class,
         \App\Console\Commands\AutoUpdateAmazonFbaUnderKwBids::class,
@@ -2540,6 +2541,16 @@ class Kernel extends ConsoleKernel
                 ->runInBackground()
                 ->appendOutputTo($log);
         }
+
+        // /map-issues "Push Shopify inventory" button: picks up a run the page queued and pushes one marketplace
+        // at a time. Every minute, in-process (no queue worker); exits at once when no run is waiting.
+        $schedule->command('mm:run-map-issues-push')
+            ->everyMinute()
+            ->timezone('Asia/Kolkata')
+            ->name('mm-run-map-issues-push')
+            ->withoutOverlapping(240)
+            ->runInBackground()
+            ->appendOutputTo($log);
 
         // Missing Mapping (/map-issues) — daily badge count task → tech-support@5core.com
         $ist($schedule->command('tasks:assign-missing-mapping-daily')

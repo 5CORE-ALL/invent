@@ -274,6 +274,75 @@ class AlibabaInventoryUpdateTest extends TestCase
         $this->assertSame(['14B LED'], $result['failed_skus']);
     }
 
+    public function test_listing_that_keeps_no_stock_is_skipped_and_not_written_again(): void
+    {
+        Http::fake(function ($request) {
+            $method = (string) ($request['method'] ?? '');
+            if ($method === '/icbu/product/get') {
+                return Http::response(['product' => ['subject' => 'Karaoke mic', 'productType' => 'sourcing']]);
+            }
+            if ($method === '/icbu/product/inventory/get') {
+                return Http::response(['result' => ['data_list' => [], 'success' => true], 'code' => '0']);
+            }
+
+            return Http::response(['type' => 'ISP', 'message' => 'Inventory is invalid.', 'request_id' => 'abc']);
+        });
+
+        $row = [[
+            'product_id' => '10000043398397',
+            'sku_code' => 'PM 817 CH',
+            'inventory' => 341,
+            'shopify_qty' => 341,
+        ]];
+
+        $first = app(AlibabaApiService::class)->batchUpdateInventory($row);
+        $this->assertTrue($first['success'], $first['message'] ?? '');
+        $this->assertSame(0, $first['updated']);
+        $this->assertSame(['PM 817 CH'], $first['unsupported_skus']);
+        $this->assertSame([], $first['failed_skus']);
+
+        // Second run: remembered, so Alibaba is not called for this product at all.
+        Http::fake(fn () => Http::response(['message' => 'must not be called'], 500));
+        $second = app(AlibabaApiService::class)->batchUpdateInventory($row);
+        $this->assertTrue($second['success']);
+        $this->assertSame(['PM 817 CH'], $second['unsupported_skus']);
+        Http::assertNothingSent();
+    }
+
+    public function test_inventory_push_treats_a_200_gateway_error_body_as_a_failure(): void
+    {
+        Http::fake(function ($request) {
+            $method = (string) ($request['method'] ?? '');
+            if ($method === '/icbu/product/get') {
+                return Http::response([
+                    'product' => [
+                        'productSku' => [
+                            'skus' => [[
+                                'skuCode' => '14B LED',
+                                'skuId' => 10001889397471,
+                                'inventoryDTOList' => [['inventory' => 10, 'storeCode' => 'US_LOCAL_01']],
+                            ]],
+                        ],
+                    ],
+                ]);
+            }
+
+            // What Alibaba really sends for a refused write: HTTP 200, no code, no result.
+            return Http::response(['type' => 'ISP', 'message' => 'Inventory is invalid.', 'request_id' => 'abc']);
+        });
+
+        $result = app(AlibabaApiService::class)->batchUpdateInventory([[
+            'product_id' => '160000043250883',
+            'sku_code' => '14B LED',
+            'inventory' => 77,
+            'shopify_qty' => 77,
+        ]]);
+
+        $this->assertFalse($result['success']);
+        $this->assertSame(0, $result['updated']);
+        $this->assertStringContainsString('Inventory is invalid', $result['message']);
+    }
+
     public function test_inventory_push_skips_a_sku_that_already_has_the_right_stock(): void
     {
         Http::fake(function ($request) {

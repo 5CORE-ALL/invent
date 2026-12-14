@@ -139,3 +139,6 @@
                             <button type="button" class="btn btn-primary" id="listing-publish-status-close" hidden>Close</button>
                         </div>
                     </div>
+
+{{-- Asks for fields a marketplace says are missing, then publishes again (any channel that answers with missing_attributes). --}}
+@include('partials.temu-missing-attributes')

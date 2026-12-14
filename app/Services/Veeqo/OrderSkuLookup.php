@@ -46,6 +46,18 @@ class OrderSkuLookup
             $this->collect($found, $want, fn (array $missing) => $this->pairs($table, 'order_id', 'seller_sku', array_values(array_filter($missing, 'ctype_digit'))));
         }
 
+        // Other marketplaces' order tables (an order can be keyed by order number or order id).
+        foreach (['reverb_order_metrics', 'topdawg_order_metrics', 'shein_order_metrics', 'faire_order_metrics', 'newegg_order_metrics',
+            'alibaba_order_metrics', 'aliexpress_order_metrics', 'ebay1_order_metrics', 'ebay2_order_metrics', 'ebay3_order_metrics'] as $table) {
+            $this->collect($found, $want, fn (array $missing) => $this->pairs($table, 'order_number', 'sku', $missing));
+            $this->collect($found, $want, fn (array $missing) => $this->pairs($table, 'order_id', 'sku', $missing));
+        }
+        // Order Fulfillment: tracked orders, manually added orders and 4Seller orders.
+        $this->collect($found, $want, fn (array $missing) => $this->pairs('order_fulfillment_trackings', 'order_id', 'sku', $missing));
+        $this->collect($found, $want, fn (array $missing) => $this->pairs('order_fulfillment_manual_orders', 'order_id', 'sku', $missing));
+        $this->collect($found, $want, fn (array $missing) => $this->pairs('fourseller_orders', 'order_number', 'shop_sku', $missing));
+        $this->collect($found, $want, fn (array $missing) => $this->pairs('fourseller_orders', 'order_number', 'stock_sku', $missing));
+
         $byOrder = [];
         foreach ($found as $variant => $skus) {
             $order = $aliases[(string) $variant] ?? (string) $variant;
@@ -53,6 +65,46 @@ class OrderSkuLookup
         }
 
         return array_map(fn (array $skus) => implode(', ', array_keys($skus)), $byOrder);
+    }
+
+    /**
+     * SKUs for tracking numbers (UPS / Shippo lines carry a tracking number, not an order number).
+     *
+     * @param  list<string>  $trackingNumbers
+     * @return array<string, string> tracking number => comma-separated SKUs
+     */
+    public function forTrackings(array $trackingNumbers): array
+    {
+        $want = array_values(array_unique(array_filter(array_map(fn ($t) => trim((string) $t), $trackingNumbers))));
+        if ($want === []) {
+            return [];
+        }
+        $found = [];
+        $this->collect($found, $want, fn (array $missing) => $this->pairs('veeqo_billing_shipments', 'tracking_number', 'skus', $missing, true));
+        $this->collect($found, $want, fn (array $missing) => $this->pairs('order_fulfillment_trackings', 'tracking_number', 'sku', $missing));
+        $this->collect($found, $want, fn (array $missing) => $this->pairs('fourseller_orders', 'tracking_no', 'shop_sku', $missing));
+
+        // A tracking number that belongs to a Veeqo / fulfillment order whose SKU is only known under the order number.
+        $missing = array_values(array_diff($want, array_keys($found)));
+        if ($missing !== [] && $this->has('veeqo_billing_shipments', ['tracking_number', 'order_number'])) {
+            try {
+                $orderOf = DB::table('veeqo_billing_shipments')->whereIn('tracking_number', $missing)
+                    ->whereNotNull('order_number')->where('order_number', '!=', '')
+                    ->pluck('order_number', 'tracking_number')->all();
+                $bySku = $this->forOrders(array_values(array_unique(array_map('strval', $orderOf))));
+                foreach ($orderOf as $tracking => $order) {
+                    if (isset($bySku[(string) $order])) {
+                        foreach ($this->split($bySku[(string) $order]) as $one) {
+                            $found[(string) $tracking][$one] = true;
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return array_map(fn (array $skus) => implode(', ', array_keys($skus)), $found);
     }
 
     /**

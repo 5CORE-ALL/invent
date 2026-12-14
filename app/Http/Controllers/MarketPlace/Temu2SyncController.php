@@ -1179,7 +1179,7 @@ class Temu2SyncController extends Controller
         $linkedMismatchQty = $classified['linked_mismatch'] ?? [];
         $scope = strtolower((string) $request->input('scope', $request->input('link', 'all')));
         // Inv SKU Mismatch only — Active SKU / Inactive SKU tabs are Temu Seller Center status, not qty buckets.
-        $mismatch = \App\Services\MarketplaceManager\MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope);
+        $mismatch = \App\Services\MarketplaceManager\MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope, 'temu2');
 
         $offset = max(0, (int) $request->input('offset', 0));
         $limit = max(1, min(40, (int) $request->input('limit', 25)));

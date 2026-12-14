@@ -373,6 +373,7 @@ class AlibabaApiService extends AliExpressApiService
         }
 
         $byProduct = [];
+        $seenRows = [];
         foreach ($rows as $row) {
             $productId = trim((string) ($row['product_id'] ?? ''));
             $skuCode = trim((string) ($row['sku_code'] ?? $row['sku'] ?? ''));
@@ -387,6 +388,12 @@ class AlibabaApiService extends AliExpressApiService
                     (int) $row['shopify_qty']
                 );
             }
+            // The link table can hold the same product + SKU twice; write it once.
+            $dupeKey = $productId.'|'.strtoupper($skuCode);
+            if (isset($seenRows[$dupeKey])) {
+                continue;
+            }
+            $seenRows[$dupeKey] = true;
             $byProduct[$productId][] = [
                 'sku_code' => $skuCode,
                 'inventory' => $inventory,
@@ -406,10 +413,19 @@ class AlibabaApiService extends AliExpressApiService
         $errors = [];
         $failedSkus = [];
         $rateLimited = false;
+        $unsupported = [];
+        $writtenSkus = [];
         $productIds = array_keys($byProduct);
 
         foreach ($productIds as $index => $productId) {
             $group = $byProduct[$productId];
+            if (\Illuminate\Support\Facades\Cache::has(self::NO_STOCK_PREFIX.$productId)) {
+                foreach ($group as $item) {
+                    $unsupported[] = $item['sku_code'];
+                }
+
+                continue;
+            }
             $resolved = $this->icbuInventoryItems((string) $productId, $group);
             if (! empty($resolved['rate_limited'])) {
                 $this->httpTimeout = $savedTimeout;
@@ -436,7 +452,8 @@ class AlibabaApiService extends AliExpressApiService
 
             foreach ($resolved['missing'] as $skuCode) {
                 $failedSkus[] = $skuCode;
-                $errors[] = $skuCode.': '.$resolved['error'];
+                $errors[] = $skuCode.': '.$resolved['error']
+                    .(($resolved['product_found'] ?? true) === false ? ' (Alibaba product '.$productId.')' : '');
             }
 
             if ($resolved['items'] !== []) {
@@ -482,8 +499,32 @@ class AlibabaApiService extends AliExpressApiService
                         break;
                     }
                 }
+                // A listing with no SKU variations and no stock fields at all (e.g. a made-to-order "sourcing"
+                // product) has nowhere to hold stock: Alibaba answers "Inventory is invalid." to a product-level
+                // write. That is not a failure to retry every few minutes, so remember it and skip the product.
+                $holdsNoStock = $failure !== null
+                    && $built['list'] === []
+                    && $built['product_level'] !== null
+                    && ($resolved['nodes'] ?? []) === []
+                    && stripos($failure, 'inventory is invalid') !== false;
                 if ($failure === null) {
                     $updated += count($built['sent']);
+                    foreach ($built['sent'] as $sentSku) {
+                        $writtenSkus[strtoupper((string) $sentSku)] = true;
+                    }
+                } elseif ($holdsNoStock) {
+                    try {
+                        \Illuminate\Support\Facades\Cache::put(self::NO_STOCK_PREFIX.$productId, 1, now()->addDays(7));
+                    } catch (\Throwable) {
+                        // Cache is optional.
+                    }
+                    foreach ($built['sent'] as $skuCode) {
+                        $unsupported[] = (string) $skuCode;
+                    }
+                    \Illuminate\Support\Facades\Log::info('Alibaba inventory: listing keeps no stock, skipped', [
+                        'product_id' => (string) $productId,
+                        'skus' => $built['sent'],
+                    ]);
                 } else {
                     if (($resolved['product_found'] ?? true) === false && stripos($failure, 'does not exist') !== false) {
                         $failure .= ' Alibaba has no product '.$productId.' (deleted or the id changed) - re-sync the Alibaba link map.';
@@ -522,6 +563,19 @@ class AlibabaApiService extends AliExpressApiService
         $this->httpTimeout = $savedTimeout;
         $this->httpConnectTimeout = $savedConnect;
 
+        // The link table can hold one SKU on two Alibaba products (one live, one deleted). When the live
+        // one took the write, the dead duplicate must not keep the SKU in the failed list.
+        if ($writtenSkus !== []) {
+            $failedSkus = array_values(array_filter(
+                $failedSkus,
+                static fn ($s): bool => ! isset($writtenSkus[strtoupper((string) $s)])
+            ));
+            $errors = array_values(array_filter($errors, static function ($e) use ($writtenSkus): bool {
+                $sku = strtoupper(trim((string) strstr((string) $e, ': ', true)));
+
+                return $sku === '' || ! isset($writtenSkus[$sku]);
+            }));
+        }
         $failedSkus = array_values(array_unique($failedSkus));
         $shown = array_slice(array_values(array_unique($errors)), 0, 2);
         $extra = count($errors) - count($shown);
@@ -536,9 +590,13 @@ class AlibabaApiService extends AliExpressApiService
             'updated' => $updated,
             'errors' => $errors,
             'failed_skus' => $failedSkus,
+            'unsupported_skus' => array_values(array_unique($unsupported)),
             'rate_limited' => $rateLimited,
         ];
     }
+
+    /** Cache key prefix: product ids whose listing holds no stock at all (stock writes are skipped for a week). */
+    public const NO_STOCK_PREFIX = 'alibaba.inventory.no_stock.';
 
     /** Cache key of the last Alibaba inventory-write rejection (shown as a banner). */
     public const WRITE_BLOCK_KEY = 'alibaba.inventory.write_block';
@@ -623,6 +681,59 @@ class AlibabaApiService extends AliExpressApiService
             'error' => '',
             'rate_limited' => false,
         ];
+    }
+
+    /**
+     * Diagnostics only: the raw Alibaba answers around one stock write, so a write that "succeeds" but
+     * does not change what we read back can be understood. Writes only when $writeQty is given.
+     *
+     * @return array<string, mixed>
+     */
+    public function debugStockWrite(string $productId, string $skuCode, ?int $writeQty = null): array
+    {
+        $this->useIcbuRest();
+        $out = ['product_id' => $productId, 'sku_code' => $skuCode];
+
+        $resolved = $this->icbuInventoryItems($productId, [['sku_code' => $skuCode, 'inventory' => (int) ($writeQty ?? 0)]]);
+        $out['resolved_items'] = $resolved['items'] ?? [];
+        $out['resolve_error'] = $resolved['error'] ?? '';
+        $out['sku_nodes_stock'] = array_map(function ($node) {
+            return is_array($node) ? array_intersect_key($node, array_flip([
+                'skuId', 'sku_id', 'skuCode', 'sku_code', 'inventory', 'inventoryList', 'inventory_list', 'stock',
+                'inventoryInfo', 'inventory_info', 'skuInventory', 'quantity',
+            ])) : $node;
+        }, is_array($resolved['nodes'] ?? null) ? $resolved['nodes'] : []);
+
+        // The product as Alibaba returns it, long text cut short, so the SKU / stock fields can be read.
+        $info = $this->getProductInfo($productId);
+        $shorten = function ($v) use (&$shorten) {
+            if (is_array($v)) {
+                return array_map($shorten, array_slice($v, 0, 25, true));
+            }
+
+            return is_string($v) && mb_strlen($v) > 80 ? mb_substr($v, 0, 80).'...' : $v;
+        };
+        $out['product_info_success'] = ! empty($info['success']);
+        $out['product_info'] = $shorten($info['data'] ?? ($info['message'] ?? $info));
+
+        sleep(1);
+        $before = $this->callRestGateway('/icbu/product/inventory/get', ['product_id' => $productId, 'language' => 'ENGLISH']);
+        $out['inventory_get_before'] = $before['data'] ?? $before;
+
+        if ($writeQty !== null && ($resolved['items'] ?? []) !== []) {
+            $skuId = (string) $resolved['items'][0]['skuId'];
+            $extra = $skuId === '-1'
+                ? ['inventory' => max(0, $writeQty)]
+                : ['sku_inventory' => [['sku_id' => (int) $skuId, 'inventory' => max(0, $writeQty)]]];
+            $out['write_request'] = ['product_id' => $productId] + $extra;
+            sleep(1);
+            $out['write_response'] = $this->callRestGateway(self::INVENTORY_WRITE_API, $out['write_request']);
+            sleep(3);
+            $after = $this->callRestGateway('/icbu/product/inventory/get', ['product_id' => $productId, 'language' => 'ENGLISH']);
+            $out['inventory_get_after'] = $after['data'] ?? $after;
+        }
+
+        return $out;
     }
 
     /**
@@ -1258,6 +1369,16 @@ class AlibabaApiService extends AliExpressApiService
         }
 
         $data = is_array($raw['data'] ?? null) ? $raw['data'] : [];
+
+        // HTTP 200 with a gateway error body, e.g. {"type":"ISP","message":"Inventory is invalid."}.
+        // A real answer carries "code":"0" and a "result" object, so this is a refusal, not a success.
+        $gatewayType = strtoupper(trim((string) ($data['type'] ?? '')));
+        if (in_array($gatewayType, ['ISP', 'ISV', 'SYSTEM', 'ERROR'], true) && ! isset($data['result'])) {
+            $message = trim((string) ($data['message'] ?? $data['msg'] ?? ''));
+
+            return $message !== '' ? $message : 'Alibaba refused the inventory update ('.$gatewayType.').';
+        }
+
         $flag = $data['success'] ?? null;
         if ($flag === false || $flag === 'false' || $flag === 0 || $flag === '0') {
             $message = trim((string) ($data['message'] ?? $data['msg'] ?? ''));

@@ -61,6 +61,31 @@ final class MarketplaceListingQtyMatchService
      */
     public function activeMismatchSkus(string $mmChannel, bool $fetchLiveIfCold = true): array
     {
+        $skus = $this->activeMismatchSkusRaw($mmChannel, $fetchLiveIfCold);
+        if ($skus === []) {
+            return [];
+        }
+
+        // A SKU the marketplace no longer lists (it was listed before, the local row is just old) is not a
+        // qty mismatch: nothing can be pushed to it. Drop SKUs that have no row at all in the live listings.
+        try {
+            $channel = strtolower(trim($mmChannel));
+            $pass = app(MarketplaceMismatchInventoryPass::class);
+            $live = in_array($channel, ['ebay1', 'ebay2', 'ebay3', 'shein'], true)
+                ? $pass->peekLiveRows($channel)
+                : $pass->localRowsForStateSplit($channel, false);
+
+            return MarketplacePortalStatusTabs::withoutUnlistedSkus($skus, is_array($live) ? $live : null);
+        } catch (\Throwable $e) {
+            return $skus;
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function activeMismatchSkusRaw(string $mmChannel, bool $fetchLiveIfCold = true): array
+    {
         // Shein: /map-issues must show the very list the Shein listings tab shows, so reuse the page's own logic.
         if (strtolower(trim($mmChannel)) === 'shein') {
             try {
@@ -70,7 +95,30 @@ final class MarketplaceListingQtyMatchService
             }
         }
 
+        // eBay 3: the listings page checks live eBay quantities before it lists a mismatch. /map-issues used the
+        // saved quantities only and showed hundreds the page did not (page 0, /map-issues 446). Use the page's code.
+        if (strtolower(trim($mmChannel)) === 'ebay3') {
+            try {
+                return Cache::remember('mm_ebay3_map_issues_active_v1', now()->addMinutes(5), static function (): array {
+                    return app(\App\Http\Controllers\MarketPlace\Ebay3SyncController::class)->activeMismatchSkusForMapIssues();
+                });
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('eBay 3 listings-tab mismatch list failed, using generic count: '.$e->getMessage());
+            }
+        }
+
         $mismatch = $this->mismatchSkus($mmChannel);
+
+        // The saved-qty classification above misses a SKU whose local qty was already set to an earlier push
+        // target while the marketplace itself still shows another qty (the listings tab shows it, the push button
+        // and the automatic push saw nothing). Add every linked SKU whose LIVE marketplace qty is off.
+        $rows = app(MarketplaceMismatchInventoryPass::class)->localRowsForStateSplit($mmChannel, false);
+        $liveRows = is_array($rows) ? $rows : null;
+        try {
+            $mismatch = array_values(array_merge($mismatch, $this->liveQtyMismatchSkus($mmChannel, $liveRows)));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('live qty mismatch discovery failed: '.$e->getMessage(), ['channel' => $mmChannel]);
+        }
         if ($mismatch === []) {
             return [];
         }
@@ -92,8 +140,6 @@ final class MarketplaceListingQtyMatchService
 
         // Same qty the listings tab shows. A local mapping qty here kept SKUs on
         // /map-issues after the marketplace page had already matched them.
-        $rows = app(MarketplaceMismatchInventoryPass::class)->localRowsForStateSplit($mmChannel, false);
-        $liveRows = is_array($rows) ? $rows : null;
         $shopify = MarketplaceListingStockResolver::liveSkuShopifyQtyMapForSkus($out);
         $mp = MarketplaceListingStockResolver::stockMapFromLiveListingRows($liveRows);
         if ($mp === []) {
@@ -110,6 +156,47 @@ final class MarketplaceListingQtyMatchService
         }
 
         return MarketplacePortalStatusTabs::withoutInactiveSkus($real, $liveRows);
+    }
+
+    /**
+     * Linked SKUs whose live marketplace qty (the qty the listings tab shows) is outside tolerance of Shopify.
+     * Empty when the live listing rows are missing or too few to trust.
+     *
+     * @param  array<int, mixed>|null  $liveRows
+     * @return list<string>
+     */
+    protected function liveQtyMismatchSkus(string $mmChannel, ?array $liveRows): array
+    {
+        if ($liveRows === null || count($liveRows) < 20) {
+            return [];
+        }
+        $mp = MarketplaceListingStockResolver::stockMapFromLiveListingRows($liveRows);
+        if ($mp === []) {
+            return [];
+        }
+        $linked = app(MarketplaceMismatchInventoryPass::class)->linkedSkus(strtolower(trim($mmChannel)));
+        if ($linked === []) {
+            return [];
+        }
+        $held = strtolower(trim($mmChannel)) === 'temu2' ? Temu2LowNroiAutoPush::lowSkuSet() : [];
+        $shopify = MarketplaceListingStockResolver::liveSkuShopifyQtyMapForSkus($linked);
+        $out = [];
+        foreach ($linked as $sku) {
+            $sku = (string) $sku;
+            if ($held !== [] && isset($held[strtoupper(trim($sku))])) {
+                continue;
+            }
+            $shopifyQty = MarketplaceListingStockResolver::qtyFromMap($shopify, $sku);
+            $liveQty = MarketplaceListingStockResolver::qtyFromMap($mp, $sku);
+            if ($shopifyQty === null || $liveQty === null) {
+                continue;
+            }
+            if (! MarketplaceLiveInventoryRules::qtyWithinMismatchTolerance((int) $shopifyQty, (int) $liveQty, $mmChannel)) {
+                $out[] = $sku;
+            }
+        }
+
+        return $out;
     }
 
     /**

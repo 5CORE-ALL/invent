@@ -766,7 +766,7 @@ class TikTokListingsPageBuilder
         );
         $classified = $catalog->classifyLinkedInventoryMatch($linkedSkus, $mpStock, marketplace: $this->channel) ?? [];
 
-        return MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope);
+        return MarketplaceListingStockResolver::qtyListForSyncScope($classified, $scope, $this->channel);
     }
 
     protected function forgetTikTokMismatchLiveCaches(): void

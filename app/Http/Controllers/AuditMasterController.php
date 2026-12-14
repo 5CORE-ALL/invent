@@ -382,7 +382,7 @@ class AuditMasterController extends Controller
 
     /**
      * Generic window-state snapshot used by both the 9AM Clear and
-     * 2PM Clear columns. Evaluated server-side so the front-end can
+     * 3PM Clear columns. Evaluated server-side so the front-end can
      * trust the times even if the user's clock is off.
      */
     private function shippingWindowState(int $fromHour, int $toHour, string $label): array
@@ -418,7 +418,7 @@ class AuditMasterController extends Controller
         return $this->shippingWindowState(
             self::SHIPPING_RETURNS_WINDOW_FROM,
             self::SHIPPING_RETURNS_WINDOW_TO,
-            '2PM submission time'
+            '3PM submission time'
         );
     }
 
@@ -442,8 +442,8 @@ class AuditMasterController extends Controller
 
         // 30 Ohio calendar days back, including today, excluding Sundays.
         // Today is removed per workflow until that window has closed, so
-        // a day is not counted missed before 10:00 (9AM Clear) or 15:00
-        // (2PM Clear).
+        // a day is not counted missed before 10:00 (9AM Clear) or 16:00
+        // (3PM Clear).
         $allDates = [];
         for ($i = 0; $i < 30; $i++) {
             $d = $today->copy()->subDays($i);
@@ -865,7 +865,7 @@ class AuditMasterController extends Controller
             'channelsWithLogo'   => $rows,
             'canEditNext'        => $this->canEditNextValue(),
             // Shipping page surfaces the 9AM Clear (Messages-side) and
-            // 2PM Clear (Returns-side) window states so the submit modal
+            // 3PM Clear (Returns-side) window states so the submit modal
             // can show "open" / "closed" and disable Submit accordingly.
             // Null on other pages.
             'nineAmClearWindow'  => $page === 'shipping' ? $this->nineAmClearWindowState()  : null,
@@ -1218,7 +1218,7 @@ class AuditMasterController extends Controller
      * Shipping-page daily submission windows. Each side of the page has
      * its own time gate (in America/New_York hours):
      *   - 9AM Clear   (Messages side):  09:00–10:00 (shown as "9AM submission")
-     *   - 2PM Clear   (Returns side):   14:00–15:00 (shown as "2PM submission")
+     *   - 3PM Clear   (Returns side):   15:00–16:00 (shown as "3PM submission")
      * Outside the relevant window the corresponding store endpoint
      * returns 422. Days where the window passed without a submission
      * render as red "missed" rows in that side's history modal.
@@ -1226,8 +1226,8 @@ class AuditMasterController extends Controller
     private const SHIPPING_CLEAR_TZ                  = 'America/New_York';
     private const SHIPPING_CLEAR_WINDOW_FROM         = 9;    // 9AM Clear from
     private const SHIPPING_CLEAR_WINDOW_TO           = 10;   // 9AM Clear to (exclusive)
-    private const SHIPPING_RETURNS_WINDOW_FROM       = 14;   // 2PM Clear from
-    private const SHIPPING_RETURNS_WINDOW_TO         = 15;   // 2PM Clear to (exclusive)
+    private const SHIPPING_RETURNS_WINDOW_FROM       = 15;   // 3PM Clear from
+    private const SHIPPING_RETURNS_WINDOW_TO         = 16;   // 3PM Clear to (exclusive)
 
     public function storeCcShippingChecklist(Request $request)
     {
@@ -1354,7 +1354,7 @@ class AuditMasterController extends Controller
         if ($h < self::SHIPPING_RETURNS_WINDOW_FROM || $h >= self::SHIPPING_RETURNS_WINDOW_TO) {
             return response()->json([
                 'success' => false,
-                'message' => '2PM submission can only be made between '
+                'message' => '3PM submission can only be made between '
                     . sprintf('%02d:00', self::SHIPPING_RETURNS_WINDOW_FROM)
                     . ' and '
                     . sprintf('%02d:00', self::SHIPPING_RETURNS_WINDOW_TO)

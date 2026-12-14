@@ -15,6 +15,14 @@ final class ShopifyLiveVerifiedCatalogService
 {
     public const STORE_MAIN = 'main';
 
+    /** Marketplace of the last classifyLinkedInventoryMatch() call in this request (a listings page classifies, then builds its tabs). */
+    private static ?string $lastMarketplace = null;
+
+    public static function lastMarketplace(): ?string
+    {
+        return self::$lastMarketplace;
+    }
+
     public function tablesReady(): bool
     {
         return Schema::hasTable('shopify_catalog_products')
@@ -242,6 +250,7 @@ final class ShopifyLiveVerifiedCatalogService
         if (! $this->tablesReady() || ! $this->hasAnyActive($store)) {
             return null;
         }
+        self::$lastMarketplace = $marketplace !== null && trim($marketplace) !== '' ? strtolower(trim($marketplace)) : null;
 
         $map = $this->normalizedToSkuMap($store);
         $lookupSkus = $linkedSkus;

@@ -127,6 +127,9 @@ class MarketplaceExportService
             $fixed = '';
             if (preg_match('/in.?house|internal use|do not complete|appeal|republish|onboarding|gem rule/', $text)) {
                 $source = '';
+            } elseif (($special = self::codeBoundDefault($code)) !== null) {
+                // Columns whose meaning the code gives (Best Buy: images, feature bullets, document / video blocks).
+                $source = $special;
             } elseif (str_contains($text, 'category') && str_contains($text, 'code')) {
                 $source = 'category';
             } elseif (preg_match('/^(shop ?sku|seller ?sku|sku|item ?sku)\b/', strtolower((string) $f['label'])) || strtolower($code) === 'shopsku') {
@@ -210,6 +213,44 @@ class MarketplaceExportService
         return $out;
     }
 
+    /** Longest text the column's instructions allow, 0 when they name none. */
+    public static function maxLengthOf(string $description): int
+    {
+        if (preg_match('/maximum length\s*:?\s*(\d{1,5})/i', $description, $m) === 1
+            || preg_match('/cannot exceed\s*(\d{1,5})\s*characters/i', $description, $m) === 1) {
+            return (int) $m[1];
+        }
+
+        return 0;
+    }
+
+    /**
+     * What a column's code says it holds, for the columns the label guess got wrong.
+     * Returns a source key, '' for "nothing (fill by hand)", or null when the code says nothing special.
+     *   - Best Buy images: frontZoom, angleZoom, leftZoom, backZoom, altViewZoom1..7
+     *   - Best Buy feature bullets: the description column takes the bullet; the title column (60 characters) has no master
+     *   - document / video blocks: titles and urls are not product titles, so nothing is filled
+     */
+    public static function codeBoundDefault(string $code): ?string
+    {
+        $c = strtolower(trim($code));
+        $images = ['frontzoom' => 'image_1', 'anglezoom' => 'image_2', 'leftzoom' => 'image_3', 'backzoom' => 'image_4'];
+        if (isset($images[$c])) {
+            return $images[$c];
+        }
+        if (preg_match('/^altviewzoom(\d+)$/', $c, $m) && (int) $m[1] >= 1 && (int) $m[1] <= 7) {
+            return 'image_'.(4 + (int) $m[1]);
+        }
+        if (preg_match('/^featurebullets\.(\d)\.description$/', $c, $m) && (int) $m[1] >= 1 && (int) $m[1] <= 5) {
+            return 'bullet_'.$m[1];
+        }
+        if (preg_match('/^(featurebullets|productdocuments|productvideos)\./', $c)) {
+            return '';
+        }
+
+        return null;
+    }
+
     /** @return array<string, array{source: string, fixed: string}> */
     public function mapping(string $key): array
     {
@@ -219,6 +260,25 @@ class MarketplaceExportService
         }
         foreach (DB::table('export_template_mappings')->where('template_key', $key)->get() as $row) {
             $out[(string) $row->field_code] = ['source' => (string) $row->source, 'fixed' => (string) ($row->fixed_value ?? '')];
+        }
+
+        // A mapping saved before the code-bound defaults existed put the product title into the bullet / document /
+        // video title columns and left the images and bullet descriptions empty. Correct those, keep any other choice.
+        $tpl = $this->template($key);
+        foreach ((array) (is_array($tpl) ? ($tpl['fields'] ?? []) : []) as $f) {
+            $code = (string) ($f['code'] ?? '');
+            $bound = self::codeBoundDefault($code);
+            if ($bound === null) {
+                continue;
+            }
+            $have = isset($out[$code]) ? (string) $out[$code]['source'] : null;
+            if ($have === null || $have === 'title' || str_starts_with($have, 'title_')) {
+                if ($bound !== '') {
+                    $out[$code] = ['source' => $bound, 'fixed' => ''];
+                } else {
+                    unset($out[$code]);
+                }
+            }
         }
 
         return $out;
@@ -391,6 +451,14 @@ class MarketplaceExportService
                     $value = trim((string) $master[$src]);
                     $source = $value !== '' ? 'master' : 'empty';
                     $numeric = in_array($src, self::NUMERIC_SOURCES, true);
+                    // The sheet states the longest text a column takes ("Maximum Length:120", "cannot exceed 60 characters").
+                    // A longer master text is cut at a word instead of being rejected by the marketplace.
+                    $max = ($numeric || in_array($src, ['sku', 'variant_group', 'parent', 'upc', 'mpn', 'color', 'brand'], true))
+                        ? 0
+                        : self::maxLengthOf((string) ($f['description'] ?? ''));
+                    if ($max > 0 && mb_strlen($value) > $max) {
+                        $value = $this->clip($value, $max);
+                    }
                 }
             }
 
