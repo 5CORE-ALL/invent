@@ -6779,6 +6779,7 @@ Route::group(['prefix' => '/', 'middleware' => 'auth'], function () {
         Route::get('/quotations-container/quotes/{id}/screenshot', 'screenshot')->whereNumber('id')->name('container.quotations.quotes.screenshot');
         Route::post('/quotations-container/quotes/update', 'updateQuote')->name('container.quotations.quotes.update');
         Route::post('/quotations-container/approve', 'approve')->name('container.quotations.approve');
+        Route::post('/quotations-container/clear', 'clear')->name('container.quotations.clear');
         Route::post('/quotations-container/hide', 'hide')->name('container.quotations.hide');
     });
 

@@ -466,7 +466,10 @@
                         <button type="button" class="qf-sec-toggle" data-target="qfRequestsWrap" aria-expanded="true" title="Hide / show"><i class="fas fa-chevron-down"></i></button>
                         <div class="fw-bold text-uppercase small text-muted">Requests sent for this container</div>
                         @if ($canEdit)
-                            <button type="button" class="btn btn-sm btn-primary ms-auto" id="qfShowDraft" disabled title="Tick forwarders in the table, then show / edit / send the draft only to them">
+                            <button type="button" class="btn btn-sm btn-outline-danger ms-auto me-2" id="qfClearSel" disabled title="Tick forwarders in the table, then clear their quotes so a fresh quote can be requested">
+                                <i class="fas fa-eraser me-1"></i> Clear <span class="badge bg-light text-danger" id="qfClearCount">0</span>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-primary" id="qfShowDraft" disabled title="Tick forwarders in the table, then show / edit / send the draft only to them">
                                 <i class="fas fa-envelope-open-text me-1"></i> Show draft <span class="badge bg-light text-primary" id="qfSelCount">0</span>
                             </button>
                         @endif
@@ -475,7 +478,7 @@
                         <table class="table table-sm align-middle mb-0">
                             <thead class="table-light"><tr>
                                 <th style="width:34px;"><input type="checkbox" class="form-check-input" id="qfSelAll" title="Select all"></th><th>Rank</th><th>Forwarder</th><th>Email</th><th>Sent</th><th>Status</th>
-                                <th>Shipping<br>Line</th><th>Est Dt<br>Sail</th><th>Pickup<br>Charges ($)</th><th>Document<br>Charges ($)</th><th>Freight<br>($)</th><th>Total<br>($)</th><th>Link</th><th style="min-width:120px;">Approved</th><th style="min-width:100px;">History</th>
+                                <th>Shipping<br>Line</th><th>Est Dt<br>Sail</th><th>Pickup<br>Charges ($)</th><th>Document<br>Charges ($)</th><th>Freight<br>($)</th><th>Total<br>($)</th><th>Link</th><th style="min-width:120px;">Approved</th><th style="min-width:100px;">History</th><th style="width:60px;" title="Clear a forwarder's quote so a fresh one can be requested">Clear</th>
                             </tr></thead>
                             <tbody id="qfRequests"></tbody>
                         </table>
@@ -1081,7 +1084,7 @@
                       cellClick: function (e, cell) {
                           if (canEdit && e.target.closest('.qc-qr-btn')) openQrModal(cell.getRow().getData());
                       } },
-                    { title: 'QR', field: 'requests', width: 84, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
+                    { title: 'QR Form', field: 'requests', width: 96, hozAlign: 'center', headerHozAlign: 'center', headerSort: false,
                       formatter: function (cell) {
                           const reqs = cell.getValue() || [];
                           // Manual quotes count too: each one is a quote that is in, and one more row in the total.
@@ -1618,6 +1621,7 @@
                 preview: @json(route('container.quotations.preview')),
                 send: @json(route('container.quotations.send')),
                 ack: @json(route('container.quotations.ack')),
+                clear: @json(route('container.quotations.clear')),
             };
             async function api(url, method, body) {
                 const opts = {
@@ -1781,7 +1785,7 @@
                 reqs = (reqs || []).concat((qfManual || []).map(manualAsRequest));
                 qfAllReqs = reqs;
                 if (!reqs.length) {
-                    reqBody.innerHTML = '<tr><td colspan="15" class="text-muted">Nothing sent yet — use the Send button.</td></tr>';
+                    reqBody.innerHTML = '<tr><td colspan="16" class="text-muted">Nothing sent yet — use the Send button.</td></tr>';
                     return;
                 }
                 const hasTotal = r => r.total !== null && r.total !== undefined && r.total !== '';
@@ -1830,7 +1834,7 @@
                             const num2 = v => (v === null || v === undefined) ? '' : v;
                             const fld = (label, cls, html) => '<div class="col-6 col-md-3 col-lg-2"><label class="form-label small fw-semibold mb-0">' + label + '</label>' + html + '</div>';
                             const inp = (cls, type, val, extra) => '<input type="' + type + '" class="form-control ' + cls + '" value="' + esc(String(val ?? '')) + '" ' + (extra || '') + '>';
-                            return '<tr class="qf-fe-row"><td colspan="15" class="qf-fe-box" data-totalmanual="0" style="text-align:left !important;background:#f1f5f9;"><div class="row g-2 align-items-end">' +
+                            return '<tr class="qf-fe-row"><td colspan="16" class="qf-fe-box" data-totalmanual="0" style="text-align:left !important;background:#f1f5f9;"><div class="row g-2 align-items-end">' +
                                 fld('Forwarder *', '', inp('qf-fe-name', 'text', p ? p.name : r.forwarder, 'maxlength="100" placeholder="Name"')) +
                                 (p ? fld('Company', '', inp('qf-fe-company', 'text', p.company || '', 'maxlength="100" placeholder="Company"')) +
                                      fld('Email', '', inp('qf-fe-email', 'text', p.email || '', 'maxlength="255" placeholder="Email"')) : '') +
@@ -1847,7 +1851,7 @@
                         })()
                         : '';
                     const alertRow = r.changed
-                        ? '<tr class="table-danger"><td colspan="15"><i class="fas fa-triangle-exclamation qc-alert-tri"></i>' +
+                        ? '<tr class="table-danger"><td colspan="16"><i class="fas fa-triangle-exclamation qc-alert-tri"></i>' +
                           '<b>' + esc(r.forwarder) + ' changed the quote after saving</b> <span class="small text-muted">(' + esc(dayOf(r.changed_at || '')) + ')</span>' +
                           '<div class="small mt-1">' + (r.changes || []).map(c =>
                               '<span class="me-3">' + esc(c.label) + ': <s>' + show(c.label, c.old) + '</s> → <b>' + show(c.label, c.new) + '</b></span>').join('') + '</div>' +
@@ -1870,7 +1874,7 @@
                             return '<td' + (changed ? ' class="table-warning"' : '') + '>' + (cur ? esc(fmt ? fmt(cur) : cur) : '—') + '</td>';
                         };
                         const amtCell = (k, i, cls) => '<td class="text-end ' + (cls || '') + '">' + money(versions[i].q[k]) + diff(versions[i].q[k], i ? versions[i - 1].q[k] : undefined) + '</td>';
-                        return '<tr class="qf-rev-row"><td colspan="15" style="background:#fffbeb;text-align:left !important;">' +
+                        return '<tr class="qf-rev-row"><td colspan="16" style="background:#fffbeb;text-align:left !important;">' +
                             '<div class="fw-semibold mb-1"><i class="fas fa-code-compare me-1"></i>' + esc(r.forwarder) + ' resubmitted — comparison with the previous quotation</div>' +
                             '<table class="table table-sm table-bordered align-middle mb-0 bg-white"><thead><tr><th>Version</th><th>Submitted</th><th>Shipping Line</th><th>Landing Sea Port</th><th>Est Dt Sail</th>' +
                             '<th class="text-end">Pickup</th><th class="text-end">Document</th><th class="text-end">Freight</th><th class="text-end">Total</th></tr></thead><tbody>' +
@@ -1889,7 +1893,7 @@
                             ' title="' + (!r.quote_id ? 'No quote received from this forwarder yet' : (anyApproved ? 'Another quote is already approved' : 'Tick to approve this quote (cannot be undone)')) + '"></td>';
                     // Manual quote: its screenshot and the pasted mail text show right under the row.
                     const extraRow = (r.manual && (r.mail_text || r.screenshot_url))
-                        ? '<tr class="qf-extra-row"><td colspan="15"><div class="d-flex gap-3 align-items-start flex-wrap">' +
+                        ? '<tr class="qf-extra-row"><td colspan="16"><div class="d-flex gap-3 align-items-start flex-wrap">' +
                           (r.screenshot_url ? '<a href="' + esc(r.screenshot_url) + '" target="_blank" rel="noopener" title="Open screenshot full size"><img class="qf-extra-img" src="' + esc(r.screenshot_url) + '" alt="Screenshot"></a>' : '') +
                           (r.mail_text ? '<div class="flex-fill"><div class="small fw-semibold text-muted">Mail text</div><div class="qf-extra-text">' + esc(r.mail_text) + '</div></div>' : '') +
                           '</div></td></tr>'
@@ -1906,7 +1910,7 @@
                         '<td>' + (r.shipping_line ? esc(r.shipping_line) : '—') + (r.landing_sea_port ? '<div class="small text-muted" title="Landing sea port"><i class="fas fa-anchor me-1"></i>' + esc(r.landing_sea_port) + '</div>' : '') + '</td>' +
                         '<td class="text-nowrap">' + (r.est_dt_sail ? esc(fmtDate(r.est_dt_sail)) : '—') + '</td>' +
                         amt(r, 'pickup_charges') + amt(r, 'document_charges') + amt(r, 'freight') + amt(r, 'total', 'fw-bold') +
-                        linkCell + apprCell + histCell(r) + '</tr>' + fwEditRow + alertRow + revRow + extraRow;
+                        linkCell + apprCell + histCell(r) + clearCell(r) + '</tr>' + fwEditRow + alertRow + revRow + extraRow;
                 }).join('');
                 qfSelSync();
             }
@@ -1920,6 +1924,12 @@
                 if (cnt) cnt.textContent = String(n);
                 const sdb = document.getElementById('qfShowDraft');
                 if (sdb) sdb.disabled = n === 0;
+                const cb = document.getElementById('qfClearSel');
+                if (cb) {
+                    const cc = qfClearable().length;
+                    cb.disabled = cc === 0;
+                    document.getElementById('qfClearCount').textContent = String(cc);
+                }
                 all.checked = boxes.length > 0 && n === boxes.length;
                 all.indeterminate = n > 0 && n < boxes.length;
             }
@@ -1943,6 +1953,15 @@
                 const byId = (qfHist && qfHist.byId) || {}, byName = (qfHist && qfHist.byName) || {};
                 if (r.forwarder_id && byId[String(r.forwarder_id)] !== undefined) return Number(byId[String(r.forwarder_id)]);
                 return Number(byName[String(r.forwarder || '').trim().toLowerCase()] || 0);
+            }
+            // Clear column: "C" wipes this forwarder's submitted quote so a fresh one can be requested (not for approved quotes).
+            function clearCell(r) {
+                if (r.manual) return '<td class="text-center"><span class="text-muted">—</span></td>';
+                const has = r.total !== null && r.total !== undefined && r.total !== '';
+                const off = !canEdit || !has || !!r.approved_at;
+                const tip = !has ? 'No quote to clear' : (r.approved_at ? 'Approved quote cannot be cleared' : 'Clear ' + (r.forwarder || '') + '\'s quote so a fresh one can be requested');
+                return '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger qf-clear fw-bold" data-id="' + r.id + '" style="min-width:30px;padding:1px 8px;"' +
+                    (off ? ' disabled' : '') + ' title="' + esc(tip) + '">C</button></td>';
             }
             function histCell(r) {
                 const n = histCount(r);
@@ -2087,6 +2106,32 @@
                         btn.title = 'Copy email';
                     }, 1500);
                 });
+            });
+            // Clear (C): single row button, or bulk for every ticked forwarder that has a quote (approved ones are skipped).
+            function qfClearable() {
+                return (qfAllReqs || []).filter(r => !r.manual && qfSel.has(String(r.id)) && !r.approved_at &&
+                    r.total !== null && r.total !== undefined && r.total !== '');
+            }
+            async function qfClear(list) {
+                if (!list.length) return;
+                const names = list.map(r => r.forwarder).join(', ');
+                if (!confirm('Clear the submitted quote of: ' + names + '?\n\nTheir form becomes blank again so you can send it to them for fresh data. ' +
+                    'A copy of the cleared quote is kept in the log.')) return;
+                const cn = document.getElementById('qfContainer').textContent;
+                try {
+                    const j = await api(urls.clear, 'POST', { container_number: cn, request_ids: list.map(r => Number(r.id)) });
+                    table.updateData([{ container_number: j.container_number, quotes: j.quotes, requests: j.requests }]);
+                    reformatContainer(j.container_number);
+                    qfManual = (j.quotes || []).filter(q => q.manual);
+                    renderRequestRows(j.requests);
+                    if ((j.skipped || []).length) alert('Not cleared:\n' + j.skipped.join('\n'));
+                } catch (err) { alert(err.message); }
+            }
+            qfModalEl.addEventListener('click', function (e) {
+                const one = e.target.closest('.qf-clear');
+                if (one && !one.disabled) { qfClear((qfAllReqs || []).filter(r => String(r.id) === one.dataset.id)); return; }
+                const bulk = e.target.closest('#qfClearSel');
+                if (bulk && !bulk.disabled) qfClear(qfClearable());
             });
             // Approve one forwarder's quote from the QR Form: green row, locked, shows who approved and when.
             qfModalEl.addEventListener('change', async function (e) {
@@ -2676,17 +2721,14 @@
                 document.getElementById('sdDraft').value = String(it.draft_id || 0);
                 const wrap = document.getElementById('sdResubWrap');
                 const tog = document.getElementById('sdResub');
-                // Resubmission can only be switched on for a forwarder who already quoted, and not for an approved (locked) quote.
-                wrap.classList.toggle('d-none', !it.has_quote || !!it.quote_locked);
+                // Resubmission can be switched on for any forwarder who already quoted (also an approved quote: the revision is stored separately).
+                wrap.classList.toggle('d-none', !it.has_quote);
                 tog.checked = !!it.allow_resubmission;
                 document.getElementById('sdAttach').textContent = it.has_quote
                     ? (it.allow_resubmission
                         ? 'This forwarder has already submitted a quote — it is shown in the email. Resubmission is on: the form link and the form PDF are sent so they can submit one revised quote.'
                         : 'This forwarder has already submitted a quote — it is shown in the email. No form link and no blank form PDF are sent, so they cannot submit a new quote.')
                     : 'Attachment: Quotation-Form-' + (sdContainer.replace(/[^A-Za-z0-9_-]+/g, '-') || 'container') + '.pdf (sent with this email)';
-                if (it.quote_locked) {
-                    document.getElementById('sdAttach').textContent += ' This quote is approved and locked, so it cannot be resubmitted.';
-                }
             }
             // Allow resubmission: adds / removes the form-link paragraph in this email; stays off unless ticked.
             document.getElementById('sdResub').addEventListener('change', function () {
@@ -2754,7 +2796,7 @@
                     sdFillDrafts();
                     for (const id of ids) {
                         const j = await api(urls.requestDraft + '?container=' + encodeURIComponent(sdContainer) + '&request_id=' + encodeURIComponent(id) + '&sender=' + encodeURIComponent(from));
-                        sdItems.push({ request_id: j.request_id, forwarder: j.forwarder, to: j.to, subject: j.subject, body: j.body, has_quote: !!j.has_quote, quote_locked: !!j.quote_locked, allow_resubmission: !!j.allow_resubmission, resubmit_text: j.resubmit_text || '', draft_id: j.draft_id || 0, orig_subject: j.subject, orig_body: j.body });
+                        sdItems.push({ request_id: j.request_id, forwarder: j.forwarder, to: j.to, subject: j.subject, body: j.body, has_quote: !!j.has_quote, allow_resubmission: !!j.allow_resubmission, resubmit_text: j.resubmit_text || '', draft_id: j.draft_id || 0, orig_subject: j.subject, orig_body: j.body });
                     }
                     sdWho.innerHTML = sdItems.map((it, i) => '<option value="' + i + '">' + esc(it.forwarder) + '</option>').join('');
                     sdLabel();

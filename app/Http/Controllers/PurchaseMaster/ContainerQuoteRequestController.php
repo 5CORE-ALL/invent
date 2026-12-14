@@ -714,12 +714,12 @@ class ContainerQuoteRequestController extends Controller
         // (so there is no way to submit a new one), and no blank form PDF.
         $quote = ContainerQuoteReceived::where('request_id', $req->id)->first();
         $hasQuote = $quote && $quote->total !== null;
-        // "Allow resubmission" is off unless 5Core switched it on for this request. An approved quote is locked.
-        $locked = $hasQuote && ! empty($quote->approved_at);
+        // "Allow resubmission" is off unless 5Core switched it on for this request. It also works for an approved
+        // quote: the revised quote is stored separately and the approved one is never changed.
         // When the popup switches draft it passes the current state of its "Allow resubmission" switch.
         $wantsResubmit = array_key_exists('allow_resubmission', $data) && $data['allow_resubmission'] !== null
             ? (bool) $data['allow_resubmission'] : (bool) $req->allow_resubmission;
-        $allowed = $hasQuote && ! $locked && $wantsResubmit;
+        $allowed = $hasQuote && $wantsResubmit;
         $resubmitText = $this->resubmitText($url);
         if ($hasQuote) {
             $rawBody = $this->replaceLinkParagraph($text['body'], '{QUOTE_BLOCK}');
@@ -745,7 +745,6 @@ class ContainerQuoteRequestController extends Controller
             'body' => $body,
             'draft_id' => $draftId,
             'has_quote' => (bool) $hasQuote,
-            'quote_locked' => (bool) $locked,
             'allow_resubmission' => (bool) $allowed,
             'resubmit_text' => $resubmitText,
             'has_details' => $d['has_details'],
@@ -819,8 +818,8 @@ class ContainerQuoteRequestController extends Controller
             // The text is exactly what the user edited; nothing is added or forced back in.
             $quote = ContainerQuoteReceived::where('request_id', $req->id)->whereNotNull('total')->first();
             $answered = (bool) $quote;
-            // Resubmission only applies to a forwarder who already quoted, and never to an approved (locked) quote.
-            $allowResubmit = $answered && empty($quote->approved_at) && ! empty($m['allow_resubmission']);
+            // Resubmission only applies to a forwarder who already quoted (approved or not).
+            $allowResubmit = $answered && ! empty($m['allow_resubmission']);
             $emails = $this->requestEmails($req);
             if (! $emails) {
                 $results[] = [
@@ -1073,9 +1072,8 @@ class ContainerQuoteRequestController extends Controller
         $open = in_array($req->container_number, app(ContainerQuotationController::class)->readyToShipContainers(), true);
         $existing = ContainerQuoteReceived::where('request_id', $req->id)->first();
         $answered = $existing && $existing->total !== null;
-        $locked = $answered && ! empty($existing->approved_at);
         // Once a quote is in, the form stays closed unless 5Core switched "Allow resubmission" on for this request.
-        $canResubmit = $answered && ! $locked && (bool) $req->allow_resubmission;
+        $canResubmit = $answered && (bool) $req->allow_resubmission;
         $revisions = Schema::hasTable('container_quote_resubmissions')
             ? ContainerQuoteResubmission::where('request_id', $req->id)->orderBy('revision_no')->get()
             : collect();
@@ -1105,15 +1103,13 @@ class ContainerQuoteRequestController extends Controller
             abort(410, 'This quotation request is closed.');
         }
 
-        // Once 5Core has approved this quote it is locked.
         $current = ContainerQuoteReceived::where('request_id', $req->id)->first();
-        if ($current && ! empty($current->approved_at)) {
-            return back()->withErrors(['quote' => 'This quotation has been approved and is now locked — it can no longer be changed.']);
-        }
         // A quote is already in: a new one is only accepted when 5Core allowed resubmission for this request.
         $answered = $current && $current->total !== null;
         if ($answered && ! $req->allow_resubmission) {
-            return back()->withErrors(['quote' => 'Your quotation has already been received. To revise it, please ask 5Core to enable resubmission.']);
+            return back()->withErrors(['quote' => ! empty($current->approved_at)
+                ? 'This quotation has been approved and is now locked — it can no longer be changed.'
+                : 'Your quotation has already been received. To revise it, please ask 5Core to enable resubmission.']);
         }
 
         $data = $request->validate([

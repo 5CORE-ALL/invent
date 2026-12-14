@@ -234,6 +234,97 @@ class ContainerQuotationController extends Controller
         ]);
     }
 
+    /**
+     * "C" (Clear) in the QR Form: wipe the quote a forwarder submitted (one row, or several ticked rows at once)
+     * so the form is blank again and can be sent to them for fresh data. Their link stays the same.
+     * A full copy of what was cleared (including any resubmissions) is kept in container_quote_clear_log.
+     * An approved quote is never cleared.
+     */
+    public function clear(Request $request): JsonResponse
+    {
+        if (! $this->canFill()) {
+            return $this->forbidden();
+        }
+
+        $data = $request->validate([
+            'container_number' => 'required|string|max:255',
+            'request_ids' => 'required|array|min:1|max:100',
+            'request_ids.*' => 'integer',
+        ]);
+
+        $container = trim($data['container_number']);
+        if (! in_array($container, $this->readyToShipContainers(), true)) {
+            return response()->json(['success' => false, 'message' => 'Unknown container.'], 404);
+        }
+        if (! Schema::hasTable('container_quote_clear_log')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Clear is not set up on the server yet — run: php artisan migrate',
+            ], 500);
+        }
+
+        $user = trim((string) (Auth::user()->name ?? '')) ?: 'System';
+        $hasRevs = Schema::hasTable('container_quote_resubmissions');
+        $cleared = [];
+        $skipped = [];
+
+        $reqs = ContainerQuoteRequest::where('container_number', $container)
+            ->whereIn('id', array_map('intval', $data['request_ids']))->orderBy('id')->get();
+
+        DB::transaction(function () use ($reqs, $container, $user, $hasRevs, &$cleared, &$skipped) {
+            foreach ($reqs as $req) {
+                $quote = ContainerQuoteReceived::where('request_id', $req->id)->first();
+                if (! $quote) {
+                    $skipped[] = $req->forwarder_name.': no quote to clear';
+                    continue;
+                }
+                if (! empty($quote->approved_at)) {
+                    $skipped[] = $req->forwarder_name.': approved quote cannot be cleared';
+                    continue;
+                }
+
+                $revs = $hasRevs ? DB::table('container_quote_resubmissions')->where('request_id', $req->id)->orderBy('revision_no')->get() : collect();
+                DB::table('container_quote_clear_log')->insert([
+                    'request_id' => $req->id,
+                    'container_number' => $container,
+                    'forwarder' => $req->forwarder_name,
+                    'snapshot' => json_encode([
+                        'quote' => $quote->toArray(),
+                        'resubmissions' => $revs->map(fn ($r) => (array) $r)->all(),
+                        'submitted_at' => optional($req->submitted_at)->toDateTimeString(),
+                    ], JSON_UNESCAPED_UNICODE),
+                    'cleared_by' => $user,
+                    'cleared_at' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                if ($hasRevs) {
+                    DB::table('container_quote_resubmissions')->where('request_id', $req->id)->delete();
+                }
+                $quote->delete();
+
+                $reset = ['submitted_at' => null, 'quote_changed_at' => null, 'quote_changes' => null];
+                if (Schema::hasColumn('container_quote_requests', 'allow_resubmission')) {
+                    $reset['allow_resubmission'] = false;
+                }
+                $req->update($reset);
+                $cleared[] = $req->forwarder_name;
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'container_number' => $container,
+            'cleared' => $cleared,
+            'skipped' => $skipped,
+            'quotes' => $this->quoteRows(
+                ContainerQuoteReceived::where('container_number', $container)->orderBy('id')->get()
+            ),
+            'requests' => app(ContainerQuoteRequestController::class)->requestRows($container, true),
+        ]);
+    }
+
     public function save(Request $request): JsonResponse
     {
         if (! $this->canFill()) {
