@@ -70,6 +70,18 @@ final class MarketplaceListingQtyMatchService
             }
         }
 
+        // eBay 3: the listings page checks live eBay quantities before it lists a mismatch. /map-issues used the
+        // saved quantities only and showed hundreds the page did not (page 0, /map-issues 446). Use the page's code.
+        if (strtolower(trim($mmChannel)) === 'ebay3') {
+            try {
+                return Cache::remember('mm_ebay3_map_issues_active_v1', now()->addMinutes(5), static function (): array {
+                    return app(\App\Http\Controllers\MarketPlace\Ebay3SyncController::class)->activeMismatchSkusForMapIssues();
+                });
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('eBay 3 listings-tab mismatch list failed, using generic count: '.$e->getMessage());
+            }
+        }
+
         $mismatch = $this->mismatchSkus($mmChannel);
         if ($mismatch === []) {
             return [];
