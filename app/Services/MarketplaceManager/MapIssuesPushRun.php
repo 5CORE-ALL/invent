@@ -4,14 +4,13 @@ namespace App\Services\MarketplaceManager;
 
 use App\Console\Commands\PushMissingMappingInventory;
 use App\Support\Marketplace\MappingChannelCounts;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * State of one "Push Shopify inventory" run started from /map-issues.
  *
  * A run walks the channels /map-issues lists with a count, ONE channel at a time (biggest count first), and pushes
  * Shopify qty for exactly the SKUs counted for that channel. The scheduler command mm:run-map-issues-push does the
- * work in-process (no queue worker needed). The state lives in the cache so the page can poll it, and the modal can
+ * work in-process (no queue worker needed). The state lives in a JSON file so the page can poll it, and the modal can
  * be closed and reopened while the run goes on.
  *
  * run = {id, status, by, created_at, started_at, updated_at, finished_at, now, channels: [channel...]}
@@ -24,45 +23,62 @@ use Illuminate\Support\Facades\Cache;
  */
 final class MapIssuesPushRun
 {
-    private const RUN_KEY = 'mm_push_all:run:';
-
-    private const CURRENT_KEY = 'mm_push_all:current';
-
-    private const CANCEL_KEY = 'mm_push_all:cancel:';
-
     /** A running run that has not been written for this long is treated as dead (its process stopped). */
     public const STALE_SECONDS = 900;
 
+    // The state lives in a small JSON file, not the cache: `php artisan optimize:clear` (or a cache that the
+    // web user and the scheduler user cannot both write) used to wipe or hide the run, and the button then
+    // sat on "Starting" forever. The file is world-writable so the web process and the scheduler can both update it.
+    private static function dir(): string
+    {
+        $dir = storage_path('app/marketplace/map_issues_push');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0777, true);
+            @chmod($dir, 0777);
+        }
+
+        return $dir;
+    }
+
+    private static function write(string $path, string $contents): void
+    {
+        $existed = is_file($path);
+        if (@file_put_contents($path, $contents, LOCK_EX) === false) {
+            throw new \RuntimeException('Cannot write '.$path.' (check that storage/app/marketplace is writable by the web server and by the scheduler user)');
+        }
+        if (! $existed) {
+            @chmod($path, 0666);
+        }
+    }
+
+    public static function runPath(): string
+    {
+        return self::dir().'/run.json';
+    }
+
     public static function current(): ?array
     {
-        try {
-            $id = Cache::get(self::CURRENT_KEY);
-            if (! is_string($id) || $id === '') {
-                return null;
-            }
-
-            return self::get($id);
-        } catch (\Throwable $e) {
+        $path = self::runPath();
+        if (! is_file($path)) {
             return null;
         }
+        $raw = @file_get_contents($path);
+        $run = is_string($raw) ? json_decode($raw, true) : null;
+
+        return is_array($run) && isset($run['id']) ? $run : null;
     }
 
     public static function get(string $id): ?array
     {
-        try {
-            $run = Cache::get(self::RUN_KEY.$id);
+        $run = self::current();
 
-            return is_array($run) ? $run : null;
-        } catch (\Throwable $e) {
-            return null;
-        }
+        return $run !== null && (string) $run['id'] === $id ? $run : null;
     }
 
     public static function save(array $run): void
     {
         $run['updated_at'] = time();
-        Cache::put(self::RUN_KEY.$run['id'], $run, now()->addDay());
-        Cache::put(self::CURRENT_KEY, $run['id'], now()->addDay());
+        self::write(self::runPath(), (string) json_encode($run, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     /** Waiting for the scheduler, or working and writing progress. */
@@ -97,18 +113,15 @@ final class MapIssuesPushRun
 
     public static function requestCancel(string $id): void
     {
-        Cache::put(self::CANCEL_KEY.$id, 1, now()->addDay());
+        self::write(self::dir().'/cancel.txt', $id);
     }
 
     public static function cancelRequested(string $id): bool
     {
-        try {
-            return (bool) Cache::get(self::CANCEL_KEY.$id, false);
-        } catch (\Throwable $e) {
-            return false;
-        }
-    }
+        $path = self::dir().'/cancel.txt';
 
+        return is_file($path) && trim((string) @file_get_contents($path)) === $id;
+    }
     /**
      * Channels /map-issues lists with a count, biggest count first (the order the table shows them).
      *

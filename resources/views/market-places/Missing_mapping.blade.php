@@ -760,6 +760,17 @@
 
     function onRun(run, now) {
         if (now) S.offset = now - Date.now() / 1000;
+        if (!run && S.run && S.open) {
+            // the server has no saved run any more: say so instead of showing an old state forever
+            const warn = $id('gz-warn');
+            warn.style.display = 'block';
+            warn.textContent = '⚠️ The server lost this run (its saved state is gone). Press "Run again".';
+            S.run = Object.assign({}, S.run, { stalled: true });
+            render();
+            warn.style.display = 'block';
+            warn.textContent = '⚠️ The server lost this run (its saved state is gone). Press "Run again".';
+            return;
+        }
         const prevActive = S.wasActive;
         S.run = run || null;
         const active = isActive(S.run);
