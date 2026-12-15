@@ -253,12 +253,12 @@ async function productCount(page) {
 
 async function showMoreRows(page) {
   try {
-    await page.getByText('Items per page').first().click({ force: true, timeout: 5000 });
-    await page.waitForTimeout(700);
-    const hundred = page.locator('li[role="option"]').filter({ hasText: /^\s*100\s*$/ }).first();
+    await page.locator('[data-enzyme-id="page-size-select-controlButton"]').first().click({ force: true, timeout: 5000 });
+    await page.waitForTimeout(800);
+    const hundred = page.getByText('100', { exact: true }).first();
     if (await hundred.count()) {
       await hundred.click({ force: true });
-      await page.waitForTimeout(2500);
+      await page.waitForTimeout(3000);
     }
   } catch (error) {
     // The default page size of 10 still works, it just takes more pages.
@@ -284,18 +284,44 @@ async function removeFlaggedOnPage(page, removed) {
   }
 }
 
+async function firstRowText(page) {
+  return ((await page.locator(ROW_SELECTOR).filter({ has: page.getByRole('button', { name: /^Remove$/ }) }).first().innerText().catch(() => '')) || '').slice(0, 120);
+}
+
+async function isDisabled(locator) {
+  return (await locator.isDisabled().catch(() => false))
+    || (await locator.getAttribute('aria-disabled').catch(() => null)) === 'true';
+}
+
+async function goFirstPage(page) {
+  const previous = page.locator('[data-enzyme-id="paginationPreviousPageLink"]').first();
+  for (let i = 0; i < 400; i++) {
+    if (!(await previous.count()) || (await isDisabled(previous))) {
+      return;
+    }
+    await previous.click();
+    await page.waitForTimeout(500);
+  }
+}
+
+/** Walk every page of the table, removing the rows Wayfair flags. */
 async function removeFlaggedRows(page) {
   const removed = [];
-  const nextButton = () => page.locator('button[aria-label*="next" i], button[aria-label*="Next page" i]').first();
-  for (let pageNo = 0; pageNo < 200; pageNo++) {
+  await goFirstPage(page);
+  const next = page.locator('[data-enzyme-id="paginationNextPageLink"]').first();
+  for (let pageNo = 0; pageNo < 500; pageNo++) {
     await removeFlaggedOnPage(page, removed);
-    const next = nextButton();
-    if (!(await next.count()) || (await next.isDisabled().catch(() => true))) {
+    if (!(await next.count()) || (await isDisabled(next))) {
       break;
     }
+    const before = await firstRowText(page);
     await next.click();
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(900);
+    if ((await firstRowText(page)) === before) {
+      break;
+    }
   }
+  await goFirstPage(page);
 
   return removed;
 }
@@ -321,39 +347,44 @@ async function autoSubmit(page, input, shot, markScheduleClicked) {
 
   const imported = await productCount(page);
   await showMoreRows(page);
-  const removed = await removeFlaggedRows(page);
-  // The on-screen counter lags behind Remove clicks, so derive the expected count instead of reading it.
-  const remaining = Math.max(0, (imported || 0) - removed.length);
-  const base = Math.max(imported || 0, cfg.expectedRows || 0, 1);
-  const removedPercent = (removed.length / base) * 100;
-  if (removedPercent > cfg.maxRemovedPercent) {
-    emit(draft(`Wayfair flagged ${removed.length} of ${imported} rows (${Math.round(removedPercent)}%), above the ${cfg.maxRemovedPercent}% safety limit. `
-      + 'Nothing was submitted; review the draft in Partner Home.', { removed, screenshot: await shot('too-many-flagged') }));
-    return;
-  }
-  if (!remaining) {
-    emit(draft('Every imported row was flagged by Wayfair, so nothing was submitted.', { removed, screenshot: await shot('all-flagged') }));
-    return;
-  }
+  // Row validation messages render a moment after the table, so scan again after each Confirm attempt.
+  const removed = [];
+  let reachedReview = false;
+  for (let attempt = 0; attempt < 4 && !reachedReview; attempt++) {
+    await page.waitForTimeout(attempt === 0 ? 4000 : 2000);
+    removed.push(...(await removeFlaggedRows(page)));
+    const base = Math.max(imported || 0, cfg.expectedRows || 0, 1);
+    const removedPercent = (removed.length / base) * 100;
+    if (removedPercent > cfg.maxRemovedPercent) {
+      emit(draft(`Wayfair flagged ${removed.length} of ${imported} rows (${Math.round(removedPercent)}%), above the ${cfg.maxRemovedPercent}% safety limit. `
+        + 'Nothing was submitted; review the draft in Partner Home.', { removed, screenshot: await shot('too-many-flagged') }));
+      return;
+    }
+    if ((imported || 0) - removed.length <= 0) {
+      emit(draft('Every imported row was flagged by Wayfair, so nothing was submitted.', { removed, screenshot: await shot('all-flagged') }));
+      return;
+    }
 
-  const confirm = page.getByRole('button', { name: 'Confirm Details' }).first();
-  for (let i = 0; i < 90 && (await confirm.isDisabled().catch(() => true)); i++) {
-    await page.waitForTimeout(1000);
+    const confirm = page.getByRole('button', { name: 'Confirm Details' }).first();
+    for (let i = 0; i < 60 && (await confirm.isDisabled().catch(() => true)); i++) {
+      await page.waitForTimeout(1000);
+    }
+    if (await confirm.isDisabled().catch(() => true)) {
+      continue;
+    }
+    await confirm.click();
+    try {
+      await page.waitForURL(/review-cost-change/, { timeout: attempt === 3 ? 180000 : 60000 });
+      reachedReview = true;
+    } catch (error) {
+      // Typically a "Unable to update cost change project" toast caused by a row that was not flagged yet.
+    }
   }
-  if (await confirm.isDisabled().catch(() => true)) {
-    emit(draft('Confirm Details stayed disabled after the flagged rows were removed. Nothing was submitted.', {
-      removed,
-      screenshot: await shot('confirm-disabled'),
-    }));
-    return;
-  }
-  await confirm.click();
-  try {
-    await page.waitForURL(/review-cost-change/, { timeout: 240000 });
-  } catch (error) {
+  if (!reachedReview) {
     emit(draft('Confirm Details did not reach the Review step. Nothing was submitted.', { removed, screenshot: await shot('confirm-stuck') }));
     return;
   }
+  const remaining = Math.max(0, (imported || 0) - removed.length);
   await page.getByRole('button', { name: /^Schedule$/ }).first().waitFor({ state: 'visible', timeout: 60000 });
   await page.waitForTimeout(1500);
 
