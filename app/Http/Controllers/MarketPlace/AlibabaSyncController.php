@@ -594,10 +594,51 @@ class AlibabaSyncController extends Controller
         $liveShopifyQty = MarketplaceListingStockResolver::liveSkuShopifyQtyMapForSkus($skus);
 
         $markSyncFailed = $inventorySyncFailed && in_array($linkTab, ['mismatch', 'linked_mismatch'], true);
-        $enriched = collect($paginator->items())->map(function (ShopifySku $row) use ($aeMap, $aeStockMap, $liveShopifyQty, $markSyncFailed) {
+        // State comes from the live Alibaba listing rows (the same cache the Active / Inactive tabs use).
+        $liveBySku = [];
+        foreach (is_array($liveRows) ? $liveRows : [] as $liveRow) {
+            if (! is_array($liveRow)) {
+                continue;
+            }
+            $liveSku = strtoupper(trim((string) ($liveRow['sku'] ?? '')));
+            if ($liveSku !== '') {
+                $liveBySku[$liveSku] = $liveRow;
+            }
+        }
+        $liveKnown = $liveBySku !== [];
+        $flaggedNoStock = static function (?string $pid): bool {
+            try {
+                return $pid !== null && $pid !== ''
+                    && \Illuminate\Support\Facades\Cache::has(AlibabaApiService::NO_STOCK_PREFIX.$pid);
+            } catch (\Throwable) {
+                return false;
+            }
+        };
+
+        $enriched = collect($paginator->items())->map(function (ShopifySku $row) use ($aeMap, $aeStockMap, $liveShopifyQty, $markSyncFailed, $liveBySku, $liveKnown, $flaggedNoStock) {
             $sku = (string) $row->sku;
             $metric = $aeMap[$sku] ?? null;
             $linked = $this->isShopifySkuLinkedOnAlibaba($metric, $sku);
+            $liveRow = $liveBySku[strtoupper(trim($sku))]
+                ?? $liveBySku[strtoupper(ShopifySku::normalizeSkuForShopifyLookup($sku) ?: $sku)]
+                ?? null;
+            $mpState = '';
+            $inactiveReason = null;
+            if ($linked) {
+                if (is_array($liveRow)) {
+                    $mpState = (string) ($liveRow['state'] ?? '');
+                    if (MarketplacePortalStatusTabs::bucket($mpState) === 'inactive') {
+                        $inactiveReason = MarketplacePortalStatusTabs::inactiveReason($liveRow, $liveRow['inventory'] ?? null);
+                    }
+                } elseif ($liveKnown) {
+                    // Linked here, but Alibaba's live list does not have the SKU: the link points at a dead product.
+                    $mpState = 'not listed';
+                    $inactiveReason = 'Not in the live Alibaba list (deleted product or stale link)';
+                }
+                if ($flaggedNoStock((string) ($metric->product_id ?? ''))) {
+                    $inactiveReason = trim(($inactiveReason ? $inactiveReason.'; ' : '').'Alibaba rejects stock writes for this listing');
+                }
+            }
             $shopifyQty = MarketplaceListingStockResolver::shopifyQtyFromLiveMapOrRow($liveShopifyQty, $row, $sku);
             $shopifyPrice = $row->b2c_price ?? $row->price ?? null;
             $aeQty = $linked ? ($aeStockMap[strtoupper(trim($sku))] ?? null) : null;
@@ -617,6 +658,9 @@ class AlibabaSyncController extends Controller
                 'linked' => $linked,
                 'listing_status' => $linked ? 'linked' : 'unlinked',
                 'inventory_sync_failed' => $markSyncFailed,
+                'mp_state' => $mpState !== '' ? $mpState : null,
+                'alibaba_state' => $mpState !== '' ? $mpState : null,
+                'inactive_reason' => $inactiveReason,
             ];
         });
 
