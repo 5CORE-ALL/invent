@@ -219,11 +219,11 @@
                         </button>
                         <div class="dropdown d-inline-block">
                             <button class="btn btn-sm btn-secondary dropdown-toggle" type="button"
-                                id="columnVisibilityDropdown" data-bs-toggle="dropdown" aria-expanded="false"
+                                id="columnVisibilityDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
                                 title="Columns" aria-label="Columns">
                                 <i class="fa fa-eye"></i>
                             </button>
-                            <ul class="dropdown-menu column-dropdown-multicol" id="column-dropdown-menu"></ul>
+                            <ul class="dropdown-menu" id="column-dropdown-menu" aria-labelledby="columnVisibilityDropdown"></ul>
                         </div>
                         <a href="{{ route('depop.pricing.export') }}" class="btn btn-sm btn-success" id="export-btn">
                             <i class="fa fa-file-csv"></i>
@@ -1344,43 +1344,46 @@
             ParentExpand.bind();
         }
 
-        // Columns show/hide menu (grouped Basic / Pricing / Discounts / Advertisement / Other), saved per user.
-        function saveDpColumnVisibility() {
-            const visibility = {};
-            table.getColumns().forEach(function(col) {
-                const f = col.getField();
-                if (f && f !== '_select') visibility[f] = col.isVisible();
-            });
-            $.ajax({ url: '{{ route("depop.pricing.column.set") }}', method: 'POST', data: { visibility: visibility } });
+        // Columns panel: shared with every Tabulator page (resources/views/partials/tabulator-column-manager.blade.php),
+        // same panel as /amazon-tabulator-view (headers, quick search, add / rename / delete headers, drag, Save & Close).
+        function dpClassifyColumn(field, title) {
+            const s = (String(field || '') + ' ' + String(title || '')).toLowerCase();
+            if (/boost|\bads?\b|spend|acos|roas/.test(s)) return 'ads';
+            if (/sprc_dil|dil_discount|discount/.test(s)) return 'discounts';
+            if (/price|prc|sprice|sprc|sgpft|sroi|sgroi|gpft|groi|pft|roi|profit|^lp\b|sales|std|lmp/.test(s)) return 'price';
+            if (/parent|image|sku|inv|ov_l30|l30|l7|dil|cvr/.test(s)) return 'basic';
+            return 'other';
         }
-        function buildDpColumnDropdown(savedMap) {
-            if (!window.AnalyticsColVis) return;
-            window.AnalyticsColVis.install({
-                getTable: function() { return table; },
-                menuId: 'column-dropdown-menu',
-                storageKey: 'depop_col_cats_v1',
-                skipFields: ['_select'],
-                onSave: saveDpColumnVisibility
-            }).rebuild(savedMap || null);
-        }
-        function applyDpColumnVisibilityFromServer() {
-            $.ajax({
-                url: '{{ route("depop.pricing.column.get") }}', method: 'GET',
-                success: function(visibility) {
-                    if (visibility && Object.keys(visibility).length > 0) {
-                        Object.keys(visibility).forEach(function(field) {
-                            const col = table.getColumn(field);
-                            if (col) visibility[field] ? col.show() : col.hide();
-                        });
-                    }
-                    buildDpColumnDropdown();
-                },
-                error: function() { buildDpColumnDropdown(); }
-            });
-        }
+        const tcmConfig = {
+            channel: 'depop_pricing',
+            visibilityUrl: '/tabulator-column-visibility',
+            orderUrl: '/tabulator-column-order',
+            groups: [
+                { key: 'basic', label: 'Basic' },
+                { key: 'price', label: 'Price' },
+                { key: 'discounts', label: 'Discounts' },
+                { key: 'ads', label: 'Ads' },
+                { key: 'other', label: 'Other' }
+            ],
+            fallbackGroup: 'other',
+            showAll: true,
+            // First time on the shared panel: start from what the old Depop Columns menu saved.
+            legacyUrl: '{{ route("depop.pricing.column.get") }}'
+        };
+        const tcmHooks = {
+            classify: function(field, title) { return dpClassifyColumn(field, title); },
+            skip: function(field) { return field === '_select' || field === '_parent_expand'; },
+            legacyApply: function(col, field, legacy) {
+                if (Object.prototype.hasOwnProperty.call(legacy, field)) {
+                    if (legacy[field]) col.show(); else col.hide();
+                }
+            }
+        };
+        @include('partials.tabulator-column-manager')
+
         table.on('tableBuilt', function() {
-            buildDpColumnDropdown();
-            applyDpColumnVisibilityFromServer();
+            applyColumnVisibilityFromServer();
+            buildColumnDropdown();
         });
 
         table.on('tableBuilt', function() {
